@@ -144,8 +144,6 @@ const server = http.createServer((req, res) => {
             "Content-Type": "text/event-stream",
             "Cache-Control": "no-cache",
             Connection: "keep-alive",
-            "Cross-Origin-Opener-Policy": "same-origin",
-            "Cross-Origin-Embedder-Policy": "require-corp",
         });
         res.write(":\n\n"); // SSE comment to keep connection alive
         sseClients.add(res);
@@ -170,8 +168,6 @@ const server = http.createServer((req, res) => {
             }
             res.setHeader("Content-Type", getMime(cartFile));
             res.setHeader("Cache-Control", "no-store");
-            res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-            res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
             res.setHeader("Content-Length", stat.size);
             res.writeHead(200);
             fs.createReadStream(cartFile).pipe(res);
@@ -204,9 +200,6 @@ const server = http.createServer((req, res) => {
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         res.setHeader("Pragma", "no-cache");
         res.setHeader("Expires", "0");
-        res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-        res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-
         /* Inject live-reload snippet into HTML */
         if (mime.startsWith("text/html")) {
             fs.readFile(filePath, "utf8", (readErr, html) => {
