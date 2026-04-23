@@ -1,0 +1,37 @@
+{
+  "name": "@dithrkit/linux-arm64",
+  "version": "0.2.0",
+  "description": "dithr runtime binary for Linux ARM64",
+  "license": "MIT",
+  "author": "dithrkit",
+  "homepage": "https://github.com/dithrkit/dithr",
+  "bugs": {
+    "url": "https://github.com/dithrkit/dithr/issues"
+  },
+  "keywords": [
+    "dithr",
+    "fantasy-console",
+    "linux",
+    "arm64",
+    "binary"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dithrkit/dithr.git",
+    "directory": "packages/linux-arm64"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "main": "index.js",
+  "files": [
+    "bin/",
+    "index.js"
+  ]
+}
