@@ -1,6 +1,6 @@
 {
   "name": "@dithrkit/darwin-arm64",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "dithr runtime binary for macOS ARM64",
   "license": "MIT",
   "author": "dithrkit",
