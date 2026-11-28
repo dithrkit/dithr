@@ -14,8 +14,9 @@ if (!version) {
 }
 
 const packages = ["win32-x64", "linux-x64", "linux-arm64", "darwin-arm64", "wasm", "sdk", "create"];
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+const isWindows = process.platform === "win32";
+const npm = isWindows ? "npm.cmd" : "npm";
+const npx = isWindows ? "npx.cmd" : "npx";
 const workDir = process.env.E2E_WORK_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "dithr-npm-"));
 
 function run(command, args, cwd = workDir) {
@@ -24,7 +25,7 @@ function run(command, args, cwd = workDir) {
         cwd,
         env: process.env,
         stdio: "inherit",
-        shell: false,
+        shell: isWindows && (command === npm || command === npx),
     });
     if (result.error) throw result.error;
     if (result.status !== 0) {
@@ -36,9 +37,17 @@ function packageVersion(name) {
     const result = spawnSync(npm, ["view", `@dithrkit/${name}@${version}`, "version", "--json"], {
         cwd: workDir,
         encoding: "utf-8",
-        shell: false,
+        shell: isWindows,
     });
-    return result.status === 0 ? result.stdout.trim().replaceAll('"', "") : null;
+    if (result.error) {
+        console.error(`Failed to query ${name}:`, result.error);
+        return null;
+    }
+    if (result.status !== 0) {
+        console.error(`Failed to query ${name}: ${result.stderr.trim()}`);
+        return null;
+    }
+    return result.stdout.trim().replaceAll('"', "");
 }
 
 async function waitForPackages() {
@@ -100,10 +109,9 @@ async function main() {
             assertFile(path.join(projectDir, file));
         }
 
-        const binary =
-            process.platform === "win32"
-                ? path.join(projectDir, "build/desktop/dithr.exe")
-                : path.join(projectDir, "build/desktop/dithr");
+        const binary = isWindows
+            ? path.join(projectDir, "build/desktop/dithr.exe")
+            : path.join(projectDir, "build/desktop/dithr");
         assertFile(binary);
         run(
             binary,
