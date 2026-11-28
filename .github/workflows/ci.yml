@@ -535,7 +535,7 @@ jobs:
                   cache-dependency-path: packages/sdk/package-lock.json
 
             - name: Install package dependencies
-              run: npm ci --prefix packages/sdk
+              run: npm install --prefix packages/sdk
 
             - name: Download cart-free WASM package build
               uses: actions/download-artifact@v8
