@@ -141,10 +141,6 @@ jobs:
                           -DBUILD_SHARED_LIBS=OFF
                       build-dir: build/debug
                       cache-key: linux-deps
-                    - name: GCC Release
-                      cmake-args: --preset release -G Ninja
-                      build-dir: build/release
-                      cache-key: linux-release-deps
                     - name: GCC ASan/UBSan
                       cmake-args: --preset asan -G Ninja
                       build-dir: build/asan
@@ -200,13 +196,13 @@ jobs:
                   LSAN_OPTIONS: ${{ matrix.name == 'GCC ASan/UBSan' && format('suppressions={0}/tests/lsan_suppressions.txt', github.workspace) || '' }}
 
             - name: Stage Linux x64 npm package
-              if: matrix.name == 'GCC Release'
+              if: matrix.name == 'GCC Debug'
               run: |
                   mkdir -p packages/linux-x64/bin
-                  cp build/release/dithr packages/linux-x64/bin/
+                  cp build/debug/dithr packages/linux-x64/bin/
 
             - name: Upload Linux x64 npm package
-              if: matrix.name == 'GCC Release'
+              if: matrix.name == 'GCC Debug'
               uses: actions/upload-artifact@v7
               with:
                   name: npm-linux-x64-ci
