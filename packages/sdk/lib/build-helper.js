@@ -47,6 +47,12 @@ function findEsbuild() {
     }
 }
 
+function esbuildCommand(esbuildBin, esbuildArgs, platform = process.platform) {
+    return platform === "win32"
+        ? { command: process.execPath, args: [esbuildBin, ...esbuildArgs] }
+        : { command: esbuildBin, args: esbuildArgs };
+}
+
 /**
  * Run a synchronous esbuild build.
  * Returns true on success, false on failure.
@@ -71,7 +77,8 @@ function buildSync(cartDir) {
         `--outfile=${info.outFile}`,
     ];
 
-    const result = spawnSync(esbuildBin, esbuildArgs, {
+    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs);
+    const result = spawnSync(command, args, {
         stdio: "inherit",
         cwd: cartDir,
     });
@@ -79,4 +86,4 @@ function buildSync(cartDir) {
     return result.status === 0;
 }
 
-module.exports = { detectBuild, findEsbuild, buildSync };
+module.exports = { detectBuild, findEsbuild, esbuildCommand, buildSync };
