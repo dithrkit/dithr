@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { detectBuild, findEsbuild } = require("../build-helper.js");
+const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
 
 function usage() {
     console.log("Usage: dithrkit build [options]");
@@ -62,13 +62,18 @@ if (!esbuildBin) {
 }
 
 try {
-    const result = spawnSync(esbuildBin, esbuildArgs, {
+    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs);
+    const result = spawnSync(command, args, {
         stdio: "inherit",
         cwd: process.cwd(),
     });
+    if (result.error) {
+        throw result.error;
+    }
     if (result.status !== 0) {
         process.exit(result.status || 1);
     }
 } catch (err) {
+    console.error(`Failed to run esbuild: ${err.message}`);
     process.exit(err.status || 1);
 }

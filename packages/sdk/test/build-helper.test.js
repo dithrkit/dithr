@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { buildSync } = require("../lib/build-helper.js");
+const { buildSync, esbuildCommand } = require("../lib/build-helper.js");
 
 test("buildSync runs the installed esbuild executable", (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-build-helper-"));
@@ -18,4 +18,22 @@ test("buildSync runs the installed esbuild executable", (t) => {
 
     assert.equal(buildSync(root), true);
     assert.match(fs.readFileSync(path.join(root, "dist", "main.js"), "utf-8"), /answer/);
+});
+
+test("Windows esbuild launch uses Node for the JavaScript launcher", () => {
+    const result = esbuildCommand(
+        "C:\\project\\node_modules\\esbuild\\bin\\esbuild",
+        ["a.ts"],
+        "win32",
+    );
+
+    assert.equal(result.command, process.execPath);
+    assert.deepEqual(result.args, ["C:\\project\\node_modules\\esbuild\\bin\\esbuild", "a.ts"]);
+});
+
+test("Unix esbuild launch uses the launcher directly", () => {
+    const result = esbuildCommand("/project/node_modules/esbuild/bin/esbuild", ["a.ts"], "linux");
+
+    assert.equal(result.command, "/project/node_modules/esbuild/bin/esbuild");
+    assert.deepEqual(result.args, ["a.ts"]);
 });
