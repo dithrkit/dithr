@@ -674,6 +674,8 @@ unchanged. Channels are clamped to 0–255. Custom effects are included in
 `available()` and may be used with `use()` and `stack()`.
 
 Custom callbacks execute once per framebuffer pixel and can be expensive.
+Keep callbacks branch-light and allocation-free where possible. Prefer one
+custom pass or a coarse built-in effect for performance-sensitive carts.
 `useShader` currently returns `false`; actual GPU shaders are not part of the
 software/native/WASM pipeline.
 

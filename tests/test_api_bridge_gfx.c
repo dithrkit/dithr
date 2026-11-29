@@ -448,6 +448,8 @@ static void test_postfx_define_rejects_invalid(void)
     prv_register(tc, dtr_postfx_api_register);
     DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('bad', 42)"));
     DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('crt', () => [0,0,0,255])"));
+    DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('__proto__', () => null)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('bad name', () => null)"));
     DTR_ASSERT(prv_eval_bool(tc, "postfx.define('ok', () => null)"));
     DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('ok')"));
 

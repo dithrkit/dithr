@@ -527,10 +527,10 @@ static bool prv_apply_custom(dtr_postfx_t             *pfx,
             args[6] = JS_NewInt32(ctx, w);
             args[7] = JS_NewInt32(ctx, h);
             args[8] = JS_NewFloat64(ctx, entry->strength);
-            args[9] = JS_DupValue(ctx, params);
+            args[9] = params;
             result  = JS_Call(ctx, callback, JS_UNDEFINED, countof(args), args);
 
-            for (size_t arg_idx = 0; arg_idx < countof(args); ++arg_idx) {
+            for (size_t arg_idx = 0; arg_idx < countof(args) - 1; ++arg_idx) {
                 JS_FreeValue(ctx, args[arg_idx]);
             }
 
@@ -703,6 +703,15 @@ int32_t dtr_postfx_use(dtr_postfx_t *pfx, const char *name)
 bool dtr_postfx_define(dtr_postfx_t *pfx, const char *name)
 {
     if (pfx == NULL || name == NULL || name[0] == '\0' || strlen(name) >= DTR_POSTFX_NAME_LEN) {
+        return false;
+    }
+    for (const char *ch = name; *ch != '\0'; ++ch) {
+        if (!(SDL_isalnum((unsigned char)*ch) || *ch == '_' || *ch == '-')) {
+            return false;
+        }
+    }
+    if (SDL_strcasecmp(name, "__proto__") == 0 || SDL_strcasecmp(name, "prototype") == 0 ||
+        SDL_strcasecmp(name, "constructor") == 0) {
         return false;
     }
     for (int32_t idx = 0; idx < DTR_POSTFX_BUILTIN_COUNT; ++idx) {
