@@ -15,6 +15,7 @@ extern "C" {
 #define DTR_POSTFX_NAME_LEN   32
 #define DTR_POSTFX_MAX_STACK  8
 #define DTR_POSTFX_MAX_PARAMS 8
+#define DTR_POSTFX_MAX_CUSTOM 8
 
 /* Built-in effect identifiers */
 typedef enum dtr_postfx_id {
@@ -23,7 +24,8 @@ typedef enum dtr_postfx_id {
     DTR_POSTFX_SCANLINES,
     DTR_POSTFX_BLOOM,
     DTR_POSTFX_ABERRATION,
-    DTR_POSTFX_BUILTIN_COUNT
+    DTR_POSTFX_BUILTIN_COUNT,
+    DTR_POSTFX_CUSTOM
 } dtr_postfx_id_t;
 
 /**
@@ -35,6 +37,7 @@ typedef struct dtr_postfx_entry {
     float           strength;
     float           params[DTR_POSTFX_MAX_PARAMS];
     int32_t         param_count;
+    int32_t         custom_index;
 } dtr_postfx_entry_t;
 
 /**
@@ -52,6 +55,10 @@ struct dtr_postfx {
     uint32_t *scratch;
     int32_t   width;
     int32_t   height;
+
+    dtr_runtime_t *runtime;
+    char           custom_names[DTR_POSTFX_MAX_CUSTOM][DTR_POSTFX_NAME_LEN];
+    int32_t        custom_count;
 };
 
 dtr_postfx_t *dtr_postfx_create(int32_t width, int32_t height);
@@ -76,7 +83,12 @@ void dtr_postfx_clear(dtr_postfx_t *pfx);
  * \brief           Set the active effect (replaces stack with single entry)
  * \return          Index into the stack (for set_param)
  */
-int32_t dtr_postfx_use(dtr_postfx_t *pfx, const char *name);
+int32_t     dtr_postfx_use(dtr_postfx_t *pfx, const char *name);
+bool        dtr_postfx_define(dtr_postfx_t *pfx, const char *name);
+bool        dtr_postfx_push_name(dtr_postfx_t *pfx, const char *name, float strength);
+void        dtr_postfx_set_runtime(dtr_postfx_t *pfx, dtr_runtime_t *runtime);
+int32_t     dtr_postfx_custom_count(const dtr_postfx_t *pfx);
+const char *dtr_postfx_custom_name(const dtr_postfx_t *pfx, int32_t index);
 
 /**
  * \brief           Set a parameter on a stack entry by index

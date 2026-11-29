@@ -102,6 +102,11 @@ bool dtr_runtime_call_argv(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *ar
 void dtr_runtime_drain_jobs(dtr_runtime_t *rt);
 
 /**
+ * Capture the pending QuickJS exception into the runtime error overlay.
+ */
+void dtr_runtime_capture_exception(dtr_runtime_t *rt);
+
+/**
  * \brief           Parse a JSON string using the JS context
  * \param[in]       rt: Runtime
  * \param[in]       json: JSON string

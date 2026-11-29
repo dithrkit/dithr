@@ -67,8 +67,22 @@ interface DithrTweenHandle {
 
 interface DithrPostfxChain {
     _idx: number;
-    set(param: string, value: number): DithrPostfxChain;
+    set(param: number, value: number): DithrPostfxChain;
 }
+
+type DithrPostfxPixel = readonly [r: number, g: number, b: number, a: number];
+type DithrPostfxCallback = (
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    strength: number,
+    params: readonly number[],
+) => DithrPostfxPixel | null | undefined;
 
 interface DithrPerfResult {
     cpu: number;
@@ -439,15 +453,19 @@ interface DithrMus {
 // ---------------------------------------------------------------------------
 
 interface DithrPostfx {
-    push(effect_id?: number, intensity?: number): void;
+    push(effect_id?: number | string, intensity?: number): void;
     pop(): void;
     clear(): void;
-    set(index: number, param: string, value: number): void;
-    use(name: string): DithrPostfxChain;
+    set(index: number, param: number, value: number): void;
+    use(name: string): DithrPostfxChain | undefined;
     stack(names: string[]): void;
     available(): string[];
     save(): void;
     restore(): void;
+    /** Register a portable software per-pixel effect. */
+    define(name: string, callback: DithrPostfxCallback): boolean;
+    /** GPU shader programs are not supported by the native/WASM renderer. */
+    useShader(shader: string): false;
 
     readonly NONE: number;
     readonly CRT: number;

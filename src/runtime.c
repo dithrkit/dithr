@@ -130,7 +130,7 @@ void dtr_runtime_bc_cache_clear(void)
 /**
  * \brief           Extract exception message + line from context
  */
-static void prv_capture_exception(dtr_runtime_t *rt)
+void dtr_runtime_capture_exception(dtr_runtime_t *rt)
 {
     JSValue     exc;
     JSValue     stack;
@@ -479,7 +479,7 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
         result =
             JS_Eval(rt->ctx, code, len, filename, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
         if (JS_IsException(result)) {
-            prv_capture_exception(rt);
+            dtr_runtime_capture_exception(rt);
             JS_FreeValue(rt->ctx, result);
             return false;
         }
@@ -489,7 +489,7 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
         /* Execute the compiled module */
         result = JS_EvalFunction(rt->ctx, result);
         if (JS_IsException(result)) {
-            prv_capture_exception(rt);
+            dtr_runtime_capture_exception(rt);
             JS_FreeValue(rt->ctx, result);
             return false;
         }
@@ -531,7 +531,7 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
     } else {
         result = JS_Eval(rt->ctx, code, len, filename, JS_EVAL_TYPE_GLOBAL);
         if (JS_IsException(result)) {
-            prv_capture_exception(rt);
+            dtr_runtime_capture_exception(rt);
             JS_FreeValue(rt->ctx, result);
             return false;
         }
@@ -567,7 +567,7 @@ bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
 
     result = JS_Call(rt->ctx, func, global, 0, NULL);
     if (JS_IsException(result)) {
-        prv_capture_exception(rt);
+        dtr_runtime_capture_exception(rt);
         JS_FreeValue(rt->ctx, result);
         JS_FreeValue(rt->ctx, func);
         JS_FreeValue(rt->ctx, global);
@@ -605,7 +605,7 @@ bool dtr_runtime_call_argv(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *ar
 
     result = JS_Call(rt->ctx, func, global, argc, argv);
     if (JS_IsException(result)) {
-        prv_capture_exception(rt);
+        dtr_runtime_capture_exception(rt);
         JS_FreeValue(rt->ctx, result);
         JS_FreeValue(rt->ctx, func);
         JS_FreeValue(rt->ctx, global);
@@ -632,7 +632,7 @@ void dtr_runtime_drain_jobs(dtr_runtime_t *rt)
         err = JS_ExecutePendingJob(rt->rt, &pctx);
         if (err <= 0) {
             if (err < 0) {
-                prv_capture_exception(rt);
+                dtr_runtime_capture_exception(rt);
             }
             break;
         }
@@ -649,7 +649,7 @@ JSValue dtr_runtime_parse_json(dtr_runtime_t *rt, const char *json, size_t len)
 
     result = JS_ParseJSON(rt->ctx, json, len, "<json>");
     if (JS_IsException(result)) {
-        prv_capture_exception(rt);
+        dtr_runtime_capture_exception(rt);
     }
     return result;
 }

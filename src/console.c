@@ -1348,6 +1348,7 @@ bool dtr_console_reload(dtr_console_t *con)
     /* Install new runtime */
     con->runtime   = new_rt;
     con->cart->ctx = con->runtime->ctx;
+    dtr_postfx_set_runtime(con->postfx, con->runtime);
 
     /* ---- 6. Call _restore(state) if we have saved state ---- */
     if (saved_json != NULL) {
