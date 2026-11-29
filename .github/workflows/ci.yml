@@ -348,7 +348,9 @@ jobs:
               with:
                   node-version: 26
                   cache: npm
-                  cache-dependency-path: examples/hello_world/package-lock.json
+                  cache-dependency-path: |
+                      examples/hello_world/package-lock.json
+                      examples/postfx_demo/package-lock.json
 
             - name: Build smoke-test cart
               working-directory: examples/hello_world
@@ -451,6 +453,34 @@ jobs:
                       build/wasm/dithr.wasm
                   retention-days: 1
 
+            - name: Build custom postfx browser cart
+              working-directory: examples/postfx_demo
+              run: |
+                  npm ci --ignore-scripts
+                  npm run build
+
+            - name: Stage custom postfx browser cart
+              run: node tools/stage-cart.js examples/postfx_demo "$RUNNER_TEMP/dithr-postfx-cart"
+
+            - name: Relink custom postfx browser build
+              run: |
+                  cmake --preset wasm
+                    -DDTR_WASM_CART_DIR=$RUNNER_TEMP/dithr-postfx-cart
+                    -DCMAKE_C_COMPILER_LAUNCHER=ccache
+                  rm -f build/wasm/dithr.data build/wasm/dithr.data.js
+                  cmake --build build/wasm
+
+            - name: Upload custom postfx browser build
+              uses: actions/upload-artifact@v7
+              with:
+                  name: wasm-postfx-build
+                  path: |
+                      build/wasm/dithr.data
+                      build/wasm/dithr.js
+                      build/wasm/dithr.wasm
+                      build/wasm/dithr.html
+                  retention-days: 1
+
             - name: Configure tests
               run: >
                   cmake -B build/wasm-test -G Ninja
@@ -517,6 +547,19 @@ jobs:
 
             - name: Run browser smoke test
               working-directory: tests/wasm-browser
+              run: npx playwright test
+
+            - name: Download custom postfx browser build
+              uses: actions/download-artifact@v8
+              with:
+                  name: wasm-postfx-build
+                  path: build/wasm-postfx
+
+            - name: Test custom postfx browser behavior
+              working-directory: tests/wasm-browser
+              env:
+                  DTR_WASM_SERVE_DIR: ${{ github.workspace }}/build/wasm-postfx
+                  DTR_TEST_CUSTOM_POSTFX: "1"
               run: npx playwright test
 
     # ---------------------------------------------------------------------------

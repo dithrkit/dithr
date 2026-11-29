@@ -200,6 +200,8 @@ static void test_postfx_custom_names(void)
     DTR_ASSERT(dtr_postfx_define(pfx, "invert"));
     DTR_ASSERT(!dtr_postfx_define(pfx, "INVERT"));
     DTR_ASSERT(!dtr_postfx_define(pfx, "crt"));
+    DTR_ASSERT(!dtr_postfx_define(pfx, "__proto__"));
+    DTR_ASSERT(!dtr_postfx_define(pfx, "bad name"));
     DTR_ASSERT_EQ_INT(dtr_postfx_custom_count(pfx), 1);
     DTR_ASSERT_EQ_STR(dtr_postfx_custom_name(pfx, 0), "invert");
     DTR_ASSERT(dtr_postfx_push_name(pfx, "invert", 0.5f));
@@ -212,8 +214,9 @@ static void test_postfx_custom_names(void)
     DTR_ASSERT_EQ_INT(dtr_postfx_use(pfx, "missing"), -1);
     DTR_ASSERT_EQ_INT(dtr_postfx_custom_count(pfx), 1);
 
+    pfx->count = 0;
     dtr_postfx_push(pfx, DTR_POSTFX_CUSTOM, 1.0f);
-    DTR_ASSERT_EQ_INT(pfx->count, 1);
+    DTR_ASSERT_EQ_INT(pfx->count, 0);
 
     for (int32_t idx = 1; idx < DTR_POSTFX_MAX_CUSTOM; ++idx) {
         char name[DTR_POSTFX_NAME_LEN];

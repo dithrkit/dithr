@@ -9,5 +9,7 @@ module.exports = defineConfig({
     use: {
         headless: true,
         browserName: "chromium",
+        deviceScaleFactor: 2,
+        hasTouch: true,
     },
 });
