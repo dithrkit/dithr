@@ -5,6 +5,8 @@
 
 #include "postfx.h"
 
+#include "quickjs_compat.h"
+#include "runtime.h"
 #include "simd.h"
 
 #include <math.h>
@@ -52,12 +54,13 @@ void dtr_postfx_destroy(dtr_postfx_t *pfx)
 
 void dtr_postfx_push(dtr_postfx_t *pfx, dtr_postfx_id_t id, float strength)
 {
-    if (pfx->count >= DTR_POSTFX_MAX_STACK) {
+    if (pfx == NULL || pfx->count >= DTR_POSTFX_MAX_STACK || id >= DTR_POSTFX_BUILTIN_COUNT) {
         return;
     }
 
-    pfx->stack[pfx->count].id       = id;
-    pfx->stack[pfx->count].strength = strength;
+    pfx->stack[pfx->count].id           = id;
+    pfx->stack[pfx->count].custom_index = -1;
+    pfx->stack[pfx->count].strength     = strength;
     ++pfx->count;
 }
 
@@ -78,10 +81,18 @@ void dtr_postfx_set_param(dtr_postfx_t *pfx, int32_t index, int32_t param_idx, f
     if (index < 0 || index >= pfx->count) {
         return;
     }
+
     if (param_idx < 0 || param_idx >= DTR_POSTFX_MAX_PARAMS) {
         return;
     }
     pfx->stack[index].params[param_idx] = value;
+}
+
+void dtr_postfx_set_runtime(dtr_postfx_t *pfx, dtr_runtime_t *runtime)
+{
+    if (pfx != NULL) {
+        pfx->runtime = runtime;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -432,6 +443,160 @@ prv_apply_aberration(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h, 
     }
 }
 
+static uint8_t prv_custom_channel(JSContext *ctx, JSValue tuple, uint32_t index, bool *valid)
+{
+    JSValue value;
+    int32_t channel;
+
+    value = JS_GetPropertyUint32(ctx, tuple, index);
+    if (JS_ToInt32(ctx, &channel, value) != 0) {
+        *valid = false;
+        JS_FreeValue(ctx, value);
+        return 0;
+    }
+    JS_FreeValue(ctx, value);
+    if (channel < 0) {
+        channel = 0;
+    } else if (channel > 255) {
+        channel = 255;
+    }
+    return (uint8_t)channel;
+}
+
+static bool prv_apply_custom(dtr_postfx_t             *pfx,
+                             const dtr_postfx_entry_t *entry,
+                             uint32_t                 *pixels,
+                             int32_t                   w,
+                             int32_t                   h)
+{
+    JSContext  *ctx;
+    JSValue     global;
+    JSValue     callbacks;
+    JSValue     callback;
+    JSValue     params;
+    const char *name;
+
+    if (pfx->runtime == NULL || pfx->runtime->ctx == NULL || pfx->runtime->error_active ||
+        entry->custom_index < 0 || entry->custom_index >= pfx->custom_count) {
+        return false;
+    }
+
+    ctx       = pfx->runtime->ctx;
+    global    = JS_GetGlobalObject(ctx);
+    callbacks = JS_GetPropertyStr(ctx, global, "__dithrPostfxCallbacks");
+    name      = pfx->custom_names[entry->custom_index];
+    params    = JS_NewArray(ctx);
+
+    for (int32_t idx = 0; idx < DTR_POSTFX_MAX_PARAMS; ++idx) {
+        JS_SetPropertyUint32(ctx, params, (uint32_t)idx, JS_NewFloat64(ctx, entry->params[idx]));
+    }
+
+    if (!JS_IsObject(callbacks)) {
+        JS_FreeValue(ctx, params);
+        JS_FreeValue(ctx, callbacks);
+        JS_FreeValue(ctx, global);
+        JS_ThrowTypeError(ctx, "custom postfx '%s' is unavailable in this runtime", name);
+        dtr_runtime_capture_exception(pfx->runtime);
+        return false;
+    }
+
+    callback = JS_GetPropertyStr(ctx, callbacks, name);
+    if (!JS_IsFunction(ctx, callback)) {
+        JS_FreeValue(ctx, params);
+        JS_FreeValue(ctx, callback);
+        JS_FreeValue(ctx, callbacks);
+        JS_FreeValue(ctx, global);
+        JS_ThrowTypeError(ctx, "custom postfx '%s' is unavailable in this runtime", name);
+        dtr_runtime_capture_exception(pfx->runtime);
+        return false;
+    }
+
+    for (int32_t y = 0; y < h; ++y) {
+        for (int32_t x = 0; x < w; ++x) {
+            uint32_t px;
+            JSValue  args[10];
+            JSValue  result;
+
+            px      = pixels[(y * w) + x];
+            args[0] = JS_NewInt32(ctx, (int32_t)PX_R(px));
+            args[1] = JS_NewInt32(ctx, (int32_t)PX_G(px));
+            args[2] = JS_NewInt32(ctx, (int32_t)PX_B(px));
+            args[3] = JS_NewInt32(ctx, (int32_t)PX_A(px));
+            args[4] = JS_NewInt32(ctx, x);
+            args[5] = JS_NewInt32(ctx, y);
+            args[6] = JS_NewInt32(ctx, w);
+            args[7] = JS_NewInt32(ctx, h);
+            args[8] = JS_NewFloat64(ctx, entry->strength);
+            args[9] = JS_DupValue(ctx, params);
+            result  = JS_Call(ctx, callback, JS_UNDEFINED, countof(args), args);
+
+            for (size_t arg_idx = 0; arg_idx < countof(args); ++arg_idx) {
+                JS_FreeValue(ctx, args[arg_idx]);
+            }
+
+            if (JS_IsException(result)) {
+                JS_FreeValue(ctx, params);
+                JS_FreeValue(ctx, callback);
+                JS_FreeValue(ctx, callbacks);
+                JS_FreeValue(ctx, global);
+                dtr_runtime_capture_exception(pfx->runtime);
+                return false;
+            }
+
+            if (!JS_IsUndefined(result) && !JS_IsNull(result)) {
+                int64_t length;
+                bool    valid = true;
+                JSValue len_val;
+                uint8_t r;
+                uint8_t g;
+                uint8_t b;
+                uint8_t a;
+
+                if (!JS_IsArray(result)) {
+                    valid = false;
+                }
+                len_val = valid ? JS_GetPropertyStr(ctx, result, "length") : JS_UNDEFINED;
+                if (valid && JS_ToInt64(ctx, &length, len_val) != 0) {
+                    valid = false;
+                }
+                JS_FreeValue(ctx, len_val);
+                if (valid && length != 4) {
+                    valid = false;
+                }
+
+                if (valid) {
+                    r = prv_custom_channel(ctx, result, 0, &valid);
+                    g = prv_custom_channel(ctx, result, 1, &valid);
+                    b = prv_custom_channel(ctx, result, 2, &valid);
+                    a = prv_custom_channel(ctx, result, 3, &valid);
+                    if (valid) {
+                        pixels[(y * w) + x] = PX_PACK((uint32_t)r, (uint32_t)g, (uint32_t)b, a);
+                    }
+                }
+
+                if (!valid) {
+                    JS_FreeValue(ctx, result);
+                    JS_FreeValue(ctx, params);
+                    JS_FreeValue(ctx, callback);
+                    JS_FreeValue(ctx, callbacks);
+                    JS_FreeValue(ctx, global);
+                    JS_ThrowTypeError(
+                        ctx, "custom postfx callback must return a 4-channel array or null");
+                    dtr_runtime_capture_exception(pfx->runtime);
+                    return false;
+                }
+            }
+            JS_FreeValue(ctx, result);
+        }
+    }
+
+    JS_FreeValue(ctx, params);
+    JS_FreeValue(ctx, callback);
+    JS_FreeValue(ctx, callbacks);
+    JS_FreeValue(ctx, global);
+    return true;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Apply full pipeline                                                */
 /* ------------------------------------------------------------------ */
@@ -464,6 +629,10 @@ void dtr_postfx_apply(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h)
 
             case DTR_POSTFX_ABERRATION:
                 prv_apply_aberration(pfx, pixels, w, h, strength);
+                break;
+
+            case DTR_POSTFX_CUSTOM:
+                prv_apply_custom(pfx, entry, pixels, w, h);
                 break;
 
             case DTR_POSTFX_NONE:
@@ -504,10 +673,100 @@ int32_t dtr_postfx_use(dtr_postfx_t *pfx, const char *name)
 {
     dtr_postfx_id_t id;
 
-    id                     = dtr_postfx_id_from_name(name);
+    if (pfx == NULL || name == NULL) {
+        return -1;
+    }
+    id = dtr_postfx_id_from_name(name);
+    if (id != DTR_POSTFX_NONE || SDL_strcasecmp(name, "none") == 0) {
+        pfx->stack[0].custom_index = -1;
+    } else {
+        bool found = false;
+        for (int32_t idx = 0; idx < pfx->custom_count; ++idx) {
+            if (SDL_strcasecmp(name, pfx->custom_names[idx]) == 0) {
+                id                         = DTR_POSTFX_CUSTOM;
+                pfx->stack[0].custom_index = idx;
+                found                      = true;
+                break;
+            }
+        }
+        if (!found) {
+            return -1;
+        }
+    }
     pfx->count             = 1;
     pfx->stack[0].id       = id;
     pfx->stack[0].strength = 1.0f;
     SDL_strlcpy(pfx->stack[0].name, name, DTR_POSTFX_NAME_LEN);
     return 0;
+}
+
+bool dtr_postfx_define(dtr_postfx_t *pfx, const char *name)
+{
+    if (pfx == NULL || name == NULL || name[0] == '\0' || strlen(name) >= DTR_POSTFX_NAME_LEN) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < DTR_POSTFX_BUILTIN_COUNT; ++idx) {
+        if (SDL_strcasecmp(name, prv_effect_names[idx]) == 0) {
+            return false;
+        }
+    }
+    for (int32_t idx = 0; idx < pfx->custom_count; ++idx) {
+        if (SDL_strcmp(name, pfx->custom_names[idx]) == 0) {
+            return true;
+        }
+        if (SDL_strcasecmp(name, pfx->custom_names[idx]) == 0) {
+            return false;
+        }
+    }
+    if (pfx->custom_count >= DTR_POSTFX_MAX_CUSTOM) {
+        return false;
+    }
+    SDL_strlcpy(pfx->custom_names[pfx->custom_count], name, DTR_POSTFX_NAME_LEN);
+    ++pfx->custom_count;
+    return true;
+}
+
+bool dtr_postfx_push_name(dtr_postfx_t *pfx, const char *name, float strength)
+{
+    dtr_postfx_id_t id;
+    int32_t         custom_index = -1;
+
+    if (pfx == NULL || name == NULL) {
+        return false;
+    }
+    if (pfx->count >= DTR_POSTFX_MAX_STACK) {
+        return false;
+    }
+    id = dtr_postfx_id_from_name(name);
+    if (id == DTR_POSTFX_NONE && SDL_strcasecmp(name, "none") != 0) {
+        for (int32_t idx = 0; idx < pfx->custom_count; ++idx) {
+            if (SDL_strcasecmp(name, pfx->custom_names[idx]) == 0) {
+                id           = DTR_POSTFX_CUSTOM;
+                custom_index = idx;
+                break;
+            }
+        }
+        if (id != DTR_POSTFX_CUSTOM) {
+            return false;
+        }
+    }
+    pfx->stack[pfx->count].id           = id;
+    pfx->stack[pfx->count].custom_index = custom_index;
+    pfx->stack[pfx->count].strength     = strength;
+    SDL_strlcpy(pfx->stack[pfx->count].name, name, DTR_POSTFX_NAME_LEN);
+    ++pfx->count;
+    return true;
+}
+
+int32_t dtr_postfx_custom_count(const dtr_postfx_t *pfx)
+{
+    return pfx != NULL ? pfx->custom_count : 0;
+}
+
+const char *dtr_postfx_custom_name(const dtr_postfx_t *pfx, int32_t index)
+{
+    if (pfx == NULL || index < 0 || index >= pfx->custom_count) {
+        return NULL;
+    }
+    return pfx->custom_names[index];
 }

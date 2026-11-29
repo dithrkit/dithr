@@ -7,9 +7,10 @@
 //   - Adjust intensity and parameters
 //   - Query available effects
 //   - Save / restore the effect stack
+//   - Define a custom software per-pixel effect
 //
 // Number keys 1-4 toggle individual effects.
-// S = stack all.  C = clear.  +/- = adjust strength.
+// Space = stack all.  E = clear.  I = invert.  +/- = adjust strength.
 
 // --- State -----------------------------------------------------------
 
@@ -19,9 +20,14 @@ let strength = 1.0;
 let t = 0; // time accumulator for the demo scene
 const debugFlash = [0, 0, 0, 0];
 
+postfx.define('invert', (r, g, b, a, _x, _y, _w, _h, strength) => [
+    r + (255 - 2 * r) * strength,
+    g + (255 - 2 * g) * strength,
+    b + (255 - 2 * b) * strength,
+    a,
+]);
+
 // --- Callbacks -------------------------------------------------------
-
-
 
 export function _init(): void {
     effects = postfx.available();
@@ -54,6 +60,9 @@ export function _update(dt: number): void {
     if (key.btnp(key.V)) {
         toggle('aberration');
         debugFlash[3] = 0.3;
+    }
+    if (key.btnp(key.I)) {
+        toggle('invert');
     }
 
     // S = stack all active at once
@@ -97,7 +106,7 @@ function rebuildStack() {
     for (let i = 1; i < effects.length; ++i) {
         const name = effects[i];
         if (active[name]) {
-            postfx.push(i, strength);
+            postfx.push(name, strength);
         }
     }
 }
@@ -129,7 +138,7 @@ export function _draw(): void {
     }
 
     gfx.print(`strength: ${math.flr(strength * 100)}%`, 4, 26, 7);
-    gfx.print('up/dn=strength  spc=all  e=clear', 4, 34, 5);
+    gfx.print('up/dn=strength  spc=all  e=clear  i=invert', 4, 34, 5);
 
     // FPS widget
     sys.drawFps();

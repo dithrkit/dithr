@@ -618,9 +618,11 @@ Effects are managed as a stack applied after `_draw()`.
 | `set`       | `index, param, value`    | —            | Set a parameter on the effect at stack index                                   |
 | `use`       | `name`                   | chain object | Activate an effect by name. Returns `{ _idx, set(param, value) }` for chaining |
 | `stack`     | `names[]`                | —            | Clear and push an array of effects by name                                     |
-| `available` |                          | `string[]`   | List built-in effect names                                                     |
+| `available` |                          | `string[]`   | List built-in and custom effect names                                          |
 | `save`      |                          | —            | Snapshot the current effect stack                                              |
 | `restore`   |                          | —            | Restore a saved snapshot                                                       |
+| `define`    | `name, callback`         | `boolean`    | Register a portable CPU per-pixel effect                                       |
+| `useShader` | `shader`                 | `false`      | Reserved; GPU shader programs are not supported                                |
 
 ### Effect constants
 
@@ -643,13 +645,37 @@ All effects accept a `strength` parameter (0.0–1.0) controlling intensity.
 postfx.stack(["CRT", "SCANLINES"]);
 
 /* Fine-tune parameters */
-postfx.use("CRT").set("strength", 0.6);
+postfx.use("CRT").set(0, 0.6);
 
 /* Flash aberration on damage */
 postfx.push(postfx.ABERRATION, 1.0);
 // ... after a few frames:
 postfx.pop();
 ```
+
+### Custom software effects
+
+`postfx.define` registers a portable JavaScript per-pixel effect which runs on
+the framebuffer. The callback receives the current RGBA channels, pixel
+coordinates, framebuffer dimensions, effect strength, and eight numeric
+parameters:
+
+```js
+postfx.define("invert", (r, g, b, a, x, y, width, height, strength, params) => {
+    const amount = strength;
+    return [r + (255 - 2 * r) * amount, g + (255 - 2 * g) * amount, b + (255 - 2 * b) * amount, a];
+});
+
+postfx.use("invert");
+```
+
+Return `[r, g, b, a]` to replace the pixel, or `null`/`undefined` to leave it
+unchanged. Channels are clamped to 0–255. Custom effects are included in
+`available()` and may be used with `use()` and `stack()`.
+
+Custom callbacks execute once per framebuffer pixel and can be expensive.
+`useShader` currently returns `false`; actual GPU shaders are not part of the
+software/native/WASM pipeline.
 
 ---
 

@@ -192,6 +192,40 @@ static void test_postfx_use(void)
     DTR_PASS();
 }
 
+static void test_postfx_custom_names(void)
+{
+    dtr_postfx_t *pfx = dtr_postfx_create(TW, TH);
+
+    DTR_ASSERT(dtr_postfx_define(pfx, "invert"));
+    DTR_ASSERT(dtr_postfx_define(pfx, "invert"));
+    DTR_ASSERT(!dtr_postfx_define(pfx, "INVERT"));
+    DTR_ASSERT(!dtr_postfx_define(pfx, "crt"));
+    DTR_ASSERT_EQ_INT(dtr_postfx_custom_count(pfx), 1);
+    DTR_ASSERT_EQ_STR(dtr_postfx_custom_name(pfx, 0), "invert");
+    DTR_ASSERT(dtr_postfx_push_name(pfx, "invert", 0.5f));
+    DTR_ASSERT_EQ_INT(pfx->stack[0].id, DTR_POSTFX_CUSTOM);
+    DTR_ASSERT_EQ_INT(pfx->stack[0].custom_index, 0);
+    DTR_ASSERT_EQ_INT(pfx->stack[0].id, DTR_POSTFX_CUSTOM);
+
+    pfx->count = 0;
+    DTR_ASSERT_EQ_INT(dtr_postfx_use(pfx, "invert"), 0);
+    DTR_ASSERT_EQ_INT(dtr_postfx_use(pfx, "missing"), -1);
+    DTR_ASSERT_EQ_INT(dtr_postfx_custom_count(pfx), 1);
+
+    dtr_postfx_push(pfx, DTR_POSTFX_CUSTOM, 1.0f);
+    DTR_ASSERT_EQ_INT(pfx->count, 1);
+
+    for (int32_t idx = 1; idx < DTR_POSTFX_MAX_CUSTOM; ++idx) {
+        char name[DTR_POSTFX_NAME_LEN];
+        SDL_snprintf(name, sizeof(name), "custom_%d", idx);
+        DTR_ASSERT(dtr_postfx_define(pfx, name));
+    }
+    DTR_ASSERT(!dtr_postfx_define(pfx, "overflow"));
+
+    dtr_postfx_destroy(pfx);
+    DTR_PASS();
+}
+
 /* ------------------------------------------------------------------ */
 /*  apply                                                              */
 /* ------------------------------------------------------------------ */
@@ -429,6 +463,7 @@ int main(void)
     DTR_RUN_TEST(test_postfx_id_from_name);
     DTR_RUN_TEST(test_postfx_available);
     DTR_RUN_TEST(test_postfx_use);
+    DTR_RUN_TEST(test_postfx_custom_names);
 
     /* Apply pipeline */
     DTR_RUN_TEST(test_postfx_apply_empty_noop);
