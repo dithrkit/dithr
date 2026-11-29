@@ -463,12 +463,14 @@ jobs:
               run: node tools/stage-cart.js examples/postfx_demo "$RUNNER_TEMP/dithr-postfx-cart"
 
             - name: Relink custom postfx browser build
-              run: |
+              run: >
                   cmake --preset wasm
-                    -DDTR_WASM_CART_DIR=$RUNNER_TEMP/dithr-postfx-cart
-                    -DCMAKE_C_COMPILER_LAUNCHER=ccache
-                  rm -f build/wasm/dithr.data build/wasm/dithr.data.js
-                  cmake --build build/wasm
+                  -DDTR_WASM_CART_DIR=$RUNNER_TEMP/dithr-postfx-cart
+                  -DCMAKE_C_COMPILER_LAUNCHER=ccache
+              shell: bash
+
+            - name: Build custom postfx browser output
+              run: cmake --build build/wasm --target dithr
 
             - name: Upload custom postfx browser build
               uses: actions/upload-artifact@v7
