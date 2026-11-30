@@ -85,7 +85,7 @@
 #define CONSOLE_JS_STACK_KB 512
 #endif
 #ifndef CONSOLE_VERSION
-#define CONSOLE_VERSION "0.5.5"
+#define CONSOLE_VERSION "0.5.6"
 #endif
 
 /* Convenience aliases used by subsystem code */
