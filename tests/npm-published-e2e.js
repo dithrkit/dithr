@@ -33,6 +33,20 @@ function run(command, args, cwd = workDir) {
     }
 }
 
+async function runWithRetry(command, args, cwd = workDir, label = "npm operation") {
+    const deadline = Date.now() + 5 * 60 * 1000;
+    while (true) {
+        try {
+            run(command, args, cwd);
+            return;
+        } catch (error) {
+            if (Date.now() >= deadline) throw error;
+            console.log(`${label} failed; retrying in 15 seconds`);
+            await new Promise((resolve) => setTimeout(resolve, 15000));
+        }
+    }
+}
+
 function packageVersion(name) {
     const result = spawnSync(npm, ["view", `@dithrkit/${name}@${version}`, "version", "--json"], {
         cwd: workDir,
@@ -52,13 +66,20 @@ function packageVersion(name) {
 
 async function waitForPackages() {
     const deadline = Date.now() + 5 * 60 * 1000;
+    let stablePasses = 0;
     while (true) {
         const missing = packages.filter((name) => packageVersion(name) !== version);
-        if (missing.length === 0) return;
+        if (missing.length === 0) {
+            stablePasses += 1;
+            if (stablePasses >= 3) return;
+            console.log(`npm packages visible (${stablePasses}/3 consecutive checks)`);
+        } else {
+            stablePasses = 0;
+            console.log(`Waiting for npm propagation: ${missing.join(", ")}`);
+        }
         if (Date.now() >= deadline) {
             throw new Error(`npm packages not visible for ${version}: ${missing.join(", ")}`);
         }
-        console.log(`Waiting for npm propagation: ${missing.join(", ")}`);
         await new Promise((resolve) => setTimeout(resolve, 15000));
     }
 }
@@ -102,7 +123,7 @@ function requiredRuntimePackagesInstalled(projectDir) {
 async function installProjectDependencies(projectDir) {
     const deadline = Date.now() + 5 * 60 * 1000;
     while (true) {
-        run(npm, ["install"], projectDir);
+        await runWithRetry(npm, ["install"], projectDir, "Project dependency install");
         if (requiredRuntimePackagesInstalled(projectDir)) return;
         if (Date.now() >= deadline) {
             throw new Error(
@@ -112,7 +133,7 @@ async function installProjectDependencies(projectDir) {
         console.log(
             `Runtime package @dithrkit/${currentPlatformPackage()}@${version} was omitted; retrying install`,
         );
-        run(
+        await runWithRetry(
             npm,
             [
                 "install",
@@ -121,6 +142,7 @@ async function installProjectDependencies(projectDir) {
                 `@dithrkit/wasm@${version}`,
             ],
             projectDir,
+            "Runtime package install",
         );
         await new Promise((resolve) => setTimeout(resolve, 15000));
     }
@@ -130,7 +152,12 @@ async function main() {
     fs.mkdirSync(workDir, { recursive: true });
     await waitForPackages();
     run(npm, ["init", "--yes"]);
-    run(npm, ["install", "--no-save", `@dithrkit/create@${version}`]);
+    await runWithRetry(
+        npm,
+        ["install", "--no-save", `@dithrkit/create@${version}`],
+        workDir,
+        "Create package install",
+    );
     const createEntry = path.join(workDir, "node_modules", "@dithrkit", "create", "index.js");
     assertFile(createEntry);
 
