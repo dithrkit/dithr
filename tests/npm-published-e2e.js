@@ -70,6 +70,62 @@ function assertFile(file) {
     }
 }
 
+function currentPlatformPackage() {
+    if (process.platform === "darwin" && process.arch === "arm64") return "darwin-arm64";
+    if (process.platform === "win32" && process.arch === "x64") return "win32-x64";
+    if (process.platform === "linux" && process.arch === "x64") return "linux-x64";
+    if (process.platform === "linux" && process.arch === "arm64") return "linux-arm64";
+    throw new Error(`Unsupported verification platform: ${process.platform}-${process.arch}`);
+}
+
+function packageInstalled(projectDir, packageName) {
+    const packagePath = path.join(
+        projectDir,
+        "node_modules",
+        "@dithrkit",
+        packageName,
+        "package.json",
+    );
+    return (
+        fs.existsSync(packagePath) &&
+        JSON.parse(fs.readFileSync(packagePath, "utf-8")).version === version
+    );
+}
+
+function requiredRuntimePackagesInstalled(projectDir) {
+    return (
+        packageInstalled(projectDir, currentPlatformPackage()) &&
+        packageInstalled(projectDir, "wasm")
+    );
+}
+
+async function installProjectDependencies(projectDir) {
+    const deadline = Date.now() + 5 * 60 * 1000;
+    while (true) {
+        run(npm, ["install"], projectDir);
+        if (requiredRuntimePackagesInstalled(projectDir)) return;
+        if (Date.now() >= deadline) {
+            throw new Error(
+                `Platform package @dithrkit/${currentPlatformPackage()} was not installed`,
+            );
+        }
+        console.log(
+            `Runtime package @dithrkit/${currentPlatformPackage()}@${version} was omitted; retrying install`,
+        );
+        run(
+            npm,
+            [
+                "install",
+                "--no-save",
+                `@dithrkit/${currentPlatformPackage()}@${version}`,
+                `@dithrkit/wasm@${version}`,
+            ],
+            projectDir,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 15000));
+    }
+}
+
 async function main() {
     fs.mkdirSync(workDir, { recursive: true });
     await waitForPackages();
@@ -87,7 +143,7 @@ async function main() {
         if (projectType === "typescript") createArgs.push("--typescript");
         run(process.execPath, createArgs);
 
-        run(npm, ["install"], projectDir);
+        await installProjectDependencies(projectDir);
         run(npm, ["audit", "--audit-level=high"], projectDir);
         run(npm, ["run", "lint"], projectDir);
         run(npm, ["run", "format:check"], projectDir);
