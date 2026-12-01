@@ -441,6 +441,28 @@ static void test_postfx_define_custom(void)
     DTR_PASS();
 }
 
+static void test_postfx_custom_params_update(void)
+{
+    test_ctx_t *tc        = prv_setup();
+    uint32_t    pixels[1] = {0x000000FFu};
+
+    prv_register(tc, dtr_postfx_api_register);
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "postfx.define('param', (r,g,b,a,x,y,w,h,s,p) => "
+                             "[p[0], g, b, a])"));
+    prv_eval_void(tc, "postfx.use('param').set(0, 42)");
+    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
+    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 42);
+
+    dtr_runtime_clear_error(tc->rt);
+    prv_eval_void(tc, "postfx.set(0, 0, 99)");
+    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
+    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 99);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_postfx_define_rejects_invalid(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -469,6 +491,29 @@ static void test_postfx_custom_invalid_result(void)
 
     DTR_ASSERT(tc->rt->error_active);
     DTR_ASSERT_EQ_INT(pixels[0], 0x102030FFu);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_postfx_custom_recovers_after_error(void)
+{
+    test_ctx_t *tc        = prv_setup();
+    uint32_t    pixels[1] = {0x102030FFu};
+
+    prv_register(tc, dtr_postfx_api_register);
+    prv_eval_void(tc,
+                  "let fail = true; postfx.define('recover', (r,g,b,a) => { "
+                  "if (fail) { fail = false; throw new Error('once'); } "
+                  "return [255,g,b,a]; })");
+    prv_eval_void(tc, "postfx.use('recover')");
+    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
+    DTR_ASSERT(tc->rt->error_active);
+
+    dtr_runtime_clear_error(tc->rt);
+    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
+    DTR_ASSERT(!tc->rt->error_active);
+    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 255);
 
     prv_teardown(tc);
     DTR_PASS();
@@ -569,8 +614,10 @@ int main(void)
     DTR_RUN_TEST(test_postfx_clear);
     DTR_RUN_TEST(test_postfx_save_restore);
     DTR_RUN_TEST(test_postfx_define_custom);
+    DTR_RUN_TEST(test_postfx_custom_params_update);
     DTR_RUN_TEST(test_postfx_define_rejects_invalid);
     DTR_RUN_TEST(test_postfx_custom_invalid_result);
+    DTR_RUN_TEST(test_postfx_custom_recovers_after_error);
 
     /* UI API — 4 tests */
     DTR_RUN_TEST(test_ui_rect);
