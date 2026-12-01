@@ -81,8 +81,8 @@ publication, and post-publish consumer verification. For a patch release:
 1. Release `vX.Y.Z-rc.1` and confirm all seven npm packages appear on `next`.
 2. Confirm the RC GitHub assets and `SHA256SUMS` pass the verification job.
 3. Run the RC through the JavaScript and TypeScript consumer flows.
-4. Release `vX.Y.Z`; the release job promotes `latest`, removes stale `next`
-   tags, and verifies all package dist tags before post-publish checks run.
+4. Release `vX.Y.Z`; the release job verifies `latest` for all packages before
+   post-publish checks run. A prior RC may remain on `next`.
 5. Confirm GitHub assets and Pages.
 
 If a published release is faulty:
