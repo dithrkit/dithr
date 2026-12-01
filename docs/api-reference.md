@@ -326,7 +326,7 @@ games).
 
 **Map object shape:**
 
-```js
+```ts
 {
     name: string,
     type: string,
@@ -930,7 +930,8 @@ traversal are rejected with a `RangeError`.
 | `drawFps`   |            | —                      | Draw a colour-coded FPS counter with graph in the top-right corner. Green ≥ 90 %, yellow ≥ 50 %, red < 50 % |
 
 ```js
-/* Show FPS and frame budget */\nconst p = sys.perf();
+/* Show FPS and frame budget */
+const p = sys.perf();
 sys.log("FPS: " + math.flr(p.fps) + "  CPU: " + math.flr(p.cpu * 100) + "%");
 
 /* Measure a custom section */

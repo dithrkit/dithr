@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const test = require("node:test");
 
 const sdkRoot = path.resolve(__dirname, "..");
@@ -105,4 +106,20 @@ test("registered API functions are documented in the API reference", () => {
     }
 
     assert.deepEqual(missing, []);
+});
+
+test("API reference JavaScript examples are syntactically valid", () => {
+    const source = fs.readFileSync(referencePath, "utf-8");
+    const examples = [...source.matchAll(/```js\n([\s\S]*?)```/g)].map((match) => match[1]);
+    const diagnostics = [];
+
+    for (const [index, example] of examples.entries()) {
+        try {
+            new vm.Script(example, { filename: `api-reference-${index + 1}.js` });
+        } catch (error) {
+            diagnostics.push(`example ${index + 1}: ${error.message}`);
+        }
+    }
+
+    assert.deepEqual(diagnostics, []);
 });
