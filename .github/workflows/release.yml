@@ -414,11 +414,11 @@ jobs:
                   for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
                     NAME="@dithrkit/$pkg"
                     if npm view "$NAME@$VERSION" version --json >/dev/null 2>&1; then
-                      echo "::error::$NAME@$VERSION is already published."
-                      exit 1
+                      echo "$NAME@$VERSION is already published; it will be skipped."
+                    else
+                      echo "$NAME@$VERSION is not published yet."
                     fi
                   done
-                  echo "Verified $VERSION is unpublished for all @dithrkit packages."
 
             - name: Download platform packages
               uses: actions/download-artifact@v8
@@ -478,20 +478,25 @@ jobs:
                     echo "tag=" >> "$GITHUB_OUTPUT"
                   fi
 
-            - name: Publish platform packages
+            - name: Publish npm packages
               run: |
-                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm; do
+                  VERSION="${GITHUB_REF_NAME#v}"
+                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
+                    NAME="@dithrkit/$pkg"
+                    if npm view "$NAME@$VERSION" version --json >/dev/null 2>&1; then
+                      echo "Skipping $NAME@$VERSION because it is already published."
+                      continue
+                    fi
+
                     if ! npm publish "./packages/$pkg" --provenance --access public ${{ steps.npm-tag.outputs.tag }}; then
-                      echo "::error::Failed publishing @dithrkit/$pkg."
+                      if npm view "$NAME@$VERSION" version --json >/dev/null 2>&1; then
+                        echo "$NAME@$VERSION became available during publication; continuing."
+                        continue
+                      fi
+                      echo "::error::Failed publishing $NAME@$VERSION."
                       exit 1
                     fi
                   done
-
-            - name: Publish SDK
-              run: npm publish ./packages/sdk --provenance --access public ${{ steps.npm-tag.outputs.tag }}
-
-            - name: Publish create package
-              run: npm publish ./packages/create --provenance --access public ${{ steps.npm-tag.outputs.tag }}
 
             - name: Verify npm dist tags
               run: node tests/npm-dist-tags.js "${GITHUB_REF_NAME#v}"
@@ -511,6 +516,9 @@ jobs:
                   node-version: 26
                   cache: npm
                   cache-dependency-path: tests/wasm-browser/package-lock.json
+
+            - name: Verify npm dist tags
+              run: node tests/npm-dist-tags.js ${{ github.ref_name }}
 
             - name: Test published npm consumer flows
               env:
