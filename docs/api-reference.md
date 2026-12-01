@@ -1062,7 +1062,7 @@ all active tweens.
 | `cancelAll` |                                | —                          | Cancel all active tweens                                           |
 | `sequence`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps sequentially                                        |
 | `parallel`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps concurrently                                        |
-| `seqVal`    | `handle_or_id, default?`       | `float`                    | Current sequence value                                             |
+| `seqVal`    | `handle_or_id`                  | `float`                    | Current sequence value                                             |
 | `seqDone`   | `handle_or_id`                 | `bool`                     | Whether the sequence is finished                                   |
 | `seqCancel` | `handle_or_id`                 | —                          | Cancel a sequence                                                  |
 
