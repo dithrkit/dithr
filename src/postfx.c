@@ -490,6 +490,13 @@ static bool prv_apply_custom(dtr_postfx_t             *pfx,
     for (int32_t idx = 0; idx < DTR_POSTFX_MAX_PARAMS; ++idx) {
         JS_SetPropertyUint32(ctx, params, (uint32_t)idx, JS_NewFloat64(ctx, entry->params[idx]));
     }
+    if (JS_FreezeObject(ctx, params) < 0) {
+        JS_FreeValue(ctx, params);
+        JS_FreeValue(ctx, callbacks);
+        JS_FreeValue(ctx, global);
+        dtr_runtime_capture_exception(pfx->runtime);
+        return false;
+    }
 
     if (!JS_IsObject(callbacks)) {
         JS_FreeValue(ctx, params);

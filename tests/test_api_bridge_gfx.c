@@ -459,6 +459,15 @@ static void test_postfx_custom_params_update(void)
     dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
     DTR_ASSERT_EQ_INT(pixels[0] >> 24, 99);
 
+    dtr_runtime_clear_error(tc->rt);
+    prv_eval_void(tc,
+                  "postfx.define('immutable', (r,g,b,a,x,y,w,h,s,p) => { "
+                  "p[0] = 5; return [p[0],g,b,a]; })");
+    prv_eval_void(tc, "postfx.use('immutable').set(0, 21)");
+    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
+    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 21);
+    DTR_ASSERT(!tc->rt->error_active);
+
     prv_teardown(tc);
     DTR_PASS();
 }

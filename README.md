@@ -56,6 +56,17 @@ cd my-game
 npm install
 ```
 
+To try prerelease builds:
+
+```bash
+npm create @dithrkit@next my-game
+cd my-game
+npm install
+```
+
+Prereleases are optional test channels and may contain breaking or experimental
+behavior. Use `@latest` (the default) for normal development.
+
 ### Develop
 
 Run your game natively with hot-reload (reloads on save):
