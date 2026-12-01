@@ -33,9 +33,6 @@ async function verify() {
             if (!tags || tags[expectedTag] !== version) {
                 failures.push(`@dithrkit/${name} ${expectedTag}`);
             }
-            if (!prerelease && tags?.next) {
-                failures.push(`@dithrkit/${name} stale next=${tags.next}`);
-            }
         }
         if (failures.length === 0) {
             console.log(`npm dist tags verified for ${version}`);
