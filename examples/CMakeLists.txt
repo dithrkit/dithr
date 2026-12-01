@@ -26,6 +26,7 @@
 #   sys_explorer       - System introspection, file I/O & clipboard
 #   tween_showcase     - Tweening, easing & runtime input remapping
 #   synth_demo         - Procedural sound synthesis with the synth API
+#   particles_demo     - Fixed-pool particle effects and render modes
 
 # Install example carts alongside the executable
 install(DIRECTORY
@@ -51,6 +52,7 @@ install(DIRECTORY
     sys_explorer
     tween_showcase
     synth_demo
+    particles_demo
     DESTINATION examples
     PATTERN "node_modules" EXCLUDE
 )

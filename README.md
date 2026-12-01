@@ -227,6 +227,7 @@ The `examples/` directory contains playable demo carts:
 | `collision_demo`   | Collision helpers — rect, circle, point & mixed tests    |
 | `sys_explorer`     | System introspection, file I/O & clipboard               |
 | `tween_showcase`   | Easing curves, tween pool, math utils & input remapping  |
+| `particles_demo`   | Particle bursts, fountains, trails & render modes        |
 | `editor`           | Built-in sprite, map, music, and SFX editors             |
 
 Run any example after building:
