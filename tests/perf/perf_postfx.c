@@ -49,6 +49,16 @@ int main(void)
     }
 
     DTR_PERF_BEGIN("postfx");
+    const uint64_t start = dtr_perf_ns_();
+    dtr_postfx_apply(con.postfx, pixels, WIDTH, HEIGHT);
+    const uint64_t elapsed = dtr_perf_ns_() - start;
+    if (elapsed > 25000000ULL) {
+        fprintf(stderr, "custom postfx frame exceeded 25ms: %.2fms\n", (double)elapsed / 1e6);
+        dtr_runtime_destroy(runtime);
+        dtr_postfx_destroy(con.postfx);
+        dtr_cart_destroy(con.cart);
+        return 1;
+    }
     DTR_BENCH(
         "custom identity 320x180", 20, 2, { dtr_postfx_apply(con.postfx, pixels, WIDTH, HEIGHT); });
     dtr_runtime_destroy(runtime);
