@@ -478,6 +478,24 @@ jobs:
             - name: Publish create package
               run: npm publish ./packages/create --provenance --access public ${{ steps.npm-tag.outputs.tag }}
 
+            - name: Synchronize npm dist tags
+              run: |
+                  VERSION="${GITHUB_REF_NAME#v}"
+                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
+                    NAME="@dithrkit/$pkg"
+                    if echo "$VERSION" | grep -qE '[-]'; then
+                      npm dist-tag add "$NAME@$VERSION" next
+                    else
+                      npm dist-tag add "$NAME@$VERSION" latest
+                      if npm view "$NAME" dist-tags.next --json >/dev/null 2>&1; then
+                        npm dist-tag rm "$NAME" next
+                      fi
+                    fi
+                  done
+
+            - name: Verify npm dist tags
+              run: node tests/npm-dist-tags.js "${GITHUB_REF_NAME#v}"
+
     verify-published:
         needs: publish-npm
         strategy:
