@@ -591,6 +591,7 @@ sfx.stop(-1);
 | `volume`    | `vol?`                         | —       | Set music volume 0.0 – 1.0                                                                            |
 | `getVolume` |                                | `float` | Get current music volume                                                                              |
 | `playing`   |                                | `bool`  | Is music playing?                                                                                     |
+| `current`   |                                | `int`   | Current music index, or -1 when none is active                                                        |
 
 ```js
 /* Start looping the title theme, then crossfade to gameplay music */

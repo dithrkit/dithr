@@ -446,6 +446,7 @@ interface DithrMus {
     volume(vol?: number): void;
     getVolume(): number;
     playing(): boolean;
+    current(): number;
 }
 
 // ---------------------------------------------------------------------------
