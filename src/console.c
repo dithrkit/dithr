@@ -841,18 +841,18 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
         case SDL_EVENT_FINGER_DOWN:
             dtr_touch_on_down(con->touch,
                               (int64_t)event->tfinger.fingerID,
-                              event->tfinger.x,
-                              event->tfinger.y,
+                              event->tfinger.x / (float)con->fb_width,
+                              event->tfinger.y / (float)con->fb_height,
                               event->tfinger.pressure);
             break;
 
         case SDL_EVENT_FINGER_MOTION:
             dtr_touch_on_motion(con->touch,
                                 (int64_t)event->tfinger.fingerID,
-                                event->tfinger.x,
-                                event->tfinger.y,
-                                event->tfinger.dx,
-                                event->tfinger.dy,
+                                event->tfinger.x / (float)con->fb_width,
+                                event->tfinger.y / (float)con->fb_height,
+                                event->tfinger.dx / (float)con->fb_width,
+                                event->tfinger.dy / (float)con->fb_height,
                                 event->tfinger.pressure);
             break;
 

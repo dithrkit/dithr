@@ -112,6 +112,19 @@ static void test_touch_finger_down(void)
     DTR_PASS();
 }
 
+static void test_touch_render_coordinate_normalization(void)
+{
+    dtr_touch_state_t *touch = dtr_touch_create(320, 180);
+
+    dtr_touch_on_down(touch, 42, 160.0f / 320.0f, 90.0f / 180.0f, 1.0f);
+
+    DTR_ASSERT_NEAR(dtr_touch_x(touch, 0), 160.0f, 0.1f);
+    DTR_ASSERT_NEAR(dtr_touch_y(touch, 0), 90.0f, 0.1f);
+
+    dtr_touch_destroy(touch);
+    DTR_PASS();
+}
+
 static void test_touch_finger_up(void)
 {
     dtr_touch_state_t *touch;
@@ -345,6 +358,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_touch_queries_out_of_range);
     DTR_RUN_TEST(test_touch_queries_null);
     DTR_RUN_TEST(test_touch_finger_down);
+    DTR_RUN_TEST(test_touch_render_coordinate_normalization);
     DTR_RUN_TEST(test_touch_finger_up);
     DTR_RUN_TEST(test_touch_pressed_clears_after_update);
     DTR_RUN_TEST(test_touch_released_clears_after_update);

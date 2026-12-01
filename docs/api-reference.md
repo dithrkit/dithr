@@ -669,6 +669,19 @@ postfx.define("invert", (r, g, b, a, x, y, width, height, strength, params) => {
 postfx.use("invert");
 ```
 
+Custom effects can consume up to eight numeric parameters:
+
+```js
+postfx.define("tint", (r, g, b, a, x, y, width, height, strength, params) => [
+    math.lerp(r, params[0], strength),
+    math.lerp(g, params[1], strength),
+    math.lerp(b, params[2], strength),
+    a,
+]);
+
+postfx.use("tint").set(0, 255).set(1, 64).set(2, 32);
+```
+
 Return `[r, g, b, a]` to replace the pixel, or `null`/`undefined` to leave it
 unchanged. Channels are clamped to 0–255. Custom effects are included in
 `available()` and may be used with `use()` and `stack()`.
