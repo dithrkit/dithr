@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- npm release reruns skip package versions that are already published.
+- Dist-tag verification waits up to 15 minutes for npm registry propagation.
+- Published-package verification checks synchronized dist tags before running
+  consumer tests.
+
 ## 0.5.8
 
 ### Added

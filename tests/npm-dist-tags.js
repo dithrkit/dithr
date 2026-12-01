@@ -13,7 +13,7 @@ if (!version) {
 const packages = ["win32-x64", "linux-x64", "linux-arm64", "darwin-arm64", "wasm", "sdk", "create"];
 const prerelease = version.includes("-");
 const expectedTag = prerelease ? "next" : "latest";
-const deadline = Date.now() + (Number(process.env.NPM_TAG_TIMEOUT_MS) || 5 * 60 * 1000);
+const deadline = Date.now() + (Number(process.env.NPM_TAG_TIMEOUT_MS) || 15 * 60 * 1000);
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 function distTags(name) {
