@@ -2,13 +2,13 @@
 //
 // Demonstrates: tween.start, tween.tick, tween.val, tween.done,
 //   tween.cancel, tween.cancelAll, tween.ease,
+//   tween.sequence, tween.parallel, tween.seqVal, tween.seqDone,
 //   math.smoothstep, math.pingpong, math.unlerp, math.remap,
 //   math.mid, math.sign, math.ceil, math.round, math.trunc, math.pow,
 //   math.rndRange, math.sin, math.cos, math.atan2,
 //   input.map, input.axis, input.clear
 
 // --- FPS widget ----------------------------------------------------------
-
 
 // -------------------------------------------------------------------------
 
@@ -38,6 +38,8 @@ let curveT = 0;
 const _tweens: number[] = [];
 let balls: any[] = [];
 const MAX_BALLS = 8;
+let sequenceHandle: DithrTweenHandle | null = null;
+let parallelHandle: DithrTweenHandle | null = null;
 
 // --- Math page ---
 let mathTimer = 0;
@@ -58,13 +60,19 @@ function applyInputScheme(idx: number) {
     input.map('move_left', [{ type: 0, code: SCHEMES[idx].left }]);
     input.map('move_right', [{ type: 0, code: SCHEMES[idx].right }]);
 }
-
 export function _init(): void {
     applyInputScheme(0);
+    sequenceHandle = tween.sequence([
+        { from: 20, to: 300, dur: 1.0, ease: 'easeInOut' },
+        { from: 300, to: 20, dur: 1.0, ease: 'easeOutBounce' },
+    ]);
+    parallelHandle = tween.parallel([
+        { from: 0, to: 14, dur: 1.0, ease: 'easeInOut' },
+        { from: 0, to: 8, dur: 1.0, ease: 'easeOutQuad' },
+    ]);
 }
 
 export function _update(dt: number): void {
-
     // Page navigation (disabled on input remap page to avoid arrow key conflict)
     if (page !== 3) {
         if (key.btnp(key.RIGHT) && !key.btn(key.LSHIFT)) {
@@ -84,6 +92,7 @@ export function _update(dt: number): void {
     }
 
     tween.tick(dt);
+    particles.update(dt);
 
     if (page === 0) {
         // Animate the curve preview
@@ -103,6 +112,17 @@ export function _update(dt: number): void {
                 ease: easeName,
                 y: startY,
                 col: math.rndInt(15) + 1,
+            });
+            particles.emit({
+                x: 10,
+                y: startY,
+                vx: 24,
+                vy: -8,
+                count: 6,
+                spread: 0.8,
+                life: 0.5,
+                color: 11,
+                color1: 5,
             });
         }
         // C cancels all
@@ -184,6 +204,16 @@ function drawTweenPage() {
         const done = tween.done(b.tw);
         gfx.circfill(math.flr(x), math.flr(b.y), 4, done ? 5 : b.col);
         gfx.print(b.ease, math.flr(x) + 6, math.flr(b.y) - 3, 6);
+    }
+    particles.draw();
+
+    if (sequenceHandle !== null) {
+        const x = tween.seqVal(sequenceHandle);
+        gfx.rectfill(x, 145, x + 6, 151, tween.seqDone(sequenceHandle) ? 5 : 12);
+    }
+    if (parallelHandle !== null) {
+        const size = tween.seqVal(parallelHandle);
+        gfx.rect(304, 16, 304 + size, 16 + size, 10);
     }
 
     // Trail line
