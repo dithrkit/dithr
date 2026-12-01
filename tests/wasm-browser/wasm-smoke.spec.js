@@ -116,6 +116,13 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         canvasBox.x + canvasBox.width / 2,
         canvasBox.y + canvasBox.height / 2,
     );
+    if (process.env.DTR_TEST_CUSTOM_POSTFX === "1") {
+        await expect
+            .poll(() => consoleLogs.some((line) => /postfx touch: \d+,\d+/.test(line)), {
+                timeout: 5000,
+            })
+            .toBe(true);
+    }
     await page.setViewportSize({ width: 800, height: 600 });
     await page.waitForTimeout(500);
     await expect

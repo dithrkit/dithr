@@ -21,3 +21,5 @@
 
 - Custom JavaScript effects execute once per framebuffer pixel. Use them
   sparingly and prefer built-in native effects for performance-sensitive carts.
+- The optional `perf_postfx` micro-benchmark tracks a full 320×180 custom-effect
+  frame for regression comparison.

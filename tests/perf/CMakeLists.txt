@@ -11,11 +11,15 @@
 # do not pull in a graphics or audio device.
 
 function(dtr_add_perf_test name source)
+    cmake_parse_arguments(ARG "" "LINK_LIB" "" ${ARGN})
+    if (NOT ARG_LINK_LIB)
+        set(ARG_LINK_LIB dithr_core_test)
+    endif()
     add_executable(${name} ${source})
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/..
     )
-    target_link_libraries(${name} PRIVATE dithr_core_test)
+    target_link_libraries(${name} PRIVATE ${ARG_LINK_LIB})
     set_target_properties(${name} PROPERTIES FOLDER "tests/perf")
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
@@ -29,3 +33,4 @@ endfunction()
 
 dtr_add_perf_test(perf_blit       perf_blit.c)
 dtr_add_perf_test(perf_primitives perf_primitives.c)
+dtr_add_perf_test(perf_postfx      perf_postfx.c LINK_LIB dithr_core)
