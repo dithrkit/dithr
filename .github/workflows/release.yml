@@ -327,10 +327,25 @@ jobs:
                     dithr-macos-arm64.tar.gz > SHA256SUMS
                   cat SHA256SUMS
 
+            - name: Determine release type
+              id: release-type
+              shell: bash
+              run: |
+                  VERSION="${GITHUB_REF_NAME#v}"
+                  if [[ "$VERSION" == *-* ]]; then
+                    echo "prerelease=true" >> "$GITHUB_OUTPUT"
+                    echo "make_latest=false" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "prerelease=false" >> "$GITHUB_OUTPUT"
+                    echo "make_latest=true" >> "$GITHUB_OUTPUT"
+                  fi
+
             - name: Create release
               uses: softprops/action-gh-release@v3
               with:
                   generate_release_notes: true
+                  prerelease: ${{ steps.release-type.outputs.prerelease }}
+                  make_latest: ${{ steps.release-type.outputs.make_latest }}
                   files: |
                       dithr-windows-x64.zip
                       dithr-linux-x64.tar.gz
