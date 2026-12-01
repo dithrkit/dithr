@@ -64,6 +64,9 @@ export function _update(dt: number): void {
     if (key.btnp(key.I)) {
         toggle('invert');
     }
+    if (touch.pressed(0)) {
+        sys.log(`postfx touch: ${math.flr(touch.x(0))},${math.flr(touch.y(0))}`);
+    }
 
     // S = stack all active at once
     if (key.btnp(key.SPACE)) {
