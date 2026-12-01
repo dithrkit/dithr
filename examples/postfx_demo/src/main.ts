@@ -26,6 +26,12 @@ postfx.define('invert', (r, g, b, a, _x, _y, _w, _h, strength) => [
     b + (255 - 2 * b) * strength,
     a,
 ]);
+postfx.define('tint', (r, g, b, a, _x, _y, _w, _h, strength, params) => [
+    math.lerp(r, params[0], strength),
+    math.lerp(g, params[1], strength),
+    math.lerp(b, params[2], strength),
+    a,
+]);
 
 // --- Callbacks -------------------------------------------------------
 
@@ -63,6 +69,9 @@ export function _update(dt: number): void {
     }
     if (key.btnp(key.I)) {
         toggle('invert');
+    }
+    if (key.btnp(key.T)) {
+        postfx.use('tint').set(0, 255).set(1, 64).set(2, 32);
     }
     if (touch.pressed(0)) {
         sys.log(`postfx touch: ${math.flr(touch.x(0))},${math.flr(touch.y(0))}`);
@@ -141,7 +150,7 @@ export function _draw(): void {
     }
 
     gfx.print(`strength: ${math.flr(strength * 100)}%`, 4, 26, 7);
-    gfx.print('up/dn=strength  spc=all  e=clear  i=invert', 4, 34, 5);
+    gfx.print('up/dn=strength  spc=all  e=clear  i=invert  t=tint', 4, 34, 5);
 
     // FPS widget
     sys.drawFps();

@@ -118,9 +118,18 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     );
     if (process.env.DTR_TEST_CUSTOM_POSTFX === "1") {
         await expect
-            .poll(() => consoleLogs.some((line) => /postfx touch: \d+,\d+/.test(line)), {
-                timeout: 5000,
-            })
+            .poll(
+                () => {
+                    const touchLog = consoleLogs.find((line) => line.includes("postfx touch:"));
+                    const match = touchLog?.match(/postfx touch: (\d+),(\d+)/);
+                    return (
+                        match !== undefined &&
+                        Math.abs(Number(match[1]) - 160) <= 2 &&
+                        Math.abs(Number(match[2]) - 90) <= 2
+                    );
+                },
+                { timeout: 5000 },
+            )
             .toBe(true);
     }
     await page.setViewportSize({ width: 800, height: 600 });
