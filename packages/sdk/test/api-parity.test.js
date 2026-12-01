@@ -9,6 +9,7 @@ const sdkRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(sdkRoot, "..", "..");
 const apiRoot = path.join(repoRoot, "src", "api");
 const typesPath = path.join(sdkRoot, "types", "dithr.d.ts");
+const referencePath = path.join(repoRoot, "docs", "api-reference.md");
 
 const namespaceTypes = new Map([
     ["cam", "DithrCam"],
@@ -84,4 +85,24 @@ test("TypeScript API methods are registered in the C runtime", () => {
     }
 
     assert.deepEqual(extra, []);
+});
+
+test("registered API functions are documented in the API reference", () => {
+    const source = fs.readFileSync(referencePath, "utf-8");
+    const missing = [];
+
+    for (const namespace of namespaceTypes.keys()) {
+        const heading = `## \`${namespace}\``;
+        const start = source.indexOf(heading);
+        assert.notEqual(start, -1, `Missing API reference section for ${namespace}`);
+        const nextHeading = source.indexOf("\n## `", start + heading.length);
+        const section = source.slice(start, nextHeading === -1 ? source.length : nextHeading);
+        for (const functionName of registeredFunctions(namespace)) {
+            if (!section.includes(`\`${functionName}\``)) {
+                missing.push(`${namespace}.${functionName}`);
+            }
+        }
+    }
+
+    assert.deepEqual(missing, []);
 });
