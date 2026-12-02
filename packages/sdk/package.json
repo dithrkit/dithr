@@ -55,7 +55,7 @@
     "@dithrkit/win32-x64": "0.5.6"
   },
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
+    "@eslint/js": "^10.0.1",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^10.0.0"
   }
