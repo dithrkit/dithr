@@ -115,6 +115,15 @@ npx dithrkit export --web       # browser-ready build
 npx dithrkit export --desktop   # standalone executable
 ```
 
+Web exports include a responsive pixel-art shell, user-controlled fullscreen
+button, and Dithr attribution. Opt in to an editable shell with:
+
+```bash
+npx dithrkit export --web --init-shell
+```
+
+This creates `web/shell.html` and configures it in `cart.json`.
+
 ### CLI reference
 
 | Command               | Description                                       |

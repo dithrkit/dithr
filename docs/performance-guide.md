@@ -251,8 +251,7 @@ be diffed across commits. Add new files to `tests/perf/CMakeLists.txt`
 via `dtr_add_perf_test(name source.c)` — they are auto-tagged with the
 `perf` CTest label and stay out of the coverage gate.
 
-For custom JavaScript post-processing, use the dedicated `perf_postfx`
- benchmark. It measures a full 320×180 identity effect and provides a stable
+ For native post-processing, use the dedicated `perf_postfx` benchmark. It measures a full 320×180 identity effect and provides a stable
  baseline for detecting per-pixel callback regressions.
 
 ## General Tips

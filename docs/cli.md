@@ -108,14 +108,33 @@ Export the cart for distribution.
 ```bash
 dithrkit export --web              # browser-ready build
 dithrkit export --web --out dist   # custom output directory
+dithrkit export --web --init-shell # opt in to an editable web shell
+dithrkit export --web --web-shell path/to/shell.html
 dithrkit export --desktop          # standalone executable
 ```
 
-| Option      | Description                             |
-| ----------- | --------------------------------------- |
-| `--web`     | Export for web (WASM)                   |
-| `--desktop` | Export as standalone desktop executable |
-| `--out`     | Output directory (default: `build/web`) |
+| Option               | Description                                                       |
+| -------------------- | ----------------------------------------------------------------- |
+| `--web`              | Export for web (WASM)                                             |
+| `--desktop`          | Export as standalone desktop executable                           |
+| `--out`              | Output directory (default: `build/web`)                           |
+| `--web-shell <path>` | Override the cart's web shell for this export                     |
+| `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart |
+| `--force`            | Overwrite or replace shell configuration during `--init-shell`    |
+
+The default web shell needs no cart configuration. `--init-shell` is intended
+for authors who want to edit the page and exits after creating the shell.
+
+Custom shells must contain `<canvas id="canvas">` and the
+`{{{ DITHR_SCRIPTS }}}` placeholder. The exporter replaces
+`{{{ DITHR_TITLE }}}` with the cart title and `{{{ DITHR_SCRIPTS }}}` with the
+WASM runtime, data loader, and `DithrWeb` helper scripts. Put the script
+placeholder after the canvas, typically at the end of `<body>`. Shell precedence
+is:
+
+```text
+--web-shell > cart.json web.shell > SDK default
+```
 
 ## Typical workflows
 

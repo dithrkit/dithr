@@ -1278,6 +1278,18 @@ static void test_sys_dimensions(void)
     DTR_PASS();
 }
 
+static void test_sys_scale(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    tc->con.cart->display.scale = 3;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.scale()"), 3);
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.scale(2)"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sys_target_fps(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1648,6 +1660,7 @@ int main(void)
 
     /* Sys API — 7 tests */
     DTR_RUN_TEST(test_sys_dimensions);
+    DTR_RUN_TEST(test_sys_scale);
     DTR_RUN_TEST(test_sys_target_fps);
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);

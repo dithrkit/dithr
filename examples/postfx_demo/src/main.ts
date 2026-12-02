@@ -7,7 +7,6 @@
 //   - Adjust intensity and parameters
 //   - Query available effects
 //   - Save / restore the effect stack
-//   - Define a custom software per-pixel effect
 //
 // Number keys 1-4 toggle individual effects.
 // Space = stack all.  E = clear.  I = invert.  +/- = adjust strength.
@@ -19,19 +18,6 @@ const active: Record<string, boolean> = {}; // name -> bool
 let strength = 1.0;
 let t = 0; // time accumulator for the demo scene
 const debugFlash = [0, 0, 0, 0];
-
-postfx.define('invert', (r, g, b, a, _x, _y, _w, _h, strength) => [
-    r + (255 - 2 * r) * strength,
-    g + (255 - 2 * g) * strength,
-    b + (255 - 2 * b) * strength,
-    a,
-]);
-postfx.define('tint', (r, g, b, a, _x, _y, _w, _h, strength, params) => [
-    math.lerp(r, params[0], strength),
-    math.lerp(g, params[1], strength),
-    math.lerp(b, params[2], strength),
-    a,
-]);
 
 // --- Callbacks -------------------------------------------------------
 
@@ -71,21 +57,19 @@ export function _update(dt: number): void {
         toggle('invert');
     }
     if (key.btnp(key.T)) {
-        postfx.use('tint').set(0, 255).set(1, 64).set(2, 32);
+        toggle('tint');
     }
     if (touch.pressed(0)) {
         sys.log(`postfx touch: ${math.flr(touch.x(0))},${math.flr(touch.y(0))}`);
     }
 
-    // S = stack all active at once
+    // Space = stack all effects at once
     if (key.btnp(key.SPACE)) {
-        const names = [];
+        const enableAll = !effects.slice(1).every((name) => active[name]);
         for (let i = 1; i < effects.length; ++i) {
-            // skip "none"
-            names.push(effects[i]);
-            active[effects[i]] = true;
+            active[effects[i]] = enableAll;
         }
-        postfx.stack(names);
+        rebuildStack();
         return;
     }
 
@@ -115,10 +99,19 @@ function toggle(name: string) {
 
 function rebuildStack() {
     postfx.clear();
+    let stackIndex = 0;
     for (let i = 1; i < effects.length; ++i) {
         const name = effects[i];
         if (active[name]) {
-            postfx.push(name, strength);
+            let effectStrength = strength;
+            if (name === 'tint') effectStrength *= 0.35;
+            postfx.push(name, effectStrength);
+            if (name === 'tint') {
+                postfx.set(stackIndex, 0, 255);
+                postfx.set(stackIndex, 1, 64);
+                postfx.set(stackIndex, 2, 32);
+            }
+            stackIndex++;
         }
     }
 }

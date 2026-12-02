@@ -9,12 +9,12 @@ a project to exporting it for distribution.
 
 Supported prebuilt native runtimes:
 
-| Platform | Architecture | Baseline |
-| -------- | ------------ | -------- |
-| Windows  | x64          | Windows 10 or newer |
+| Platform | Architecture | Baseline                              |
+| -------- | ------------ | ------------------------------------- |
+| Windows  | x64          | Windows 10 or newer                   |
 | macOS    | ARM64        | Current GitHub Actions macOS baseline |
-| Linux    | x64          | glibc 2.35+ |
-| Linux    | ARM64        | glibc 2.39+ |
+| Linux    | x64          | glibc 2.35+                           |
+| Linux    | ARM64        | glibc 2.39+                           |
 
 ## 1. Create a project
 
@@ -259,6 +259,17 @@ npx dithrkit export --web
 ```
 
 Outputs a browser-ready build to `build/web/`.
+
+The default export includes a fullscreen button and Dithr attribution. Browser
+fullscreen is always user-initiated; `display.fullscreen` applies to native
+exports only. To customize the page:
+
+```bash
+npx dithrkit export --web --init-shell
+```
+
+This creates `web/shell.html`, updates `cart.json`, and leaves the shell ready
+to edit. Carts that do not need web customization require no extra files.
 
 ### Desktop (standalone executable)
 
