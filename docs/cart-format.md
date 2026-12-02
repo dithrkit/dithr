@@ -35,7 +35,8 @@ my-game/
     "display": {
         "width": 320, // framebuffer width  (default 320)
         "height": 180, // framebuffer height (default 180)
-        "scale": 3, // initial window scale multiplier
+        "scale": 3, // initial native window scale multiplier (1-10)
+        "fullscreen": false, // start fullscreen on native platforms
         "scaleMode": "integer", // "integer", "letterbox", "stretch", or "overscan"
     },
 
@@ -55,6 +56,11 @@ my-game/
     // --- Audio ---
     "audio": {
         "channels": 8, // mixer channel count (default 8, max 16)
+    },
+
+    // --- Web export (optional) ---
+    "web": {
+        "shell": "web/shell.html",
     },
 
     // --- Input mappings ---

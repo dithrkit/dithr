@@ -1,0 +1,88 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const defaultShellPath = path.join(__dirname, "..", "templates", "shell.html");
+const webHelperPath = path.join(__dirname, "..", "templates", "dithr-web.js");
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function renderShell(shellPath, title, scripts) {
+    if (!fs.existsSync(shellPath)) {
+        throw new Error(`Web shell not found: ${shellPath}`);
+    }
+
+    let html = fs.readFileSync(shellPath, "utf-8");
+    const canvasMatch = /<canvas\b[^>]*\bid=(["'])canvas\1/i.exec(html);
+    if (!canvasMatch) {
+        throw new Error(`Web shell must contain <canvas id="canvas">: ${shellPath}`);
+    }
+    const scriptsIndex = html.indexOf("{{{ DITHR_SCRIPTS }}}");
+    if (scriptsIndex < 0) {
+        throw new Error(`Web shell is missing the {{{ DITHR_SCRIPTS }}} placeholder: ${shellPath}`);
+    }
+    if (scriptsIndex < canvasMatch.index) {
+        throw new Error(
+            `The {{{ DITHR_SCRIPTS }}} placeholder must follow the canvas: ${shellPath}`,
+        );
+    }
+
+    html = html.replaceAll("{{{ DITHR_TITLE }}}", escapeHtml(title || "dithr"));
+    html = html.replaceAll("{{{ DITHR_SCRIPTS }}}", scripts);
+    return html;
+}
+
+function resolveShellPath(cartPath, cart, overridePath) {
+    if (overridePath) {
+        return path.resolve(overridePath);
+    }
+
+    const configured = cart.web && typeof cart.web.shell === "string" ? cart.web.shell : null;
+    if (configured) {
+        return path.resolve(path.dirname(cartPath), configured);
+    }
+
+    return defaultShellPath;
+}
+
+function initializeShell(cartPath, cart, force) {
+    const cartDir = path.dirname(cartPath);
+    const relativeShellPath = path.join("web", "shell.html");
+    const shellPath = path.join(cartDir, relativeShellPath);
+    const configuredShell = cart.web && typeof cart.web.shell === "string" ? cart.web.shell : null;
+    const normalizedShell = configuredShell ? configuredShell.replace(/\\/g, "/") : null;
+
+    if (normalizedShell && normalizedShell !== "web/shell.html" && !force) {
+        throw new Error(
+            `cart.json already configures web.shell as "${configuredShell}". Use --force to replace it.`,
+        );
+    }
+    if (fs.existsSync(shellPath) && !force) {
+        if (normalizedShell === "web/shell.html") {
+            return cart;
+        }
+        throw new Error(`${relativeShellPath} already exists. Use --force to overwrite it.`);
+    }
+
+    fs.mkdirSync(path.dirname(shellPath), { recursive: true });
+    fs.copyFileSync(defaultShellPath, shellPath);
+    cart.web = cart.web && typeof cart.web === "object" ? cart.web : {};
+    cart.web.shell = relativeShellPath.split(path.sep).join("/");
+    fs.writeFileSync(cartPath, `${JSON.stringify(cart, null, 2)}\n`);
+    return cart;
+}
+
+module.exports = {
+    defaultShellPath,
+    initializeShell,
+    renderShell,
+    resolveShellPath,
+    webHelperPath,
+};

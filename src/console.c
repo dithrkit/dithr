@@ -331,6 +331,11 @@ size_t dtr_console_sizeof(void)
 
 dtr_console_t *dtr_console_create(const char *cart_path)
 {
+    return dtr_console_create_ex(cart_path, NULL);
+}
+
+dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_options_t *options)
+{
     dtr_console_t *con;
     char          *json_data;
     size_t         json_len;
@@ -371,10 +376,6 @@ dtr_console_t *dtr_console_create(const char *cart_path)
         }
         SDL_free(json_data);
 
-        if (!dtr_cart_validate(con->cart)) {
-            SDL_Log("Warning: cart values clamped to compiled ceilings");
-        }
-
         /* Store base path for relative asset resolution */
         {
             const char *sep;
@@ -397,6 +398,18 @@ dtr_console_t *dtr_console_create(const char *cart_path)
         }
     } else {
         SDL_Log("No cart file at '%s', using defaults", cart_path);
+    }
+
+    if (options != NULL) {
+        if (options->scale != 0) {
+            con->cart->display.scale = options->scale;
+        }
+        if (options->fullscreen_override) {
+            con->cart->display.fullscreen = options->fullscreen;
+        }
+    }
+    if (!dtr_cart_validate(con->cart)) {
+        SDL_Log("Warning: cart values clamped to compiled ceilings");
     }
 
     /* --- Update SDL app metadata from cart --- */
@@ -433,6 +446,16 @@ dtr_console_t *dtr_console_create(const char *cart_path)
         prv_console_cleanup(con);
         return NULL;
     }
+
+#ifndef __EMSCRIPTEN__
+    if (con->cart->display.fullscreen) {
+        if (SDL_SetWindowFullscreen(con->window, true)) {
+            con->fullscreen = true;
+        } else {
+            SDL_Log("Failed to enter fullscreen: %s", SDL_GetError());
+        }
+    }
+#endif
 
     SDL_SetRenderVSync(con->renderer, 0);
 
@@ -567,7 +590,6 @@ dtr_console_t *dtr_console_create(const char *cart_path)
     /* --- Ready --- */
     con->running     = true;
     con->paused      = false;
-    con->fullscreen  = false;
     con->frame_count = 0;
     con->time        = 0.0f;
     con->delta       = 0.0f;
@@ -645,6 +667,34 @@ dtr_console_t *dtr_console_create(const char *cart_path)
 #endif
 
     return con;
+}
+
+bool dtr_console_set_scale(dtr_console_t *con, int32_t scale)
+{
+#ifdef __EMSCRIPTEN__
+    (void)con;
+    (void)scale;
+    return false;
+#else
+    int32_t width;
+    int32_t height;
+
+    if (con == NULL || con->window == NULL || con->cart == NULL ||
+        scale < CONSOLE_MIN_WINDOW_SCALE || scale > CONSOLE_MAX_WINDOW_SCALE) {
+        return false;
+    }
+
+    width  = con->fb_width * scale;
+    height = con->fb_height * scale;
+    if (!SDL_SetWindowSize(con->window, width, height)) {
+        return false;
+    }
+
+    con->cart->display.scale = scale;
+    con->win_width           = width;
+    con->win_height          = height;
+    return true;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -765,13 +815,20 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 break;
             }
 #endif
+#ifndef __EMSCRIPTEN__
             /* Fullscreen toggle: F11 */
             if (event->key.scancode == SDL_SCANCODE_F11) {
-                con->fullscreen = !con->fullscreen;
-                SDL_SetWindowFullscreen(con->window, con->fullscreen);
-                dtr_event_emit(con->events, "sys:fullscreen", JS_UNDEFINED);
+                bool fullscreen = !con->fullscreen;
+
+                if (SDL_SetWindowFullscreen(con->window, fullscreen)) {
+                    con->fullscreen = fullscreen;
+                    dtr_event_emit(con->events, "sys:fullscreen", JS_UNDEFINED);
+                } else {
+                    SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
+                }
                 break;
             }
+#endif
 
             key = dtr_key_from_scancode(event->key.scancode);
             if (key != DTR_KEY_NONE) {
@@ -1348,7 +1405,6 @@ bool dtr_console_reload(dtr_console_t *con)
     /* Install new runtime */
     con->runtime   = new_rt;
     con->cart->ctx = con->runtime->ctx;
-    dtr_postfx_set_runtime(con->postfx, con->runtime);
 
     /* ---- 6. Call _restore(state) if we have saved state ---- */
     if (saved_json != NULL) {

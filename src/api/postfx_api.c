@@ -170,11 +170,6 @@ js_postfx_available(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     for (int32_t idx = 0; idx < count; ++idx) {
         JS_SetPropertyUint32(ctx, arr, (uint32_t)idx, JS_NewString(ctx, names[idx]));
     }
-    for (int32_t idx = 0; idx < dtr_postfx_custom_count(PFX(ctx)); ++idx) {
-        const char *custom_name;
-        custom_name = dtr_postfx_custom_name(PFX(ctx), idx);
-        JS_SetPropertyUint32(ctx, arr, (uint32_t)(count + idx), JS_NewString(ctx, custom_name));
-    }
     return arr;
 }
 
@@ -211,48 +206,6 @@ js_postfx_restore(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Custom software effects                                            */
-/* ------------------------------------------------------------------ */
-
-static JSValue js_postfx_define(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    const char *name;
-    JSValue     global;
-    JSValue     callbacks;
-
-    (void)this_val;
-    if (argc < 2 || !JS_IsFunction(ctx, argv[1])) {
-        return JS_FALSE;
-    }
-
-    name = JS_ToCString(ctx, argv[0]);
-    if (name == NULL) {
-        return JS_FALSE;
-    }
-    if (!dtr_postfx_define(PFX(ctx), name)) {
-        JS_FreeCString(ctx, name);
-        return JS_FALSE;
-    }
-    if (dtr_api_get_console(ctx)->runtime != NULL &&
-        dtr_api_get_console(ctx)->runtime->ctx == ctx) {
-        dtr_postfx_set_runtime(PFX(ctx), dtr_api_get_console(ctx)->runtime);
-    }
-
-    global    = JS_GetGlobalObject(ctx);
-    callbacks = JS_GetPropertyStr(ctx, global, "__dithrPostfxCallbacks");
-    if (!JS_IsObject(callbacks)) {
-        JS_FreeValue(ctx, callbacks);
-        callbacks = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, global, "__dithrPostfxCallbacks", JS_DupValue(ctx, callbacks));
-    }
-    JS_SetPropertyStr(ctx, callbacks, name, JS_DupValue(ctx, argv[1]));
-    JS_FreeValue(ctx, callbacks);
-    JS_FreeValue(ctx, global);
-    JS_FreeCString(ctx, name);
-    return JS_TRUE;
-}
-
 static JSValue
 js_postfx_useShader(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -260,7 +213,7 @@ js_postfx_useShader(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     (void)this_val;
     (void)argc;
     (void)argv;
-    SDL_Log("postfx.useShader: GPU shaders are not supported; use postfx.define for CPU effects");
+    SDL_Log("postfx.useShader: GPU shaders are not supported");
     return JS_FALSE;
 }
 
@@ -276,7 +229,6 @@ static const JSCFunctionListEntry js_postfx_funcs[] = {
     JS_CFUNC_DEF("available", 0, js_postfx_available),
     JS_CFUNC_DEF("save", 0, js_postfx_save),
     JS_CFUNC_DEF("restore", 0, js_postfx_restore),
-    JS_CFUNC_DEF("define", 2, js_postfx_define),
     JS_CFUNC_DEF("useShader", 1, js_postfx_useShader),
 };
 
@@ -293,6 +245,8 @@ void dtr_postfx_api_register(JSContext *ctx, JSValue global)
     JS_SetPropertyStr(ctx, ns, "SCANLINES", JS_NewInt32(ctx, DTR_POSTFX_SCANLINES));
     JS_SetPropertyStr(ctx, ns, "BLOOM", JS_NewInt32(ctx, DTR_POSTFX_BLOOM));
     JS_SetPropertyStr(ctx, ns, "ABERRATION", JS_NewInt32(ctx, DTR_POSTFX_ABERRATION));
+    JS_SetPropertyStr(ctx, ns, "TINT", JS_NewInt32(ctx, DTR_POSTFX_TINT));
+    JS_SetPropertyStr(ctx, ns, "INVERT", JS_NewInt32(ctx, DTR_POSTFX_INVERT));
 
     JS_SetPropertyStr(ctx, global, "postfx", ns);
 }

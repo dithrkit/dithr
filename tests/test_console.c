@@ -330,6 +330,59 @@ static void test_console_iterate_multi_frame(void)
     DTR_PASS();
 }
 
+static void test_console_display_overrides(void)
+{
+    const char                 *cart_path = "test_console_display_cart.json";
+    const char                 *json      = "{\"display\":{\"scale\":2,\"fullscreen\":true}}";
+    const dtr_console_options_t options   = {
+        .scale               = 4,
+        .fullscreen          = false,
+        .fullscreen_override = true,
+    };
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
+
+    con = dtr_console_create_ex(cart_path, &options);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->cart->display.scale, 4);
+    DTR_ASSERT(!con->cart->display.fullscreen);
+    DTR_ASSERT(!con->fullscreen);
+    DTR_ASSERT_EQ_INT(con->win_width, con->fb_width * 4);
+    DTR_ASSERT_EQ_INT(con->win_height, con->fb_height * 4);
+
+    DTR_ASSERT(dtr_console_set_scale(con, 2));
+    DTR_ASSERT_EQ_INT(con->cart->display.scale, 2);
+    DTR_ASSERT_EQ_INT(con->win_width, con->fb_width * 2);
+    DTR_ASSERT_EQ_INT(con->win_height, con->fb_height * 2);
+    DTR_ASSERT(!dtr_console_set_scale(con, 0));
+    DTR_ASSERT(!dtr_console_set_scale(con, CONSOLE_MAX_WINDOW_SCALE + 1));
+
+    dtr_console_destroy(con);
+    SDL_RemovePath(cart_path);
+    DTR_PASS();
+}
+
+static void test_console_cart_fullscreen(void)
+{
+    const char *cart_path = "test_console_fullscreen_cart.json";
+    const char *json      = "{\"display\":{\"fullscreen\":true}}";
+
+    DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
+
+    {
+        dtr_console_t *con = dtr_console_create(cart_path);
+
+        DTR_ASSERT_NOT_NULL(con);
+        DTR_ASSERT(con->cart->display.fullscreen);
+        DTR_ASSERT(con->fullscreen);
+        dtr_console_destroy(con);
+    }
+
+    SDL_RemovePath(cart_path);
+    DTR_PASS();
+}
+
 /* ------------------------------------------------------------------ */
 /*  Main                                                               */
 /* ------------------------------------------------------------------ */
@@ -359,6 +412,8 @@ int main(void)
     DTR_RUN_TEST(test_console_event_escape_pause);
     DTR_RUN_TEST(test_console_event_mouse_button);
     DTR_RUN_TEST(test_console_iterate_multi_frame);
+    DTR_RUN_TEST(test_console_display_overrides);
+    DTR_RUN_TEST(test_console_cart_fullscreen);
 
     SDL_Quit();
     DTR_TEST_END();

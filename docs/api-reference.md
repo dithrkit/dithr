@@ -624,16 +624,15 @@ Effects are managed as a stack applied after `_draw()`.
 | `set`       | `index, param, value`    | —            | Set a parameter on the effect at stack index                                   |
 | `use`       | `name`                   | chain object | Activate an effect by name. Returns `{ _idx, set(param, value) }` for chaining |
 | `stack`     | `names[]`                | —            | Clear and push an array of effects by name                                     |
-| `available` |                          | `string[]`   | List built-in and custom effect names                                          |
+| `available` |                          | `string[]`   | List built-in effect names                                                     |
 | `save`      |                          | —            | Snapshot the current effect stack                                              |
 | `restore`   |                          | —            | Restore a saved snapshot                                                       |
-| `define`    | `name, callback`         | `boolean`    | Register a portable CPU per-pixel effect                                       |
 | `useShader` | `shader`                 | `false`      | Reserved; GPU shader programs are not supported                                |
 
 ### Effect constants
 
 `postfx.NONE` `postfx.CRT` `postfx.SCANLINES` `postfx.BLOOM`
-`postfx.ABERRATION`
+`postfx.ABERRATION` `postfx.TINT` `postfx.INVERT`
 
 ### Effect parameters
 
@@ -645,6 +644,8 @@ All effects accept a `strength` parameter (0.0–1.0) controlling intensity.
 | `SCANLINES`  | Darkens every other row. Factor = 1 − strength × 0.4                                                |
 | `BLOOM`      | Brightens luminant pixels. Threshold = 200 − strength × 100; boost = 1 + strength × 0.3             |
 | `ABERRATION` | Chromatic aberration. Offset = floor(strength × 2 + 0.5) pixels; R shifts left, B shifts right      |
+| `TINT`       | Blend toward RGB parameters 0–2 at the selected strength                                            |
+| `INVERT`     | Invert RGB channels toward their complement                                                         |
 
 ```js
 /* Apply a CRT + scanline stack */
@@ -657,44 +658,11 @@ postfx.use("CRT").set(0, 0.6);
 postfx.push(postfx.ABERRATION, 1.0);
 // ... after a few frames:
 postfx.pop();
+
+/* Native tint; parameters are RGB 0-255 */
+postfx.use("TINT").set(0, 255).set(1, 64).set(2, 32);
 ```
 
-### Custom software effects
-
-`postfx.define` registers a portable JavaScript per-pixel effect which runs on
-the framebuffer. The callback receives the current RGBA channels, pixel
-coordinates, framebuffer dimensions, effect strength, and eight numeric
-parameters:
-
-```js
-postfx.define("invert", (r, g, b, a, x, y, width, height, strength, params) => {
-    const amount = strength;
-    return [r + (255 - 2 * r) * amount, g + (255 - 2 * g) * amount, b + (255 - 2 * b) * amount, a];
-});
-
-postfx.use("invert");
-```
-
-Custom effects can consume up to eight numeric parameters:
-
-```js
-postfx.define("tint", (r, g, b, a, x, y, width, height, strength, params) => [
-    math.lerp(r, params[0], strength),
-    math.lerp(g, params[1], strength),
-    math.lerp(b, params[2], strength),
-    a,
-]);
-
-postfx.use("tint").set(0, 255).set(1, 64).set(2, 32);
-```
-
-Return `[r, g, b, a]` to replace the pixel, or `null`/`undefined` to leave it
-unchanged. Channels are clamped to 0–255. Custom effects are included in
-`available()` and may be used with `use()` and `stack()`.
-
-Custom callbacks execute once per framebuffer pixel and can be expensive.
-Keep callbacks branch-light and allocation-free where possible. Prefer one
-custom pass or a coarse built-in effect for performance-sensitive carts.
 `useShader` currently returns `false`; actual GPU shaders are not part of the
 software/native/WASM pipeline.
 
@@ -863,6 +831,7 @@ if (score > hi) {
 | -------- | ---------- | ------- | ------------------ |
 | `width`  |            | `int`   | Framebuffer width  |
 | `height` |            | `int`   | Framebuffer height |
+| `scale`  | `value?`   | `number \| bool` | Get the native window scale, or resize it; returns `false` when unavailable |
 
 ### Identity
 
@@ -890,6 +859,22 @@ if (score > hi) {
 | `paused`        |            | `bool`  | Is the game paused?                          |
 | `fullscreen`    | `enabled?` | `bool`  | Get or set fullscreen. Returns current state |
 | `setFullscreen` | `enabled`  | —       | Set fullscreen mode                          |
+
+Web exports expose a separate browser-shell helper:
+
+```js
+DithrWeb.isFullscreen();
+DithrWeb.enterFullscreen();
+DithrWeb.exitFullscreen();
+DithrWeb.toggleFullscreen();
+```
+
+Elements with `data-dithr-fullscreen` are wired automatically. The helper uses
+`#dithr-container` as the fullscreen target, falling back to `#canvas`, and
+emits `dithr:fullscreenchange` and `dithr:fullscreenerror` events.
+The default shell marks its canvas with `data-dithr-fit` to enable automatic
+integer scaling on resize and fullscreen. Custom shells omit that marker when
+they want complete control over canvas CSS.
 
 ### Text Input
 

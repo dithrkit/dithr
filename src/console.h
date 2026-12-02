@@ -139,6 +139,12 @@ typedef struct dtr_console {
 #endif
 } dtr_console_t;
 
+typedef struct dtr_console_options {
+    int32_t scale;
+    bool    fullscreen;
+    bool    fullscreen_override;
+} dtr_console_options_t;
+
 /* ------------------------------------------------------------------------ */
 /*  Console lifecycle                                                        */
 /* ------------------------------------------------------------------------ */
@@ -149,6 +155,14 @@ typedef struct dtr_console {
  * \return          Console pointer on success, NULL on failure
  */
 dtr_console_t *dtr_console_create(const char *cart_path);
+
+/**
+ * \brief           Create a console with startup display overrides
+ * \param[in]       cart_path: Path to cart.json or cart.baked.json
+ * \param[in]       options: Optional startup display overrides
+ * \return          Console pointer on success, NULL on failure
+ */
+dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_options_t *options);
 
 /**
  * \brief           Process a single SDL event
@@ -168,6 +182,14 @@ void dtr_console_iterate(dtr_console_t *con);
  * \param[in]       con: Console instance
  */
 void dtr_console_destroy(dtr_console_t *con);
+
+/**
+ * \brief           Resize the native window using an integer scale
+ * \param[in]       con: Console instance
+ * \param[in]       scale: Scale factor
+ * \return          true if the window was resized, false otherwise
+ */
+bool dtr_console_set_scale(dtr_console_t *con, int32_t scale);
 
 /**
  * \brief           Hot-reload JS code without tearing down subsystems.
