@@ -70,20 +70,6 @@ interface DithrPostfxChain {
     set(param: number, value: number): DithrPostfxChain;
 }
 
-type DithrPostfxPixel = readonly [r: number, g: number, b: number, a: number];
-type DithrPostfxCallback = (
-    r: number,
-    g: number,
-    b: number,
-    a: number,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    strength: number,
-    params: readonly number[],
-) => DithrPostfxPixel | null | undefined;
-
 interface DithrPerfResult {
     cpu: number;
     update_ms: number;
@@ -463,8 +449,6 @@ interface DithrPostfx {
     available(): string[];
     save(): void;
     restore(): void;
-    /** Register a portable software per-pixel effect. */
-    define(name: string, callback: DithrPostfxCallback): boolean;
     /** GPU shader programs are not supported by the native/WASM renderer. */
     useShader(shader: string): false;
 
@@ -473,6 +457,8 @@ interface DithrPostfx {
     readonly SCANLINES: number;
     readonly BLOOM: number;
     readonly ABERRATION: number;
+    readonly TINT: number;
+    readonly INVERT: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -576,6 +562,8 @@ interface DithrSys {
     // Display
     width(): number;
     height(): number;
+    scale(): number;
+    scale(value: number): boolean;
 
     // Identity
     version(): string;

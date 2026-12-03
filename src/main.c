@@ -21,9 +21,11 @@
 /* ------------------------------------------------------------------ */
 
 typedef struct app_state {
-    dtr_console_t *con;
-    const char    *cart_path;
-    int32_t        max_frames; /* 0 = unlimited */
+    dtr_console_t        *con;
+    const char           *cart_path;
+    int32_t               max_frames; /* 0 = unlimited */
+    bool                  mute;
+    dtr_console_options_t console_options;
 #ifdef __EMSCRIPTEN__
     bool idbfs_ready; /* true once IDBFS initial sync completes */
 #endif
@@ -133,10 +135,12 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
         if ((SDL_strcmp(argv[i], "--scale") == 0 || SDL_strcmp(argv[i], "-s") == 0) &&
             i + 1 < argc) {
             int val = SDL_atoi(argv[++i]);
-            if (val >= 1 && val <= 10) {
+            if (val >= CONSOLE_MIN_WINDOW_SCALE && val <= CONSOLE_MAX_WINDOW_SCALE) {
                 opts->scale = val;
             } else {
-                SDL_Log("Warning: --scale value out of range (1-10), ignoring");
+                SDL_Log("Warning: --scale value out of range (%d-%d), ignoring",
+                        CONSOLE_MIN_WINDOW_SCALE,
+                        CONSOLE_MAX_WINDOW_SCALE);
             }
             continue;
         }
@@ -218,8 +222,12 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
         SDL_free(app);
         return SDL_APP_SUCCESS;
     }
-    app->cart_path  = opts.cart_path;
-    app->max_frames = opts.frames;
+    app->cart_path                           = opts.cart_path;
+    app->max_frames                          = opts.frames;
+    app->mute                                = opts.mute;
+    app->console_options.scale               = opts.scale;
+    app->console_options.fullscreen          = opts.fullscreen;
+    app->console_options.fullscreen_override = opts.fullscreen;
 
     /* Headless mode: use dummy drivers so no window or audio device is opened */
     if (opts.headless) {
@@ -260,7 +268,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     return SDL_APP_CONTINUE;
 #endif
 
+#ifdef __EMSCRIPTEN__
     app->con = dtr_console_create(app->cart_path);
+#else
+    app->con = dtr_console_create_ex(app->cart_path, &app->console_options);
+#endif
     if (app->con == NULL) {
         SDL_Log("Failed to create console");
         SDL_free(app);
@@ -268,19 +280,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     }
 
 #ifndef DTR_WASM_CART_PATH
-    /* Apply CLI overrides after console creation */
-    if (opts.scale > 0) {
-        int32_t w = app->con->fb_width * opts.scale;
-        int32_t h = app->con->fb_height * opts.scale;
-        SDL_SetWindowSize(app->con->window, w, h);
-        app->con->win_width  = w;
-        app->con->win_height = h;
-    }
-    if (opts.fullscreen) {
-        app->con->fullscreen = true;
-        SDL_SetWindowFullscreen(app->con->window, true);
-    }
-    if (opts.mute && app->con->audio != NULL) {
+    if (app->mute && app->con->audio != NULL) {
         app->con->audio->master_volume = 0.0f;
     }
 #endif
@@ -338,10 +338,17 @@ SDL_AppResult SDL_AppIterate(void *appstate)
 #pragma clang diagnostic ignored "-Wdollar-in-identifier-extension"
         EM_ASM(
             {
-                window.__dithrReady      = true;
-                window.__dithrAudioReady = $0 == 1;
+                window.__dithrReady             = true;
+                window.__dithrAudioReady        = $0 == 1;
+                window.__dithrFramebufferWidth  = $1;
+                window.__dithrFramebufferHeight = $2;
+                window.__dithrWindowScale       = $3;
+                window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
-            app->con->audio != NULL);
+            app->con->audio != NULL,
+            app->con->fb_width,
+            app->con->fb_height,
+            app->con->win_width / app->con->fb_width);
 #pragma clang diagnostic pop
     }
 #endif
@@ -363,11 +370,20 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     /* Handle restart request from sys.restart() */
     if (app->con->restart) {
         dtr_console_destroy(app->con);
+#ifdef __EMSCRIPTEN__
         app->con = dtr_console_create(app->cart_path);
+#else
+        app->con = dtr_console_create_ex(app->cart_path, &app->console_options);
+#endif
         if (app->con == NULL) {
             SDL_Log("Failed to recreate console on restart");
             return SDL_APP_FAILURE;
         }
+#ifndef __EMSCRIPTEN__
+        if (app->mute && app->con->audio != NULL) {
+            app->con->audio->master_volume = 0.0f;
+        }
+#endif
     }
 
     if (!app->con->running) {

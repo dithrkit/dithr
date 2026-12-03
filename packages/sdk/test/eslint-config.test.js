@@ -60,7 +60,12 @@ test("SDK web shell keeps the canvas within the viewport", () => {
         "utf-8",
     );
 
-    assert.equal(sdkShell, engineShell);
+    assert.match(sdkShell, /id="dithr-container"/);
+    assert.match(engineShell, /id="dithr-container"/);
+    assert.match(sdkShell, /data-dithr-fullscreen/);
+    assert.match(engineShell, /data-dithr-fullscreen/);
     assert.match(sdkShell, /max-width:\s*100vw/);
-    assert.match(sdkShell, /max-height:\s*100vh/);
+    assert.match(engineShell, /max-width:\s*100vw/);
+    assert.match(sdkShell, /max-height:\s*calc\(100vh/);
+    assert.match(engineShell, /max-height:\s*calc\(100vh/);
 });

@@ -2,8 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- Configurable native `display.fullscreen` with `sys.scale()` window resizing.
+- `DithrWeb` helpers and a responsive default web shell with user-controlled
+  fullscreen, integer nearest-neighbor scaling, and Dithr attribution.
+- Custom web shell exports through `cart.json` or `--web-shell`.
+- Opt-in editable web shells through `--init-shell`, with `--force` protection.
+
 ### Changed
 
+- Removed JavaScript custom PostFX callbacks. Post-processing uses native
+  built-ins, including tint and invert, to keep frame costs predictable.
+- Cart scale and CLI scale now use the same 1–10 range, and CLI display
+  overrides are applied before cart initialization and survive restarts.
+- Browser builds never enter fullscreen automatically.
+- WASM development builds stage only runtime cart files, excluding
+  dependencies, source trees, and generated development output.
 - npm release reruns skip package versions that are already published.
 - Dist-tag verification waits up to 15 minutes for npm registry propagation.
 - Published-package verification checks synchronized dist tags before running

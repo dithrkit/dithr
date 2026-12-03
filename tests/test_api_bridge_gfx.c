@@ -370,6 +370,9 @@ static void test_postfx_available(void)
     /* available() returns an array of effect names */
     DTR_ASSERT(prv_eval_bool(tc, "Array.isArray(postfx.available())"));
     DTR_ASSERT(prv_eval_i32(tc, "postfx.available().length") > 0);
+    DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('tint')"));
+    DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('invert')"));
+    DTR_ASSERT(prv_eval_bool(tc, "typeof postfx.define === 'undefined'"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -413,117 +416,6 @@ static void test_postfx_save_restore(void)
     DTR_ASSERT_EQ_INT(tc->con.postfx->count, 2);
     prv_eval_void(tc, "postfx.restore()");
     DTR_ASSERT_EQ_INT(tc->con.postfx->count, 1);
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_define_custom(void)
-{
-    test_ctx_t *tc        = prv_setup();
-    uint32_t    pixels[1] = {0x102030FFu};
-
-    prv_register(tc, dtr_postfx_api_register);
-    DTR_ASSERT(prv_eval_bool(tc,
-                             "postfx.define('invert', (r, g, b, a) => "
-                             "[255-r, 255-g, 255-b, a])"));
-    DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('invert')"));
-    prv_eval_void(tc, "postfx.use('invert')");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->stack[0].id, DTR_POSTFX_CUSTOM);
-    prv_eval_void(tc, "postfx.stack(['invert'])");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 1);
-    DTR_ASSERT_EQ_INT(tc->con.postfx->stack[0].id, DTR_POSTFX_CUSTOM);
-
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-    DTR_ASSERT_EQ_INT(pixels[0], 0xEFDFCFFFu);
-    DTR_ASSERT(!prv_eval_bool(tc, "postfx.useShader('shader')"));
-
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_custom_params_update(void)
-{
-    test_ctx_t *tc        = prv_setup();
-    uint32_t    pixels[1] = {0x000000FFu};
-
-    prv_register(tc, dtr_postfx_api_register);
-    DTR_ASSERT(prv_eval_bool(tc,
-                             "postfx.define('param', (r,g,b,a,x,y,w,h,s,p) => "
-                             "[p[0], g, b, a])"));
-    prv_eval_void(tc, "postfx.use('param').set(0, 42)");
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 42);
-
-    dtr_runtime_clear_error(tc->rt);
-    prv_eval_void(tc, "postfx.set(0, 0, 99)");
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 99);
-
-    dtr_runtime_clear_error(tc->rt);
-    prv_eval_void(tc,
-                  "postfx.define('immutable', (r,g,b,a,x,y,w,h,s,p) => { "
-                  "p[0] = 5; return [p[0],g,b,a]; })");
-    prv_eval_void(tc, "postfx.use('immutable').set(0, 21)");
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 21);
-    DTR_ASSERT(!tc->rt->error_active);
-
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_define_rejects_invalid(void)
-{
-    test_ctx_t *tc = prv_setup();
-
-    prv_register(tc, dtr_postfx_api_register);
-    DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('bad', 42)"));
-    DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('crt', () => [0,0,0,255])"));
-    DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('__proto__', () => null)"));
-    DTR_ASSERT(!prv_eval_bool(tc, "postfx.define('bad name', () => null)"));
-    DTR_ASSERT(prv_eval_bool(tc, "postfx.define('ok', () => null)"));
-    DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('ok')"));
-
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_custom_invalid_result(void)
-{
-    test_ctx_t *tc        = prv_setup();
-    uint32_t    pixels[1] = {0x102030FFu};
-
-    prv_register(tc, dtr_postfx_api_register);
-    DTR_ASSERT(prv_eval_bool(tc, "postfx.define('bad', () => [1, 2, 3])"));
-    prv_eval_void(tc, "postfx.use('bad')");
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-
-    DTR_ASSERT(tc->rt->error_active);
-    DTR_ASSERT_EQ_INT(pixels[0], 0x102030FFu);
-
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_custom_recovers_after_error(void)
-{
-    test_ctx_t *tc        = prv_setup();
-    uint32_t    pixels[1] = {0x102030FFu};
-
-    prv_register(tc, dtr_postfx_api_register);
-    prv_eval_void(tc,
-                  "let fail = true; postfx.define('recover', (r,g,b,a) => { "
-                  "if (fail) { fail = false; throw new Error('once'); } "
-                  "return [255,g,b,a]; })");
-    prv_eval_void(tc, "postfx.use('recover')");
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-    DTR_ASSERT(tc->rt->error_active);
-
-    dtr_runtime_clear_error(tc->rt);
-    dtr_postfx_apply(tc->con.postfx, pixels, 1, 1);
-    DTR_ASSERT(!tc->rt->error_active);
-    DTR_ASSERT_EQ_INT(pixels[0] >> 24, 255);
-
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -622,11 +514,6 @@ int main(void)
     DTR_RUN_TEST(test_postfx_push_pop);
     DTR_RUN_TEST(test_postfx_clear);
     DTR_RUN_TEST(test_postfx_save_restore);
-    DTR_RUN_TEST(test_postfx_define_custom);
-    DTR_RUN_TEST(test_postfx_custom_params_update);
-    DTR_RUN_TEST(test_postfx_define_rejects_invalid);
-    DTR_RUN_TEST(test_postfx_custom_invalid_result);
-    DTR_RUN_TEST(test_postfx_custom_recovers_after_error);
 
     /* UI API — 4 tests */
     DTR_RUN_TEST(test_ui_rect);

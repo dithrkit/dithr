@@ -51,15 +51,15 @@
       "label": "Build Example TS",
       "type": "shell",
       "command": "npm run build",
-      "options": { "cwd": "${input:ExampleCartWeb}" },
+      "options": { "cwd": "${workspaceFolder}/${input:ExampleCartWeb}" },
       "problemMatcher": []
     },
     {
       "label": "WASM: Clean Data",
       "type": "shell",
-      "command": "rm -f build/wasm/dithr.data",
+      "command": "rm -f build/wasm/dithr.data build/wasm/dithr.html",
       "windows": {
-        "command": "if (Test-Path build/wasm/dithr.data) { Remove-Item build/wasm/dithr.data }"
+        "command": "Remove-Item build/wasm/dithr.data,build/wasm/dithr.html -ErrorAction SilentlyContinue"
       },
       "problemMatcher": [],
       "dependsOn": "WASM: Configure"
@@ -75,7 +75,7 @@
     {
       "label": "WASM: Configure",
       "type": "shell",
-      "command": "cmake --preset wasm -DDTR_WASM_CART_DIR=${input:ExampleCartWeb}",
+      "command": "cmake --preset wasm -DDTR_WASM_CART_DIR=\"${workspaceFolder}/${input:ExampleCartWeb}\"",
       "problemMatcher": [],
       "dependsOn": "Build Example TS"
     },
@@ -90,7 +90,7 @@
     {
       "label": "WASM: Dev Example",
       "type": "shell",
-      "command": "node tools/watch-wasm.js ${input:ExampleCartWeb}",
+      "command": "node tools/watch-wasm.js \"${workspaceFolder}/${input:ExampleCartWeb}\"",
       "dependsOn": "WASM: Configure",
       "problemMatcher": [],
       "isBackground": true
@@ -130,29 +130,29 @@
       "description": "Select cart to embed in WASM build",
       "options": [
         "",
-        "${workspaceFolder}/examples/hello_world",
-        "${workspaceFolder}/examples/sprite_animation",
-        "${workspaceFolder}/examples/input_demo",
-        "${workspaceFolder}/examples/tilemap",
-        "${workspaceFolder}/examples/audio_demo",
-        "${workspaceFolder}/examples/postfx_demo",
-        "${workspaceFolder}/examples/persistence",
-        "${workspaceFolder}/examples/platformer",
-        "${workspaceFolder}/examples/raycaster",
-        "${workspaceFolder}/examples/spritemark",
-        "${workspaceFolder}/examples/ui_demo",
-        "${workspaceFolder}/examples/editor",
-        "${workspaceFolder}/examples/gauntlet_clone",
-        "${workspaceFolder}/examples/map_demo",
-        "${workspaceFolder}/examples/event_demo",
-        "${workspaceFolder}/examples/transition_demo",
-        "${workspaceFolder}/examples/drawlist_demo",
-        "${workspaceFolder}/examples/palette_fx",
-        "${workspaceFolder}/examples/collision_demo",
-        "${workspaceFolder}/examples/sys_explorer",
-        "${workspaceFolder}/examples/tween_showcase",
-        "${workspaceFolder}/examples/particles_demo",
-        "${workspaceFolder}/examples/synth_demo"
+        "examples/hello_world",
+        "examples/sprite_animation",
+        "examples/input_demo",
+        "examples/tilemap",
+        "examples/audio_demo",
+        "examples/postfx_demo",
+        "examples/persistence",
+        "examples/platformer",
+        "examples/raycaster",
+        "examples/spritemark",
+        "examples/ui_demo",
+        "examples/editor",
+        "examples/gauntlet_clone",
+        "examples/map_demo",
+        "examples/event_demo",
+        "examples/transition_demo",
+        "examples/drawlist_demo",
+        "examples/palette_fx",
+        "examples/collision_demo",
+        "examples/sys_explorer",
+        "examples/tween_showcase",
+        "examples/particles_demo",
+        "examples/synth_demo"
       ],
       "default": "examples/hello_world"
     },
