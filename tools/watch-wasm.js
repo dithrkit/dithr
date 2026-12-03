@@ -416,8 +416,15 @@ function startServer() {
 /* Force a fresh build before serving — delete the .data file so Ninja
  * must relink even if it thinks sources are up to date. */
 const dataFile = path.join(BUILD_DIR, "dithr.data");
-if (fs.existsSync(dataFile)) {
-    fs.unlinkSync(dataFile);
-    console.log("[watch] Removed stale dithr.data to force relink");
+const htmlFile = path.join(BUILD_DIR, "dithr.html");
+let removedOutput = false;
+for (const outputFile of [dataFile, htmlFile]) {
+    if (fs.existsSync(outputFile)) {
+        fs.unlinkSync(outputFile);
+        removedOutput = true;
+    }
+}
+if (removedOutput) {
+    console.log("[watch] Removed stale WASM outputs to force relink");
 }
 rebuild(true);

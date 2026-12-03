@@ -321,11 +321,36 @@ if (EMSCRIPTEN)
 
     # Preload cart assets into the Emscripten virtual FS
     if (DTR_WASM_CART_DIR)
+        find_program(DTR_NODE_EXECUTABLE node REQUIRED)
+        set(DTR_WASM_STAGED_CART_DIR "${CMAKE_CURRENT_BINARY_DIR}/wasm-cart")
+        execute_process(
+            COMMAND
+                "${DTR_NODE_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/stage-cart.js"
+                "${DTR_WASM_CART_DIR}"
+                "${DTR_WASM_STAGED_CART_DIR}"
+            RESULT_VARIABLE DTR_WASM_STAGE_RESULT
+        )
+        if (NOT DTR_WASM_STAGE_RESULT EQUAL 0)
+            message(FATAL_ERROR "Failed to stage WASM cart from ${DTR_WASM_CART_DIR}")
+        endif()
+
+        add_custom_command(
+            TARGET dithr
+            PRE_LINK
+            COMMAND
+                "${DTR_NODE_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/stage-cart.js"
+                "${DTR_WASM_CART_DIR}"
+                "${DTR_WASM_STAGED_CART_DIR}"
+            VERBATIM
+        )
         target_link_options(dithr PRIVATE
-            "SHELL:--preload-file ${DTR_WASM_CART_DIR}@/cart"
+            "SHELL:--preload-file ${DTR_WASM_STAGED_CART_DIR}@/cart"
         )
         # Track cart directory contents so Ninja relinks when assets change
-        file(GLOB_RECURSE DTR_CART_FILES "${DTR_WASM_CART_DIR}/*")
+        file(GLOB_RECURSE DTR_CART_FILES CONFIGURE_DEPENDS "${DTR_WASM_CART_DIR}/*")
+        list(FILTER DTR_CART_FILES EXCLUDE REGEX "/(node_modules|build|src)/")
         set_property(TARGET dithr PROPERTY LINK_DEPENDS ${DTR_CART_FILES})
     endif()
 

@@ -277,22 +277,33 @@ static JSValue
 js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
-    bool           fs;
+#ifndef __EMSCRIPTEN__
+    bool fs;
+#endif
 
     (void)this_val;
     con = dtr_api_get_console(ctx);
 
+#ifdef __EMSCRIPTEN__
+    (void)argc;
+    (void)argv;
+#else
     if (argc >= 1) {
         fs = JS_ToBool(ctx, argv[0]);
-        SDL_SetWindowFullscreen(con->window, fs);
-        con->fullscreen = fs;
+        if (SDL_SetWindowFullscreen(con->window, fs)) {
+            con->fullscreen = fs;
+        } else {
+            SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
+        }
     }
+#endif
     return JS_NewBool(ctx, con->fullscreen);
 }
 
 static JSValue
 js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+#ifndef __EMSCRIPTEN__
     dtr_console_t *con;
     bool           fs;
 
@@ -300,9 +311,32 @@ js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     (void)argc;
     con = dtr_api_get_console(ctx);
     fs  = JS_ToBool(ctx, argv[0]);
-    SDL_SetWindowFullscreen(con->window, fs);
-    con->fullscreen = fs;
+    if (SDL_SetWindowFullscreen(con->window, fs)) {
+        con->fullscreen = fs;
+    } else {
+        SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
+    }
+#else
+    (void)this_val;
+    (void)ctx;
+    (void)argc;
+    (void)argv;
+#endif
     return JS_UNDEFINED;
+}
+
+static JSValue js_sys_scale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+
+    if (argc == 0) {
+        return JS_NewInt32(ctx, con->cart->display.scale);
+    }
+
+    return JS_NewBool(ctx, dtr_console_set_scale(con, dtr_api_opt_int(ctx, argc, argv, 0, 0)));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1048,6 +1082,7 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("paused", 0, js_sys_paused),
     JS_CFUNC_DEF("fullscreen", 1, js_sys_fullscreen),
     JS_CFUNC_DEF("setFullscreen", 1, js_sys_set_fullscreen),
+    JS_CFUNC_DEF("scale", 1, js_sys_scale),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),
     JS_CFUNC_DEF("stat", 1, js_sys_stat),

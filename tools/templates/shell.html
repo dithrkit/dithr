@@ -1,79 +1,315 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>dithr</title>
-<style>
-html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%;
-  background: #111; overflow: hidden;
-}
-canvas#canvas {
-  display: block; margin: auto;
-  max-width: 100vw; max-height: 100vh;
-  width: auto; height: auto;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-#splash {
-  position: fixed; inset: 0; display: flex; align-items: center;
-  justify-content: center; flex-direction: column;
-  background: #111; color: #aaa; font: 1rem monospace;
-  z-index: 10; cursor: pointer;
-}
-#splash.hidden { display: none; }
-#progress-bar {
-  width: 200px; height: 4px; background: #333; margin-top: 12px;
-  border-radius: 2px; overflow: hidden;
-}
-#progress-fill {
-  width: 0%; height: 100%; background: #6cf; transition: width 0.2s;
-}
-#touch-start {
-  display: none; margin-top: 16px; color: #ccc; font-size: 0.9rem;
-}
-</style>
-</head>
-<body>
-<div id="splash">
-  <div>loading…</div>
-  <div id="progress-bar"><div id="progress-fill"></div></div>
-  <div id="touch-start">tap to start</div>
-</div>
-<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+        />
+        <title>dithr</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                min-width: 100%;
+                min-height: 100%;
+                background: #111;
+            }
+            #dithr-container {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                width: fit-content;
+                max-width: 100%;
+                margin: auto;
+            }
+            canvas#canvas {
+                display: block;
+                margin: auto;
+                max-width: 100vw;
+                max-height: calc(100vh - 44px);
+                width: auto;
+                height: auto;
+                image-rendering: pixelated;
+                image-rendering: crisp-edges;
+                outline: none;
+            }
+            #dithr-toolbar {
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                min-height: 44px;
+                padding: 8px 10px;
+                background: #161616;
+                color: #aaa;
+                font: 0.8rem monospace;
+            }
+            #dithr-toolbar a {
+                color: inherit;
+            }
+            #dithr-toolbar button {
+                padding: 5px 9px;
+                border: 1px solid #555;
+                border-radius: 3px;
+                background: #252525;
+                color: #eee;
+                font: inherit;
+                cursor: pointer;
+            }
+            #dithr-container:fullscreen {
+                box-sizing: border-box;
+                width: 100vw;
+                max-width: none;
+                min-height: 100vh;
+                align-items: center;
+                justify-content: center;
+                background: #111;
+            }
+            #dithr-container:fullscreen canvas {
+                margin: 0 auto;
+            }
+            #dithr-container:fullscreen #dithr-toolbar {
+                margin: 0 auto;
+            }
+            #splash {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-direction: column;
+                background: #111;
+                color: #aaa;
+                font: 1rem monospace;
+                z-index: 10;
+                cursor: pointer;
+            }
+            #splash.hidden {
+                display: none;
+            }
+            #progress-bar {
+                width: 200px;
+                height: 4px;
+                background: #333;
+                margin-top: 12px;
+                border-radius: 2px;
+                overflow: hidden;
+            }
+            #progress-fill {
+                width: 0%;
+                height: 100%;
+                background: #6cf;
+                transition: width 0.2s;
+            }
+            #touch-start {
+                display: none;
+                margin-top: 16px;
+                color: #ccc;
+                font-size: 0.9rem;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="splash">
+            <div>loading…</div>
+            <div id="progress-bar"><div id="progress-fill"></div></div>
+            <div id="touch-start">tap to start</div>
+        </div>
+        <main id="dithr-container">
+            <canvas
+                id="canvas"
+                data-dithr-fit
+                oncontextmenu="event.preventDefault()"
+                tabindex="-1"
+            ></canvas>
+            <footer id="dithr-toolbar">
+                <button
+                    type="button"
+                    data-dithr-fullscreen
+                    data-enter-label="Fullscreen"
+                    data-exit-label="Exit fullscreen"
+                >
+                    <span data-dithr-fullscreen-label>Fullscreen</span>
+                </button>
+                <a href="https://github.com/dithrkit/dithr">Made with Dithr</a>
+            </footer>
+        </main>
 
-<script>
-var Module = {
-  canvas: document.getElementById("canvas"),
-  setStatus: function(text) {
-    // Emscripten calls this with "Downloading data... (x/y)" or ""
-    var m = text.match(/(\d+)\/(\d+)/);
-    var fill = document.getElementById("progress-fill");
-    if (m) {
-      var pct = (parseInt(m[1]) / parseInt(m[2]) * 100).toFixed(0);
-      if (fill) fill.style.width = pct + "%";
-    } else if (text === "") {
-      // Loading complete
-      if (fill) fill.style.width = "100%";
-      var splash = document.getElementById("splash");
-      if ("ontouchstart" in window) {
-        document.getElementById("touch-start").style.display = "block";
-        splash.addEventListener("click", function() {
-          splash.classList.add("hidden");
-        });
-        splash.addEventListener("touchend", function() {
-          splash.classList.add("hidden");
-        });
-      } else {
-        splash.classList.add("hidden");
-      }
-    }
-  }
-};
-</script>
+        <script>
+            var Module = {
+                canvas: document.getElementById("canvas"),
+                setStatus: function (text) {
+                    // Emscripten calls this with "Downloading data... (x/y)" or ""
+                    var m = text.match(/(\d+)\/(\d+)/);
+                    var fill = document.getElementById("progress-fill");
+                    if (m) {
+                        var pct = ((parseInt(m[1]) / parseInt(m[2])) * 100).toFixed(0);
+                        if (fill) fill.style.width = pct + "%";
+                    } else if (text === "") {
+                        // Loading complete
+                        if (fill) fill.style.width = "100%";
+                        var splash = document.getElementById("splash");
+                        if ("ontouchstart" in window) {
+                            document.getElementById("touch-start").style.display = "block";
+                            splash.addEventListener("click", function () {
+                                splash.classList.add("hidden");
+                            });
+                            splash.addEventListener("touchend", function () {
+                                splash.classList.add("hidden");
+                            });
+                        } else {
+                            splash.classList.add("hidden");
+                        }
+                    }
+                },
+            };
+        </script>
 
-{{{ SCRIPT }}}
+        <script>
+            "use strict";
+            (function (root) {
+                var fullscreenTarget = null;
+                var controls = [];
+                function container() {
+                    if (!fullscreenTarget) {
+                        fullscreenTarget =
+                            document.getElementById("dithr-container") ||
+                            document.getElementById("canvas");
+                    }
+                    return fullscreenTarget;
+                }
+                function isFullscreen() {
+                    return document.fullscreenElement !== null;
+                }
+                function fitCanvas() {
+                    var canvas = document.getElementById("canvas");
+                    if (!canvas || !canvas.hasAttribute("data-dithr-fit")) return 1;
+                    var logicalWidth = Number(window.__dithrFramebufferWidth);
+                    var logicalHeight = Number(window.__dithrFramebufferHeight);
+                    if (!logicalWidth || !logicalHeight) {
+                        logicalWidth = canvas.width;
+                        logicalHeight = canvas.height;
+                    }
+                    if (!logicalWidth || !logicalHeight) return 1;
+                    var toolbar = document.getElementById("dithr-toolbar");
+                    var availableWidth = window.innerWidth;
+                    var availableHeight = window.innerHeight - (toolbar ? toolbar.offsetHeight : 0);
+                    var scale = Math.floor(
+                        Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight),
+                    );
+                    if (!isFullscreen()) {
+                        var windowScale = Number(window.__dithrWindowScale);
+                        if (windowScale) scale = Math.min(scale, Math.floor(windowScale));
+                    }
+                    scale = Math.max(1, scale);
+                    canvas.style.width = logicalWidth * scale + "px";
+                    canvas.style.height = logicalHeight * scale + "px";
+                    canvas.style.maxWidth = "none";
+                    canvas.style.maxHeight = "none";
+                    if (toolbar) toolbar.style.width = logicalWidth * scale + "px";
+                    return scale;
+                }
+                function updateControls() {
+                    var active = isFullscreen();
+                    controls.forEach(function (control) {
+                        control.setAttribute("aria-pressed", active ? "true" : "false");
+                        var label = control.querySelector("[data-dithr-fullscreen-label]");
+                        if (label) {
+                            label.textContent = active
+                                ? control.getAttribute("data-exit-label") || "Exit fullscreen"
+                                : control.getAttribute("data-enter-label") || "Fullscreen";
+                        }
+                    });
+                }
+                function reportError(action, error) {
+                    console.error("DithrWeb could not " + action + " fullscreen:", error);
+                    root.dispatchEvent(
+                        new CustomEvent("dithr:fullscreenerror", {
+                            detail: { action: action, error: error },
+                        }),
+                    );
+                    return false;
+                }
+                function enterFullscreen() {
+                    var target = container();
+                    if (!target || !target.requestFullscreen) {
+                        return Promise.resolve(
+                            reportError("enter", new Error("Fullscreen is unavailable.")),
+                        );
+                    }
+                    try {
+                        return Promise.resolve(target.requestFullscreen())
+                            .then(function () {
+                                return true;
+                            })
+                            .catch(function (error) {
+                                return reportError("enter", error);
+                            });
+                    } catch (error) {
+                        return Promise.resolve(reportError("enter", error));
+                    }
+                }
+                function exitFullscreen() {
+                    if (!isFullscreen()) return Promise.resolve(true);
+                    if (!document.exitFullscreen) {
+                        return Promise.resolve(
+                            reportError("exit", new Error("Fullscreen exit is unavailable.")),
+                        );
+                    }
+                    try {
+                        return Promise.resolve(document.exitFullscreen())
+                            .then(function () {
+                                return true;
+                            })
+                            .catch(function (error) {
+                                return reportError("exit", error);
+                            });
+                    } catch (error) {
+                        return Promise.resolve(reportError("exit", error));
+                    }
+                }
+                function toggleFullscreen() {
+                    return isFullscreen() ? exitFullscreen() : enterFullscreen();
+                }
+                function wireControls() {
+                    controls = Array.from(document.querySelectorAll("[data-dithr-fullscreen]"));
+                    controls.forEach(function (control) {
+                        control.addEventListener("click", function () {
+                            toggleFullscreen();
+                        });
+                    });
+                    updateControls();
+                }
+                document.addEventListener("fullscreenchange", function () {
+                    var active = isFullscreen();
+                    updateControls();
+                    fitCanvas();
+                    root.dispatchEvent(
+                        new CustomEvent("dithr:fullscreenchange", {
+                            detail: { fullscreen: active },
+                        }),
+                    );
+                });
+                root.DithrWeb = {
+                    enterFullscreen: enterFullscreen,
+                    exitFullscreen: exitFullscreen,
+                    toggleFullscreen: toggleFullscreen,
+                    isFullscreen: isFullscreen,
+                    fitCanvas: fitCanvas,
+                };
+                window.addEventListener("resize", fitCanvas);
+                window.addEventListener("orientationchange", fitCanvas);
+                window.addEventListener("dithr:ready", fitCanvas);
+                if (document.readyState === "loading") {
+                    document.addEventListener("DOMContentLoaded", wireControls);
+                } else {
+                    wireControls();
+                }
+            })(window);
+        </script>
 
-</body>
+        {{{ SCRIPT }}}
+    </body>
 </html>

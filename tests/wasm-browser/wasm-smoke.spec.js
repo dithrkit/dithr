@@ -75,6 +75,48 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     expect(await page.evaluate(() => window.__dithrAudioReady)).toBe(true);
     await page.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
 
+    const fullscreenButton = page.locator("[data-dithr-fullscreen]");
+    await expect(fullscreenButton).toBeVisible();
+    await expect(page.getByRole("link", { name: "Made with Dithr" })).toBeVisible();
+    expect(
+        await page.evaluate(
+            () =>
+                typeof window.DithrWeb?.toggleFullscreen === "function" &&
+                !window.DithrWeb.isFullscreen(),
+        ),
+    ).toBe(true);
+    const windowedBox = await canvas.boundingBox();
+    const logicalSize = await page.evaluate(() => ({
+        width: window.__dithrFramebufferWidth,
+        height: window.__dithrFramebufferHeight,
+    }));
+    const toolbarBox = await page.locator("#dithr-toolbar").boundingBox();
+    expect(Math.abs(windowedBox.width - toolbarBox.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(windowedBox.y + windowedBox.height - toolbarBox.y)).toBeLessThanOrEqual(1);
+    expect(windowedBox.width / logicalSize.width).toBe(
+        await page.evaluate(() => window.__dithrWindowScale),
+    );
+    expect(windowedBox.width % logicalSize.width).toBe(0);
+    expect(windowedBox.height % logicalSize.height).toBe(0);
+    await fullscreenButton.click();
+    await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(true);
+    const fullscreenBox = await canvas.boundingBox();
+    const fullscreenToolbarBox = await page.locator("#dithr-toolbar").boundingBox();
+    expect(fullscreenBox.width).toBeGreaterThanOrEqual(windowedBox.width);
+    expect(fullscreenBox.width % logicalSize.width).toBe(0);
+    expect(fullscreenBox.height % logicalSize.height).toBe(0);
+    expect(fullscreenBox.width / logicalSize.width).toBe(fullscreenBox.height / logicalSize.height);
+    expect(await canvas.evaluate((element) => getComputedStyle(element).imageRendering)).toMatch(
+        /pixelated|crisp-edges/,
+    );
+    expect(Math.abs(fullscreenBox.width - fullscreenToolbarBox.width)).toBeLessThanOrEqual(1);
+    expect(
+        Math.abs(fullscreenBox.y + fullscreenBox.height - fullscreenToolbarBox.y),
+    ).toBeLessThanOrEqual(1);
+    await fullscreenButton.click();
+    await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(false);
+    await expect.poll(async () => (await canvas.boundingBox()).width).toBe(windowedBox.width);
+
     await expect
         .poll(
             async () => {

@@ -510,7 +510,8 @@ bool dtr_cart_validate(dtr_cart_t *cart)
     }
 
     /* Scale must be at least 1 */
-    if (cart->display.scale < 1 || cart->display.scale > 8) {
+    if (cart->display.scale < CONSOLE_MIN_WINDOW_SCALE ||
+        cart->display.scale > CONSOLE_MAX_WINDOW_SCALE) {
         SDL_Log("Cart: display.scale %d out of range, clamped", cart->display.scale);
         cart->display.scale = CONSOLE_DEFAULT_SCALE;
         valid               = false;

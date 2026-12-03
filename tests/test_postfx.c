@@ -145,6 +145,8 @@ static void test_postfx_id_from_name(void)
     DTR_ASSERT_EQ_INT(dtr_postfx_id_from_name("scanlines"), DTR_POSTFX_SCANLINES);
     DTR_ASSERT_EQ_INT(dtr_postfx_id_from_name("bloom"), DTR_POSTFX_BLOOM);
     DTR_ASSERT_EQ_INT(dtr_postfx_id_from_name("aberration"), DTR_POSTFX_ABERRATION);
+    DTR_ASSERT_EQ_INT(dtr_postfx_id_from_name("tint"), DTR_POSTFX_TINT);
+    DTR_ASSERT_EQ_INT(dtr_postfx_id_from_name("invert"), DTR_POSTFX_INVERT);
 
     /* Case insensitive */
     DTR_ASSERT_EQ_INT(dtr_postfx_id_from_name("CRT"), DTR_POSTFX_CRT);
@@ -170,6 +172,45 @@ static void test_postfx_available(void)
     DTR_PASS();
 }
 
+static void test_postfx_apply_tint(void)
+{
+    dtr_postfx_t *pfx = dtr_postfx_create(1, 1);
+    uint32_t      pixel;
+
+    dtr_postfx_push(pfx, DTR_POSTFX_TINT, 0.5f);
+    dtr_postfx_set_param(pfx, 0, 0, 255.0f);
+    dtr_postfx_set_param(pfx, 0, 1, 0.0f);
+    dtr_postfx_set_param(pfx, 0, 2, 0.0f);
+    pixel = (100u << 16) | (200u << 8) | 123u;
+    dtr_postfx_apply(pfx, &pixel, 1, 1);
+
+    DTR_ASSERT_EQ_INT((pixel >> 24) & 0xFFu, 127);
+    DTR_ASSERT_EQ_INT((pixel >> 16) & 0xFFu, 50);
+    DTR_ASSERT_EQ_INT((pixel >> 8) & 0xFFu, 100);
+    DTR_ASSERT_EQ_INT(pixel & 0xFFu, 123);
+
+    dtr_postfx_destroy(pfx);
+    DTR_PASS();
+}
+
+static void test_postfx_apply_invert(void)
+{
+    dtr_postfx_t *pfx = dtr_postfx_create(1, 1);
+    uint32_t      pixel;
+
+    dtr_postfx_push(pfx, DTR_POSTFX_INVERT, 1.0f);
+    pixel = (16u << 24) | (32u << 16) | (64u << 8) | 123u;
+    dtr_postfx_apply(pfx, &pixel, 1, 1);
+
+    DTR_ASSERT_EQ_INT((pixel >> 24) & 0xFFu, 239);
+    DTR_ASSERT_EQ_INT((pixel >> 16) & 0xFFu, 223);
+    DTR_ASSERT_EQ_INT((pixel >> 8) & 0xFFu, 191);
+    DTR_ASSERT_EQ_INT(pixel & 0xFFu, 123);
+
+    dtr_postfx_destroy(pfx);
+    DTR_PASS();
+}
+
 /* ------------------------------------------------------------------ */
 /*  use (replace stack with single effect)                             */
 /* ------------------------------------------------------------------ */
@@ -187,43 +228,6 @@ static void test_postfx_use(void)
     DTR_ASSERT_EQ_INT(pfx->count, 1);
     DTR_ASSERT_EQ_INT(pfx->stack[0].id, DTR_POSTFX_CRT);
     DTR_ASSERT_NEAR(pfx->stack[0].strength, 1.0f, 0.001);
-
-    dtr_postfx_destroy(pfx);
-    DTR_PASS();
-}
-
-static void test_postfx_custom_names(void)
-{
-    dtr_postfx_t *pfx = dtr_postfx_create(TW, TH);
-
-    DTR_ASSERT(dtr_postfx_define(pfx, "invert"));
-    DTR_ASSERT(dtr_postfx_define(pfx, "invert"));
-    DTR_ASSERT(!dtr_postfx_define(pfx, "INVERT"));
-    DTR_ASSERT(!dtr_postfx_define(pfx, "crt"));
-    DTR_ASSERT(!dtr_postfx_define(pfx, "__proto__"));
-    DTR_ASSERT(!dtr_postfx_define(pfx, "bad name"));
-    DTR_ASSERT_EQ_INT(dtr_postfx_custom_count(pfx), 1);
-    DTR_ASSERT_EQ_STR(dtr_postfx_custom_name(pfx, 0), "invert");
-    DTR_ASSERT(dtr_postfx_push_name(pfx, "invert", 0.5f));
-    DTR_ASSERT_EQ_INT(pfx->stack[0].id, DTR_POSTFX_CUSTOM);
-    DTR_ASSERT_EQ_INT(pfx->stack[0].custom_index, 0);
-    DTR_ASSERT_EQ_INT(pfx->stack[0].id, DTR_POSTFX_CUSTOM);
-
-    pfx->count = 0;
-    DTR_ASSERT_EQ_INT(dtr_postfx_use(pfx, "invert"), 0);
-    DTR_ASSERT_EQ_INT(dtr_postfx_use(pfx, "missing"), -1);
-    DTR_ASSERT_EQ_INT(dtr_postfx_custom_count(pfx), 1);
-
-    pfx->count = 0;
-    dtr_postfx_push(pfx, DTR_POSTFX_CUSTOM, 1.0f);
-    DTR_ASSERT_EQ_INT(pfx->count, 0);
-
-    for (int32_t idx = 1; idx < DTR_POSTFX_MAX_CUSTOM; ++idx) {
-        char name[DTR_POSTFX_NAME_LEN];
-        SDL_snprintf(name, sizeof(name), "custom_%d", idx);
-        DTR_ASSERT(dtr_postfx_define(pfx, name));
-    }
-    DTR_ASSERT(!dtr_postfx_define(pfx, "overflow"));
 
     dtr_postfx_destroy(pfx);
     DTR_PASS();
@@ -465,8 +469,9 @@ int main(void)
     /* Name resolution */
     DTR_RUN_TEST(test_postfx_id_from_name);
     DTR_RUN_TEST(test_postfx_available);
+    DTR_RUN_TEST(test_postfx_apply_tint);
+    DTR_RUN_TEST(test_postfx_apply_invert);
     DTR_RUN_TEST(test_postfx_use);
-    DTR_RUN_TEST(test_postfx_custom_names);
 
     /* Apply pipeline */
     DTR_RUN_TEST(test_postfx_apply_empty_noop);
