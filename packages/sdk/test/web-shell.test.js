@@ -37,6 +37,9 @@ test("DithrWeb helper is valid JavaScript and exposes fullscreen controls", () =
     assert.match(helper, /data-dithr-fullscreen/);
     assert.match(helper, /Math\.floor/);
     assert.match(helper, /__dithrFramebufferWidth/);
+    assert.match(helper, /webkitRequestFullscreen/);
+    assert.match(helper, /dithr-immersive/);
+    assert.match(helper, /visualViewport/);
 });
 
 test("custom web shell resolution and validation use the cart directory", (t) => {

@@ -117,6 +117,35 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(false);
     await expect.poll(async () => (await canvas.boundingBox()).width).toBe(windowedBox.width);
 
+    await page.evaluate(() => {
+        Element.prototype.requestFullscreen = undefined;
+        Element.prototype.webkitRequestFullscreen = undefined;
+    });
+    const touchButtonBox = await fullscreenButton.boundingBox();
+    await page.touchscreen.tap(
+        touchButtonBox.x + touchButtonBox.width / 2,
+        touchButtonBox.y + touchButtonBox.height / 2,
+    );
+    await expect
+        .poll(() =>
+            page
+                .locator("#dithr-container")
+                .evaluate((element) => element.classList.contains("dithr-immersive")),
+        )
+        .toBe(true);
+    const immersiveButtonBox = await fullscreenButton.boundingBox();
+    await page.touchscreen.tap(
+        immersiveButtonBox.x + immersiveButtonBox.width / 2,
+        immersiveButtonBox.y + immersiveButtonBox.height / 2,
+    );
+    await expect
+        .poll(() =>
+            page
+                .locator("#dithr-container")
+                .evaluate((element) => element.classList.contains("dithr-immersive")),
+        )
+        .toBe(false);
+
     await expect
         .poll(
             async () => {

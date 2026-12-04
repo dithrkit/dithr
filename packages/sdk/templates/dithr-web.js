@@ -5,6 +5,7 @@
 
     var fullscreenTarget = null;
     var controls = [];
+    var immersiveFallback = false;
 
     function container() {
         if (fullscreenTarget) return fullscreenTarget;
@@ -14,7 +15,9 @@
     }
 
     function isFullscreen() {
-        return document.fullscreenElement !== null;
+        return Boolean(
+            document.fullscreenElement || document.webkitFullscreenElement || immersiveFallback,
+        );
     }
 
     function fitCanvas() {
@@ -30,8 +33,10 @@
         if (!logicalWidth || !logicalHeight) return 1;
 
         var toolbar = document.getElementById("dithr-toolbar");
-        var availableWidth = root.innerWidth;
-        var availableHeight = root.innerHeight - (toolbar ? toolbar.offsetHeight : 0);
+        var viewport = root.visualViewport || root;
+        var availableWidth = viewport.width || root.innerWidth;
+        var availableHeight =
+            (viewport.height || root.innerHeight) - (toolbar ? toolbar.offsetHeight : 0);
         var scale = Math.floor(
             Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight),
         );
@@ -62,6 +67,35 @@
         });
     }
 
+    function emitFullscreenChange() {
+        var active = isFullscreen();
+        updateControls();
+        fitCanvas();
+        root.dispatchEvent(
+            new CustomEvent("dithr:fullscreenchange", {
+                detail: { fullscreen: active, native: !immersiveFallback },
+            }),
+        );
+    }
+
+    function enterImmersiveFallback() {
+        var target = container();
+        immersiveFallback = true;
+        if (target) target.classList.add("dithr-immersive");
+        document.documentElement.classList.add("dithr-immersive");
+        emitFullscreenChange();
+        return true;
+    }
+
+    function exitImmersiveFallback() {
+        var target = container();
+        immersiveFallback = false;
+        if (target) target.classList.remove("dithr-immersive");
+        document.documentElement.classList.remove("dithr-immersive");
+        emitFullscreenChange();
+        return true;
+    }
+
     function reportError(action, error) {
         console.error("DithrWeb could not " + action + " fullscreen:", error);
         root.dispatchEvent(
@@ -74,31 +108,37 @@
 
     function enterFullscreen() {
         var target = container();
-        if (!target || !target.requestFullscreen) {
-            return Promise.resolve(reportError("enter", new Error("Fullscreen is unavailable.")));
+        var request = target && (target.requestFullscreen || target.webkitRequestFullscreen);
+        if (!target || !request) {
+            return Promise.resolve(enterImmersiveFallback());
         }
         try {
-            return Promise.resolve(target.requestFullscreen())
+            return Promise.resolve(request.call(target))
                 .then(function () {
                     return true;
                 })
                 .catch(function (error) {
-                    return reportError("enter", error);
+                    console.warn(
+                        "DithrWeb native fullscreen unavailable; using immersive mode:",
+                        error,
+                    );
+                    return enterImmersiveFallback();
                 });
         } catch (error) {
-            return Promise.resolve(reportError("enter", error));
+            console.warn("DithrWeb native fullscreen unavailable; using immersive mode:", error);
+            return Promise.resolve(enterImmersiveFallback());
         }
     }
 
     function exitFullscreen() {
         if (!isFullscreen()) return Promise.resolve(true);
-        if (!document.exitFullscreen) {
-            return Promise.resolve(
-                reportError("exit", new Error("Fullscreen exit is unavailable.")),
-            );
+        if (immersiveFallback) return Promise.resolve(exitImmersiveFallback());
+        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (!exit) {
+            return Promise.resolve(exitImmersiveFallback());
         }
         try {
-            return Promise.resolve(document.exitFullscreen())
+            return Promise.resolve(exit.call(document))
                 .then(function () {
                     return true;
                 })
@@ -124,16 +164,8 @@
         updateControls();
     }
 
-    document.addEventListener("fullscreenchange", function () {
-        var active = isFullscreen();
-        updateControls();
-        fitCanvas();
-        root.dispatchEvent(
-            new CustomEvent("dithr:fullscreenchange", {
-                detail: { fullscreen: active },
-            }),
-        );
-    });
+    document.addEventListener("fullscreenchange", emitFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", emitFullscreenChange);
 
     root.DithrWeb = {
         enterFullscreen: enterFullscreen,
@@ -146,6 +178,7 @@
     root.addEventListener("resize", fitCanvas);
     root.addEventListener("orientationchange", fitCanvas);
     root.addEventListener("dithr:ready", fitCanvas);
+    if (root.visualViewport) root.visualViewport.addEventListener("resize", fitCanvas);
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", wireControls);
