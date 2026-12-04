@@ -26,6 +26,7 @@
             }
             canvas#canvas {
                 display: block;
+                flex: 0 0 auto;
                 margin: auto;
                 max-width: 100vw;
                 max-height: calc(100vh - 44px);
@@ -38,6 +39,7 @@
             #dithr-toolbar {
                 box-sizing: border-box;
                 display: flex;
+                flex: 0 0 auto;
                 align-items: center;
                 justify-content: space-between;
                 min-height: 44px;
@@ -81,6 +83,9 @@
                 position: fixed;
                 inset: 0;
                 z-index: 100;
+                width: 100vw;
+                height: var(--dithr-viewport-height, 100dvh);
+                overflow: hidden;
             }
             #dithr-container:fullscreen canvas,
             #dithr-container:-webkit-full-screen canvas,

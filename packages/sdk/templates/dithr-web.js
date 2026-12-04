@@ -46,12 +46,20 @@
         }
         scale = Math.max(1, scale);
 
-        canvas.style.width = logicalWidth * scale + "px";
-        canvas.style.height = logicalHeight * scale + "px";
-        canvas.style.maxWidth = "none";
-        canvas.style.maxHeight = "none";
-        if (toolbar) toolbar.style.width = logicalWidth * scale + "px";
+        canvas.style.setProperty("width", logicalWidth * scale + "px", "important");
+        canvas.style.setProperty("height", logicalHeight * scale + "px", "important");
+        canvas.style.setProperty("max-width", "none", "important");
+        canvas.style.setProperty("max-height", "none", "important");
+        if (toolbar) toolbar.style.setProperty("width", logicalWidth * scale + "px", "important");
+        var pageHeight = viewport.height || root.innerHeight;
+        document.documentElement.style.setProperty("--dithr-viewport-height", pageHeight + "px");
         return scale;
+    }
+
+    function fitSoon() {
+        root.requestAnimationFrame(fitCanvas);
+        root.setTimeout(fitCanvas, 50);
+        root.setTimeout(fitCanvas, 250);
     }
 
     function updateControls() {
@@ -84,6 +92,7 @@
         if (target) target.classList.add("dithr-immersive");
         document.documentElement.classList.add("dithr-immersive");
         emitFullscreenChange();
+        fitSoon();
         return true;
     }
 
@@ -93,6 +102,7 @@
         if (target) target.classList.remove("dithr-immersive");
         document.documentElement.classList.remove("dithr-immersive");
         emitFullscreenChange();
+        fitSoon();
         return true;
     }
 
@@ -176,9 +186,9 @@
     };
 
     root.addEventListener("resize", fitCanvas);
-    root.addEventListener("orientationchange", fitCanvas);
+    root.addEventListener("orientationchange", fitSoon);
     root.addEventListener("dithr:ready", fitCanvas);
-    if (root.visualViewport) root.visualViewport.addEventListener("resize", fitCanvas);
+    if (root.visualViewport) root.visualViewport.addEventListener("resize", fitSoon);
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", wireControls);

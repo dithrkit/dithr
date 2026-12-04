@@ -146,6 +146,33 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         )
         .toBe(false);
 
+    for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 844, height: 390 },
+    ]) {
+        await page.setViewportSize(viewport);
+        await fullscreenButton.click();
+        await expect
+            .poll(() =>
+                page
+                    .locator("#dithr-container")
+                    .evaluate((element) => element.classList.contains("dithr-immersive")),
+            )
+            .toBe(true);
+        await page.waitForTimeout(300);
+        const mobileCanvas = await canvas.boundingBox();
+        const mobileToolbar = await page.locator("#dithr-toolbar").boundingBox();
+        expect(mobileCanvas.width).toBeLessThanOrEqual(viewport.width);
+        expect(mobileCanvas.y).toBeGreaterThanOrEqual(0);
+        expect(mobileCanvas.x).toBeGreaterThanOrEqual(0);
+        expect(mobileToolbar.y + mobileToolbar.height).toBeLessThanOrEqual(viewport.height);
+        expect(Math.abs(mobileCanvas.width - mobileToolbar.width)).toBeLessThanOrEqual(1);
+        expect(
+            Math.abs(mobileCanvas.y + mobileCanvas.height - mobileToolbar.y),
+        ).toBeLessThanOrEqual(1);
+        await fullscreenButton.click();
+    }
+
     await expect
         .poll(
             async () => {
