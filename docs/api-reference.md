@@ -137,14 +137,14 @@ gfx.print("HP: 100", 2, 5, 7);
 
 ### Text
 
-| Function     | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                        |
-| ------------ | -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `print`      | `text, x?, y?, col?`                         | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line                                                                                                                                                                                                   |
-| `textWidth`  | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line)                                                                                                                                                                                                                                                |
-| `textHeight` | `text`                                       | `int`   | Pixel height of a string (all lines)                                                                                                                                                                                                                                                               |
-| `printWrapped` | `text, x, y, max_w, col?`                  | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                   |
-| `textWrapHeight` | `text, max_w`                            | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                         |
-| `font`       | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in 4×6 font |
+| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                        |
+| ---------------- | -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `print`          | `text, x?, y?, col?`                         | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line                                                                                                                                                                                                   |
+| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line)                                                                                                                                                                                                                                                |
+| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines)                                                                                                                                                                                                                                                               |
+| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                   |
+| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                         |
+| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in 4×6 font |
 
 ```js
 /* Centre a label on screen */
@@ -158,9 +158,9 @@ gfx.print(msg, (320 - w) / 2, 87, 7);
 | Function    | Parameters                                           | Returns | Description                                                                               |
 | ----------- | ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- |
 | `spr`       | `idx?, x?, y?, w?, h?, flip_x?, flip_y?`             | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flip_x`/`flip_y` mirror the sprite    |
-| `sprBatch`  | `commands`                                           | —       | Draw an array of sprite commands in one call                                               |
+| `sprBatch`  | `commands`                                           | —       | Draw an array of sprite commands in one call                                              |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                          |
-| `nineSlice` | `idx, x, y, w, h, border_x?, border_y?`              | —       | Draw a scalable nine-slice sprite region                                                   |
+| `nineSlice` | `idx, x, y, w, h, border_x?, border_y?`              | —       | Draw a scalable nine-slice sprite region                                                  |
 | `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 = center     |
 | `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity) |
 
@@ -736,10 +736,10 @@ values move downward in screen coordinates (Y-down).
 
 ### Noise
 
-| Function | Parameters | Returns | Description                                      |
-| -------- | ---------- | ------- | ------------------------------------------------ |
-| `noise2d` | `x, y`    | `float` | Deterministic 2D value noise                     |
-| `noise3d` | `x, y, z` | `float` | Deterministic 3D value noise                     |
+| Function  | Parameters | Returns | Description                  |
+| --------- | ---------- | ------- | ---------------------------- |
+| `noise2d` | `x, y`     | `float` | Deterministic 2D value noise |
+| `noise3d` | `x, y, z`  | `float` | Deterministic 3D value noise |
 
 ```js
 /* Random spawn position */
@@ -827,10 +827,10 @@ if (score > hi) {
 
 ### Display
 
-| Function | Parameters | Returns | Description        |
-| -------- | ---------- | ------- | ------------------ |
-| `width`  |            | `int`   | Framebuffer width  |
-| `height` |            | `int`   | Framebuffer height |
+| Function | Parameters | Returns          | Description                                                                 |
+| -------- | ---------- | ---------------- | --------------------------------------------------------------------------- |
+| `width`  |            | `int`            | Framebuffer width                                                           |
+| `height` |            | `int`            | Framebuffer height                                                          |
 | `scale`  | `value?`   | `number \| bool` | Get the native window scale, or resize it; returns `false` when unavailable |
 
 ### Identity
@@ -875,6 +875,8 @@ emits `dithr:fullscreenchange` and `dithr:fullscreenerror` events.
 The default shell marks its canvas with `data-dithr-fit` to enable automatic
 integer scaling on resize and fullscreen. Custom shells omit that marker when
 they want complete control over canvas CSS.
+On browsers or embedded webviews that block element fullscreen, `DithrWeb`
+falls back to an immersive fixed-layout mode sized to the visual viewport.
 
 ### Text Input
 
@@ -886,13 +888,13 @@ they want complete control over canvas CSS.
 
 ### File I/O (sandboxed to cart directory)
 
-| Function    | Parameters      | Returns    | Description                                                    |
-| ----------- | --------------- | ---------- | -------------------------------------------------------------- |
-| `readFile`  | `path`          | `string`   | Read a text file. Returns `undefined` if not found             |
-| `writeFile` | `path, content` | `bool`     | Write a text file. Returns `true` on success                   |
-| `deleteFile` | `path`         | `bool`     | Delete a cart-local file. Returns `true` on success            |
-| `listFiles` | `dir?`          | `string[]` | List files in a directory (relative to cart). Defaults to root |
-| `listDirs`  | `dir?`          | `string[]` | List subdirectories in a directory (relative to cart)          |
+| Function     | Parameters      | Returns    | Description                                                    |
+| ------------ | --------------- | ---------- | -------------------------------------------------------------- |
+| `readFile`   | `path`          | `string`   | Read a text file. Returns `undefined` if not found             |
+| `writeFile`  | `path, content` | `bool`     | Write a text file. Returns `true` on success                   |
+| `deleteFile` | `path`          | `bool`     | Delete a cart-local file. Returns `true` on success            |
+| `listFiles`  | `dir?`          | `string[]` | List files in a directory (relative to cart). Defaults to root |
+| `listDirs`   | `dir?`          | `string[]` | List subdirectories in a directory (relative to cart)          |
 
 All paths are relative to the cart directory. Absolute paths and `..`
 traversal are rejected with a `RangeError`.
@@ -947,13 +949,13 @@ const data = sys.readFile("save.json");
 Fixed-pool particles with velocity, acceleration, drag, color interpolation,
 and pixel/rectangle/circle rendering.
 
-| Function | Parameters     | Returns | Description                                      |
-| -------- | -------------- | ------- | ------------------------------------------------ |
-| `emit`   | `config`       | `int`   | Spawn particles and return the number emitted    |
-| `update` | `dt?`          | —       | Advance particles; defaults to `sys.delta()`     |
-| `draw`   |                | —       | Render all active particles                      |
-| `clear`  |                | —       | Remove all active particles                      |
-| `count`  |                | `int`   | Return the active particle count                 |
+| Function | Parameters | Returns | Description                                   |
+| -------- | ---------- | ------- | --------------------------------------------- |
+| `emit`   | `config`   | `int`   | Spawn particles and return the number emitted |
+| `update` | `dt?`      | —       | Advance particles; defaults to `sys.delta()`  |
+| `draw`   |            | —       | Render all active particles                   |
+| `clear`  |            | —       | Remove all active particles                   |
+| `count`  |            | `int`   | Return the active particle count              |
 
 ```js
 particles.emit({
@@ -1000,22 +1002,22 @@ if (col.rect(player.x, player.y, 8, 8, coin.x, coin.y, 8, 8)) {
 Stateless rectangle-based layout utilities for building menus, HUDs, and
 dialogue boxes. Every function takes and returns `{x, y, w, h}` rect objects.
 
-| Function | Parameters             | Returns            | Description                                             |
-| -------- | ---------------------- | ------------------ | ------------------------------------------------------- |
-| `rect`   | `x, y, w, h`           | `{x, y, w, h}`     | Create a rect from position and size                    |
-| `inset`  | `rect, n`              | `{x, y, w, h}`     | Shrink a rect on all four sides by `n` pixels           |
-| `anchor` | `ax, ay, w, h`         | `{x, y, w, h}`     | Position a rect using normalised 0–1 screen anchors     |
-| `hsplit` | `rect, t?, gap?`       | `[left, right]`    | Split a rect horizontally at fraction `t` (default 0.5) |
-| `vsplit` | `rect, t?, gap?`       | `[top, bottom]`    | Split a rect vertically at fraction `t` (default 0.5)   |
-| `hstack` | `rect, n, gap?`        | `[{x,y,w,h}, ...]` | Divide a rect into `n` equal columns (max 64)           |
-| `vstack` | `rect, n, gap?`        | `[{x,y,w,h}, ...]` | Divide a rect into `n` equal rows (max 64)              |
-| `place`  | `parent, ax, ay, w, h` | `{x, y, w, h}`     | Place a child rect within a parent using 0–1 anchors    |
-| `groupPush` | `rect, clip?`       | `bool`             | Push a layout group and optional clipping              |
-| `groupPop`  |                     | —                  | Pop the current layout group                            |
-| `groupRect` |                     | `{x, y, w, h}`     | Return the active group rectangle                       |
-| `fit`       | `child`             | `{x, y, w, h}`     | Fit a child rect inside the active group                |
-| `panel`     | `rect, sx, sy, sw, sh, border` | —       | Draw a nine-slice-style panel                           |
-| `withGroup` | `rect, fn, opts?`   | —                  | Execute a callback inside a temporary group             |
+| Function    | Parameters                     | Returns            | Description                                             |
+| ----------- | ------------------------------ | ------------------ | ------------------------------------------------------- |
+| `rect`      | `x, y, w, h`                   | `{x, y, w, h}`     | Create a rect from position and size                    |
+| `inset`     | `rect, n`                      | `{x, y, w, h}`     | Shrink a rect on all four sides by `n` pixels           |
+| `anchor`    | `ax, ay, w, h`                 | `{x, y, w, h}`     | Position a rect using normalised 0–1 screen anchors     |
+| `hsplit`    | `rect, t?, gap?`               | `[left, right]`    | Split a rect horizontally at fraction `t` (default 0.5) |
+| `vsplit`    | `rect, t?, gap?`               | `[top, bottom]`    | Split a rect vertically at fraction `t` (default 0.5)   |
+| `hstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]` | Divide a rect into `n` equal columns (max 64)           |
+| `vstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]` | Divide a rect into `n` equal rows (max 64)              |
+| `place`     | `parent, ax, ay, w, h`         | `{x, y, w, h}`     | Place a child rect within a parent using 0–1 anchors    |
+| `groupPush` | `rect, clip?`                  | `bool`             | Push a layout group and optional clipping               |
+| `groupPop`  |                                | —                  | Pop the current layout group                            |
+| `groupRect` |                                | `{x, y, w, h}`     | Return the active group rectangle                       |
+| `fit`       | `child`                        | `{x, y, w, h}`     | Fit a child rect inside the active group                |
+| `panel`     | `rect, sx, sy, sw, sh, border` | —                  | Draw a nine-slice-style panel                           |
+| `withGroup` | `rect, fn, opts?`              | —                  | Execute a callback inside a temporary group             |
 
 ```js
 /* Three-column HUD bar along the bottom of the screen */
@@ -1045,9 +1047,9 @@ all active tweens.
 | `done`      | `handle_or_id`                 | `bool`                     | `true` if the tween has finished                                   |
 | `cancel`    | `handle_or_id`                 | —                          | Cancel a tween. Rejects its Promise with `"tween cancelled"`       |
 | `cancelAll` |                                | —                          | Cancel all active tweens                                           |
-| `sequence`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps sequentially                                        |
-| `parallel`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps concurrently                                        |
-| `seqVal`    | `handle_or_id`                  | `float`                    | Current sequence value                                             |
+| `sequence`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps sequentially                                       |
+| `parallel`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps concurrently                                       |
+| `seqVal`    | `handle_or_id`                 | `float`                    | Current sequence value                                             |
 | `seqDone`   | `handle_or_id`                 | `bool`                     | Whether the sequence is finished                                   |
 | `seqCancel` | `handle_or_id`                 | —                          | Cancel a sequence                                                  |
 
