@@ -103,9 +103,10 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     const fullscreenBox = await canvas.boundingBox();
     const fullscreenToolbarBox = await page.locator("#dithr-toolbar").boundingBox();
     expect(fullscreenBox.width).toBeGreaterThanOrEqual(windowedBox.width);
-    expect(fullscreenBox.width % logicalSize.width).toBe(0);
-    expect(fullscreenBox.height % logicalSize.height).toBe(0);
-    expect(fullscreenBox.width / logicalSize.width).toBe(fullscreenBox.height / logicalSize.height);
+    expect(fullscreenBox.width / logicalSize.width).toBeCloseTo(
+        fullscreenBox.height / logicalSize.height,
+        3,
+    );
     expect(await canvas.evaluate((element) => getComputedStyle(element).imageRendering)).toMatch(
         /pixelated|crisp-edges/,
     );
@@ -164,7 +165,7 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         const mobileToolbar = await page.locator("#dithr-toolbar").boundingBox();
         expect(mobileCanvas.width).toBeLessThanOrEqual(viewport.width);
         expect(mobileCanvas.y).toBeGreaterThanOrEqual(0);
-        expect(mobileCanvas.x).toBeGreaterThanOrEqual(0);
+        expect(mobileCanvas.x).toBeCloseTo((viewport.width - mobileCanvas.width) / 2, 0);
         expect(mobileToolbar.y + mobileToolbar.height).toBeLessThanOrEqual(viewport.height);
         expect(Math.abs(mobileCanvas.width - mobileToolbar.width)).toBeLessThanOrEqual(1);
         expect(

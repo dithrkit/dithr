@@ -71,6 +71,9 @@
             #dithr-container:-webkit-full-screen,
             #dithr-container.dithr-immersive {
                 box-sizing: border-box;
+                left: 0;
+                right: 0;
+                margin: 0;
                 width: 100vw;
                 max-width: none;
                 height: 100dvh;
@@ -81,7 +84,7 @@
             }
             #dithr-container.dithr-immersive {
                 position: fixed;
-                inset: 0;
+                top: 0;
                 z-index: 100;
                 width: 100vw;
                 height: var(--dithr-viewport-height, 100dvh);
@@ -228,11 +231,15 @@
                     var availableHeight =
                         (viewport.height || window.innerHeight) -
                         (toolbar ? toolbar.offsetHeight : 0);
-                    var scale = Math.floor(
-                        Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight),
+                    var scale = Math.min(
+                        availableWidth / logicalWidth,
+                        availableHeight / logicalHeight,
                     );
-                    if (!isFullscreen()) {
+                    if (isFullscreen()) {
+                        scale = Math.max(scale, 0.1);
+                    } else {
                         var windowScale = Number(window.__dithrWindowScale);
+                        scale = Math.floor(scale);
                         if (windowScale) scale = Math.min(scale, Math.floor(windowScale));
                     }
                     scale = Math.max(1, scale);

@@ -37,11 +37,12 @@
         var availableWidth = viewport.width || root.innerWidth;
         var availableHeight =
             (viewport.height || root.innerHeight) - (toolbar ? toolbar.offsetHeight : 0);
-        var scale = Math.floor(
-            Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight),
-        );
-        if (!isFullscreen()) {
+        var scale = Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight);
+        if (isFullscreen()) {
+            scale = Math.max(scale, 0.1);
+        } else {
             var windowScale = Number(root.__dithrWindowScale);
+            scale = Math.floor(scale);
             if (windowScale) scale = Math.min(scale, Math.floor(windowScale));
         }
         scale = Math.max(1, scale);

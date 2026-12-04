@@ -71,6 +71,9 @@
             #dithr-container:-webkit-full-screen,
             #dithr-container.dithr-immersive {
                 box-sizing: border-box;
+                left: 0;
+                right: 0;
+                margin: 0;
                 width: 100vw;
                 max-width: none;
                 height: 100dvh;
@@ -81,7 +84,7 @@
             }
             #dithr-container.dithr-immersive {
                 position: fixed;
-                inset: 0;
+                top: 0;
                 z-index: 100;
                 width: 100vw;
                 height: var(--dithr-viewport-height, 100dvh);
