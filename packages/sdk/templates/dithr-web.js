@@ -52,8 +52,18 @@
         canvas.style.setProperty("max-width", "none", "important");
         canvas.style.setProperty("max-height", "none", "important");
         if (toolbar) toolbar.style.setProperty("width", logicalWidth * scale + "px", "important");
+        var pageWidth = viewport.width || root.innerWidth;
         var pageHeight = viewport.height || root.innerHeight;
+        document.documentElement.style.setProperty("--dithr-viewport-width", pageWidth + "px");
         document.documentElement.style.setProperty("--dithr-viewport-height", pageHeight + "px");
+        document.documentElement.style.setProperty(
+            "--dithr-viewport-left",
+            (viewport.offsetLeft || 0) + "px",
+        );
+        document.documentElement.style.setProperty(
+            "--dithr-viewport-top",
+            (viewport.offsetTop || 0) + "px",
+        );
         return scale;
     }
 
@@ -79,7 +89,7 @@
     function emitFullscreenChange() {
         var active = isFullscreen();
         updateControls();
-        fitCanvas();
+        fitSoon();
         root.dispatchEvent(
             new CustomEvent("dithr:fullscreenchange", {
                 detail: { fullscreen: active, native: !immersiveFallback },
@@ -126,6 +136,7 @@
         try {
             return Promise.resolve(request.call(target))
                 .then(function () {
+                    fitSoon();
                     return true;
                 })
                 .catch(function (error) {
@@ -151,6 +162,7 @@
         try {
             return Promise.resolve(exit.call(document))
                 .then(function () {
+                    fitSoon();
                     return true;
                 })
                 .catch(function (error) {
