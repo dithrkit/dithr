@@ -61,6 +61,8 @@ my-game/
     // --- Web export (optional) ---
     "web": {
         "shell": "web/shell.html",
+        "scale": "fit", // "fit", "fixed", "fill", or "letterbox"
+        "toolbar": true, // false hides the fullscreen button and attribution footer
     },
 
     // --- Input mappings ---
@@ -102,9 +104,36 @@ my-game/
 | `sprites.tileW`          | int    | 8           | Sprite tile width                                        |
 | `sprites.tileH`          | int    | 8           | Sprite tile height                                       |
 | `audio.channels`         | int    | 8           | Mixer channels (max 16)                                  |
+| `web.shell`              | string | —           | Custom web export shell (see the CLI guide)              |
+| `web.scale`              | string | `"fit"`     | `"fit"`, `"fixed"`, `"fill"`, or `"letterbox"` (below)   |
+| `web.toolbar`            | bool   | `true`      | Show the web fullscreen button and attribution footer    |
 | `input.default_mappings` | object | `{}`        | Action name → array of binding strings                   |
 | `code`                   | string | —           | Path to the main JS file (relative to cart.json)         |
 | `maps`                   | array  | `[]`        | Tiled map data (see below)                               |
+
+### Web scaling
+
+`web.scale` controls how the default web shell sizes the canvas inside the page
+or iframe. It applies to `dithrkit export --web`, and the footer is placed
+below the canvas in every mode.
+
+| Value         | Behaviour                                                                        |
+| ------------- | -------------------------------------------------------------------------------- |
+| `"fit"`       | Default. Integer scales that fit the viewport, never larger than `display.scale` |
+| `"fixed"`     | Always `display.scale`. Never resizes, so a smaller viewport clips or scrolls    |
+| `"fill"`      | Largest integer scale that fits the viewport, with no `display.scale` cap        |
+| `"letterbox"` | Largest aspect-correct size that fits the viewport, without integer steps        |
+
+`"letterbox"` can produce unevenly sized pixels, which is most noticeable on
+fine text at 1× pixel density. For this mode the exporter sets
+`display.scaleMode` to `"letterbox"` in the packaged web copy of `cart.json`,
+so the engine does not integer-scale inside the fitted canvas. Your source
+`cart.json` and desktop builds are unchanged.
+
+Browser fullscreen always scales to the screen regardless of `web.scale`. Set
+`web.toolbar` to `false` for portals that provide their own fullscreen control
+or do not allow outbound links; the canvas then uses the full viewport height.
+An unknown `web.scale` value or a non-boolean `web.toolbar` fails the export.
 
 ### Binding string format
 

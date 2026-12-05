@@ -873,7 +873,8 @@ Elements with `data-dithr-fullscreen` are wired automatically. The helper uses
 `#dithr-container` as the fullscreen target, falling back to `#canvas`, and
 emits `dithr:fullscreenchange` and `dithr:fullscreenerror` events.
 The default shell marks its canvas with `data-dithr-fit` to enable automatic
-integer scaling on resize and fullscreen. Custom shells omit that marker when
+scaling on resize and fullscreen, following the cart's `web.scale` setting
+(`"fit"` by default). Custom shells omit that marker when
 they want complete control over canvas CSS.
 On browsers or embedded webviews that block element fullscreen, `DithrWeb`
 falls back to an immersive fixed-layout mode sized to the visual viewport.
