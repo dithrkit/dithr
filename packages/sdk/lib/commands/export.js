@@ -11,7 +11,7 @@ const {
     resolveShellPath,
     webHelperPath,
 } = require("../web-shell.js");
-const { resolveWebConfig, webCartOverrides, webConfigScript } = require("../web-config.js");
+const { resolveWebConfig, webConfigScript } = require("../web-config.js");
 
 function usage() {
     console.log("Usage: dithrkit export <--web | --desktop> [options]");
@@ -127,11 +127,7 @@ function exportWeb(cart, out, shellOverride) {
 
     // Pack cart directory into .data file
     const cartDir = path.dirname(cartJson);
-    const { dataBuffer, files } = packDirectory(
-        cartDir,
-        "/cart",
-        webCartOverrides(cart, webConfig),
-    );
+    const { dataBuffer, files } = packDirectory(cartDir, "/cart");
 
     fs.writeFileSync(path.join(out, "dithr.data"), dataBuffer);
 

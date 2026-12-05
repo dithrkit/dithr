@@ -16,6 +16,14 @@
                 min-height: 100%;
                 background: #111;
             }
+            html {
+                height: 100%;
+            }
+            /* Flex with auto margins centers the game vertically without clipping overflow */
+            body {
+                display: flex;
+                flex-direction: column;
+            }
             #dithr-container {
                 display: flex;
                 flex-direction: column;
@@ -163,7 +171,9 @@
                 >
                     <span data-dithr-fullscreen-label>Fullscreen</span>
                 </button>
-                <a href="https://github.com/dithrkit/dithr">Made with Dithr</a>
+                <a href="https://github.com/dithrkit/dithr" target="_blank" rel="noopener"
+                    >Made with Dithr</a
+                >
             </footer>
         </main>
 

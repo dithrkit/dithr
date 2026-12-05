@@ -70,7 +70,7 @@ const cart = {
     author: "",
     version: "1.0.0",
     description: "",
-    display: { width: 320, height: 180, scale: 3 },
+    display: { width: 320, height: 180, windowWidth: 960, windowHeight: 540 },
     timing: { fps: 60 },
     sprites: { tileW: 8, tileH: 8 },
     audio: { channels: 8 },
