@@ -20,11 +20,9 @@ const EXCLUDED_DIRECTORIES = new Set([".git", "build", "node_modules"]);
  *
  * @param {string} dir    Directory to pack (e.g. the cart directory)
  * @param {string} mount  Virtual mount point (e.g. "/cart")
- * @param {Object<string, Buffer>} [overrides]  Contents to pack instead of the on-disk
- *                        file, keyed by path relative to `dir` using "/" separators
  * @returns {{ dataBuffer: Buffer, files: Array<{filename: string, start: number, end: number}> }}
  */
-function packDirectory(dir, mount, overrides) {
+function packDirectory(dir, mount) {
     const files = [];
     const chunks = [];
     let offset = 0;
@@ -50,10 +48,7 @@ function packDirectory(dir, mount, overrides) {
             if (entry.isDirectory()) {
                 walk(fullPath, relPath);
             } else if (entry.isFile()) {
-                const data =
-                    overrides && Object.hasOwn(overrides, relPath)
-                        ? overrides[relPath]
-                        : fs.readFileSync(fullPath);
+                const data = fs.readFileSync(fullPath);
                 const virtualPath = `${mount}/${relPath}`;
 
                 files.push({

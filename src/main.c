@@ -6,6 +6,7 @@
 #define SDL_MAIN_USE_CALLBACKS 1
 
 #include "audio.h"
+#include "cart.h"
 #include "console.h"
 
 #include <SDL3/SDL.h>
@@ -68,8 +69,9 @@ EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload_assets(void)
 
 typedef struct cli_opts {
     const char *cart_path;
-    int32_t     scale;  /* 0 = use cart default */
-    int32_t     frames; /* 0 = unlimited, >0 = exit after N frames */
+    int32_t     window_width;  /* 0 = use cart default */
+    int32_t     window_height; /* 0 = use cart default */
+    int32_t     frames;        /* 0 = unlimited, >0 = exit after N frames */
     bool        fullscreen;
     bool        mute;
     bool        headless;
@@ -83,10 +85,39 @@ static void prv_print_usage(void)
             "  --help        Show this help and exit\n"
             "  --version     Show version and exit\n"
             "  --fullscreen  Start in fullscreen mode\n"
-            "  --scale N     Window scale factor (1-10)\n"
+            "  --window WxH  Initial window size, e.g. 1280x720\n"
             "  --mute        Start with audio muted\n"
             "  --headless    Use dummy video/audio drivers (no window)\n"
             "  --frames N    Exit after N frames (requires --headless)\n");
+}
+
+/**
+ * \brief           Parse a "WxH" window size such as "1280x720".
+ * \return          true if both dimensions are within 1..CONSOLE_MAX_WINDOW_SIZE.
+ */
+static bool prv_parse_window_size(const char *text, int32_t *width, int32_t *height)
+{
+    const char *sep;
+    int         wid;
+    int         hgt;
+
+    sep = SDL_strchr(text, 'x');
+    if (sep == NULL) {
+        sep = SDL_strchr(text, 'X');
+    }
+    if (sep == NULL || sep == text || sep[1] == '\0') {
+        return false;
+    }
+
+    wid = SDL_atoi(text);
+    hgt = SDL_atoi(sep + 1);
+    if (wid < 1 || hgt < 1 || wid > CONSOLE_MAX_WINDOW_SIZE || hgt > CONSOLE_MAX_WINDOW_SIZE) {
+        return false;
+    }
+
+    *width  = (int32_t)wid;
+    *height = (int32_t)hgt;
+    return true;
 }
 
 /**
@@ -95,12 +126,13 @@ static void prv_print_usage(void)
  */
 static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
 {
-    opts->cart_path  = "cart.json";
-    opts->scale      = 0;
-    opts->frames     = 0;
-    opts->fullscreen = false;
-    opts->mute       = false;
-    opts->headless   = false;
+    opts->cart_path     = "cart.json";
+    opts->window_width  = 0;
+    opts->window_height = 0;
+    opts->frames        = 0;
+    opts->fullscreen    = false;
+    opts->mute          = false;
+    opts->headless      = false;
 
     for (int i = 1; i < argc; ++i) {
         if (SDL_strcmp(argv[i], "--help") == 0 || SDL_strcmp(argv[i], "-h") == 0) {
@@ -132,15 +164,13 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
             }
             continue;
         }
-        if ((SDL_strcmp(argv[i], "--scale") == 0 || SDL_strcmp(argv[i], "-s") == 0) &&
-            i + 1 < argc) {
-            int val = SDL_atoi(argv[++i]);
-            if (val >= CONSOLE_MIN_WINDOW_SCALE && val <= CONSOLE_MAX_WINDOW_SCALE) {
-                opts->scale = val;
-            } else {
-                SDL_Log("Warning: --scale value out of range (%d-%d), ignoring",
-                        CONSOLE_MIN_WINDOW_SCALE,
-                        CONSOLE_MAX_WINDOW_SCALE);
+        if (SDL_strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
+            const char *size_arg = argv[++i];
+
+            if (!prv_parse_window_size(size_arg, &opts->window_width, &opts->window_height)) {
+                SDL_Log("Warning: --window expects WxH with each side 1-%d, ignoring '%s'",
+                        CONSOLE_MAX_WINDOW_SIZE,
+                        size_arg);
             }
             continue;
         }
@@ -225,7 +255,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     app->cart_path                           = opts.cart_path;
     app->max_frames                          = opts.frames;
     app->mute                                = opts.mute;
-    app->console_options.scale               = opts.scale;
+    app->console_options.window_width        = opts.window_width;
+    app->console_options.window_height       = opts.window_height;
     app->console_options.fullscreen          = opts.fullscreen;
     app->console_options.fullscreen_override = opts.fullscreen;
 
@@ -342,13 +373,18 @@ SDL_AppResult SDL_AppIterate(void *appstate)
                 window.__dithrAudioReady        = $0 == 1;
                 window.__dithrFramebufferWidth  = $1;
                 window.__dithrFramebufferHeight = $2;
-                window.__dithrWindowScale       = $3;
+                window.__dithrWindowWidth       = $3;
+                window.__dithrWindowHeight      = $4;
+                window.__dithrScaleMode =
+                    "integer letterbox stretch overscan".split(" ")[$5] || "integer";
                 window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
             app->con->audio != NULL,
             app->con->fb_width,
             app->con->fb_height,
-            app->con->win_width / app->con->fb_width);
+            app->con->cart->display.window_width,
+            app->con->cart->display.window_height,
+            app->con->cart->display.scale_mode);
 #pragma clang diagnostic pop
     }
 #endif

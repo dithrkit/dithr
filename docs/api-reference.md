@@ -17,8 +17,8 @@ entry point.
     /* Path to the cart's JS entry point, relative to cart.json */
     "code": { "path": "main.js" },
 
-    /* Logical resolution and integer scale for the window */
-    "display": { "width": 320, "height": 180, "scale": 3 },
+    /* Logical resolution, and the window size it is scaled into */
+    "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
 }
 ```
 
@@ -827,11 +827,15 @@ if (score > hi) {
 
 ### Display
 
-| Function | Parameters | Returns          | Description                                                                 |
-| -------- | ---------- | ---------------- | --------------------------------------------------------------------------- |
-| `width`  |            | `int`            | Framebuffer width                                                           |
-| `height` |            | `int`            | Framebuffer height                                                          |
-| `scale`  | `value?`   | `number \| bool` | Get the native window scale, or resize it; returns `false` when unavailable |
+| Function     | Parameters        | Returns                   | Description                                                                                  |
+| ------------ | ----------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
+| `width`      |                   | `int`                     | Framebuffer width                                                                            |
+| `height`     |                   | `int`                     | Framebuffer height                                                                           |
+| `windowSize` | `width?, height?` | `{width, height} \| bool` | Get the current window size, or resize the native window; `false` on the web or when invalid |
+
+`sys.config()` reports the cart's configured `display.windowWidth` and
+`display.windowHeight`; `sys.windowSize()` reports the window's current size,
+which changes when the player resizes it.
 
 ### Identity
 
@@ -873,9 +877,11 @@ Elements with `data-dithr-fullscreen` are wired automatically. The helper uses
 `#dithr-container` as the fullscreen target, falling back to `#canvas`, and
 emits `dithr:fullscreenchange` and `dithr:fullscreenerror` events.
 The default shell marks its canvas with `data-dithr-fit` to enable automatic
-scaling on resize and fullscreen, following the cart's `web.scale` setting
-(`"fit"` by default). Custom shells omit that marker when
-they want complete control over canvas CSS.
+scaling on resize and fullscreen. It follows the cart's `display.scaleMode`,
+caps the canvas at `display.windowWidth` × `display.windowHeight` on a
+top-level page, and fills the frame when embedded in an iframe (see
+[Scaling and window size](cart-format.md#scaling-and-window-size)). Custom
+shells omit that marker when they want complete control over canvas CSS.
 On browsers or embedded webviews that block element fullscreen, `DithrWeb`
 falls back to an immersive fixed-layout mode sized to the visual viewport.
 
