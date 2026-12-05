@@ -116,7 +116,10 @@ npx dithrkit export --desktop   # standalone executable
 ```
 
 Web exports include a responsive pixel-art shell, user-controlled fullscreen
-button, and Dithr attribution. Opt in to an editable shell with:
+button, and Dithr attribution. Choose how the canvas scales with `web.scale`
+(`"fit"`, `"fixed"`, `"fill"`, or `"letterbox"`) and hide the footer with
+`web.toolbar: false` in `cart.json`; see
+[Web scaling](docs/cart-format.md#web-scaling). Opt in to an editable shell with:
 
 ```bash
 npx dithrkit export --web --init-shell

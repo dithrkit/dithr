@@ -124,6 +124,10 @@ dithrkit export --desktop          # standalone executable
 
 The default web shell needs no cart configuration. `--init-shell` is intended
 for authors who want to edit the page and exits after creating the shell.
+Canvas sizing and the footer are configured with `web.scale` and `web.toolbar`
+in `cart.json` (see [Web scaling](cart-format.md#web-scaling)). Both are applied
+by the `DithrWeb` helper, so custom shells that keep `data-dithr-fit` and
+`#dithr-toolbar` honour them too.
 
 Custom shells must contain `<canvas id="canvas">` and the
 `{{{ DITHR_SCRIPTS }}}` placeholder. The exporter replaces

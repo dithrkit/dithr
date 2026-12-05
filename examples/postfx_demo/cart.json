@@ -18,6 +18,9 @@
   "audio": {
     "channels": 8
   },
+  "web": {
+    "scale": "letterbox"
+  },
   "input": {
     "default_mappings": {}
   },

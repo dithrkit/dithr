@@ -11,6 +11,7 @@ const {
     resolveShellPath,
     webHelperPath,
 } = require("../web-shell.js");
+const { resolveWebConfig, webCartOverrides, webConfigScript } = require("../web-config.js");
 
 function usage() {
     console.log("Usage: dithrkit export <--web | --desktop> [options]");
@@ -93,6 +94,14 @@ if (target === "web") {
 }
 
 function exportWeb(cart, out, shellOverride) {
+    let webConfig;
+    try {
+        webConfig = resolveWebConfig(cart);
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
+
     // Resolve WASM runtime
     let wasmPkg;
     try {
@@ -118,7 +127,11 @@ function exportWeb(cart, out, shellOverride) {
 
     // Pack cart directory into .data file
     const cartDir = path.dirname(cartJson);
-    const { dataBuffer, files } = packDirectory(cartDir, "/cart");
+    const { dataBuffer, files } = packDirectory(
+        cartDir,
+        "/cart",
+        webCartOverrides(cart, webConfig),
+    );
 
     fs.writeFileSync(path.join(out, "dithr.data"), dataBuffer);
 
@@ -129,6 +142,7 @@ function exportWeb(cart, out, shellOverride) {
     // Generate index.html from shell template
     const shellPath = resolveShellPath(cartJson, cart, shellOverride);
     const scripts = [
+        webConfigScript(webConfig),
         '<script src="dithr.data.js"></script>',
         '<script src="dithr-web.js"></script>',
         '<script async src="dithr.js"></script>',

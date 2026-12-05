@@ -22,6 +22,14 @@
         );
     }
 
+    function webConfig() {
+        var config = root.__dithrWebConfig || {};
+        return {
+            scale: config.scale || "fit",
+            toolbar: config.toolbar !== false,
+        };
+    }
+
     function fitCanvas() {
         var canvas = document.getElementById("canvas");
         if (!canvas || !canvas.hasAttribute("data-dithr-fit")) return 1;
@@ -34,27 +42,46 @@
         }
         if (!logicalWidth || !logicalHeight) return 1;
 
+        var settings = webConfig();
         var toolbar = document.getElementById("dithr-toolbar");
+        if (toolbar && !settings.toolbar) toolbar.style.setProperty("display", "none", "important");
         var viewport = root.visualViewport || root;
         var availableWidth = viewport.width || root.innerWidth;
         var availableHeight =
             (viewport.height || root.innerHeight) - (toolbar ? toolbar.offsetHeight : 0);
         var scale = Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight);
+        var minScale = 1;
         if (isFullscreen()) {
             scale = Math.max(scale, 0.1);
+        } else if (settings.scale === "letterbox") {
+            minScale = 0.1;
+            scale = Math.max(scale, minScale);
         } else {
             var windowScale = Number(root.__dithrWindowScale);
-            scale = Math.floor(scale);
-            if (windowScale) scale = Math.min(scale, Math.floor(windowScale));
+            if (settings.scale === "fixed" && windowScale) {
+                scale = Math.floor(windowScale);
+            } else {
+                scale = Math.floor(scale);
+                if (settings.scale === "fit" && windowScale) {
+                    scale = Math.min(scale, Math.floor(windowScale));
+                }
+            }
         }
-        scale = Math.max(1, scale);
+        scale = Math.max(minScale, scale);
 
-        canvas.style.setProperty("width", logicalWidth * scale + "px", "important");
-        canvas.style.setProperty("height", logicalHeight * scale + "px", "important");
+        var displayWidth = logicalWidth * scale;
+        var displayHeight = logicalHeight * scale;
+        if (settings.scale === "letterbox") {
+            displayWidth = Math.floor(displayWidth);
+            displayHeight = Math.floor(displayHeight);
+        }
+
+        canvas.style.setProperty("width", displayWidth + "px", "important");
+        canvas.style.setProperty("height", displayHeight + "px", "important");
         canvas.style.setProperty("max-width", "none", "important");
         canvas.style.setProperty("max-height", "none", "important");
-        if (toolbar) toolbar.style.setProperty("width", logicalWidth * scale + "px", "important");
-        var size = logicalWidth * scale + "x" + logicalHeight * scale + (root.__dithrReady ? "r" : "");
+        if (toolbar) toolbar.style.setProperty("width", displayWidth + "px", "important");
+        var size = displayWidth + "x" + displayHeight + (root.__dithrReady ? "r" : "");
         if (size !== fittedSize) {
             fittedSize = size;
             // The runtime only re-syncs its canvas buffer on resize events; without this
