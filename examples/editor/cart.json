@@ -6,7 +6,8 @@
     "display": {
         "width": 640,
         "height": 360,
-        "scale": 2,
+        "windowWidth": 1280,
+        "windowHeight": 720,
         "scaleMode": "letterbox",
         "pauseKey": false
     },

@@ -116,10 +116,12 @@ npx dithrkit export --desktop   # standalone executable
 ```
 
 Web exports include a responsive pixel-art shell, user-controlled fullscreen
-button, and Dithr attribution. Choose how the canvas scales with `web.scale`
-(`"fit"`, `"fixed"`, `"fill"`, or `"letterbox"`) and hide the footer with
-`web.toolbar: false` in `cart.json`; see
-[Web scaling](docs/cart-format.md#web-scaling). Opt in to an editable shell with:
+button, and Dithr attribution. The canvas follows `display.scaleMode`
+(`"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`), grows up to
+`display.windowWidth` × `display.windowHeight` on your own pages, and fills the
+frame when embedded on portals such as itch.io or Poki, where the footer is
+hidden automatically; see
+[Scaling and window size](docs/cart-format.md#scaling-and-window-size). Opt in to an editable shell with:
 
 ```bash
 npx dithrkit export --web --init-shell
@@ -180,7 +182,7 @@ These flags are accepted by the native `dithr` binary directly:
 | `--help`       | `-h`  | Show command-line help                     |
 | `--version`    | `-v`  | Print engine version                       |
 | `--fullscreen` | `-f`  | Start in fullscreen mode                   |
-| `--scale N`    | `-s`  | Window scale factor (1–10)                 |
+| `--window WxH` | —     | Initial window size, e.g. `1280x720`       |
 | `--mute`       | `-m`  | Start with audio muted                     |
 | `--headless`   | —     | Run without a display                      |
 | `--frames N`   | —     | Exit after N frames; requires `--headless` |

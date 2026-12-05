@@ -321,6 +321,56 @@ static void prv_poll_file_changes(dtr_console_t *con)
 #endif /* DEV_BUILD */
 
 /* ------------------------------------------------------------------ */
+/*  Presentation                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * \brief           Apply the cart scale mode to the renderer's logical presentation.
+ *
+ * Integer scaling cannot fit an output smaller than the framebuffer (SDL clamps it to 1x and
+ * crops), so integer mode falls back to letterbox below 1x. On the web the page already sizes
+ * the canvas to the chosen scale, so integer mode letterboxes to fill the canvas exactly even
+ * when the device pixel ratio makes the backing buffer a non-integer multiple.
+ */
+static void prv_apply_presentation(dtr_console_t *con)
+{
+    SDL_RendererLogicalPresentation lp;
+
+    if (con->renderer == NULL) {
+        return;
+    }
+
+    switch (con->cart->display.scale_mode) {
+        case 1:
+            lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
+            break;
+        case 2:
+            lp = SDL_LOGICAL_PRESENTATION_STRETCH;
+            break;
+        case 3:
+            lp = SDL_LOGICAL_PRESENTATION_OVERSCAN;
+            break;
+        default:
+#ifdef __EMSCRIPTEN__
+            lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
+#else
+        {
+            int out_w;
+            int out_h;
+
+            lp = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
+            if (con->window != NULL && SDL_GetWindowSizeInPixels(con->window, &out_w, &out_h) &&
+                (out_w < con->fb_width || out_h < con->fb_height)) {
+                lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
+            }
+        }
+#endif
+            break;
+    }
+    SDL_SetRenderLogicalPresentation(con->renderer, con->fb_width, con->fb_height, lp);
+}
+
+/* ------------------------------------------------------------------ */
 /*  Create                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -401,8 +451,9 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     }
 
     if (options != NULL) {
-        if (options->scale != 0) {
-            con->cart->display.scale = options->scale;
+        if (options->window_width > 0 && options->window_height > 0) {
+            con->cart->display.window_width  = options->window_width;
+            con->cart->display.window_height = options->window_height;
         }
         if (options->fullscreen_override) {
             con->cart->display.fullscreen = options->fullscreen;
@@ -421,8 +472,8 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     /* --- Apply framebuffer dimensions --- */
     con->fb_width   = con->cart->display.width;
     con->fb_height  = con->cart->display.height;
-    con->win_width  = con->fb_width * con->cart->display.scale;
-    con->win_height = con->fb_height * con->cart->display.scale;
+    con->win_width  = con->cart->display.window_width;
+    con->win_height = con->cart->display.window_height;
     con->target_fps = con->cart->timing.fps;
     con->fixed_dt   = 1.0f / (float)con->cart->timing.ups;
     con->fixed_acc  = 0.0f;
@@ -459,24 +510,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
 
     SDL_SetRenderVSync(con->renderer, 0);
 
-    {
-        SDL_RendererLogicalPresentation lp;
-        switch (con->cart->display.scale_mode) {
-            case 1:
-                lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
-                break;
-            case 2:
-                lp = SDL_LOGICAL_PRESENTATION_STRETCH;
-                break;
-            case 3:
-                lp = SDL_LOGICAL_PRESENTATION_OVERSCAN;
-                break;
-            default:
-                lp = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
-                break;
-        }
-        SDL_SetRenderLogicalPresentation(con->renderer, con->fb_width, con->fb_height, lp);
-    }
+    prv_apply_presentation(con);
 
     /* Screen texture: streaming, nearest-neighbor for pixel-perfect */
     con->screen_tex = SDL_CreateTexture(con->renderer,
@@ -669,30 +703,30 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     return con;
 }
 
-bool dtr_console_set_scale(dtr_console_t *con, int32_t scale)
+bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t height)
 {
 #ifdef __EMSCRIPTEN__
     (void)con;
-    (void)scale;
+    (void)width;
+    (void)height;
     return false;
 #else
-    int32_t width;
-    int32_t height;
-
-    if (con == NULL || con->window == NULL || con->cart == NULL ||
-        scale < CONSOLE_MIN_WINDOW_SCALE || scale > CONSOLE_MAX_WINDOW_SCALE) {
+    if (con == NULL || con->window == NULL || con->cart == NULL || width < 1 || height < 1 ||
+        width > CONSOLE_MAX_WINDOW_SIZE || height > CONSOLE_MAX_WINDOW_SIZE) {
         return false;
     }
 
-    width  = con->fb_width * scale;
-    height = con->fb_height * scale;
     if (!SDL_SetWindowSize(con->window, width, height)) {
         return false;
     }
+    /* Window resizes are asynchronous on some platforms; wait so the presentation sees it */
+    SDL_SyncWindow(con->window);
 
-    con->cart->display.scale = scale;
-    con->win_width           = width;
-    con->win_height          = height;
+    con->cart->display.window_width  = width;
+    con->cart->display.window_height = height;
+    con->win_width                   = width;
+    con->win_height                  = height;
+    prv_apply_presentation(con);
     return true;
 #endif
 }
@@ -937,6 +971,11 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 con->win_width  = win_w;
                 con->win_height = win_h;
             }
+            prv_apply_presentation(con);
+            break;
+
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            prv_apply_presentation(con);
             break;
 
         case SDL_EVENT_TEXT_INPUT:

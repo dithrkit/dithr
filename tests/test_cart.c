@@ -45,7 +45,8 @@ static void test_cart_defaults(void)
     assert(cart != NULL);
     assert(cart->display.width == CONSOLE_FB_WIDTH);
     assert(cart->display.height == CONSOLE_FB_HEIGHT);
-    assert(cart->display.scale == CONSOLE_DEFAULT_SCALE);
+    assert(cart->display.window_width == 0);
+    assert(cart->display.window_height == 0);
     assert(cart->timing.fps == CONSOLE_FPS);
     assert(cart->audio.channels == CONSOLE_AUDIO_CHANNELS);
     assert(cart->audio.frequency == CONSOLE_AUDIO_FREQ);
@@ -91,7 +92,8 @@ static void test_cart_parse_display(void)
                        "  \"display\": {"
                        "    \"width\": 128,"
                        "    \"height\": 128,"
-                       "    \"scale\": 2"
+                       "    \"windowWidth\": 512,"
+                       "    \"windowHeight\": 384"
                        "  }"
                        "}";
 
@@ -101,7 +103,8 @@ static void test_cart_parse_display(void)
     assert(ok);
     assert(cart->display.width == 128);
     assert(cart->display.height == 128);
-    assert(cart->display.scale == 2);
+    assert(cart->display.window_width == 512);
+    assert(cart->display.window_height == 384);
     prv_teardown();
     dtr_cart_destroy(cart);
     printf("  PASS test_cart_parse_display\n");
@@ -457,21 +460,46 @@ static void test_cart_parse_audio(void)
 }
 
 /* ------------------------------------------------------------------ */
-/*  Validate — scale out of range                                      */
+/*  Validate — window size defaults, derivation and range             */
 /* ------------------------------------------------------------------ */
 
-static void test_cart_validate_clamp_scale(void)
+static void test_cart_validate_window_size(void)
 {
     dtr_cart_t *cart;
 
-    cart                = dtr_cart_create();
-    cart->display.scale = 0;
+    /* Unset: framebuffer x CONSOLE_WINDOW_SCALE */
+    cart = dtr_cart_create();
     dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->display.scale, CONSOLE_DEFAULT_SCALE);
+    DTR_ASSERT_EQ_INT(cart->display.window_width, CONSOLE_FB_WIDTH * CONSOLE_WINDOW_SCALE);
+    DTR_ASSERT_EQ_INT(cart->display.window_height, CONSOLE_FB_HEIGHT * CONSOLE_WINDOW_SCALE);
 
-    cart->display.scale = 20;
+    /* Only width: height follows the framebuffer aspect */
+    cart->display.width         = 320;
+    cart->display.height        = 180;
+    cart->display.window_width  = 1280;
+    cart->display.window_height = 0;
     dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->display.scale, CONSOLE_DEFAULT_SCALE);
+    DTR_ASSERT_EQ_INT(cart->display.window_height, 720);
+
+    /* Only height: width follows the framebuffer aspect */
+    cart->display.window_width  = 0;
+    cart->display.window_height = 540;
+    dtr_cart_validate(cart);
+    DTR_ASSERT_EQ_INT(cart->display.window_width, 960);
+
+    /* Both set, including a non-integer multiple and a different aspect */
+    cart->display.window_width  = 1000;
+    cart->display.window_height = 800;
+    DTR_ASSERT(dtr_cart_validate(cart));
+    DTR_ASSERT_EQ_INT(cart->display.window_width, 1000);
+    DTR_ASSERT_EQ_INT(cart->display.window_height, 800);
+
+    /* Out of range: reset to the default and report it */
+    cart->display.window_width  = -1;
+    cart->display.window_height = CONSOLE_MAX_WINDOW_SIZE + 1;
+    DTR_ASSERT(!dtr_cart_validate(cart));
+    DTR_ASSERT_EQ_INT(cart->display.window_width, 320 * CONSOLE_WINDOW_SCALE);
+    DTR_ASSERT_EQ_INT(cart->display.window_height, 180 * CONSOLE_WINDOW_SCALE);
 
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -782,7 +810,7 @@ static void test_cart_parse_huge_display(void)
                        "  \"display\": {"
                        "    \"width\": 99999,"
                        "    \"height\": 99999,"
-                       "    \"scale\": 100"
+                       "    \"windowWidth\": 99999"
                        "  }"
                        "}";
 
@@ -794,7 +822,7 @@ static void test_cart_parse_huge_display(void)
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->display.width, CONSOLE_FB_WIDTH);
     DTR_ASSERT_EQ_INT(cart->display.height, CONSOLE_FB_HEIGHT);
-    DTR_ASSERT_EQ_INT(cart->display.scale, CONSOLE_DEFAULT_SCALE);
+    DTR_ASSERT_EQ_INT(cart->display.window_width, CONSOLE_FB_WIDTH * CONSOLE_WINDOW_SCALE);
     prv_teardown();
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -1083,7 +1111,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_validate_clamp_height);
     DTR_RUN_TEST(test_cart_parse_timing);
     DTR_RUN_TEST(test_cart_parse_audio);
-    DTR_RUN_TEST(test_cart_validate_clamp_scale);
+    DTR_RUN_TEST(test_cart_validate_window_size);
     DTR_RUN_TEST(test_cart_validate_clamp_fps_upper);
     DTR_RUN_TEST(test_cart_validate_clamp_ups_lower);
     DTR_RUN_TEST(test_cart_validate_clamp_ups_upper);

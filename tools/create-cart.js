@@ -80,7 +80,8 @@ function main() {
         display: {
             width: 320,
             height: 180,
-            scale: 3,
+            windowWidth: 960,
+            windowHeight: 540,
         },
         timing: {
             fps: 60,

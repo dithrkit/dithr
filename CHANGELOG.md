@@ -4,9 +4,15 @@
 
 ### Added
 
-- Configurable native `display.fullscreen` with `sys.scale()` window resizing.
+- Configurable native `display.fullscreen`.
+- `display.windowWidth` and `display.windowHeight` set the native window size
+  and cap the web canvas on top-level pages; `sys.windowSize()` reads or
+  resizes the window, and `--window WxH` overrides it from the command line.
 - `DithrWeb` helpers and a responsive default web shell with user-controlled
-  fullscreen, integer nearest-neighbor scaling, and Dithr attribution.
+  fullscreen, `display.scaleMode` scaling, vertical centering, and Dithr
+  attribution.
+- Web exports fill the frame and hide the toolbar automatically when embedded
+  in an iframe (itch.io, Poki); `web.toolbar` overrides the toolbar.
 - Custom web shell exports through `cart.json` or `--web-shell`.
 - Opt-in editable web shells through `--init-shell`, with `--force` protection.
 
@@ -14,8 +20,16 @@
 
 - Removed JavaScript custom PostFX callbacks. Post-processing uses native
   built-ins, including tint and invert, to keep frame costs predictable.
-- Cart scale and CLI scale now use the same 1–10 range, and CLI display
-  overrides are applied before cart initialization and survive restarts.
+- **Breaking:** removed `display.scale`, `sys.scale()`, and `--scale`/`-s`.
+  Replace `"scale": 3` with `"windowWidth"`/`"windowHeight"` (framebuffer × 3);
+  a leftover `scale` key is ignored.
+- `display.scaleMode` now applies to web builds as well as native windows.
+  Integer scaling falls back to smooth downscaling below 1×.
+- CLI display overrides are applied before cart initialization and survive
+  restarts.
+- The engine's WASM shell is generated from the SDK shell and `DithrWeb`
+  helper, so engine builds and SDK exports share one implementation.
+- The "Made with Dithr" link opens in a new tab.
 - Browser builds never enter fullscreen automatically.
 - WASM development builds stage only runtime cart files, excluding
   dependencies, source trees, and generated development output.

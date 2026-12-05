@@ -55,22 +55,28 @@ test("SDK web shell keeps the canvas within the viewport", () => {
         path.resolve(__dirname, "..", "templates", "shell.html"),
         "utf-8",
     );
-    const engineShell = fs.readFileSync(
-        path.resolve(__dirname, "..", "..", "..", "tools", "templates", "shell.html"),
-        "utf-8",
-    );
 
     assert.match(sdkShell, /id="dithr-container"/);
-    assert.match(engineShell, /id="dithr-container"/);
     assert.match(sdkShell, /data-dithr-fullscreen/);
-    assert.match(engineShell, /data-dithr-fullscreen/);
     assert.match(sdkShell, /max-width:\s*100vw/);
-    assert.match(engineShell, /max-width:\s*100vw/);
     assert.match(sdkShell, /max-height:\s*calc\(100vh/);
-    assert.match(engineShell, /max-height:\s*calc\(100vh/);
     assert.match(
         fs.readFileSync(path.resolve(__dirname, "..", "templates", "dithr-web.js"), "utf-8"),
         /ResizeObserver/,
     );
-    assert.match(engineShell, /ResizeObserver/);
+});
+
+test("engine WASM builds generate their shell from the SDK shell and helper", () => {
+    const cmake = fs.readFileSync(
+        path.resolve(__dirname, "..", "..", "..", "CMakeLists.txt"),
+        "utf-8",
+    );
+
+    assert.match(cmake, /packages\/sdk\/templates\/shell\.html/);
+    assert.match(cmake, /packages\/sdk\/templates\/dithr-web\.js/);
+    assert.ok(
+        !fs.existsSync(
+            path.resolve(__dirname, "..", "..", "..", "tools", "templates", "shell.html"),
+        ),
+    );
 });

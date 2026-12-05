@@ -354,14 +354,25 @@ if (EMSCRIPTEN)
         set_property(TARGET dithr PROPERTY LINK_DEPENDS ${DTR_CART_FILES})
     endif()
 
-    # Produce .html output with custom shell page
+    # Produce .html output with a shell generated from the SDK web shell and its
+    # DithrWeb helper, so engine builds and SDK exports share one fit implementation.
+    set(DTR_WEB_SHELL_SRC "${CMAKE_SOURCE_DIR}/packages/sdk/templates/shell.html")
+    set(DTR_WEB_HELPER_SRC "${CMAKE_SOURCE_DIR}/packages/sdk/templates/dithr-web.js")
+    set(DTR_WEB_SHELL "${CMAKE_BINARY_DIR}/dithr-shell.html")
+    file(READ "${DTR_WEB_SHELL_SRC}" DTR_WEB_SHELL_HTML)
+    file(READ "${DTR_WEB_HELPER_SRC}" DTR_WEB_HELPER_JS)
+    string(REPLACE "{{{ DITHR_TITLE }}}" "dithr" DTR_WEB_SHELL_HTML "${DTR_WEB_SHELL_HTML}")
+    string(REPLACE "{{{ DITHR_SCRIPTS }}}"
+        "<script>\n${DTR_WEB_HELPER_JS}</script>\n        {{{ SCRIPT }}}"
+        DTR_WEB_SHELL_HTML "${DTR_WEB_SHELL_HTML}")
+    file(WRITE "${DTR_WEB_SHELL}.tmp" "${DTR_WEB_SHELL_HTML}")
+    configure_file("${DTR_WEB_SHELL}.tmp" "${DTR_WEB_SHELL}" COPYONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${DTR_WEB_SHELL_SRC}" "${DTR_WEB_HELPER_SRC}")
+
     set_target_properties(dithr PROPERTIES SUFFIX ".html")
-    target_link_options(dithr PRIVATE
-        "--shell-file" "${CMAKE_SOURCE_DIR}/tools/templates/shell.html"
-    )
-    set_property(TARGET dithr APPEND PROPERTY LINK_DEPENDS
-        "${CMAKE_SOURCE_DIR}/tools/templates/shell.html"
-    )
+    target_link_options(dithr PRIVATE "--shell-file" "${DTR_WEB_SHELL}")
+    set_property(TARGET dithr APPEND PROPERTY LINK_DEPENDS "${DTR_WEB_SHELL}")
 endif()
 
 # Copy shared library DLLs next to the executable (Windows + shared builds only)

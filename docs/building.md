@@ -201,7 +201,7 @@ All console defaults can be overridden at configure time:
 | `DTR_FB_WIDTH`        | 320                    | Framebuffer width             |
 | `DTR_FB_HEIGHT`       | 180                    | Framebuffer height            |
 | `DTR_PALETTE_SIZE`    | 256                    | Palette size                  |
-| `DTR_WINDOW_SCALE`    | 3                      | Default window scale          |
+| `DTR_WINDOW_SCALE`    | 3                      | Default window = fb × scale   |
 | `DTR_MAX_SPRITES`     | 1024                   | Max sprite tiles              |
 | `DTR_SPRITE_FLAGS`    | 8                      | Flag bits per sprite          |
 | `DTR_MAX_MAPS`        | 32                     | Max map slots                 |

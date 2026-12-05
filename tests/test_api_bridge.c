@@ -1278,14 +1278,22 @@ static void test_sys_dimensions(void)
     DTR_PASS();
 }
 
-static void test_sys_scale(void)
+static void test_sys_window_size(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_sys_api_register);
-    tc->con.cart->display.scale = 3;
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.scale()"), 3);
-    DTR_ASSERT(!prv_eval_bool(tc, "sys.scale(2)"));
+    tc->con.win_width                   = 1280;
+    tc->con.win_height                  = 720;
+    tc->con.cart->display.window_width  = 960;
+    tc->con.cart->display.window_height = 540;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().width"), 1280);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().height"), 720);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.windowWidth')"), 960);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config().display.windowHeight"), 540);
+    /* No native window in the test console, so resizing reports failure */
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.windowSize(640, 360)"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.scale === undefined"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1660,7 +1668,7 @@ int main(void)
 
     /* Sys API — 7 tests */
     DTR_RUN_TEST(test_sys_dimensions);
-    DTR_RUN_TEST(test_sys_scale);
+    DTR_RUN_TEST(test_sys_window_size);
     DTR_RUN_TEST(test_sys_target_fps);
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);

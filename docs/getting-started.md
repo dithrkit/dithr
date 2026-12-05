@@ -156,7 +156,7 @@ Edit `cart.json` to change display settings, audio, and input bindings:
 ```json
 {
     "title": "my-game",
-    "display": { "width": 320, "height": 180, "scale": 3 },
+    "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
     "timing": { "fps": 60 },
     "audio": { "channels": 8 },
     "input": {

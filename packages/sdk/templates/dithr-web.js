@@ -22,11 +22,50 @@
         );
     }
 
+    var SCALE_MODES = ["integer", "letterbox", "stretch", "overscan"];
+    var DEFAULT_WINDOW_SCALE = 3;
+
     function webConfig() {
         var config = root.__dithrWebConfig || {};
+        var toolbar = config.toolbar;
+        if (toolbar !== true && toolbar !== false) toolbar = "auto";
+        return { toolbar: toolbar };
+    }
+
+    // Portals such as itch.io and Poki host games in an iframe sized to the space they allot.
+    function isEmbedded() {
+        try {
+            return root.self !== root.top;
+        } catch (error) {
+            return true;
+        }
+    }
+
+    function showToolbar(settings) {
+        if (settings.toolbar === "auto") return !isEmbedded();
+        return settings.toolbar;
+    }
+
+    function scaleMode() {
+        var mode = root.__dithrScaleMode;
+        return SCALE_MODES.indexOf(mode) >= 0 ? mode : "integer";
+    }
+
+    /**
+     * Size the canvas for a box using the cart's display.scaleMode.
+     * Integer scales by whole steps (non-integer below 1x so it still fits), letterbox keeps the
+     * aspect ratio at any size, and stretch / overscan fill the box (the runtime distorts or crops).
+     */
+    function canvasSize(mode, logicalWidth, logicalHeight, boxWidth, boxHeight) {
+        if (mode === "stretch" || mode === "overscan") {
+            return { width: Math.floor(boxWidth), height: Math.floor(boxHeight) };
+        }
+        var scale = Math.min(boxWidth / logicalWidth, boxHeight / logicalHeight);
+        if (mode === "integer" && scale >= 1) scale = Math.floor(scale);
+        // The epsilon keeps e.g. 180 * (470 / 180) from flooring to 469 on the limiting side.
         return {
-            scale: config.scale || "fit",
-            toolbar: config.toolbar !== false,
+            width: Math.max(1, Math.floor(logicalWidth * scale + 1e-6)),
+            height: Math.max(1, Math.floor(logicalHeight * scale + 1e-6)),
         };
     }
 
@@ -42,48 +81,42 @@
         }
         if (!logicalWidth || !logicalHeight) return 1;
 
-        var settings = webConfig();
         var toolbar = document.getElementById("dithr-toolbar");
-        if (toolbar && !settings.toolbar) toolbar.style.setProperty("display", "none", "important");
+        if (toolbar) {
+            if (showToolbar(webConfig())) toolbar.style.removeProperty("display");
+            else toolbar.style.setProperty("display", "none", "important");
+        }
         var viewport = root.visualViewport || root;
-        var availableWidth = viewport.width || root.innerWidth;
-        var availableHeight =
+        var boxWidth = viewport.width || root.innerWidth;
+        var boxHeight =
             (viewport.height || root.innerHeight) - (toolbar ? toolbar.offsetHeight : 0);
-        var scale = Math.min(availableWidth / logicalWidth, availableHeight / logicalHeight);
-        var minScale = 1;
-        if (isFullscreen()) {
-            scale = Math.max(scale, 0.1);
-        } else if (settings.scale === "letterbox") {
-            minScale = 0.1;
-            scale = Math.max(scale, minScale);
-        } else {
-            var windowScale = Number(root.__dithrWindowScale);
-            if (settings.scale === "fixed" && windowScale) {
-                scale = Math.floor(windowScale);
-            } else {
-                scale = Math.floor(scale);
-                if (settings.scale === "fit" && windowScale) {
-                    scale = Math.min(scale, Math.floor(windowScale));
-                }
-            }
-        }
-        scale = Math.max(minScale, scale);
 
-        var displayWidth = logicalWidth * scale;
-        var displayHeight = logicalHeight * scale;
-        if (settings.scale === "letterbox") {
-            displayWidth = Math.floor(displayWidth);
-            displayHeight = Math.floor(displayHeight);
+        // A top-level page caps the canvas at the cart's window size; an iframe or fullscreen
+        // uses all the space it is given.
+        if (!isFullscreen() && !isEmbedded()) {
+            var capWidth = Number(root.__dithrWindowWidth) || logicalWidth * DEFAULT_WINDOW_SCALE;
+            var capHeight =
+                Number(root.__dithrWindowHeight) || logicalHeight * DEFAULT_WINDOW_SCALE;
+            boxWidth = Math.min(boxWidth, capWidth);
+            boxHeight = Math.min(boxHeight, capHeight);
         }
 
-        canvas.style.setProperty("width", displayWidth + "px", "important");
-        canvas.style.setProperty("height", displayHeight + "px", "important");
+        var size = canvasSize(
+            scaleMode(),
+            logicalWidth,
+            logicalHeight,
+            Math.max(1, boxWidth),
+            Math.max(1, boxHeight),
+        );
+
+        canvas.style.setProperty("width", size.width + "px", "important");
+        canvas.style.setProperty("height", size.height + "px", "important");
         canvas.style.setProperty("max-width", "none", "important");
         canvas.style.setProperty("max-height", "none", "important");
-        if (toolbar) toolbar.style.setProperty("width", displayWidth + "px", "important");
-        var size = displayWidth + "x" + displayHeight + (root.__dithrReady ? "r" : "");
-        if (size !== fittedSize) {
-            fittedSize = size;
+        if (toolbar) toolbar.style.setProperty("width", size.width + "px", "important");
+        var sizeKey = size.width + "x" + size.height + (root.__dithrReady ? "r" : "");
+        if (sizeKey !== fittedSize) {
+            fittedSize = sizeKey;
             // The runtime only re-syncs its canvas buffer on resize events; without this
             // the buffer keeps its pre-fit size until the user resizes the window.
             if (root.__dithrReady) {
@@ -104,7 +137,7 @@
             "--dithr-viewport-top",
             (viewport.offsetTop || 0) + "px",
         );
-        return scale;
+        return size.width / logicalWidth;
     }
 
     function fitSoon() {

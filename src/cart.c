@@ -35,13 +35,14 @@ void dtr_cart_defaults(dtr_cart_t *cart)
     SDL_memset(cart, 0, sizeof(dtr_cart_t));
 
     /* Display defaults */
-    cart->display.width      = CONSOLE_FB_WIDTH;
-    cart->display.height     = CONSOLE_FB_HEIGHT;
-    cart->display.scale      = CONSOLE_DEFAULT_SCALE;
-    cart->display.scale_mode = 0; /* integer */
-    cart->display.palette    = 0;
-    cart->display.fullscreen = false;
-    cart->display.pause_key  = true;
+    cart->display.width         = CONSOLE_FB_WIDTH;
+    cart->display.height        = CONSOLE_FB_HEIGHT;
+    cart->display.window_width  = 0;
+    cart->display.window_height = 0;
+    cart->display.scale_mode    = 0; /* integer */
+    cart->display.palette       = 0;
+    cart->display.fullscreen    = false;
+    cart->display.pause_key     = true;
 
     /* Timing defaults */
     cart->timing.fps    = CONSOLE_FPS;
@@ -168,12 +169,13 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     /* --- display --- */
     sub = JS_GetPropertyStr(ctx, root, "display");
     if (JS_IsObject(sub)) {
-        cart->display.width      = prv_json_int(ctx, sub, "width", CONSOLE_FB_WIDTH);
-        cart->display.height     = prv_json_int(ctx, sub, "height", CONSOLE_FB_HEIGHT);
-        cart->display.scale      = prv_json_int(ctx, sub, "scale", CONSOLE_DEFAULT_SCALE);
-        cart->display.palette    = prv_json_int(ctx, sub, "palette", 0);
-        cart->display.fullscreen = prv_json_bool(ctx, sub, "fullscreen", false);
-        cart->display.pause_key  = prv_json_bool(ctx, sub, "pauseKey", true);
+        cart->display.width         = prv_json_int(ctx, sub, "width", CONSOLE_FB_WIDTH);
+        cart->display.height        = prv_json_int(ctx, sub, "height", CONSOLE_FB_HEIGHT);
+        cart->display.window_width  = prv_json_int(ctx, sub, "windowWidth", 0);
+        cart->display.window_height = prv_json_int(ctx, sub, "windowHeight", 0);
+        cart->display.palette       = prv_json_int(ctx, sub, "palette", 0);
+        cart->display.fullscreen    = prv_json_bool(ctx, sub, "fullscreen", false);
+        cart->display.pause_key     = prv_json_bool(ctx, sub, "pauseKey", true);
 
         /* scaleMode: "integer" (default), "letterbox", "stretch", "overscan" */
         {
@@ -509,12 +511,36 @@ bool dtr_cart_validate(dtr_cart_t *cart)
         valid                = false;
     }
 
-    /* Scale must be at least 1 */
-    if (cart->display.scale < CONSOLE_MIN_WINDOW_SCALE ||
-        cart->display.scale > CONSOLE_MAX_WINDOW_SCALE) {
-        SDL_Log("Cart: display.scale %d out of range, clamped", cart->display.scale);
-        cart->display.scale = CONSOLE_DEFAULT_SCALE;
-        valid               = false;
+    /* Window size: 0 derives from the framebuffer, keeping its aspect when only one is set */
+    if (cart->display.window_width < 0 || cart->display.window_width > CONSOLE_MAX_WINDOW_SIZE) {
+        SDL_Log("Cart: display.windowWidth %d out of range, using default",
+                cart->display.window_width);
+        cart->display.window_width = 0;
+        valid                      = false;
+    }
+    if (cart->display.window_height < 0 || cart->display.window_height > CONSOLE_MAX_WINDOW_SIZE) {
+        SDL_Log("Cart: display.windowHeight %d out of range, using default",
+                cart->display.window_height);
+        cart->display.window_height = 0;
+        valid                       = false;
+    }
+    if (cart->display.window_width == 0 && cart->display.window_height == 0) {
+        cart->display.window_width  = cart->display.width * CONSOLE_WINDOW_SCALE;
+        cart->display.window_height = cart->display.height * CONSOLE_WINDOW_SCALE;
+    } else if (cart->display.window_height == 0) {
+        cart->display.window_height =
+            (int32_t)(((int64_t)cart->display.window_width * cart->display.height) /
+                      cart->display.width);
+    } else if (cart->display.window_width == 0) {
+        cart->display.window_width =
+            (int32_t)(((int64_t)cart->display.window_height * cart->display.width) /
+                      cart->display.height);
+    }
+    if (cart->display.window_width < 1) {
+        cart->display.window_width = 1;
+    }
+    if (cart->display.window_height < 1) {
+        cart->display.window_height = 1;
     }
 
     /* Clamp FPS */
