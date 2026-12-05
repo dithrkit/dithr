@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync, spawn } = require("node:child_process");
+const { handleEmbed } = require("./embed-page.js");
 
 const CART_DIR = process.argv[2];
 if (!CART_DIR) {
@@ -137,6 +138,8 @@ function compressStream(enc) {
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     let relPath = decodeURIComponent(url.pathname);
+
+    if (handleEmbed(req, res, relPath)) return;
 
     /* SSE endpoint for live reload */
     if (relPath === "/__livereload") {

@@ -373,3 +373,32 @@ test("an iframe embed fills the frame past the window size and hides the toolbar
         .toEqual([layout.width * expectedScale, layout.height * expectedScale]);
     expect(layout.width * expectedScale).toBeGreaterThan(layout.windowWidth);
 });
+
+test("the /__embed preview page hosts the game cross-origin and sizes the iframe", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await page.goto(`${BASE_URL}/__embed?size=1400x800`, { waitUntil: "domcontentloaded" });
+    const frameElement = await page.waitForSelector("#frame");
+    const frame = await frameElement.contentFrame();
+    await frame.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await frame.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
+
+    expect(new URL(frame.url()).hostname).toBe("127.0.0.1");
+    expect(await frameElement.boundingBox()).toMatchObject({ width: 1400, height: 800 });
+    await expect(frame.locator("#dithr-toolbar")).toBeHidden();
+    const canvasWidth = await frame.evaluate(
+        () => document.getElementById("canvas").getBoundingClientRect().width,
+    );
+    expect(canvasWidth).toBeGreaterThan(await frame.evaluate(() => window.__dithrWindowWidth));
+
+    // Switching to a smaller size resizes the frame without reloading the game
+    await page.selectOption("#preset", "640x360");
+    await expect.poll(async () => (await frameElement.boundingBox()).width).toBe(640);
+    await expect
+        .poll(() =>
+            frame.evaluate(() => document.getElementById("canvas").getBoundingClientRect().width),
+        )
+        .toBeLessThanOrEqual(640);
+    expect(page.url()).toContain("size=640x360");
+});
