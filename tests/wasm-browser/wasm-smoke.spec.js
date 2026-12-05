@@ -292,3 +292,29 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     expect(box.height).toBeLessThanOrEqual(600);
     expect(await page.evaluate(() => window.devicePixelRatio)).toBeGreaterThanOrEqual(2);
 });
+
+test("canvas buffer matches its fitted size at startup without a resize", async ({ browser }) => {
+    const context = await browser.newContext({
+        viewport: { width: 898, height: 404 },
+        deviceScaleFactor: 1,
+    });
+    const page = await context.newPage();
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() => {
+                    const canvas = document.getElementById("canvas");
+                    const bounds = canvas.getBoundingClientRect();
+                    return (
+                        canvas.width === Math.round(bounds.width) &&
+                        canvas.height === Math.round(bounds.height)
+                    );
+                }),
+            { timeout: 5000 },
+        )
+        .toBe(true);
+    await context.close();
+});

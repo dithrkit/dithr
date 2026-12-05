@@ -7,6 +7,7 @@
     var controls = [];
     var immersiveFallback = false;
     var fitObserver = null;
+    var fittedSize = "";
 
     function container() {
         if (fullscreenTarget) return fullscreenTarget;
@@ -53,6 +54,17 @@
         canvas.style.setProperty("max-width", "none", "important");
         canvas.style.setProperty("max-height", "none", "important");
         if (toolbar) toolbar.style.setProperty("width", logicalWidth * scale + "px", "important");
+        var size = logicalWidth * scale + "x" + logicalHeight * scale + (root.__dithrReady ? "r" : "");
+        if (size !== fittedSize) {
+            fittedSize = size;
+            // The runtime only re-syncs its canvas buffer on resize events; without this
+            // the buffer keeps its pre-fit size until the user resizes the window.
+            if (root.__dithrReady) {
+                root.requestAnimationFrame(function () {
+                    root.dispatchEvent(new Event("resize"));
+                });
+            }
+        }
         var pageWidth = viewport.width || root.innerWidth;
         var pageHeight = viewport.height || root.innerHeight;
         document.documentElement.style.setProperty("--dithr-viewport-width", pageWidth + "px");
