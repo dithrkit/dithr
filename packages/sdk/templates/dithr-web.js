@@ -6,6 +6,7 @@
     var fullscreenTarget = null;
     var controls = [];
     var immersiveFallback = false;
+    var fitObserver = null;
 
     function container() {
         if (fullscreenTarget) return fullscreenTarget;
@@ -185,6 +186,14 @@
             });
         });
         updateControls();
+        if (root.ResizeObserver && !fitObserver) {
+            var canvas = document.getElementById("canvas");
+            var toolbar = document.getElementById("dithr-toolbar");
+            fitObserver = new root.ResizeObserver(fitSoon);
+            if (canvas) fitObserver.observe(canvas);
+            if (toolbar) fitObserver.observe(toolbar);
+        }
+        fitSoon();
     }
 
     document.addEventListener("fullscreenchange", emitFullscreenChange);
@@ -200,7 +209,8 @@
 
     root.addEventListener("resize", fitCanvas);
     root.addEventListener("orientationchange", fitSoon);
-    root.addEventListener("dithr:ready", fitCanvas);
+    root.addEventListener("dithr:ready", fitSoon);
+    root.addEventListener("load", fitSoon);
     if (root.visualViewport) root.visualViewport.addEventListener("resize", fitSoon);
 
     if (document.readyState === "loading") {

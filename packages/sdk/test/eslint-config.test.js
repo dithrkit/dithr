@@ -68,4 +68,9 @@ test("SDK web shell keeps the canvas within the viewport", () => {
     assert.match(engineShell, /max-width:\s*100vw/);
     assert.match(sdkShell, /max-height:\s*calc\(100vh/);
     assert.match(engineShell, /max-height:\s*calc\(100vh/);
+    assert.match(
+        fs.readFileSync(path.resolve(__dirname, "..", "templates", "dithr-web.js"), "utf-8"),
+        /ResizeObserver/,
+    );
+    assert.match(engineShell, /ResizeObserver/);
 });

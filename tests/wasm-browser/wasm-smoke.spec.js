@@ -98,6 +98,15 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     );
     expect(windowedBox.width % logicalSize.width).toBe(0);
     expect(windowedBox.height % logicalSize.height).toBe(0);
+    await canvas.evaluate((element) => {
+        element.style.setProperty("width", `${window.__dithrFramebufferWidth}px`, "important");
+        element.style.setProperty("height", `${window.__dithrFramebufferHeight}px`, "important");
+    });
+    await expect.poll(async () => (await canvas.boundingBox()).width).toBe(windowedBox.width);
+    const restoredToolbarBox = await page.locator("#dithr-toolbar").boundingBox();
+    expect(
+        Math.abs((await canvas.boundingBox()).y + windowedBox.height - restoredToolbarBox.y),
+    ).toBeLessThanOrEqual(1);
     await fullscreenButton.click();
     await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(true);
     const fullscreenBox = await canvas.boundingBox();
