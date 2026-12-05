@@ -84,10 +84,13 @@
             }
             #dithr-container.dithr-immersive {
                 position: fixed;
-                top: 0;
+                top: var(--dithr-viewport-top, 0);
+                right: auto;
+                left: var(--dithr-viewport-left, 0);
                 z-index: 100;
-                width: 100vw;
+                width: var(--dithr-viewport-width, 100vw);
                 height: var(--dithr-viewport-height, 100dvh);
+                max-width: none;
                 overflow: hidden;
             }
             #dithr-container:fullscreen canvas,
@@ -254,10 +257,23 @@
                             "important",
                         );
                     }
+                    var pageWidth = viewport.width || window.innerWidth;
                     var pageHeight = viewport.height || window.innerHeight;
+                    document.documentElement.style.setProperty(
+                        "--dithr-viewport-width",
+                        pageWidth + "px",
+                    );
                     document.documentElement.style.setProperty(
                         "--dithr-viewport-height",
                         pageHeight + "px",
+                    );
+                    document.documentElement.style.setProperty(
+                        "--dithr-viewport-left",
+                        (viewport.offsetLeft || 0) + "px",
+                    );
+                    document.documentElement.style.setProperty(
+                        "--dithr-viewport-top",
+                        (viewport.offsetTop || 0) + "px",
                     );
                     return scale;
                 }
@@ -281,7 +297,7 @@
                 function emitFullscreenChange() {
                     var active = isFullscreen();
                     updateControls();
-                    fitCanvas();
+                    fitSoon();
                     root.dispatchEvent(
                         new CustomEvent("dithr:fullscreenchange", {
                             detail: { fullscreen: active, native: !immersiveFallback },
@@ -325,6 +341,7 @@
                     try {
                         return Promise.resolve(request.call(target))
                             .then(function () {
+                                fitSoon();
                                 return true;
                             })
                             .catch(function (error) {
@@ -352,6 +369,7 @@
                     try {
                         return Promise.resolve(exit.call(document))
                             .then(function () {
+                                fitSoon();
                                 return true;
                             })
                             .catch(function (error) {

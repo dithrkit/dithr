@@ -84,10 +84,13 @@
             }
             #dithr-container.dithr-immersive {
                 position: fixed;
-                top: 0;
+                top: var(--dithr-viewport-top, 0);
+                right: auto;
+                left: var(--dithr-viewport-left, 0);
                 z-index: 100;
-                width: 100vw;
+                width: var(--dithr-viewport-width, 100vw);
                 height: var(--dithr-viewport-height, 100dvh);
+                max-width: none;
                 overflow: hidden;
             }
             #dithr-container:fullscreen canvas,

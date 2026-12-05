@@ -114,6 +114,16 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     expect(
         Math.abs(fullscreenBox.y + fullscreenBox.height - fullscreenToolbarBox.y),
     ).toBeLessThanOrEqual(1);
+    const desktopViewport = page.viewportSize();
+    const expectedDesktopWidth =
+        Math.min(
+            desktopViewport.width / logicalSize.width,
+            (desktopViewport.height - fullscreenToolbarBox.height) / logicalSize.height,
+        ) * logicalSize.width;
+    await expect
+        .poll(async () => (await canvas.boundingBox()).width)
+        .toBeCloseTo(expectedDesktopWidth, 0);
+    expect(fullscreenBox.x).toBeCloseTo((desktopViewport.width - fullscreenBox.width) / 2, 0);
     await fullscreenButton.click();
     await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(false);
     await expect.poll(async () => (await canvas.boundingBox()).width).toBe(windowedBox.width);
@@ -134,6 +144,7 @@ test("WASM build loads and renders a frame", async ({ page }) => {
                 .evaluate((element) => element.classList.contains("dithr-immersive")),
         )
         .toBe(true);
+    await page.waitForTimeout(300);
     const immersiveButtonBox = await fullscreenButton.boundingBox();
     await page.touchscreen.tap(
         immersiveButtonBox.x + immersiveButtonBox.width / 2,
