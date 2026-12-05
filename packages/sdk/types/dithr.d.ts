@@ -562,8 +562,8 @@ interface DithrSys {
     // Display
     width(): number;
     height(): number;
-    scale(): number;
-    scale(value: number): boolean;
+    windowSize(): { width: number; height: number };
+    windowSize(width: number, height: number): boolean;
 
     // Identity
     version(): string;

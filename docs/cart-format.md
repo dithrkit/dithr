@@ -35,7 +35,8 @@ my-game/
     "display": {
         "width": 320, // framebuffer width  (default 320)
         "height": 180, // framebuffer height (default 180)
-        "scale": 3, // initial native window scale multiplier (1-10)
+        "windowWidth": 960, // initial window / web size cap (default width x 3)
+        "windowHeight": 540, // initial window / web size cap (default height x 3)
         "fullscreen": false, // start fullscreen on native platforms
         "scaleMode": "integer", // "integer", "letterbox", "stretch", or "overscan"
     },
@@ -61,8 +62,7 @@ my-game/
     // --- Web export (optional) ---
     "web": {
         "shell": "web/shell.html",
-        "scale": "fit", // "fit", "fixed", "fill", or "letterbox"
-        "toolbar": true, // false hides the fullscreen button and attribution footer
+        "toolbar": "auto", // "auto", true, or false (fullscreen button and attribution footer)
     },
 
     // --- Input mappings ---
@@ -96,7 +96,8 @@ my-game/
 | `id`                     | string | `""`        | SDL app identifier (reverse-DNS, e.g. `com.example.app`) |
 | `display.width`          | int    | 320         | Framebuffer width in pixels                              |
 | `display.height`         | int    | 180         | Framebuffer height in pixels                             |
-| `display.scale`          | int    | 3           | Initial window = framebuffer × scale                     |
+| `display.windowWidth`    | int    | width × 3   | Window width; caps the canvas on web (see below)         |
+| `display.windowHeight`   | int    | height × 3  | Window height; caps the canvas on web (see below)        |
 | `display.scaleMode`      | string | `"integer"` | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"` |
 | `timing.fps`             | int    | 60          | Target frames per second                                 |
 | `timing.ups`             | int    | 60          | Fixed updates per second (`_fixedUpdate` tick rate)      |
@@ -105,35 +106,57 @@ my-game/
 | `sprites.tileH`          | int    | 8           | Sprite tile height                                       |
 | `audio.channels`         | int    | 8           | Mixer channels (max 16)                                  |
 | `web.shell`              | string | —           | Custom web export shell (see the CLI guide)              |
-| `web.scale`              | string | `"fit"`     | `"fit"`, `"fixed"`, `"fill"`, or `"letterbox"` (below)   |
-| `web.toolbar`            | bool   | `true`      | Show the web fullscreen button and attribution footer    |
+| `web.toolbar`            | string | `"auto"`    | `"auto"`, `true`, or `false` (see below)                 |
 | `input.default_mappings` | object | `{}`        | Action name → array of binding strings                   |
 | `code`                   | string | —           | Path to the main JS file (relative to cart.json)         |
 | `maps`                   | array  | `[]`        | Tiled map data (see below)                               |
 
-### Web scaling
+### Scaling and window size
 
-`web.scale` controls how the default web shell sizes the canvas inside the page
-or iframe. It applies to `dithrkit export --web`, and the footer is placed
-below the canvas in every mode.
+`display.width` and `display.height` set the game's resolution. Any size is
+allowed (64 up to the build's maximum), and the framebuffer is scaled up or down
+to the available space using `display.scaleMode`:
 
-| Value         | Behaviour                                                                        |
-| ------------- | -------------------------------------------------------------------------------- |
-| `"fit"`       | Default. Integer scales that fit the viewport, never larger than `display.scale` |
-| `"fixed"`     | Always `display.scale`. Never resizes, so a smaller viewport clips or scrolls    |
-| `"fill"`      | Largest integer scale that fits the viewport, with no `display.scale` cap        |
-| `"letterbox"` | Largest aspect-correct size that fits the viewport, without integer steps        |
+| Mode          | Behaviour                                                                         |
+| ------------- | --------------------------------------------------------------------------------- |
+| `"integer"`   | Default. Whole-number scales for uniform pixels; below 1× it scales down smoothly |
+| `"letterbox"` | Largest aspect-correct size at any (non-integer) scale                            |
+| `"stretch"`   | Fills the whole area, distorting the image if the aspect ratio differs            |
+| `"overscan"`  | Fills the whole area keeping the aspect ratio, cropping the overflowing edges     |
 
-`"letterbox"` can produce unevenly sized pixels, which is most noticeable on
-fine text at 1× pixel density. For this mode the exporter sets
-`display.scaleMode` to `"letterbox"` in the packaged web copy of `cart.json`,
-so the engine does not integer-scale inside the fitted canvas. Your source
-`cart.json` and desktop builds are unchanged.
+`display.windowWidth` and `display.windowHeight` set the size of the area the
+game is scaled into. They default to 3× the framebuffer (960×540 for 320×180).
+If only one is set, the other follows the framebuffer's aspect ratio. A size
+that is not a multiple of the framebuffer, or has a different aspect ratio, is
+fine: integer and letterbox modes show bars around the image.
 
-Browser fullscreen always scales to the screen regardless of `web.scale`. Set
-`web.toolbar` to `false` for portals that provide their own fullscreen control
-or do not allow outbound links; the canvas then uses the full viewport height.
-An unknown `web.scale` value or a non-boolean `web.toolbar` fails the export.
+- **Native:** the initial window size. Players can still resize the window,
+  and `--window WxH` or `sys.windowSize(w, h)` change it.
+- **Web, top-level page** (your own site, GitHub Pages): the most the canvas
+  grows to. It shrinks to fit smaller browser windows.
+- **Web, inside an iframe** (itch.io, Poki, or any embed): the canvas fills the
+  frame the host gives it, ignoring the window size.
+- **Fullscreen:** fills the screen using the scale mode, ignoring the window
+  size.
+
+On the web the canvas is sized to the scaled image, so the toolbar always sits
+directly below it, and the game is centered in the page. Integer and letterbox
+canvases match the image exactly; stretch and overscan canvases fill the
+available area.
+
+### Web toolbar
+
+`web.toolbar` controls the default web shell's footer with the Fullscreen
+button and the "Made with Dithr" link:
+
+| Value              | Behaviour                                          |
+| ------------------ | -------------------------------------------------- |
+| `"auto"` (default) | Shown on a top-level page, hidden inside an iframe |
+| `true`             | Always shown                                       |
+| `false`            | Always hidden; the canvas gets the full height     |
+
+Portals provide their own fullscreen controls and may not allow outbound links,
+so `"auto"` hides the footer in their iframes. Any other value fails the export.
 
 ### Binding string format
 

@@ -108,7 +108,7 @@ typedef struct dtr_console {
     } perf_markers[CONSOLE_MAX_PERF_MARKERS];
     int32_t perf_marker_count;
 
-    /* Window dimensions (framebuffer * scale) */
+    /* Window dimensions (current native window size, initially display.windowWidth/Height) */
     int32_t win_width;
     int32_t win_height;
 
@@ -140,7 +140,8 @@ typedef struct dtr_console {
 } dtr_console_t;
 
 typedef struct dtr_console_options {
-    int32_t scale;
+    int32_t window_width;  /* 0 = use cart default; overrides only when both are set */
+    int32_t window_height; /* 0 = use cart default; overrides only when both are set */
     bool    fullscreen;
     bool    fullscreen_override;
 } dtr_console_options_t;
@@ -184,12 +185,13 @@ void dtr_console_iterate(dtr_console_t *con);
 void dtr_console_destroy(dtr_console_t *con);
 
 /**
- * \brief           Resize the native window using an integer scale
+ * \brief           Resize the native window
  * \param[in]       con: Console instance
- * \param[in]       scale: Scale factor
- * \return          true if the window was resized, false otherwise
+ * \param[in]       width: Window width in screen coordinates (1 to CONSOLE_MAX_WINDOW_SIZE)
+ * \param[in]       height: Window height in screen coordinates (1 to CONSOLE_MAX_WINDOW_SIZE)
+ * \return          true if the window was resized, false otherwise (always false on the web)
  */
-bool dtr_console_set_scale(dtr_console_t *con, int32_t scale);
+bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t height);
 
 /**
  * \brief           Hot-reload JS code without tearing down subsystems.

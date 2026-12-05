@@ -36,13 +36,10 @@
 #define CONSOLE_PALETTE_SIZE 256
 #endif
 #ifndef CONSOLE_WINDOW_SCALE
-#define CONSOLE_WINDOW_SCALE 3
+#define CONSOLE_WINDOW_SCALE 3 /* Default window size = framebuffer x this */
 #endif
-#ifndef CONSOLE_MIN_WINDOW_SCALE
-#define CONSOLE_MIN_WINDOW_SCALE 1
-#endif
-#ifndef CONSOLE_MAX_WINDOW_SCALE
-#define CONSOLE_MAX_WINDOW_SCALE 10
+#ifndef CONSOLE_MAX_WINDOW_SIZE
+#define CONSOLE_MAX_WINDOW_SIZE 16384
 #endif
 
 /* Sprites */
@@ -95,9 +92,6 @@
 #endif
 
 /* Convenience aliases used by subsystem code */
-#ifndef CONSOLE_DEFAULT_SCALE
-#define CONSOLE_DEFAULT_SCALE CONSOLE_WINDOW_SCALE
-#endif
 #ifndef CONSOLE_FPS
 #define CONSOLE_FPS CONSOLE_TARGET_FPS
 #endif

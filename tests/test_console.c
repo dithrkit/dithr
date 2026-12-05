@@ -332,10 +332,12 @@ static void test_console_iterate_multi_frame(void)
 
 static void test_console_display_overrides(void)
 {
-    const char                 *cart_path = "test_console_display_cart.json";
-    const char                 *json      = "{\"display\":{\"scale\":2,\"fullscreen\":true}}";
-    const dtr_console_options_t options   = {
-        .scale               = 4,
+    const char *cart_path = "test_console_display_cart.json";
+    const char *json =
+        "{\"display\":{\"windowWidth\":800,\"windowHeight\":600,\"fullscreen\":true}}";
+    const dtr_console_options_t options = {
+        .window_width        = 1000,
+        .window_height       = 700,
         .fullscreen          = false,
         .fullscreen_override = true,
     };
@@ -345,18 +347,73 @@ static void test_console_display_overrides(void)
 
     con = dtr_console_create_ex(cart_path, &options);
     DTR_ASSERT_NOT_NULL(con);
-    DTR_ASSERT_EQ_INT(con->cart->display.scale, 4);
+    DTR_ASSERT_EQ_INT(con->cart->display.window_width, 1000);
+    DTR_ASSERT_EQ_INT(con->cart->display.window_height, 700);
     DTR_ASSERT(!con->cart->display.fullscreen);
     DTR_ASSERT(!con->fullscreen);
-    DTR_ASSERT_EQ_INT(con->win_width, con->fb_width * 4);
-    DTR_ASSERT_EQ_INT(con->win_height, con->fb_height * 4);
+    DTR_ASSERT_EQ_INT(con->win_width, 1000);
+    DTR_ASSERT_EQ_INT(con->win_height, 700);
 
-    DTR_ASSERT(dtr_console_set_scale(con, 2));
-    DTR_ASSERT_EQ_INT(con->cart->display.scale, 2);
-    DTR_ASSERT_EQ_INT(con->win_width, con->fb_width * 2);
-    DTR_ASSERT_EQ_INT(con->win_height, con->fb_height * 2);
-    DTR_ASSERT(!dtr_console_set_scale(con, 0));
-    DTR_ASSERT(!dtr_console_set_scale(con, CONSOLE_MAX_WINDOW_SCALE + 1));
+    DTR_ASSERT(dtr_console_set_window_size(con, 640, 480));
+    DTR_ASSERT_EQ_INT(con->cart->display.window_width, 640);
+    DTR_ASSERT_EQ_INT(con->cart->display.window_height, 480);
+    DTR_ASSERT_EQ_INT(con->win_width, 640);
+    DTR_ASSERT_EQ_INT(con->win_height, 480);
+    DTR_ASSERT(!dtr_console_set_window_size(con, 0, 480));
+    DTR_ASSERT(!dtr_console_set_window_size(con, 640, CONSOLE_MAX_WINDOW_SIZE + 1));
+    DTR_ASSERT_EQ_INT(con->win_width, 640);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath(cart_path);
+    DTR_PASS();
+}
+
+static void test_console_cart_window_size(void)
+{
+    const char    *cart_path = "test_console_window_cart.json";
+    const char    *json      = "{\"display\":{\"windowWidth\":1000,\"windowHeight\":800}}";
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
+
+    /* Without options the cart window size is used as-is, even when not an integer multiple */
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->win_width, 1000);
+    DTR_ASSERT_EQ_INT(con->win_height, 800);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath(cart_path);
+    DTR_PASS();
+}
+
+static void test_console_integer_presentation_fallback(void)
+{
+    const char                     *cart_path = "test_console_present_cart.json";
+    const char                     *json      = "{\"display\":{\"scaleMode\":\"integer\"}}";
+    dtr_console_t                  *con;
+    SDL_RendererLogicalPresentation mode;
+    int                             log_w;
+    int                             log_h;
+
+    DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
+
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
+    DTR_ASSERT_EQ_INT(log_w, con->fb_width);
+    DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+
+    /* Smaller than the framebuffer (in pixels, even on high-density displays): integer scaling
+     * would crop, so it letterboxes instead */
+    DTR_ASSERT(dtr_console_set_window_size(con, con->fb_width / 4, con->fb_height / 4));
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
+    DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_LETTERBOX);
+
+    /* Back at or above 1x: integer scaling again */
+    DTR_ASSERT(dtr_console_set_window_size(con, con->fb_width * 2, con->fb_height * 2));
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
+    DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
     dtr_console_destroy(con);
     SDL_RemovePath(cart_path);
@@ -413,6 +470,8 @@ int main(void)
     DTR_RUN_TEST(test_console_event_mouse_button);
     DTR_RUN_TEST(test_console_iterate_multi_frame);
     DTR_RUN_TEST(test_console_display_overrides);
+    DTR_RUN_TEST(test_console_cart_window_size);
+    DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);
 
     SDL_Quit();

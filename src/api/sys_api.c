@@ -325,7 +325,8 @@ js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return JS_UNDEFINED;
 }
 
-static JSValue js_sys_scale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+static JSValue
+js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
 
@@ -333,10 +334,18 @@ static JSValue js_sys_scale(JSContext *ctx, JSValueConst this_val, int argc, JSV
     con = dtr_api_get_console(ctx);
 
     if (argc == 0) {
-        return JS_NewInt32(ctx, con->cart->display.scale);
+        JSValue size;
+
+        size = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, size, "width", JS_NewInt32(ctx, con->win_width));
+        JS_SetPropertyStr(ctx, size, "height", JS_NewInt32(ctx, con->win_height));
+        return size;
     }
 
-    return JS_NewBool(ctx, dtr_console_set_scale(con, dtr_api_opt_int(ctx, argc, argv, 0, 0)));
+    return JS_NewBool(ctx,
+                      dtr_console_set_window_size(con,
+                                                  dtr_api_opt_int(ctx, argc, argv, 0, 0),
+                                                  dtr_api_opt_int(ctx, argc, argv, 1, 0)));
 }
 
 /* ------------------------------------------------------------------ */
@@ -362,8 +371,10 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
                 result = JS_NewInt32(ctx, con->cart->display.width);
             } else if (SDL_strcmp(path, "display.height") == 0) {
                 result = JS_NewInt32(ctx, con->cart->display.height);
-            } else if (SDL_strcmp(path, "display.scale") == 0) {
-                result = JS_NewInt32(ctx, con->cart->display.scale);
+            } else if (SDL_strcmp(path, "display.windowWidth") == 0) {
+                result = JS_NewInt32(ctx, con->cart->display.window_width);
+            } else if (SDL_strcmp(path, "display.windowHeight") == 0) {
+                result = JS_NewInt32(ctx, con->cart->display.window_height);
             } else if (SDL_strcmp(path, "timing.fps") == 0) {
                 result = JS_NewInt32(ctx, con->cart->timing.fps);
             } else if (SDL_strcmp(path, "sprites.tile_w") == 0) {
@@ -392,7 +403,10 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
         disp = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, disp, "width", JS_NewInt32(ctx, con->cart->display.width));
         JS_SetPropertyStr(ctx, disp, "height", JS_NewInt32(ctx, con->cart->display.height));
-        JS_SetPropertyStr(ctx, disp, "scale", JS_NewInt32(ctx, con->cart->display.scale));
+        JS_SetPropertyStr(
+            ctx, disp, "windowWidth", JS_NewInt32(ctx, con->cart->display.window_width));
+        JS_SetPropertyStr(
+            ctx, disp, "windowHeight", JS_NewInt32(ctx, con->cart->display.window_height));
         JS_SetPropertyStr(ctx, obj, "display", disp);
 
         tim = JS_NewObject(ctx);
@@ -1082,7 +1096,7 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("paused", 0, js_sys_paused),
     JS_CFUNC_DEF("fullscreen", 1, js_sys_fullscreen),
     JS_CFUNC_DEF("setFullscreen", 1, js_sys_set_fullscreen),
-    JS_CFUNC_DEF("scale", 1, js_sys_scale),
+    JS_CFUNC_DEF("windowSize", 2, js_sys_window_size),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),
     JS_CFUNC_DEF("stat", 1, js_sys_stat),

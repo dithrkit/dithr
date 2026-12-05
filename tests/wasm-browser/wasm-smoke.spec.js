@@ -86,18 +86,42 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         ),
     ).toBe(true);
     const windowedBox = await canvas.boundingBox();
-    const logicalSize = await page.evaluate(() => ({
+    const layout = await page.evaluate(() => ({
         width: window.__dithrFramebufferWidth,
         height: window.__dithrFramebufferHeight,
+        windowWidth: window.__dithrWindowWidth,
+        windowHeight: window.__dithrWindowHeight,
+        mode: window.__dithrScaleMode,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
     }));
+    const logicalSize = { width: layout.width, height: layout.height };
     const toolbarBox = await page.locator("#dithr-toolbar").boundingBox();
+    expect(layout.mode).toBe("integer");
     expect(Math.abs(windowedBox.width - toolbarBox.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(windowedBox.y + windowedBox.height - toolbarBox.y)).toBeLessThanOrEqual(1);
-    expect(windowedBox.width / logicalSize.width).toBe(
-        await page.evaluate(() => window.__dithrWindowScale),
+    // Integer scaling, capped at display.windowWidth/windowHeight on a top-level page
+    const windowedScale = Math.floor(
+        Math.min(
+            Math.min(layout.viewportWidth, layout.windowWidth) / layout.width,
+            Math.min(layout.viewportHeight - toolbarBox.height, layout.windowHeight) /
+                layout.height,
+        ),
     );
-    expect(windowedBox.width % logicalSize.width).toBe(0);
-    expect(windowedBox.height % logicalSize.height).toBe(0);
+    expect(windowedBox.width).toBe(layout.width * windowedScale);
+    expect(windowedBox.height).toBe(layout.height * windowedScale);
+    expect(windowedBox.width).toBeLessThanOrEqual(layout.windowWidth);
+    // Centered both ways in the page
+    expect(windowedBox.x).toBeCloseTo((layout.viewportWidth - windowedBox.width) / 2, 0);
+    expect(windowedBox.y).toBeCloseTo(
+        (layout.viewportHeight - windowedBox.height - toolbarBox.height) / 2,
+        0,
+    );
+    expect(
+        await page
+            .getByRole("link", { name: "Made with Dithr" })
+            .evaluate((link) => [link.target, link.rel]),
+    ).toEqual(["_blank", "noopener"]);
     await canvas.evaluate((element) => {
         element.style.setProperty("width", `${window.__dithrFramebufferWidth}px`, "important");
         element.style.setProperty("height", `${window.__dithrFramebufferHeight}px`, "important");
@@ -124,14 +148,15 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         Math.abs(fullscreenBox.y + fullscreenBox.height - fullscreenToolbarBox.y),
     ).toBeLessThanOrEqual(1);
     const desktopViewport = page.viewportSize();
+    // Fullscreen drops the window size cap but keeps integer scaling
     const expectedDesktopWidth =
-        Math.min(
-            desktopViewport.width / logicalSize.width,
-            (desktopViewport.height - fullscreenToolbarBox.height) / logicalSize.height,
+        Math.floor(
+            Math.min(
+                desktopViewport.width / logicalSize.width,
+                (desktopViewport.height - fullscreenToolbarBox.height) / logicalSize.height,
+            ),
         ) * logicalSize.width;
-    await expect
-        .poll(async () => (await canvas.boundingBox()).width)
-        .toBeCloseTo(expectedDesktopWidth, 0);
+    await expect.poll(async () => (await canvas.boundingBox()).width).toBe(expectedDesktopWidth);
     expect(fullscreenBox.x).toBeCloseTo((desktopViewport.width - fullscreenBox.width) / 2, 0);
     await fullscreenButton.click();
     await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(false);
@@ -317,4 +342,34 @@ test("canvas buffer matches its fitted size at startup without a resize", async 
         )
         .toBe(true);
     await context.close();
+});
+
+test("an iframe embed fills the frame past the window size and hides the toolbar", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    // about:blank hosting a localhost frame is cross-origin, like a portal embed
+    await page.setContent(
+        `<body style="margin:0"><iframe src="${BASE_URL}" style="border:0;width:1400px;height:800px"></iframe></body>`,
+    );
+    const frame = await (await page.waitForSelector("iframe")).contentFrame();
+    await frame.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await frame.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
+
+    const layout = await frame.evaluate(() => ({
+        width: window.__dithrFramebufferWidth,
+        height: window.__dithrFramebufferHeight,
+        windowWidth: window.__dithrWindowWidth,
+    }));
+    const expectedScale = Math.floor(Math.min(1400 / layout.width, 800 / layout.height));
+    await expect(frame.locator("#dithr-toolbar")).toBeHidden();
+    await expect
+        .poll(() =>
+            frame.evaluate(() => {
+                const bounds = document.getElementById("canvas").getBoundingClientRect();
+                return [bounds.width, bounds.height];
+            }),
+        )
+        .toEqual([layout.width * expectedScale, layout.height * expectedScale]);
+    expect(layout.width * expectedScale).toBeGreaterThan(layout.windowWidth);
 });
