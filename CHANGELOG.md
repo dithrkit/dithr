@@ -12,6 +12,9 @@
   `cart.json` and `tsconfig.json` keep short arrays on one line, and
   `eslint.config.js` uses single quotes. Their `format` and `format:check`
   scripts now cover the whole project instead of only `src/`.
+- New carts and the example carts approve esbuild's install script in
+  `allowScripts`, so `npm install` on npm 11 no longer warns about it and
+  esbuild's install step runs as it does on older npm.
 
 ## 0.6.0
 

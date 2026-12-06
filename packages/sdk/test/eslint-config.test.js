@@ -47,6 +47,7 @@ test("scaffolded JavaScript and TypeScript projects share the build command", (t
         assert.equal(pkg.scripts.build, "dithrkit build");
         assert.equal(typeof pkg.scripts.lint, "string");
         assert.equal(typeof pkg.scripts["format:check"], "string");
+        assert.deepEqual(pkg.allowScripts, { esbuild: true });
     }
 });
 
