@@ -8,6 +8,10 @@
   files: `cart.json`, the `code` entry point, `assets/`, files referenced from
   `cart.json`, and root-level data files. Source code, tooling config, and
   other project files are no longer shipped with the game.
+- Projects from `dithrkit create` pass `prettier --check .` as generated:
+  `cart.json` and `tsconfig.json` keep short arrays on one line, and
+  `eslint.config.js` uses single quotes. Their `format` and `format:check`
+  scripts now cover the whole project instead of only `src/`.
 
 ## 0.6.0
 
