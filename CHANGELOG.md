@@ -9,6 +9,12 @@
   shared ESLint config needs and ESLint 10 no longer installs. The example
   carts use ESLint 10 too.
 
+### Fixed
+
+- `dithrkit` and `npm create @dithrkit` stop with a clear message on Node.js
+  older than 22.14.0. Before, npm skipped installing the runtime on those
+  versions and `dithrkit run` wrongly reported the runtime package as missing.
+
 ## 0.6.1
 
 ### Added
