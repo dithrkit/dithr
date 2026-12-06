@@ -7,14 +7,13 @@
 
 #include "cart.h"
 
-#include <SDL3_image/SDL_image.h>
 #include <limits.h>
 
 /* Maximum pixel dimension for imported images (4096x4096 RGBA = 64 MB). */
 #define IMPORT_MAX_IMAGE_DIM 4096
 
 /* ------------------------------------------------------------------ */
-/*  PNG / image loading via SDL_image                                   */
+/*  PNG / BMP image loading via SDL                                    */
 /* ------------------------------------------------------------------ */
 
 uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
@@ -24,7 +23,7 @@ uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
     uint8_t     *pixels;
     size_t       size;
 
-    surface = IMG_Load(path);
+    surface = SDL_LoadSurface(path);
     if (surface == NULL) {
         SDL_Log("dtr_import_png: failed to load '%s': %s", path, SDL_GetError());
         *out_w = 0;

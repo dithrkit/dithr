@@ -154,8 +154,8 @@ For contributors or if you want to build the engine yourself.
 | Node.js    | >= 22.14.0          | Optional — Node.js 26 LTS recommended |
 | Emscripten | >= 3.x              | Optional — WASM builds only           |
 
-All library dependencies (SDL3, SDL3_mixer, SDL3_image, QuickJS-NG) are
-fetched automatically by CMake.
+All library dependencies (SDL3, SDL3_mixer, QuickJS-NG) are fetched
+automatically by CMake.
 
 ### Build (native)
 

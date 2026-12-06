@@ -116,7 +116,7 @@ All rendering is **software**. The graphics subsystem owns:
 
 - A flat `uint8_t` framebuffer (`fb_width * fb_height`).
 - A 256-entry palette (each entry is `{ r, g, b, a }`).
-- A spritesheet image decoded by SDL3_image into an indexed pixel buffer.
+- A spritesheet image (PNG or BMP) decoded by SDL3 into an indexed pixel buffer.
 - Per-sprite flag bytes.
 - Draw state: current colour, camera offset, clip rectangle, cursor position,
   draw palette (colour remapping), transparency mask, and 4×4 fill pattern.

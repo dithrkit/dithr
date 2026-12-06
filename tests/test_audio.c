@@ -226,6 +226,37 @@ static void test_audio_master_volume(void)
 }
 
 /* ------------------------------------------------------------------ */
+/*  Decoders                                                           */
+/* ------------------------------------------------------------------ */
+
+static bool prv_has_decoder(const char *name)
+{
+    int32_t count = MIX_GetNumAudioDecoders();
+
+    for (int32_t i = 0; i < count; ++i) {
+        const char *dec = MIX_GetAudioDecoder(i);
+
+        if (dec != NULL && SDL_strcmp(dec, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void test_documented_decoders_available(void)
+{
+    DTR_ASSERT(MIX_Init());
+
+    /* cart-format and README promise WAV, MP3 and Ogg Vorbis */
+    DTR_ASSERT(prv_has_decoder("WAV"));
+    DTR_ASSERT(prv_has_decoder("DRMP3"));
+    DTR_ASSERT(prv_has_decoder("STBVORBIS"));
+
+    MIX_Quit();
+    DTR_PASS();
+}
+
+/* ------------------------------------------------------------------ */
 /*  Runner                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -249,6 +280,7 @@ int main(void)
     DTR_RUN_TEST(test_load_music_null_audio);
     DTR_RUN_TEST(test_sfx_playing_out_of_bounds);
     DTR_RUN_TEST(test_master_volume_null);
+    DTR_RUN_TEST(test_documented_decoders_available);
 
     /* Live tests: create one shared audio context */
     live_aud = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
