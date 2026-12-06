@@ -185,6 +185,16 @@ node tools/serve-wasm.js
 This serves `build/wasm/` on `http://localhost:8080` with the required
 COOP/COEP headers and gzip/Brotli content negotiation.
 
+Both `serve-wasm.js` and `watch-wasm.js` also serve an embed preview at
+`/__embed` (for example `http://localhost:8080/__embed`). It loads the game in
+an iframe of a size you choose (fill the window, Poki's 640×360 / 836×470 /
+1031×580, a 4:3 or portrait size, or a custom size) so you can check how it
+behaves when embedded on itch.io or Poki: the canvas fills the frame and the
+toolbar is hidden. The frame is loaded from the other loopback hostname
+(`127.0.0.1` when you open `localhost`), so it is cross-origin like a portal
+embed. The normal page at `/` is unchanged and still opens at the top level.
+The size is kept in the URL (`/__embed?size=836x470`) and survives reloads.
+
 ### GitHub Pages
 
 Pushing to `main` triggers the `.github/workflows/pages.yml` workflow, which

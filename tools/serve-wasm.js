@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync } = require("node:child_process");
+const { handleEmbed } = require("./embed-page.js");
 
 const PORT = parseInt(process.argv[2], 10) || 8080;
 const SERVE_DIR = process.env.DTR_WASM_SERVE_DIR
@@ -54,6 +55,8 @@ function compressStream(encoding) {
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     let relPath = decodeURIComponent(url.pathname);
+
+    if (handleEmbed(req, res, relPath)) return;
 
     if (relPath === "/") relPath = DEFAULT_FILE;
 

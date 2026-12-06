@@ -607,8 +607,8 @@ jobs:
             - name: Test SDK package
               run: npm test --prefix packages/sdk
 
-            - name: Test Pages cart staging
-              run: node --test tools/stage-cart.test.js
+            - name: Test Pages cart staging and WASM dev servers
+              run: node --test tools/stage-cart.test.js tools/embed-page.test.js
 
             - name: Pack all packages
               run: |
