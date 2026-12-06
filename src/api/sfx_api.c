@@ -10,12 +10,14 @@
 
 static JSValue js_sfx_play(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    int32_t channel;
+
     (void)this_val;
-    dtr_sfx_play(AUD(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, -1),
-                 dtr_api_opt_int(ctx, argc, argv, 2, 0));
-    return JS_UNDEFINED;
+    channel = dtr_sfx_play(AUD(ctx),
+                           dtr_api_opt_int(ctx, argc, argv, 0, 0),
+                           dtr_api_opt_int(ctx, argc, argv, 1, -1),
+                           dtr_api_opt_int(ctx, argc, argv, 2, 0));
+    return JS_NewInt32(ctx, channel);
 }
 
 static JSValue js_sfx_stop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)

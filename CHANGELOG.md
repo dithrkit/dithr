@@ -2,8 +2,23 @@
 
 ## Unreleased
 
+### Changed
+
+- `sfx` follows its documentation: `sfx.play(id)` with no channel (or `-1`)
+  plays on the first free channel, and returns the channel used. When all
+  channels are busy it reuses one that isn't looping forever, so a background
+  loop is never cut off. `sfx.volume(v)` and `sfx.volume(v, -1)` set
+  every channel, and `sfx.playing()` / `sfx.playing(-1)` report whether any
+  channel is playing. Before, all of these did nothing.
+- **Breaking:** `loops` in `sfx.play(id, channel, loops)` is the number of
+  extra repeats, as documented: `0` plays once, `2` plays three times, and
+  `-1` repeats until stopped. Before, looping never took effect.
+- `mus.play`'s `channel_mask` is documented as reserved; it was never used.
+
 ### Fixed
 
+- Music loops as documented. `mus.play` tracks stopped at the end, because
+  the loop count was reset when playback started.
 - `dithrkit export --web` and `--desktop` package only the cart's runtime
   files: `cart.json`, the `code` entry point, `assets/`, files referenced from
   `cart.json`, and root-level data files. Source code, tooling config, and
@@ -56,6 +71,9 @@
 - `dithrkit export --init-shell` writes `cart.json` in Prettier's format, and
   `$` sequences in the cart title are kept as written in the web page.
 - `dithrkit --help` and `dithrkit <command> --help` exit with status 0.
+- Docs: `npm create @dithrkit my-game -- --ts` (npm ignored `--ts` and
+  `--template` without the `--`), the `@dithrkit/linux-arm64` README's create
+  command, `gfx.fset(n, mask)` replacing all flags, and the README's CI table.
 
 ### Security
 

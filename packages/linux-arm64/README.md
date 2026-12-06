@@ -15,7 +15,7 @@ npm install @dithrkit/sdk
 Or scaffold a new project:
 
 ```sh
-npm create dithr@latest
+npm create @dithrkit my-game
 ```
 
 The SDK resolves the binary at runtime via [`@dithrkit/sdk/lib/binary.js`](../sdk/lib/binary.js).

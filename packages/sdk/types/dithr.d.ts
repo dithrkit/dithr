@@ -188,7 +188,10 @@ interface DithrGfx {
     // Sprite flags
     fget(n: number): number;
     fget(n: number, bit: number): boolean;
-    fset(n?: number, bit?: number, val?: number): void;
+    /** Replace all eight flags of sprite `n` with the bitmask `mask`. */
+    fset(n: number, mask: number): void;
+    /** Set (`val` non-zero) or clear (`val` 0) flag `bit` of sprite `n`. */
+    fset(n: number, bit: number, val: number): void;
 
     // Spritesheet pixel access
     sget(x?: number, y?: number): number;
@@ -541,10 +544,20 @@ interface DithrEvt {
 // ---------------------------------------------------------------------------
 
 interface DithrSfx {
-    play(id?: number, channel?: number, loops?: number): void;
+    /**
+     * Play sound `id`. `channel` -1 (default) picks the first free channel;
+     * when all are busy it reuses one that is not looping forever (and plays
+     * nothing if every channel loops forever). `loops` is the number of extra
+     * repeats: 0 (default) plays once, -1 repeats until stopped.
+     * @returns The channel used, or -1 if nothing was played.
+     */
+    play(id?: number, channel?: number, loops?: number): number;
+    /** Stop `channel`, or every channel when -1 (default). */
     stop(channel?: number): void;
+    /** Set the volume (0-1) of `channel`, or of every channel when -1 (default). */
     volume(vol?: number, channel?: number): void;
     getVolume(channel?: number): number;
+    /** Whether `channel` is playing; -1 (default) checks every channel. */
     playing(channel?: number): boolean;
 }
 
@@ -553,6 +566,10 @@ interface DithrSfx {
 // ---------------------------------------------------------------------------
 
 interface DithrMus {
+    /**
+     * Play music track `id`, looping until stopped, fading in over `fade_ms`.
+     * `channel_mask` is reserved and ignored.
+     */
     play(id?: number, fade_ms?: number, channel_mask?: number): void;
     stop(fade_ms?: number): void;
     volume(vol?: number): void;
