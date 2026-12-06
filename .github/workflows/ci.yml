@@ -328,6 +328,16 @@ jobs:
                       cmake-args: --preset asan -G Ninja
                       build-dir: build/asan
                       cache-key: macos-asan-deps
+                    # The release runtime: arm64 + x86_64, Intel half tested under Rosetta
+                    - name: Universal
+                      cmake-args: >-
+                          -B build/universal -G Ninja
+                          -DCMAKE_BUILD_TYPE=Release
+                          -DBUILD_SHARED_LIBS=OFF
+                          "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+                      build-dir: build/universal
+                      cache-key: macos-universal-deps
+                      universal: true
         name: macOS — ${{ matrix.name }}
         env:
             SDL_AUDIO_DRIVER: dummy
@@ -361,6 +371,21 @@ jobs:
             - name: Test
               working-directory: ${{ matrix.build-dir }}
               run: ctest --output-on-failure --timeout 300
+
+            - name: Check universal binary
+              if: matrix.universal
+              run: |
+                  lipo ${{ matrix.build-dir }}/dithr -verify_arch arm64 x86_64
+                  vtool -show-build ${{ matrix.build-dir }}/dithr
+                  test "$(vtool -show-build ${{ matrix.build-dir }}/dithr | grep -c 'minos 11.0')" -eq 2
+
+            - name: Test x86_64 under Rosetta
+              if: matrix.universal
+              run: |
+                  arch -x86_64 /usr/bin/true 2>/dev/null ||
+                    sudo softwareupdate --install-rosetta --agree-to-license
+                  cmake ${{ matrix.build-dir }} "-DDTR_TEST_LAUNCHER=arch;-x86_64"
+                  ctest --test-dir ${{ matrix.build-dir }} --output-on-failure --timeout 600
 
     # ---------------------------------------------------------------------------
     #  WASM — Emscripten build check

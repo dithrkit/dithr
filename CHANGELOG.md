@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Intel Mac support. The macOS runtime is now a universal binary (Apple
+  silicon and Intel), and `@dithrkit/darwin-arm64` installs on both. The
+  release download is renamed `dithr-macos-universal.tar.gz`.
+
 ### Changed
+
+- The macOS runtime runs on macOS 11 or later. Before, its minimum was
+  whatever macOS version the release machine happened to run.
 
 - `sfx` follows its documentation: `sfx.play(id)` with no channel (or `-1`)
   plays on the first free channel, and returns the channel used. When all
