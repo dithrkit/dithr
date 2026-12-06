@@ -44,16 +44,6 @@ if (!fs.existsSync(cartJson)) {
 }
 
 const binary = getBinaryPath();
-if (!fs.existsSync(binary)) {
-    console.error(`dithr binary not found at: ${binary}`);
-    console.error(
-        "Install the platform package for your OS:\n" +
-            "  npm install @dithrkit/win32-x64   (Windows)\n" +
-            "  npm install @dithrkit/linux-x64    (Linux)\n" +
-            "  npm install @dithrkit/darwin-arm64  (macOS)",
-    );
-    process.exit(1);
-}
 
 const buildInfo = detectBuild(resolvedCartDir);
 let esbuildProc = null;
