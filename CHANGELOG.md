@@ -12,6 +12,24 @@
   is no longer a dependency.
 - Audio supports only the documented WAV, MP3, and Ogg Vorbis formats; the
   undocumented AIFF, AU, and VOC decoders were removed.
+- **Breaking:** `gfx.sprBatch` accepts only `Int32Array` data; other typed
+  arrays draw nothing.
+- The `spritemark` example keeps sprite state in per-colour `Int32Array`
+  batches with fixed-point physics, so `_draw` does no per-sprite work.
+
+### Performance
+
+- `gfx.sprBatch` blits 16 pixels per step on ARM64 (Apple Silicon, ARM
+  Linux) when colour 0 is the only transparent colour, about 40% faster
+  overall in `spritemark` with 20,000 sprites.
+- The screen texture skips alpha blending, which speeds up presentation with
+  SDL's software renderer.
+
+### Fixed
+
+- `gfx.sprBatch` could read past the end of a typed-array view (for example
+  `arr.subarray(n)` with an explicit `count`), and a `count` whose `valueOf`
+  detached the buffer could cause a use-after-free.
 
 ## 0.6.0
 

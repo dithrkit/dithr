@@ -90,6 +90,11 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 - Prefer non-flipped sprites when possible — the engine uses a 4-wide
   SIMD fast path for them.
 - Batch sprites that share the same spritesheet tile dimensions.
+- For hundreds of single-tile sprites, use `gfx.sprBatch` with a
+  persistent `Int32Array` (5 ints per sprite). It costs one JS→C call per
+  batch, and on ARM64 it blits 16 pixels per step (flipped or not) while
+  colour 0 is the only transparent colour (the default). Keep sprite
+  positions in the batch array itself so `_draw` doesn't repack it.
 - Off-screen sprites are clipped per-row, not culled entirely.
   Pre-cull large sprite counts yourself.
 
@@ -150,6 +155,8 @@ SIMD accelerates:
 - `gfx.spr` (non-flipped) — 4-wide palette index processing
 - `map.draw` (non-patterned tiles) — same 4-wide path
 - Palette flip (`dtr_gfx_flip_to`) — gather-style LUT lookup
+- `gfx.sprBatch` on ARM64 — 16 pixels per step via NEON table lookups of
+  the draw palette when only colour 0 is transparent
 
 No cart-side code changes are needed to benefit from SIMD.
 
