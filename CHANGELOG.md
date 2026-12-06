@@ -16,6 +16,30 @@
   `allowScripts`, so `npm install` on npm 11 no longer warns about it and
   esbuild's install step runs as it does on older npm.
 
+### Security
+
+- Hardened the engine against cart code that frees engine data in the middle
+  of an API call: removing event handlers while events are being delivered,
+  calling `cart.reloadAssets()` from an event handler, and getters or
+  `valueOf` on arguments to `map.*` functions. Object-valued numeric arguments
+  to `map.*` functions are now ignored instead of converted.
+- Hot reload and `sys.restart()` no longer leave tween Promises, synth voices
+  or Tiled object properties pointing at the destroyed runtime or mixer.
+- `gfx.sheetCreate` and sprite sheet loading reject sizes above 4096 × 4096;
+  `tween.seqCancel` ignores out-of-range ids; Tiled and LDtk layers larger
+  than 4096 cells per side are skipped.
+- ES module imports can no longer load files outside the cart folder.
+- **Breaking:** the save folder name comes from the cart title with `/`, `\`,
+  `:`, `*`, `?`, `"`, `<`, `>`, `|`, control characters and a leading `.`
+  replaced by `_`. Carts whose title contains one of these start with an empty
+  save.
+- `dithrkit watch` and `tools/watch-wasm.js` only serve the cart's runtime
+  files under `/__cart/`, not its source, dotfiles or `node_modules`. All dev
+  servers reject request paths containing a NUL byte instead of crashing.
+- The release workflow runs with read-only repository access by default; only
+  the jobs that create the GitHub release and publish to npm get write or
+  publishing permissions, and third-party actions are pinned to commit SHAs.
+
 ## 0.6.0
 
 ### Added

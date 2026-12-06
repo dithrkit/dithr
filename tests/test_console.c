@@ -7,6 +7,7 @@
 #include "console.h"
 #include "input.h"
 #include "mouse.h"
+#include "runtime.h"
 #include "test_harness.h"
 
 #include <SDL3/SDL.h>
@@ -182,6 +183,79 @@ static void test_console_reload_roundtrip(void)
 
     // Cleanup test file
     SDL_RemovePath(js_path);
+
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// reload: JS values held by the engine move to the new runtime
+// ------------------------------------------------------------------
+
+static void test_console_reload_rebinds_js_values(void)
+{
+#if DEV_BUILD
+    dtr_console_t    *con;
+    dtr_map_level_t  *level;
+    dtr_map_object_t *obj;
+    char             *cwd;
+    char              js_path[1024];
+    const char       *src1 = "globalThis.__p = tween.start(0, 1, 10).done;"
+                             "globalThis.__p.catch(function() {});";
+    const char       *src2 = "globalThis.__rl = 2;";
+    JSContext        *ctx;
+    JSValue           val;
+    int32_t           num;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT(con != NULL);
+
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_strlcpy(con->cart->base_path, cwd, sizeof(con->cart->base_path));
+    SDL_free(cwd);
+    SDL_strlcpy(con->cart->code_path, "__dtr_rebind_test.js", sizeof(con->cart->code_path));
+    SDL_snprintf(js_path, sizeof(js_path), "%s/%s", con->cart->base_path, con->cart->code_path);
+
+    // Runtime 1: a pending tween Promise
+    DTR_ASSERT(SDL_SaveFile(js_path, src1, SDL_strlen(src1)));
+    DTR_ASSERT(dtr_console_reload(con));
+
+    // A map object whose props belong to runtime 1 (as an imported map's do)
+    ctx   = con->runtime->ctx;
+    level = DTR_CALLOC(1, sizeof(dtr_map_level_t));
+    DTR_ASSERT_NOT_NULL(level);
+    level->layer_count = 1;
+    level->layers      = DTR_CALLOC(1, sizeof(dtr_map_layer_t));
+    DTR_ASSERT_NOT_NULL(level->layers);
+    level->layers[0].objects = DTR_CALLOC(1, sizeof(dtr_map_object_t));
+    DTR_ASSERT_NOT_NULL(level->layers[0].objects);
+    level->layers[0].object_count    = 1;
+    level->layers[0].object_capacity = 1;
+    obj                              = &level->layers[0].objects[0];
+    obj->props                       = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj->props, "hp", JS_NewInt32(ctx, 7));
+    con->cart->maps[0]   = level;
+    con->cart->map_count = 1;
+
+    // Runtime 2 replaces runtime 1
+    DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
+    DTR_ASSERT(dtr_console_reload(con));
+    SDL_RemovePath(js_path);
+
+    // props now live in runtime 2
+    ctx = con->runtime->ctx;
+    DTR_ASSERT(con->cart->ctx == ctx);
+    val = JS_GetPropertyStr(ctx, obj->props, "hp");
+    DTR_ASSERT(JS_ToInt32(ctx, &num, val) == 0);
+    DTR_ASSERT_EQ_INT(num, 7);
+    JS_FreeValue(ctx, val);
+
+    // The surviving tween finishes in runtime 2 without touching runtime 1
+    val = JS_Eval(ctx, "tween.tick(100)", 15, "<test>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(!JS_IsException(val));
+    JS_FreeValue(ctx, val);
 
     dtr_console_destroy(con);
 #endif
@@ -466,6 +540,7 @@ int main(void)
     DTR_RUN_TEST(test_console_event_quit);
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
+    DTR_RUN_TEST(test_console_reload_rebinds_js_values);
     DTR_RUN_TEST(test_console_event_key_down);
     DTR_RUN_TEST(test_console_event_key_up);
     DTR_RUN_TEST(test_console_event_escape_pause);

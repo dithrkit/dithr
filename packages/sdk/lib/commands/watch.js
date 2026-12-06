@@ -8,6 +8,7 @@ const zlib = require("node:zlib");
 const { execSync, spawn } = require("node:child_process");
 const { detectBuild, buildSync } = require("../build-helper.js");
 const { decodeRequestPath, isInside } = require("../request-path.js");
+const { isRuntimeFile } = require("../cart-files.js");
 
 function usage() {
     console.log("Usage: dithrkit watch [port] [options]");
@@ -173,6 +174,12 @@ const server = http.createServer((req, res) => {
         if (!isInside(cartDir, cartFile)) {
             res.writeHead(403);
             res.end("Forbidden");
+            return;
+        }
+        // Only files the cart needs at runtime; never source, .env, .git, ...
+        if (!isRuntimeFile(cartDir, path.relative(path.resolve(cartDir), cartFile))) {
+            res.writeHead(404);
+            res.end("Not Found");
             return;
         }
         fs.stat(cartFile, (err, stat) => {

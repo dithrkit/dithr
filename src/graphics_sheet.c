@@ -9,6 +9,12 @@
 
 #include <string.h>
 
+static bool prv_sheet_dims_ok(int32_t width, int32_t height, int32_t tile_w, int32_t tile_h)
+{
+    return width > 0 && height > 0 && width <= DTR_SHEET_MAX_DIM && height <= DTR_SHEET_MAX_DIM &&
+           tile_w > 0 && tile_h > 0;
+}
+
 bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
                         const uint8_t  *rgba,
                         int32_t         width,
@@ -20,6 +26,10 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
     int32_t             total;
     size_t              alloc_sz;
     uint8_t            *new_pixels;
+
+    if (rgba == NULL || !prv_sheet_dims_ok(width, height, tile_w, tile_h)) {
+        return false;
+    }
 
     sht = &gfx->sheet;
 
@@ -181,7 +191,7 @@ bool dtr_gfx_load_sheet_hex(dtr_graphics_t *gfx,
     size_t              alloc_sz;
     uint8_t            *new_pixels;
 
-    if (hex == NULL || width <= 0 || height <= 0 || tile_w <= 0 || tile_h <= 0) {
+    if (hex == NULL || !prv_sheet_dims_ok(width, height, tile_w, tile_h)) {
         return false;
     }
 
@@ -254,7 +264,7 @@ bool dtr_gfx_create_sheet(dtr_graphics_t *gfx,
     size_t              alloc_sz;
     uint8_t            *new_pixels;
 
-    if (width <= 0 || height <= 0 || tile_w <= 0 || tile_h <= 0) {
+    if (!prv_sheet_dims_ok(width, height, tile_w, tile_h)) {
         return false;
     }
 

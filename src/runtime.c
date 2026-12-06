@@ -188,6 +188,87 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
 // ------------------------------------------------------------------
 
 /**
+ * \brief           Collapse "." and ".." segments of a relative path in place.
+ *
+ * ".." never climbs above the start of the path (the cart root); this
+ * matches how leading "../" segments have always been treated.
+ */
+static void prv_collapse_dot_segments(char *path)
+{
+    const char *src;
+    char       *dst;
+
+    src = path;
+    dst = path;
+    while (*src != '\0') {
+        const char *end;
+        size_t      len;
+
+        end = src;
+        while (*end != '\0' && *end != '/') {
+            ++end;
+        }
+        len = (size_t)(end - src);
+
+        if (len == 0 || (len == 1 && src[0] == '.')) {
+            // Empty or "." segment: drop it
+        } else if (len == 2 && src[0] == '.' && src[1] == '.') {
+            // ".." segment: remove the previous segment, if any
+            while (dst > path && dst[-1] == '/') {
+                --dst;
+            }
+            while (dst > path && dst[-1] != '/') {
+                --dst;
+            }
+        } else {
+            if (dst > path && dst[-1] != '/') {
+                *dst++ = '/';
+            }
+            SDL_memmove(dst, src, len);
+            dst += len;
+        }
+
+        src = (*end == '/') ? end + 1 : end;
+    }
+    while (dst > path && dst[-1] == '/') {
+        --dst;
+    }
+    *dst = '\0';
+}
+
+/**
+ * \brief           Check that a normalized module name stays inside the cart.
+ *
+ * Rejects absolute paths, drive letters / URL schemes and any ".."
+ * segment, so the loader can't read files outside the cart folder.
+ */
+static bool prv_module_name_safe(const char *name)
+{
+    const char *seg;
+
+    if (name[0] == '\0' || name[0] == '/' || name[0] == '\\' || SDL_strchr(name, ':') != NULL) {
+        return false;
+    }
+
+    seg = name;
+    for (;;) {
+        const char *end;
+
+        end = seg;
+        while (*end != '\0' && *end != '/' && *end != '\\') {
+            ++end;
+        }
+        if (end - seg == 2 && seg[0] == '.' && seg[1] == '.') {
+            return false;
+        }
+        if (*end == '\0') {
+            return true;
+        }
+        seg = end + 1;
+    }
+}
+
+/**
  * \brief           Resolve a module specifier relative to the importing file.
  *
  * Relative specifiers (starting with "./" or "../") are resolved against
@@ -259,6 +340,7 @@ prv_module_normalize(JSContext *ctx, const char *base_name, const char *name, vo
         result[cur + 1] = '\0';
     }
     SDL_strlcat(result, ptr, (size_t)cap);
+    prv_collapse_dot_segments(result);
 
     return result;
 }
@@ -282,6 +364,11 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
     dtr_bc_entry_t *cached;
 
     con = (dtr_console_t *)opaque;
+
+    if (!prv_module_name_safe(module_name)) {
+        JS_ThrowReferenceError(ctx, "module '%s' is outside the cart folder", module_name);
+        return NULL;
+    }
 
     SDL_snprintf(path, sizeof(path), "%s%s", con->cart->base_path, module_name);
 
