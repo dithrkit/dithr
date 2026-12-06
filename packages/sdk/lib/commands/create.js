@@ -3,6 +3,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { formatJson } = require("../json-format.js");
 const { version: SDK_VERSION } = require("../../package.json");
 
 const TEMPLATES_DIR = path.join(__dirname, "..", "..", "templates");
@@ -91,7 +92,7 @@ if (useTypescript) {
     cart.buildCommand =
         "npx esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js";
 }
-fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify(cart, null, 2) + "\n");
+fs.writeFileSync(path.join(dir, "cart.json"), formatJson(cart));
 
 // src/main.{js,ts} from template
 const tplFile = useTypescript ? TEMPLATES[template].ts : TEMPLATES[template].js;
@@ -105,7 +106,7 @@ if (useTypescript) {
         extends: "@dithrkit/sdk/configs/tsconfig.base.json",
         include: ["src/**/*.ts", "node_modules/@dithrkit/sdk/types/**/*.d.ts"],
     };
-    fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, 2) + "\n");
+    fs.writeFileSync(path.join(dir, "tsconfig.json"), formatJson(tsconfig));
 }
 
 // .gitignore
@@ -145,8 +146,8 @@ const pkg = {
         watch: "dithrkit watch",
         lint: "eslint src/",
         "lint:fix": "eslint src/ --fix",
-        format: "prettier --write 'src/**/*.{js,ts,json}'",
-        "format:check": "prettier --check 'src/**/*.{js,ts,json}'",
+        format: "prettier --write .",
+        "format:check": "prettier --check .",
         typecheck: useTypescript ? "tsc --noEmit" : undefined,
     },
     devDependencies: {
@@ -168,34 +169,18 @@ const pkg = {
 Object.keys(pkg.scripts).forEach((k) => {
     if (pkg.scripts[k] === undefined) delete pkg.scripts[k];
 });
-fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
+fs.writeFileSync(path.join(dir, "package.json"), formatJson(pkg));
 
 // eslint.config.js — imports shared config from SDK
-if (useTypescript) {
-    fs.writeFileSync(
-        path.join(dir, "eslint.config.js"),
-        [
-            'const dithrConfig = require("@dithrkit/sdk/configs/eslint");',
-            "",
-            "module.exports = [",
-            "    ...dithrConfig.ts,",
-            "];",
-            "",
-        ].join("\n"),
-    );
-} else {
-    fs.writeFileSync(
-        path.join(dir, "eslint.config.js"),
-        [
-            'const dithrConfig = require("@dithrkit/sdk/configs/eslint");',
-            "",
-            "module.exports = [",
-            "    ...dithrConfig.js,",
-            "];",
-            "",
-        ].join("\n"),
-    );
-}
+fs.writeFileSync(
+    path.join(dir, "eslint.config.js"),
+    [
+        "const dithrConfig = require('@dithrkit/sdk/configs/eslint');",
+        "",
+        `module.exports = [...dithrConfig.${useTypescript ? "ts" : "js"}];`,
+        "",
+    ].join("\n"),
+);
 
 // .editorconfig
 fs.writeFileSync(
@@ -231,7 +216,7 @@ const prettierrc = {
     bracketSpacing: true,
     overrides: [{ files: "*.json", options: { tabWidth: 2 } }],
 };
-fs.writeFileSync(path.join(dir, ".prettierrc"), JSON.stringify(prettierrc, null, 4) + "\n");
+fs.writeFileSync(path.join(dir, ".prettierrc"), formatJson(prettierrc, { indent: 4 }));
 
 console.log(`Created dithr project "${name}" in ${dir}/`);
 console.log("");
