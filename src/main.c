@@ -192,8 +192,8 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
  * \brief           Find the cart of a desktop export when none was given.
  *
  * `dithrkit export --desktop` puts the cart in a `cart/` folder next to the
- * executable. Use it when no cart was passed and there is no `cart.json` in
- * the working directory, so the exported game starts when double-clicked.
+ * executable. Use it when no cart was passed, ahead of `./cart.json`, so the
+ * exported game starts when double-clicked and always runs its own cart.
  * \return          Path to free with SDL_free, or NULL to keep the default.
  */
 static char *prv_find_bundled_cart(void)
@@ -201,7 +201,7 @@ static char *prv_find_bundled_cart(void)
     const char *base = SDL_GetBasePath();
     char       *path = NULL;
 
-    if (SDL_GetPathInfo("cart.json", NULL) || base == NULL) {
+    if (base == NULL) {
         return NULL;
     }
     if (SDL_asprintf(&path, "%scart/cart.json", base) < 0) {

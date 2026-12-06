@@ -114,6 +114,8 @@ if (buildInfo) {
     // esbuild logs to stderr: pass it through, and start the runtime after
     // the first successful build (later builds are hot-reloaded by it)
     let launched = false;
+    // Ending stdin after esbuild has exited raises EPIPE; nothing to do then
+    esbuildProc.stdin.on("error", () => {});
     esbuildProc.stderr.on("data", (data) => process.stderr.write(data));
     onEsbuildBuild(esbuildProc.stderr, (ok) => {
         if (launched) return;
