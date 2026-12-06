@@ -7,9 +7,9 @@
 #include "../graphics.h"
 #include "api_common.h"
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 static dtr_map_level_t *prv_get_level(JSContext *ctx, int argc, JSValueConst *argv, int slot_idx)
 {
@@ -25,9 +25,9 @@ static dtr_map_level_t *prv_get_level(JSContext *ctx, int argc, JSValueConst *ar
     return con->cart->maps[slot];
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.get(cx, cy, layer?)                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.get(cx, cy, layer?)
+// ------------------------------------------------------------------
 
 static JSValue js_map_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -65,9 +65,9 @@ static JSValue js_map_get(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.set(cx, cy, tile, layer?)                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.set(cx, cy, tile, layer?)
+// ------------------------------------------------------------------
 
 static JSValue js_map_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -108,9 +108,9 @@ static JSValue js_map_set(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.flag(cx, cy, f)                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.flag(cx, cy, f)
+// ------------------------------------------------------------------
 
 static JSValue js_map_flag(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -153,9 +153,9 @@ static JSValue js_map_flag(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_NewBool(ctx, dtr_gfx_fget_bit(con->graphics, tile - 1, f));
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.draw(cx, cy, sx, sy, cw, ch, opts)                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.draw(cx, cy, sx, sy, cw, ch, opts)
+// ------------------------------------------------------------------
 
 static JSValue js_map_draw(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -214,9 +214,9 @@ static JSValue js_map_draw(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.width() / map.height()                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.width() / map.height()
+// ------------------------------------------------------------------
 
 static JSValue js_map_width(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -242,9 +242,9 @@ static JSValue js_map_height(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewInt32(ctx, level->height);
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.layers()                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.layers()
+// ------------------------------------------------------------------
 
 static JSValue js_map_layers(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -264,9 +264,9 @@ static JSValue js_map_layers(JSContext *ctx, JSValueConst this_val, int argc, JS
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.levels()                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.levels()
+// ------------------------------------------------------------------
 
 static JSValue js_map_levels(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -288,9 +288,9 @@ static JSValue js_map_levels(JSContext *ctx, JSValueConst this_val, int argc, JS
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.current_level()                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.current_level()
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_current_level(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -312,9 +312,9 @@ js_map_current_level(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_NewString(ctx, "");
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.load(name)                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.load(name)
+// ------------------------------------------------------------------
 
 static JSValue js_map_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -343,9 +343,9 @@ static JSValue js_map_load(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_FALSE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.objects(name?)                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.objects(name?)
+// ------------------------------------------------------------------
 
 static JSValue prv_obj_to_js(JSContext *ctx, dtr_map_object_t *obj)
 {
@@ -413,9 +413,9 @@ static JSValue js_map_objects(JSContext *ctx, JSValueConst this_val, int argc, J
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.object(name)                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.object(name)
+// ------------------------------------------------------------------
 
 static JSValue js_map_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -453,9 +453,9 @@ static JSValue js_map_object(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.objects_in(x, y, w, h)                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.objects_in(x, y, w, h)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -490,7 +490,7 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
             dtr_map_object_t *obj;
 
             obj = &layer->objects[oi];
-            /* AABB overlap test */
+            // AABB overlap test
             if (obj->x + obj->w > rx && obj->x < rx + rw && obj->y + obj->h > ry &&
                 obj->y < ry + rh) {
                 JS_SetPropertyUint32(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
@@ -502,9 +502,9 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.objects_with(prop, value)                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.objects_with(prop, value)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -542,7 +542,7 @@ js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 
             obj = &layer->objects[oi];
 
-            /* First check the type field */
+            // First check the type field
             if (SDL_strcmp(obj->type, prop) == 0) {
                 if (argc < 2 || JS_IsUndefined(argv[1])) {
                     JS_SetPropertyUint32(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
@@ -551,7 +551,7 @@ js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
                 }
             }
 
-            /* Then check the props JS object for a matching property */
+            // Then check the props JS object for a matching property
             if (!JS_IsUndefined(obj->props) && !JS_IsNull(obj->props)) {
                 pval = JS_GetPropertyStr(ctx, obj->props, prop);
                 if (!JS_IsUndefined(pval)) {
@@ -588,9 +588,9 @@ js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.create(w, h, name?)                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.create(w, h, name?)
+// ------------------------------------------------------------------
 
 static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -673,9 +673,9 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.resize(w, h, slot?)                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.resize(w, h, slot?)
+// ------------------------------------------------------------------
 
 static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -744,9 +744,9 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.add_layer(name?, slot?)                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.add_layer(name?, slot?)
+// ------------------------------------------------------------------
 
 static JSValue js_map_add_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -800,9 +800,9 @@ static JSValue js_map_add_layer(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_NewInt32(ctx, level->layer_count - 1);
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.remove_layer(idx, slot?)                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.remove_layer(idx, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_remove_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -827,12 +827,12 @@ js_map_remove_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    /* Must keep at least one layer */
+    // Must keep at least one layer
     if (level->layer_count <= 1) {
         return JS_FALSE;
     }
 
-    /* Free the layer's data */
+    // Free the layer's data
     DTR_FREE(level->layers[idx].tiles);
     for (int32_t oi = 0; oi < level->layers[idx].object_count; ++oi) {
         dtr_map_object_t *obj;
@@ -844,7 +844,7 @@ js_map_remove_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     }
     DTR_FREE(level->layers[idx].objects);
 
-    /* Shift remaining layers down */
+    // Shift remaining layers down
     for (int32_t shi = idx; shi < level->layer_count - 1; ++shi) {
         level->layers[shi] = level->layers[shi + 1];
     }
@@ -853,9 +853,9 @@ js_map_remove_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.rename_layer(idx, name, slot?)                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.rename_layer(idx, name, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_rename_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -893,9 +893,9 @@ js_map_rename_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.data(slot?) — return tile data as flat array for serialization  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.data(slot?) — return tile data as flat array for serialization
+// ------------------------------------------------------------------
 
 static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -960,9 +960,9 @@ static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.add_object_layer(name?, slot?)                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.add_object_layer(name?, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_add_object_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1010,9 +1010,9 @@ js_map_add_object_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     return JS_NewInt32(ctx, level->layer_count - 1);
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.layer_type(idx, slot?)                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.layer_type(idx, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_layer_type(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1037,9 +1037,9 @@ js_map_layer_type(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewString(ctx, "objectgroup");
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.layer_objects(layerIdx, slot?)                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.layer_objects(layerIdx, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_layer_objects(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1074,9 +1074,9 @@ js_map_layer_objects(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.add_object(layerIdx, {name,type,x,y,w,h}, slot?)              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.add_object(layerIdx, {name,type,x,y,w,h}, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1130,7 +1130,7 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     jobj = argv[1];
 
-    /* Read name */
+    // Read name
     val = JS_GetPropertyStr(ctx, jobj, "name");
     if (JS_IsString(val)) {
         const char *str;
@@ -1143,7 +1143,7 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
     JS_FreeValue(ctx, val);
 
-    /* Read type */
+    // Read type
     val = JS_GetPropertyStr(ctx, jobj, "type");
     if (JS_IsString(val)) {
         const char *str;
@@ -1156,7 +1156,7 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
     JS_FreeValue(ctx, val);
 
-    /* Read position and size */
+    // Read position and size
     {
         double tmp;
 
@@ -1193,7 +1193,7 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         JS_FreeValue(ctx, val);
     }
 
-    /* Read gid */
+    // Read gid
     val = JS_GetPropertyStr(ctx, jobj, "gid");
     if (!JS_IsUndefined(val)) {
         JS_ToInt32(ctx, &obj->gid, val);
@@ -1204,9 +1204,9 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewInt32(ctx, layer->object_count - 1);
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.remove_object(layerIdx, objIdx, slot?)                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.remove_object(layerIdx, objIdx, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1239,7 +1239,7 @@ js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         return JS_FALSE;
     }
 
-    /* Free props if set */
+    // Free props if set
     {
         dtr_map_object_t *obj;
 
@@ -1249,7 +1249,7 @@ js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         }
     }
 
-    /* Shift remaining objects down */
+    // Shift remaining objects down
     for (int32_t shi = obj_idx; shi < layer->object_count - 1; ++shi) {
         layer->objects[shi] = layer->objects[shi + 1];
     }
@@ -1258,9 +1258,9 @@ js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  map.set_object(layerIdx, objIdx, {fields}, slot?)                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map.set_object(layerIdx, objIdx, {fields}, slot?)
+// ------------------------------------------------------------------
 
 static JSValue
 js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1297,7 +1297,7 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     obj  = &layer->objects[obj_idx];
     jobj = argv[2];
 
-    /* Update name if present */
+    // Update name if present
     val = JS_GetPropertyStr(ctx, jobj, "name");
     if (JS_IsString(val)) {
         const char *str;
@@ -1310,7 +1310,7 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
     JS_FreeValue(ctx, val);
 
-    /* Update type if present */
+    // Update type if present
     val = JS_GetPropertyStr(ctx, jobj, "type");
     if (JS_IsString(val)) {
         const char *str;
@@ -1323,7 +1323,7 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
     JS_FreeValue(ctx, val);
 
-    /* Update position and size */
+    // Update position and size
     {
         double tmp;
 
@@ -1356,7 +1356,7 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         JS_FreeValue(ctx, val);
     }
 
-    /* Update gid if present */
+    // Update gid if present
     val = JS_GetPropertyStr(ctx, jobj, "gid");
     if (!JS_IsUndefined(val)) {
         JS_ToInt32(ctx, &obj->gid, val);
@@ -1366,7 +1366,7 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_TRUE;
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_map_funcs[] = {
     JS_CFUNC_DEF("get", 3, js_map_get),

@@ -10,11 +10,11 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* ------------------------------------------------------------------------ */
-/*  Sprite sheet                                                             */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Sprite sheet
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Sprite sheet stored as palette-indexed pixels
@@ -31,9 +31,9 @@ typedef struct dtr_sprite_sheet {
     uint8_t  flags[CONSOLE_MAX_SPRITES]; /**< Per-sprite flag bitmask */
 } dtr_sprite_sheet_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Screen transitions                                                       */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Screen transitions
+// ------------------------------------------------------------------------
 
 /**
  * \\brief           Transition type enumeration
@@ -69,9 +69,9 @@ typedef struct dtr_transition {
     bool                  dissolve_reverse; /**< Reveal the scene instead of covering it */
 } dtr_transition_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Custom font                                                              */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Custom font
+// ------------------------------------------------------------------------
 
 /**
  * \\brief           Custom monospaced font loaded from the sprite sheet
@@ -87,9 +87,9 @@ typedef struct dtr_custom_font {
     int32_t count;  /**< Total number of characters */
 } dtr_custom_font_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Draw list (sprite batch)                                                 */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Draw list (sprite batch)
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Draw command types
@@ -140,91 +140,91 @@ typedef struct dtr_draw_list {
     bool           active; /**< True between dl_begin and dl_end */
 } dtr_draw_list_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Graphics state                                                           */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Graphics state
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Complete graphics subsystem state
  */
 struct dtr_graphics {
-    /* Palette-indexed framebuffer (dynamically allocated: width * height) */
+    // Palette-indexed framebuffer (dynamically allocated: width * height)
     uint8_t *framebuffer;
 
-    /* RGBA pixel buffer for uploading to texture (dynamically allocated) */
+    // RGBA pixel buffer for uploading to texture (dynamically allocated)
     uint32_t *pixels;
 
-    /* Draw palette — maps source index → draw index */
+    // Draw palette — maps source index → draw index
     uint8_t draw_pal[CONSOLE_PALETTE_SIZE];
 
-    /* Screen palette — maps draw index → display index */
+    // Screen palette — maps draw index → display index
     uint8_t screen_pal[CONSOLE_PALETTE_SIZE];
 
-    /* RGBA colours for each palette slot */
+    // RGBA colours for each palette slot
     uint32_t colors[CONSOLE_PALETTE_SIZE];
 
-    /* Transparency flags (one per palette slot) */
+    // Transparency flags (one per palette slot)
     bool transparent[CONSOLE_PALETTE_SIZE];
 
-    /* Current drawing colour index */
+    // Current drawing colour index
     uint8_t color;
 
-    /* Text cursor position */
+    // Text cursor position
     int32_t cursor_x;
     int32_t cursor_y;
 
-    /* Fill pattern (4x4 bitmask, 16 bits) */
+    // Fill pattern (4x4 bitmask, 16 bits)
     uint16_t fill_pattern;
 
-    /* Camera offset */
+    // Camera offset
     int32_t camera_x;
     int32_t camera_y;
 
-    /* Clip rectangle */
+    // Clip rectangle
     int32_t clip_x;
     int32_t clip_y;
     int32_t clip_w;
     int32_t clip_h;
 
-    /* Sprite sheet */
+    // Sprite sheet
     dtr_sprite_sheet_t sheet;
 
-    /* Custom font (loaded from sprite sheet region) */
+    // Custom font (loaded from sprite sheet region)
     dtr_custom_font_t custom_font;
 
-    /* Screen transition */
+    // Screen transition
     dtr_transition_t transition;
 
-    /* Draw list (sprite batch) */
+    // Draw list (sprite batch)
     dtr_draw_list_t draw_list;
 
-    /* Cached 15-bit colour-cube LUT for palette quantisation (32*32*32) */
+    // Cached 15-bit colour-cube LUT for palette quantisation (32*32*32)
     uint8_t *pal_lut;
 
-    /* Framebuffer dimensions (may be overridden by cart) */
+    // Framebuffer dimensions (may be overridden by cart)
     int32_t width;
     int32_t height;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  Lifecycle                                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------------
 
 dtr_graphics_t *dtr_gfx_create(int32_t width, int32_t height);
 void            dtr_gfx_destroy(dtr_graphics_t *gfx);
 void            dtr_gfx_reset(dtr_graphics_t *gfx);
 
-/* ------------------------------------------------------------------------ */
-/*  Core drawing                                                             */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Core drawing
+// ------------------------------------------------------------------------
 
 void    dtr_gfx_cls(dtr_graphics_t *gfx, uint8_t col);
 void    dtr_gfx_pset(dtr_graphics_t *gfx, int32_t x, int32_t y, uint8_t col);
 uint8_t dtr_gfx_pget(dtr_graphics_t *gfx, int32_t x, int32_t y);
 
-/* ------------------------------------------------------------------------ */
-/*  Primitives                                                               */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Primitives
+// ------------------------------------------------------------------------
 
 void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t col);
 void dtr_gfx_rect(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t col);
@@ -277,9 +277,9 @@ void dtr_gfx_poly(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, uint8_
  */
 void dtr_gfx_polyfill(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, uint8_t col);
 
-/* ------------------------------------------------------------------------ */
-/*  Text                                                                     */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Text
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Print a string and return the x advance in pixels
@@ -340,9 +340,9 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
  * \\brief           Reset to the built-in 4x6 font
  */
 void dtr_gfx_font_reset(dtr_graphics_t *gfx);
-/* ------------------------------------------------------------------------ */
-/*  Sprites                                                                  */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Sprites
+// ------------------------------------------------------------------------
 
 void dtr_gfx_spr(dtr_graphics_t *gfx,
                  int32_t         idx,
@@ -412,9 +412,9 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
                       int32_t         tile_pw,
                       int32_t         tile_ph);
 
-/* ------------------------------------------------------------------------ */
-/*  Sprite flags                                                             */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Sprite flags
+// ------------------------------------------------------------------------
 
 uint8_t dtr_gfx_fget(dtr_graphics_t *gfx, int32_t idx);
 bool    dtr_gfx_fget_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag);
@@ -422,25 +422,25 @@ void    dtr_gfx_fset(dtr_graphics_t *gfx, int32_t idx, uint8_t mask);
 void    dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool val);
 bool    dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len);
 
-/* ------------------------------------------------------------------------ */
-/*  Spritesheet pixel access                                                 */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Spritesheet pixel access
+// ------------------------------------------------------------------------
 
 uint8_t dtr_gfx_sget(dtr_graphics_t *gfx, int32_t x, int32_t y);
 void    dtr_gfx_sset(dtr_graphics_t *gfx, int32_t x, int32_t y, uint8_t col);
 
-/* ------------------------------------------------------------------------ */
-/*  Palette                                                                  */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Palette
+// ------------------------------------------------------------------------
 
 void dtr_gfx_pal(dtr_graphics_t *gfx, uint8_t src, uint8_t dst, bool screen);
 void dtr_gfx_pal_reset(dtr_graphics_t *gfx);
 void dtr_gfx_palt(dtr_graphics_t *gfx, uint8_t col, bool trans);
 void dtr_gfx_palt_reset(dtr_graphics_t *gfx);
 
-/* ------------------------------------------------------------------------ */
-/*  State                                                                    */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// State
+// ------------------------------------------------------------------------
 
 void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y);
 void dtr_gfx_clip(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h);
@@ -449,16 +449,16 @@ void dtr_gfx_fillp(dtr_graphics_t *gfx, uint16_t pattern);
 void dtr_gfx_color(dtr_graphics_t *gfx, uint8_t col);
 void dtr_gfx_cursor(dtr_graphics_t *gfx, int32_t x, int32_t y);
 
-/* ------------------------------------------------------------------------ */
-/*  Flip — convert palette framebuffer to RGBA for SDL texture               */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Flip — convert palette framebuffer to RGBA for SDL texture
+// ------------------------------------------------------------------------
 
 void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst);
 void dtr_gfx_flip(dtr_graphics_t *gfx);
 
-/* ------------------------------------------------------------------------ */
-/*  Screen transitions                                                       */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Screen transitions
+// ------------------------------------------------------------------------
 
 void dtr_gfx_fade(dtr_graphics_t *gfx, uint8_t color, int32_t frames);
 void dtr_gfx_wipe(dtr_graphics_t *gfx, int32_t direction, uint8_t color, int32_t frames);
@@ -468,9 +468,9 @@ bool dtr_gfx_transitioning(dtr_graphics_t *gfx);
 void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels);
 void dtr_gfx_transition_update(dtr_graphics_t *gfx);
 
-/* ------------------------------------------------------------------------ */
-/*  Draw list (sprite batch)                                                 */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Draw list (sprite batch)
+// ------------------------------------------------------------------------
 
 void dtr_gfx_dl_begin(dtr_graphics_t *gfx);
 void dtr_gfx_dl_spr(dtr_graphics_t *gfx,
@@ -522,15 +522,15 @@ void dtr_gfx_dl_spr_affine(dtr_graphics_t *gfx,
                            float           rot_y);
 void dtr_gfx_dl_end(dtr_graphics_t *gfx);
 
-/* ------------------------------------------------------------------------ */
-/*  Default palette initialisation                                           */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Default palette initialisation
+// ------------------------------------------------------------------------
 
 void dtr_gfx_init_default_palette(dtr_graphics_t *gfx);
 
-/* ------------------------------------------------------------------------ */
-/*  Sprite sheet loading                                                     */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Sprite sheet loading
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Load sprite sheet from raw RGBA data and quantise to palette
@@ -584,6 +584,6 @@ bool dtr_gfx_create_sheet(dtr_graphics_t *gfx,
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_GRAPHICS_H */
+#endif // DTR_GRAPHICS_H

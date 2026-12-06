@@ -8,7 +8,7 @@
 
 #define CART(ctx) (dtr_api_get_console(ctx)->cart)
 
-/* ---- Persistence (string key-value) ----------------------------------- */
+// ---- Persistence (string key-value) -----------------------------------
 
 static JSValue js_cart_save(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -101,7 +101,7 @@ static JSValue js_cart_delete(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_UNDEFINED;
 }
 
-/* ---- Data slots (numeric) --------------------------------------------- */
+// ---- Data slots (numeric) ---------------------------------------------
 
 static JSValue js_cart_dset(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -126,7 +126,7 @@ static JSValue js_cart_dget(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_NewFloat64(ctx, dtr_cart_dget(CART(ctx), slot));
 }
 
-/* ---- Meta queries ----------------------------------------------------- */
+// ---- Meta queries -----------------------------------------------------
 
 static JSValue js_cart_title(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {

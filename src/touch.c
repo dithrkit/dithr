@@ -9,9 +9,9 @@
 
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 dtr_touch_state_t *dtr_touch_create(int32_t fb_width, int32_t fb_height)
 {
@@ -31,9 +31,9 @@ void dtr_touch_destroy(dtr_touch_state_t *touch)
     DTR_FREE(touch);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Per-frame update                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Per-frame update
+// ------------------------------------------------------------------
 
 void dtr_touch_update(dtr_touch_state_t *touch)
 {
@@ -48,22 +48,22 @@ void dtr_touch_update(dtr_touch_state_t *touch)
 
         fin = &touch->fingers[idx];
 
-        /* Clear per-frame edge flags */
+        // Clear per-frame edge flags
         fin->pressed  = false;
         fin->released = false;
         fin->dx       = 0.0f;
         fin->dy       = 0.0f;
 
-        /* Purge dead slots */
+        // Purge dead slots
         if (!fin->active && fin->id != 0) {
             fin->id = 0;
         }
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: find slot by finger id                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: find slot by finger id
+// ------------------------------------------------------------------
 
 static dtr_finger_t *prv_find_finger(dtr_touch_state_t *touch, int64_t finger_id)
 {
@@ -86,7 +86,7 @@ static dtr_finger_t *prv_alloc_finger(dtr_touch_state_t *touch)
             return &touch->fingers[idx];
         }
     }
-    return NULL; /* All slots occupied */
+    return NULL; // All slots occupied
 }
 
 static void prv_recount(dtr_touch_state_t *touch)
@@ -103,9 +103,9 @@ static void prv_recount(dtr_touch_state_t *touch)
     touch->count = cnt;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Event handlers                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Event handlers
+// ------------------------------------------------------------------
 
 void dtr_touch_on_down(dtr_touch_state_t *touch,
                        int64_t            finger_id,
@@ -121,7 +121,7 @@ void dtr_touch_on_down(dtr_touch_state_t *touch,
 
     fin = prv_alloc_finger(touch);
     if (fin == NULL) {
-        return; /* No free slots */
+        return; // No free slots
     }
 
     fin->id       = finger_id;
@@ -182,9 +182,9 @@ void dtr_touch_on_up(dtr_touch_state_t *touch, int64_t finger_id)
     prv_recount(touch);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Queries                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Queries
+// ------------------------------------------------------------------
 
 int32_t dtr_touch_count(dtr_touch_state_t *touch)
 {

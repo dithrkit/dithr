@@ -21,9 +21,9 @@
 #define TW 32
 #define TH 32
 
-/* ================================================================== */
-/*  Test context                                                       */
-/* ================================================================== */
+// ==================================================================
+// Test context
+// ==================================================================
 
 typedef struct test_ctx {
     dtr_console_t  con;
@@ -118,9 +118,9 @@ static void prv_eval_void(test_ctx_t *tc, const char *code)
     JS_FreeValue(tc->rt->ctx, val);
 }
 
-/* ================================================================== */
-/*  GFX API tests                                                      */
-/* ================================================================== */
+// ==================================================================
+// GFX API tests
+// ==================================================================
 
 static void test_gfx_cls(void)
 {
@@ -154,7 +154,7 @@ static void test_gfx_line(void)
     prv_register(tc, dtr_gfx_api_register);
     prv_eval_void(tc, "gfx.cls(0)");
     prv_eval_void(tc, "gfx.line(0, 0, 10, 0, 3)");
-    /* First pixel on the line should be colored */
+    // First pixel on the line should be colored
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 3);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(5, 0)"), 3);
     prv_teardown(tc);
@@ -181,9 +181,9 @@ static void test_gfx_rect(void)
     prv_register(tc, dtr_gfx_api_register);
     prv_eval_void(tc, "gfx.cls(0)");
     prv_eval_void(tc, "gfx.rect(2, 2, 10, 10, 5)");
-    /* Corner pixel on the outline */
+    // Corner pixel on the outline
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(2, 2)"), 5);
-    /* Interior should be transparent (cls color) */
+    // Interior should be transparent (cls color)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(5, 5)"), 0);
     prv_teardown(tc);
     DTR_PASS();
@@ -196,7 +196,7 @@ static void test_gfx_circ(void)
     prv_register(tc, dtr_gfx_api_register);
     prv_eval_void(tc, "gfx.cls(0)");
     prv_eval_void(tc, "gfx.circfill(16, 16, 5, 11)");
-    /* Center should be filled */
+    // Center should be filled
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(16, 16)"), 11);
     prv_teardown(tc);
     DTR_PASS();
@@ -208,7 +208,7 @@ static void test_gfx_print(void)
 
     prv_register(tc, dtr_gfx_api_register);
     prv_eval_void(tc, "gfx.cls(0)");
-    /* print should not crash; textWidth gives the advance */
+    // print should not crash; textWidth gives the advance
     prv_eval_void(tc, "gfx.print('A', 0, 0, 7)");
     int32_t w = prv_eval_i32(tc, "gfx.textWidth('A')");
     DTR_ASSERT(w > 0);
@@ -235,11 +235,11 @@ static void test_gfx_clip(void)
     prv_register(tc, dtr_gfx_api_register);
     prv_eval_void(tc, "gfx.cls(0)");
     prv_eval_void(tc, "gfx.clip(5, 5, 10, 10)");
-    /* Draw across the entire row, only clipped pixels are set */
+    // Draw across the entire row, only clipped pixels are set
     prv_eval_void(tc, "gfx.line(0, 7, 31, 7, 4)");
-    /* Inside clip region */
+    // Inside clip region
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(7, 7)"), 4);
-    /* Outside clip region — should remain 0 */
+    // Outside clip region — should remain 0
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 7)"), 0);
     prv_teardown(tc);
     DTR_PASS();
@@ -264,13 +264,13 @@ static void test_gfx_pal(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_gfx_api_register);
-    /* Remap color 1 to color 7 */
+    // Remap color 1 to color 7
     prv_eval_void(tc, "gfx.pal(1, 7)");
     prv_eval_void(tc, "gfx.cls(0)");
     prv_eval_void(tc, "gfx.pset(0, 0, 1)");
-    /* After pal(1,7), drawing 1 should produce 7 */
+    // After pal(1,7), drawing 1 should produce 7
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 7);
-    /* Reset palette */
+    // Reset palette
     prv_eval_void(tc, "gfx.pal()");
     prv_teardown(tc);
     DTR_PASS();
@@ -296,7 +296,7 @@ static void test_gfx_spr_batch_bounds(void)
     DTR_ASSERT(dtr_gfx_create_sheet(tc->con.graphics, 8, 8, 8, 8));
     memset(tc->con.graphics->sheet.pixels, 5, 64);
 
-    /* Subarray view: draws the sprite at the view's offset */
+    // Subarray view: draws the sprite at the view's offset
     prv_eval_void(tc, "gfx.cls(0)");
     prv_eval_void(tc,
                   "var buf = new Int32Array(15); buf[6] = 8;"
@@ -304,15 +304,15 @@ static void test_gfx_spr_batch_bounds(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(8, 0)"), 5);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
 
-    /* Count past the end of the view (but inside the buffer) is rejected */
+    // Count past the end of the view (but inside the buffer) is rejected
     prv_eval_void(tc, "gfx.cls(0); gfx.sprBatch(buf.subarray(5), 3)");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(8, 0)"), 0);
 
-    /* Non-Int32Array input is rejected */
+    // Non-Int32Array input is rejected
     prv_eval_void(tc, "gfx.cls(0); gfx.sprBatch(new Uint8Array(20))");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
 
-    /* Detaching the buffer while converting count draws nothing, cleanly */
+    // Detaching the buffer while converting count draws nothing, cleanly
     prv_eval_void(tc,
                   "gfx.cls(0); var det = new Int32Array(5);"
                   "gfx.sprBatch(det, { valueOf() { det.buffer.transfer(); return 1; } })");
@@ -328,10 +328,10 @@ static void test_gfx_color(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_gfx_api_register);
-    /* color() sets the default drawing color */
+    // color() sets the default drawing color
     prv_eval_void(tc, "gfx.color(9)");
     prv_eval_void(tc, "gfx.cls(0)");
-    /* pset without explicit color uses the default */
+    // pset without explicit color uses the default
     prv_eval_void(tc, "gfx.pset(0, 0)");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 9);
     prv_teardown(tc);
@@ -343,7 +343,7 @@ static void test_gfx_fget_fset(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_gfx_api_register);
-    /* Default flag should be false */
+    // Default flag should be false
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.fget(0, 0)"));
     prv_eval_void(tc, "gfx.fset(0, 0, true)");
     DTR_ASSERT(prv_eval_bool(tc, "gfx.fget(0, 0)"));
@@ -364,9 +364,9 @@ static void test_gfx_dissolve_reverse(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Camera API tests                                                   */
-/* ================================================================== */
+// ==================================================================
+// Camera API tests
+// ==================================================================
 
 static void test_cam_set_get(void)
 {
@@ -393,16 +393,16 @@ static void test_cam_reset(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  PostFX API tests                                                   */
-/* ================================================================== */
+// ==================================================================
+// PostFX API tests
+// ==================================================================
 
 static void test_postfx_available(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_postfx_api_register);
-    /* available() returns an array of effect names */
+    // available() returns an array of effect names
     DTR_ASSERT(prv_eval_bool(tc, "Array.isArray(postfx.available())"));
     DTR_ASSERT(prv_eval_i32(tc, "postfx.available().length") > 0);
     DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('tint')"));
@@ -417,7 +417,7 @@ static void test_postfx_push_pop(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_postfx_api_register);
-    /* push using numeric effect ID (1 = CRT) */
+    // push using numeric effect ID (1 = CRT)
     prv_eval_void(tc, "postfx.push(1, 0.5)");
     DTR_ASSERT_EQ_INT(tc->con.postfx->count, 1);
     prv_eval_void(tc, "postfx.pop()");
@@ -455,16 +455,16 @@ static void test_postfx_save_restore(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  UI API tests                                                       */
-/* ================================================================== */
+// ==================================================================
+// UI API tests
+// ==================================================================
 
 static void test_ui_rect(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_ui_api_register);
-    /* ui.rect returns {x, y, w, h} */
+    // ui.rect returns {x, y, w, h}
     DTR_ASSERT(prv_eval_bool(tc, "var r = ui.rect(10, 20, 100, 50); r.x === 10"));
     DTR_ASSERT(prv_eval_bool(tc, "r.y === 20"));
     DTR_ASSERT(prv_eval_bool(tc, "r.w === 100"));
@@ -515,15 +515,15 @@ static void test_ui_vsplit(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Runner                                                             */
-/* ================================================================== */
+// ==================================================================
+// Runner
+// ==================================================================
 
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge_gfx");
 
-    /* GFX API — 14 tests */
+    // GFX API — 14 tests
     DTR_RUN_TEST(test_gfx_cls);
     DTR_RUN_TEST(test_gfx_pset_pget);
     DTR_RUN_TEST(test_gfx_line);
@@ -541,17 +541,17 @@ int main(void)
     DTR_RUN_TEST(test_gfx_fget_fset);
     DTR_RUN_TEST(test_gfx_dissolve_reverse);
 
-    /* Camera API — 2 tests */
+    // Camera API — 2 tests
     DTR_RUN_TEST(test_cam_set_get);
     DTR_RUN_TEST(test_cam_reset);
 
-    /* PostFX API — 4 tests */
+    // PostFX API — 4 tests
     DTR_RUN_TEST(test_postfx_available);
     DTR_RUN_TEST(test_postfx_push_pop);
     DTR_RUN_TEST(test_postfx_clear);
     DTR_RUN_TEST(test_postfx_save_restore);
 
-    /* UI API — 4 tests */
+    // UI API — 4 tests
     DTR_RUN_TEST(test_ui_rect);
     DTR_RUN_TEST(test_ui_inset);
     DTR_RUN_TEST(test_ui_hsplit);

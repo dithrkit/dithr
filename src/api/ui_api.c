@@ -6,7 +6,7 @@
 #include "../ui.h"
 #include "api_common.h"
 
-/* ---- Helper: build {x, y, w, h} JS object from rect ------------------- */
+// ---- Helper: build {x, y, w, h} JS object from rect -------------------
 
 static JSValue prv_rect_to_js(JSContext *ctx, dtr_ui_rect_t rect)
 {
@@ -20,7 +20,7 @@ static JSValue prv_rect_to_js(JSContext *ctx, dtr_ui_rect_t rect)
     return obj;
 }
 
-/* ---- Helper: read {x, y, w, h} JS object into rect -------------------- */
+// ---- Helper: read {x, y, w, h} JS object into rect --------------------
 
 static dtr_ui_rect_t prv_js_to_rect(JSContext *ctx, JSValueConst val)
 {
@@ -46,9 +46,9 @@ static dtr_ui_rect_t prv_js_to_rect(JSContext *ctx, JSValueConst val)
     return rect;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.rect(x, y, w, h) → {x, y, w, h}                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.rect(x, y, w, h) → {x, y, w, h}
+// ------------------------------------------------------------------
 
 static JSValue js_ui_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -60,9 +60,9 @@ static JSValue js_ui_rect(JSContext *ctx, JSValueConst this_val, int argc, JSVal
                                       dtr_api_opt_int(ctx, argc, argv, 3, 0)));
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.inset(rect, n) → {x, y, w, h}                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.inset(rect, n) → {x, y, w, h}
+// ------------------------------------------------------------------
 
 static JSValue js_ui_inset(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -76,9 +76,9 @@ static JSValue js_ui_inset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return prv_rect_to_js(ctx, dtr_ui_inset(rect, dtr_api_opt_int(ctx, argc, argv, 1, 0)));
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.anchor(ax, ay, w, h) → {x, y, w, h}                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.anchor(ax, ay, w, h) → {x, y, w, h}
+// ------------------------------------------------------------------
 
 static JSValue js_ui_anchor(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -95,9 +95,9 @@ static JSValue js_ui_anchor(JSContext *ctx, JSValueConst this_val, int argc, JSV
                                         con->fb_height));
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.hsplit(rect, t, gap?) → [left, right]                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.hsplit(rect, t, gap?) → [left, right]
+// ------------------------------------------------------------------
 
 static JSValue js_ui_hsplit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -123,9 +123,9 @@ static JSValue js_ui_hsplit(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.vsplit(rect, t, gap?) → [top, bottom]                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.vsplit(rect, t, gap?) → [top, bottom]
+// ------------------------------------------------------------------
 
 static JSValue js_ui_vsplit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -151,9 +151,9 @@ static JSValue js_ui_vsplit(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.hstack(rect, n, gap?) → [{x,y,w,h}, ...]                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.hstack(rect, n, gap?) → [{x,y,w,h}, ...]
+// ------------------------------------------------------------------
 
 #define UI_MAX_STACK 64
 
@@ -186,9 +186,9 @@ static JSValue js_ui_hstack(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.vstack(rect, n, gap?) → [{x,y,w,h}, ...]                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.vstack(rect, n, gap?) → [{x,y,w,h}, ...]
+// ------------------------------------------------------------------
 
 static JSValue js_ui_vstack(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -219,9 +219,9 @@ static JSValue js_ui_vstack(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.place(parent, ax, ay, w, h) → {x, y, w, h}                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.place(parent, ax, ay, w, h) → {x, y, w, h}
+// ------------------------------------------------------------------
 
 static JSValue js_ui_place(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -240,11 +240,11 @@ static JSValue js_ui_place(JSContext *ctx, JSValueConst this_val, int argc, JSVa
                                        dtr_api_opt_int(ctx, argc, argv, 4, 0)));
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
-/* ------------------------------------------------------------------ */
-/*  ui.groupPush(rect, clip?) → bool                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.groupPush(rect, clip?) → bool
+// ------------------------------------------------------------------
 
 static JSValue js_ui_group_push(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -262,9 +262,9 @@ static JSValue js_ui_group_push(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_NewBool(ctx, dtr_ui_group_push(con->ui, rect, clip));
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.groupPop() → undefined                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.groupPop() → undefined
+// ------------------------------------------------------------------
 
 static JSValue js_ui_group_pop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -278,9 +278,9 @@ static JSValue js_ui_group_pop(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.groupRect() → {x, y, w, h}                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.groupRect() → {x, y, w, h}
+// ------------------------------------------------------------------
 
 static JSValue js_ui_group_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -293,9 +293,9 @@ static JSValue js_ui_group_rect(JSContext *ctx, JSValueConst this_val, int argc,
     return prv_rect_to_js(ctx, dtr_ui_group_current(con->ui));
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.fit(rect) → {x, y, w, h}                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.fit(rect) → {x, y, w, h}
+// ------------------------------------------------------------------
 
 static JSValue js_ui_fit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -309,9 +309,9 @@ static JSValue js_ui_fit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return prv_rect_to_js(ctx, dtr_ui_fit(con->ui, prv_js_to_rect(ctx, argv[0])));
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.panel(rect, sx, sy, sw, sh, border) → undefined                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.panel(rect, sx, sy, sw, sh, border) → undefined
+// ------------------------------------------------------------------
 
 static JSValue js_ui_panel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -332,10 +332,10 @@ static JSValue js_ui_panel(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.withGroup(rect, fn, opts?) → undefined                           */
-/*  opts: { clip?: boolean }                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.withGroup(rect, fn, opts?) → undefined
+// opts: { clip?: boolean }
+// ------------------------------------------------------------------
 
 static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -354,7 +354,7 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
     rect = prv_js_to_rect(ctx, argv[0]);
     clip = false;
 
-    /* opts (arg 2) may be an object with { clip: bool } */
+    // opts (arg 2) may be an object with { clip: bool }
     if (argc >= 3 && JS_IsObject(argv[2])) {
         opts_clip = JS_GetPropertyStr(ctx, argv[2], "clip");
         if (!JS_IsUndefined(opts_clip)) {
@@ -368,7 +368,7 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
     dtr_ui_group_pop(con->ui);
 
     if (JS_IsException(result)) {
-        /* Propagate the callback's exception to the caller. */
+        // Propagate the callback's exception to the caller.
         return result;
     }
     JS_FreeValue(ctx, result);

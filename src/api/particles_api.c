@@ -9,9 +9,9 @@
 
 #include <math.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 static int32_t prv_obj_int(JSContext *ctx, JSValueConst obj, const char *key, int32_t dflt)
 {
@@ -47,26 +47,26 @@ static double prv_obj_float(JSContext *ctx, JSValueConst obj, const char *key, d
     return out;
 }
 
-/* ------------------------------------------------------------------ */
-/*  particles.emit(cfg)                                                */
-/*                                                                     */
-/* cfg fields:                                                         */
-/*   x, y          (number) origin (default 0)                         */
-/*   vx, vy        (number) initial velocity                           */
-/*   ax, ay        (number) constant acceleration                      */
-/*   drag          (number) per-second velocity decay 0..1             */
-/*   life          (number) seconds (default 1)                        */
-/*   color         (int)    palette index (sets color0=color1)         */
-/*   color1        (int)    optional fade-to color                     */
-/*   size          (int)    pixels (default 1)                         */
-/*   kind          (int)    0=pixel, 1=rect, 2=circle                  */
-/*   count         (int)    burst size (default 1)                     */
-/*   spread        (number) cone half-angle in radians around (vx,vy)  */
-/*   speedMin/Max  (number) randomise speed when count>1               */
-/*                                                                     */
-/* Returns:  number of particles actually spawned (may be < count when */
-/*           the pool is full).                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// particles.emit(cfg)
+//
+// cfg fields:
+// x, y          (number) origin (default 0)
+// vx, vy        (number) initial velocity
+// ax, ay        (number) constant acceleration
+// drag          (number) per-second velocity decay 0..1
+// life          (number) seconds (default 1)
+// color         (int)    palette index (sets color0=color1)
+// color1        (int)    optional fade-to color
+// size          (int)    pixels (default 1)
+// kind          (int)    0=pixel, 1=rect, 2=circle
+// count         (int)    burst size (default 1)
+// spread        (number) cone half-angle in radians around (vx,vy)
+// speedMin/Max  (number) randomise speed when count>1
+//
+// Returns:  number of particles actually spawned (may be < count when
+// the pool is full).
+// ------------------------------------------------------------------
 
 static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -113,7 +113,7 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         return JS_NewInt32(ctx, dtr_particles_emit(con->particles, &spawn) >= 0 ? 1 : 0);
     }
 
-    /* Burst mode: derive direction & speed from base velocity. */
+    // Burst mode: derive direction & speed from base velocity.
     base_speed = sqrt(base_vx * base_vx + base_vy * base_vy);
     base_angle = (base_speed > 0.0) ? atan2(base_vy, base_vx) : 0.0;
 
@@ -123,7 +123,7 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         double speed;
         double t;
 
-        /* Deterministic-ish jitter via console RNG */
+        // Deterministic-ish jitter via console RNG
         t = (double)(con->rng_state & 0xFFFFFFFFu) / 4294967296.0;
         con->rng_state ^= con->rng_state << 13;
         con->rng_state ^= con->rng_state >> 7;
@@ -158,7 +158,7 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return JS_NewInt32(ctx, spawned);
 }
 
-/* particles.update(dt) — advance simulation */
+// particles.update(dt) — advance simulation
 static JSValue js_p_update(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
@@ -174,7 +174,7 @@ static JSValue js_p_update(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/* particles.draw() — render every active particle */
+// particles.draw() — render every active particle
 static JSValue js_p_draw(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t   *con;
@@ -233,7 +233,7 @@ static JSValue js_p_draw(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return JS_UNDEFINED;
 }
 
-/* particles.clear() */
+// particles.clear()
 static JSValue js_p_clear(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
@@ -246,7 +246,7 @@ static JSValue js_p_clear(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_UNDEFINED;
 }
 
-/* particles.count() */
+// particles.count()
 static JSValue js_p_count(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
@@ -258,7 +258,7 @@ static JSValue js_p_count(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_NewInt32(ctx, dtr_particles_count(con->particles));
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_particles_funcs[] = {
     JS_CFUNC_DEF("emit", 1, js_p_emit),
@@ -275,7 +275,7 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global)
     ns = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, ns, js_particles_funcs, countof(js_particles_funcs));
 
-    /* Render-kind constants for ergonomics */
+    // Render-kind constants for ergonomics
     JS_SetPropertyStr(ctx, ns, "PIXEL", JS_NewInt32(ctx, DTR_PARTICLE_PIXEL));
     JS_SetPropertyStr(ctx, ns, "RECT", JS_NewInt32(ctx, DTR_PARTICLE_RECT));
     JS_SetPropertyStr(ctx, ns, "CIRCLE", JS_NewInt32(ctx, DTR_PARTICLE_CIRCLE));

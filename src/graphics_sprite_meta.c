@@ -6,9 +6,9 @@
 #include "graphics.h"
 #include "graphics_internal.h"
 
-/* ------------------------------------------------------------------ */
-/*  Sprite flags                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprite flags
+// ------------------------------------------------------------------
 
 uint8_t dtr_gfx_fget(dtr_graphics_t *gfx, int32_t idx)
 {
@@ -52,7 +52,7 @@ bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len
         return false;
     }
 
-    /* Strip trailing whitespace */
+    // Strip trailing whitespace
     while (hex_len > 0 && (hex[hex_len - 1] == '\n' || hex[hex_len - 1] == '\r' ||
                            hex[hex_len - 1] == ' ' || hex[hex_len - 1] == '\t')) {
         --hex_len;
@@ -81,9 +81,9 @@ bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Spritesheet pixel access                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Spritesheet pixel access
+// ------------------------------------------------------------------
 
 uint8_t dtr_gfx_sget(dtr_graphics_t *gfx, int32_t x, int32_t y)
 {

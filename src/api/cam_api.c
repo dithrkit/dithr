@@ -6,9 +6,9 @@
 #include "../graphics.h"
 #include "api_common.h"
 
-/* ------------------------------------------------------------------ */
-/*  cam.set(x, y) — set the camera position                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// cam.set(x, y) — set the camera position
+// ------------------------------------------------------------------
 
 static JSValue js_cam_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -22,9 +22,9 @@ static JSValue js_cam_set(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  cam.get() — return {x, y}                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// cam.get() — return {x, y}
+// ------------------------------------------------------------------
 
 static JSValue js_cam_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -41,9 +41,9 @@ static JSValue js_cam_get(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return obj;
 }
 
-/* ------------------------------------------------------------------ */
-/*  cam.reset() — reset camera to (0, 0)                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// cam.reset() — reset camera to (0, 0)
+// ------------------------------------------------------------------
 
 static JSValue js_cam_reset(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -57,9 +57,9 @@ static JSValue js_cam_reset(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  cam.follow(tx, ty, speed) — lerp camera toward target              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// cam.follow(tx, ty, speed) — lerp camera toward target
+// ------------------------------------------------------------------
 
 static JSValue js_cam_follow(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -83,7 +83,7 @@ static JSValue js_cam_follow(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_cam_funcs[] = {
     JS_CFUNC_DEF("set", 2, js_cam_set),

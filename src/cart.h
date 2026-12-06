@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_CART_MAX_MAPS      CONSOLE_MAX_MAPS
 #define DTR_CART_MAX_SFX       256
@@ -23,9 +23,9 @@ extern "C" {
 #define DTR_CART_VAL_LEN       256
 #define DTR_CART_TITLE_LEN     64
 
-/* ------------------------------------------------------------------------ */
-/*  Map object                                                               */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Map object
+// ------------------------------------------------------------------------
 
 typedef struct dtr_map_object {
     char    name[64];
@@ -35,13 +35,13 @@ typedef struct dtr_map_object {
     float   w;
     float   h;
     int32_t gid;
-    /* Properties stored as a JS object (ref-counted) */
+    // Properties stored as a JS object (ref-counted)
     JSValue props;
 } dtr_map_object_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Map layer                                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Map layer
+// ------------------------------------------------------------------------
 
 typedef struct dtr_map_layer {
     char              name[32];
@@ -54,9 +54,9 @@ typedef struct dtr_map_layer {
     int32_t           object_capacity;
 } dtr_map_layer_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Map level                                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Map level
+// ------------------------------------------------------------------------
 
 typedef struct dtr_map_level {
     char             name[64];
@@ -68,26 +68,26 @@ typedef struct dtr_map_level {
     int32_t          layer_count;
 } dtr_map_level_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart display config                                                      */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart display config
+// ------------------------------------------------------------------------
 
 typedef struct dtr_cart_display {
     int32_t width;
     int32_t height;
     int32_t palette_size;
-    int32_t window_width;  /* 0 = derive from framebuffer (see dtr_cart_validate) */
-    int32_t window_height; /* 0 = derive from framebuffer (see dtr_cart_validate) */
+    int32_t window_width;  // 0 = derive from framebuffer (see dtr_cart_validate)
+    int32_t window_height; // 0 = derive from framebuffer (see dtr_cart_validate)
     int32_t palette;
-    int32_t scale_mode; /* 0=integer (default), 1=letterbox, 2=stretch, 3=overscan */
+    int32_t scale_mode; // 0=integer (default), 1=letterbox, 2=stretch, 3=overscan
     bool    fullscreen;
     bool    pause_key;
     char    window_title[128];
 } dtr_cart_display_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart timing config                                                       */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart timing config
+// ------------------------------------------------------------------------
 
 typedef struct dtr_cart_timing {
     int32_t fps;
@@ -95,9 +95,9 @@ typedef struct dtr_cart_timing {
     bool    frozen;
 } dtr_cart_timing_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart sprite config                                                       */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart sprite config
+// ------------------------------------------------------------------------
 
 typedef struct dtr_cart_sprites {
     int32_t tile_w;
@@ -107,18 +107,18 @@ typedef struct dtr_cart_sprites {
     int32_t max_sprites;
 } dtr_cart_sprites_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart runtime config                                                      */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart runtime config
+// ------------------------------------------------------------------------
 
 typedef struct dtr_cart_runtime {
     uint32_t mem_limit;   /**< JS heap limit in bytes */
     uint32_t stack_limit; /**< JS stack limit in bytes */
 } dtr_cart_runtime_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart audio config                                                        */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart audio config
+// ------------------------------------------------------------------------
 
 typedef struct dtr_cart_audio {
     int32_t channels;
@@ -126,9 +126,9 @@ typedef struct dtr_cart_audio {
     int32_t buffer_size;
 } dtr_cart_audio_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart input mapping config                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart input mapping config
+// ------------------------------------------------------------------------
 
 #define DTR_CART_MAX_INPUT_ACTIONS  16
 #define DTR_CART_MAX_INPUT_BINDINGS 8
@@ -145,9 +145,9 @@ typedef struct dtr_cart_input {
     int32_t                  mapping_count;
 } dtr_cart_input_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart meta (full configuration)                                           */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart meta (full configuration)
+// ------------------------------------------------------------------------
 
 typedef struct dtr_cart_meta {
     char title[DTR_CART_TITLE_LEN];
@@ -158,14 +158,14 @@ typedef struct dtr_cart_meta {
     char default_postfx[32];
 } dtr_cart_meta_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Cart — complete cart state                                               */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart — complete cart state
+// ------------------------------------------------------------------------
 
 struct dtr_cart {
     dtr_cart_meta_t meta;
 
-    /* Config sections (flat, not nested in meta) */
+    // Config sections (flat, not nested in meta)
     dtr_cart_display_t display;
     dtr_cart_timing_t  timing;
     dtr_cart_sprites_t sprites;
@@ -173,11 +173,11 @@ struct dtr_cart {
     dtr_cart_audio_t   audio;
     dtr_cart_input_t   input;
 
-    /* JS source code (owned) */
+    // JS source code (owned)
     char  *code;
     size_t code_len;
 
-    /* Asset paths from cart.json */
+    // Asset paths from cart.json
     char    sprite_sheet_path[512];
     char    sprite_flags_path[512];
     char    code_path[512];
@@ -188,39 +188,39 @@ struct dtr_cart {
     char    music_paths[DTR_CART_MAX_MUSIC][512];
     int32_t music_count;
 
-    /* Map levels */
+    // Map levels
     dtr_map_level_t *maps[DTR_CART_MAX_MAPS];
     int32_t          map_count;
     int32_t          current_map;
 
-    /* Sprite sheet raw RGBA (loaded, then passed to graphics) */
+    // Sprite sheet raw RGBA (loaded, then passed to graphics)
     uint8_t *sprite_rgba;
     int32_t  sprite_w;
     int32_t  sprite_h;
     int32_t  sprite_rgba_w;
     int32_t  sprite_rgba_h;
 
-    /* dget/dset numeric persistence */
+    // dget/dset numeric persistence
     double dslots[DTR_CART_PERSIST_SLOTS];
 
-    /* Named key/value persistence */
+    // Named key/value persistence
     char    kv_keys[DTR_CART_MAX_KV][DTR_CART_KEY_LEN];
     char    kv_values[DTR_CART_MAX_KV][DTR_CART_VAL_LEN];
     int32_t kv_count;
 
-    /* Path for resolving relative asset paths */
+    // Path for resolving relative asset paths
     char base_path[512];
 
-    /* Is this a baked cart? */
+    // Is this a baked cart?
     bool baked;
 
-    /* JS context ref (for object properties in map objects) */
+    // JS context ref (for object properties in map objects)
     JSContext *ctx;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  Cart lifecycle                                                           */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Cart lifecycle
+// ------------------------------------------------------------------------
 
 dtr_cart_t *dtr_cart_create(void);
 void        dtr_cart_destroy(dtr_cart_t *cart);
@@ -257,22 +257,22 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path);
  */
 char *dtr_cart_load_code(dtr_cart_t *cart);
 
-/* Persistence (key-value) */
+// Persistence (key-value)
 void        dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);
 const char *dtr_cart_load_key(dtr_cart_t *cart, const char *key);
 void        dtr_cart_delete_key(dtr_cart_t *cart, const char *key);
 bool        dtr_cart_has_key(dtr_cart_t *cart, const char *key);
 
-/* Persistence (numeric slots) */
+// Persistence (numeric slots)
 void   dtr_cart_dset(dtr_cart_t *cart, int32_t index, double value);
 double dtr_cart_dget(dtr_cart_t *cart, int32_t index);
 
-/* Disk persistence — flush/load dslots + kv to/from a JSON file */
+// Disk persistence — flush/load dslots + kv to/from a JSON file
 bool dtr_cart_persist_save(dtr_cart_t *cart);
 bool dtr_cart_persist_load(dtr_cart_t *cart);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_CART_H */
+#endif // DTR_CART_H

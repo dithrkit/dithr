@@ -9,12 +9,12 @@
 
 #include <limits.h>
 
-/* Maximum pixel dimension for imported images (4096x4096 RGBA = 64 MB). */
+// Maximum pixel dimension for imported images (4096x4096 RGBA = 64 MB).
 #define IMPORT_MAX_IMAGE_DIM 4096
 
-/* ------------------------------------------------------------------ */
-/*  PNG / BMP image loading via SDL                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// PNG / BMP image loading via SDL
+// ------------------------------------------------------------------
 
 uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
 {
@@ -31,7 +31,7 @@ uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
         return NULL;
     }
 
-    /* Convert to RGBA32 */
+    // Convert to RGBA32
     rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(surface);
 
@@ -69,9 +69,9 @@ uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
     return pixels;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Aseprite JSON importer                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Aseprite JSON importer
+// ------------------------------------------------------------------
 
 bool dtr_import_aseprite(const char *json_path, dtr_cart_t *cart, JSContext *ctx)
 {
@@ -110,7 +110,7 @@ bool dtr_import_aseprite(const char *json_path, dtr_cart_t *cart, JSContext *ctx
         return false;
     }
 
-    /* Extract meta.image */
+    // Extract meta.image
     meta = JS_GetPropertyStr(ctx, root, "meta");
     if (!JS_IsObject(meta)) {
         JS_FreeValue(ctx, meta);
@@ -124,7 +124,7 @@ bool dtr_import_aseprite(const char *json_path, dtr_cart_t *cart, JSContext *ctx
 
         img = JS_ToCString(ctx, image_val);
         if (img != NULL) {
-            /* Resolve relative to the JSON file directory */
+            // Resolve relative to the JSON file directory
             {
                 const char *last_sep;
                 size_t      dir_len;
@@ -148,7 +148,7 @@ bool dtr_import_aseprite(const char *json_path, dtr_cart_t *cart, JSContext *ctx
             SDL_snprintf(image_path, sizeof(image_path), "%s/%s", dir, img);
             JS_FreeCString(ctx, img);
 
-            /* Load the image */
+            // Load the image
             {
                 int32_t w;
                 int32_t h;
@@ -166,9 +166,9 @@ bool dtr_import_aseprite(const char *json_path, dtr_cart_t *cart, JSContext *ctx
     return (cart->sprite_rgba != NULL);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Tiled JSON (.tmj) importer                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Tiled JSON (.tmj) importer
+// ------------------------------------------------------------------
 
 bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSContext *ctx)
 {
@@ -265,7 +265,7 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
         layer     = &level->layers[li];
         layer_obj = JS_GetPropertyUint32(ctx, layers_arr, (uint32_t)li);
 
-        /* Layer name */
+        // Layer name
         name_val = JS_GetPropertyStr(ctx, layer_obj, "name");
         if (JS_IsString(name_val)) {
             const char *name;
@@ -278,12 +278,12 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
         }
         JS_FreeValue(ctx, name_val);
 
-        /* Layer type */
+        // Layer type
         type_val = JS_GetPropertyStr(ctx, layer_obj, "type");
         type_str = JS_ToCString(ctx, type_val);
 
         if (type_str != NULL && SDL_strcmp(type_str, "tilelayer") == 0) {
-            /* Tile layer: extract data array */
+            // Tile layer: extract data array
             layer->is_tile_layer = true;
 
             {
@@ -335,7 +335,7 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
             JS_FreeValue(ctx, data_arr);
 
         } else if (type_str != NULL && SDL_strcmp(type_str, "objectgroup") == 0) {
-            /* Object layer */
+            // Object layer
             JSValue obj_arr;
             int32_t obj_count;
 
@@ -384,7 +384,7 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
                     mobj = &layer->objects[oi];
                     oobj = JS_GetPropertyUint32(ctx, obj_arr, (uint32_t)oi);
 
-                    /* x, y, width, height */
+                    // x, y, width, height
                     xv = JS_GetPropertyStr(ctx, oobj, "x");
                     yv = JS_GetPropertyStr(ctx, oobj, "y");
                     wv = JS_GetPropertyStr(ctx, oobj, "width");
@@ -402,7 +402,7 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
                     JS_FreeValue(ctx, wv);
                     JS_FreeValue(ctx, hv);
 
-                    /* name, type */
+                    // name, type
                     {
                         JSValue     nv;
                         JSValue     tv;
@@ -425,7 +425,7 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
                         JS_FreeValue(ctx, tv);
                     }
 
-                    /* gid */
+                    // gid
                     {
                         JSValue gv;
 
@@ -436,7 +436,7 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
                         JS_FreeValue(ctx, gv);
                     }
 
-                    /* Tiled custom properties → JS object */
+                    // Tiled custom properties → JS object
                     {
                         JSValue parr;
 
@@ -497,9 +497,9 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  LDtk JSON (.ldtk) importer                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// LDtk JSON (.ldtk) importer
+// ------------------------------------------------------------------
 
 bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSContext *ctx)
 {
@@ -672,7 +672,7 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
 
                             gt = JS_GetPropertyUint32(ctx, grid_tiles, (uint32_t)ti);
 
-                            /* px = [x, y] pixel position */
+                            // px = [x, y] pixel position
                             px_arr = JS_GetPropertyStr(ctx, gt, "px");
                             if (JS_IsArray(px_arr)) {
                                 JSValue pxv;

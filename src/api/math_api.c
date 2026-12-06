@@ -5,9 +5,9 @@
 
 #include "api_common.h"
 
-/* ------------------------------------------------------------------ */
-/*  PRNG — xorshift64                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// PRNG — xorshift64
+// ------------------------------------------------------------------
 
 static uint64_t prv_xorshift64(dtr_console_t *con)
 {
@@ -21,9 +21,9 @@ static uint64_t prv_xorshift64(dtr_console_t *con)
     return x;
 }
 
-/* ------------------------------------------------------------------ */
-/*  RNG functions                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// RNG functions
+// ------------------------------------------------------------------
 
 static JSValue js_math_rnd(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -81,9 +81,9 @@ static JSValue js_math_seed(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Rounding / basic math                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Rounding / basic math
+// ------------------------------------------------------------------
 
 static JSValue js_math_flr(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -186,9 +186,9 @@ static JSValue js_math_mid(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_NewFloat64(ctx, c);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Trigonometry (0..1 = full rotation)                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Trigonometry (0..1 = full rotation)
+// ------------------------------------------------------------------
 
 #define DTR_PI  3.14159265358979323846
 #define DTR_TAU 6.28318530717958647692
@@ -248,7 +248,7 @@ static JSValue js_math_atan2(JSContext *ctx, JSValueConst this_val, int argc, JS
     dy = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
     dx = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
 
-    /* Return in 0..1 range (full rotation) */
+    // Return in 0..1 range (full rotation)
     a = atan2(-dy, dx) / DTR_TAU;
     if (a < 0.0) {
         a += 1.0;
@@ -256,9 +256,9 @@ static JSValue js_math_atan2(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewFloat64(ctx, a);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Interpolation                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Interpolation
+// ------------------------------------------------------------------
 
 static JSValue js_math_lerp(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -347,7 +347,7 @@ js_math_smoothstep(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     b = dtr_api_opt_float(ctx, argc, argv, 1, 1.0);
     t = dtr_api_opt_float(ctx, argc, argv, 2, 0.0);
 
-    /* Normalise t to 0..1 within [a,b] */
+    // Normalise t to 0..1 within [a,b]
     if (b - a == 0.0) {
         return JS_NewFloat64(ctx, 0.0);
     }
@@ -384,9 +384,9 @@ static JSValue js_math_pingpong(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_NewFloat64(ctx, mod_val);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Distance / angle (convenience)                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Distance / angle (convenience)
+// ------------------------------------------------------------------
 
 static JSValue js_math_dist(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -422,11 +422,11 @@ static JSValue js_math_angle(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewFloat64(ctx, atan2(y2 - y1, x2 - x1));
 }
 
-/* ------------------------------------------------------------------ */
-/*  Perlin noise (Ken Perlin's "improved noise", public-domain)        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Perlin noise (Ken Perlin's "improved noise", public-domain)
+// ------------------------------------------------------------------
 
-/* Reference permutation table (256 entries, doubled to 512 for wrap). */
+// Reference permutation table (256 entries, doubled to 512 for wrap).
 static const uint8_t prv_perlin_perm[512] = {
     151,
     160,
@@ -684,7 +684,7 @@ static const uint8_t prv_perlin_perm[512] = {
     61,
     156,
     180,
-    /* duplicated */
+    // duplicated
     151,
     160,
     137,
@@ -1048,7 +1048,7 @@ static JSValue js_math_noise3d(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_NewFloat64(ctx, prv_perlin3(x, y, z));
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_math_funcs[] = {
     JS_CFUNC_DEF("flr", 1, js_math_flr),

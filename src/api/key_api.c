@@ -35,7 +35,7 @@ static JSValue js_key_name(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_NewString(ctx, dtr_key_name((dtr_key_t)dtr_api_opt_int(ctx, argc, argv, 0, 0)));
 }
 
-/* ---- Key constant properties ------------------------------------------ */
+// ---- Key constant properties ------------------------------------------
 
 static const JSCFunctionListEntry js_key_funcs[] = {
     JS_CFUNC_DEF("btn", 1, js_key_btn),
@@ -51,7 +51,7 @@ void dtr_key_api_register(JSContext *ctx, JSValue global)
     ns = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, ns, js_key_funcs, countof(js_key_funcs));
 
-    /* Expose key constants: key.UP, key.DOWN, etc. */
+    // Expose key constants: key.UP, key.DOWN, etc.
     JS_SetPropertyStr(ctx, ns, "UP", JS_NewInt32(ctx, DTR_KEY_UP));
     JS_SetPropertyStr(ctx, ns, "DOWN", JS_NewInt32(ctx, DTR_KEY_DOWN));
     JS_SetPropertyStr(ctx, ns, "LEFT", JS_NewInt32(ctx, DTR_KEY_LEFT));

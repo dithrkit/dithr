@@ -43,7 +43,7 @@ void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y)
 
 void dtr_gfx_clip(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h)
 {
-    /* Clamp to framebuffer bounds */
+    // Clamp to framebuffer bounds
     if (x < 0) {
         w += x;
         x = 0;

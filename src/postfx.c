@@ -22,9 +22,9 @@
 #define PX_A(px)            ((px) & 0xFFu)
 #define PX_PACK(r, g, b, a) (((r) << 24) | ((g) << 16) | ((b) << 8) | (a))
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 dtr_postfx_t *dtr_postfx_create(int32_t width, int32_t height)
 {
@@ -46,9 +46,9 @@ void dtr_postfx_destroy(dtr_postfx_t *pfx)
     DTR_FREE(pfx);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Stack management                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Stack management
+// ------------------------------------------------------------------
 
 void dtr_postfx_push(dtr_postfx_t *pfx, dtr_postfx_id_t id, float strength)
 {
@@ -85,9 +85,9 @@ void dtr_postfx_set_param(dtr_postfx_t *pfx, int32_t index, int32_t param_idx, f
     pfx->stack[index].params[param_idx] = value;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect helpers (all work in-place on RGBA buffer)                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect helpers (all work in-place on RGBA buffer)
+// ------------------------------------------------------------------
 
 /**
  * \brief           Apply scanline darkening (darken every other row)
@@ -107,7 +107,7 @@ static void prv_apply_scanlines(uint32_t *pixels, int32_t w, int32_t h, float st
             int32_t row_off = y * w;
             int32_t x       = 0;
 
-            /* 4 pixels at a time */
+            // 4 pixels at a time
             for (; x + 3 < w; x += 4) {
                 dtr_v4i px4 = dtr_v4i_load_u32(&pixels[row_off + x]);
                 dtr_v4i r4  = dtr_v4i_and(dtr_v4i_srl(px4, 24), mask);
@@ -124,7 +124,7 @@ static void prv_apply_scanlines(uint32_t *pixels, int32_t w, int32_t h, float st
                                              dtr_v4i_or(dtr_v4i_sll(b4, 8), a4)));
             }
 
-            /* Scalar tail */
+            // Scalar tail
             for (; x < w; ++x) {
                 uint32_t px = pixels[row_off + x];
 
@@ -182,9 +182,11 @@ static void prv_apply_crt(uint32_t *pixels, int32_t w, int32_t h, float strength
 
     cx = (float)w * 0.5f;
     cy = (float)h * 0.5f;
-    /* Defensive: skip the effect entirely if dimensions are degenerate.
+    /*
+     * Defensive: skip the effect entirely if dimensions are degenerate.
      * cx*cx + cy*cy is always >= 0; only zero when both w and h are zero,
-     * which would otherwise produce a division by zero below. */
+     * which would otherwise produce a division by zero below.
+     */
     if (cx * cx + cy * cy < 1e-6f) {
         return;
     }
@@ -207,12 +209,12 @@ static void prv_apply_crt(uint32_t *pixels, int32_t w, int32_t h, float strength
             int32_t x       = 0;
 
             for (; x + 3 < w; x += 4) {
-                /* 4 vignette factors for consecutive x */
+                // 4 vignette factors for consecutive x
                 dtr_v4f dx  = dtr_v4f_add(dtr_v4f_splat((float)x - cx), v_step);
                 dtr_v4f dsq = dtr_v4f_mul(dtr_v4f_add(dtr_v4f_mul(dx, dx), dy_sq_v), v_inv);
                 dtr_v4f vig = dtr_v4f_max(dtr_v4f_sub(v_one, dtr_v4f_mul(dsq, v_hs)), v_zero);
 
-                /* Unpack 4 pixels, multiply RGB by per-pixel vignette, repack */
+                // Unpack 4 pixels, multiply RGB by per-pixel vignette, repack
                 dtr_v4i px4 = dtr_v4i_load_u32(&pixels[row_off + x]);
                 dtr_v4i r4  = dtr_v4i_and(dtr_v4i_srl(px4, 24), i_mask);
                 dtr_v4i g4  = dtr_v4i_and(dtr_v4i_srl(px4, 16), i_mask);
@@ -228,7 +230,7 @@ static void prv_apply_crt(uint32_t *pixels, int32_t w, int32_t h, float strength
                                              dtr_v4i_or(dtr_v4i_sll(b4, 8), a4)));
             }
 
-            /* Scalar tail */
+            // Scalar tail
             for (; x < w; ++x) {
                 float    dx_s     = (float)x - cx;
                 float    dist_sq  = (dx_s * dx_s + dy * dy) * inv_max_dist_sq;
@@ -290,7 +292,7 @@ static void prv_apply_crt(uint32_t *pixels, int32_t w, int32_t h, float strength
     }
 #endif
 
-    /* Color bleeding: shift R channel one pixel right */
+    // Color bleeding: shift R channel one pixel right
     if (strength > 0.3f) {
         for (int32_t y = 0; y < h; ++y) {
             int32_t row_off;
@@ -408,7 +410,7 @@ prv_apply_aberration(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h, 
         offset = 1;
     }
 
-    /* Ensure scratch buffer is large enough */
+    // Ensure scratch buffer is large enough
     buf_sz = (size_t)w * (size_t)h * sizeof(uint32_t);
     if (pfx->scratch == NULL || pfx->width != w || pfx->height != h) {
         DTR_FREE(pfx->scratch);
@@ -439,7 +441,7 @@ prv_apply_aberration(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h, 
             g      = PX_G(center);
             a      = PX_A(center);
 
-            /* Shift R channel left */
+            // Shift R channel left
             rx = x - offset;
             if (rx < 0) {
                 rx = 0;
@@ -447,7 +449,7 @@ prv_apply_aberration(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h, 
             r_src = temp[y * w + rx];
             r     = PX_R(r_src);
 
-            /* Shift B channel right */
+            // Shift B channel right
             bx = x + offset;
             if (bx >= w) {
                 bx = w - 1;
@@ -475,9 +477,9 @@ static void prv_apply_invert(uint32_t *pixels, int32_t w, int32_t h, float stren
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Apply full pipeline                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Apply full pipeline
+// ------------------------------------------------------------------
 
 void dtr_postfx_apply(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h)
 {
@@ -524,9 +526,9 @@ void dtr_postfx_apply(dtr_postfx_t *pfx, uint32_t *pixels, int32_t w, int32_t h)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Name-based helpers                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Name-based helpers
+// ------------------------------------------------------------------
 
 static const char *prv_effect_names[] =
     {"none", "crt", "scanlines", "bloom", "aberration", "tint", "invert"};

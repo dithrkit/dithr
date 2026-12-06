@@ -8,7 +8,7 @@
 #include <math.h>
 #include <string.h>
 
-/* ---- Easing functions -------------------------------------------------- */
+// ---- Easing functions --------------------------------------------------
 
 double dtr_ease_apply(dtr_ease_t ease, double time)
 {
@@ -124,7 +124,7 @@ dtr_ease_t dtr_ease_from_name(const char *name)
     return DTR_EASE_LINEAR;
 }
 
-/* ---- Managed tween pool ------------------------------------------------ */
+// ---- Managed tween pool ------------------------------------------------
 
 void dtr_tween_init(dtr_tween_t *twn)
 {
@@ -167,7 +167,7 @@ int32_t dtr_tween_add(dtr_tween_t *twn,
             return idx;
         }
     }
-    return -1; /* Pool full */
+    return -1; // Pool full
 }
 
 void dtr_tween_tick(dtr_tween_t *twn, double delta)
@@ -182,20 +182,20 @@ void dtr_tween_tick(dtr_tween_t *twn, double delta)
             continue;
         }
 
-        /* Handle delay */
+        // Handle delay
         if (ent->delay > 0.0) {
             ent->delay -= delta;
             if (ent->delay > 0.0) {
                 continue;
             }
-            /* Carry over leftover time */
+            // Carry over leftover time
             ent->elapsed = -ent->delay;
             ent->delay   = 0.0;
         } else {
             ent->elapsed += delta;
         }
 
-        /* Clamp to duration */
+        // Clamp to duration
         if (ent->elapsed > ent->duration) {
             ent->elapsed = ent->duration;
         }
@@ -248,7 +248,7 @@ void dtr_tween_cancel_all(dtr_tween_t *twn)
     twn->seq_count = 0;
 }
 
-/* ---- Sequences & parallels --------------------------------------------- */
+// ---- Sequences & parallels ---------------------------------------------
 
 static int32_t prv_seq_alloc(dtr_tween_t *twn)
 {
@@ -291,7 +291,7 @@ int32_t dtr_tween_seq_add(dtr_tween_t      *twn,
 
         ti = dtr_tween_add(twn, from[step], too[step], dur[step], ease[step], cumulative_delay);
         if (ti < 0) {
-            /* Roll back already-added tweens */
+            // Roll back already-added tweens
             for (int32_t r = 0; r < step; ++r) {
                 dtr_tween_cancel(twn, twn->seqs[si].steps[r]);
             }
@@ -355,7 +355,7 @@ double dtr_tween_seq_val(dtr_tween_t *twn, int32_t seq_idx)
         return 0.0;
     }
 
-    /* Return value of the first non-done step, or last step if all done */
+    // Return value of the first non-done step, or last step if all done
     for (step = 0; step < twn->seqs[seq_idx].step_count; ++step) {
         int32_t ti;
 
