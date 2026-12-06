@@ -180,9 +180,9 @@ function main() {
             "format:check": "prettier --check .",
         },
         devDependencies: {
-            "@eslint/js": "^9.0.0",
-            eslint: "^9.0.0",
-            "eslint-config-prettier": "^9.0.0",
+            "@eslint/js": "^10.0.0",
+            eslint: "^10.0.0",
+            "eslint-config-prettier": "^10.0.0",
             prettier: "^3.0.0",
         },
     };

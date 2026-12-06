@@ -225,7 +225,6 @@ export function trackBlockState(line: string, inBlock: boolean) {
         const end = line.indexOf('*/');
         if (end >= 0) {
             i = end + 2;
-            inBlock = false;
         } else return true;
     }
     while (i < n) {
