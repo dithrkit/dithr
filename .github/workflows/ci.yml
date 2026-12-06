@@ -620,7 +620,7 @@ jobs:
               run: npm test --prefix packages/sdk
 
             - name: Test Pages cart staging and WASM dev servers
-              run: node --test tools/stage-cart.test.js tools/embed-page.test.js tools/create-cart.test.js
+              run: node --test tools/stage-cart.test.js tools/embed-page.test.js tools/create-cart.test.js tools/changelog-notes.test.js
 
             - name: Pack all packages
               run: |

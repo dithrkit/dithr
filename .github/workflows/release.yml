@@ -9,6 +9,27 @@ permissions:
     id-token: write
 
 jobs:
+    # Runs first and fails fast if CHANGELOG.md has no section for this
+    # version, so nothing is published without release notes.
+    release-notes:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  sparse-checkout: |
+                      CHANGELOG.md
+                      tools/changelog-notes.js
+                  sparse-checkout-cone-mode: false
+
+            - name: Extract release notes from CHANGELOG.md
+              run: node tools/changelog-notes.js "$GITHUB_REF_NAME" > RELEASE_NOTES.md
+
+            - name: Upload release notes
+              uses: actions/upload-artifact@v7
+              with:
+                  name: release-notes
+                  path: RELEASE_NOTES.md
+
     build-windows:
         runs-on: windows-latest
         steps:
@@ -294,13 +315,18 @@ jobs:
                   path: packages/wasm/
 
     release:
-        needs: [build-windows, build-linux, build-linux-arm64, build-macos, build-wasm]
+        needs:
+            [release-notes, build-windows, build-linux, build-linux-arm64, build-macos, build-wasm]
         runs-on: ubuntu-latest
         steps:
             - uses: actions/download-artifact@v8
               with:
                   pattern: dithr-*
                   merge-multiple: true
+
+            - uses: actions/download-artifact@v8
+              with:
+                  name: release-notes
 
             - name: Generate checksums
               run: |
@@ -327,6 +353,7 @@ jobs:
             - name: Create release
               uses: softprops/action-gh-release@v3
               with:
+                  body_path: RELEASE_NOTES.md
                   generate_release_notes: true
                   prerelease: ${{ steps.release-type.outputs.prerelease }}
                   make_latest: ${{ steps.release-type.outputs.make_latest }}
@@ -373,7 +400,8 @@ jobs:
                     | grep -Eq 'GLIBC_(2\.3[6-9]|2\.[4-9][0-9]|[3-9]\.)'
 
     publish-npm:
-        needs: [build-windows, build-linux, build-linux-arm64, build-macos, build-wasm]
+        needs:
+            [release-notes, build-windows, build-linux, build-linux-arm64, build-macos, build-wasm]
         runs-on: ubuntu-latest
         permissions:
             contents: read
