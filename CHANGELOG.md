@@ -2,8 +2,57 @@
 
 ## Unreleased
 
+## 0.6.0
+
+### Added
+
+- Configurable native `display.fullscreen`.
+- `/__embed` preview page in `serve-wasm.js` and `watch-wasm.js` that hosts the
+  game in a cross-origin iframe of a chosen size (Poki and itch.io presets) to
+  check embedded behavior locally.
+- `display.windowWidth` and `display.windowHeight` set the native window size
+  and cap the web canvas on top-level pages; `sys.windowSize()` reads or
+  resizes the window, and `--window WxH` overrides it from the command line.
+- `DithrWeb` helpers and a responsive default web shell with user-controlled
+  fullscreen, `display.scaleMode` scaling, vertical centering, and Dithr
+  attribution.
+- Web exports fill the frame and hide the toolbar automatically when embedded
+  in an iframe (itch.io, Poki); `web.toolbar` overrides the toolbar.
+- Custom web shell exports through `cart.json` or `--web-shell`.
+- Opt-in editable web shells through `--init-shell`, with `--force` protection.
+
 ### Changed
 
+- Removed JavaScript custom PostFX callbacks. Post-processing uses native
+  built-ins, including tint and invert, to keep frame costs predictable.
+- **Breaking:** removed `display.scale`, `sys.scale()`, and `--scale`/`-s`.
+  Replace `"scale": 3` with `"windowWidth"`/`"windowHeight"` (framebuffer × 3);
+  a leftover `scale` key is ignored.
+- **Breaking:** `gfx.sprBatch` accepts only `Int32Array` data; other typed
+  arrays draw nothing.
+- `display.scaleMode` now applies to web builds as well as native windows.
+  Integer scaling falls back to smooth downscaling below 1×.
+- CLI display overrides are applied before cart initialization and survive
+  restarts.
+- The engine's WASM shell is generated from the SDK shell and `DithrWeb`
+  helper, so engine builds and SDK exports share one implementation.
+- The "Made with Dithr" link opens in a new tab.
+- Browser builds never enter fullscreen automatically.
+- WASM development builds stage only runtime cart files, excluding
+  dependencies, source trees, and generated development output.
+- npm release reruns skip package versions that are already published.
+- Dist-tag verification waits up to 15 minutes for npm registry propagation.
+- Published-package verification checks synchronized dist tags before running
+  consumer tests.
+- Dev servers (`dithrkit serve`/`watch`, `tools/serve-wasm.js`,
+  `tools/watch-wasm.js`) bind to `127.0.0.1` by default. Use `--host 0.0.0.0`
+  (SDK) or `DTR_SERVE_HOST=0.0.0.0` (tools) to test from other devices.
+- `DTR_VERSION_STR` defaults to the CMake project version; set it only to
+  override. Existing build directories may need `-DDTR_VERSION_STR=` once.
+- `tools/create-cart.js` and `cmake --install` use the SDK templates and
+  `dithr.d.ts`; the stale `tools/templates/` copies were removed.
+- UBSan builds abort on the first report so sanitizer CI jobs fail on
+  undefined behavior.
 - Smaller, faster web builds: `dithr.wasm` drops from about 906 KB to 539 KB
   gzipped (2.6 MB to 1.3 MB raw). Dependencies are compiled for size instead
   of `-O3`, QuickJS uses `-Os` (about 25% faster than before in V8), SDL is
@@ -12,8 +61,6 @@
   is no longer a dependency.
 - Audio supports only the documented WAV, MP3, and Ogg Vorbis formats; the
   undocumented AIFF, AU, and VOC decoders were removed.
-- **Breaking:** `gfx.sprBatch` accepts only `Int32Array` data; other typed
-  arrays draw nothing.
 - The `spritemark` example keeps sprite state in per-colour `Int32Array`
   batches with fixed-point physics, so `_draw` does no per-sprite work.
 - GitHub releases use the version's `CHANGELOG.md` section as their notes,
@@ -42,59 +89,6 @@
 - `gfx.sprBatch` could read past the end of a typed-array view (for example
   `arr.subarray(n)` with an explicit `count`), and a `count` whose `valueOf`
   detached the buffer could cause a use-after-free.
-
-## 0.6.0
-
-### Added
-
-- Configurable native `display.fullscreen`.
-- `/__embed` preview page in `serve-wasm.js` and `watch-wasm.js` that hosts the
-  game in a cross-origin iframe of a chosen size (Poki and itch.io presets) to
-  check embedded behavior locally.
-- `display.windowWidth` and `display.windowHeight` set the native window size
-  and cap the web canvas on top-level pages; `sys.windowSize()` reads or
-  resizes the window, and `--window WxH` overrides it from the command line.
-- `DithrWeb` helpers and a responsive default web shell with user-controlled
-  fullscreen, `display.scaleMode` scaling, vertical centering, and Dithr
-  attribution.
-- Web exports fill the frame and hide the toolbar automatically when embedded
-  in an iframe (itch.io, Poki); `web.toolbar` overrides the toolbar.
-- Custom web shell exports through `cart.json` or `--web-shell`.
-- Opt-in editable web shells through `--init-shell`, with `--force` protection.
-
-### Changed
-
-- Removed JavaScript custom PostFX callbacks. Post-processing uses native
-  built-ins, including tint and invert, to keep frame costs predictable.
-- **Breaking:** removed `display.scale`, `sys.scale()`, and `--scale`/`-s`.
-  Replace `"scale": 3` with `"windowWidth"`/`"windowHeight"` (framebuffer × 3);
-  a leftover `scale` key is ignored.
-- `display.scaleMode` now applies to web builds as well as native windows.
-  Integer scaling falls back to smooth downscaling below 1×.
-- CLI display overrides are applied before cart initialization and survive
-  restarts.
-- The engine's WASM shell is generated from the SDK shell and `DithrWeb`
-  helper, so engine builds and SDK exports share one implementation.
-- The "Made with Dithr" link opens in a new tab.
-- Browser builds never enter fullscreen automatically.
-- WASM development builds stage only runtime cart files, excluding
-  dependencies, source trees, and generated development output.
-- npm release reruns skip package versions that are already published.
-- Dist-tag verification waits up to 15 minutes for npm registry propagation.
-- Published-package verification checks synchronized dist tags before running
-  consumer tests.
-- Dev servers (`dithrkit serve`/`watch`, `tools/serve-wasm.js`,
-  `tools/watch-wasm.js`) bind to `127.0.0.1` by default. Use `--host 0.0.0.0`
-  (SDK) or `DTR_SERVE_HOST=0.0.0.0` (tools) to test from other devices.
-- `DTR_VERSION_STR` defaults to the CMake project version; set it only to
-  override. Existing build directories may need `-DDTR_VERSION_STR=` once.
-- `tools/create-cart.js` and `cmake --install` use the SDK templates and
-  `dithr.d.ts`; the stale `tools/templates/` copies were removed.
-- UBSan builds abort on the first report so sanitizer CI jobs fail on
-  undefined behavior.
-
-### Fixed
-
 - Draw lists with layers far apart (for example `-2147483648` and
   `2147483647`) overflowed the layer range and wrote outside the counting-sort
   buffer.
