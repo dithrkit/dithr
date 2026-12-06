@@ -13,18 +13,20 @@ const TEMPLATES = {
     platformer: { js: "platformer.js", ts: "platformer.ts" },
 };
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit create <name> [options]");
     console.log("");
     console.log("Options:");
     console.log("  --template, -t <name>  Template to use (blank, platformer)");
     console.log("  --typescript, --ts     Scaffold a TypeScript project");
     console.log("  --help, -h             Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.length === 0 || args[0] === "--help" || args[0] === "-h") usage();
+if (args[0] === "--help" || args[0] === "-h") usage(0);
+if (args.length === 0) usage();
 
 let name = null;
 let template = "blank";

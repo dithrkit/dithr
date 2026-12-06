@@ -35,6 +35,27 @@
 - `pad.btn`, `pad.btnp` and `pad.axis` return false / 0 for negative ids.
 - `-DDTR_ENABLE_SIMD=OFF` builds the scalar code paths on x86-64 and AArch64;
   CI runs the test suite in that configuration.
+- `dithrkit dev` works with TypeScript carts again: esbuild's watch mode no
+  longer stops at once, the runtime starts after the first successful build
+  (a failed build waits for the fix), and esbuild is run natively where its
+  install script replaced the Node wrapper.
+- `dithrkit run` and `dithrkit dev` exit non-zero (128 + signal number) when
+  the runtime crashes, instead of 0.
+- `dithrkit watch` no longer rebuilds in a loop on its own `build/web` output,
+  and ignores `node_modules` and dot folders such as `.git`.
+- `dithrkit serve`, `dithrkit watch`, `tools/serve-wasm.js` and
+  `tools/watch-wasm.js` exit with a message when the port is in use, instead
+  of killing whatever process holds it and retrying forever.
+- Desktop exports start on their own: with no cart argument, the runtime
+  loads `cart/cart.json` next to the executable when there is one, and
+  `./cart.json` otherwise. `dithrkit export --desktop` refuses an `--out`
+  folder whose `cart/` would be the cart being exported.
+- Web exports wait for `dithr.data` to download before the cart starts. A
+  failed download or unreadable data is reported in the console and on the
+  default shell's loading screen.
+- `dithrkit export --init-shell` writes `cart.json` in Prettier's format, and
+  `$` sequences in the cart title are kept as written in the web page.
+- `dithrkit --help` and `dithrkit <command> --help` exit with status 0.
 
 ### Security
 

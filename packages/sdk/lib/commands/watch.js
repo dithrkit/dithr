@@ -9,8 +9,10 @@ const { execSync, spawn } = require("node:child_process");
 const { detectBuild, buildSync } = require("../build-helper.js");
 const { decodeRequestPath, isInside } = require("../request-path.js");
 const { isRuntimeFile } = require("../cart-files.js");
+const { exitOnListenError, isIgnoredWatchPath } = require("../dev-server.js");
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit watch [port] [options]");
     console.log("");
     console.log("Watch cart source directory, auto-rebuild, and serve with live reload.");
@@ -19,11 +21,11 @@ function usage() {
     console.log("  --port, -p <port>  Port to serve on (default: 8080)");
     console.log("  --host <addr>      Address to bind (default: 127.0.0.1; use 0.0.0.0 for LAN)");
     console.log("  --help, -h         Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) usage();
+if (args.includes("--help") || args.includes("-h")) usage(0);
 
 let port = 8080;
 let host = "127.0.0.1";
@@ -316,12 +318,11 @@ function rebuild(openBrowser) {
 let debounceTimer = null;
 let pendingFiles = new Set();
 
+// Ignore editor temp files, dot folders, node_modules and our own output
+const ignoredDirs = [path.relative(cartDir, buildDir)];
+
 function isIgnoredFile(filename) {
-    if (!filename) return true;
-    if (filename.endsWith("~") || filename.startsWith(".")) return true;
-    const ext = path.extname(filename).toLowerCase();
-    if (ext === ".tmp" || ext === ".swp" || ext === ".bak" || ext === ".crswap") return true;
-    return false;
+    return isIgnoredWatchPath(filename, ignoredDirs);
 }
 
 function onCartChange(eventType, filename) {
@@ -403,6 +404,8 @@ process.on("SIGTERM", cleanup);
 //  Start server
 // ------------------------------------------------------------------
 
+exitOnListenError(server, port, "pass --port <n>");
+
 function startServer() {
     server.listen(port, host, () => {
         const url = `http://localhost:${port}`;
@@ -420,35 +423,6 @@ function startServer() {
             execSync(cmd, { stdio: "ignore" });
         } catch {
             // ignore
-        }
-    });
-
-    server.on("error", (err) => {
-        if (err.code === "EADDRINUSE") {
-            console.log(`[watch] Port ${port} in use — killing previous process…`);
-            try {
-                if (process.platform === "win32") {
-                    const out = execSync(`netstat -ano | findstr :${port} | findstr LISTENING`, {
-                        encoding: "utf8",
-                    });
-                    const pids = new Set(
-                        out
-                            .trim()
-                            .split(/\r?\n/)
-                            .map((l) => l.trim().split(/\s+/).pop()),
-                    );
-                    for (const pid of pids) {
-                        execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
-                    }
-                } else {
-                    execSync(`fuser -k ${port}/tcp`, { stdio: "ignore" });
-                }
-            } catch {
-                // ignore
-            }
-            setTimeout(startServer, 500);
-        } else {
-            throw err;
         }
     });
 }

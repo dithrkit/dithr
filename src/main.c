@@ -24,7 +24,8 @@
 typedef struct app_state {
     dtr_console_t        *con;
     const char           *cart_path;
-    int32_t               max_frames; // 0 = unlimited
+    char                 *owned_cart_path; // set when cart_path was built here
+    int32_t               max_frames;      // 0 = unlimited
     bool                  mute;
     dtr_console_options_t console_options;
 #ifdef __EMSCRIPTEN__
@@ -69,6 +70,7 @@ EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload_assets(void)
 
 typedef struct cli_opts {
     const char *cart_path;
+    bool        cart_given;    // a cart path was passed on the command line
     int32_t     window_width;  // 0 = use cart default
     int32_t     window_height; // 0 = use cart default
     int32_t     frames;        // 0 = unlimited, >0 = exit after N frames
@@ -127,6 +129,7 @@ static bool prv_parse_window_size(const char *text, int32_t *width, int32_t *hei
 static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
 {
     opts->cart_path     = "cart.json";
+    opts->cart_given    = false;
     opts->window_width  = 0;
     opts->window_height = 0;
     opts->frames        = 0;
@@ -176,12 +179,39 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
         }
         // Positional: cart path (first non-flag argument)
         if (argv[i][0] != '-') {
-            opts->cart_path = argv[i];
+            opts->cart_path  = argv[i];
+            opts->cart_given = true;
             continue;
         }
         SDL_Log("Warning: unknown option '%s'", argv[i]);
     }
     return true;
+}
+
+/**
+ * \brief           Find the cart of a desktop export when none was given.
+ *
+ * `dithrkit export --desktop` puts the cart in a `cart/` folder next to the
+ * executable. Use it when no cart was passed, ahead of `./cart.json`, so the
+ * exported game starts when double-clicked and always runs its own cart.
+ * \return          Path to free with SDL_free, or NULL to keep the default.
+ */
+static char *prv_find_bundled_cart(void)
+{
+    const char *base = SDL_GetBasePath();
+    char       *path = NULL;
+
+    if (base == NULL) {
+        return NULL;
+    }
+    if (SDL_asprintf(&path, "%scart/cart.json", base) < 0) {
+        return NULL;
+    }
+    if (!SDL_GetPathInfo(path, NULL)) {
+        SDL_free(path);
+        return NULL;
+    }
+    return path;
 }
 #endif // DTR_WASM_CART_PATH
 
@@ -252,7 +282,13 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
         SDL_free(app);
         return SDL_APP_SUCCESS;
     }
-    app->cart_path                           = opts.cart_path;
+    app->cart_path = opts.cart_path;
+    if (!opts.cart_given) {
+        app->owned_cart_path = prv_find_bundled_cart();
+        if (app->owned_cart_path != NULL) {
+            app->cart_path = app->owned_cart_path;
+        }
+    }
     app->max_frames                          = opts.frames;
     app->mute                                = opts.mute;
     app->console_options.window_width        = opts.window_width;
@@ -308,6 +344,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
 #endif
     if (app->con == NULL) {
         SDL_Log("Failed to create console");
+        SDL_free(app->owned_cart_path);
         SDL_free(app);
         return SDL_APP_FAILURE;
     }
@@ -451,6 +488,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
 
     if (app != NULL) {
         dtr_console_destroy(app->con);
+        SDL_free(app->owned_cart_path);
         SDL_free(app);
     }
 }
