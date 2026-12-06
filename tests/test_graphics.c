@@ -994,6 +994,17 @@ static void test_gfx_flip_odd_size(void)
     DTR_PASS();
 }
 
+static void test_gfx_rgba_to_argb(void)
+{
+    uint32_t pixels[3] = {0x11223344u, 0xFF0000FFu, 0x000000FFu};
+
+    dtr_gfx_rgba_to_argb(pixels, 3);
+    DTR_ASSERT_EQ_INT(pixels[0], 0x44112233u);
+    DTR_ASSERT_EQ_INT(pixels[1], 0xFFFF0000u);
+    DTR_ASSERT_EQ_INT(pixels[2], 0xFF000000u);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Polygon with fewer than 3 vertices — edge cases
 // ------------------------------------------------------------------
@@ -1482,14 +1493,85 @@ static void test_gfx_spr_batch_wide_matches_individual(void)
         cmd[4] = (i >> 2) & 1;
     }
 
-    // Default transparency: only colour 0 (NEON fast path on AArch64)
+    // Default transparency: only colour 0
     prv_check_wide_batch(gfx, batch_data);
 
-    // Extra transparent colour forces the generic span path
+    // An extra transparent colour must also be masked out
     gfx->transparent[7] = true;
     prv_check_wide_batch(gfx, batch_data);
 
     gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Many distinct tiles and flips force the tile cache to grow
+static void test_gfx_spr_batch_many_tiles(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(64, 32);
+    int32_t         batch_data[128 * 5];
+    uint8_t         expected[64 * 32];
+    uint32_t        seed = 99u;
+
+    DTR_ASSERT(dtr_gfx_create_sheet(gfx, 64, 16, 4, 4)); // 64 tiles
+    for (int32_t i = 0; i < 64 * 16; ++i) {
+        seed                 = seed * 1103515245u + 12345u;
+        gfx->sheet.pixels[i] = (uint8_t)((seed >> 16) & 0x1Fu);
+    }
+    for (int32_t i = 0; i < 128; ++i) {
+        int32_t *cmd = &batch_data[(ptrdiff_t)i * 5];
+
+        cmd[0] = i % 64;
+        cmd[1] = (i * 9) % 64 - 2;
+        cmd[2] = (i * 5) % 32 - 2;
+        cmd[3] = i / 64;
+        cmd[4] = i & 1;
+    }
+
+    dtr_gfx_cls(gfx, 3);
+    for (int32_t i = 0; i < 128; ++i) {
+        const int32_t *cmd = &batch_data[(ptrdiff_t)i * 5];
+
+        dtr_gfx_spr(gfx, cmd[0], cmd[1], cmd[2], 1, 1, cmd[3] != 0, cmd[4] != 0);
+    }
+    memcpy(expected, gfx->framebuffer, sizeof(expected));
+
+    dtr_gfx_cls(gfx, 3);
+    dtr_gfx_spr_batch(gfx, batch_data, 128);
+    DTR_ASSERT(memcmp(gfx->framebuffer, expected, sizeof(expected)) == 0);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Palette and sheet edits between batch calls must not reuse stale tiles
+static void test_gfx_spr_batch_refreshes_tiles(void)
+{
+    dtr_graphics_t *gfx           = dtr_gfx_create(TW, TH);
+    int32_t         batch_data[5] = {0, 0, 0, 0, 0};
+
+    DTR_ASSERT(dtr_gfx_create_sheet(gfx, 8, 8, 8, 8));
+    memset(gfx->sheet.pixels, 5, 64);
+
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_batch(gfx, batch_data, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 5);
+
+    dtr_gfx_pal(gfx, 5, 9, false);
+    dtr_gfx_spr_batch(gfx, batch_data, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 9);
+
+    dtr_gfx_pal_reset(gfx);
+    gfx->sheet.pixels[0] = 6;
+    dtr_gfx_spr_batch(gfx, batch_data, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 6);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 5);
+
+    gfx->transparent[6] = true;
+    dtr_gfx_cls(gfx, 2);
+    dtr_gfx_spr_batch(gfx, batch_data, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 2);
+
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -3261,6 +3343,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_dl_overflow_spr_rot);
     DTR_RUN_TEST(test_gfx_dl_overflow_spr_affine);
     DTR_RUN_TEST(test_gfx_flip_odd_size);
+    DTR_RUN_TEST(test_gfx_rgba_to_argb);
     DTR_RUN_TEST(test_gfx_polyfill_single_point);
     DTR_RUN_TEST(test_gfx_polyfill_two_points);
     DTR_RUN_TEST(test_gfx_circ_negative_radius);
@@ -3278,6 +3361,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_spr_flip_x_wide);
     DTR_RUN_TEST(test_gfx_spr_batch_matches_individual);
     DTR_RUN_TEST(test_gfx_spr_batch_wide_matches_individual);
+    DTR_RUN_TEST(test_gfx_spr_batch_many_tiles);
+    DTR_RUN_TEST(test_gfx_spr_batch_refreshes_tiles);
     DTR_RUN_TEST(test_gfx_spr_batch_empty);
     DTR_RUN_TEST(test_gfx_sspr_basic);
     DTR_RUN_TEST(test_gfx_sspr_null_sheet);

@@ -10,6 +10,8 @@
  * Environment:
  *   Expects the WASM build to already be configured
  *   (cmake --preset wasm -DDTR_WASM_CART_DIR=<cartDir>).
+ *   DTR_WASM_BUILD_DIR  Build directory to rebuild and serve
+ *                       (default build/wasm; e.g. build/wasm-dev).
  */
 
 const http = require("node:http");
@@ -30,7 +32,9 @@ const PORT = parseInt(process.argv[3], 10) || 8080;
 /* Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network */
 const HOST = process.env.DTR_SERVE_HOST || "127.0.0.1";
 const ROOT = path.resolve(__dirname, "..");
-const BUILD_DIR = path.join(ROOT, "build", "wasm");
+const BUILD_DIR = process.env.DTR_WASM_BUILD_DIR
+    ? path.resolve(process.env.DTR_WASM_BUILD_DIR)
+    : path.join(ROOT, "build", "wasm");
 const CART_ABS = path.resolve(CART_DIR);
 
 /* Read cart.json to determine the JS entry-point file */
