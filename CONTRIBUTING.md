@@ -79,12 +79,15 @@ The engine exposes JS namespaces (e.g. `gfx`, `sfx`, `col`). To add one:
 Release tags run the full cross-platform build, GitHub asset publication, npm
 publication, and post-publish consumer verification. For a patch release:
 
-1. Release `vX.Y.Z-rc.1` and confirm all seven npm packages appear on `next`.
-2. Confirm the RC GitHub assets and `SHA256SUMS` pass the verification job.
-3. Run the RC through the JavaScript and TypeScript consumer flows.
-4. Release `vX.Y.Z`; the release job verifies `latest` for all packages before
+1. Rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z` and merge it. Release
+   notes come from this section (RC tags use it too); the release fails early
+   if it is missing. Preview with `node tools/changelog-notes.js vX.Y.Z`.
+2. Release `vX.Y.Z-rc.1` and confirm all seven npm packages appear on `next`.
+3. Confirm the RC GitHub assets and `SHA256SUMS` pass the verification job.
+4. Run the RC through the JavaScript and TypeScript consumer flows.
+5. Release `vX.Y.Z`; the release job verifies `latest` for all packages before
    post-publish checks run. A prior RC may remain on `next`.
-5. Confirm GitHub assets and Pages.
+6. Confirm GitHub assets and Pages.
 
 If a published release is faulty:
 
