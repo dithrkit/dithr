@@ -6,28 +6,25 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { generatePackageLoader, packDirectory } = require("../lib/packager.js");
+const { generatePackageLoader, packFiles } = require("../lib/packager.js");
 
-test("packDirectory excludes generated and dependency directories", (t) => {
+test("packFiles packs only the listed files in sorted order", (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-packager-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+    fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
     fs.mkdirSync(path.join(dir, "src"), { recursive: true });
-    fs.mkdirSync(path.join(dir, "node_modules", "example"), { recursive: true });
-    fs.mkdirSync(path.join(dir, "build"), { recursive: true });
-    fs.mkdirSync(path.join(dir, ".git"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "src", "main.js"), "game");
-    fs.writeFileSync(path.join(dir, "node_modules", "example", "index.js"), "dependency");
-    fs.writeFileSync(path.join(dir, "build", "output.js"), "generated");
-    fs.writeFileSync(path.join(dir, ".git", "config"), "metadata");
+    fs.writeFileSync(path.join(dir, "cart.json"), "{}");
+    fs.writeFileSync(path.join(dir, "dist", "main.js"), "game");
+    fs.writeFileSync(path.join(dir, "src", "main.ts"), "source");
 
-    const result = packDirectory(dir, "/cart");
+    const result = packFiles(dir, ["dist/main.js", "cart.json"], "/cart");
 
-    assert.deepEqual(
-        result.files.map((file) => file.filename),
-        ["/cart/src/main.js"],
-    );
-    assert.equal(result.dataBuffer.toString(), "game");
+    assert.deepEqual(result.files, [
+        { filename: "/cart/cart.json", start: 0, end: 2 },
+        { filename: "/cart/dist/main.js", start: 2, end: 6 },
+    ]);
+    assert.equal(result.dataBuffer.toString(), "{}game");
 });
 
 test("generatePackageLoader uses valid exported FS paths", () => {
