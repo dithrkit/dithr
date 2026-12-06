@@ -37,6 +37,10 @@ function(dtr_copy_test_dlls target)
     endif()
 endfunction()
 
+# Command that runs each test binary, e.g. "arch;-x86_64" to test the Intel
+# half of a universal macOS build under Rosetta. Empty: run it directly.
+set(DTR_TEST_LAUNCHER "" CACHE STRING "Command prefix for running tests")
+
 # Helper: create a test executable, apply common options, and register with CTest.
 # Usage: dtr_add_test(<name> <source> [LINK_LIB <library>])
 # Defaults to linking against dithr_core if LINK_LIB is not specified.
@@ -57,7 +61,11 @@ function(dtr_add_test name source)
         )
     endif()
     dtr_copy_test_dlls(${name})
-    add_test(NAME ${name} COMMAND ${name})
+    if (DTR_TEST_LAUNCHER)
+        add_test(NAME ${name} COMMAND ${DTR_TEST_LAUNCHER} $<TARGET_FILE:${name}>)
+    else()
+        add_test(NAME ${name} COMMAND ${name})
+    endif()
 endfunction()
 
 # --- Input tests ---

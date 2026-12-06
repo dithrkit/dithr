@@ -7,6 +7,9 @@
 - Windows 11 on ARM support: the SDK installs and runs the x64 runtime
   through Windows' x64 emulation. Windows 10 on ARM, which can't emulate x64,
   gets an unsupported-platform message.
+- Intel Mac support. The macOS runtime is now a universal binary (Apple
+  silicon and Intel), and `@dithrkit/darwin-arm64` installs on both. The
+  release download is renamed `dithr-macos-universal.tar.gz`.
 
 ### Changed
 
@@ -20,6 +23,8 @@
   extra repeats, as documented: `0` plays once, `2` plays three times, and
   `-1` repeats until stopped. Before, looping never took effect.
 - `mus.play`'s `channel_mask` is documented as reserved; it was never used.
+- The macOS runtime runs on macOS 11 or later. Before, its minimum was
+  whatever macOS version the release machine happened to run.
 
 ### Fixed
 
