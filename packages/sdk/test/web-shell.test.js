@@ -114,3 +114,22 @@ test("export --init-shell creates configuration without requiring WASM export", 
         "web/shell.html",
     );
 });
+
+test("web shell keeps `$` sequences in the title and scripts literal", () => {
+    const html = renderShell(defaultShellPath, "Cash $& $$ $'", "<script>a = '$1';</script>");
+    assert.ok(html.includes("<title>Cash $&amp; $$ $'</title>"));
+    assert.ok(html.includes("<script>a = '$1';</script>"));
+});
+
+test("web shell initialization writes Prettier-formatted cart.json", (t) => {
+    const { formatJson } = require("../lib/json-format.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-web-shell-format-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const cartPath = path.join(root, "cart.json");
+    const cart = { title: "Demo", input: { jump: ["Space", "Z"] } };
+    fs.writeFileSync(cartPath, formatJson(cart));
+
+    const updated = initializeShell(cartPath, cart, false);
+    assert.equal(fs.readFileSync(cartPath, "utf-8"), formatJson(updated));
+    assert.match(fs.readFileSync(cartPath, "utf-8"), /"jump": \["Space", "Z"\]/);
+});

@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { formatJson } = require("./json-format.js");
 
 const defaultShellPath = path.join(__dirname, "..", "templates", "shell.html");
 const webHelperPath = path.join(__dirname, "..", "templates", "dithr-web.js");
@@ -34,8 +35,10 @@ function renderShell(shellPath, title, scripts) {
         );
     }
 
-    html = html.replaceAll("{{{ DITHR_TITLE }}}", escapeHtml(title || "dithr"));
-    html = html.replaceAll("{{{ DITHR_SCRIPTS }}}", scripts);
+    // Replacer functions, so `$&`, `$$` etc. in the title or scripts stay literal
+    const safeTitle = escapeHtml(title || "dithr");
+    html = html.replaceAll("{{{ DITHR_TITLE }}}", () => safeTitle);
+    html = html.replaceAll("{{{ DITHR_SCRIPTS }}}", () => scripts);
     return html;
 }
 
@@ -75,7 +78,7 @@ function initializeShell(cartPath, cart, force) {
     fs.copyFileSync(defaultShellPath, shellPath);
     cart.web = cart.web && typeof cart.web === "object" ? cart.web : {};
     cart.web.shell = relativeShellPath.split(path.sep).join("/");
-    fs.writeFileSync(cartPath, `${JSON.stringify(cart, null, 2)}\n`);
+    fs.writeFileSync(cartPath, formatJson(cart));
     return cart;
 }
 

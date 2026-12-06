@@ -5,9 +5,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { getBinaryPath } = require("../binary.js");
+const { childExitCode } = require("../child-process.js");
 const { detectBuild, buildSync } = require("../build-helper.js");
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit run [cart-dir] [options]");
     console.log("");
     console.log("Launch the native dithr runtime with the cart in the current directory");
@@ -17,11 +19,11 @@ function usage() {
     console.log("Options:");
     console.log("  --no-build            Skip automatic TypeScript build");
     console.log("  --help, -h            Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) usage();
+if (args.includes("--help") || args.includes("-h")) usage(0);
 
 // Parse arguments
 let cartDir = ".";
@@ -73,8 +75,8 @@ const child = spawn(binary, [cartJson], {
     cwd: process.cwd(),
 });
 
-child.on("close", (code) => {
-    process.exit(code || 0);
+child.on("close", (code, signal) => {
+    process.exit(childExitCode(code, signal));
 });
 
 child.on("error", (err) => {

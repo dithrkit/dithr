@@ -14,7 +14,8 @@ const {
 } = require("../web-shell.js");
 const { resolveWebConfig, webConfigScript } = require("../web-config.js");
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit export <--web | --desktop> [options]");
     console.log("");
     console.log("Export the current cart for distribution.");
@@ -29,11 +30,12 @@ function usage() {
     console.log("  --init-shell       Copy the editable default shell into the cart");
     console.log("  --force            Overwrite web/shell.html during --init-shell");
     console.log("  --help, -h         Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h") || args.length === 0) usage();
+if (args.includes("--help") || args.includes("-h")) usage(0);
+if (args.length === 0) usage();
 
 let target = null;
 let outDir = null;
@@ -165,6 +167,14 @@ function exportWeb(cart, out, shellOverride) {
 }
 
 function exportDesktop(cart, out) {
+    const cartDir = path.dirname(cartJson);
+    const destCart = path.join(out, "cart");
+    if (wouldReplaceCart(destCart, cartDir)) {
+        console.error(`Refusing to export into ${out}: ${destCart} would replace the cart itself.`);
+        console.error("Choose another --out folder.");
+        process.exit(1);
+    }
+
     const binary = getBinaryPath();
 
     if (!fs.existsSync(binary)) {
@@ -185,8 +195,6 @@ function exportDesktop(cart, out) {
     }
 
     // Copy the cart's runtime files
-    const cartDir = path.dirname(cartJson);
-    const destCart = path.join(out, "cart");
     fs.rmSync(destCart, { recursive: true, force: true });
     for (const relPath of listRuntimeFiles(cartDir)) {
         const destPath = path.join(destCart, ...relPath.split("/"));
@@ -198,6 +206,27 @@ function exportDesktop(cart, out) {
     console.log("Files:");
     console.log(`  ${binaryName}`);
     console.log("  cart/");
+}
+
+/**
+ * True when clearing `destCart` would delete the cart folder (or a folder
+ * containing it), e.g. `--out ..` run from a cart folder named `cart`.
+ */
+function wouldReplaceCart(destCart, cartDir) {
+    // Nothing to delete if it does not exist. Otherwise compare the folders
+    // themselves (device + inode), walking up from the cart, so symlinks
+    // (macOS /var -> /private/var) and letter case on case-insensitive disks
+    // (`Cart` vs `cart`) cannot hide a match.
+    if (!fs.existsSync(destCart)) return false;
+    const target = fs.statSync(destCart);
+    let dir = fs.realpathSync(cartDir);
+    for (;;) {
+        const stat = fs.statSync(dir);
+        if (stat.dev === target.dev && stat.ino === target.ino) return true;
+        const parent = path.dirname(dir);
+        if (parent === dir) return false;
+        dir = parent;
+    }
 }
 
 function listRuntimeFiles(cartDir) {
