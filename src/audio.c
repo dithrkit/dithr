@@ -171,13 +171,15 @@ bool dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len)
 /**
  * \brief           Pick a channel for sfx auto-play
  *
- * The first channel that is not playing; when all are busy, the channels
- * are reused in turn so a new sound is never dropped.
+ * The first channel that is not playing. When all are busy, the channels
+ * are reused in turn, skipping sounds that loop forever (such as a
+ * background hum), so a new sound replaces a short one instead of being
+ * dropped.
+ * \return          Channel, or -1 if every channel loops forever
  */
 static int32_t prv_auto_channel(dtr_audio_t *aud)
 {
     int32_t count = SDL_min(aud->num_channels, CONSOLE_MAX_CHANNELS);
-    int32_t channel;
 
     if (count <= 0) {
         return -1;
@@ -187,9 +189,16 @@ static int32_t prv_auto_channel(dtr_audio_t *aud)
             return idx;
         }
     }
-    channel                = aud->next_auto_channel % count;
-    aud->next_auto_channel = (channel + 1) % count;
-    return channel;
+    for (int32_t step = 0; step < count; ++step) {
+        int32_t    channel = (aud->next_auto_channel + step) % count;
+        MIX_Track *track   = aud->sfx_tracks[channel];
+
+        if (track != NULL && MIX_GetTrackLoops(track) >= 0) {
+            aud->next_auto_channel = (channel + 1) % count;
+            return channel;
+        }
+    }
+    return -1;
 }
 
 int32_t dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t loops)
@@ -203,7 +212,7 @@ int32_t dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t loo
     if (aud->sfx[idx] == NULL) {
         return -1;
     }
-    if (channel == -1) {
+    if (channel < 0) {
         channel = prv_auto_channel(aud);
     }
     if (channel < 0 || channel >= aud->num_channels || channel >= CONSOLE_MAX_CHANNELS) {
@@ -252,7 +261,7 @@ void dtr_sfx_volume(dtr_audio_t *aud, float vol, int32_t channel)
     if (aud == NULL) {
         return;
     }
-    if (channel == -1) {
+    if (channel < 0) {
         // All channels
         for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
             aud->channel_volume[idx] = vol;
@@ -286,7 +295,7 @@ bool dtr_sfx_playing(dtr_audio_t *aud, int32_t channel)
     if (aud == NULL) {
         return false;
     }
-    if (channel == -1) {
+    if (channel < 0) {
         // Any channel
         for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
             if (aud->sfx_tracks[idx] != NULL && MIX_TrackPlaying(aud->sfx_tracks[idx])) {

@@ -1703,6 +1703,21 @@ static void test_register_all_namespaces(void)
 // Runner
 // ==================================================================
 
+static void test_sfx_play_returns_channel(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sfx_api_register);
+    // No audio device in this console: nothing plays, and play() says so
+    DTR_ASSERT(prv_eval_bool(tc, "typeof sfx.play(0) === 'number'"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(0)"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(0, 1, -1)"), -1);
+    DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing()"));
+    prv_eval_void(tc, "sfx.volume(0.5)");
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge");
@@ -1827,6 +1842,7 @@ int main(void)
 
     // Registration — 1 test
     DTR_RUN_TEST(test_register_all_namespaces);
+    DTR_RUN_TEST(test_sfx_play_returns_channel);
 
     DTR_TEST_END();
 }

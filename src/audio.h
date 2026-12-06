@@ -55,8 +55,9 @@ void         dtr_audio_clear_music(dtr_audio_t *aud);
 bool dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len);
 /**
  * \brief           Play a sound effect
- * \param[in]       channel: Channel to use, or -1 for the first free channel
- *                      (a busy one is reused when all are playing)
+ * \param[in]       channel: Channel to use, or -1 (any negative) for the first
+ *                      free channel; when all are busy, one that does not
+ *                      loop forever is reused
  * \param[in]       loops: Extra repeats after the first play; -1 = forever
  * \return          Channel used, or -1 if nothing was played
  */

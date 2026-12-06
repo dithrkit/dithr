@@ -181,9 +181,9 @@ static void test_audio_sfx_play_invalid_idx(void)
 
 static void test_audio_sfx_play_invalid_channel(void)
 {
-    // Channel out-of-range — should silently return
-    dtr_sfx_play(live_aud, 0, -1, 0);
-    dtr_sfx_play(live_aud, 0, 999, 0);
+    // No sfx loaded: nothing plays, whatever the channel
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, -1, 0), -1);
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, 999, 0), -1);
 
     DTR_PASS();
 }
@@ -279,8 +279,23 @@ static void test_audio_sfx_auto_channel(void)
     // An explicit channel is used as given; an invalid one plays nothing
     DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, 2, 0), 2);
     DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, 999, 0), -1);
-    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, -2, 0), -1);
     DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 5, -1, 0), -1);
+
+    // Any negative channel means auto
+    used[0] = dtr_sfx_play(live_aud, 0, -2, 0);
+    DTR_ASSERT(used[0] >= 0 && used[0] < 4);
+
+    // Auto-play never takes over a sound that loops forever
+    for (int32_t ch = 0; ch < 3; ++ch) {
+        dtr_sfx_play(live_aud, 0, ch, -1);
+    }
+    dtr_sfx_play(live_aud, 0, 3, 0);
+    for (int32_t i = 0; i < 4; ++i) {
+        DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, -1, 0), 3);
+    }
+    dtr_sfx_play(live_aud, 0, 3, -1);
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, -1, 0), -1);
+    DTR_ASSERT_EQ_INT(MIX_GetTrackLoops(live_aud->sfx_tracks[0]), -1);
 
     dtr_sfx_stop(live_aud, -1);
     DTR_ASSERT(!dtr_sfx_playing(live_aud, -1));
@@ -290,10 +305,12 @@ static void test_audio_sfx_auto_channel(void)
 
 static void test_audio_sfx_loops(void)
 {
-    static uint8_t wav[44 + 2205 * 2];
+    // MIX_GetTrackLoops counts down as passes finish: use a clip long enough
+    // that none finishes during the test
+    static uint8_t wav[44 + 22050 * 2];
     size_t         len;
 
-    len = prv_make_wav(wav, 2205);
+    len = prv_make_wav(wav, 22050);
     DTR_ASSERT(dtr_audio_load_sfx(live_aud, wav, len));
 
     // loops = extra repeats: 0 plays once, -1 repeats forever
