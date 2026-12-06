@@ -999,7 +999,8 @@ static void test_cart_persist_escapes_values(void)
     dtr_cart_t *cart;
     char       *dir;
     char        file[1024];
-    const char *tricky = "{\"a\":\"b\\c\"}\nline2\t\x01end";
+    const char *tricky = "{\"a\":\"b\\c\"}\nline2\t\x01"
+                         "end";
 
     cart = dtr_cart_create();
     SDL_strlcpy(cart->meta.title, "dithr_test_persist_escape", sizeof(cart->meta.title));
@@ -1024,6 +1025,62 @@ static void test_cart_persist_escapes_values(void)
     dtr_cart_destroy(cart);
 
     dir = SDL_GetPrefPath("dithr", "dithr_test_persist_escape");
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    SDL_RemovePath(file);
+    SDL_RemovePath(dir);
+    SDL_free(dir);
+    DTR_PASS();
+}
+
+static void test_cart_persist_truncates_utf8_on_boundary(void)
+{
+    dtr_cart_t *cart;
+    char       *dir;
+    char        file[1024];
+    char        long_value[512];
+    char        long_key[160];
+    const char *loaded;
+
+    // Two-byte characters, longer than the value (256) and key (64) buffers
+    long_value[0] = '\0';
+    for (int i = 0; i < 200; ++i) {
+        SDL_strlcat(long_value, "\xC3\xA9", sizeof(long_value));
+    }
+    long_key[0] = '\0';
+    for (int i = 0; i < 40; ++i) {
+        SDL_strlcat(long_key, "\xC3\xA9", sizeof(long_key));
+    }
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_persist_utf8", sizeof(cart->meta.title));
+    dtr_cart_save(cart, "name", long_value);
+    dtr_cart_save(cart, long_key, "v");
+    dtr_cart_dset(cart, 3, 42.0);
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+    dtr_cart_destroy(cart);
+
+    // A cut in the middle of a character would make save.json invalid and
+    // drop every entry on load
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_persist_utf8", sizeof(cart->meta.title));
+    DTR_ASSERT(dtr_cart_persist_load(cart));
+    DTR_ASSERT_NEAR(dtr_cart_dget(cart, 3), 42.0, 0.001);
+    loaded = dtr_cart_load_key(cart, "name");
+    DTR_ASSERT_NOT_NULL(loaded);
+    DTR_ASSERT(SDL_strlen(loaded) > 0);
+    DTR_ASSERT(SDL_strlen(loaded) % 2 == 0);
+    DTR_ASSERT(SDL_strncmp(loaded, long_value, SDL_strlen(loaded)) == 0);
+    DTR_ASSERT_EQ_INT(cart->kv_count, 2);
+    DTR_ASSERT(SDL_strlen(cart->kv_keys[1]) % 2 == 0);
+    // The full long key still finds its truncated entry
+    DTR_ASSERT_NOT_NULL(dtr_cart_load_key(cart, long_key));
+    DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart, long_key), "v");
+    dtr_cart_save(cart, long_key, "w");
+    DTR_ASSERT_EQ_INT(cart->kv_count, 2);
+    dtr_cart_destroy(cart);
+
+    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_utf8");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1221,6 +1278,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_unknown_keys);
     DTR_RUN_TEST(test_cart_persist_title_cannot_escape_pref_dir);
     DTR_RUN_TEST(test_cart_persist_escapes_values);
+    DTR_RUN_TEST(test_cart_persist_truncates_utf8_on_boundary);
     DTR_RUN_TEST(test_cart_persist_round_trip);
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);
