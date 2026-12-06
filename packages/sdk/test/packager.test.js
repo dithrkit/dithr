@@ -42,7 +42,7 @@ test("generatePackageLoader uses valid exported FS paths", () => {
  * Run a generated loader against a fake Emscripten Module.
  * `respond` resolves or rejects the fetch when called.
  */
-function loadWithFakeRuntime(files, bytes) {
+function loadWithFakeRuntime(files, bytes, { runDeps = true } = {}) {
     const vm = require("node:vm");
     const created = [];
     const deps = new Set();
@@ -56,9 +56,11 @@ function loadWithFakeRuntime(files, bytes) {
                 created.push(`${dir}/${name}:${Buffer.from(data).toString()}`);
             },
         },
-        addRunDependency: (id) => deps.add(id),
-        removeRunDependency: (id) => deps.delete(id),
     };
+    if (runDeps) {
+        Module.addRunDependency = (id) => deps.add(id);
+        Module.removeRunDependency = (id) => deps.delete(id);
+    }
     const fetch = () =>
         new Promise((resolve, reject) => {
             respond = (ok) =>
@@ -114,4 +116,15 @@ test("package loader reports a failed download and does not start the cart", asy
     assert.equal(run.deps.size, 1);
     assert.deepEqual(run.created, []);
     assert.match(run.errors.join("\n"), /Failed to load dithr\.data: offline/);
+});
+
+test("package loader still loads data when the runtime lacks run dependencies", async () => {
+    // @dithrkit/wasm builds before 0.6.1 export only FS
+    const run = loadWithFakeRuntime(LOADER_FILES, new Uint8Array([123, 125]).buffer, {
+        runDeps: false,
+    });
+    assert.doesNotThrow(() => run.Module.preRun[0]());
+    run.respond(true);
+    await flush();
+    assert.deepEqual(run.created, ["/cart/cart.json:{}"]);
 });
