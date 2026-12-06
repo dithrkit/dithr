@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.22.1)
 
+# Oldest macOS the binaries run on (ignored elsewhere). Must be set before
+# project(); without it the minimum is the macOS version of the build machine.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+
 project(dithr
     VERSION 0.5.6
     DESCRIPTION "Fantasy console engine for building retro games"

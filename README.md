@@ -1,19 +1,20 @@
 # dithr (Game Toolkit)
 
-| Platform | Compiler / Toolchain    | Build                                                                                                                                                                                | Notes                               |
-| -------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
-| Windows  | MSVC (latest)           | [![windows](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)        | Native (multi-config)               |
-| Linux    | GCC (Debug)             | [![linux-gcc-dbg](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)  | Ninja, shared libs off              |
-| Linux    | GCC (ASan/UBSan)        | [![linux-gcc-asan](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml) | Address + UB sanitizers             |
-| Linux    | GCC (Scalar)            | [![linux-scalar](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)   | SIMD off: scalar fallbacks          |
-| Linux    | Clang (Debug)           | [![linux-clang](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)    | Ninja, shared libs off              |
-| Linux    | GCC + lcov              | [![coverage](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=coverage)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)    | Line coverage ≥ 65 %                |
-| macOS    | AppleClang (Debug)      | [![macos-dbg](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)      | Ninja, shared libs off              |
-| macOS    | AppleClang (ASan/UBSan) | [![macos-asan](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)     | Address + UB sanitizers             |
-| WASM     | Emscripten 5.0.6        | [![wasm](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)           | + Playwright browser smoke test     |
-| —        | clang-format-22         | [![fmt](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=format)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)           | C/H formatting check                |
-| —        | clang-tidy              | [![tidy](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=tidy)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | Static analysis, warnings as errors |
-| —        | ESLint + Prettier       | [![jslint](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=lint)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)          | Example cart JS linting             |
+| Platform | Compiler / Toolchain    | Build                                                                                                                                                                                 | Notes                                      |
+| -------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Windows  | MSVC (latest)           | [![windows](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)         | Native (multi-config)                      |
+| Linux    | GCC (Debug)             | [![linux-gcc-dbg](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)   | Ninja, shared libs off                     |
+| Linux    | GCC (ASan/UBSan)        | [![linux-gcc-asan](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)  | Address + UB sanitizers                    |
+| Linux    | GCC (Scalar)            | [![linux-scalar](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)    | SIMD off: scalar fallbacks                 |
+| Linux    | Clang (Debug)           | [![linux-clang](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)     | Ninja, shared libs off                     |
+| Linux    | GCC + lcov              | [![coverage](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=coverage)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)     | Line coverage ≥ 65 %                       |
+| macOS    | AppleClang (Debug)      | [![macos-dbg](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)       | Ninja, shared libs off                     |
+| macOS    | AppleClang (ASan/UBSan) | [![macos-asan](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)      | Address + UB sanitizers                    |
+| macOS    | AppleClang (Universal)  | [![macos-universal](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml) | arm64 + x86_64; x86_64 tests under Rosetta |
+| WASM     | Emscripten 5.0.6        | [![wasm](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | + Playwright browser smoke test            |
+| —        | clang-format-22         | [![fmt](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=format)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | C/H formatting check                       |
+| —        | clang-tidy              | [![tidy](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=tidy)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)             | Static analysis, warnings as errors        |
+| —        | ESLint + Prettier       | [![jslint](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=lint)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)           | Example cart JS linting                    |
 
 A game engine toolkit for building retro and pixel-art games. Write game logic in
 JavaScript (or TypeScript), and the engine handles rendering, audio, input, and tilemaps
@@ -44,8 +45,10 @@ The fastest way to start making games with dithr. Requires
 [Node.js](https://nodejs.org/) >= 22.14.0. Node.js 26 LTS is recommended.
 
 Prebuilt native runtimes are currently published for Windows x64, Linux x64,
-Linux ARM64, and macOS ARM64. Windows 11 on ARM uses the x64 runtime through
-Windows' built-in x64 emulation (Windows 10 on ARM can't run it). Intel Macs have no native runtime yet. The
+Linux ARM64, and macOS 11 or later. Windows 11 on ARM uses the x64 runtime
+through Windows' built-in x64 emulation (Windows 10 on ARM can't run it). The
+macOS runtime is a universal binary that runs natively on Apple silicon and
+Intel Macs; its npm package is still named `@dithrkit/darwin-arm64`. The
 Linux x64 release binary is built on Ubuntu 22.04 for compatibility with glibc
 2.35 and newer; Linux ARM64 uses the Ubuntu 24.04 ARM runner. The Linux
 runtimes need glibc, so they don't install on musl-based distributions such as

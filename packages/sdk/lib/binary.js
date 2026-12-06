@@ -11,6 +11,8 @@ const PLATFORMS = {
     "linux-x64": "@dithrkit/linux-x64",
     "linux-arm64": "@dithrkit/linux-arm64",
     "darwin-arm64": "@dithrkit/darwin-arm64",
+    // The macOS runtime is a universal binary (arm64 + x86_64)
+    "darwin-x64": "@dithrkit/darwin-arm64",
 };
 
 /** First Windows 11 build: Windows 10 on ARM cannot emulate x64. */

@@ -167,11 +167,14 @@ jobs:
                   path: |
                       build/release/_deps
                       ~/.cmake/packages
-                  key: release-macos-deps-${{ hashFiles('CMakeLists.txt') }}
-                  restore-keys: release-macos-deps-
+                  key: release-macos-universal-deps-${{ hashFiles('CMakeLists.txt') }}
+                  restore-keys: release-macos-universal-deps-
 
+            # Universal binary: Apple silicon and Intel Macs, macOS 11+
             - name: Configure
-              run: cmake --preset release -DDTR_VERSION_STR=${GITHUB_REF_NAME#v}
+              run: >-
+                  cmake --preset release -DDTR_VERSION_STR=${GITHUB_REF_NAME#v}
+                  "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
 
             - name: Build
               run: cmake --build build/release --config Release
@@ -185,12 +188,30 @@ jobs:
                   SDL_AUDIODRIVER: dummy
                   SDL_VIDEODRIVER: dummy
 
+            - name: Check universal binary
+              run: |
+                  lipo build/release/dithr -verify_arch arm64 x86_64
+                  vtool -show-build build/release/dithr
+                  test "$(vtool -show-build build/release/dithr | grep -c 'minos 11.0')" -eq 2
+
+            - name: Test x86_64 under Rosetta
+              run: |
+                  arch -x86_64 /usr/bin/true 2>/dev/null ||
+                    sudo softwareupdate --install-rosetta --agree-to-license
+                  cmake build/release "-DDTR_TEST_LAUNCHER=arch;-x86_64"
+                  ctest --test-dir build/release --output-on-failure -C Release
+              env:
+                  SDL_AUDIO_DRIVER: dummy
+                  SDL_VIDEO_DRIVER: dummy
+                  SDL_AUDIODRIVER: dummy
+                  SDL_VIDEODRIVER: dummy
+
             - name: Package
               run: |
                   mkdir dist
                   cp build/release/dithr dist/
                   cp LICENSE README.md dist/
-                  tar czf dithr-macos-arm64.tar.gz -C dist .
+                  tar czf dithr-macos-universal.tar.gz -C dist .
 
             - name: Stage npm package
               run: |
@@ -200,8 +221,8 @@ jobs:
             - name: Upload artifact
               uses: actions/upload-artifact@v7
               with:
-                  name: dithr-macos-arm64
-                  path: dithr-macos-arm64.tar.gz
+                  name: dithr-macos-universal
+                  path: dithr-macos-universal.tar.gz
 
             - name: Upload npm package
               uses: actions/upload-artifact@v7
@@ -339,7 +360,7 @@ jobs:
                     dithr-windows-x64.zip \
                     dithr-linux-x64.tar.gz \
                     dithr-linux-arm64.tar.gz \
-                    dithr-macos-arm64.tar.gz > SHA256SUMS
+                    dithr-macos-universal.tar.gz > SHA256SUMS
                   cat SHA256SUMS
 
             - name: Determine release type
@@ -366,7 +387,7 @@ jobs:
                       dithr-windows-x64.zip
                       dithr-linux-x64.tar.gz
                       dithr-linux-arm64.tar.gz
-                      dithr-macos-arm64.tar.gz
+                      dithr-macos-universal.tar.gz
                       SHA256SUMS
 
     verify-release-assets:

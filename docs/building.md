@@ -106,6 +106,25 @@ cmake --build build/pgo-use
 The `pgo-use` preset reads profile data from `build/pgo-generate/` by default
 (configurable via `DTR_PGO_PROFILE_DIR`).
 
+### Universal macOS binary
+
+Release builds of the macOS runtime contain both an Apple silicon (arm64) and
+an Intel (x86_64) build. To make one locally:
+
+```bash
+cmake --preset release -B build/universal "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+cmake --build build/universal
+lipo -archs build/universal/dithr      # x86_64 arm64
+```
+
+On Apple silicon, `ctest` runs the arm64 half. To test the Intel half under
+Rosetta (`softwareupdate --install-rosetta`), set the test launcher:
+
+```bash
+cmake build/universal "-DDTR_TEST_LAUNCHER=arch;-x86_64"
+ctest --test-dir build/universal --output-on-failure
+```
+
 ### Code coverage
 
 Coverage is collected automatically in CI on Linux using `gcov` + `lcov`. To
@@ -234,28 +253,30 @@ page linking to all of them.
 
 All console defaults can be overridden at configure time:
 
-| Variable              | Default                | Description                   |
-| --------------------- | ---------------------- | ----------------------------- |
-| `DTR_FB_WIDTH`        | 320                    | Framebuffer width             |
-| `DTR_FB_HEIGHT`       | 180                    | Framebuffer height            |
-| `DTR_PALETTE_SIZE`    | 256                    | Palette size                  |
-| `DTR_WINDOW_SCALE`    | 3                      | Default window = fb × scale   |
-| `DTR_MAX_SPRITES`     | 1024                   | Max sprite tiles              |
-| `DTR_SPRITE_FLAGS`    | 8                      | Flag bits per sprite          |
-| `DTR_MAX_MAPS`        | 32                     | Max map slots                 |
-| `DTR_MAX_MAP_LAYERS`  | 8                      | Max layers per map            |
-| `DTR_MAX_MAP_OBJECTS` | 512                    | Max objects per map           |
-| `DTR_MAX_CHANNELS`    | 16                     | Audio mixer channels          |
-| `DTR_AUDIO_FREQ`      | 44100                  | Audio sample rate (Hz)        |
-| `DTR_AUDIO_BUFFER`    | 2048                   | Audio buffer size             |
-| `DTR_TARGET_FPS`      | 60                     | Target framerate              |
-| `DTR_JS_HEAP_MB`      | 64                     | QuickJS heap limit (MB)       |
-| `DTR_JS_STACK_KB`     | 512                    | QuickJS stack limit (KB)      |
-| `DTR_VERSION_STR`     | `""` (project version) | Engine version override       |
-| `DTR_DEV_BUILD`       | OFF                    | Enable developer features     |
-| `DTR_BUILD_EXAMPLES`  | ON                     | Build example projects        |
-| `DTR_BUILD_TESTS`     | ON                     | Build test suite              |
-| `DTR_WASM_CART_DIR`   | `examples/hello_world` | Cart to bundle in WASM builds |
+| Variable                      | Default                | Description                                            |
+| ----------------------------- | ---------------------- | ------------------------------------------------------ |
+| `DTR_FB_WIDTH`                | 320                    | Framebuffer width                                      |
+| `DTR_FB_HEIGHT`               | 180                    | Framebuffer height                                     |
+| `DTR_PALETTE_SIZE`            | 256                    | Palette size                                           |
+| `DTR_WINDOW_SCALE`            | 3                      | Default window = fb × scale                            |
+| `DTR_MAX_SPRITES`             | 1024                   | Max sprite tiles                                       |
+| `DTR_SPRITE_FLAGS`            | 8                      | Flag bits per sprite                                   |
+| `DTR_MAX_MAPS`                | 32                     | Max map slots                                          |
+| `DTR_MAX_MAP_LAYERS`          | 8                      | Max layers per map                                     |
+| `DTR_MAX_MAP_OBJECTS`         | 512                    | Max objects per map                                    |
+| `DTR_MAX_CHANNELS`            | 16                     | Audio mixer channels                                   |
+| `DTR_AUDIO_FREQ`              | 44100                  | Audio sample rate (Hz)                                 |
+| `DTR_AUDIO_BUFFER`            | 2048                   | Audio buffer size                                      |
+| `DTR_TARGET_FPS`              | 60                     | Target framerate                                       |
+| `DTR_JS_HEAP_MB`              | 64                     | QuickJS heap limit (MB)                                |
+| `DTR_JS_STACK_KB`             | 512                    | QuickJS stack limit (KB)                               |
+| `DTR_VERSION_STR`             | `""` (project version) | Engine version override                                |
+| `DTR_DEV_BUILD`               | OFF                    | Enable developer features                              |
+| `DTR_BUILD_EXAMPLES`          | ON                     | Build example projects                                 |
+| `DTR_BUILD_TESTS`             | ON                     | Build test suite                                       |
+| `DTR_WASM_CART_DIR`           | `examples/hello_world` | Cart to bundle in WASM builds                          |
+| `DTR_TEST_LAUNCHER`           | `""`                   | Command prefix for running tests (e.g. `arch;-x86_64`) |
+| `CMAKE_OSX_DEPLOYMENT_TARGET` | `11.0`                 | Oldest macOS the binaries run on                       |
 
 Example — a custom build with a tiny framebuffer:
 
