@@ -48,8 +48,11 @@ cmake --build build/release --config Release
 ### Run
 
 ```bash
-./build/debug/Debug/dithr path/to/cart.json
+./build/debug/dithr path/to/cart.json
 ```
+
+With a multi-config generator such as Visual Studio, the binary is in a
+per-configuration subdirectory: `build\debug\Debug\dithr.exe`.
 
 ### Run tests
 
@@ -182,8 +185,10 @@ A zero-dependency Node.js dev server is included:
 node tools/serve-wasm.js
 ```
 
-This serves `build/wasm/` on `http://localhost:8080` with the required
-COOP/COEP headers and gzip/Brotli content negotiation.
+This serves `build/wasm/` on `http://localhost:8080` with no-cache headers and
+gzip/Brotli content negotiation. It binds to `127.0.0.1` only; set
+`DTR_SERVE_HOST=0.0.0.0` to reach it from other devices on your network (this
+also applies to `watch-wasm.js`).
 
 Both `serve-wasm.js` and `watch-wasm.js` also serve an embed preview at
 `/__embed` (for example `http://localhost:8080/__embed`). It loads the game in
@@ -223,7 +228,7 @@ All console defaults can be overridden at configure time:
 | `DTR_TARGET_FPS`      | 60                     | Target framerate              |
 | `DTR_JS_HEAP_MB`      | 64                     | QuickJS heap limit (MB)       |
 | `DTR_JS_STACK_KB`     | 512                    | QuickJS stack limit (KB)      |
-| `DTR_VERSION_STR`     | `"0.5.6"`              | Engine version string         |
+| `DTR_VERSION_STR`     | `""` (project version) | Engine version override       |
 | `DTR_DEV_BUILD`       | OFF                    | Enable developer features     |
 | `DTR_BUILD_EXAMPLES`  | ON                     | Build example projects        |
 | `DTR_BUILD_TESTS`     | ON                     | Build test suite              |

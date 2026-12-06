@@ -74,17 +74,19 @@ dithrkit build --watch   # rebuild on changes
 
 ### `dithrkit serve [port]`
 
-Build and serve the cart in the browser. Exports the cart for WASM and starts a
-local HTTP server.
+Serve an existing web export in the browser. Run `dithrkit export --web` first;
+`serve` does not build or export the cart.
 
 ```bash
 dithrkit serve
 dithrkit serve 3000
 ```
 
-| Option       | Description                      |
-| ------------ | -------------------------------- |
-| `--port, -p` | Port to serve on (default: 8080) |
+| Option          | Description                                                   |
+| --------------- | ------------------------------------------------------------- |
+| `--port, -p`    | Port to serve on (default: 8080)                              |
+| `--dir <path>`  | Directory to serve (default: `build/web`)                     |
+| `--host <addr>` | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
 
 ### `dithrkit watch [port]`
 
@@ -97,9 +99,10 @@ dithrkit watch
 dithrkit watch 3000
 ```
 
-| Option       | Description                      |
-| ------------ | -------------------------------- |
-| `--port, -p` | Port to serve on (default: 8080) |
+| Option          | Description                                                   |
+| --------------- | ------------------------------------------------------------- |
+| `--port, -p`    | Port to serve on (default: 8080)                              |
+| `--host <addr>` | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
 
 ### `dithrkit export`
 
