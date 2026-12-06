@@ -212,7 +212,7 @@ gfx.print(`Score: ${score}`, 4, 4, 7);
 ```js
 let playerSpeed = 2;
 function updatePlayer(dt) {
-    /* ... */
+    // ...
 }
 ```
 
