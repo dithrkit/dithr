@@ -228,6 +228,24 @@ static void test_input_clear(void)
     printf("  PASS test_input_clear\n");
 }
 
+static void test_input_map_negative_count(void)
+{
+    dtr_input_state_t *inp;
+    dtr_binding_t      binds[1];
+
+    inp                = dtr_input_create();
+    binds[0].type      = DTR_BIND_KEY;
+    binds[0].code      = DTR_KEY_A;
+    binds[0].threshold = 0.0f;
+    dtr_input_map(inp, "fire", binds, -1);
+
+    assert(inp->action_count == 1);
+    assert(inp->actions[0].bind_count == 0);
+
+    dtr_input_destroy(inp);
+    printf("  PASS test_input_map_negative_count\n");
+}
+
 /* ------------------------------------------------------------------ */
 /*  Key name / scancode mapping                                        */
 /* ------------------------------------------------------------------ */
@@ -754,6 +772,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_input_map_and_query);
     DTR_RUN_TEST(test_input_unknown_action);
     DTR_RUN_TEST(test_input_clear);
+    DTR_RUN_TEST(test_input_map_negative_count);
     DTR_RUN_TEST(test_key_name);
     DTR_RUN_TEST(test_key_from_scancode);
     DTR_RUN_TEST(test_input_remap);

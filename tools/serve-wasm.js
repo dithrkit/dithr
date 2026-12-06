@@ -14,8 +14,11 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
+const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
 
 const PORT = parseInt(process.argv[2], 10) || 8080;
+/* Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network */
+const HOST = process.env.DTR_SERVE_HOST || "127.0.0.1";
 const SERVE_DIR = process.env.DTR_WASM_SERVE_DIR
     ? path.resolve(process.env.DTR_WASM_SERVE_DIR)
     : path.resolve(__dirname, "..", "build", "wasm");
@@ -53,8 +56,12 @@ function compressStream(encoding) {
 }
 
 const server = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://localhost:${PORT}`);
-    let relPath = decodeURIComponent(url.pathname);
+    let relPath = decodeRequestPath(req.url);
+    if (relPath === null) {
+        res.writeHead(400);
+        res.end("Bad Request");
+        return;
+    }
 
     if (handleEmbed(req, res, relPath)) return;
 
@@ -62,7 +69,7 @@ const server = http.createServer((req, res) => {
 
     // Prevent path traversal
     const filePath = path.resolve(SERVE_DIR, relPath.slice(1));
-    if (!filePath.startsWith(SERVE_DIR + path.sep) && filePath !== SERVE_DIR) {
+    if (!isInside(SERVE_DIR, filePath)) {
         res.writeHead(403);
         res.end("Forbidden");
         return;
@@ -99,7 +106,7 @@ const server = http.createServer((req, res) => {
 });
 
 function startServer() {
-    server.listen(PORT, () => {
+    server.listen(PORT, HOST, () => {
         const url = `http://localhost:${PORT}`;
         console.log(`Serving ${SERVE_DIR}`);
         console.log(`  → ${url}`);

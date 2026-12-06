@@ -18,6 +18,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync, spawn } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
+const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
 
 const CART_DIR = process.argv[2];
 if (!CART_DIR) {
@@ -26,6 +27,8 @@ if (!CART_DIR) {
 }
 
 const PORT = parseInt(process.argv[3], 10) || 8080;
+/* Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network */
+const HOST = process.env.DTR_SERVE_HOST || "127.0.0.1";
 const ROOT = path.resolve(__dirname, "..");
 const BUILD_DIR = path.join(ROOT, "build", "wasm");
 const CART_ABS = path.resolve(CART_DIR);
@@ -136,8 +139,12 @@ function compressStream(enc) {
 }
 
 const server = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://localhost:${PORT}`);
-    let relPath = decodeURIComponent(url.pathname);
+    let relPath = decodeRequestPath(req.url);
+    if (relPath === null) {
+        res.writeHead(400);
+        res.end("Bad Request");
+        return;
+    }
 
     if (handleEmbed(req, res, relPath)) return;
 
@@ -158,7 +165,7 @@ const server = http.createServer((req, res) => {
     if (relPath.startsWith("/__cart/")) {
         const cartRel = relPath.slice("/__cart/".length);
         const cartFile = path.join(CART_ABS, cartRel);
-        if (!cartFile.startsWith(CART_ABS)) {
+        if (!isInside(CART_ABS, cartFile)) {
             res.writeHead(403);
             res.end("Forbidden");
             return;
@@ -182,7 +189,7 @@ const server = http.createServer((req, res) => {
 
     // Prevent path traversal
     const filePath = path.join(BUILD_DIR, relPath);
-    if (!filePath.startsWith(BUILD_DIR)) {
+    if (!isInside(BUILD_DIR, filePath)) {
         res.writeHead(403);
         res.end("Forbidden");
         return;
@@ -367,7 +374,7 @@ console.log(`[watch] Watching ${CART_ABS} for changes`);
 /* ------------------------------------------------------------------ */
 
 function startServer() {
-    server.listen(PORT, () => {
+    server.listen(PORT, HOST, () => {
         const url = `http://localhost:${PORT}`;
         console.log(`[watch] Serving ${BUILD_DIR}`);
         console.log(`[watch]   → ${url}`);

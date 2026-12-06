@@ -7,7 +7,10 @@
 const fs = require("fs");
 const path = require("path");
 
-const TEMPLATES_DIR = path.join(__dirname, "templates");
+/* Single source of truth: the SDK's templates and type declarations */
+const SDK_DIR = path.join(__dirname, "..", "packages", "sdk");
+const TEMPLATES_DIR = path.join(SDK_DIR, "templates");
+const DTS_PATH = path.join(SDK_DIR, "types", "dithr.d.ts");
 
 const TEMPLATES = {
     blank: { js: "blank.js", ts: "blank.ts" },
@@ -119,8 +122,7 @@ function main() {
         fs.mkdirSync(path.join(dir, "types"), { recursive: true });
 
         // Copy dithr.d.ts
-        const dtsPath = path.join(TEMPLATES_DIR, "dithr.d.ts");
-        fs.copyFileSync(dtsPath, path.join(dir, "types", "dithr.d.ts"));
+        fs.copyFileSync(DTS_PATH, path.join(dir, "types", "dithr.d.ts"));
 
         // tsconfig.json
         const tsconfig = {
@@ -151,7 +153,7 @@ function main() {
         [
             `# ${name}`,
             "",
-            `A game made with [dithr](https://github.com/example/dithr).`,
+            `A game made with [dithr](https://github.com/dithrkit/dithr).`,
             "",
             "## Run",
             "",
