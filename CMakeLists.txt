@@ -286,6 +286,12 @@ endif()
 
 # --- Engine static library (everything except main.c) ---
 # Sources, libraries, and compile definitions are defined in src/CMakeLists.txt.
+# DTR_ENABLE_SIMD=OFF builds the scalar fallbacks even where SSE2 / NEON is
+# always available (x86-64, AArch64), so they can be tested.
+if (NOT DTR_ENABLE_SIMD)
+    list(APPEND DITHR_COMPILE_DEFS DTR_NO_SIMD=1)
+endif()
+
 add_subdirectory(src)
 
 # --- Executable ---

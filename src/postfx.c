@@ -50,6 +50,21 @@ void dtr_postfx_destroy(dtr_postfx_t *pfx)
 // Stack management
 // ------------------------------------------------------------------
 
+/**
+ * \brief           Clamp an effect strength to the documented 0..1 range
+ *
+ * Outside it the colour maths leaves 0..255, and converting a negative or
+ * NaN float to an unsigned channel is undefined (and differs between the
+ * SIMD and scalar paths).
+ */
+static float prv_clamp_strength(float strength)
+{
+    if (!(strength > 0.0f)) { // also catches NaN
+        return 0.0f;
+    }
+    return strength > 1.0f ? 1.0f : strength;
+}
+
 void dtr_postfx_push(dtr_postfx_t *pfx, dtr_postfx_id_t id, float strength)
 {
     if (pfx == NULL || pfx->count >= DTR_POSTFX_MAX_STACK || id >= DTR_POSTFX_BUILTIN_COUNT) {
@@ -57,7 +72,7 @@ void dtr_postfx_push(dtr_postfx_t *pfx, dtr_postfx_id_t id, float strength)
     }
 
     pfx->stack[pfx->count].id       = id;
-    pfx->stack[pfx->count].strength = strength;
+    pfx->stack[pfx->count].strength = prv_clamp_strength(strength);
     ++pfx->count;
 }
 
@@ -82,7 +97,7 @@ void dtr_postfx_set_param(dtr_postfx_t *pfx, int32_t index, int32_t param_idx, f
     if (param_idx < 0 || param_idx >= DTR_POSTFX_MAX_PARAMS) {
         return;
     }
-    pfx->stack[index].params[param_idx] = value;
+    pfx->stack[index].params[param_idx] = isfinite(value) ? value : 0.0f;
 }
 
 // ------------------------------------------------------------------
@@ -587,7 +602,7 @@ bool dtr_postfx_push_name(dtr_postfx_t *pfx, const char *name, float strength)
         return false;
     }
     pfx->stack[pfx->count].id       = id;
-    pfx->stack[pfx->count].strength = strength;
+    pfx->stack[pfx->count].strength = prv_clamp_strength(strength);
     SDL_strlcpy(pfx->stack[pfx->count].name, name, DTR_POSTFX_NAME_LEN);
     ++pfx->count;
     return true;
