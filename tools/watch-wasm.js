@@ -21,6 +21,7 @@ const zlib = require("node:zlib");
 const { execSync, spawn } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
 const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
+const { isRuntimeFile } = require("../packages/sdk/lib/cart-files.js");
 
 const CART_DIR = process.argv[2];
 if (!CART_DIR) {
@@ -172,6 +173,12 @@ const server = http.createServer((req, res) => {
         if (!isInside(CART_ABS, cartFile)) {
             res.writeHead(403);
             res.end("Forbidden");
+            return;
+        }
+        // Only files the cart needs at runtime; never source, .env, .git, ...
+        if (!isRuntimeFile(CART_ABS, path.relative(path.resolve(CART_ABS), cartFile))) {
+            res.writeHead(404);
+            res.end("Not Found");
             return;
         }
         fs.stat(cartFile, (err, stat) => {

@@ -519,6 +519,20 @@ static void test_ui_vsplit(void)
 // Runner
 // ==================================================================
 
+static void test_gfx_sheet_create_rejects_huge_sizes(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    // width * height would overflow the int32 pixel index (and 32-bit size_t)
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(46341, 46341, 8, 8)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(65536, 65536, 8, 8)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(4097, 8, 8, 8)"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(4096, 16, 8, 8)"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge_gfx");
@@ -556,6 +570,8 @@ int main(void)
     DTR_RUN_TEST(test_ui_inset);
     DTR_RUN_TEST(test_ui_hsplit);
     DTR_RUN_TEST(test_ui_vsplit);
+
+    DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
 
     DTR_TEST_END();
 }

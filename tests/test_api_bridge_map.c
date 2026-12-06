@@ -45,7 +45,7 @@ static test_ctx_t *prv_setup(void)
     DTR_ASSERT(tc->con.postfx != NULL);
     DTR_ASSERT(tc->con.cart != NULL);
 
-    tc->rt = dtr_runtime_create(&tc->con, 8, 256);
+    tc->rt = dtr_runtime_create(&tc->con, 8, 2048); // ASan inflates C frames
     DTR_ASSERT(tc->rt != NULL);
 
     return tc;
@@ -672,6 +672,130 @@ static void test_map_objects_with(void)
 }
 
 // ==================================================================
+// Cart code that frees map data in the middle of a map.* call
+// ==================================================================
+
+static void test_map_add_object_getter_removes_layer(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    DTR_ASSERT_EQ_INT(
+        prv_eval_i32(tc, "map.addObject(1, { get name() { map.removeLayer(1); return 'x'; } })"),
+        -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.layers().length"), 1);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_map_add_object_getter_grows_array(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    DTR_ASSERT_EQ_INT(
+        prv_eval_i32(tc,
+                     "map.addObject(1, { get name() {"
+                     "  for (var i = 0; i < 20; i++) map.addObject(1, { name: 'n' + i });"
+                     "  return 'outer'; } })"),
+        20);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.layerObjects(1).length"), 21);
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[20].name === 'outer'"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_map_set_object_getter_removes_layer(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    prv_eval_void(tc, "map.addObject(1, { name: 'a' })");
+    DTR_ASSERT(!prv_eval_bool(
+        tc, "map.setObject(1, 0, { get name() { map.removeLayer(1); return 'x'; } })"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_map_object_args_do_not_run_cart_code(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    prv_eval_void(tc, "map.addObject(1, { name: 'a', gid: 3 })");
+    prv_eval_void(tc, "var _ran = false");
+
+    // An object index argument is treated as missing; its valueOf never runs
+    DTR_ASSERT_EQ_INT(
+        prv_eval_i32(tc, "map.addObject({ valueOf() { _ran = true; return 1; } }, { name: 'b' })"),
+        -1);
+    DTR_ASSERT(!prv_eval_bool(tc, "_ran"));
+
+    // Result objects are built without calling prototype setters
+    prv_eval_void(tc,
+                  "Object.defineProperty(Object.prototype, 'gid', {"
+                  "  set(v) { _ran = true; map.removeLayer(1); }, configurable: true })");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.objects().length"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.objects()[0].gid"), 3);
+    DTR_ASSERT(!prv_eval_bool(tc, "_ran"));
+    prv_eval_void(tc, "delete Object.prototype.gid");
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_map_objects_with_props_getter_removes_layer(void)
+{
+    test_ctx_t       *tc;
+    JSContext        *ctx;
+    JSValue           global;
+    dtr_map_object_t *obj;
+
+    tc  = prv_setup_with_map();
+    ctx = tc->rt->ctx;
+    prv_register(tc, dtr_map_api_register);
+    tc->con.cart->ctx = ctx;
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    prv_eval_void(tc, "map.addObject(1, { name: 'a' })");
+    prv_eval_void(tc, "map.addObject(1, { name: 'b' })");
+    prv_eval_void(tc,
+                  "var _props = { get hp() { map.removeLayer(1); return 5; } };"
+                  "var _props2 = { hp: 5 };");
+
+    // Give both objects props, as an imported Tiled map would
+    global     = JS_GetGlobalObject(ctx);
+    obj        = &tc->con.cart->maps[0]->layers[1].objects[0];
+    obj->props = JS_GetPropertyStr(ctx, global, "_props");
+    obj        = &tc->con.cart->maps[0]->layers[1].objects[1];
+    obj->props = JS_GetPropertyStr(ctx, global, "_props2");
+    JS_FreeValue(ctx, global);
+
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.objectsWith('hp').length"), 2);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.layers().length"), 1);
+
+    // Free the map while the runtime is still alive (props belong to it)
+    dtr_cart_free_map(tc->con.cart, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// ==================================================================
 // map.flag
 // ==================================================================
 
@@ -828,6 +952,11 @@ int main(void)
 
     // map.objectsWith — 1 test
     DTR_RUN_TEST(test_map_objects_with);
+    DTR_RUN_TEST(test_map_add_object_getter_removes_layer);
+    DTR_RUN_TEST(test_map_add_object_getter_grows_array);
+    DTR_RUN_TEST(test_map_set_object_getter_removes_layer);
+    DTR_RUN_TEST(test_map_object_args_do_not_run_cart_code);
+    DTR_RUN_TEST(test_map_objects_with_props_getter_removes_layer);
 
     // map.flag — 1 test
     DTR_RUN_TEST(test_map_flag);

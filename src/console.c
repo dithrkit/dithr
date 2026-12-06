@@ -109,9 +109,11 @@ static void prv_console_cleanup(dtr_console_t *con)
     dtr_gamepad_destroy(con->gamepads);
     dtr_mouse_destroy(con->mouse);
     dtr_key_destroy(con->keys);
+    dtr_api_release_audio();
     dtr_audio_destroy(con->audio);
     dtr_gfx_destroy(con->graphics);
     dtr_cart_destroy(con->cart);
+    dtr_api_release_runtime(con->runtime);
     dtr_runtime_destroy(con->runtime);
     dtr_runtime_bc_cache_clear();
 
@@ -1403,6 +1405,7 @@ bool dtr_console_reload(dtr_console_t *con)
 
     if (!dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path)) {
         SDL_Log("hot-reload: eval failed — keeping old code");
+        dtr_api_release_runtime(new_rt);
         dtr_runtime_destroy(new_rt);
         SDL_free(new_code);
         SDL_free(saved_json);
@@ -1421,6 +1424,8 @@ bool dtr_console_reload(dtr_console_t *con)
     }
 
     dtr_event_clear(con->events, new_rt->ctx);
+    dtr_cart_rebind_ctx(con->cart, new_rt->ctx);
+    dtr_api_release_runtime(con->runtime);
     dtr_runtime_destroy(con->runtime);
 
     // Stash previous code for undo

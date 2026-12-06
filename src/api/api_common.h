@@ -95,6 +95,21 @@ void dtr_synth_api_register(JSContext *ctx, JSValue global);
 void dtr_touch_api_register(JSContext *ctx, JSValue global);
 void dtr_particles_api_register(JSContext *ctx, JSValue global);
 
+/**
+ * \brief           Release tween Promise callbacks held for \p ctx.
+ *
+ * Call before the runtime that owns \p ctx is destroyed (shutdown, restart
+ * or hot reload); the callbacks belong to that runtime.
+ */
+void dtr_tween_api_shutdown(JSContext *ctx);
+
+/**
+ * \brief           Release synth playback voices (tracks and streams).
+ *
+ * Call before the audio mixer is destroyed; the tracks belong to it.
+ */
+void dtr_synth_api_shutdown(void);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

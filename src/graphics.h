@@ -564,6 +564,14 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx);
 // ------------------------------------------------------------------------
 
 /**
+ * \brief           Largest sprite sheet width or height, in pixels
+ *
+ * Keeps width * height well inside int32 (pixel indices) and 32-bit
+ * size_t (wasm).
+ */
+#define DTR_SHEET_MAX_DIM 4096
+
+/**
  * \brief           Load sprite sheet from raw RGBA data and quantise to palette
  * \param[in]       gfx: Graphics state
  * \param[in]       rgba: RGBA pixel data

@@ -673,6 +673,110 @@ static void test_evt_invalid_args(void)
     DTR_PASS();
 }
 
+/** JS-callable dtr_event_flush, so a handler can trigger a nested flush. */
+static JSValue prv_js_flush(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    con = (dtr_console_t *)JS_GetContextOpaque(ctx);
+    dtr_event_flush(con->events);
+    return JS_UNDEFINED;
+}
+
+static void prv_emit_flush(test_ctx_t *tc, const char *code)
+{
+    prv_eval_void(tc, code);
+    dtr_event_flush(tc->con.events);
+}
+
+static void test_evt_once_off_self_during_flush(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_evt_api_register);
+    prv_eval_void(tc, "var _n = 0; var _h = evt.once('x', function() { _n++; evt.off(_h); })");
+    prv_emit_flush(tc, "evt.emit('x')");
+    prv_emit_flush(tc, "evt.emit('x')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_n"), 1);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_evt_off_self_during_flush(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_evt_api_register);
+    prv_eval_void(tc, "var _n = 0; var _other = 0");
+    prv_eval_void(tc, "evt.on('z', function() { _other++; })");
+    prv_eval_void(tc, "var _h = evt.on('z', function() { _n++; evt.off(_h); })");
+    prv_emit_flush(tc, "evt.emit('z')");
+    prv_emit_flush(tc, "evt.emit('z')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_n"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_other"), 2);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_evt_off_next_during_flush(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_evt_api_register);
+    // Handlers are linked at the chain head, so the second one runs first
+    prv_eval_void(tc, "var _a = 0; var _ha = evt.on('y', function() { _a++; })");
+    prv_eval_void(tc, "evt.on('y', function() { evt.off(_ha); })");
+    prv_emit_flush(tc, "evt.emit('y')");
+    prv_emit_flush(tc, "evt.emit('y')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_a"), 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_evt_once_reregister_during_flush(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_evt_api_register);
+    prv_eval_void(tc,
+                  "var _r = 0;"
+                  "function _f() { _r++; evt.once('r', _f); }"
+                  "evt.once('r', _f);");
+    prv_emit_flush(tc, "evt.emit('r')");
+    prv_emit_flush(tc, "evt.emit('r')");
+    prv_emit_flush(tc, "evt.emit('r')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_r"), 3);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_evt_nested_flush(void)
+{
+    test_ctx_t *tc = prv_setup();
+    JSValue     global;
+
+    prv_register(tc, dtr_evt_api_register);
+    global = JS_GetGlobalObject(tc->rt->ctx);
+    JS_SetPropertyStr(
+        tc->rt->ctx, global, "__flush", JS_NewCFunction(tc->rt->ctx, prv_js_flush, "__flush", 0));
+    JS_FreeValue(tc->rt->ctx, global);
+
+    prv_eval_void(tc,
+                  "var _g = 0; var _nested = 0;"
+                  "evt.on('go', function(p) {"
+                  "  _g += p.v;"
+                  "  if (!_nested++) { evt.emit('go', { v: 10 }); __flush(); }"
+                  "});");
+    prv_emit_flush(tc, "evt.emit('go', { v: 1 })");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_g"), 11);
+    DTR_ASSERT_EQ_INT(tc->con.events->queue_count, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // ==================================================================
 // Input API tests
 // ==================================================================
@@ -1124,6 +1228,31 @@ static void test_tween_cancel_invalid(void)
 
     prv_register(tc, dtr_tween_api_register);
     DTR_ASSERT(prv_eval_bool(tc, "tween.cancel(-1); true"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_seq_cancel_out_of_range(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "tween.seqCancel(64); tween.seqCancel(65536);"
+                             "tween.seqCancel(2147483647); true"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_release_runtime_frees_promises(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    prv_eval_void(tc, "var _t = tween.start(0, 1, 10); _t.done.catch(function() {});");
+    // Leaves no callbacks owned by the runtime, so it can be destroyed
+    dtr_api_release_runtime(tc->rt);
+    DTR_ASSERT(prv_eval_bool(tc, "tween.cancel(_t); true"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1617,6 +1746,11 @@ int main(void)
     DTR_RUN_TEST(test_evt_off);
     DTR_RUN_TEST(test_evt_emit_payload);
     DTR_RUN_TEST(test_evt_invalid_args);
+    DTR_RUN_TEST(test_evt_once_off_self_during_flush);
+    DTR_RUN_TEST(test_evt_off_self_during_flush);
+    DTR_RUN_TEST(test_evt_off_next_during_flush);
+    DTR_RUN_TEST(test_evt_once_reregister_during_flush);
+    DTR_RUN_TEST(test_evt_nested_flush);
 
     // Input API — 6 tests
     DTR_RUN_TEST(test_input_btn_unmapped);
@@ -1659,6 +1793,8 @@ int main(void)
     DTR_RUN_TEST(test_tween_ease_linear);
     DTR_RUN_TEST(test_tween_ease_endpoints);
     DTR_RUN_TEST(test_tween_cancel_invalid);
+    DTR_RUN_TEST(test_tween_seq_cancel_out_of_range);
+    DTR_RUN_TEST(test_tween_release_runtime_frees_promises);
     DTR_RUN_TEST(test_tween_sequence_basic);
     DTR_RUN_TEST(test_tween_sequence_invalid);
     DTR_RUN_TEST(test_tween_parallel_basic);

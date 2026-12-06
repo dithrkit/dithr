@@ -784,19 +784,45 @@ double dtr_cart_dget(dtr_cart_t *cart, int32_t slot)
  *
  * Stores under SDL_GetPrefPath("dithr", <title>)/save.json.
  */
+/**
+ * \brief           Turn a cart title into a single safe folder name.
+ *
+ * SDL_GetPrefPath uses the name as-is, so a title containing "/", "\\"
+ * or ".." could put the save file outside dithr's folder. Path separators,
+ * characters Windows forbids in names, and control characters become '_';
+ * a leading '.' becomes '_' so the name is never "." or ".." (or hidden).
+ */
+static void prv_safe_folder_name(const char *title, char *out, size_t out_sz)
+{
+    size_t len;
+
+    len = 0;
+    for (const char *src = title; *src != '\0' && len + 1 < out_sz; ++src) {
+        unsigned char chr;
+
+        chr = (unsigned char)*src;
+        if (chr < 0x20 || chr == 0x7f || SDL_strchr("/\\:*?\"<>|", (int)chr) != NULL ||
+            (len == 0 && chr == '.')) {
+            chr = '_';
+        }
+        out[len++] = (char)chr;
+    }
+    out[len] = '\0';
+
+    if (len == 0) {
+        SDL_strlcpy(out, "default", out_sz);
+    }
+}
+
 static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
 {
-    const char *title;
-    char       *pref;
+    char  folder[sizeof(cart->meta.title)];
+    char *pref;
 
     out[0] = '\0';
 
-    title = cart->meta.title;
-    if (title[0] == '\0') {
-        title = "default";
-    }
-
-    pref = SDL_GetPrefPath("dithr", title);
+    prv_safe_folder_name(cart->meta.title, folder, sizeof(folder));
+    pref = SDL_GetPrefPath("dithr", folder);
     if (pref == NULL) {
         return false;
     }
@@ -1008,6 +1034,72 @@ void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
     DTR_FREE(level->layers);
     DTR_FREE(level);
     cart->maps[idx] = NULL;
+}
+
+/**
+ * \brief           Copy a JSON-safe value from one context to another
+ * \return          The copy in \p dst, or JS_UNDEFINED if it can't be copied
+ */
+static JSValue prv_copy_json_value(JSContext *src, JSContext *dst, JSValueConst val)
+{
+    JSValue     json;
+    const char *str;
+    size_t      len;
+    JSValue     copy;
+
+    json = JS_JSONStringify(src, val, JS_UNDEFINED, JS_UNDEFINED);
+    if (JS_IsException(json)) {
+        JS_FreeValue(src, JS_GetException(src));
+        return JS_UNDEFINED;
+    }
+    str = JS_ToCStringLen(src, &len, json);
+    JS_FreeValue(src, json);
+    if (str == NULL) {
+        JS_FreeValue(src, JS_GetException(src));
+        return JS_UNDEFINED;
+    }
+    copy = JS_ParseJSON(dst, str, len, "<props>");
+    JS_FreeCString(src, str);
+    if (JS_IsException(copy)) {
+        JS_FreeValue(dst, JS_GetException(dst));
+        return JS_UNDEFINED;
+    }
+    return copy;
+}
+
+void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx)
+{
+    if (cart == NULL || cart->ctx == new_ctx) {
+        return;
+    }
+
+    for (int32_t mi = 0; mi < cart->map_count; ++mi) {
+        dtr_map_level_t *level;
+
+        level = cart->maps[mi];
+        if (level == NULL) {
+            continue;
+        }
+        for (int32_t li = 0; li < level->layer_count; ++li) {
+            for (int32_t oi = 0; oi < level->layers[li].object_count; ++oi) {
+                dtr_map_object_t *obj;
+                JSValue           copy;
+
+                obj = &level->layers[li].objects[oi];
+                if (JS_IsUndefined(obj->props)) {
+                    continue;
+                }
+                copy = JS_UNDEFINED;
+                if (cart->ctx != NULL) {
+                    copy = prv_copy_json_value(cart->ctx, new_ctx, obj->props);
+                    JS_FreeValue(cart->ctx, obj->props);
+                }
+                obj->props = copy;
+            }
+        }
+    }
+
+    cart->ctx = new_ctx;
 }
 
 void dtr_cart_destroy(dtr_cart_t *cart)
