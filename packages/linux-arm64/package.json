@@ -29,6 +29,9 @@
   "cpu": [
     "arm64"
   ],
+  "libc": [
+    "glibc"
+  ],
   "main": "index.js",
   "files": [
     "bin/",

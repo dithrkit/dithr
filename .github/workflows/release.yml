@@ -450,6 +450,10 @@ jobs:
                   cp npm-linux-arm64/bin/* packages/linux-arm64/bin/
                   cp npm-darwin-arm64/bin/* packages/darwin-arm64/bin/
                   cp npm-wasm/bin/* packages/wasm/bin/
+                  # npm only ships a LICENSE from the package folder itself
+                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
+                    cp LICENSE "packages/$pkg/LICENSE"
+                  done
                   chmod 0755 \
                       packages/linux-x64/bin/dithr \
                       packages/linux-arm64/bin/dithr \
@@ -464,6 +468,9 @@ jobs:
                   test -x packages/darwin-arm64/bin/dithr
                   test -s packages/wasm/bin/dithr.js
                   test -s packages/wasm/bin/dithr.wasm
+                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
+                    test -s "packages/$pkg/LICENSE"
+                  done
 
             - name: Set package versions from tag
               run: |

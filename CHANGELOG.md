@@ -56,6 +56,14 @@
 - `dithrkit export --init-shell` writes `cart.json` in Prettier's format, and
   `$` sequences in the cart title are kept as written in the web page.
 - `dithrkit --help` and `dithrkit <command> --help` exit with status 0.
+- Windows on ARM installs and runs the x64 runtime (through Windows' x64
+  emulation) instead of reporting an unsupported platform.
+- The Linux runtime packages declare that they need glibc, so npm skips them
+  on musl (Alpine) instead of installing a binary that fails with
+  `spawn ENOENT`.
+- Every published package includes the `LICENSE` file.
+- The "runtime not installed" hint from `dithrkit run` and `dithrkit dev`
+  names the package for the current platform, including Linux ARM64.
 
 ### Security
 

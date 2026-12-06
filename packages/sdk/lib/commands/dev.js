@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { getBinaryPath } = require("../binary.js");
+const { getBinaryPath, installHint } = require("../binary.js");
 const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
 const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
 
@@ -46,12 +46,7 @@ if (!fs.existsSync(cartJson)) {
 const binary = getBinaryPath();
 if (!fs.existsSync(binary)) {
     console.error(`dithr binary not found at: ${binary}`);
-    console.error(
-        "Install the platform package for your OS:\n" +
-            "  npm install @dithrkit/win32-x64   (Windows)\n" +
-            "  npm install @dithrkit/linux-x64    (Linux)\n" +
-            "  npm install @dithrkit/darwin-arm64  (macOS)",
-    );
+    console.error(installHint());
     process.exit(1);
 }
 
