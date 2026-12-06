@@ -636,6 +636,8 @@ jobs:
               run: |
                   mkdir -p build/npm-tarballs
                   for pkg in sdk create wasm win32-x64 linux-x64 linux-arm64 darwin-arm64; do
+                    # npm only ships a LICENSE from the package folder itself
+                    cp LICENSE "packages/$pkg/LICENSE"
                     npm pack "./packages/$pkg" --pack-destination build/npm-tarballs
                   done
 
@@ -652,6 +654,14 @@ jobs:
                   for dir in bin lib templates types configs; do
                     if ! tar tzf build/npm-tarballs/dithrkit-sdk-*.tgz | grep -q "package/$dir/"; then
                       echo "::error::SDK package missing $dir/"
+                      failed=1
+                    fi
+                  done
+
+                  # Every package must ship the license
+                  for tarball in build/npm-tarballs/*.tgz; do
+                    if ! tar tzf "$tarball" | grep -qx "package/LICENSE"; then
+                      echo "::error::$(basename "$tarball") is missing LICENSE"
                       failed=1
                     fi
                   done

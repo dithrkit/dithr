@@ -44,9 +44,12 @@ The fastest way to start making games with dithr. Requires
 [Node.js](https://nodejs.org/) >= 22.14.0. Node.js 26 LTS is recommended.
 
 Prebuilt native runtimes are currently published for Windows x64, Linux x64,
-Linux ARM64, and macOS ARM64. The Linux x64 release binary is built on Ubuntu
-22.04 for compatibility with glibc 2.35 and newer; Linux ARM64 uses the Ubuntu
-24.04 ARM runner.
+Linux ARM64, and macOS ARM64. Windows 11 on ARM uses the x64 runtime through
+Windows' built-in x64 emulation (Windows 10 on ARM can't run it). Intel Macs have no native runtime yet. The
+Linux x64 release binary is built on Ubuntu 22.04 for compatibility with glibc
+2.35 and newer; Linux ARM64 uses the Ubuntu 24.04 ARM runner. The Linux
+runtimes need glibc, so they don't install on musl-based distributions such as
+Alpine.
 
 ### Create a project
 

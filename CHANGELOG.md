@@ -74,6 +74,17 @@
 - Docs: `npm create @dithrkit my-game -- --ts` (npm ignored `--ts` and
   `--template` without the `--`), the `@dithrkit/linux-arm64` README's create
   command, `gfx.fset(n, mask)` replacing all flags, and the README's CI table.
+- Windows 11 on ARM runs the x64 runtime (through Windows' x64 emulation)
+  instead of reporting an unsupported platform. Windows 10 on ARM, which
+  can't emulate x64, still gets the unsupported-platform message.
+- The Linux runtime packages declare that they need glibc, so npm skips them
+  on musl (Alpine) instead of installing a binary that fails with
+  `spawn ENOENT`.
+- Every published package includes the `LICENSE` file.
+- `dithrkit run`, `dev` and `export` give the same advice when the runtime is
+  missing: the package to install, every runtime package on an unsupported
+  platform (including Linux ARM64), or `npm install --force` when the package
+  is installed without its binary.
 
 ### Security
 
