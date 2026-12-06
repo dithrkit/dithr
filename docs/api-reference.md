@@ -1,6 +1,6 @@
 # API Reference
 
-dithr exposes **19 namespaces** to cart JavaScript code. All functions are
+dithr exposes **20 namespaces** to cart JavaScript code. All functions are
 available as globals on their namespace object (e.g. `gfx.cls()`).
 
 ## Quick Start
@@ -15,7 +15,7 @@ entry point.
     "title": "My Cart",
 
     /* Path to the cart's JS entry point, relative to cart.json */
-    "code": { "path": "main.js" },
+    "code": "main.js",
 
     /* Logical resolution, and the window size it is scaled into */
     "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },

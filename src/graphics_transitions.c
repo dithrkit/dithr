@@ -25,8 +25,9 @@ static uint32_t prv_hash_pixel(int32_t x, int32_t y, int32_t seed)
 {
     uint32_t h;
 
-    h = (uint32_t)(x * 374761393 + y * 668265263 + seed * 2147483647);
-    h = (h ^ (h >> 13)) * 1274126177;
+    /* Unsigned arithmetic: wraparound is intended and well-defined */
+    h = ((uint32_t)x * 374761393U) + ((uint32_t)y * 668265263U) + ((uint32_t)seed * 2147483647U);
+    h = (h ^ (h >> 13)) * 1274126177U;
     h = h ^ (h >> 16);
     return h;
 }

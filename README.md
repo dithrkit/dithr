@@ -136,7 +136,7 @@ This creates `web/shell.html` and configures it in `cart.json`.
 | `npx dithrkit run`    | Run natively with hot-reload                      |
 | `npx dithrkit dev`    | Build TS in watch mode + run (native dev loop)    |
 | `npx dithrkit build`  | Bundle JS/TS source via esbuild                   |
-| `npx dithrkit serve`  | Build and serve in the browser                    |
+| `npx dithrkit serve`  | Serve an existing web export in the browser       |
 | `npx dithrkit watch`  | Build, serve, and live-reload on file changes     |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
 
@@ -167,8 +167,11 @@ cmake --build build/debug --config Debug
 ### Run
 
 ```bash
-./build/debug/Debug/dithr examples/hello_world/cart.json
+./build/debug/dithr examples/hello_world/cart.json
 ```
+
+With a multi-config generator such as Visual Studio, the binary is in a
+per-configuration subdirectory: `build\debug\Debug\dithr.exe`.
 
 See [docs/building.md](docs/building.md) for all presets (release,
 WASM) and available CMake cache variables.
@@ -195,7 +198,7 @@ Any final positional argument is the path to a `cart.json` file. The default is
 | Document                                   | Description                                              |
 | ------------------------------------------ | -------------------------------------------------------- |
 | [Getting Started](docs/getting-started.md) | Create, run, and export your first game                  |
-| [API Reference](docs/api-reference.md)     | All 19 JS namespaces with every function and constant    |
+| [API Reference](docs/api-reference.md)     | All 20 JS namespaces with every function and constant    |
 | [CLI Reference](docs/cli.md)               | SDK CLI commands and workflows                           |
 | [Cart Format](docs/cart-format.md)         | `cart.json` schema and asset conventions                 |
 | [Architecture](docs/architecture.md)       | Engine lifecycle, subsystem overview, design decisions   |

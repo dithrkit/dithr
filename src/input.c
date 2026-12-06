@@ -358,8 +358,13 @@ void dtr_input_map(dtr_input_state_t   *inp,
         SDL_strlcpy(act->name, action, DTR_INPUT_ACTION_LEN);
     }
 
+    if (bindings == NULL || count < 0) {
+        count = 0;
+    }
     act->bind_count = (count > DTR_INPUT_MAX_BINDINGS) ? DTR_INPUT_MAX_BINDINGS : count;
-    SDL_memcpy(act->bindings, bindings, (size_t)act->bind_count * sizeof(dtr_binding_t));
+    if (act->bind_count > 0) {
+        SDL_memcpy(act->bindings, bindings, (size_t)act->bind_count * sizeof(dtr_binding_t));
+    }
 }
 
 void dtr_input_remap(dtr_input_state_t   *inp,

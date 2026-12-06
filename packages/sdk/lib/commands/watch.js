@@ -7,6 +7,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync, spawn } = require("node:child_process");
 const { detectBuild, buildSync } = require("../build-helper.js");
+const { decodeRequestPath, isInside } = require("../request-path.js");
 
 function usage() {
     console.log("Usage: dithrkit watch [port] [options]");
@@ -15,6 +16,7 @@ function usage() {
     console.log("");
     console.log("Options:");
     console.log("  --port, -p <port>  Port to serve on (default: 8080)");
+    console.log("  --host <addr>      Address to bind (default: 127.0.0.1; use 0.0.0.0 for LAN)");
     console.log("  --help, -h         Show help");
     process.exit(1);
 }
@@ -23,9 +25,12 @@ const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) usage();
 
 let port = 8080;
+let host = "127.0.0.1";
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--port" || args[i] === "-p") {
         port = parseInt(args[++i], 10);
+    } else if (args[i] === "--host") {
+        host = args[++i];
     } else if (!isNaN(parseInt(args[i], 10))) {
         port = parseInt(args[i], 10);
     }
@@ -141,8 +146,12 @@ function compressStream(enc) {
 }
 
 const server = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://localhost:${port}`);
-    let relPath = decodeURIComponent(url.pathname);
+    let relPath = decodeRequestPath(req.url);
+    if (relPath === null) {
+        res.writeHead(400);
+        res.end("Bad Request");
+        return;
+    }
 
     /* SSE endpoint for live reload */
     if (relPath === "/__livereload") {
@@ -161,7 +170,7 @@ const server = http.createServer((req, res) => {
     if (relPath.startsWith("/__cart/")) {
         const cartRel = relPath.slice("/__cart/".length);
         const cartFile = path.resolve(cartDir, cartRel);
-        if (!cartFile.startsWith(cartDir + path.sep) && cartFile !== cartDir) {
+        if (!isInside(cartDir, cartFile)) {
             res.writeHead(403);
             res.end("Forbidden");
             return;
@@ -185,7 +194,7 @@ const server = http.createServer((req, res) => {
 
     // Prevent path traversal
     const filePath = path.resolve(buildDir, relPath.slice(1));
-    if (!filePath.startsWith(buildDir + path.sep) && filePath !== buildDir) {
+    if (!isInside(buildDir, filePath)) {
         res.writeHead(403);
         res.end("Forbidden");
         return;
@@ -388,7 +397,7 @@ process.on("SIGTERM", cleanup);
 /* ------------------------------------------------------------------ */
 
 function startServer() {
-    server.listen(port, () => {
+    server.listen(port, host, () => {
         const url = `http://localhost:${port}`;
         console.log(`[watch] Serving ${buildDir}`);
         console.log(`[watch]   → ${url}`);

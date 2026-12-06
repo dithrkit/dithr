@@ -581,6 +581,39 @@ static void test_gfx_dl_layer_order(void)
     DTR_PASS();
 }
 
+static void test_gfx_dl_extreme_layer_range(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint8_t         sheet_data[8 * 8];
+
+    dtr_gfx_cls(gfx, 0);
+    /* Top half colour 3, bottom half colour 5 */
+    memset(sheet_data, 3, 8 * 4);
+    memset(sheet_data + (8 * 4), 5, 8 * 4);
+
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = 8;
+    gfx->sheet.height = 8;
+    gfx->sheet.tile_w = 8;
+    gfx->sheet.tile_h = 8;
+    gfx->sheet.cols   = 1;
+    gfx->sheet.rows   = 1;
+    gfx->sheet.count  = 1;
+
+    /* Layer span overflows int32 — must fall back to a safe sort */
+    dtr_gfx_dl_begin(gfx);
+    dtr_gfx_dl_sspr(gfx, INT32_MAX, 0, 4, 4, 4, 0, 0, 4, 4);
+    dtr_gfx_dl_sspr(gfx, INT32_MIN, 0, 0, 4, 4, 0, 0, 4, 4);
+    dtr_gfx_dl_end(gfx);
+
+    /* Highest layer is drawn last */
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 1), 5);
+
+    gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 /* ------------------------------------------------------------------ */
 /*  Init default palette                                               */
 /* ------------------------------------------------------------------ */
@@ -834,6 +867,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_nine_slice_no_crash_small_dst);
     DTR_RUN_TEST(test_nine_slice_border_clamp);
     DTR_RUN_TEST(test_nine_slice_dl_dispatch);
+    DTR_RUN_TEST(test_gfx_dl_extreme_layer_range);
 
     DTR_TEST_END();
 }

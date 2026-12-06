@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync } = require("node:child_process");
+const { decodeRequestPath, isInside } = require("../request-path.js");
 
 function usage() {
     console.log("Usage: dithrkit serve [port] [options]");
@@ -14,8 +15,9 @@ function usage() {
     console.log("Serves from the build/web/ directory (created by dithrkit export --web).");
     console.log("");
     console.log("Options:");
-    console.log("  --dir <path>  Directory to serve (default: build/web)");
-    console.log("  --help, -h    Show help");
+    console.log("  --dir <path>   Directory to serve (default: build/web)");
+    console.log("  --host <addr>  Address to bind (default: 127.0.0.1; use 0.0.0.0 for LAN)");
+    console.log("  --help, -h     Show help");
     process.exit(1);
 }
 
@@ -23,11 +25,14 @@ const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) usage();
 
 let port = 8080;
+let host = "127.0.0.1";
 let serveDir = path.resolve("build", "web");
 
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--dir") {
         serveDir = path.resolve(args[++i]);
+    } else if (args[i] === "--host") {
+        host = args[++i];
     } else if (!isNaN(parseInt(args[i], 10))) {
         port = parseInt(args[i], 10);
     }
@@ -63,14 +68,18 @@ function compressStream(encoding) {
 }
 
 const server = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://localhost:${port}`);
-    let relPath = decodeURIComponent(url.pathname);
+    let relPath = decodeRequestPath(req.url);
+    if (relPath === null) {
+        res.writeHead(400);
+        res.end("Bad Request");
+        return;
+    }
 
     if (relPath === "/") relPath = "/index.html";
 
     // Prevent path traversal
     const filePath = path.resolve(serveDir, relPath.slice(1));
-    if (!filePath.startsWith(serveDir + path.sep) && filePath !== serveDir) {
+    if (!isInside(serveDir, filePath)) {
         res.writeHead(403);
         res.end("Forbidden");
         return;
@@ -107,7 +116,7 @@ const server = http.createServer((req, res) => {
 });
 
 function startServer() {
-    server.listen(port, () => {
+    server.listen(port, host, () => {
         const url = `http://localhost:${port}`;
         console.log(`Serving ${serveDir}`);
         console.log(`  → ${url}`);
