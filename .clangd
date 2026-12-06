@@ -1,9 +1,9 @@
 Diagnostics:
-  UnusedIncludes: Strict
-  MissingIncludes: None
+    UnusedIncludes: Strict
+    MissingIncludes: None
 CompileFlags:
-  CompilationDatabase: "build"
-  Add: [-Wno-unused-parameter]
+    CompilationDatabase: "build"
+    Add: [-Wno-unused-parameter]
 ClangTidy:
-  Add: true
-  ConfigFile: .clang-tidy
+    Add: true
+    ConfigFile: .clang-tidy

@@ -42,8 +42,6 @@ export function _init(): void {
     prvStatus(`loaded! clicks=${clickCount} high=${highScore}`);
 }
 
-
-
 export function _update(_dt: number): void {
     if (statusTimer > 0) --statusTimer;
 

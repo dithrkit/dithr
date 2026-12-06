@@ -91,7 +91,7 @@ if (useTypescript) {
     cart.buildCommand =
         "npx esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js";
 }
-fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify(cart, null, 4) + "\n");
+fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify(cart, null, 2) + "\n");
 
 // src/main.{js,ts} from template
 const tplFile = useTypescript ? TEMPLATES[template].ts : TEMPLATES[template].js;
@@ -105,7 +105,7 @@ if (useTypescript) {
         extends: "@dithrkit/sdk/configs/tsconfig.base.json",
         include: ["src/**/*.ts", "node_modules/@dithrkit/sdk/types/**/*.d.ts"],
     };
-    fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, 4) + "\n");
+    fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, 2) + "\n");
 }
 
 // .gitignore
@@ -168,7 +168,7 @@ const pkg = {
 Object.keys(pkg.scripts).forEach((k) => {
     if (pkg.scripts[k] === undefined) delete pkg.scripts[k];
 });
-fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg, null, 4) + "\n");
+fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
 
 // eslint.config.js — imports shared config from SDK
 if (useTypescript) {
@@ -229,6 +229,7 @@ const prettierrc = {
     singleQuote: true,
     trailingComma: "all",
     bracketSpacing: true,
+    overrides: [{ files: "*.json", options: { tabWidth: 2 } }],
 };
 fs.writeFileSync(path.join(dir, ".prettierrc"), JSON.stringify(prettierrc, null, 4) + "\n");
 

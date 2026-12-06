@@ -31,7 +31,5 @@
     "assets/sfx/hit.wav",
     "assets/sfx/coin.wav"
   ],
-  "music": [
-    "assets/music/theme.mp3"
-  ]
+  "music": ["assets/music/theme.mp3"]
 }

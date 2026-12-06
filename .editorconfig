@@ -41,3 +41,7 @@ indent_style = tab
 # Patch files should be treated as is
 [*.{diff,patch}]
 trim_trailing_whitespace = false
+
+# Long lines are expected in prose and generated lockfiles
+[{*.md,package-lock.json}]
+max_line_length = off
