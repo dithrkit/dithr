@@ -50,7 +50,6 @@ test("installHint lists every runtime package", () => {
 });
 
 test("a runtime package without its binary suggests a forced reinstall", (t) => {
-    const os = require("node:os");
     const { spawnSync } = require("node:child_process");
     const pkg = platformPackage();
     if (!pkg) {
@@ -58,26 +57,29 @@ test("a runtime package without its binary suggests a forced reinstall", (t) => 
         return;
     }
 
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-binary-"));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const pkgDir = path.join(root, "modules", ...pkg.split("/"));
-    fs.mkdirSync(pkgDir, { recursive: true });
-    fs.writeFileSync(
-        path.join(pkgDir, "index.js"),
-        `module.exports = ${JSON.stringify(path.join(pkgDir, "bin", "missing"))};\n`,
-    );
-    fs.writeFileSync(path.join(root, "cart.json"), '{"title":"x","code":"main.js"}\n');
-    fs.writeFileSync(path.join(root, "main.js"), "");
+    const script = `
+        const { getBinaryPath } = require(${JSON.stringify(require.resolve("../lib/binary.js"))});
+        getBinaryPath(() => "/nonexistent/dithr-binary");
+    `;
+    const result = spawnSync(process.execPath, ["-e", script], { encoding: "utf-8" });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /dithr binary not found at: \/nonexistent\/dithr-binary/);
+    assert.match(result.stderr, new RegExp(`npm install --force ${pkg}`));
+});
 
-    const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
-    for (const command of ["run", "export"]) {
-        const args = command === "export" ? ["export", "--desktop"] : ["run"];
-        const result = spawnSync(process.execPath, [cli, ...args], {
-            cwd: root,
-            encoding: "utf-8",
-            env: { ...process.env, NODE_PATH: path.join(root, "modules") },
-        });
-        assert.equal(result.status, 1, `${command}: ${result.stdout}`);
-        assert.match(result.stderr, new RegExp(`npm install --force ${pkg}`), command);
+test("a missing runtime package says which one to install", (t) => {
+    const { spawnSync } = require("node:child_process");
+    const pkg = platformPackage();
+    if (!pkg) {
+        t.skip("no runtime package for this platform");
+        return;
     }
+
+    const script = `
+        const { getBinaryPath } = require(${JSON.stringify(require.resolve("../lib/binary.js"))});
+        getBinaryPath(() => { throw new Error("MODULE_NOT_FOUND"); });
+    `;
+    const result = spawnSync(process.execPath, ["-e", script], { encoding: "utf-8" });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, new RegExp(`Run: npm install ${pkg}`));
 });

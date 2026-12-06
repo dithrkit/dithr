@@ -45,9 +45,10 @@ function installHint() {
 /**
  * Resolve the path to the native dithr binary for the current platform.
  * Prints what to do and exits if there is no usable binary.
+ * @param {(pkg: string) => string} [load]  Loads a runtime package (tests)
  * @returns {string} Absolute path to the binary.
  */
-function getBinaryPath() {
+function getBinaryPath(load = require) {
     const key = `${process.platform}-${process.arch}`;
     const pkg = platformPackage();
 
@@ -62,7 +63,7 @@ function getBinaryPath() {
 
     let binary;
     try {
-        binary = require(pkg);
+        binary = load(pkg);
     } catch {
         console.error(`Platform package ${pkg} is not installed.`);
         console.error(`Run: npm install ${pkg}`);
