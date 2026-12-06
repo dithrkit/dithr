@@ -200,6 +200,19 @@ cmake --preset pgo-use
 cmake --build --preset pgo-use
 ```
 
+## Testing the Scalar Fallbacks
+
+SIMD code in `src/simd.h` has a scalar fallback for every backend. x86-64 and
+AArch64 always have SSE2 / NEON, so a normal build never runs the fallbacks.
+Configure with `-DDTR_ENABLE_SIMD=OFF` to build them instead (CI does this in
+its "GCC Scalar" job):
+
+```bash
+cmake --preset debug -B build/scalar -DDTR_ENABLE_SIMD=OFF
+cmake --build build/scalar
+ctest --test-dir build/scalar --output-on-failure
+```
+
 ## WASM-Specific Notes
 
 - The WASM build uses `-Oz -flto` for minimal binary size.

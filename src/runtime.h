@@ -57,6 +57,14 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
 void dtr_runtime_destroy(dtr_runtime_t *rt);
 
 /**
+ * \brief           Change the JS heap and stack limits of a live runtime
+ * \param[in]       rt: Runtime (may be NULL)
+ * \param[in]       heap_bytes: Heap limit in bytes (must be > 0)
+ * \param[in]       stack_bytes: Stack limit in bytes (must be > 0)
+ */
+void dtr_runtime_set_limits(dtr_runtime_t *rt, size_t heap_bytes, size_t stack_bytes);
+
+/**
  * \brief           Drop all entries from the process-wide module bytecode
  *                  cache.  Call from console teardown.
  */

@@ -6,6 +6,7 @@
 #include "postfx.h"
 #include "test_harness.h"
 
+#include <math.h>
 #include <string.h>
 
 #define TW 16
@@ -306,6 +307,36 @@ static void test_postfx_apply_aberration(void)
     DTR_PASS();
 }
 
+static void test_postfx_strength_clamped(void)
+{
+    dtr_postfx_t *pfx = dtr_postfx_create(TW, TH);
+    uint32_t      pixels[TW * TH];
+
+    dtr_postfx_push(pfx, DTR_POSTFX_SCANLINES, -5.0f);
+    dtr_postfx_push(pfx, DTR_POSTFX_SCANLINES, 10.0f);
+    DTR_ASSERT(dtr_postfx_push_name(pfx, "scanlines", NAN));
+    DTR_ASSERT(pfx->stack[0].strength == 0.0f);
+    DTR_ASSERT(pfx->stack[1].strength == 1.0f);
+    DTR_ASSERT(pfx->stack[2].strength == 0.0f);
+
+    // Channels stay grey (no bleeding between R, G and B)
+    for (int32_t idx = 0; idx < TW * TH; ++idx) {
+        pixels[idx] = 0x808080FFu;
+    }
+    dtr_postfx_apply(pfx, pixels, TW, TH);
+    for (int32_t idx = 0; idx < TW * TH; ++idx) {
+        uint32_t px = pixels[idx];
+
+        DTR_ASSERT_EQ_INT((px >> 24) & 0xFF, (px >> 16) & 0xFF);
+        DTR_ASSERT_EQ_INT((px >> 16) & 0xFF, (px >> 8) & 0xFF);
+        DTR_ASSERT((px >> 24) <= 0x80);
+        DTR_ASSERT_EQ_INT(px & 0xFF, 0xFF);
+    }
+
+    dtr_postfx_destroy(pfx);
+    DTR_PASS();
+}
+
 static void test_postfx_apply_crt(void)
 {
     dtr_postfx_t *pfx = dtr_postfx_create(TW, TH);
@@ -479,6 +510,7 @@ int main(void)
     DTR_RUN_TEST(test_postfx_apply_scanlines);
     DTR_RUN_TEST(test_postfx_apply_aberration);
     DTR_RUN_TEST(test_postfx_apply_crt);
+    DTR_RUN_TEST(test_postfx_strength_clamped);
     DTR_RUN_TEST(test_postfx_apply_bloom);
     DTR_RUN_TEST(test_postfx_apply_bloom_below_threshold);
     DTR_RUN_TEST(test_postfx_apply_multiple_stacked);
