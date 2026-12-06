@@ -314,13 +314,14 @@ at runtime.
 
 ### Engine development scripts
 
-| Script                          | Usage                                                     | Description                                                         |
-| ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
-| `npm create @dithrkit`          | `npm create @dithrkit <name>`                             | Scaffold a new cart project (JS or TS)                              |
-| `tools/cart-export.js`          | `node tools/cart-export.js <cart.json> [--out file.html]` | Export a cart to standalone HTML                                    |
-| `tools/serve-wasm.js`           | `node tools/serve-wasm.js [port]`                         | WASM dev server (default port 8080)                                 |
-| `tools/watch-wasm.js`           | `node tools/watch-wasm.js <cart-dir>`                     | WASM dev server with file watching and live-reload                  |
-| `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>`            | Generate index.html linking to all built WASM examples (used by CI) |
+| Script                          | Usage                                                     | Description                                                                                                           |
+| ------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npm create @dithrkit`          | `npm create @dithrkit <name>`                             | Scaffold a new cart project (JS or TS)                                                                                |
+| `tools/cart-export.js`          | `node tools/cart-export.js <cart.json> [--out file.html]` | Export a cart to standalone HTML                                                                                      |
+| `tools/serve-wasm.js`           | `node tools/serve-wasm.js [port]`                         | WASM dev server (default port 8080)                                                                                   |
+| `tools/watch-wasm.js`           | `node tools/watch-wasm.js <cart-dir>`                     | WASM dev server with file watching and live-reload                                                                    |
+| `tools/stage-wasm-package.js`   | `node tools/stage-wasm-package.js [build-dir]`            | Copy a cart-free WASM build (`-DDTR_WASM_CART_DIR=`) into `packages/wasm/bin` to test `dithrkit export --web` locally |
+| `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>`            | Generate index.html linking to all built WASM examples (used by CI)                                                   |
 
 ### VS Code tasks
 
