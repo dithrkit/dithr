@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { getBinaryPath, installHint } = require("../binary.js");
+const { getBinaryPath } = require("../binary.js");
 const { childExitCode } = require("../child-process.js");
 const { detectBuild, buildSync } = require("../build-helper.js");
 
@@ -58,12 +58,6 @@ if (!skipBuild && detectBuild(path.resolve(cartDir))) {
 }
 
 const binary = getBinaryPath();
-
-if (!fs.existsSync(binary)) {
-    console.error(`dithr binary not found at: ${binary}`);
-    console.error(installHint());
-    process.exit(1);
-}
 
 const child = spawn(binary, [cartJson], {
     stdio: "inherit",

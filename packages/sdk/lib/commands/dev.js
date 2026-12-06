@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { getBinaryPath, installHint } = require("../binary.js");
+const { getBinaryPath } = require("../binary.js");
 const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
 const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
 
@@ -44,11 +44,6 @@ if (!fs.existsSync(cartJson)) {
 }
 
 const binary = getBinaryPath();
-if (!fs.existsSync(binary)) {
-    console.error(`dithr binary not found at: ${binary}`);
-    console.error(installHint());
-    process.exit(1);
-}
 
 const buildInfo = detectBuild(resolvedCartDir);
 let esbuildProc = null;
