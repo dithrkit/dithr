@@ -33,7 +33,7 @@ typedef struct dtr_bc_entry {
 } dtr_bc_entry_t;
 
 static dtr_bc_entry_t s_bc_cache[DTR_BC_CACHE_SIZE];
-static uint32_t       s_bc_lru_counter = 0;
+static uint32_t       s_bc_lru_counter;
 
 static dtr_bc_entry_t *prv_bc_lookup(const char *path, int64_t mtime)
 {

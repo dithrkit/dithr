@@ -19,7 +19,7 @@
 static JSValue prv_resolve[CONSOLE_MAX_TWEENS];
 static JSValue prv_reject[CONSOLE_MAX_TWEENS];
 static bool    prv_has_promise[CONSOLE_MAX_TWEENS];
-static bool    prv_inited = false;
+static bool    prv_inited;
 
 static void prv_init_promises(void)
 {

@@ -29,7 +29,7 @@ if (!CART_DIR) {
 }
 
 const PORT = parseInt(process.argv[3], 10) || 8080;
-/* Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network */
+// Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network
 const HOST = process.env.DTR_SERVE_HOST || "127.0.0.1";
 const ROOT = path.resolve(__dirname, "..");
 const BUILD_DIR = process.env.DTR_WASM_BUILD_DIR
@@ -37,7 +37,7 @@ const BUILD_DIR = process.env.DTR_WASM_BUILD_DIR
     : path.join(ROOT, "build", "wasm");
 const CART_ABS = path.resolve(CART_DIR);
 
-/* Read cart.json to determine the JS entry-point file */
+// Read cart.json to determine the JS entry-point file
 let ENTRY_JS = null;
 try {
     const cartJson = JSON.parse(fs.readFileSync(path.join(CART_ABS, "cart.json"), "utf8"));
@@ -46,12 +46,12 @@ try {
     }
 } catch (err) {
     console.warn("Failed to parse cart.json:", err.message);
-    /* cart.json missing or unparseable — fall back to treating all .js as entry */
+    // cart.json missing or unparseable — fall back to treating all .js as entry
 }
 
-/* ------------------------------------------------------------------ */
-/*  SSE live-reload                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  SSE live-reload
+// ------------------------------------------------------------------
 
 /** @type {Set<import("node:http").ServerResponse>} */
 const sseClients = new Set();
@@ -109,9 +109,9 @@ const RELOAD_SNIPPET = `
 </script>
 </head>`;
 
-/* ------------------------------------------------------------------ */
-/*  Static file server                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Static file server
+// ------------------------------------------------------------------
 
 const MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -152,7 +152,7 @@ const server = http.createServer((req, res) => {
 
     if (handleEmbed(req, res, relPath)) return;
 
-    /* SSE endpoint for live reload */
+    // SSE endpoint for live reload
     if (relPath === "/__livereload") {
         res.writeHead(200, {
             "Content-Type": "text/event-stream",
@@ -165,7 +165,7 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    /* Serve raw cart files for hot reload */
+    // Serve raw cart files for hot reload
     if (relPath.startsWith("/__cart/")) {
         const cartRel = relPath.slice("/__cart/".length);
         const cartFile = path.join(CART_ABS, cartRel);
@@ -214,7 +214,7 @@ const server = http.createServer((req, res) => {
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         res.setHeader("Pragma", "no-cache");
         res.setHeader("Expires", "0");
-        /* Inject live-reload snippet into HTML */
+        // Inject live-reload snippet into HTML
         if (mime.startsWith("text/html")) {
             fs.readFile(filePath, "utf8", (readErr, html) => {
                 if (readErr) {
@@ -254,9 +254,9 @@ const server = http.createServer((req, res) => {
     });
 });
 
-/* ------------------------------------------------------------------ */
-/*  Auto-rebuild on cart file changes                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Auto-rebuild on cart file changes
+// ------------------------------------------------------------------
 
 let building = false;
 let pendingRebuild = false;
@@ -301,7 +301,7 @@ function rebuild(openBrowser) {
     });
 }
 
-/* Debounce: collect rapid changes into a single rebuild */
+// Debounce: collect rapid changes into a single rebuild
 let debounceTimer = null;
 let pendingFiles = new Set();
 
@@ -328,7 +328,7 @@ function onCartChange(eventType, filename) {
         const files = [...pendingFiles];
         pendingFiles.clear();
 
-        /* Filter out any remaining unrecognised files (e.g. no extension) */
+        // Filter out any remaining unrecognised files (e.g. no extension)
         const known = files.filter((f) => path.extname(f) !== "");
         if (known.length === 0) return;
 
@@ -348,7 +348,7 @@ function onCartChange(eventType, filename) {
             });
 
         if (isEntryChange) {
-            /* Entry-point JS change — hot reload without cmake rebuild */
+            // Entry-point JS change — hot reload without cmake rebuild
             console.log(`[watch] JS entry changed: ${known.join(", ")} — hot-reloading`);
             for (const client of sseClients) {
                 for (const f of known) {
@@ -356,7 +356,7 @@ function onCartChange(eventType, filename) {
                 }
             }
         } else if (assetOnly) {
-            /* Asset-only change — reload assets without cmake rebuild */
+            // Asset-only change — reload assets without cmake rebuild
             console.log(`[watch] Assets changed: ${known.join(", ")} — asset-reloading`);
             for (const client of sseClients) {
                 for (const f of known) {
@@ -364,7 +364,7 @@ function onCartChange(eventType, filename) {
                 }
             }
         } else {
-            /* Non-JS change — full rebuild + page reload */
+            // Non-JS change — full rebuild + page reload
             rebuild(false);
         }
     }, 300);
@@ -373,9 +373,9 @@ function onCartChange(eventType, filename) {
 fs.watch(CART_ABS, { recursive: true }, onCartChange);
 console.log(`[watch] Watching ${CART_ABS} for changes`);
 
-/* ------------------------------------------------------------------ */
-/*  Start server                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Start server
+// ------------------------------------------------------------------
 
 function startServer() {
     server.listen(PORT, HOST, () => {
@@ -393,7 +393,7 @@ function startServer() {
                       : `xdg-open ${url}`;
             execSync(cmd, { stdio: "ignore" });
         } catch {
-            /* ignore */
+            // ignore
         }
     });
 
@@ -418,7 +418,7 @@ function startServer() {
                     execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
                 }
             } catch {
-                /* ignore */
+                // ignore
             }
             setTimeout(startServer, 500);
         } else {
