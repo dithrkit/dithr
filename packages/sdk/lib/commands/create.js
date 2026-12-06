@@ -164,6 +164,9 @@ const pkg = {
                   "eslint-config-prettier": "^10.0.0",
               }),
     },
+    // npm 11 blocks dependency install scripts unless approved. esbuild (used by
+    // the SDK) needs its postinstall step to verify its platform binary.
+    allowScripts: { esbuild: true },
 };
 // Remove undefined scripts
 Object.keys(pkg.scripts).forEach((k) => {
