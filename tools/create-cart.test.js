@@ -8,6 +8,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const SDK_DIR = path.join(__dirname, "..", "packages", "sdk");
+const { unformattedFiles } = require("../packages/sdk/test/prettier-check.js");
 
 test("create-cart scaffolds from the SDK templates and type declarations", (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-cart-"));
@@ -28,3 +29,17 @@ test("create-cart scaffolds from the SDK templates and type declarations", (t) =
         read(path.join(SDK_DIR, "types", "dithr.d.ts")),
     );
 });
+
+for (const args of [[], ["--ts"]]) {
+    test(`create-cart output is Prettier-formatted (${args.join(" ") || "js"})`, async (t) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-cart-"));
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+        execFileSync(process.execPath, [path.join(__dirname, "create-cart.js"), "game", ...args], {
+            cwd: root,
+            stdio: "ignore",
+        });
+
+        assert.deepEqual(await unformattedFiles(path.join(root, "game")), []);
+    });
+}
