@@ -40,6 +40,7 @@ struct dtr_audio {
     float channel_volume[CONSOLE_MAX_CHANNELS];
 
     int32_t current_music_idx; /**< Index of currently playing music (-1 = none) */
+    int32_t next_auto_channel; /**< Channel reused by sfx auto-play when all are busy */
 
     bool initialized;
 };
@@ -51,12 +52,19 @@ void         dtr_audio_clear_sfx(dtr_audio_t *aud);
 void         dtr_audio_clear_music(dtr_audio_t *aud);
 
 // SFX
-bool  dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len);
-void  dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t length);
-void  dtr_sfx_stop(dtr_audio_t *aud, int32_t channel);
-void  dtr_sfx_volume(dtr_audio_t *aud, float vol, int32_t channel);
-float dtr_sfx_get_volume(dtr_audio_t *aud, int32_t channel);
-bool  dtr_sfx_playing(dtr_audio_t *aud, int32_t channel);
+bool dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len);
+/**
+ * \brief           Play a sound effect
+ * \param[in]       channel: Channel to use, or -1 for the first free channel
+ *                      (a busy one is reused when all are playing)
+ * \param[in]       loops: Extra repeats after the first play; -1 = forever
+ * \return          Channel used, or -1 if nothing was played
+ */
+int32_t dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t loops);
+void    dtr_sfx_stop(dtr_audio_t *aud, int32_t channel);
+void    dtr_sfx_volume(dtr_audio_t *aud, float vol, int32_t channel);
+float   dtr_sfx_get_volume(dtr_audio_t *aud, int32_t channel);
+bool    dtr_sfx_playing(dtr_audio_t *aud, int32_t channel);
 
 // Music
 bool    dtr_audio_load_music(dtr_audio_t *aud, const uint8_t *data, size_t len);
