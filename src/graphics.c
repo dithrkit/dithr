@@ -811,6 +811,44 @@ void dtr_gfx_rect(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
     }
 }
 
+/**
+ * \brief           Narrow a row range (world space) to the rows that are visible
+ *
+ * Fill loops walk one row at a time; clamping first keeps a huge shape
+ * (e.g. rectfill(0, 0, 0, 2147483647)) from looping billions of times.
+ * \return          false if no row of the range is visible
+ */
+static bool prv_visible_rows(const dtr_graphics_t *gfx, int32_t *min_y, int32_t *max_y)
+{
+    int64_t top;
+    int64_t bottom;
+
+    top    = (int64_t)gfx->clip_y + gfx->camera_y;
+    bottom = top + gfx->clip_h - 1;
+    if ((int64_t)*max_y < top || (int64_t)*min_y > bottom) {
+        return false;
+    }
+    if ((int64_t)*min_y < top) {
+        *min_y = (int32_t)top;
+    }
+    if ((int64_t)*max_y > bottom) {
+        *max_y = (int32_t)bottom;
+    }
+    return true;
+}
+
+/** Clamp a span x coordinate to half the int32 range (see prv_hline). */
+static double prv_clamp_span_x(double val)
+{
+    if (val < (double)(INT32_MIN / 2)) {
+        return (double)(INT32_MIN / 2);
+    }
+    if (val > (double)(INT32_MAX / 2)) {
+        return (double)(INT32_MAX / 2);
+    }
+    return val;
+}
+
 void dtr_gfx_rectfill(dtr_graphics_t *gfx,
                       int32_t         x0,
                       int32_t         y0,
@@ -827,6 +865,9 @@ void dtr_gfx_rectfill(dtr_graphics_t *gfx,
     max_x = (x0 > x1) ? x0 : x1;
     min_y = (y0 < y1) ? y0 : y1;
     max_y = (y0 > y1) ? y0 : y1;
+    if (!prv_visible_rows(gfx, &min_y, &max_y)) {
+        return;
+    }
 
     for (int32_t row = min_y; row <= max_y; ++row) {
         prv_hline(gfx, min_x, max_x, row, col);
@@ -939,6 +980,43 @@ void dtr_gfx_circfill(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint
         return;
     }
 
+    /*
+     * The midpoint loop below runs about 0.7 * r times. For radii far
+     * larger than any screen, scan only the visible rows instead.
+     */
+    if (r > CONSOLE_MAX_WINDOW_SIZE) {
+        int64_t top;
+        int64_t bottom;
+        int32_t min_y;
+        int32_t max_y;
+
+        top    = (int64_t)y - r;
+        bottom = (int64_t)y + r;
+        min_y  = (int32_t)(top < INT32_MIN ? INT32_MIN : top);
+        max_y  = (int32_t)(bottom > INT32_MAX ? INT32_MAX : bottom);
+        if (!prv_visible_rows(gfx, &min_y, &max_y)) {
+            return;
+        }
+        for (int32_t row = min_y; row <= max_y; ++row) {
+            double  dy_f;
+            int64_t half;
+            int64_t left;
+            int64_t right;
+
+            dy_f  = (double)row - (double)y;
+            half  = (int64_t)sqrt(((double)r * (double)r) - (dy_f * dy_f));
+            left  = (int64_t)x - half;
+            right = (int64_t)x + half;
+            // Keep x within half the int32 range so the camera offset can't overflow
+            prv_hline(gfx,
+                      (int32_t)(left < INT32_MIN / 2 ? INT32_MIN / 2 : left),
+                      (int32_t)(right > INT32_MAX / 2 ? INT32_MAX / 2 : right),
+                      row,
+                      col);
+        }
+        return;
+    }
+
     // Midpoint circle algorithm — draw horizontal spans
     dx_val = r;
     dy_val = 0;
@@ -1016,36 +1094,44 @@ void dtr_gfx_trifill(dtr_graphics_t *gfx,
 
     min_y = y0;
     max_y = y2;
+    if (!prv_visible_rows(gfx, &min_y, &max_y)) {
+        return;
+    }
 
     for (int32_t row = min_y; row <= max_y; ++row) {
-        float   xa;
-        float   xb;
+        double  xa;
+        double  xb;
+        double  lo;
+        double  hi;
         int32_t left;
         int32_t right;
 
-        // Compute horizontal span using edge interpolation
+        // Edge interpolation in double: coordinate differences can overflow int32
         if (y2 != y0) {
-            xa = (float)x0 + (float)(x2 - x0) * (float)(row - y0) / (float)(y2 - y0);
+            xa = (double)x0 + (((double)x2 - x0) * ((double)row - y0) / ((double)y2 - y0));
         } else {
-            xa = (float)x0;
+            xa = (double)x0;
         }
 
         if (row < y1) {
             if (y1 != y0) {
-                xb = (float)x0 + (float)(x1 - x0) * (float)(row - y0) / (float)(y1 - y0);
+                xb = (double)x0 + (((double)x1 - x0) * ((double)row - y0) / ((double)y1 - y0));
             } else {
-                xb = (float)x0;
+                xb = (double)x0;
             }
         } else {
             if (y2 != y1) {
-                xb = (float)x1 + (float)(x2 - x1) * (float)(row - y1) / (float)(y2 - y1);
+                xb = (double)x1 + (((double)x2 - x1) * ((double)row - y1) / ((double)y2 - y1));
             } else {
-                xb = (float)x1;
+                xb = (double)x1;
             }
         }
 
-        left  = (int32_t)floorf(xa < xb ? xa : xb);
-        right = (int32_t)ceilf(xa > xb ? xa : xb);
+        // Keep x within half the int32 range so the camera offset can't overflow
+        lo    = prv_clamp_span_x(floor(xa < xb ? xa : xb));
+        hi    = prv_clamp_span_x(ceil(xa > xb ? xa : xb));
+        left  = (int32_t)lo;
+        right = (int32_t)hi;
 
         prv_hline(gfx, left, right, row, col);
     }
@@ -1611,12 +1697,14 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
             const uint8_t *sheet  = sht->pixels;
 
             for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
-                int32_t        row;
-                int32_t        src_y;
-                int32_t        row_off;
-                uint8_t       *dst_row;
+                int32_t  row;
+                int32_t  src_y;
+                int32_t  row_off;
+                uint8_t *dst_row;
+#if DTR_HAS_SIMD
                 const uint8_t *src_ptr;
                 int32_t        span;
+#endif
 
                 row     = scr_y - dst_y0;
                 src_y   = flip_y ? (tile_h - 1 - row) : row;
@@ -2499,12 +2587,14 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
             vis_y1 = (tile_dy1 < clip_b) ? tile_dy1 : clip_b;
 
             for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
-                int32_t        src_row;
-                int32_t        row_off;
-                uint8_t       *dst_row;
-                uint16_t       row_pat;
+                int32_t  src_row;
+                int32_t  row_off;
+                uint8_t *dst_row;
+                uint16_t row_pat;
+#if DTR_HAS_SIMD
                 const uint8_t *src_ptr;
                 int32_t        span;
+#endif
 
                 src_row = scr_y - tile_dy;
                 row_off = (sy0 + src_row) * sht_w + sx0;
@@ -2530,7 +2620,7 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
                         uint8_t col;
 
                         src_col = scr_x - tile_dx;
-                        col     = sheet[row_off + sx0 + src_col];
+                        col     = sheet[row_off + src_col];
                         if (transp[col]) {
                             continue;
                         }

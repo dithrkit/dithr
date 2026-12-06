@@ -247,7 +247,7 @@ bool dtr_gamepad_btn(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index)
     if (index < 0 || index >= DTR_MAX_GAMEPADS) {
         return false;
     }
-    if (!gp->pads[index].connected || b >= DTR_PAD_BTN_COUNT) {
+    if (!gp->pads[index].connected || (int32_t)b < 0 || b >= DTR_PAD_BTN_COUNT) {
         return false;
     }
     return gp->pads[index].btn_current[b];
@@ -258,7 +258,7 @@ bool dtr_gamepad_btnp(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index)
     if (index < 0 || index >= DTR_MAX_GAMEPADS) {
         return false;
     }
-    if (!gp->pads[index].connected || b >= DTR_PAD_BTN_COUNT) {
+    if (!gp->pads[index].connected || (int32_t)b < 0 || b >= DTR_PAD_BTN_COUNT) {
         return false;
     }
     return gp->pads[index].btn_pressed[b];
@@ -269,7 +269,7 @@ float dtr_gamepad_axis(dtr_gamepad_state_t *gp, dtr_pad_axis_t a, int32_t index)
     if (index < 0 || index >= DTR_MAX_GAMEPADS) {
         return 0.0f;
     }
-    if (!gp->pads[index].connected || a >= DTR_PAD_AXIS_COUNT) {
+    if (!gp->pads[index].connected || (int32_t)a < 0 || a >= DTR_PAD_AXIS_COUNT) {
         return 0.0f;
     }
     return gp->pads[index].axes[a];
