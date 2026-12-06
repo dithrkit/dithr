@@ -5,6 +5,9 @@
 ### Added
 
 - Configurable native `display.fullscreen`.
+- `/__embed` preview page in `serve-wasm.js` and `watch-wasm.js` that hosts the
+  game in a cross-origin iframe of a chosen size (Poki and itch.io presets) to
+  check embedded behavior locally.
 - `display.windowWidth` and `display.windowHeight` set the native window size
   and cap the web canvas on top-level pages; `sys.windowSize()` reads or
   resizes the window, and `--window WxH` overrides it from the command line.
