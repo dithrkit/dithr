@@ -7,8 +7,6 @@
 #include "../graphics.h"
 #include "api_common.h"
 
-#include <SDL3_image/SDL_image.h>
-
 #define GFX(ctx) (dtr_api_get_console(ctx)->graphics)
 
 /**
@@ -1224,7 +1222,7 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    ok = IMG_SavePNG(surface, full);
+    ok = SDL_SavePNG(surface, full);
     SDL_DestroySurface(surface);
     SDL_free(rgba);
 

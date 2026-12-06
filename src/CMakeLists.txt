@@ -57,7 +57,6 @@ endif()
 target_link_libraries(dithr_core_obj PUBLIC
     SDL3::SDL3
     SDL3_mixer::SDL3_mixer
-    SDL3_image::SDL3_image
     quickjs
 )
 target_compile_definitions(dithr_core_obj PUBLIC ${DITHR_COMPILE_DEFS})
@@ -68,7 +67,6 @@ target_include_directories(dithr_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(dithr_core PUBLIC
     SDL3::SDL3
     SDL3_mixer::SDL3_mixer
-    SDL3_image::SDL3_image
     quickjs
 )
 if (NOT MSVC)
@@ -86,7 +84,6 @@ target_include_directories(dithr_core_test PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(dithr_core_test PRIVATE
     SDL3::SDL3
     SDL3_mixer::SDL3_mixer
-    SDL3_image::SDL3_image
     quickjs
 )
 if (NOT MSVC)
