@@ -327,8 +327,6 @@ function drawInputPage() {
         y += gap;
     }
 
-    y += gap;
-
     // Moving object
     gfx.rectfill(remapObjX - 8, 120, remapObjX + 8, 136, 12);
     gfx.rect(remapObjX - 8, 120, remapObjX + 8, 136, 7);

@@ -181,7 +181,7 @@ export function _draw(): void {
             let sideY = raySin < 0 ? (py - mapY) * deltaY : (mapY + 1 - py) * deltaY;
 
             // DDA traversal — inline map lookup
-            let side = 0;
+            let side: number;
             for (;;) {
                 if (sideX < sideY) {
                     sideX += deltaX;

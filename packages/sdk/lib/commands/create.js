@@ -154,7 +154,10 @@ const pkg = {
     },
     devDependencies: {
         "@dithrkit/sdk": `^${SDK_VERSION}`,
-        eslint: "^9.0.0",
+        // The SDK's shared ESLint config loads @eslint/js, which ESLint 10 no
+        // longer installs itself
+        "@eslint/js": "^10.0.0",
+        eslint: "^10.0.0",
         prettier: "^3.0.0",
         ...(useTypescript
             ? {
