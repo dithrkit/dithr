@@ -32,6 +32,7 @@
     "./configs/tsconfig.base.json": "./configs/tsconfig.base.json",
     "./configs/eslint": "./configs/eslint.config.js",
     "./lib/commands/create.js": "./lib/commands/create.js",
+    "./lib/node-version.js": "./lib/node-version.js",
     "./types/*": "./types/*"
   },
   "files": [
