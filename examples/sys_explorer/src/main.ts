@@ -10,7 +10,6 @@
 
 // --- FPS widget ----------------------------------------------------------
 
-
 // -------------------------------------------------------------------------
 
 let page = 0;
@@ -124,7 +123,6 @@ export function _init(): void {
 }
 
 export function _update(_dt: number): void {
-
     // Page navigation with auto-repeating keys
     if (key.btnr(key.RIGHT)) {
         page = (page + 1) % NUM_PAGES;

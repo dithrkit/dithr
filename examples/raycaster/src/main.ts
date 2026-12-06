@@ -53,7 +53,6 @@ let py = 2.5;
 let pa = 0; // angle in radians
 let showMinimap = true; // toggle with M key
 
-
 // --- Helpers ---------------------------------------------------------
 
 function mapAt(x: number, y: number) {
@@ -77,7 +76,6 @@ export function _init(): void {
 }
 
 export function _update(dt: number): void {
-
     // Toggle minimap
     if (key.btnp(key.M)) showMinimap = !showMinimap;
 

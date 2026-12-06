@@ -117,7 +117,13 @@ function ditherCheck(px: number, py: number) {
 // ─── Geometry helpers ────────────────────────────────────────────────────────
 
 // Bresenham line: calls plot(x,y) for each pixel
-function bresenhamLine(x0: number, y0: number, x1: number, y1: number, plot: (x: number, y: number) => void) {
+function bresenhamLine(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    plot: (x: number, y: number) => void,
+) {
     const dx = Math.abs(x1 - x0);
     const dy = Math.abs(y1 - y0);
     const sx = x0 < x1 ? 1 : -1;
@@ -167,7 +173,12 @@ function midpointCircle(cx: number, cy: number, r: number, plot: (x: number, y: 
 }
 
 // Filled midpoint circle
-function midpointCircleFill(cx: number, cy: number, r: number, plot: (x: number, y: number) => void) {
+function midpointCircleFill(
+    cx: number,
+    cy: number,
+    r: number,
+    plot: (x: number, y: number) => void,
+) {
     if (r <= 0) {
         plot(cx, cy);
         return;
@@ -316,7 +327,11 @@ function handleFill(mPress: boolean, base: { x: number; y: number }, cw: number,
     }
 }
 
-function handleRect(mBtn: boolean, mPress: boolean, symSet: (x: number, y: number, col: number) => void) {
+function handleRect(
+    mBtn: boolean,
+    mPress: boolean,
+    symSet: (x: number, y: number, col: number) => void,
+) {
     if (st.sprTool !== TOOL_RECT) return;
     if (mPress && st.sprHoverX >= 0) {
         st.sprRectAnchor = { x: st.sprHoverX, y: st.sprHoverY };
@@ -340,7 +355,13 @@ function handleRect(mBtn: boolean, mPress: boolean, symSet: (x: number, y: numbe
     }
 }
 
-function handleLine(mBtn: boolean, mPress: boolean, cw: number, ch: number, symSet: (x: number, y: number, col: number) => void) {
+function handleLine(
+    mBtn: boolean,
+    mPress: boolean,
+    cw: number,
+    ch: number,
+    symSet: (x: number, y: number, col: number) => void,
+) {
     if (st.sprTool !== TOOL_LINE) return;
     if (mPress && st.sprHoverX >= 0) {
         st.sprLineAnchor = { x: st.sprHoverX, y: st.sprHoverY };
@@ -366,7 +387,13 @@ function handleLine(mBtn: boolean, mPress: boolean, cw: number, ch: number, symS
     }
 }
 
-function handleCircle(mBtn: boolean, mPress: boolean, cw: number, ch: number, symSet: (x: number, y: number, col: number) => void) {
+function handleCircle(
+    mBtn: boolean,
+    mPress: boolean,
+    cw: number,
+    ch: number,
+    symSet: (x: number, y: number, col: number) => void,
+) {
     if (st.sprTool !== TOOL_CIRC) return;
     if (mPress && st.sprHoverX >= 0) {
         st.sprCircAnchor = { x: st.sprHoverX, y: st.sprHoverY };
@@ -390,7 +417,13 @@ function handleCircle(mBtn: boolean, mPress: boolean, cw: number, ch: number, sy
     }
 }
 
-function handleSelection(mBtn: boolean, mPress: boolean, base: { x: number; y: number }, cw: number, ch: number) {
+function handleSelection(
+    mBtn: boolean,
+    mPress: boolean,
+    base: { x: number; y: number },
+    cw: number,
+    ch: number,
+) {
     if (st.sprTool !== TOOL_SEL) return;
     if (mPress && st.sprHoverX >= 0) {
         if (st.sprSelFloat) {
@@ -977,7 +1010,16 @@ export function updateSpriteEditor(dt: number) {
 }
 
 // ── Flood fill helper ──
-function floodFill(baseX: number, baseY: number, tileW: number, tileH: number, startX: number, startY: number, target: number, fill: number) {
+function floodFill(
+    baseX: number,
+    baseY: number,
+    tileW: number,
+    tileH: number,
+    startX: number,
+    startY: number,
+    target: number,
+    fill: number,
+) {
     const stack = [startX + startY * tileW];
     const visited = new Uint8Array(tileW * tileH);
     while (stack.length > 0) {
@@ -1002,7 +1044,15 @@ function floodFill(baseX: number, baseY: number, tileW: number, tileH: number, s
 }
 
 // ── Rectangle outline helper ──
-function plotRect(x0: number, y0: number, x1: number, y1: number, col: number, filled: boolean, plotFn: (x: number, y: number, col: number) => void) {
+function plotRect(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    col: number,
+    filled: boolean,
+    plotFn: (x: number, y: number, col: number) => void,
+) {
     const rx0 = Math.min(x0, x1);
     const ry0 = Math.min(y0, y1);
     const rx1 = Math.max(x0, x1);
@@ -1017,7 +1067,12 @@ function plotRect(x0: number, y0: number, x1: number, y1: number, col: number, f
 
 // ─── Selection/marquee helpers ───────────────────────────────────────────────
 
-function liftSelection(base: { x: number; y: number }, sr: { x0: number; y0: number; x1: number; y1: number }, _cw: number, _ch: number) {
+function liftSelection(
+    base: { x: number; y: number },
+    sr: { x0: number; y0: number; x1: number; y1: number },
+    _cw: number,
+    _ch: number,
+) {
     const w = sr.x1 - sr.x0 + 1;
     const h = sr.y1 - sr.y0 + 1;
     const pixels = [];
@@ -1115,7 +1170,13 @@ function transformRotate90(base: { x: number; y: number }, cw: number, ch: numbe
 
 // ─── Shift/nudge with wrapping ──────────────────────────────────────────────
 
-function nudgePixels(base: { x: number; y: number }, cw: number, ch: number, dx: number, dy: number) {
+function nudgePixels(
+    base: { x: number; y: number },
+    cw: number,
+    ch: number,
+    dx: number,
+    dy: number,
+) {
     const pixels = readPixels(base, cw, ch);
     for (let py = 0; py < ch; py++) {
         for (let px = 0; px < cw; px++) {

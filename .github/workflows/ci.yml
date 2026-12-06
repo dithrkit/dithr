@@ -8,7 +8,7 @@ on:
 
 jobs:
     # ---------------------------------------------------------------------------
-    #  Formatting — clang-format check
+    #  Formatting — clang-format and Prettier checks
     # ---------------------------------------------------------------------------
     formatting:
         runs-on: ubuntu-24.04
@@ -30,6 +30,13 @@ jobs:
               run: |
                   find src/ tests/ -name '*.c' -o -name '*.h' \
                     | xargs clang-format-22 --dry-run --Werror
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+
+            - name: Check Prettier formatting
+              run: npx --yes prettier@3.10.2 --check .
 
     # ---------------------------------------------------------------------------
     #  JavaScript linting — ESLint (example carts)

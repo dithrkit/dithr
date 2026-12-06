@@ -21,32 +21,12 @@
   },
   "input": {
     "default_mappings": {
-      "forward": [
-        "KEY_UP",
-        "KEY_W",
-        "PAD_UP"
-      ],
-      "back": [
-        "KEY_DOWN",
-        "KEY_S",
-        "PAD_DOWN"
-      ],
-      "strafe_left": [
-        "KEY_A",
-        "PAD_L1"
-      ],
-      "strafe_right": [
-        "KEY_D",
-        "PAD_R1"
-      ],
-      "turn_left": [
-        "KEY_LEFT",
-        "PAD_LEFT"
-      ],
-      "turn_right": [
-        "KEY_RIGHT",
-        "PAD_RIGHT"
-      ]
+      "forward": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "back": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "strafe_left": ["KEY_A", "PAD_L1"],
+      "strafe_right": ["KEY_D", "PAD_R1"],
+      "turn_left": ["KEY_LEFT", "PAD_LEFT"],
+      "turn_right": ["KEY_RIGHT", "PAD_RIGHT"]
     }
   },
   "code": "dist/main.js",

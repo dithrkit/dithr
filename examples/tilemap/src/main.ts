@@ -60,8 +60,6 @@ function generateMap() {
 // Tile colours for placeholder rendering
 const tileColors = [1, 5, 3]; // floor=dark blue, wall=dark grey, deco=green
 
-
-
 // --- Callbacks -------------------------------------------------------
 
 export function _init(): void {
