@@ -26,8 +26,6 @@ function prvLog(msg: string) {
     }
 }
 
-
-
 // --- Callbacks -------------------------------------------------------
 
 export function _init(): void {

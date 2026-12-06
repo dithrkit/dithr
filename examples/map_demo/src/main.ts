@@ -9,7 +9,6 @@
 
 // --- FPS widget ----------------------------------------------------------
 
-
 // -------------------------------------------------------------------------
 // Tile legend (drawn directly into spritesheet at runtime)
 //   0 = empty (transparent)
@@ -177,7 +176,6 @@ export function _init(): void {
 }
 
 export function _update(dt: number): void {
-
     if (infoTimer > 0) infoTimer -= dt;
 
     // Movement with collision via map.flag

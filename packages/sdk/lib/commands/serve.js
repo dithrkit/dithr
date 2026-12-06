@@ -131,7 +131,7 @@ function startServer() {
                       : `xdg-open ${url}`;
             execSync(cmd, { stdio: "ignore" });
         } catch {
-            /* ignore */
+            // ignore
         }
     });
 
@@ -156,7 +156,7 @@ function startServer() {
                     execSync(`fuser -k ${port}/tcp`, { stdio: "ignore" });
                 }
             } catch {
-                /* ignore */
+                // ignore
             }
             setTimeout(startServer, 500);
         } else {

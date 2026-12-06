@@ -460,7 +460,11 @@ export function drawEditor() {
 
 // ─── Selection drawing ───────────────────────────────────────────────────────
 
-export function drawSelection(lineIdx: number, py: number, s: { a: { x: number; y: number }; b: { x: number; y: number } } | null) {
+export function drawSelection(
+    lineIdx: number,
+    py: number,
+    s: { a: { x: number; y: number }; b: { x: number; y: number } } | null,
+) {
     if (!s) return;
     if (lineIdx < s.a.y || lineIdx > s.b.y) return;
 

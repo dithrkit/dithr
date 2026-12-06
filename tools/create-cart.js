@@ -7,7 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 
-/* Single source of truth: the SDK's templates and type declarations */
+// Single source of truth: the SDK's templates and type declarations
 const SDK_DIR = path.join(__dirname, "..", "packages", "sdk");
 const TEMPLATES_DIR = path.join(SDK_DIR, "templates");
 const DTS_PATH = path.join(SDK_DIR, "types", "dithr.d.ts");
@@ -109,7 +109,7 @@ function main() {
         code: codeEntry,
         maps: [],
     };
-    fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify(cart, null, 4) + "\n");
+    fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify(cart, null, 2) + "\n");
 
     // src/main.{js,ts} from template
     const tplFile = useTypescript ? TEMPLATES[template].ts : TEMPLATES[template].js;
@@ -138,7 +138,7 @@ function main() {
             },
             include: ["src/**/*.ts", "types/**/*.d.ts"],
         };
-        fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, 4) + "\n");
+        fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, 2) + "\n");
     }
 
     // .gitignore
@@ -193,7 +193,7 @@ function main() {
         pkg.devDependencies.typescript = "^5.0.0";
         pkg.devDependencies["typescript-eslint"] = "^8.0.0";
     }
-    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg, null, 4) + "\n");
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
 
     // .editorconfig
     fs.writeFileSync(
@@ -227,6 +227,7 @@ function main() {
         singleQuote: true,
         trailingComma: "all",
         bracketSpacing: true,
+        overrides: [{ files: "*.json", options: { tabWidth: 2 } }],
     };
     fs.writeFileSync(path.join(dir, ".prettierrc"), JSON.stringify(prettierrc, null, 4) + "\n");
 

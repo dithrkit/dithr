@@ -17,7 +17,7 @@ const { handleEmbed } = require("./embed-page.js");
 const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
 
 const PORT = parseInt(process.argv[2], 10) || 8080;
-/* Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network */
+// Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network
 const HOST = process.env.DTR_SERVE_HOST || "127.0.0.1";
 const SERVE_DIR = process.env.DTR_WASM_SERVE_DIR
     ? path.resolve(process.env.DTR_WASM_SERVE_DIR)
@@ -122,7 +122,7 @@ function startServer() {
                       : `xdg-open ${url}`;
             execSync(cmd, { stdio: "ignore" });
         } catch {
-            /* ignore */
+            // ignore
         }
     });
 
@@ -147,7 +147,7 @@ function startServer() {
                     execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
                 }
             } catch {
-                /* ignore — process may have already exited */
+                // ignore — process may have already exited
             }
             setTimeout(startServer, 500);
         } else {

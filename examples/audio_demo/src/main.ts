@@ -27,8 +27,6 @@ function prvStatus(msg: string) {
     STATUS = msg;
 }
 
-
-
 // --- Callbacks -------------------------------------------------------
 
 export function _init(): void {

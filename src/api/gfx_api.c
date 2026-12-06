@@ -1185,7 +1185,9 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     char            full[1024];
     SDL_Surface    *surface;
     uint32_t       *rgba;
-    int32_t         w, h, total;
+    int32_t         w;
+    int32_t         h;
+    int32_t         total;
     bool            ok;
 
     (void)this_val;

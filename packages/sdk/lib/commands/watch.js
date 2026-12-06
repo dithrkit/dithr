@@ -52,9 +52,9 @@ if (cart.code) {
     entryJs = cart.code.replace(/\\/g, "/");
 }
 
-/* ------------------------------------------------------------------ */
-/*  SSE live-reload                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  SSE live-reload
+// ------------------------------------------------------------------
 
 /** @type {Set<import("node:http").ServerResponse>} */
 const sseClients = new Set();
@@ -112,9 +112,9 @@ const RELOAD_SNIPPET = `
 </script>
 </head>`;
 
-/* ------------------------------------------------------------------ */
-/*  Static file server                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Static file server
+// ------------------------------------------------------------------
 
 const MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -153,7 +153,7 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    /* SSE endpoint for live reload */
+    // SSE endpoint for live reload
     if (relPath === "/__livereload") {
         res.writeHead(200, {
             "Content-Type": "text/event-stream",
@@ -166,7 +166,7 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    /* Serve raw cart files for hot reload */
+    // Serve raw cart files for hot reload
     if (relPath.startsWith("/__cart/")) {
         const cartRel = relPath.slice("/__cart/".length);
         const cartFile = path.resolve(cartDir, cartRel);
@@ -215,7 +215,7 @@ const server = http.createServer((req, res) => {
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         res.setHeader("Pragma", "no-cache");
         res.setHeader("Expires", "0");
-        /* Inject live-reload snippet into HTML */
+        // Inject live-reload snippet into HTML
         if (mime.startsWith("text/html")) {
             fs.readFile(filePath, "utf8", (readErr, html) => {
                 if (readErr) {
@@ -255,9 +255,9 @@ const server = http.createServer((req, res) => {
     });
 });
 
-/* ------------------------------------------------------------------ */
-/*  Auto-rebuild on cart file changes                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Auto-rebuild on cart file changes
+// ------------------------------------------------------------------
 
 let building = false;
 let pendingRebuild = false;
@@ -305,7 +305,7 @@ function rebuild(openBrowser) {
     });
 }
 
-/* Debounce */
+// Debounce
 let debounceTimer = null;
 let pendingFiles = new Set();
 
@@ -375,9 +375,9 @@ function onCartChange(eventType, filename) {
 const watcher = fs.watch(cartDir, { recursive: true }, onCartChange);
 console.log(`[watch] Watching ${cartDir} for changes`);
 
-/* ------------------------------------------------------------------ */
-/*  Graceful shutdown                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Graceful shutdown
+// ------------------------------------------------------------------
 
 function cleanup() {
     watcher.close();
@@ -392,9 +392,9 @@ function cleanup() {
 process.on("SIGINT", cleanup);
 process.on("SIGTERM", cleanup);
 
-/* ------------------------------------------------------------------ */
-/*  Start server                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+//  Start server
+// ------------------------------------------------------------------
 
 function startServer() {
     server.listen(port, host, () => {
@@ -412,7 +412,7 @@ function startServer() {
                       : `xdg-open ${url}`;
             execSync(cmd, { stdio: "ignore" });
         } catch {
-            /* ignore */
+            // ignore
         }
     });
 
@@ -437,7 +437,7 @@ function startServer() {
                     execSync(`fuser -k ${port}/tcp`, { stdio: "ignore" });
                 }
             } catch {
-                /* ignore */
+                // ignore
             }
             setTimeout(startServer, 500);
         } else {

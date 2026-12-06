@@ -93,8 +93,24 @@ interface DithrGfx {
     rectfill(x0?: number, y0?: number, x1?: number, y1?: number, col?: number): void;
     circ(x?: number, y?: number, r?: number, col?: number): void;
     circfill(x?: number, y?: number, r?: number, col?: number): void;
-    tri(x0?: number, y0?: number, x1?: number, y1?: number, x2?: number, y2?: number, col?: number): void;
-    trifill(x0?: number, y0?: number, x1?: number, y1?: number, x2?: number, y2?: number, col?: number): void;
+    tri(
+        x0?: number,
+        y0?: number,
+        x1?: number,
+        y1?: number,
+        x2?: number,
+        y2?: number,
+        col?: number,
+    ): void;
+    trifill(
+        x0?: number,
+        y0?: number,
+        x1?: number,
+        y1?: number,
+        x2?: number,
+        y2?: number,
+        col?: number,
+    ): void;
     poly(pts: number[], col?: number): void;
     polyfill(pts: number[], col?: number): void;
 
@@ -106,19 +122,68 @@ interface DithrGfx {
     printWrapped(text: string, x: number, y: number, maxW: number, col?: number): number;
     /** Measure the pixel height printWrapped would consume without drawing. */
     textWrapHeight(text: string, maxW: number): number;
-    font(sx?: number, sy?: number, char_w?: number, char_h?: number, first?: number, count?: number): void;
+    font(
+        sx?: number,
+        sy?: number,
+        char_w?: number,
+        char_h?: number,
+        first?: number,
+        count?: number,
+    ): void;
 
     // Sprites
-    spr(idx?: number, x?: number, y?: number, w?: number, h?: number, flip_x?: boolean, flip_y?: boolean): void;
+    spr(
+        idx?: number,
+        x?: number,
+        y?: number,
+        w?: number,
+        h?: number,
+        flip_x?: boolean,
+        flip_y?: boolean,
+    ): void;
     sprBatch(data: Int32Array, count?: number): void;
-    sspr(sx?: number, sy?: number, sw?: number, sh?: number, dx?: number, dy?: number, dw?: number, dh?: number): void;
+    sspr(
+        sx?: number,
+        sy?: number,
+        sw?: number,
+        sh?: number,
+        dx?: number,
+        dy?: number,
+        dw?: number,
+        dh?: number,
+    ): void;
     /** Draw a 9-slice / 9-patch from the sprite sheet into the destination rect. */
-    nineSlice(sx?: number, sy?: number, sw?: number, sh?: number, dx?: number, dy?: number, dw?: number, dh?: number, border?: number): void;
+    nineSlice(
+        sx?: number,
+        sy?: number,
+        sw?: number,
+        sh?: number,
+        dx?: number,
+        dy?: number,
+        dw?: number,
+        dh?: number,
+        border?: number,
+    ): void;
     sprRot(idx?: number, x?: number, y?: number, angle?: number, cx?: number, cy?: number): void;
-    sprAffine(idx?: number, x?: number, y?: number, origin_x?: number, origin_y?: number, rot_x?: number, rot_y?: number): void;
+    sprAffine(
+        idx?: number,
+        x?: number,
+        y?: number,
+        origin_x?: number,
+        origin_y?: number,
+        rot_x?: number,
+        rot_y?: number,
+    ): void;
 
     // Indexed tilemap
-    tilemap(tiles: number[], mapW: number, mapH: number, colors: number[], tileW?: number, tileH?: number): void;
+    tilemap(
+        tiles: number[],
+        mapW: number,
+        mapH: number,
+        colors: number[],
+        tileW?: number,
+        tileH?: number,
+    ): void;
 
     // Sprite flags
     fget(n: number): number;
@@ -163,12 +228,59 @@ interface DithrGfx {
     // Draw list (sprite batch)
     dlBegin(): void;
     dlEnd(): void;
-    dlSpr(layer: number, idx: number, x: number, y: number, w?: number, h?: number, flip_x?: boolean, flip_y?: boolean): void;
-    dlSspr(layer: number, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
+    dlSpr(
+        layer: number,
+        idx: number,
+        x: number,
+        y: number,
+        w?: number,
+        h?: number,
+        flip_x?: boolean,
+        flip_y?: boolean,
+    ): void;
+    dlSspr(
+        layer: number,
+        sx: number,
+        sy: number,
+        sw: number,
+        sh: number,
+        dx: number,
+        dy: number,
+        dw: number,
+        dh: number,
+    ): void;
     /** Enqueue a 9-slice draw command on the draw list at the given layer. */
-    dlNineSlice(layer: number, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number, border: number): void;
-    dlSprRot(layer: number, idx: number, x: number, y: number, angle?: number, cx?: number, cy?: number): void;
-    dlSprAffine(layer: number, idx: number, x: number, y: number, origin_x?: number, origin_y?: number, rot_x?: number, rot_y?: number): void;
+    dlNineSlice(
+        layer: number,
+        sx: number,
+        sy: number,
+        sw: number,
+        sh: number,
+        dx: number,
+        dy: number,
+        dw: number,
+        dh: number,
+        border: number,
+    ): void;
+    dlSprRot(
+        layer: number,
+        idx: number,
+        x: number,
+        y: number,
+        angle?: number,
+        cx?: number,
+        cy?: number,
+    ): void;
+    dlSprAffine(
+        layer: number,
+        idx: number,
+        x: number,
+        y: number,
+        origin_x?: number,
+        origin_y?: number,
+        rot_x?: number,
+        rot_y?: number,
+    ): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +291,16 @@ interface DithrMap {
     get(cx: number, cy: number, layer?: number, slot?: number): number;
     set(cx: number, cy: number, tile: number, layer?: number, slot?: number): void;
     flag(cx: number, cy: number, f: number, slot?: number): boolean;
-    draw(sx: number, sy: number, dx: number, dy: number, tw?: number, th?: number, layer?: number, slot?: number): void;
+    draw(
+        sx: number,
+        sy: number,
+        dx: number,
+        dy: number,
+        tw?: number,
+        th?: number,
+        layer?: number,
+        slot?: number,
+    ): void;
     width(slot?: number): number;
     height(slot?: number): number;
     layers(slot?: number): string[];
@@ -200,7 +321,12 @@ interface DithrMap {
     layerObjects(idx: number, slot?: number): DithrMapObject[];
     addObject(layerIdx: number, obj: Partial<DithrMapObject>, slot?: number): number;
     removeObject(layerIdx: number, objIdx: number, slot?: number): boolean;
-    setObject(layerIdx: number, objIdx: number, fields: Partial<DithrMapObject>, slot?: number): boolean;
+    setObject(
+        layerIdx: number,
+        objIdx: number,
+        fields: Partial<DithrMapObject>,
+        slot?: number,
+    ): boolean;
     data(slot?: number): DithrMapData | null;
 }
 
@@ -614,11 +740,28 @@ interface DithrSys {
 // ---------------------------------------------------------------------------
 
 interface DithrCol {
-    rect(x1: number, y1: number, w1: number, h1: number, x2: number, y2: number, w2: number, h2: number): boolean;
+    rect(
+        x1: number,
+        y1: number,
+        w1: number,
+        h1: number,
+        x2: number,
+        y2: number,
+        w2: number,
+        h2: number,
+    ): boolean;
     circ(x1: number, y1: number, r1: number, x2: number, y2: number, r2: number): boolean;
     pointRect(px: number, py: number, rx: number, ry: number, rw: number, rh: number): boolean;
     pointCirc(px: number, py: number, cx: number, cy: number, r: number): boolean;
-    circRect(cx: number, cy: number, cr: number, rx: number, ry: number, rw: number, rh: number): boolean;
+    circRect(
+        cx: number,
+        cy: number,
+        cr: number,
+        rx: number,
+        ry: number,
+        rw: number,
+        rh: number,
+    ): boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -699,13 +842,30 @@ interface DithrCam {
 
 interface DithrSynth {
     // Definitions
-    set(idx: number, notes: DithrSynthNote[], speed?: number, loopStart?: number, loopEnd?: number, envAttack?: number, envDecay?: number, envSustain?: number, envRelease?: number): boolean;
+    set(
+        idx: number,
+        notes: DithrSynthNote[],
+        speed?: number,
+        loopStart?: number,
+        loopEnd?: number,
+        envAttack?: number,
+        envDecay?: number,
+        envSustain?: number,
+        envRelease?: number,
+    ): boolean;
     get(idx: number): DithrSynthSfx | undefined;
     count(): number;
 
     // Playback
     play(idx: number, channel?: number, sampleOffset?: number): void;
-    playNote(pitch: number, waveform: number, volume?: number, effect?: number, speed?: number, channel?: number): void;
+    playNote(
+        pitch: number,
+        waveform: number,
+        volume?: number,
+        effect?: number,
+        speed?: number,
+        channel?: number,
+    ): void;
     stop(channel?: number): void;
     playing(channel?: number): boolean;
     noteIdx(channel?: number): number;

@@ -5,7 +5,7 @@ Based on the [c-code-style](https://github.com/MaJerle/c-code-style) repo
 Modifications:
 
 - Change column limit from 120 to 100
-- Change comment rules to use 4 spaces after a statement when single line and allow double forward slashes (`//`)
+- Use `//` for single-line comments; trailing comments are aligned by `clang-format` (`AlignTrailingComments`)
 - Change to use `stdbool.h` library for `true` or `false` values insteed of `0` or `1`
 - Declare all local variables of the same type on a separate line
 - Always prefer SDL equivalent of stdlib functions
@@ -13,6 +13,12 @@ Modifications:
 - Include instructions to document macros in header file
 - Ensure that all variables are at least 3 characters long
 - Ensure that code is compatible with MSVC, GCC, and Clang
+- Layout follows the repository `.clang-format`, which differs from upstream:
+    - Pointer asterisk binds to the name (`char *a`, `const char *fn(void)`, `(uint8_t *)ptr`)
+    - Return type stays on the same line as the function name
+    - A function body's opening brace goes on its own line; control statements, structs and enums keep it on the same line
+
+Where an example below disagrees with `clang-format` output, `clang-format` wins.
 
 ## Table of Contents
 
@@ -39,7 +45,7 @@ _OPTIONAL_ in this document are to be interpreted as described in BCP 14 [RFC211
 
 Here are listed most obvious and important general rules. Please check them carefully before you continue with other chapters.
 
-- `clang-format` SHOULD be used with formatting file attached to this repository (version `22.x` is required, matching CI)
+- `clang-format` MUST be used with formatting file attached to this repository (version `22.x` is required, matching CI)
 - Use `C11` standard
 - Do not use tabs, use spaces instead
 - Use `4` spaces per indent level
@@ -47,13 +53,13 @@ Here are listed most obvious and important general rules. Please check them care
 - Use `100` characters per line
 
 ```c
-/* OK */
+// OK
 if (condition)
 while (condition)
 for (init; condition; step)
 do {} while (condition)
 
-/* Wrong */
+// Wrong
 if(condition)
 while(condition)
 for(init;condition;step)
@@ -63,8 +69,8 @@ do {} while(condition)
 - Do not use space between function name and opening bracket
 
 ```c
-int32_t a = sum(4, 3);   /* OK */
-int32_t a = sum (4, 3);  /* Wrong */
+int32_t a = sum(4, 3);   // OK
+int32_t a = sum (4, 3);  // Wrong
 ```
 
 - Never use `__` or `_` prefix for variables/functions/macros/types. This is reserved for C language itself
@@ -75,11 +81,11 @@ int32_t a = sum (4, 3);  /* Wrong */
 
 ```c
 size_t i;
-for (i = 0; i < 5; ++i) {           /* OK */
+for (i = 0; i < 5; ++i) {           // OK
 }
-for (i = 0; i < 5; ++i){            /* Wrong */
+for (i = 0; i < 5; ++i){            // Wrong
 }
-for (i = 0; i < 5; ++i)             /* Wrong */
+for (i = 0; i < 5; ++i)             // Wrong
 {
 }
 ```
@@ -88,26 +94,26 @@ for (i = 0; i < 5; ++i)             /* Wrong */
 
 ```c
 int32_t a;
-a = 3 + 4;              /* OK */
-for (a = 0; a < 5; ++a) /* OK */
-a=3+4;                  /* Wrong */
-a = 3+4;                /* Wrong */
-for (a=0;a<5;++a)       /* Wrong */
+a = 3 + 4;              // OK
+for (a = 0; a < 5; ++a) // OK
+a=3+4;                  // Wrong
+a = 3+4;                // Wrong
+for (a=0;a<5;++a)       // Wrong
 ```
 
 - Use single space after every comma
 
 ```c
-func_name(5, 4);        /* OK */
-func_name(4,3);         /* Wrong */
+func_name(5, 4);        // OK
+func_name(4,3);         // Wrong
 ```
 
 - Do not initialize `global` variables to any default value (or `NULL`), implement it in the dedicated `init` function (if REQUIRED).
 
 ```c
-static int32_t a;       /* Wrong */
-static int32_t b = 4;   /* Wrong */
-static int32_t a = 0;   /* Wrong */
+static int32_t a;       // Wrong
+static int32_t b = 4;   // Wrong
+static int32_t a = 0;   // Wrong
 ```
 
 > In embedded systems, it is very common that RAM memories are scattered across different memory locations in the system.
@@ -118,7 +124,7 @@ static int32_t a = 0;   /* Wrong */
 > default values for all of your variables, like so:
 
 ```c
-static int32_t a;       /* OK */
+static int32_t a;       // OK
 static int32_t b = 4;   /* Wrong - this value may not be set at zero
                             if linker script&startup files are not properly handled */
 
@@ -134,15 +140,15 @@ my_module_init(void) {
 ```c
 void
 my_func(void) {
-    /* 1 */
-    char a;             /* OK */
+    // 1
+    char a;             // OK
 
-    /* 2 */
+    // 2
     char a;
-    char b;             /* OK */
+    char b;             // OK
 
-    /* 3 */
-    char a, b;          /* Wrong */
+    // 3
+    char a, b;          // Wrong
 }
 ```
 
@@ -154,19 +160,19 @@ my_func(void) {
 ```c
 int
 my_func(void) {
-    /* 1 */
-    my_struct_t my;     /* First custom structures */
-    my_struct_ptr_t* p; /* Pointers too */
+    // 1
+    my_struct_t my;     // First custom structures
+    my_struct_ptr_t* p; // Pointers too
 
-    /* 2 */
+    // 2
     uint32_t a;
     int32_t b;
     uint16_t c;
     int16_t g;
     char h;
-    /* ... */
+    // ...
 
-    /* 3 */
+    // 3
     double d;
     float f;
 }
@@ -182,10 +188,10 @@ typedef struct {
 
 str_t s = {
     .a = 1,
-    .b = 2,   /* Comma here */
+    .b = 2,   // Comma here
 }
 
-/* Examples of "complex" structure, with or with missing several trailing commas, after clang-format runs the formatting */
+// Examples of "complex" structure, with or with missing several trailing commas, after clang-format runs the formatting
 static const my_struct_t my_var_1 = {
     .type = TYPE1,
     .type_data =
@@ -193,9 +199,9 @@ static const my_struct_t my_var_1 = {
             .type1 =
                 {
                     .par1 = 0,
-                    .par2 = 1, /* Trailing comma here */
-                }, /* Trailing comma here */
-        },  /* Trailing comma here */
+                    .par2 = 1, // Trailing comma here
+                }, // Trailing comma here
+        },  // Trailing comma here
 };
 
 static const my_struct_t my_var_2 = {.type = TYPE2,
@@ -205,24 +211,24 @@ static const my_struct_t my_var_2 = {.type = TYPE2,
                                                  .par1 = 0,
                                                  .par2 = 1,
                                              },
-                                     }};    /* Missing comma here */
+                                     }};    // Missing comma here
 static const my_struct_t my_var_3 = {.type = TYPE3,
                                      .type_data = {.type3 = {
                                                        .par1 = 0,
                                                        .par2 = 1,
-                                                   }}}; /* Missing 2 commas here */
+                                                   }}}; // Missing 2 commas here
 
-/* No trailing commas - good only for small and simple structures */
+// No trailing commas - good only for small and simple structures
 static const my_struct_t my_var_4 = {.type = TYPE4, .type_data = {.type4 = {.par1 = 0, .par2 = 1}}};
 ```
 
 - Declare counter variables in `for` loop
 
 ```c
-/* OK */
+// OK
 for (size_t i = 0; i < 10; ++i)
 
-/* OK, if you need counter variable later */
+// OK, if you need counter variable later
 size_t i;
 for (i = 0; i < 10; ++i) {
     if (...) {
@@ -233,7 +239,7 @@ if (i == 10) {
 
 }
 
-/* Wrong */
+// Wrong
 size_t i;
 for (i = 0; i < 10; ++i) ...
 ```
@@ -243,14 +249,14 @@ for (i = 0; i < 10; ++i) ...
 ```c
 void
 a(void) {
-    /* Avoid function calls when declaring variable */
+    // Avoid function calls when declaring variable
     int32_t a, b = sum(1, 2);
 
-    /* Use this */
+    // Use this
     int32_t a, b;
     b = sum(1, 2);
 
-    /* This is ok */
+    // This is ok
     uint8_t a = 3, b = 4;
 }
 ```
@@ -259,13 +265,14 @@ a(void) {
 - Use `stdbool.h` library for `true` or `false` values
 
 ```c
-/* OK */
-uint8_t status;
-status = 0;
-
-/* Wrong */
+// OK
 #include <stdbool.h>
-bool status = true;
+bool status;
+status = true;
+
+// Wrong
+uint8_t status;
+status = 1;
 ```
 
 - Never compare against `true`, eg. `if (check_func() == 1)`, use `if (check_func()) { ... }`
@@ -274,14 +281,14 @@ bool status = true;
 ```c
 void* ptr;
 
-/* ... */
+// ...
 
-/* OK, compare against NULL */
+// OK, compare against NULL
 if (ptr == NULL || ptr != NULL) {
 
 }
 
-/* Wrong */
+// Wrong
 if (ptr || !ptr) {
 
 }
@@ -293,10 +300,10 @@ if (ptr || !ptr) {
 int32_t a = 0;
 ...
 
-a++;            /* Wrong */
-++a;            /* OK */
+a++;            // Wrong
+++a;            // OK
 
-for (size_t j = 0; j < 10; ++j) {}  /* OK */
+for (size_t j = 0; j < 10; ++j) {}  // OK
 ```
 
 - Always use `size_t` for length or size variables
@@ -305,25 +312,25 @@ for (size_t j = 0; j < 10; ++j) {}  /* OK */
 
 ```c
 
-/* When d could be modified, data pointed to by d could not be modified */
+// When d could be modified, data pointed to by d could not be modified
 void
 my_func(const void* d) {
 
 }
 
-/* When d and data pointed to by d both could not be modified */
+// When d and data pointed to by d both could not be modified
 void
 my_func(const void* const d) {
 
 }
 
-/* Not REQUIRED, it is advised */
+// Not REQUIRED, it is advised
 void
 my_func(const size_t len) {
 
 }
 
-/* When d should not be modified inside function, only data pointed to by d could be modified */
+// When d should not be modified inside function, only data pointed to by d could be modified
 void
 my_func(void* const d) {
 
@@ -342,15 +349,15 @@ my_func(void* const d) {
  * any type may be passed for data,
  * thus use `void *`
  */
-/* OK example */
+// OK example
 void
-send_data(const void* data, size_t len) { /* OK */
-    /* Do not cast `void *` or `const void *` */
-    const uint8_t* d = data;/* Function handles proper type for internal usage */
+send_data(const void* data, size_t len) { // OK
+    // Do not cast `void *` or `const void *`
+    const uint8_t* d = data;// Function handles proper type for internal usage
 }
 
 void
-send_data(const void* data, int len) {    /* Wrong, not not use int */
+send_data(const void* data, int len) {    // Wrong, not not use int
 }
 ```
 
@@ -359,24 +366,24 @@ send_data(const void* data, int len) {    /* Wrong, not not use int */
     - Take a look at [LwMEM](https://github.com/MaJerle/lwmem), custom memory management library
 
 ```c
-/* OK */
+// OK
 #include <stdlib.h>
 void
 my_func(size_t size) {
     int32_t* arr;
-    arr = malloc(sizeof(*arr) * n); /* OK, Allocate memory */
-    arr = malloc(sizeof *arr * n);  /* Wrong, brackets for sizeof operator are missing */
+    arr = malloc(sizeof(*arr) * n); // OK, Allocate memory
+    arr = malloc(sizeof *arr * n);  // Wrong, brackets for sizeof operator are missing
     if (arr == NULL) {
-        /* FAIL, no memory */
+        // FAIL, no memory
     }
 
-    free(arr);  /* Free memory after usage */
+    free(arr);  // Free memory after usage
 }
 
-/* Wrong */
+// Wrong
 void
 my_func(size_t size) {
-    int32_t arr[size];  /* Wrong, do not use VLA */
+    int32_t arr[size];  // Wrong, do not use VLA
 }
 ```
 
@@ -384,29 +391,29 @@ my_func(size_t size) {
 - Never compare `boolean-treated` variables against zero or one. Use NOT (`!`) instead
 
 ```c
-size_t length = 5;  /* Counter variable */
-uint8_t is_ok = 0;  /* Boolean-treated variable */
-if (length)         /* Wrong, length is not treated as boolean */
-if (length > 0)     /* OK, length is treated as counter variable containing multi values, not only 0 or 1 */
-if (length == 0)    /* OK, length is treated as counter variable containing multi values, not only 0 or 1 */
+size_t length = 5;  // Counter variable
+uint8_t is_ok = 0;  // Boolean-treated variable
+if (length)         // Wrong, length is not treated as boolean
+if (length > 0)     // OK, length is treated as counter variable containing multi values, not only 0 or 1
+if (length == 0)    // OK, length is treated as counter variable containing multi values, not only 0 or 1
 
-if (is_ok)          /* OK, variable is treated as boolean */
-if (!is_ok)         /* OK, -||- */
-if (is_ok == 1)     /* Wrong, never compare boolean variable against 1! */
-if (is_ok == 0)     /* Wrong, use ! for negative check */
+if (is_ok)          // OK, variable is treated as boolean
+if (!is_ok)         // OK, -||-
+if (is_ok == 1)     // Wrong, never compare boolean variable against 1!
+if (is_ok == 0)     // Wrong, use ! for negative check
 ```
 
-- Always use `/* comment */` for comments, even for _single-line_ comment
+- Follow the [Comments](#comments) rules: `//` for single-line comments, `/* */` for multi-line comments
 - Always include check for `C++` with `extern` keyword in header file
 - Every function MUST include _doxygen-enabled_ comment, even if function is `static`
 - Use English names/text for functions, variables, comments
 - Use _lowercase_ characters for variables
 - Use _underscore_ if variable contains multiple names, eg. `force_redraw`. Do not use `forceRedraw`
-- Never cast function returning `void *`, eg. `uint8_t* ptr = (uint8_t *)func_returning_void_ptr();` as `void *` is safely promoted to any other pointer type
-    - Use `uint8_t* ptr = func_returning_void_ptr();` instead
+- Never cast function returning `void *`, eg. `uint8_t *ptr = (uint8_t *)func_returning_void_ptr();` as `void *` is safely promoted to any other pointer type
+    - Use `uint8_t *ptr = func_returning_void_ptr();` instead
 - Always use `<` and `>` for C Standard Library include files, eg. `#include <stdlib.h>`
 - Always use `""` for custom libraries, eg. `#include "my_library.h"`
-- When casting to pointer type, always align asterisk to type, eg. `uint8_t* t = (uint8_t*)var_width_diff_type`
+- When casting to pointer type, put a space before the asterisk, eg. `uint8_t *t = (uint8_t *)var_width_diff_type`
 - Always respect code style already used in project or library
 
 ## Comments
@@ -439,14 +446,14 @@ if (is_ok == 0)     /* Wrong, use ! for negative check */
  */
 ```
 
-- Make comments `4-spaces` aligned (examples below) to next available indent
+- Trailing comments go after the statement; `clang-format` aligns consecutive trailing comments
 
 ```c
-void
-my_func(void) {
+void my_func(void)
+{
     char a;
 
-    a = call_func_returning_char_a(a);    // This is comment with 4 spaces indent from beginning of line
+    a = call_func_returning_char_a(a); // Trailing comment
 }
 ```
 
@@ -456,57 +463,58 @@ my_func(void) {
 - Function name MUST be lowercase, optionally separated with underscore `_` character
 
 ```c
-/* OK */
+// OK
 void my_func(void);
 void myfunc(void);
 
-/* Wrong */
+// Wrong
 void MYFunc(void);
 void myFunc();
 ```
 
-- When function returns pointer, align asterisk to return type
+- When function returns pointer, bind the asterisk to the function name
 
 ```c
-/* OK */
-const char* my_func(void);
-my_struct_t* my_func(int32_t a, int32_t b);
+// OK
+const char  *my_func(void);
+my_struct_t *my_func(int32_t a, int32_t b);
 
-/* Wrong */
-const char *my_func(void);
+// Wrong
+const char* my_func(void);
 my_struct_t * my_func(void);
 ```
 
 - Align all function prototypes (with the same/similar functionality) for better readability
 
 ```c
-/* OK, function names aligned */
+// OK, function names aligned
 void        set(int32_t a);
 my_type_t   get(void);
-my_ptr_t*   get_ptr(void);
+my_ptr_t   *get_ptr(void);
 
-/* Wrong */
+// Wrong
 void set(int32_t a);
 const char * get(void);
 ```
 
-- Function implementation MUST include return type and optional other keywords in separate line
+- Function implementation keeps the return type on the same line as the name and opens the body on the next line
 
 ```c
-/* OK */
-int32_t
-foo(void) {
+// OK
+int32_t foo(void)
+{
     return 0;
 }
 
-/* OK */
-static const char*
-get_string(void) {
+// OK
+static const char *get_string(void)
+{
     return "Hello world!\r\n";
 }
 
-/* Wrong */
-int32_t foo(void) {
+// Wrong
+int32_t
+foo(void) {
     return 0;
 }
 ```
@@ -516,25 +524,27 @@ int32_t foo(void) {
 - Make variable name all lowercase with optional underscore `_` character
 
 ```c
-/* OK */
+// OK
 int32_t a;
 int32_t my_var;
 int32_t myvar;
 
-/* Wrong */
+// Wrong
 int32_t A;
 int32_t myVar;
 int32_t MYVar;
 ```
 
-- Group local variables together by `type`
+- Group local variables together by `type`, one declaration per line
 
 ```c
-void
-foo(void) {
-    int32_t a, b;   /* OK */
-    char a;
-    char b;         /* Wrong, char type already exists */
+void foo(void)
+{
+    int32_t a; // OK
+    int32_t b;
+    char    c;
+
+    int32_t d, e; // Wrong, one declaration per line
 }
 ```
 
@@ -545,38 +555,32 @@ void
 foo(void) {
     int32_t a;
     a = bar();
-    int32_t b;      /* Wrong, there is already executable statement */
+    int32_t b;      // Wrong, there is already executable statement
 }
 ```
 
 - You may declare new variables inside next indent level
 
 ```c
-int32_t a, b;
+int32_t a;
 a = foo();
 if (a) {
-    int32_t c, d;   /* OK, c and d are in if-statement scope */
+    int32_t c; // OK, c and d are in if-statement scope
+    int32_t d;
     c = foo();
-    int32_t e;      /* Wrong, there was already executable statement inside block */
+    int32_t e;      // Wrong, there was already executable statement inside block
 }
 ```
 
-- Declare pointer variables with asterisk aligned to type
+- Declare pointer variables with asterisk aligned to the name
 
 ```c
-/* OK */
-char* a;
-
-/* Wrong */
+// OK
 char *a;
+
+// Wrong
+char* a;
 char * a;
-```
-
-- When declaring multiple pointer variables, you may declare them with asterisk aligned to variable name
-
-```c
-/* OK */
-char *p, *n;
 ```
 
 ## Structures, enumerations, typedefs
@@ -610,35 +614,35 @@ typedef struct {
 **Option 3:** When structure is declared with _name and typedef_, it _MUST NOT_ contain `_t` for basic name and it _MUST_ contain `_t` suffix after its name for typedef part.
 
 ```c
-typedef struct struct_name {    /* No _t */
+typedef struct struct_name {    // No _t
     char* a;
     char b;
     char c;
-} struct_name_t;    /* _t */
+} struct_name_t;    // _t
 ```
 
 Examples of bad declarations and their suggested corrections
 
 ```c
-/* a and b MUST be separated to 2 lines */
-/* Name of structure with typedef MUST include _t suffix */
+// a and b MUST be separated to 2 lines
+// Name of structure with typedef MUST include _t suffix
 typedef struct {
     int32_t a, b;
 } a;
 
-/* Corrected version */
+// Corrected version
 typedef struct {
     int32_t a;
     int32_t b;
 } a_t;
 
-/* Wrong name, it MUST not include _t suffix */
+// Wrong name, it MUST not include _t suffix
 struct name_t {
     int32_t a;
     int32_t b;
 };
 
-/* Wrong parameters, MUST be all uppercase */
+// Wrong parameters, MUST be all uppercase
 typedef enum {
     MY_ENUM_TESTA,
     my_enum_testb,
@@ -648,21 +652,21 @@ typedef enum {
 - When initializing structure on declaration, use `C99` designated initialization style
 
 ```c
-/* OK */
+// OK
 a_t a = {
     .a = 4,
     .b = 5,
 };
 
-/* Wrong */
+// Wrong
 a_t a = {1, 2};
 ```
 
 - When new typedef is introduced for function handles, use `_fn` suffix
 
 ```c
-/* Function accepts 2 parameters and returns uint8_t */
-/* Name of typedef has `_fn` suffix */
+// Function accepts 2 parameters and returns uint8_t
+// Name of typedef has `_fn` suffix
 typedef uint8_t (*my_func_typedef_fn)(uint8_t p1, const char* p2);
 ```
 
@@ -672,20 +676,20 @@ typedef uint8_t (*my_func_typedef_fn)(uint8_t p1, const char* p2);
 - Every compound statement MUST include single indent; when nesting statements, include `1` indent size for each nest
 
 ```c
-/* OK */
+// OK
 if (c) {
     do_a();
 } else {
     do_b();
 }
 
-/* Wrong */
+// Wrong
 if (c)
     do_a();
 else
     do_b();
 
-/* Wrong */
+// Wrong
 if (c) do_a();
 else do_b();
 ```
@@ -693,7 +697,7 @@ else do_b();
 - In case of `if` or `if-else-if` statement, `else` MUST be in the same line as closing bracket of first statement
 
 ```c
-/* OK */
+// OK
 if (a) {
 
 } else if (b) {
@@ -702,7 +706,7 @@ if (a) {
 
 }
 
-/* Wrong */
+// Wrong
 if (a) {
 
 }
@@ -710,7 +714,7 @@ else {
 
 }
 
-/* Wrong */
+// Wrong
 if (a) {
 
 }
@@ -723,22 +727,22 @@ else
 - In case of `do-while` statement, `while` part MUST be in the same line as closing bracket of `do` part
 
 ```c
-/* OK */
+// OK
 do {
     int32_t a;
     a = do_a();
     do_b(a);
 } while (check());
 
-/* Wrong */
+// Wrong
 do
 {
-/* ... */
+// ...
 } while (check());
 
-/* Wrong */
+// Wrong
 do {
-/* ... */
+// ...
 }
 while (check());
 ```
@@ -768,10 +772,10 @@ if (a) do_a(); else do_b();
 - Empty `while`, `do-while` or `for` loops MUST include brackets
 
 ```c
-/* OK */
+// OK
 while (is_register_bit_set()) {}
 
-/* Wrong */
+// Wrong
 while (is_register_bit_set());
 while (is_register_bit_set()) { }
 while (is_register_bit_set()) {
@@ -781,23 +785,23 @@ while (is_register_bit_set()) {
 - If `while` (or `for`, `do-while`, etc) is empty (it can be the case in embedded programming), use empty single-line brackets
 
 ```c
-/* Wait for bit to be set in embedded hardware unit */
+// Wait for bit to be set in embedded hardware unit
 volatile uint32_t* addr = HW_PERIPH_REGISTER_ADDR;
 
-/* Wait bit 13 to be ready */
-while (*addr & (1 << 13)) {}        /* OK, empty loop contains no spaces inside curly brackets */
-while (*addr & (1 << 13)) { }       /* Wrong */
-while (*addr & (1 << 13)) {         /* Wrong */
+// Wait bit 13 to be ready
+while (*addr & (1 << 13)) {}        // OK, empty loop contains no spaces inside curly brackets
+while (*addr & (1 << 13)) { }       // Wrong
+while (*addr & (1 << 13)) {         // Wrong
 
 }
-while (*addr & (1 << 13));          /* Wrong, curly brackets are missing. Can lead to compiler warnings or unintentional bugs */
+while (*addr & (1 << 13));          // Wrong, curly brackets are missing. Can lead to compiler warnings or unintentional bugs
 ```
 
 - Always prefer using loops in this order: `for`, `do-while`, `while`
 - Avoid incrementing variables inside loop block if possible, see examples
 
 ```c
-/* Not recommended */
+// Not recommended
 int32_t a = 0;
 while (a < 10) {
     .
@@ -806,12 +810,12 @@ while (a < 10) {
     ++a;
 }
 
-/* Better */
+// Better
 for (size_t a = 0; a < 10; ++a) {
 
 }
 
-/* Better, if inc may not happen in every cycle */
+// Better, if inc may not happen in every cycle
 for (size_t a = 0; a < 10; ) {
     if (...) {
         ++a;
@@ -822,15 +826,15 @@ for (size_t a = 0; a < 10; ) {
 - Inline `if` statement MAY be used only for assignment or function call operations
 
 ```c
-/* OK */
-int a = condition ? if_yes : if_no; /* Assignment */
-func_call(condition ? if_yes : if_no); /* Function call */
-switch (condition ? if_yes : if_no) {...}   /* OK */
+// OK
+int a = condition ? if_yes : if_no; // Assignment
+func_call(condition ? if_yes : if_no); // Function call
+switch (condition ? if_yes : if_no) {...}   // OK
 
-/* Wrong, this code is not well maintenable */
+// Wrong, this code is not well maintenable
 condition ? call_to_function_a() : call_to_function_b();
 
-/* Rework to have better program flow */
+// Rework to have better program flow
 if (condition) {
     call_to_function_a();
 } else {
@@ -844,8 +848,8 @@ if (condition) {
 - Use additional _single indent_ for `break` statement in each `case` or `default` statement
 
 ```c
-/* OK, every case has single indent */
-/* OK, every break has additional indent */
+// OK, every case has single indent
+// OK, every break has additional indent
 switch (check()) {
     case 0:
         do_a();
@@ -857,7 +861,7 @@ switch (check()) {
         break;
 }
 
-/* Wrong, case indent missing */
+// Wrong, case indent missing
 switch (check()) {
 case 0:
     do_a();
@@ -869,13 +873,13 @@ default:
     break;
 }
 
-/* Wrong */
+// Wrong
 switch (check()) {
     case 0:
         do_a();
-    break;      /* Wrong, break MUST have indent as it is under case */
+    break;      // Wrong, break MUST have indent as it is under case
     case 1:
-    do_b();     /* Wrong, indent under case is missing */
+    do_b();     // Wrong, indent under case is missing
     break;
     default:
         break;
@@ -885,7 +889,7 @@ switch (check()) {
 - Always include `default` statement
 
 ```c
-/* OK */
+// OK
 switch (var) {
     case 0:
         do_job();
@@ -894,7 +898,7 @@ switch (var) {
         break;
 }
 
-/* Wrong, default is missing */
+// Wrong, default is missing
 switch (var) {
     case 0:
         do_job();
@@ -907,23 +911,23 @@ switch (var) {
 
 ```c
 switch (a) {
-    /* OK */
+    // OK
     case 0: {
         int32_t a, b;
         char c;
         a = 5;
-        /* ... */
+        // ...
         break;
     }
 
-    /* Wrong */
+    // Wrong
     case 1:
     {
         int32_t a;
         break;
     }
 
-    /* Wrong, break shall be inside */
+    // Wrong, break shall be inside
     case 2: {
         int32_t a;
     }
@@ -937,35 +941,35 @@ switch (a) {
 - All macros MUST be fully uppercase, with optional underscore `_` character, except if they are clearly marked as function which may be in the future replaced with regular function syntax
 
 ```c
-/* OK */
+// OK
 #define SQUARE(x)         ((x) * (x))
 
-/* Wrong */
+// Wrong
 #define square(x)           ((x) * (x))
 ```
 
 - Always protect input parameters with parentheses
 
 ```c
-/* OK */
+// OK
 #define MIN(x, y)           ((x) < (y) ? (x) : (y))
 
-/* Wrong */
+// Wrong
 #define MIN(x, y)           x < y ? x : y
 ```
 
 - Always protect final macro evaluation with parenthesis
 
 ```c
-/* Wrong */
+// Wrong
 #define MIN(x, y)           (x) < (y) ? (x) : (y)
 #define SUM(x, y)           (x) + (y)
 
-/* Imagine result of this equation using wrong SUM implementation */
-int32_t x = 5 * SUM(3, 4);  /* Expected result is 5 * 7 = 35 */
-int32_t x = 5 * (3) + (4);  /* It is evaluated to this, final result = 19 which is not what we expect */
+// Imagine result of this equation using wrong SUM implementation
+int32_t x = 5 * SUM(3, 4);  // Expected result is 5 * 7 = 35
+int32_t x = 5 * (3) + (4);  // It is evaluated to this, final result = 19 which is not what we expect
 
-/* Correct implementation */
+// Correct implementation
 #define MIN(x, y)           ((x) < (y) ? (x) : (y))
 #define SUM(x, y)           ((x) + (y))
 ```
@@ -976,31 +980,31 @@ int32_t x = 5 * (3) + (4);  /* It is evaluated to this, final result = 19 which 
 typedef struct {
     int32_t px, py;
 } point_t;
-point_t p;                  /* Define new point */
+point_t p;                  // Define new point
 
-/* Wrong implementation */
+// Wrong implementation
 
-/* Define macro to set point */
-#define SET_POINT(p, x, y)  (p)->px = (x); (p)->py = (y)    /* 2 statements. Last one should not implement semicolon */
+// Define macro to set point
+#define SET_POINT(p, x, y)  (p)->px = (x); (p)->py = (y)    // 2 statements. Last one should not implement semicolon
 
-SET_POINT(&p, 3, 4);        /* Set point to position 3, 4. This evaluates to... */
-(&p)->px = (3); (&p)->py = (4); /* ... to this. In this example this is not a problem. */
+SET_POINT(&p, 3, 4);        // Set point to position 3, 4. This evaluates to...
+(&p)->px = (3); (&p)->py = (4); // ... to this. In this example this is not a problem.
 
-/* Consider this ugly code, however it is valid by C standard (not recommended) */
-if (a)                      /* If a is true */
-    if (b)                  /* If b is true */
-        SET_POINT(&p, 3, 4);/* Set point to x = 3, y = 4 */
+// Consider this ugly code, however it is valid by C standard (not recommended)
+if (a)                      // If a is true
+    if (b)                  // If b is true
+        SET_POINT(&p, 3, 4);// Set point to x = 3, y = 4
     else
-        SET_POINT(&p, 5, 6);/* Set point to x = 5, y = 6 */
+        SET_POINT(&p, 5, 6);// Set point to x = 5, y = 6
 
-/* Evaluates to code below. Do you see the problem? */
+// Evaluates to code below. Do you see the problem?
 if (a)
     if (b)
         (&p)->px = (3); (&p)->py = (4);
     else
         (&p)->px = (5); (&p)->py = (6);
 
-/* Or if we rewrite it a little */
+// Or if we rewrite it a little
 if (a)
     if (b)
         (&p)->px = (3);
@@ -1016,29 +1020,29 @@ if (a)
  * Actual answer: Compilation error as `else` belongs nowhere
  */
 
-/* Better and correct implementation of macro */
-#define SET_POINT(p, x, y)  do { (p)->px = (x); (p)->py = (y); } while (0)    /* 2 statements. No semicolon after while loop */
-/* Or even better */
+// Better and correct implementation of macro
+#define SET_POINT(p, x, y)  do { (p)->px = (x); (p)->py = (y); } while (0)    // 2 statements. No semicolon after while loop
+// Or even better
 #define SET_POINT(p, x, y)  do {    \   /* Backslash indicates statement continues in new line */
     (p)->px = (x);                  \
     (p)->py = (y);                  \
-} while (0)                             /* 2 statements. No semicolon after while loop */
+} while (0)                             // 2 statements. No semicolon after while loop
 
-/* Now original code evaluates to */
+// Now original code evaluates to
 if (a)
     if (b)
         do { (&p)->px = (3); (&p)->py = (4); } while (0);
     else
         do { (&p)->px = (5); (&p)->py = (6); } while (0);
 
-/* Every part of `if` or `else` contains only `1` inner statement (do-while), hence this is valid evaluation */
+// Every part of `if` or `else` contains only `1` inner statement (do-while), hence this is valid evaluation
 
-/* To make code perfect, use brackets for every if-ifelse-else statements */
-if (a) {                    /* If a is true */
-    if (b) {                /* If b is true */
-        SET_POINT(&p, 3, 4);/* Set point to x = 3, y = 4 */
+// To make code perfect, use brackets for every if-ifelse-else statements
+if (a) {                    // If a is true
+    if (b) {                // If b is true
+        SET_POINT(&p, 3, 4);// Set point to x = 3, y = 4
     } else {
-        SET_POINT(&p, 5, 6);/* Set point to x = 5, y = 6 */
+        SET_POINT(&p, 5, 6);// Set point to x = 5, y = 6
     }
 }
 ```
@@ -1047,48 +1051,48 @@ if (a) {                    /* If a is true */
 
 ```c
 #ifdef XYZ
-/* do something */
-#endif /* XYZ */
+// do something
+#endif // XYZ
 ```
 
 - Always document `if/elif/else/endif` statements
 
 ```c
-/* OK */
+// OK
 #if defined(XYZ)
-/* Do if XYZ defined */
-#else /* defined(XYZ) */
-/* Do if XYZ not defined */
-#endif /* !defined(XYZ) */
+// Do if XYZ defined
+#else // defined(XYZ)
+// Do if XYZ not defined
+#endif // !defined(XYZ)
 
-/* Wrong */
+// Wrong
 #if defined(XYZ)
-/* Do if XYZ defined */
+// Do if XYZ defined
 #else
-/* Do if XYZ not defined */
+// Do if XYZ not defined
 #endif
 ```
 
 - Do not indent sub statements inside `#if` statement
 
 ```c
-/* OK */
+// OK
 #if defined(XYZ)
 #if defined(ABC)
-/* do when ABC defined */
-#endif /* defined(ABC) */
-#else /* defined(XYZ) */
-/* Do when XYZ not defined */
-#endif /* !defined(XYZ) */
+// do when ABC defined
+#endif // defined(ABC)
+#else // defined(XYZ)
+// Do when XYZ not defined
+#endif // !defined(XYZ)
 
-/* Wrong */
+// Wrong
 #if defined(XYZ)
     #if defined(ABC)
-        /* do when ABC defined */
-    #endif /* defined(ABC) */
-#else /* defined(XYZ) */
-    /* Do when XYZ not defined */
-#endif /* !defined(XYZ) */
+        // do when ABC defined
+    #endif // defined(ABC)
+#else // defined(XYZ)
+    // Do when XYZ not defined
+#endif // !defined(XYZ)
 ```
 
 ## Documentation
@@ -1225,7 +1229,7 @@ get_data(const void* in) {
  * \file            template.h
  * \brief           Template include file
  */
-                    /* Here is empty line */
+                    // Here is empty line
 ```
 
 - Header file MUST include guard `#ifndef`
@@ -1237,15 +1241,15 @@ get_data(const void* in) {
 - Use `extern` for global module variables in header file, define them in source file later
 
 ```c
-/* file.h ... */
+// file.h ...
 #ifndef ...
 
-extern int32_t my_variable; /* This is global variable declaration in header */
+extern int32_t my_variable; // This is global variable declaration in header
 
 #endif
 
-/* file.c ... */
-int32_t my_variable;        /* Actually defined in source */
+// file.c ...
+int32_t my_variable;        // Actually defined in source
 ```
 
 - Never include `.c` files in another `.c` file
@@ -1255,21 +1259,21 @@ int32_t my_variable;        /* Actually defined in source */
 - Header file example (no license for sake of an example)
 
 ```c
-/* License comes here */
+// License comes here
 #ifndef TEMPLATE_HDR_H
 #define TEMPLATE_HDR_H
 
-/* Include headers */
+// Include headers
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* File content here */
+// File content here
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* TEMPLATE_HDR_H */
+#endif // TEMPLATE_HDR_H
 ```

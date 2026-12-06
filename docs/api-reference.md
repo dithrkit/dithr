@@ -14,10 +14,10 @@ entry point.
 {
     "title": "My Cart",
 
-    /* Path to the cart's JS entry point, relative to cart.json */
+    // Path to the cart's JS entry point, relative to cart.json
     "code": "main.js",
 
-    /* Logical resolution, and the window size it is scaled into */
+    // Logical resolution, and the window size it is scaled into
     "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
 }
 ```
@@ -29,7 +29,7 @@ let x = 160;
 let y = 90;
 
 function _init() {
-    gfx.color(7); /* default to white text */
+    gfx.color(7); // default to white text
 }
 
 function _update(dt) {
@@ -129,9 +129,9 @@ All colour parameters default to the current draw colour (set with
 the active colour.
 
 ```js
-/* Draw a HUD panel with a border */
-gfx.rectfill(0, 0, 80, 16, 1); /* dark-blue fill */
-gfx.rect(0, 0, 80, 16, 7); /* white border   */
+// Draw a HUD panel with a border
+gfx.rectfill(0, 0, 80, 16, 1); // dark-blue fill
+gfx.rect(0, 0, 80, 16, 7); // white border
 gfx.print("HP: 100", 2, 5, 7);
 ```
 
@@ -147,7 +147,7 @@ gfx.print("HP: 100", 2, 5, 7);
 | `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in 4×6 font |
 
 ```js
-/* Centre a label on screen */
+// Centre a label on screen
 const msg = "GAME OVER";
 const w = gfx.textWidth(msg);
 gfx.print(msg, (320 - w) / 2, 87, 7);
@@ -165,7 +165,7 @@ gfx.print(msg, (320 - w) / 2, 87, 7);
 | `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity) |
 
 ```js
-/* Draw a 2×1 tile sprite, flipped horizontally */
+// Draw a 2×1 tile sprite, flipped horizontally
 gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
 ```
 
@@ -180,7 +180,7 @@ maps each tile index to a palette colour. Tiles outside the palette range are
 skipped.
 
 ```js
-/* 4×2 tilemap with two tile types */
+// 4×2 tilemap with two tile types
 var tiles = [0, 1, 0, 1, 1, 0, 1, 0];
 var colors = [7, 8]; // tile 0 → white, tile 1 → red
 gfx.tilemap(tiles, 4, 2, colors);
@@ -204,10 +204,10 @@ gfx.tilemap(tiles, 4, 2, colors);
 | `sheetCreate` | `w?, h?, tileW?, tileH?` | `bool`  | Create empty sheet (default 128×128 8×8) |
 
 ```js
-/* Create a sheet at runtime if none was loaded */
+// Create a sheet at runtime if none was loaded
 if (gfx.sheetW() === 0) gfx.sheetCreate(128, 128, 8, 8);
 
-/* Read and modify a pixel on the spritesheet */
+// Read and modify a pixel on the spritesheet
 var old = gfx.sget(16, 8); // get colour at (16, 8) on sheet
 gfx.sset(16, 8, 7); // set it to white
 ```
@@ -223,11 +223,11 @@ gfx.sset(16, 8, 7); // set it to white
 | `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory) |
 
 ```js
-/* Round-trip the spritesheet through hex */
+// Round-trip the spritesheet through hex
 var hex = gfx.sheetData();
 gfx.sheetLoad(hex); // restore
 
-/* Export the sheet to disk */
+// Export the sheet to disk
 gfx.exportPNG("sprites.png");
 ```
 
@@ -338,14 +338,14 @@ games).
 ```
 
 ```js
-/* Draw a scrollable map region */
+// Draw a scrollable map region
 map.draw(cam.get().x, cam.get().y, 0, 0);
 
-/* Read and modify tiles */
+// Read and modify tiles
 const id = map.get(10, 5); // tile at column 10, row 5
 map.set(10, 5, 0); // clear it
 
-/* Query objects placed in Tiled */
+// Query objects placed in Tiled
 const spawn = map.object("player_spawn");
 if (spawn) {
     player.x = spawn.x;
@@ -353,12 +353,12 @@ if (spawn) {
 }
 const coins = map.objectsWith("coin");
 
-/* Add an object layer and place objects at runtime */
+// Add an object layer and place objects at runtime
 const li = map.addObjectLayer("runtime_objs");
 map.addObject(li, { name: "chest", type: "loot", x: 64, y: 32, w: 16, h: 16 });
 const objs = map.layerObjects(li);
 
-/* Update and remove objects */
+// Update and remove objects
 map.setObject(li, 0, { x: 80, y: 48 });
 map.removeObject(li, 0);
 ```
@@ -388,14 +388,14 @@ map.removeObject(li, 0);
 `key.LGUI` `key.RGUI` `key.LBRACKET` `key.RBRACKET` `key.MINUS` `key.EQUALS`
 
 ```js
-/* Move a character with arrow keys */
+// Move a character with arrow keys
 if (key.btn(key.LEFT)) player.x -= speed;
 if (key.btn(key.RIGHT)) player.x += speed;
 
-/* Jump on first press only */
+// Jump on first press only
 if (key.btnp(key.Z)) player.vy = -4;
 
-/* Text-style repeat for menu navigation */
+// Text-style repeat for menu navigation
 if (key.btnr(key.DOWN)) menu.next();
 ```
 
@@ -420,10 +420,10 @@ if (key.btnr(key.DOWN)) menu.next();
 `mouse.LEFT` (0) &ensp; `mouse.MIDDLE` (1) &ensp; `mouse.RIGHT` (2)
 
 ```js
-/* Draw a crosshair at the mouse position */
+// Draw a crosshair at the mouse position
 gfx.circ(mouse.x(), mouse.y(), 3, 7);
 
-/* Detect click and drag */
+// Detect click and drag
 if (mouse.btnp()) {
     drag.startX = mouse.x();
     drag.startY = mouse.y();
@@ -457,7 +457,7 @@ selects which finger slot to query.
 `touch.MAX_FINGERS` (10)
 
 ```js
-/* Simple touch-drag movement */
+// Simple touch-drag movement
 if (touch.active(0)) {
     player.x += touch.dx(0);
     player.y += touch.dy(0);
@@ -495,7 +495,7 @@ which pad to query.
 `pad.LX` `pad.LY` `pad.RX` `pad.RY`
 
 ```js
-/* Move with the left stick, jump with A */
+// Move with the left stick, jump with A
 const lx = pad.axis(pad.LX);
 const ly = pad.axis(pad.LY);
 player.x += lx * speed;
@@ -503,7 +503,7 @@ player.y += ly * speed;
 
 if (pad.btnp(pad.A)) player.vy = -4;
 
-/* Rumble on hit */
+// Rumble on hit
 pad.rumble(0, 30000, 60000, 150);
 ```
 
@@ -523,7 +523,7 @@ Map abstract action names to physical bindings. Bindings can come from
 | `clear`  | `action?`          | —       | Clear one action or all if no argument                                         |
 
 ```js
-/* Set up bindings and check them */
+// Set up bindings and check them
 input.map("jump", ["KEY_Z", "PAD_A"]);
 if (input.btnp("jump")) {
     player.vy = -4;
@@ -553,7 +553,7 @@ end of each frame.
 > dropped.
 
 ```js
-/* Simple event-driven scoring */
+// Simple event-driven scoring
 evt.on("coin_collected", (e) => {
     score += e.value;
 });
@@ -574,14 +574,14 @@ evt.emit("coin_collected", { value: 10 });
 | `playing`   | `channel?`              | `bool`  | Is the channel playing? (−1 = any)                  |
 
 ```js
-/* Play a jump sound on channel 0 */
+// Play a jump sound on channel 0
 sfx.play(0, 0);
 
-/* Loop an engine hum on channel 3, half volume */
+// Loop an engine hum on channel 3, half volume
 sfx.volume(0.5, 3);
 sfx.play(2, 3, -1);
 
-/* Stop all channels */
+// Stop all channels
 sfx.stop(-1);
 ```
 
@@ -599,14 +599,14 @@ sfx.stop(-1);
 | `current`   |                                | `int`   | Current music index, or -1 when none is active                                                        |
 
 ```js
-/* Start looping the title theme, then crossfade to gameplay music */
+// Start looping the title theme, then crossfade to gameplay music
 mus.play(0); // play track 0
 mus.volume(0.8);
 
-/* Later, crossfade to track 1 */
+// Later, crossfade to track 1
 mus.play(1, 500); // 500 ms fade
 
-/* Fade out */
+// Fade out
 mus.stop(1000);
 ```
 
@@ -648,18 +648,18 @@ All effects accept a `strength` parameter (0.0–1.0) controlling intensity.
 | `INVERT`     | Invert RGB channels toward their complement                                                         |
 
 ```js
-/* Apply a CRT + scanline stack */
+// Apply a CRT + scanline stack
 postfx.stack(["CRT", "SCANLINES"]);
 
-/* Fine-tune parameters */
+// Fine-tune parameters
 postfx.use("CRT").set(0, 0.6);
 
-/* Flash aberration on damage */
+// Flash aberration on damage
 postfx.push(postfx.ABERRATION, 1.0);
 // ... after a few frames:
 postfx.pop();
 
-/* Native tint; parameters are RGB 0-255 */
+// Native tint; parameters are RGB 0-255
 postfx.use("TINT").set(0, 255).set(1, 64).set(2, 32);
 ```
 
@@ -742,19 +742,19 @@ values move downward in screen coordinates (Y-down).
 | `noise3d` | `x, y, z`  | `float` | Deterministic 3D value noise |
 
 ```js
-/* Random spawn position */
+// Random spawn position
 const rx = math.rndInt(sys.width());
 const ry = math.rndInt(sys.height());
 
-/* Smooth camera follow */
+// Smooth camera follow
 camX = math.lerp(camX, player.x, 0.1);
 
-/* Circular motion (turns-based trig, Y-down) */
+// Circular motion (turns-based trig, Y-down)
 const t = sys.time() * 0.5; // half turn per second
 const ox = math.cos(t) * 40;
 const oy = math.sin(t) * 40; // positive = downward
 
-/* Clamp health */
+// Clamp health
 hp = math.clamp(hp - dmg, 0, maxHp);
 ```
 
@@ -779,7 +779,7 @@ hp = math.clamp(hp - dmg, 0, maxHp);
 | `dget`   | `slot`        | `float` | Read the number from a slot    |
 
 ```js
-/* Save and restore a high score */
+// Save and restore a high score
 let hi = cart.dget(0) || 0;
 if (score > hi) {
     hi = score;
@@ -924,11 +924,11 @@ traversal are rejected with a `RangeError`.
 | `drawFps`   |            | —                      | Draw a colour-coded FPS counter with graph in the top-right corner. Green ≥ 90 %, yellow ≥ 50 %, red < 50 % |
 
 ```js
-/* Show FPS and frame budget */
+// Show FPS and frame budget
 const p = sys.perf();
 sys.log("FPS: " + math.flr(p.fps) + "  CPU: " + math.flr(p.cpu * 100) + "%");
 
-/* Measure a custom section */
+// Measure a custom section
 sys.perfBegin("physics");
 updatePhysics();
 sys.perfEnd("physics");
@@ -937,14 +937,14 @@ sys.perfBegin("ai");
 updateEnemies();
 const ai_ms = sys.perfEnd("ai");
 
-/* Read all markers */
+// Read all markers
 const m = sys.perf().markers;
 sys.log("physics=" + m.physics + " ai=" + m.ai);
 
-/* Toggle fullscreen */
+// Toggle fullscreen
 if (key.btnp(key.F)) sys.fullscreen(!sys.fullscreen());
 
-/* Save and load files */
+// Save and load files
 sys.writeFile("save.json", JSON.stringify(state));
 const data = sys.readFile("save.json");
 ```
@@ -996,7 +996,7 @@ otherwise.
 | `circRect`  | `cx, cy, cr, rx, ry, rw, rh`     | `bool`  | Circle vs rectangle (nearest-point clamping) |
 
 ```js
-/* Check player vs coin overlap */
+// Check player vs coin overlap
 if (col.rect(player.x, player.y, 8, 8, coin.x, coin.y, 8, 8)) {
     evt.emit("coin_collected", { value: 10 });
 }
@@ -1027,7 +1027,7 @@ dialogue boxes. Every function takes and returns `{x, y, w, h}` rect objects.
 | `withGroup` | `rect, fn, opts?`              | —                  | Execute a callback inside a temporary group             |
 
 ```js
-/* Three-column HUD bar along the bottom of the screen */
+// Three-column HUD bar along the bottom of the screen
 const bar = ui.anchor(0.5, 1.0, 300, 20);
 const cols = ui.hstack(ui.inset(bar, 2), 3, 4);
 gfx.rectfill(bar.x, bar.y, bar.x + bar.w, bar.y + bar.h, 1);
@@ -1080,7 +1080,7 @@ let fadeIn;
 function _init() {
     fadeIn = tween.start(0, 255, 1.0, "outQuad");
     fadeIn.done.then(() => {
-        /* animation complete */
+        // animation complete
     });
 }
 
@@ -1111,7 +1111,7 @@ in `_update()` for smooth tracking.
 
 ```js
 function _update(dt) {
-    /* Smoothly follow the player, centred on screen */
+    // Smoothly follow the player, centred on screen
     cam.follow(player.x - 160, player.y - 90, 0.08);
 }
 ```
@@ -1186,14 +1186,14 @@ supported.
 | 7     | arp slow |
 
 ```js
-/* Define a simple laser SFX and play it */
+// Define a simple laser SFX and play it
 synth.set(0, [
     { pitch: 72, waveform: 2, volume: 7, effect: 3 },
     { pitch: 60, waveform: 2, volume: 5, effect: 0 },
 ]);
 synth.play(0);
 
-/* Preview a single note */
+// Preview a single note
 synth.playNote(49, 0, 5); // C-4 triangle
 ```
 
