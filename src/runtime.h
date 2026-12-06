@@ -130,6 +130,22 @@ void dtr_runtime_clear_error(dtr_runtime_t *rt);
  */
 void dtr_api_register_all(dtr_runtime_t *rt);
 
+/**
+ * \brief           Release JS values the API modules hold for a runtime
+ *
+ * Call before \p rt is destroyed or replaced (shutdown, restart, hot
+ * reload): those values belong to it and must not outlive it.
+ * \param[in]       rt: Runtime about to be destroyed (may be NULL)
+ */
+void dtr_api_release_runtime(dtr_runtime_t *rt);
+
+/**
+ * \brief           Release audio objects the API modules hold
+ *
+ * Call before the audio mixer is destroyed; the tracks belong to it.
+ */
+void dtr_api_release_audio(void);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

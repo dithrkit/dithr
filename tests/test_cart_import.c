@@ -388,6 +388,31 @@ static void test_ldtk_basic(void)
     DTR_PASS();
 }
 
+static void test_ldtk_huge_layer_skipped(void)
+{
+    dtr_map_level_t *level = NULL;
+    bool             ok;
+    const char      *path = "_test_ldtk_huge.ldtk";
+    const char      *json = "{\"levels\":[{\"identifier\":\"L\",\"pxWid\":2000000000,"
+                            "\"pxHid\":1,\"layerInstances\":[{\"__type\":\"Tiles\","
+                            "\"__identifier\":\"T\",\"__gridSize\":1,"
+                            "\"gridTiles\":[{\"px\":[1000,0],\"t\":7}]}]}]}";
+
+    prv_setup();
+
+    DTR_ASSERT(prv_write_file(path, json));
+    ok = dtr_import_ldtk(path, &level, s_ctx);
+    remove(path);
+
+    // The oversized layer is left without tiles instead of being allocated
+    if (ok && level != NULL) {
+        DTR_ASSERT(level->layer_count == 0 || level->layers[0].tiles == NULL);
+        prv_free_level(level);
+    }
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_ldtk_missing_file(void)
 {
     dtr_map_level_t *level = NULL;
@@ -645,6 +670,7 @@ int main(int argc, char *argv[])
 
     // LDtk
     DTR_RUN_TEST(test_ldtk_basic);
+    DTR_RUN_TEST(test_ldtk_huge_layer_skipped);
     DTR_RUN_TEST(test_ldtk_missing_file);
     DTR_RUN_TEST(test_ldtk_invalid_json);
     DTR_RUN_TEST(test_ldtk_empty_levels);

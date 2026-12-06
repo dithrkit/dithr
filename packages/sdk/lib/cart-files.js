@@ -120,4 +120,23 @@ function runtimeFiles(cartDir) {
     return [...files].sort();
 }
 
-module.exports = { runtimeFiles };
+/**
+ * Check whether a request for `relPath` should be served from the cart.
+ * Only runtime files qualify, so a dev server never hands out source,
+ * dotfiles (.env, .git) or node_modules.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {string} relPath  Requested path relative to the cart directory
+ * @returns {boolean}
+ */
+function isRuntimeFile(cartDir, relPath) {
+    const wanted = path.posix.normalize(relPath.split(path.sep).join("/"));
+    try {
+        return runtimeFiles(cartDir).includes(wanted);
+    } catch {
+        // cart.json missing or mid-edit: serve nothing rather than everything
+        return false;
+    }
+}
+
+module.exports = { runtimeFiles, isRuntimeFile };

@@ -36,3 +36,16 @@ void dtr_api_register_all(dtr_runtime_t *rt)
 
     JS_FreeValue(ctx, global);
 }
+
+void dtr_api_release_runtime(dtr_runtime_t *rt)
+{
+    if (rt == NULL || rt->ctx == NULL) {
+        return;
+    }
+    dtr_tween_api_shutdown(rt->ctx);
+}
+
+void dtr_api_release_audio(void)
+{
+    dtr_synth_api_shutdown();
+}

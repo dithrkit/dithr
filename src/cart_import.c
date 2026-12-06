@@ -11,6 +11,7 @@
 
 // Maximum pixel dimension for imported images (4096x4096 RGBA = 64 MB).
 #define IMPORT_MAX_IMAGE_DIM 4096
+#define IMPORT_MAX_MAP_DIM   4096 // cells per side, same limit as map.create
 
 // ------------------------------------------------------------------
 // PNG / BMP image loading via SDL
@@ -302,8 +303,8 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
             if (JS_IsArray(data_arr)) {
                 int32_t tile_count;
 
-                if (layer->width <= 0 || layer->height <= 0 ||
-                    layer->width > INT32_MAX / layer->height) {
+                if (layer->width <= 0 || layer->height <= 0 || layer->width > IMPORT_MAX_MAP_DIM ||
+                    layer->height > IMPORT_MAX_MAP_DIM) {
                     JS_FreeValue(ctx, data_arr);
                     if (type_str != NULL) {
                         JS_FreeCString(ctx, type_str);
@@ -647,7 +648,8 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
                         JS_FreeValue(ctx, gt_len);
 
                         if (layer->width <= 0 || layer->height <= 0 ||
-                            layer->width > INT32_MAX / layer->height) {
+                            layer->width > IMPORT_MAX_MAP_DIM ||
+                            layer->height > IMPORT_MAX_MAP_DIM) {
                             JS_FreeValue(ctx, grid_tiles);
                             if (type_str != NULL) {
                                 JS_FreeCString(ctx, type_str);
@@ -659,6 +661,9 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
 
                         layer->tiles = DTR_CALLOC((size_t)layer->width * (size_t)layer->height,
                                                   sizeof(int32_t));
+                        if (layer->tiles == NULL) {
+                            tile_count = 0; // out of memory: leave the layer empty
+                        }
 
                         for (int32_t ti = 0; ti < tile_count; ++ti) {
                             JSValue gt;

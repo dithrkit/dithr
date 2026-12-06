@@ -28,6 +28,7 @@ typedef struct dtr_event_handler {
     int32_t hash_next; /**< Next handler in same hash bucket, or -1 */
     bool    once;      /**< Auto-remove after first fire */
     bool    active;    /**< Slot in use */
+    bool    dying;     /**< Removed during a flush; freed when the flush ends */
 } dtr_event_handler_t;
 
 /**
@@ -47,6 +48,7 @@ struct dtr_event_bus {
     dtr_queued_event_t  queue[DTR_EVENT_MAX_QUEUED];
     int32_t             queue_count;
     int32_t             next_handle;
+    int32_t             flush_depth; /**< > 0 while dtr_event_flush is running */
     JSContext          *ctx;
 };
 

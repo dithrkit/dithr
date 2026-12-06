@@ -15,6 +15,11 @@ test("decodeRequestPath returns null for malformed escapes instead of throwing",
     assert.equal(decodeRequestPath("/%E0%A4%A"), null);
 });
 
+test("decodeRequestPath returns null for paths containing a NUL byte", () => {
+    assert.equal(decodeRequestPath("/%00"), null);
+    assert.equal(decodeRequestPath("/index.html%00.png"), null);
+});
+
 test("isInside rejects sibling directories that share the root prefix", () => {
     const root = path.resolve("build", "wasm");
 

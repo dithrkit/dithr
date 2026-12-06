@@ -11,13 +11,78 @@
 // Helpers
 // ------------------------------------------------------------------
 
+/*
+ * Argument readers for this module. Converting an object argument would
+ * call its valueOf / toString, i.e. run cart code in the middle of a call
+ * that holds pointers into map data, and that code can free the data
+ * (map.removeLayer, cart.reloadAssets, ...). So object arguments are
+ * treated as missing: these never run JS.
+ */
+static int32_t prv_arg_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt)
+{
+    int32_t val;
+
+    if (idx >= argc || JS_IsUndefined(argv[idx]) || JS_IsObject(argv[idx])) {
+        return dflt;
+    }
+    if (JS_ToInt32(ctx, &val, argv[idx]) != 0) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        return dflt;
+    }
+    return val;
+}
+
+static double prv_arg_float(JSContext *ctx, int argc, JSValueConst *argv, int idx, double dflt)
+{
+    double val;
+
+    if (idx >= argc || JS_IsUndefined(argv[idx]) || JS_IsObject(argv[idx])) {
+        return dflt;
+    }
+    if (JS_ToFloat64(ctx, &val, argv[idx]) != 0) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        return dflt;
+    }
+    return val;
+}
+
+/*
+ * Property writers for result objects. Defining (rather than setting) a
+ * property never calls a setter, so a cart that installs setters on
+ * Object.prototype or Array.prototype can't run code mid-loop.
+ */
+static void prv_def_str(JSContext *ctx, JSValueConst obj, const char *key, JSValue val)
+{
+    JS_DefinePropertyValueStr(ctx, obj, key, val, JS_PROP_C_W_E);
+}
+
+static void prv_def_idx(JSContext *ctx, JSValueConst obj, uint32_t idx, JSValue val)
+{
+    JS_DefinePropertyValueUint32(ctx, obj, idx, val, JS_PROP_C_W_E);
+}
+
+/** String form of a primitive argument (free with JS_FreeCString), or NULL. */
+static const char *prv_arg_str(JSContext *ctx, JSValueConst val)
+{
+    const char *str;
+
+    if (JS_IsObject(val) || JS_IsSymbol(val)) {
+        return NULL;
+    }
+    str = JS_ToCString(ctx, val);
+    if (str == NULL) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    return str;
+}
+
 static dtr_map_level_t *prv_get_level(JSContext *ctx, int argc, JSValueConst *argv, int slot_idx)
 {
     dtr_console_t *con;
     int32_t        slot;
 
     con  = dtr_api_get_console(ctx);
-    slot = dtr_api_opt_int(ctx, argc, argv, slot_idx, con->cart->current_map);
+    slot = prv_arg_int(ctx, argc, argv, slot_idx, con->cart->current_map);
 
     if (slot < 0 || slot >= con->cart->map_count) {
         return NULL;
@@ -43,9 +108,9 @@ static JSValue js_map_get(JSContext *ctx, JSValueConst this_val, int argc, JSVal
         return JS_UNDEFINED;
     }
 
-    x         = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    y         = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    layer_idx = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    x         = prv_arg_int(ctx, argc, argv, 0, 0);
+    y         = prv_arg_int(ctx, argc, argv, 1, 0);
+    layer_idx = prv_arg_int(ctx, argc, argv, 2, 0);
 
     if (layer_idx < 0 || layer_idx >= level->layer_count) {
         return JS_UNDEFINED;
@@ -84,10 +149,10 @@ static JSValue js_map_set(JSContext *ctx, JSValueConst this_val, int argc, JSVal
         return JS_UNDEFINED;
     }
 
-    x         = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    y         = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    tile      = dtr_api_opt_int(ctx, argc, argv, 2, 0);
-    layer_idx = dtr_api_opt_int(ctx, argc, argv, 3, 0);
+    x         = prv_arg_int(ctx, argc, argv, 0, 0);
+    y         = prv_arg_int(ctx, argc, argv, 1, 0);
+    tile      = prv_arg_int(ctx, argc, argv, 2, 0);
+    layer_idx = prv_arg_int(ctx, argc, argv, 3, 0);
 
     if (layer_idx < 0 || layer_idx >= level->layer_count) {
         return JS_UNDEFINED;
@@ -129,9 +194,9 @@ static JSValue js_map_flag(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         return JS_FALSE;
     }
 
-    cx = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    cy = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    f  = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    cx = prv_arg_int(ctx, argc, argv, 0, 0);
+    cy = prv_arg_int(ctx, argc, argv, 1, 0);
+    f  = prv_arg_int(ctx, argc, argv, 2, 0);
 
     {
         dtr_map_layer_t *layer;
@@ -177,13 +242,13 @@ static JSValue js_map_draw(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         return JS_UNDEFINED;
     }
 
-    sx        = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    sy        = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    dx        = dtr_api_opt_int(ctx, argc, argv, 2, 0);
-    dy        = dtr_api_opt_int(ctx, argc, argv, 3, 0);
-    tw        = dtr_api_opt_int(ctx, argc, argv, 4, level->width);
-    th        = dtr_api_opt_int(ctx, argc, argv, 5, level->height);
-    layer_idx = dtr_api_opt_int(ctx, argc, argv, 6, 0);
+    sx        = prv_arg_int(ctx, argc, argv, 0, 0);
+    sy        = prv_arg_int(ctx, argc, argv, 1, 0);
+    dx        = prv_arg_int(ctx, argc, argv, 2, 0);
+    dy        = prv_arg_int(ctx, argc, argv, 3, 0);
+    tw        = prv_arg_int(ctx, argc, argv, 4, level->width);
+    th        = prv_arg_int(ctx, argc, argv, 5, level->height);
+    layer_idx = prv_arg_int(ctx, argc, argv, 6, 0);
 
     if (layer_idx < 0 || layer_idx >= level->layer_count) {
         return JS_UNDEFINED;
@@ -259,7 +324,7 @@ static JSValue js_map_layers(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     arr = JS_NewArray(ctx);
     for (int32_t idx = 0; idx < level->layer_count; ++idx) {
-        JS_SetPropertyUint32(ctx, arr, (uint32_t)idx, JS_NewString(ctx, level->layers[idx].name));
+        prv_def_idx(ctx, arr, (uint32_t)idx, JS_NewString(ctx, level->layers[idx].name));
     }
     return arr;
 }
@@ -281,8 +346,7 @@ static JSValue js_map_levels(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {
         if (con->cart->maps[idx] != NULL) {
-            JS_SetPropertyUint32(
-                ctx, arr, (uint32_t)idx, JS_NewString(ctx, con->cart->maps[idx]->name));
+            prv_def_idx(ctx, arr, (uint32_t)idx, JS_NewString(ctx, con->cart->maps[idx]->name));
         }
     }
     return arr;
@@ -327,7 +391,7 @@ static JSValue js_map_load(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     }
 
     con  = dtr_api_get_console(ctx);
-    name = JS_ToCString(ctx, argv[0]);
+    name = prv_arg_str(ctx, argv[0]);
     if (name == NULL) {
         return JS_FALSE;
     }
@@ -352,18 +416,18 @@ static JSValue prv_obj_to_js(JSContext *ctx, dtr_map_object_t *obj)
     JSValue jobj;
 
     jobj = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, jobj, "name", JS_NewString(ctx, obj->name));
-    JS_SetPropertyStr(ctx, jobj, "type", JS_NewString(ctx, obj->type));
-    JS_SetPropertyStr(ctx, jobj, "x", JS_NewFloat64(ctx, obj->x));
-    JS_SetPropertyStr(ctx, jobj, "y", JS_NewFloat64(ctx, obj->y));
-    JS_SetPropertyStr(ctx, jobj, "w", JS_NewFloat64(ctx, obj->w));
-    JS_SetPropertyStr(ctx, jobj, "h", JS_NewFloat64(ctx, obj->h));
-    JS_SetPropertyStr(ctx, jobj, "gid", JS_NewInt32(ctx, obj->gid));
+    prv_def_str(ctx, jobj, "name", JS_NewString(ctx, obj->name));
+    prv_def_str(ctx, jobj, "type", JS_NewString(ctx, obj->type));
+    prv_def_str(ctx, jobj, "x", JS_NewFloat64(ctx, obj->x));
+    prv_def_str(ctx, jobj, "y", JS_NewFloat64(ctx, obj->y));
+    prv_def_str(ctx, jobj, "w", JS_NewFloat64(ctx, obj->w));
+    prv_def_str(ctx, jobj, "h", JS_NewFloat64(ctx, obj->h));
+    prv_def_str(ctx, jobj, "gid", JS_NewInt32(ctx, obj->gid));
 
     if (!JS_IsUndefined(obj->props) && !JS_IsNull(obj->props)) {
-        JS_SetPropertyStr(ctx, jobj, "props", JS_DupValue(ctx, obj->props));
+        prv_def_str(ctx, jobj, "props", JS_DupValue(ctx, obj->props));
     } else {
-        JS_SetPropertyStr(ctx, jobj, "props", JS_NewObject(ctx));
+        prv_def_str(ctx, jobj, "props", JS_NewObject(ctx));
     }
 
     return jobj;
@@ -384,7 +448,7 @@ static JSValue js_map_objects(JSContext *ctx, JSValueConst this_val, int argc, J
 
     filter_name = NULL;
     if (argc >= 1 && JS_IsString(argv[0])) {
-        filter_name = JS_ToCString(ctx, argv[0]);
+        filter_name = prv_arg_str(ctx, argv[0]);
     }
 
     arr     = JS_NewArray(ctx);
@@ -402,7 +466,7 @@ static JSValue js_map_objects(JSContext *ctx, JSValueConst this_val, int argc, J
                 continue;
             }
 
-            JS_SetPropertyUint32(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
+            prv_def_idx(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
             ++out_idx;
         }
     }
@@ -432,7 +496,7 @@ static JSValue js_map_object(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_UNDEFINED;
     }
 
-    name = JS_ToCString(ctx, argv[0]);
+    name = prv_arg_str(ctx, argv[0]);
     if (name == NULL) {
         return JS_UNDEFINED;
     }
@@ -474,10 +538,10 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_NewArray(ctx);
     }
 
-    rx = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    ry = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-    rw = dtr_api_opt_float(ctx, argc, argv, 2, 0.0);
-    rh = dtr_api_opt_float(ctx, argc, argv, 3, 0.0);
+    rx = prv_arg_float(ctx, argc, argv, 0, 0.0);
+    ry = prv_arg_float(ctx, argc, argv, 1, 0.0);
+    rw = prv_arg_float(ctx, argc, argv, 2, 0.0);
+    rh = prv_arg_float(ctx, argc, argv, 3, 0.0);
 
     arr     = JS_NewArray(ctx);
     out_idx = 0;
@@ -493,7 +557,7 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
             // AABB overlap test
             if (obj->x + obj->w > rx && obj->x < rx + rw && obj->y + obj->h > ry &&
                 obj->y < ry + rh) {
-                JS_SetPropertyUint32(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
+                prv_def_idx(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
                 ++out_idx;
             }
         }
@@ -511,80 +575,128 @@ js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 {
     dtr_map_level_t *level;
     const char      *prop;
+    const char      *want;
+    JSValue         *cands;
+    bool            *direct;
+    int32_t          total;
+    int32_t          cand_count;
     JSValue          arr;
     uint32_t         out_idx;
+    bool             has_want;
 
     (void)this_val;
     if (argc < 1) {
         return JS_NewArray(ctx);
     }
 
-    level = prv_get_level(ctx, argc, argv, 2);
-    if (level == NULL) {
-        return JS_NewArray(ctx);
-    }
-
-    prop = JS_ToCString(ctx, argv[0]);
+    prop = prv_arg_str(ctx, argv[0]);
     if (prop == NULL) {
         return JS_NewArray(ctx);
     }
 
-    arr     = JS_NewArray(ctx);
-    out_idx = 0;
+    level = prv_get_level(ctx, argc, argv, 2);
+    if (level == NULL) {
+        JS_FreeCString(ctx, prop);
+        return JS_NewArray(ctx);
+    }
 
+    has_want = argc >= 2 && !JS_IsUndefined(argv[1]);
+
+    /*
+     * Phase 1 (no JS runs): snapshot every candidate object as a fresh JS
+     * object. Phase 2 reads `props`, whose getters are cart code and may
+     * free the map, so it must not touch level / layer pointers.
+     */
+    total = 0;
+    for (int32_t li = 0; li < level->layer_count; ++li) {
+        total += level->layers[li].object_count;
+    }
+    if (total == 0) {
+        JS_FreeCString(ctx, prop);
+        return JS_NewArray(ctx);
+    }
+
+    cands  = DTR_CALLOC((size_t)total, sizeof(JSValue));
+    direct = DTR_CALLOC((size_t)total, sizeof(bool));
+    if (cands == NULL || direct == NULL) {
+        DTR_FREE(cands);
+        DTR_FREE(direct);
+        JS_FreeCString(ctx, prop);
+        return JS_ThrowOutOfMemory(ctx);
+    }
+
+    cand_count = 0;
     for (int32_t li = 0; li < level->layer_count; ++li) {
         dtr_map_layer_t *layer;
 
         layer = &level->layers[li];
         for (int32_t oi = 0; oi < layer->object_count; ++oi) {
             dtr_map_object_t *obj;
-            JSValue           pval;
+            bool              type_match;
 
-            obj = &layer->objects[oi];
-
-            // First check the type field
-            if (SDL_strcmp(obj->type, prop) == 0) {
-                if (argc < 2 || JS_IsUndefined(argv[1])) {
-                    JS_SetPropertyUint32(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
-                    ++out_idx;
-                    continue;
-                }
+            obj        = &layer->objects[oi];
+            type_match = SDL_strcmp(obj->type, prop) == 0 && !has_want;
+            if (!type_match && (JS_IsUndefined(obj->props) || JS_IsNull(obj->props))) {
+                continue;
             }
-
-            // Then check the props JS object for a matching property
-            if (!JS_IsUndefined(obj->props) && !JS_IsNull(obj->props)) {
-                pval = JS_GetPropertyStr(ctx, obj->props, prop);
-                if (!JS_IsUndefined(pval)) {
-                    bool match;
-
-                    match = true;
-                    if (argc >= 2 && !JS_IsUndefined(argv[1])) {
-                        const char *want;
-                        const char *got;
-
-                        want = JS_ToCString(ctx, argv[1]);
-                        got  = JS_ToCString(ctx, pval);
-                        if (want != NULL && got != NULL) {
-                            match = (SDL_strcmp(got, want) == 0);
-                        } else {
-                            match = false;
-                        }
-                        if (want != NULL)
-                            JS_FreeCString(ctx, want);
-                        if (got != NULL)
-                            JS_FreeCString(ctx, got);
-                    }
-                    if (match) {
-                        JS_SetPropertyUint32(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
-                        ++out_idx;
-                    }
-                }
-                JS_FreeValue(ctx, pval);
-            }
+            cands[cand_count]  = prv_obj_to_js(ctx, obj);
+            direct[cand_count] = type_match;
+            ++cand_count;
         }
     }
 
+    // Phase 2: filter on props; cart code may run from here on
+    want = has_want ? JS_ToCString(ctx, argv[1]) : NULL;
+    if (has_want && want == NULL) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+
+    arr     = JS_NewArray(ctx);
+    out_idx = 0;
+    for (int32_t ci = 0; ci < cand_count; ++ci) {
+        bool match;
+
+        match = direct[ci];
+        if (!match) {
+            JSValue props;
+            JSValue pval;
+
+            props = JS_GetPropertyStr(ctx, cands[ci], "props");
+            pval  = JS_GetPropertyStr(ctx, props, prop);
+            if (JS_IsException(pval)) {
+                JS_FreeValue(ctx, JS_GetException(ctx));
+            } else if (!JS_IsUndefined(pval)) {
+                match = true;
+                if (has_want) {
+                    const char *got;
+
+                    got   = JS_ToCString(ctx, pval);
+                    match = want != NULL && got != NULL && SDL_strcmp(got, want) == 0;
+                    if (got != NULL) {
+                        JS_FreeCString(ctx, got);
+                    } else {
+                        JS_FreeValue(ctx, JS_GetException(ctx));
+                    }
+                }
+            }
+            JS_FreeValue(ctx, pval);
+            JS_FreeValue(ctx, props);
+        }
+
+        if (match) {
+            prv_def_idx(ctx, arr, out_idx, cands[ci]);
+            ++out_idx;
+        } else {
+            JS_FreeValue(ctx, cands[ci]);
+        }
+    }
+
+    if (want != NULL) {
+        JS_FreeCString(ctx, want);
+    }
     JS_FreeCString(ctx, prop);
+    DTR_FREE(cands);
+    DTR_FREE(direct);
     return arr;
 }
 
@@ -608,8 +720,8 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
     }
 
     con = dtr_api_get_console(ctx);
-    wid = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    hgt = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+    wid = prv_arg_int(ctx, argc, argv, 0, 0);
+    hgt = prv_arg_int(ctx, argc, argv, 1, 0);
 
     if (wid <= 0 || hgt <= 0 || wid > 4096 || hgt > 4096) {
         return JS_FALSE;
@@ -621,7 +733,7 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     name = NULL;
     if (argc >= 3 && JS_IsString(argv[2])) {
-        name = JS_ToCString(ctx, argv[2]);
+        name = prv_arg_str(ctx, argv[2]);
     }
 
     level = DTR_CALLOC(1, sizeof(dtr_map_level_t));
@@ -695,8 +807,8 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_FALSE;
     }
 
-    new_w = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    new_h = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+    new_w = prv_arg_int(ctx, argc, argv, 0, 0);
+    new_h = prv_arg_int(ctx, argc, argv, 1, 0);
 
     if (new_w <= 0 || new_h <= 0 || new_w > 4096 || new_h > 4096) {
         return JS_FALSE;
@@ -786,7 +898,7 @@ static JSValue js_map_add_layer(JSContext *ctx, JSValueConst this_val, int argc,
 
     name = NULL;
     if (argc >= 1 && JS_IsString(argv[0])) {
-        name = JS_ToCString(ctx, argv[0]);
+        name = prv_arg_str(ctx, argv[0]);
     }
     if (name != NULL) {
         SDL_strlcpy(layer->name, name, sizeof(layer->name));
@@ -822,7 +934,7 @@ js_map_remove_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    idx = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_FALSE;
     }
@@ -874,7 +986,7 @@ js_map_rename_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    idx = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_FALSE;
     }
@@ -883,7 +995,7 @@ js_map_rename_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    name = JS_ToCString(ctx, argv[1]);
+    name = prv_arg_str(ctx, argv[1]);
     if (name == NULL) {
         return JS_FALSE;
     }
@@ -910,11 +1022,11 @@ static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     }
 
     result = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, result, "name", JS_NewString(ctx, level->name));
-    JS_SetPropertyStr(ctx, result, "width", JS_NewInt32(ctx, level->width));
-    JS_SetPropertyStr(ctx, result, "height", JS_NewInt32(ctx, level->height));
-    JS_SetPropertyStr(ctx, result, "tileW", JS_NewInt32(ctx, level->tile_w));
-    JS_SetPropertyStr(ctx, result, "tileH", JS_NewInt32(ctx, level->tile_h));
+    prv_def_str(ctx, result, "name", JS_NewString(ctx, level->name));
+    prv_def_str(ctx, result, "width", JS_NewInt32(ctx, level->width));
+    prv_def_str(ctx, result, "height", JS_NewInt32(ctx, level->height));
+    prv_def_str(ctx, result, "tileW", JS_NewInt32(ctx, level->tile_w));
+    prv_def_str(ctx, result, "tileH", JS_NewInt32(ctx, level->tile_h));
 
     layer_arr = JS_NewArray(ctx);
     for (int32_t li = 0; li < level->layer_count; ++li) {
@@ -923,11 +1035,11 @@ static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
         layer = &level->layers[li];
         lobj  = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, lobj, "name", JS_NewString(ctx, layer->name));
-        JS_SetPropertyStr(ctx,
-                          lobj,
-                          "type",
-                          JS_NewString(ctx, layer->is_tile_layer ? "tilelayer" : "objectgroup"));
+        prv_def_str(ctx, lobj, "name", JS_NewString(ctx, layer->name));
+        prv_def_str(ctx,
+                    lobj,
+                    "type",
+                    JS_NewString(ctx, layer->is_tile_layer ? "tilelayer" : "objectgroup"));
 
         if (layer->is_tile_layer && layer->tiles != NULL) {
             JSValue tiles;
@@ -936,26 +1048,24 @@ static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSVa
             cnt   = layer->width * layer->height;
             tiles = JS_NewArray(ctx);
             for (int32_t idx = 0; idx < cnt; ++idx) {
-                JS_SetPropertyUint32(
-                    ctx, tiles, (uint32_t)idx, JS_NewInt32(ctx, layer->tiles[idx]));
+                prv_def_idx(ctx, tiles, (uint32_t)idx, JS_NewInt32(ctx, layer->tiles[idx]));
             }
-            JS_SetPropertyStr(ctx, lobj, "data", tiles);
-            JS_SetPropertyStr(ctx, lobj, "width", JS_NewInt32(ctx, layer->width));
-            JS_SetPropertyStr(ctx, lobj, "height", JS_NewInt32(ctx, layer->height));
+            prv_def_str(ctx, lobj, "data", tiles);
+            prv_def_str(ctx, lobj, "width", JS_NewInt32(ctx, layer->width));
+            prv_def_str(ctx, lobj, "height", JS_NewInt32(ctx, layer->height));
         } else if (!layer->is_tile_layer) {
             JSValue objs;
 
             objs = JS_NewArray(ctx);
             for (int32_t oidx = 0; oidx < layer->object_count; ++oidx) {
-                JS_SetPropertyUint32(
-                    ctx, objs, (uint32_t)oidx, prv_obj_to_js(ctx, &layer->objects[oidx]));
+                prv_def_idx(ctx, objs, (uint32_t)oidx, prv_obj_to_js(ctx, &layer->objects[oidx]));
             }
-            JS_SetPropertyStr(ctx, lobj, "objects", objs);
+            prv_def_str(ctx, lobj, "objects", objs);
         }
 
-        JS_SetPropertyUint32(ctx, layer_arr, (uint32_t)li, lobj);
+        prv_def_idx(ctx, layer_arr, (uint32_t)li, lobj);
     }
-    JS_SetPropertyStr(ctx, result, "layers", layer_arr);
+    prv_def_str(ctx, result, "layers", layer_arr);
 
     return result;
 }
@@ -997,7 +1107,7 @@ js_map_add_object_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValue
 
     name = NULL;
     if (argc >= 1 && JS_IsString(argv[0])) {
-        name = JS_ToCString(ctx, argv[0]);
+        name = prv_arg_str(ctx, argv[0]);
     }
     if (name != NULL) {
         SDL_strlcpy(layer->name, name, sizeof(layer->name));
@@ -1026,7 +1136,7 @@ js_map_layer_type(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_NewString(ctx, "");
     }
 
-    idx = dtr_api_opt_int(ctx, argc, argv, 0, 0);
+    idx = prv_arg_int(ctx, argc, argv, 0, 0);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_NewString(ctx, "");
     }
@@ -1055,7 +1165,7 @@ js_map_layer_objects(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         return JS_NewArray(ctx);
     }
 
-    idx = dtr_api_opt_int(ctx, argc, argv, 0, 0);
+    idx = prv_arg_int(ctx, argc, argv, 0, 0);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_NewArray(ctx);
     }
@@ -1067,11 +1177,108 @@ js_map_layer_objects(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         JSValue jobj;
 
         jobj = prv_obj_to_js(ctx, &layer->objects[oidx]);
-        JS_SetPropertyStr(ctx, jobj, "idx", JS_NewInt32(ctx, oidx));
-        JS_SetPropertyUint32(ctx, arr, (uint32_t)oidx, jobj);
+        prv_def_str(ctx, jobj, "idx", JS_NewInt32(ctx, oidx));
+        prv_def_idx(ctx, arr, (uint32_t)oidx, jobj);
     }
 
     return arr;
+}
+
+// ------------------------------------------------------------------
+// Object field parsing
+//
+// Reading a JS object runs cart code (getters, valueOf, toString), which
+// can free or move the map data (map.removeLayer, map.addObject growing
+// the array, cart.reloadAssets). So fields are read into a local first,
+// and level / layer / object pointers are looked up only afterwards.
+// ------------------------------------------------------------------
+
+typedef struct prv_obj_fields {
+    dtr_map_object_t val;
+    bool             has_name;
+    bool             has_type;
+    bool             has_x;
+    bool             has_y;
+    bool             has_w;
+    bool             has_h;
+    bool             has_gid;
+} prv_obj_fields_t;
+
+static bool
+prv_read_str_field(JSContext *ctx, JSValueConst jobj, const char *key, char *out, size_t cap)
+{
+    JSValue     val;
+    const char *str;
+    bool        found;
+
+    found = false;
+    val   = JS_GetPropertyStr(ctx, jobj, key);
+    if (JS_IsString(val)) {
+        str = JS_ToCString(ctx, val);
+        if (str != NULL) {
+            SDL_strlcpy(out, str, cap);
+            JS_FreeCString(ctx, str);
+            found = true;
+        }
+    }
+    JS_FreeValue(ctx, val);
+    return found;
+}
+
+static bool prv_read_num_field(JSContext *ctx, JSValueConst jobj, const char *key, double *out)
+{
+    JSValue val;
+    bool    found;
+
+    found = false;
+    val   = JS_GetPropertyStr(ctx, jobj, key);
+    if (!JS_IsUndefined(val) && JS_ToFloat64(ctx, out, val) == 0) {
+        found = true;
+    }
+    JS_FreeValue(ctx, val);
+    return found;
+}
+
+static void prv_read_obj_fields(JSContext *ctx, JSValueConst jobj, prv_obj_fields_t *out)
+{
+    double num;
+
+    SDL_memset(out, 0, sizeof(*out));
+    out->val.props = JS_UNDEFINED;
+    if (!JS_IsObject(jobj)) {
+        return;
+    }
+
+    out->has_name = prv_read_str_field(ctx, jobj, "name", out->val.name, sizeof(out->val.name));
+    out->has_type = prv_read_str_field(ctx, jobj, "type", out->val.type, sizeof(out->val.type));
+    out->has_x    = prv_read_num_field(ctx, jobj, "x", &num);
+    if (out->has_x) {
+        out->val.x = (float)num;
+    }
+    out->has_y = prv_read_num_field(ctx, jobj, "y", &num);
+    if (out->has_y) {
+        out->val.y = (float)num;
+    }
+    out->has_w = prv_read_num_field(ctx, jobj, "w", &num);
+    if (out->has_w) {
+        out->val.w = (float)num;
+    }
+    out->has_h = prv_read_num_field(ctx, jobj, "h", &num);
+    if (out->has_h) {
+        out->val.h = (float)num;
+    }
+    {
+        JSValue val;
+
+        val = JS_GetPropertyStr(ctx, jobj, "gid");
+        if (!JS_IsUndefined(val) && JS_ToInt32(ctx, &out->val.gid, val) == 0) {
+            out->has_gid = true;
+        }
+        JS_FreeValue(ctx, val);
+    }
+    if (JS_HasException(ctx)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
 }
 
 // ------------------------------------------------------------------
@@ -1084,22 +1291,23 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     dtr_map_level_t  *level;
     dtr_map_layer_t  *layer;
     dtr_map_object_t *new_objs;
-    dtr_map_object_t *obj;
     int32_t           lay_idx;
-    JSValue           jobj;
-    JSValue           val;
+    prv_obj_fields_t  fields;
 
     (void)this_val;
     if (argc < 2) {
         return JS_NewInt32(ctx, -1);
     }
 
+    // Read the object first: this can run cart code (see above)
+    prv_read_obj_fields(ctx, argv[1], &fields);
+
     level = prv_get_level(ctx, argc, argv, 2);
     if (level == NULL) {
         return JS_NewInt32(ctx, -1);
     }
 
-    lay_idx = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
         return JS_NewInt32(ctx, -1);
     }
@@ -1124,82 +1332,7 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         layer->object_capacity = new_cap;
     }
 
-    obj = &layer->objects[layer->object_count];
-    SDL_memset(obj, 0, sizeof(dtr_map_object_t));
-    obj->props = JS_UNDEFINED;
-
-    jobj = argv[1];
-
-    // Read name
-    val = JS_GetPropertyStr(ctx, jobj, "name");
-    if (JS_IsString(val)) {
-        const char *str;
-
-        str = JS_ToCString(ctx, val);
-        if (str != NULL) {
-            SDL_strlcpy(obj->name, str, sizeof(obj->name));
-            JS_FreeCString(ctx, str);
-        }
-    }
-    JS_FreeValue(ctx, val);
-
-    // Read type
-    val = JS_GetPropertyStr(ctx, jobj, "type");
-    if (JS_IsString(val)) {
-        const char *str;
-
-        str = JS_ToCString(ctx, val);
-        if (str != NULL) {
-            SDL_strlcpy(obj->type, str, sizeof(obj->type));
-            JS_FreeCString(ctx, str);
-        }
-    }
-    JS_FreeValue(ctx, val);
-
-    // Read position and size
-    {
-        double tmp;
-
-        tmp = 0.0;
-        val = JS_GetPropertyStr(ctx, jobj, "x");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->x = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-
-        tmp = 0.0;
-        val = JS_GetPropertyStr(ctx, jobj, "y");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->y = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-
-        tmp = 0.0;
-        val = JS_GetPropertyStr(ctx, jobj, "w");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->w = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-
-        tmp = 0.0;
-        val = JS_GetPropertyStr(ctx, jobj, "h");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->h = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-    }
-
-    // Read gid
-    val = JS_GetPropertyStr(ctx, jobj, "gid");
-    if (!JS_IsUndefined(val)) {
-        JS_ToInt32(ctx, &obj->gid, val);
-    }
-    JS_FreeValue(ctx, val);
-
+    layer->objects[layer->object_count] = fields.val;
     layer->object_count += 1;
     return JS_NewInt32(ctx, layer->object_count - 1);
 }
@@ -1228,13 +1361,13 @@ js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         return JS_FALSE;
     }
 
-    lay_idx = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
         return JS_FALSE;
     }
 
     layer   = &level->layers[lay_idx];
-    obj_idx = dtr_api_opt_int(ctx, argc, argv, 1, -1);
+    obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
     if (obj_idx < 0 || obj_idx >= layer->object_count) {
         return JS_FALSE;
     }
@@ -1270,98 +1403,54 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     dtr_map_object_t *obj;
     int32_t           lay_idx;
     int32_t           obj_idx;
-    JSValue           jobj;
-    JSValue           val;
+    prv_obj_fields_t  fields;
 
     (void)this_val;
     if (argc < 3) {
         return JS_FALSE;
     }
 
+    // Read the fields first: this can run cart code (see prv_read_obj_fields)
+    prv_read_obj_fields(ctx, argv[2], &fields);
+
     level = prv_get_level(ctx, argc, argv, 3);
     if (level == NULL) {
         return JS_FALSE;
     }
 
-    lay_idx = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
         return JS_FALSE;
     }
 
     layer   = &level->layers[lay_idx];
-    obj_idx = dtr_api_opt_int(ctx, argc, argv, 1, -1);
+    obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
     if (obj_idx < 0 || obj_idx >= layer->object_count) {
         return JS_FALSE;
     }
 
-    obj  = &layer->objects[obj_idx];
-    jobj = argv[2];
-
-    // Update name if present
-    val = JS_GetPropertyStr(ctx, jobj, "name");
-    if (JS_IsString(val)) {
-        const char *str;
-
-        str = JS_ToCString(ctx, val);
-        if (str != NULL) {
-            SDL_strlcpy(obj->name, str, sizeof(obj->name));
-            JS_FreeCString(ctx, str);
-        }
+    obj = &layer->objects[obj_idx];
+    if (fields.has_name) {
+        SDL_memcpy(obj->name, fields.val.name, sizeof(obj->name));
     }
-    JS_FreeValue(ctx, val);
-
-    // Update type if present
-    val = JS_GetPropertyStr(ctx, jobj, "type");
-    if (JS_IsString(val)) {
-        const char *str;
-
-        str = JS_ToCString(ctx, val);
-        if (str != NULL) {
-            SDL_strlcpy(obj->type, str, sizeof(obj->type));
-            JS_FreeCString(ctx, str);
-        }
+    if (fields.has_type) {
+        SDL_memcpy(obj->type, fields.val.type, sizeof(obj->type));
     }
-    JS_FreeValue(ctx, val);
-
-    // Update position and size
-    {
-        double tmp;
-
-        val = JS_GetPropertyStr(ctx, jobj, "x");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->x = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-
-        val = JS_GetPropertyStr(ctx, jobj, "y");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->y = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-
-        val = JS_GetPropertyStr(ctx, jobj, "w");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->w = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
-
-        val = JS_GetPropertyStr(ctx, jobj, "h");
-        if (!JS_IsUndefined(val)) {
-            JS_ToFloat64(ctx, &tmp, val);
-            obj->h = (float)tmp;
-        }
-        JS_FreeValue(ctx, val);
+    if (fields.has_x) {
+        obj->x = fields.val.x;
     }
-
-    // Update gid if present
-    val = JS_GetPropertyStr(ctx, jobj, "gid");
-    if (!JS_IsUndefined(val)) {
-        JS_ToInt32(ctx, &obj->gid, val);
+    if (fields.has_y) {
+        obj->y = fields.val.y;
     }
-    JS_FreeValue(ctx, val);
+    if (fields.has_w) {
+        obj->w = fields.val.w;
+    }
+    if (fields.has_h) {
+        obj->h = fields.val.h;
+    }
+    if (fields.has_gid) {
+        obj->gid = fields.val.gid;
+    }
 
     return JS_TRUE;
 }
