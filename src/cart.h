@@ -227,6 +227,15 @@ void        dtr_cart_destroy(dtr_cart_t *cart);
 void        dtr_cart_free_map(dtr_cart_t *cart, int32_t idx);
 
 /**
+ * \brief           Move map object properties to a new JS context
+ *
+ * Map object `props` are JS values owned by the runtime that imported the
+ * map. Call before that runtime is destroyed (hot reload); copies each
+ * value into \p new_ctx and sets `cart->ctx` to it.
+ */
+void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx);
+
+/**
  * \brief           Fill cart with compiled defaults
  */
 void dtr_cart_defaults(dtr_cart_t *cart);

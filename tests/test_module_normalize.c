@@ -229,6 +229,45 @@ static void test_is_not_module_importmap(void)
 // Main
 // ==================================================================
 
+static void test_normalize_collapses_inner_dot_dot(void)
+{
+    JSContext *ctx;
+    char      *out;
+
+    ctx = prv_make_ctx();
+    out = prv_module_normalize(ctx, "src/main.js", "./a/../b.js", NULL);
+    DTR_ASSERT_NOT_NULL(out);
+    DTR_ASSERT_EQ_STR(out, "src/b.js");
+    js_free(ctx, out);
+
+    // Inner ".." can't climb above the cart root either
+    out = prv_module_normalize(ctx, "src/main.js", "./a/../../../../etc/x.js", NULL);
+    DTR_ASSERT_NOT_NULL(out);
+    DTR_ASSERT_EQ_STR(out, "etc/x.js");
+    js_free(ctx, out);
+
+    prv_free_ctx(ctx);
+    DTR_PASS();
+}
+
+static void test_module_name_safe(void)
+{
+    DTR_ASSERT(prv_module_name_safe("main.js"));
+    DTR_ASSERT(prv_module_name_safe("src/lib/util.js"));
+    DTR_ASSERT(prv_module_name_safe("lodash"));
+    DTR_ASSERT(prv_module_name_safe("a..b.js"));
+
+    DTR_ASSERT(!prv_module_name_safe(""));
+    DTR_ASSERT(!prv_module_name_safe("/etc/passwd"));
+    DTR_ASSERT(!prv_module_name_safe("\\server\\share.js"));
+    DTR_ASSERT(!prv_module_name_safe("C:/x.js"));
+    DTR_ASSERT(!prv_module_name_safe(".."));
+    DTR_ASSERT(!prv_module_name_safe("../x.js"));
+    DTR_ASSERT(!prv_module_name_safe("a/../../x.js"));
+    DTR_ASSERT(!prv_module_name_safe("a\\..\\..\\x.js"));
+    DTR_PASS();
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -257,6 +296,9 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_is_module_after_line_comment);
     DTR_RUN_TEST(test_is_module_after_block_comment);
     DTR_RUN_TEST(test_is_not_module_importmap);
+
+    DTR_RUN_TEST(test_normalize_collapses_inner_dot_dot);
+    DTR_RUN_TEST(test_module_name_safe);
 
     DTR_TEST_END();
 }

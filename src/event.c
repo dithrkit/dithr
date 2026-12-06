@@ -125,6 +125,7 @@ int32_t dtr_event_on(dtr_event_bus_t *bus, const char *name, JSValue callback)
     h->handle   = bus->next_handle;
     h->once     = false;
     h->active   = true;
+    h->dying    = false;
 
     // Insert into hash chain
     bucket                  = prv_name_hash(name);
@@ -168,13 +169,31 @@ static void prv_unlink_handler(dtr_event_bus_t *bus, int32_t slot)
     }
 }
 
+static void prv_release_handler(dtr_event_bus_t *bus, int32_t slot)
+{
+    prv_unlink_handler(bus, slot);
+    JS_FreeValue(bus->ctx, bus->handlers[slot].callback);
+    bus->handlers[slot].active = false;
+    bus->handlers[slot].dying  = false;
+}
+
 void dtr_event_off(dtr_event_bus_t *bus, int32_t handle)
 {
     for (int32_t idx = 0; idx < DTR_EVENT_MAX_HANDLERS; ++idx) {
-        if (bus->handlers[idx].active && bus->handlers[idx].handle == handle) {
-            prv_unlink_handler(bus, idx);
-            JS_FreeValue(bus->ctx, bus->handlers[idx].callback);
-            bus->handlers[idx].active = false;
+        dtr_event_handler_t *h;
+
+        h = &bus->handlers[idx];
+        if (h->active && !h->dying && h->handle == handle) {
+            if (bus->flush_depth > 0) {
+                /*
+                 * A handler is running: keep the slot linked and its
+                 * callback alive so the flush loop stays valid. The
+                 * flush frees it when it finishes.
+                 */
+                h->dying = true;
+            } else {
+                prv_release_handler(bus, idx);
+            }
             return;
         }
     }
@@ -207,40 +226,58 @@ void dtr_event_flush(dtr_event_bus_t *bus)
     int32_t qi;
 
     /*
+     * A handler can trigger a nested flush (e.g. cart.reloadAssets()
+     * emits and flushes). The outer loop already walks every queued
+     * event, including ones appended while it runs, so the nested call
+     * has nothing to do. Running it would free payloads the outer loop
+     * still owns.
+     */
+    if (bus->flush_depth > 0) {
+        return;
+    }
+    ++bus->flush_depth;
+
+    /*
      * Walk the queue with a running index instead of snapshotting
      * queue_count and resetting it to 0.  If a handler calls evt.emit()
      * the new event is appended at bus->queue[bus->queue_count] (after
      * the events we're already processing), and the while-loop
      * naturally picks it up.  DTR_EVENT_MAX_QUEUED caps the chain
      * length so an infinite re-emit loop is bounded.
+     *
+     * Handlers removed during the flush (evt.off, or a fired once
+     * handler) are only marked dying here; nothing is unlinked or freed
+     * until the queue is drained, so the hash chains stay intact while
+     * JS runs. New handlers are linked at the chain head, before the
+     * handler being walked, so they don't disturb the walk either.
      */
     qi = 0;
     while (qi < bus->queue_count) {
         dtr_queued_event_t *ev;
-        uint32_t            bucket;
-        int32_t            *prev;
         int32_t             hi;
 
-        ev     = &bus->queue[qi];
-        bucket = prv_name_hash(ev->name);
-        prev   = &bus->hash_heads[bucket];
-        hi     = *prev;
+        ev = &bus->queue[qi];
+        hi = bus->hash_heads[prv_name_hash(ev->name)];
 
         while (hi >= 0) {
             dtr_event_handler_t *h;
-            int32_t              next;
+            JSValue              callback;
             JSValue              result;
 
-            h    = &bus->handlers[hi];
-            next = h->hash_next;
-
-            if (SDL_strcmp(h->name, ev->name) != 0) {
-                prev = &h->hash_next;
-                hi   = next;
+            h = &bus->handlers[hi];
+            if (h->dying || SDL_strcmp(h->name, ev->name) != 0) {
+                hi = h->hash_next;
                 continue;
             }
 
-            result = JS_Call(bus->ctx, h->callback, JS_UNDEFINED, 1, &ev->payload);
+            if (h->once) {
+                h->dying = true;
+            }
+
+            // Hold a reference so the function outlives an evt.off() it makes
+            callback = JS_DupValue(bus->ctx, h->callback);
+            result   = JS_Call(bus->ctx, callback, JS_UNDEFINED, 1, &ev->payload);
+            JS_FreeValue(bus->ctx, callback);
             if (JS_IsException(result)) {
                 JSValue     exc;
                 const char *msg;
@@ -255,16 +292,7 @@ void dtr_event_flush(dtr_event_bus_t *bus)
             }
             JS_FreeValue(bus->ctx, result);
 
-            if (h->once) {
-                // Unlink from chain and deactivate
-                *prev     = next;
-                h->active = false;
-                JS_FreeValue(bus->ctx, h->callback);
-            } else {
-                prev = &h->hash_next;
-            }
-
-            hi = next;
+            hi = h->hash_next;
         }
 
         JS_FreeValue(bus->ctx, ev->payload);
@@ -272,4 +300,13 @@ void dtr_event_flush(dtr_event_bus_t *bus)
     }
 
     bus->queue_count = 0;
+
+    // Free handlers removed while the flush was running
+    for (int32_t idx = 0; idx < DTR_EVENT_MAX_HANDLERS; ++idx) {
+        if (bus->handlers[idx].active && bus->handlers[idx].dying) {
+            prv_release_handler(bus, idx);
+        }
+    }
+
+    --bus->flush_depth;
 }

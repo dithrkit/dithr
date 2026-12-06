@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { runtimeFiles } = require("../lib/cart-files.js");
+const { runtimeFiles, isRuntimeFile } = require("../lib/cart-files.js");
 
 function makeCart(t, cart, files) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-cart-files-"));
@@ -117,4 +117,33 @@ test("runtimeFiles rejects a missing or escaping code entry", (t) => {
 
     const none = makeCart(t, {}, {});
     assert.throws(() => runtimeFiles(none.dir), /non-empty code entry point/);
+});
+
+test("isRuntimeFile allows runtime files and refuses everything else", (t) => {
+    const { dir } = makeCart(
+        t,
+        { code: "dist/main.js" },
+        {
+            "dist/main.js": "game",
+            "assets/sheet.png": "image",
+            ".env": "SECRET=1",
+            "src/main.ts": "source",
+            "node_modules/pkg/index.js": "dependency",
+        },
+    );
+
+    assert.ok(isRuntimeFile(dir, "dist/main.js"));
+    assert.ok(isRuntimeFile(dir, "assets/sheet.png"));
+    assert.ok(isRuntimeFile(dir, "cart.json"));
+    assert.ok(!isRuntimeFile(dir, ".env"));
+    assert.ok(!isRuntimeFile(dir, "src/main.ts"));
+    assert.ok(!isRuntimeFile(dir, "node_modules/pkg/index.js"));
+    assert.ok(!isRuntimeFile(dir, "../cart/.env"));
+});
+
+test("isRuntimeFile refuses everything when cart.json is unreadable", (t) => {
+    const { dir } = makeCart(t, { code: "dist/main.js" }, { "dist/main.js": "game" });
+    fs.writeFileSync(path.join(dir, "cart.json"), "{ not json");
+
+    assert.ok(!isRuntimeFile(dir, "dist/main.js"));
 });

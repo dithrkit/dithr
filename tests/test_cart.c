@@ -945,6 +945,33 @@ static void test_cart_parse_unknown_keys(void)
 // Persist round-trip — dslots and KV survive save/load
 // ------------------------------------------------------------------
 
+static void test_cart_persist_title_cannot_escape_pref_dir(void)
+{
+    dtr_cart_t *cart;
+    char       *safe_dir;
+    char        safe_file[1024];
+
+    /*
+     * "../" in the title must not move the save file out of dithr's folder:
+     * the title becomes the single folder "_._dithr_test_escape".
+     */
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "../dithr_test_escape", sizeof(cart->meta.title));
+    dtr_cart_dset(cart, 0, 1.0);
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+    dtr_cart_destroy(cart);
+
+    safe_dir = SDL_GetPrefPath("dithr", "_._dithr_test_escape");
+    DTR_ASSERT_NOT_NULL(safe_dir);
+    SDL_snprintf(safe_file, sizeof(safe_file), "%ssave.json", safe_dir);
+    DTR_ASSERT(SDL_GetPathInfo(safe_file, NULL));
+    SDL_RemovePath(safe_file);
+    SDL_RemovePath(safe_dir);
+    SDL_free(safe_dir);
+
+    DTR_PASS();
+}
+
 static void test_cart_persist_round_trip(void)
 {
     dtr_cart_t *cart;
@@ -1131,6 +1158,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_huge_runtime);
     DTR_RUN_TEST(test_cart_parse_empty_strings);
     DTR_RUN_TEST(test_cart_parse_unknown_keys);
+    DTR_RUN_TEST(test_cart_persist_title_cannot_escape_pref_dir);
     DTR_RUN_TEST(test_cart_persist_round_trip);
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);

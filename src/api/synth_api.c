@@ -622,6 +622,37 @@ static void prv_ensure_voice(dtr_synth_voice_t *v, dtr_audio_t *aud)
     }
 }
 
+static void prv_release_stream(SDL_AudioStream **stream, MIX_Track **track)
+{
+    if (*track != NULL) {
+        MIX_DestroyTrack(*track);
+        *track = NULL;
+    }
+    if (*stream != NULL) {
+        SDL_DestroyAudioStream(*stream);
+        *stream = NULL;
+    }
+}
+
+void dtr_synth_api_shutdown(void)
+{
+    if (!g_store.initialized) {
+        return;
+    }
+
+    for (int32_t idx = 0; idx < (int32_t)countof(g_store.play); ++idx) {
+        prv_release_stream(&g_store.play[idx].stream, &g_store.play[idx].track);
+        g_store.play[idx].playing = false;
+    }
+
+    prv_release_stream(&g_store.note.stream, &g_store.note.track);
+    DTR_FREE(g_store.note.buf);
+    g_store.note.buf     = NULL;
+    g_store.note.buf_len = 0;
+    g_store.note.pos     = 0;
+    g_store.note.playing = false;
+}
+
 static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
 {
     SDL_AudioSpec spec;
