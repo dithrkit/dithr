@@ -44,17 +44,18 @@ my-game/
     └── music/
 ```
 
-For TypeScript, add `--ts`:
+For TypeScript, add `--ts` after `--` (npm keeps options before `--` for
+itself and would silently create a JavaScript project):
 
 ```bash
-npm create @dithrkit my-game --ts
+npm create @dithrkit my-game -- --ts
 ```
 
 You can also start from a template:
 
 ```bash
-npm create @dithrkit my-game --template platformer       # JS with movement/gravity
-npm create @dithrkit my-game --ts --template platformer  # TypeScript variant
+npm create @dithrkit my-game -- --template platformer       # JS with movement/gravity
+npm create @dithrkit my-game -- --ts --template platformer  # TypeScript variant
 ```
 
 ## 2. Run your game

@@ -205,6 +205,137 @@ static void test_audio_sfx_stop_all(void)
     DTR_PASS();
 }
 
+static uint8_t *prv_put32(uint8_t *ptr, uint32_t val)
+{
+    ptr[0] = (uint8_t)(val & 0xFFu);
+    ptr[1] = (uint8_t)((val >> 8) & 0xFFu);
+    ptr[2] = (uint8_t)((val >> 16) & 0xFFu);
+    ptr[3] = (uint8_t)((val >> 24) & 0xFFu);
+    return ptr + 4;
+}
+
+static uint8_t *prv_put16(uint8_t *ptr, uint16_t val)
+{
+    ptr[0] = (uint8_t)(val & 0xFFu);
+    ptr[1] = (uint8_t)((val >> 8) & 0xFFu);
+    return ptr + 2;
+}
+
+static uint8_t *prv_put_tag(uint8_t *ptr, const char *tag)
+{
+    SDL_memcpy(ptr, tag, 4);
+    return ptr + 4;
+}
+
+/**
+ * \brief           Build a 22050 Hz 16-bit mono WAV of silence in buf
+ * \return          Bytes written
+ */
+static size_t prv_make_wav(uint8_t *buf, uint32_t frames)
+{
+    const uint32_t rate      = 22050;
+    const uint32_t data_size = frames * 2u;
+    uint8_t       *ptr       = buf;
+
+    ptr = prv_put_tag(ptr, "RIFF");
+    ptr = prv_put32(ptr, 36u + data_size);
+    ptr = prv_put_tag(ptr, "WAVE");
+    ptr = prv_put_tag(ptr, "fmt ");
+    ptr = prv_put32(ptr, 16u);
+    ptr = prv_put16(ptr, 1u); // PCM
+    ptr = prv_put16(ptr, 1u); // mono
+    ptr = prv_put32(ptr, rate);
+    ptr = prv_put32(ptr, rate * 2u);
+    ptr = prv_put16(ptr, 2u);
+    ptr = prv_put16(ptr, 16u);
+    ptr = prv_put_tag(ptr, "data");
+    ptr = prv_put32(ptr, data_size);
+    SDL_memset(ptr, 0, data_size);
+    return 44u + data_size;
+}
+
+static void test_audio_sfx_auto_channel(void)
+{
+    static uint8_t wav[44 + 22050 * 2];
+    size_t         len;
+    int32_t        used[5];
+
+    len = prv_make_wav(wav, 22050); // 1 s, long enough to still be playing
+    DTR_ASSERT(dtr_audio_load_sfx(live_aud, wav, len));
+    dtr_sfx_stop(live_aud, -1);
+    DTR_ASSERT(!dtr_sfx_playing(live_aud, -1));
+
+    // -1 picks the first free channel
+    for (int32_t i = 0; i < 4; ++i) {
+        used[i] = dtr_sfx_play(live_aud, 0, -1, 0);
+        DTR_ASSERT_EQ_INT(used[i], i);
+    }
+    DTR_ASSERT(dtr_sfx_playing(live_aud, -1));
+
+    // With every channel busy, one is reused instead of dropping the sound
+    used[4] = dtr_sfx_play(live_aud, 0, -1, 0);
+    DTR_ASSERT(used[4] >= 0 && used[4] < 4);
+
+    // An explicit channel is used as given; an invalid one plays nothing
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, 2, 0), 2);
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, 999, 0), -1);
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 0, -2, 0), -1);
+    DTR_ASSERT_EQ_INT(dtr_sfx_play(live_aud, 5, -1, 0), -1);
+
+    dtr_sfx_stop(live_aud, -1);
+    DTR_ASSERT(!dtr_sfx_playing(live_aud, -1));
+    dtr_audio_clear_sfx(live_aud);
+    DTR_PASS();
+}
+
+static void test_audio_sfx_loops(void)
+{
+    static uint8_t wav[44 + 2205 * 2];
+    size_t         len;
+
+    len = prv_make_wav(wav, 2205);
+    DTR_ASSERT(dtr_audio_load_sfx(live_aud, wav, len));
+
+    // loops = extra repeats: 0 plays once, -1 repeats forever
+    dtr_sfx_play(live_aud, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(MIX_GetTrackLoops(live_aud->sfx_tracks[1]), 0);
+    dtr_sfx_play(live_aud, 0, 1, 3);
+    DTR_ASSERT_EQ_INT(MIX_GetTrackLoops(live_aud->sfx_tracks[1]), 3);
+    dtr_sfx_play(live_aud, 0, 1, -1);
+    DTR_ASSERT_EQ_INT(MIX_GetTrackLoops(live_aud->sfx_tracks[1]), -1);
+
+    dtr_sfx_stop(live_aud, -1);
+    dtr_audio_clear_sfx(live_aud);
+    DTR_PASS();
+}
+
+static void test_audio_music_loops(void)
+{
+    static uint8_t wav[44 + 2205 * 2];
+    size_t         len;
+
+    len = prv_make_wav(wav, 2205);
+    DTR_ASSERT(dtr_audio_load_music(live_aud, wav, len));
+    dtr_mus_play(live_aud, 0, 0, 0);
+    DTR_ASSERT(dtr_mus_playing(live_aud));
+    DTR_ASSERT_EQ_INT(MIX_GetTrackLoops(live_aud->music_track), -1);
+
+    dtr_mus_stop(live_aud, 0);
+    dtr_audio_clear_music(live_aud);
+    DTR_PASS();
+}
+
+static void test_audio_sfx_volume_all(void)
+{
+    dtr_sfx_volume(live_aud, 0.25f, -1);
+    for (int32_t ch = 0; ch < 4; ++ch) {
+        DTR_ASSERT_NEAR(dtr_sfx_get_volume(live_aud, ch), 0.25f, 0.001);
+    }
+    dtr_sfx_volume(live_aud, 1.0f, -1);
+    DTR_ASSERT_NEAR(dtr_sfx_get_volume(live_aud, 3), 1.0f, 0.001);
+    DTR_PASS();
+}
+
 static void test_audio_master_volume(void)
 {
     // Default master volume should be 1.0
@@ -295,6 +426,10 @@ int main(void)
         DTR_RUN_TEST(test_audio_music_not_playing);
         DTR_RUN_TEST(test_audio_sfx_stop_all);
         DTR_RUN_TEST(test_audio_master_volume);
+        DTR_RUN_TEST(test_audio_sfx_auto_channel);
+        DTR_RUN_TEST(test_audio_sfx_loops);
+        DTR_RUN_TEST(test_audio_music_loops);
+        DTR_RUN_TEST(test_audio_sfx_volume_all);
         dtr_audio_destroy(live_aud);
     }
 

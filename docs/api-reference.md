@@ -188,10 +188,10 @@ gfx.tilemap(tiles, 4, 2, colors);
 
 ### Sprite flags
 
-| Function | Parameters       | Returns         | Description                                                                                            |
-| -------- | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
-| `fget`   | `n?, bit?`       | `int` or `bool` | Get sprite flags. Without `bit` returns the full bitmask; with `bit` returns a single bit as a boolean |
-| `fset`   | `n?, bit?, val?` | —               | Set a sprite flag bit. `val` defaults to 1                                                             |
+| Function | Parameters               | Returns         | Description                                                                                                                                                   |
+| -------- | ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fget`   | `n?, bit?`               | `int` or `bool` | Get sprite flags. Without `bit` returns the full bitmask; with `bit` returns a single bit as a boolean                                                        |
+| `fset`   | `n?, mask_or_bit?, val?` | —               | With two arguments, `fset(n, mask)` replaces all eight flags of sprite `n` with `mask`. With three, `fset(n, bit, val)` sets one flag bit (`val` 0 clears it) |
 
 ### Spritesheet pixel access
 
@@ -565,17 +565,17 @@ evt.emit("coin_collected", { value: 10 });
 
 ## `sfx` — Sound Effects
 
-| Function    | Parameters              | Returns | Description                                         |
-| ----------- | ----------------------- | ------- | --------------------------------------------------- |
-| `play`      | `id?, channel?, loops?` | —       | Play a sound. `channel` −1 = auto. `loops` 0 = once |
-| `stop`      | `channel?`              | —       | Stop a channel (−1 = all)                           |
-| `volume`    | `vol?, channel?`        | —       | Set volume 0.0 – 1.0. `channel` −1 = all            |
-| `getVolume` | `channel?`              | `float` | Get channel volume                                  |
-| `playing`   | `channel?`              | `bool`  | Is the channel playing? (−1 = any)                  |
+| Function    | Parameters              | Returns | Description                                                                                                                                                                                                                                           |
+| ----------- | ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play`      | `id?, channel?, loops?` | `int`   | Play a sound and return the channel used (−1 if nothing played). `channel` −1 (default) = first free channel, reusing a busy one when all are playing. `loops` = extra repeats: 0 (default) plays once, 2 plays three times, −1 repeats until stopped |
+| `stop`      | `channel?`              | —       | Stop a channel (−1 = all)                                                                                                                                                                                                                             |
+| `volume`    | `vol?, channel?`        | —       | Set volume 0.0 – 1.0. `channel` −1 (default) = all                                                                                                                                                                                                    |
+| `getVolume` | `channel?`              | `float` | Get channel volume                                                                                                                                                                                                                                    |
+| `playing`   | `channel?`              | `bool`  | Is the channel playing? (−1, the default, = any)                                                                                                                                                                                                      |
 
 ```js
-// Play a jump sound on channel 0
-sfx.play(0, 0);
+// Play a jump sound on any free channel
+sfx.play(0);
 
 // Loop an engine hum on channel 3, half volume
 sfx.volume(0.5, 3);
@@ -589,14 +589,14 @@ sfx.stop(-1);
 
 ## `mus` — Music
 
-| Function    | Parameters                     | Returns | Description                                                                                           |
-| ----------- | ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------- |
-| `play`      | `id?, fade_ms?, channel_mask?` | —       | Play a music track. `fade_ms` for crossfade. `channel_mask` selects output channels (default 0 = all) |
-| `stop`      | `fade_ms?`                     | —       | Stop music with optional fade-out (default 0 = immediate)                                             |
-| `volume`    | `vol?`                         | —       | Set music volume 0.0 – 1.0                                                                            |
-| `getVolume` |                                | `float` | Get current music volume                                                                              |
-| `playing`   |                                | `bool`  | Is music playing?                                                                                     |
-| `current`   |                                | `int`   | Current music index, or -1 when none is active                                                        |
+| Function    | Parameters                     | Returns | Description                                                                                              |
+| ----------- | ------------------------------ | ------- | -------------------------------------------------------------------------------------------------------- |
+| `play`      | `id?, fade_ms?, channel_mask?` | —       | Play a music track, looping until stopped. `fade_ms` fades it in. `channel_mask` is reserved and ignored |
+| `stop`      | `fade_ms?`                     | —       | Stop music with optional fade-out (default 0 = immediate)                                                |
+| `volume`    | `vol?`                         | —       | Set music volume 0.0 – 1.0                                                                               |
+| `getVolume` |                                | `float` | Get current music volume                                                                                 |
+| `playing`   |                                | `bool`  | Is music playing?                                                                                        |
+| `current`   |                                | `int`   | Current music index, or -1 when none is active                                                           |
 
 ```js
 // Start looping the title theme, then crossfade to gameplay music

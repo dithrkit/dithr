@@ -22,7 +22,7 @@ npm create @dithrkit my-game
 npm create @dithrkit my-game
 
 # TypeScript project with the platformer template
-npm create @dithrkit my-game --ts --template platformer
+npm create @dithrkit my-game -- --ts --template platformer
 ```
 
 ## What gets created
