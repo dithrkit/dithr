@@ -524,6 +524,8 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         return NULL;
     }
     SDL_SetTextureScaleMode(con->screen_tex, SDL_SCALEMODE_NEAREST);
+    /* The framebuffer is always opaque; skip per-pixel alpha blending */
+    SDL_SetTextureBlendMode(con->screen_tex, SDL_BLENDMODE_NONE);
 
     /* --- Graphics subsystem --- */
     con->graphics = dtr_gfx_create(con->fb_width, con->fb_height);

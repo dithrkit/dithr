@@ -486,34 +486,50 @@ static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc,
 {
     size_t   byte_len;
     size_t   byte_off;
-    size_t   elem_size;
+    size_t   buf_len;
     size_t   total_ints;
     int32_t  count;
     uint8_t *buf_ptr;
     JSValue  ab;
 
     (void)this_val;
-    if (argc < 1) {
+    if (argc < 1 || JS_GetTypedArrayType(argv[0]) != JS_TYPED_ARRAY_INT32) {
         return JS_UNDEFINED;
     }
 
-    ab = JS_GetTypedArrayBuffer(ctx, argv[0], &byte_off, &byte_len, &elem_size);
+    /*
+     * Convert the optional count before taking the buffer pointer: the
+     * conversion can run JS (valueOf) that detaches or resizes the buffer.
+     */
+    count = 0;
+    if (argc >= 2) {
+        count = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+        if (count <= 0) {
+            return JS_UNDEFINED;
+        }
+    }
+
+    ab = JS_GetTypedArrayBuffer(ctx, argv[0], &byte_off, &byte_len, NULL);
     if (JS_IsException(ab)) {
-        JS_FreeValue(ctx, ab);
+        /* Detached / out-of-bounds view: draw nothing, like other bad input */
+        JS_FreeValue(ctx, JS_GetException(ctx));
         return JS_UNDEFINED;
     }
 
-    buf_ptr = JS_GetArrayBuffer(ctx, &byte_len, ab);
+    buf_ptr = JS_GetArrayBuffer(ctx, &buf_len, ab);
     JS_FreeValue(ctx, ab);
-    if (buf_ptr == NULL) {
+    if (buf_ptr == NULL || byte_off > buf_len || byte_len > buf_len - byte_off) {
         return JS_UNDEFINED;
     }
 
     buf_ptr += byte_off;
+    /* Bound by the typed array view, not the whole backing buffer */
     total_ints = byte_len / sizeof(int32_t);
 
-    /* Optional second arg: sprite count (defaults to array length / 5) */
-    count = dtr_api_opt_int(ctx, argc, argv, 1, (int32_t)(total_ints / 5));
+    /* Sprite count defaults to the whole view (length / 5) */
+    if (argc < 2) {
+        count = (int32_t)(total_ints / 5);
+    }
     if (count <= 0 || (size_t)count * 5 > total_ints) {
         return JS_UNDEFINED;
     }
