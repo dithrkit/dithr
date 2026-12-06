@@ -8,11 +8,13 @@
 
 #include "api/api_common.h"
 #include "cart.h"
+#include "cart_import.h"
 #include "graphics.h"
 #include "postfx.h"
 #include "runtime.h"
 #include "test_harness.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #define TW 32
@@ -338,11 +340,11 @@ static void test_map_resize_layer_smaller_than_level(void)
     tc = prv_setup_with_map();
     prv_register(tc, dtr_map_api_register);
 
-    // Mimic an LDtk import: level size in pixels, layer size in cells
+    // A layer smaller than its level (layers carry their own size)
     level         = tc->con.cart->maps[0];
     layer         = &level->layers[0];
-    level->width  = 64;
-    level->height = 64;
+    level->width  = 8;
+    level->height = 8;
     DTR_ASSERT_EQ_INT(layer->width, 4);
     prv_eval_void(tc, "map.set(1, 1, 7)");
     prv_eval_void(tc, "map.set(3, 3, 9)");
@@ -353,8 +355,73 @@ static void test_map_resize_layer_smaller_than_level(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(1, 1)"), 7);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(3, 3)"), 9);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(5, 5)"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.width()"), 6);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.height()"), 6);
 
     prv_teardown(tc);
+    DTR_PASS();
+}
+
+static bool prv_write_text(const char *path, const char *text)
+{
+    FILE *file = fopen(path, "wb");
+    bool  ok;
+
+    if (file == NULL) {
+        return false;
+    }
+    ok = fputs(text, file) >= 0;
+    return (fclose(file) == 0) && ok;
+}
+
+/** Import a map file into slot 0 and check the size is in cells before and after resize. */
+static void prv_check_imported_resize(const char *path, const char *json, bool ldtk)
+{
+    test_ctx_t      *tc;
+    dtr_map_level_t *level = NULL;
+    bool             ok;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_map_api_register);
+    DTR_ASSERT(prv_write_text(path, json));
+    ok = ldtk ? dtr_import_ldtk(path, &level, tc->rt->ctx) :
+                dtr_import_tiled(path, &level, tc->rt->ctx);
+    (void)remove(path);
+    DTR_ASSERT(ok && level != NULL);
+    tc->con.cart->maps[0]     = level;
+    tc->con.cart->map_count   = 1;
+    tc->con.cart->current_map = 0;
+
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.width()"), 16);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.height()"), 8);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.data().tileW"), 16);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(1, 0)"), 3);
+
+    DTR_ASSERT(prv_eval_bool(tc, "map.resize(20, 10)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.width()"), 20);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.height()"), 10);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.data().width"), 20);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(1, 0)"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(19, 9)"), 0);
+
+    prv_teardown(tc);
+}
+
+static void test_map_resize_imported_levels_keep_cell_units(void)
+{
+    // 256x128 px at a 16 px grid: 16x8 cells
+    prv_check_imported_resize("_test_resize.ldtk",
+                              "{\"levels\":[{\"pxWid\":256,\"pxHid\":128,"
+                              "\"layerInstances\":[{\"__type\":\"Tiles\",\"__gridSize\":16,"
+                              "\"gridTiles\":[{\"px\":[16,0],\"t\":3}]}]}]}",
+                              true);
+
+    // The same level from Tiled, which gives cells directly
+    prv_check_imported_resize("_test_resize.tmj",
+                              "{\"width\":16,\"height\":8,\"tilewidth\":16,\"tileheight\":16,"
+                              "\"layers\":[{\"name\":\"g\",\"type\":\"tilelayer\","
+                              "\"width\":16,\"height\":8,\"data\":[0,3]}]}",
+                              false);
     DTR_PASS();
 }
 
@@ -955,6 +1022,7 @@ int main(void)
 
     // map.resize — 1 test
     DTR_RUN_TEST(test_map_resize);
+    DTR_RUN_TEST(test_map_resize_imported_levels_keep_cell_units);
     DTR_RUN_TEST(test_map_resize_layer_smaller_than_level);
 
     // map.addLayer / removeLayer / renameLayer — 3 tests

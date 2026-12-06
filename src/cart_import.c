@@ -218,6 +218,15 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
         level->height = h;
         JS_FreeValue(ctx, wv);
         JS_FreeValue(ctx, hv);
+
+        wv = JS_GetPropertyStr(ctx, root, "tilewidth");
+        hv = JS_GetPropertyStr(ctx, root, "tileheight");
+        if (JS_ToInt32(ctx, &w, wv) == 0 && JS_ToInt32(ctx, &h, hv) == 0 && w > 0 && h > 0) {
+            level->tile_w = w;
+            level->tile_h = h;
+        }
+        JS_FreeValue(ctx, wv);
+        JS_FreeValue(ctx, hv);
     }
 
     layers_arr = JS_GetPropertyStr(ctx, root, "layers");
@@ -557,6 +566,7 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
         JSValue first_level;
         JSValue layer_instances;
         int32_t li_count;
+        int32_t level_grid = 0;
 
         first_level = JS_GetPropertyUint32(ctx, levels_arr, 0);
         if (!JS_IsObject(first_level)) {
@@ -637,6 +647,9 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
                     if (grid_size > 0) {
                         layer->width  = level->width / grid_size;
                         layer->height = level->height / grid_size;
+                        if (level_grid == 0) {
+                            level_grid = grid_size;
+                        }
                     }
 
                     grid_tiles = JS_GetPropertyStr(ctx, li_obj, "gridTiles");
@@ -721,6 +734,25 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
         }
         JS_FreeValue(ctx, layer_instances);
         JS_FreeValue(ctx, first_level);
+
+        /*
+         * The level size is in cells, as for Tiled and map.create: LDtk gives
+         * pixels. The grid is the first tile layer's, else the project default.
+         */
+        if (level_grid == 0) {
+            JSValue grid_val = JS_GetPropertyStr(ctx, root, "defaultGridSize");
+
+            if (JS_ToInt32(ctx, &level_grid, grid_val) != 0) {
+                level_grid = 0;
+            }
+            JS_FreeValue(ctx, grid_val);
+        }
+        if (level_grid > 0) {
+            level->width /= level_grid;
+            level->height /= level_grid;
+            level->tile_w = level_grid;
+            level->tile_h = level_grid;
+        }
     }
     JS_FreeValue(ctx, levels_arr);
     JS_FreeValue(ctx, root);
