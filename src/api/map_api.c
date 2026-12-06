@@ -814,12 +814,6 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_FALSE;
     }
 
-    old_w = level->width;
-    old_h = level->height;
-    if (new_w == old_w && new_h == old_h) {
-        return JS_TRUE;
-    }
-
     for (int32_t li = 0; li < level->layer_count; ++li) {
         dtr_map_layer_t *layer;
         int32_t         *new_tiles;
@@ -828,6 +822,13 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
 
         layer = &level->layers[li];
         if (!layer->is_tile_layer || layer->tiles == NULL) {
+            continue;
+        }
+
+        // Layers carry their own size: an LDtk level's size is in pixels
+        old_w = layer->width;
+        old_h = layer->height;
+        if (old_w == new_w && old_h == new_h) {
             continue;
         }
 

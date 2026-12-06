@@ -329,6 +329,35 @@ static void test_map_create(void)
 // map.resize
 // ==================================================================
 
+static void test_map_resize_layer_smaller_than_level(void)
+{
+    test_ctx_t      *tc;
+    dtr_map_level_t *level;
+    dtr_map_layer_t *layer;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+
+    // Mimic an LDtk import: level size in pixels, layer size in cells
+    level         = tc->con.cart->maps[0];
+    layer         = &level->layers[0];
+    level->width  = 64;
+    level->height = 64;
+    DTR_ASSERT_EQ_INT(layer->width, 4);
+    prv_eval_void(tc, "map.set(1, 1, 7)");
+    prv_eval_void(tc, "map.set(3, 3, 9)");
+
+    DTR_ASSERT(prv_eval_bool(tc, "map.resize(6, 6)"));
+    DTR_ASSERT_EQ_INT(layer->width, 6);
+    DTR_ASSERT_EQ_INT(layer->height, 6);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(1, 1)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(3, 3)"), 9);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(5, 5)"), 0);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_map_resize(void)
 {
     test_ctx_t *tc;
@@ -926,6 +955,7 @@ int main(void)
 
     // map.resize — 1 test
     DTR_RUN_TEST(test_map_resize);
+    DTR_RUN_TEST(test_map_resize_layer_smaller_than_level);
 
     // map.addLayer / removeLayer / renameLayer — 3 tests
     DTR_RUN_TEST(test_map_add_layer);

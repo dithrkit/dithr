@@ -530,6 +530,16 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
     return rt;
 }
 
+void dtr_runtime_set_limits(dtr_runtime_t *rt, size_t heap_bytes, size_t stack_bytes)
+{
+    // QuickJS treats 0 as "no limit": never pass it through
+    if (rt == NULL || rt->rt == NULL || heap_bytes == 0 || stack_bytes == 0) {
+        return;
+    }
+    JS_SetMemoryLimit(rt->rt, heap_bytes);
+    JS_SetMaxStackSize(rt->rt, stack_bytes);
+}
+
 void dtr_runtime_destroy(dtr_runtime_t *rt)
 {
     if (rt == NULL) {
