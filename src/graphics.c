@@ -2535,7 +2535,7 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
     {
         int32_t         min_l;
         int32_t         max_l;
-        int32_t         range;
+        int64_t         span;
         dtr_draw_cmd_t *cmds;
 
         cmds  = gfx->draw_list.cmds;
@@ -2551,12 +2551,14 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
             }
         }
 
-        range = max_l - min_l + 1;
+        /* Layers are arbitrary int32 values from JS; widen to avoid overflow */
+        span = (int64_t)max_l - (int64_t)min_l + 1;
 
-        if (range == 1) {
+        if (span == 1) {
             /* All on same layer — already in insertion order, no sort needed */
-        } else if (range <= 512) {
+        } else if (span <= 512) {
             /* Small range: counting sort into a static scratch buffer */
+            int32_t               range = (int32_t)span;
             int32_t               counts[512];
             static dtr_draw_cmd_t scratch[CONSOLE_MAX_DRAW_CMDS];
 

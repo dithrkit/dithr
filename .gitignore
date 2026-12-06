@@ -27,3 +27,7 @@ packages/wasm/bin/
 
 # npm
 node_modules/
+
+# Playwright output
+test-results/
+playwright-report/

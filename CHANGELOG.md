@@ -40,6 +40,33 @@
 - Dist-tag verification waits up to 15 minutes for npm registry propagation.
 - Published-package verification checks synchronized dist tags before running
   consumer tests.
+- Dev servers (`dithrkit serve`/`watch`, `tools/serve-wasm.js`,
+  `tools/watch-wasm.js`) bind to `127.0.0.1` by default. Use `--host 0.0.0.0`
+  (SDK) or `DTR_SERVE_HOST=0.0.0.0` (tools) to test from other devices.
+- `DTR_VERSION_STR` defaults to the CMake project version; set it only to
+  override. Existing build directories may need `-DDTR_VERSION_STR=` once.
+- `tools/create-cart.js` and `cmake --install` use the SDK templates and
+  `dithr.d.ts`; the stale `tools/templates/` copies were removed.
+- UBSan builds abort on the first report so sanitizer CI jobs fail on
+  undefined behavior.
+
+### Fixed
+
+- Draw lists with layers far apart (for example `-2147483648` and
+  `2147483647`) overflowed the layer range and wrote outside the counting-sort
+  buffer.
+- Signed overflow in the dissolve transition's pixel hash.
+- `input` mappings with a negative binding count and unchecked layer
+  allocations in the Tiled and LDtk importers.
+- Docs: binary path for the `debug` preset, namespace count, the API reference
+  quick-start `code` field, `dithrkit serve` behavior, missing
+  `audio.frequency`/`audio.bufferSize` fields, and the default cart title.
+
+### Security
+
+- Dev servers return 400 for malformed request paths instead of crashing.
+- `tools/watch-wasm.js` no longer serves files from sibling directories that
+  share the build or cart directory prefix.
 
 ## 0.5.8
 

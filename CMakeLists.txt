@@ -35,8 +35,9 @@ if (DTR_ENABLE_ASAN)
     endif()
 endif()
 if (DTR_ENABLE_UBSAN AND NOT MSVC)
-    add_compile_options(-fsanitize=undefined)
-    add_link_options(-fsanitize=undefined)
+    # Abort on the first report so CI fails instead of only logging
+    add_compile_options(-fsanitize=undefined -fno-sanitize-recover=undefined)
+    add_link_options(-fsanitize=undefined -fno-sanitize-recover=undefined)
 endif()
 if (DTR_ENABLE_COVERAGE AND NOT MSVC)
     add_compile_options(--coverage -fno-inline)
@@ -130,7 +131,12 @@ set(DTR_AUDIO_BUFFER      2048  CACHE STRING "Audio buffer size")
 set(DTR_TARGET_FPS        60    CACHE STRING "Target framerate")
 set(DTR_JS_HEAP_MB        64    CACHE STRING "JS heap size in MB")
 set(DTR_JS_STACK_KB       512   CACHE STRING "JS stack size in KB")
-set(DTR_VERSION_STR       "0.5.6" CACHE STRING "Engine version string")
+set(DTR_VERSION_STR       ""    CACHE STRING "Engine version string (empty = project version)")
+if (DTR_VERSION_STR)
+    set(DTR_ENGINE_VERSION "${DTR_VERSION_STR}")
+else()
+    set(DTR_ENGINE_VERSION "${PROJECT_VERSION}")
+endif()
 
 # --- Dependencies ---
 include(FetchContent)
@@ -274,7 +280,7 @@ set(DITHR_COMPILE_DEFS
     CONSOLE_TARGET_FPS=${DTR_TARGET_FPS}
     CONSOLE_JS_HEAP_MB=${DTR_JS_HEAP_MB}
     CONSOLE_JS_STACK_KB=${DTR_JS_STACK_KB}
-    CONSOLE_VERSION="${DTR_VERSION_STR}"
+    CONSOLE_VERSION="${DTR_ENGINE_VERSION}"
 )
 if (NOT MSVC)
     list(APPEND DITHR_COMPILE_DEFS _DEFAULT_SOURCE)
@@ -417,8 +423,13 @@ if (TARGET SDL3_image-shared)
     install(TARGETS SDL3_image-shared RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
-# Install cart templates for new-project scaffolding
-install(DIRECTORY tools/templates/
+# Install cart templates for new-project scaffolding (sourced from the SDK)
+install(FILES
+    packages/sdk/templates/blank.js
+    packages/sdk/templates/blank.ts
+    packages/sdk/templates/platformer.js
+    packages/sdk/templates/platformer.ts
+    packages/sdk/types/dithr.d.ts
     DESTINATION ${CMAKE_INSTALL_DATADIR}/dithr/templates
 )
 

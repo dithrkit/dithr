@@ -57,6 +57,8 @@ my-game/
     // --- Audio ---
     "audio": {
         "channels": 8, // mixer channel count (default 8, max 16)
+        "frequency": 44100, // sample rate in Hz (8000–96000)
+        "bufferSize": 2048, // samples per audio buffer (256–8192)
     },
 
     // --- Web export (optional) ---
@@ -87,29 +89,31 @@ my-game/
 
 ### Field reference
 
-| Field                    | Type   | Default     | Description                                              |
-| ------------------------ | ------ | ----------- | -------------------------------------------------------- |
-| `title`                  | string | `""`        | Window title and `cart.title()` return value             |
-| `author`                 | string | `""`        | `cart.author()` return value                             |
-| `version`                | string | `""`        | `cart.version()` return value                            |
-| `description`            | string | `""`        | Not used at runtime                                      |
-| `id`                     | string | `""`        | SDL app identifier (reverse-DNS, e.g. `com.example.app`) |
-| `display.width`          | int    | 320         | Framebuffer width in pixels                              |
-| `display.height`         | int    | 180         | Framebuffer height in pixels                             |
-| `display.windowWidth`    | int    | width × 3   | Window width; caps the canvas on web (see below)         |
-| `display.windowHeight`   | int    | height × 3  | Window height; caps the canvas on web (see below)        |
-| `display.scaleMode`      | string | `"integer"` | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"` |
-| `timing.fps`             | int    | 60          | Target frames per second                                 |
-| `timing.ups`             | int    | 60          | Fixed updates per second (`_fixedUpdate` tick rate)      |
-| `sprites.sheet`          | string | —           | Path to sprite sheet PNG (relative to cart.json)         |
-| `sprites.tileW`          | int    | 8           | Sprite tile width                                        |
-| `sprites.tileH`          | int    | 8           | Sprite tile height                                       |
-| `audio.channels`         | int    | 8           | Mixer channels (max 16)                                  |
-| `web.shell`              | string | —           | Custom web export shell (see the CLI guide)              |
-| `web.toolbar`            | string | `"auto"`    | `"auto"`, `true`, or `false` (see below)                 |
-| `input.default_mappings` | object | `{}`        | Action name → array of binding strings                   |
-| `code`                   | string | —           | Path to the main JS file (relative to cart.json)         |
-| `maps`                   | array  | `[]`        | Tiled map data (see below)                               |
+| Field                    | Type   | Default      | Description                                              |
+| ------------------------ | ------ | ------------ | -------------------------------------------------------- |
+| `title`                  | string | `"Untitled"` | Window title and `cart.title()` return value             |
+| `author`                 | string | `""`         | `cart.author()` return value                             |
+| `version`                | string | `""`         | `cart.version()` return value                            |
+| `description`            | string | `""`         | Not used at runtime                                      |
+| `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`) |
+| `display.width`          | int    | 320          | Framebuffer width in pixels                              |
+| `display.height`         | int    | 180          | Framebuffer height in pixels                             |
+| `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)         |
+| `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)        |
+| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"` |
+| `timing.fps`             | int    | 60           | Target frames per second                                 |
+| `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)      |
+| `sprites.sheet`          | string | —            | Path to sprite sheet PNG (relative to cart.json)         |
+| `sprites.tileW`          | int    | 8            | Sprite tile width                                        |
+| `sprites.tileH`          | int    | 8            | Sprite tile height                                       |
+| `audio.channels`         | int    | 8            | Mixer channels (max 16)                                  |
+| `audio.frequency`        | int    | 44100        | Sample rate in Hz (8000–96000; out of range → default)   |
+| `audio.bufferSize`       | int    | 2048         | Audio buffer size (256–8192; out of range → default)     |
+| `web.shell`              | string | —            | Custom web export shell (see the CLI guide)              |
+| `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                 |
+| `input.default_mappings` | object | `{}`         | Action name → array of binding strings                   |
+| `code`                   | string | —            | Path to the main JS file (relative to cart.json)         |
+| `maps`                   | array  | `[]`         | Tiled map data (see below)                               |
 
 ### Scaling and window size
 

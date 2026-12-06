@@ -246,7 +246,13 @@ bool dtr_import_tiled(const char *tmj_path, dtr_map_level_t **out_level, JSConte
         return false;
     }
 
-    level->layers      = DTR_CALLOC((size_t)layer_count, sizeof(dtr_map_layer_t));
+    level->layers = DTR_CALLOC((size_t)layer_count, sizeof(dtr_map_layer_t));
+    if (level->layers == NULL && layer_count > 0) {
+        JS_FreeValue(ctx, layers_arr);
+        JS_FreeValue(ctx, root);
+        DTR_FREE(level);
+        return false;
+    }
     level->layer_count = layer_count;
 
     for (int32_t li = 0; li < layer_count; ++li) {
@@ -593,7 +599,15 @@ bool dtr_import_ldtk(const char *ldtk_path, dtr_map_level_t **out_level, JSConte
                 return false;
             }
 
-            level->layers      = DTR_CALLOC((size_t)li_count, sizeof(dtr_map_layer_t));
+            level->layers = DTR_CALLOC((size_t)li_count, sizeof(dtr_map_layer_t));
+            if (level->layers == NULL && li_count > 0) {
+                JS_FreeValue(ctx, layer_instances);
+                JS_FreeValue(ctx, first_level);
+                JS_FreeValue(ctx, levels_arr);
+                JS_FreeValue(ctx, root);
+                DTR_FREE(level);
+                return false;
+            }
             level->layer_count = li_count;
 
             for (int32_t idx = 0; idx < li_count; ++idx) {
