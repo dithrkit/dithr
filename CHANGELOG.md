@@ -19,11 +19,18 @@
 
 ### Performance
 
-- `gfx.sprBatch` blits 16 pixels per step on ARM64 (Apple Silicon, ARM
-  Linux) when colour 0 is the only transparent colour, about 40% faster
-  overall in `spritemark` with 20,000 sprites.
+- `gfx.sprBatch` remaps each tile through the draw palette once per call and
+  draws sprite rows as 16-pixel SIMD masked copies on every platform,
+  including the web. The spritemark web demo holds 60 FPS with about 45,000
+  sprites, up from about 30,000.
+- The screen texture uses `ARGB8888`, which every SDL renderer supports
+  natively, so SDL no longer converts each frame before upload (about 3% of
+  frame time on the web).
 - The screen texture skips alpha blending, which speeds up presentation with
   SDL's software renderer.
+- Web builds pace frames with `requestAnimationFrame` instead of `setTimeout`,
+  so they no longer render frames the display never shows. The web FPS
+  readout now caps at the display refresh rate.
 
 ### Fixed
 
