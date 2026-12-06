@@ -162,6 +162,13 @@ function(dtr_mark_system_headers target)
     endif()
 endfunction()
 
+if (EMSCRIPTEN)
+    # Size-optimise every target, including fetched dependencies (CMake's
+    # Release default is -O3). Under WebAssembly smaller code is also faster:
+    # QuickJS at -Os/-Oz outperforms -O3 in V8.
+    set(CMAKE_C_FLAGS_RELEASE "-Oz -DNDEBUG")
+endif()
+
 # SDL3
 set(SDL_HAPTIC  OFF)
 set(SDL_POWER   OFF)
@@ -169,6 +176,11 @@ set(SDL_SENSOR  OFF)
 set(SDL_CAMERA  OFF)
 set(SDL_HIDAPI  OFF)
 set(SDL_LOCALE  ON)
+if (EMSCRIPTEN)
+    # libc iconv pulls ~120 KB of legacy codepage tables into the wasm; SDL's
+    # built-in UTF-8/16/32 conversion covers everything the engine needs.
+    set(SDL_SYSTEM_ICONV OFF)
+endif()
 FetchContent_Declare(
     SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
@@ -178,8 +190,17 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(SDL3)
 dtr_mark_system_headers(SDL3::Headers)
 dtr_mark_system_headers(SDL3::SDL3)
+if (EMSCRIPTEN AND TARGET SDL3-static)
+    # Drop SDL's optimised software blitters, RLE and YUV paths: the engine
+    # converts its own framebuffer and renders through WebGL. Keep the
+    # software renderer as a fallback for browsers without WebGL.
+    target_compile_definitions(SDL3-static PRIVATE SDL_LEAN_AND_MEAN SDL_VIDEO_RENDER_SW=1)
+endif()
 
-# SDL3_mixer
+# SDL3_mixer — only the documented formats (WAV, MP3, Ogg Vorbis)
+set(SDLMIXER_AIFF    OFF)
+set(SDLMIXER_AU      OFF)
+set(SDLMIXER_VOC     OFF)
 set(SDLMIXER_FLAC    OFF)
 set(SDLMIXER_GME     OFF)
 set(SDLMIXER_MOD     OFF)
@@ -196,34 +217,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL3_mixer)
 dtr_mark_system_headers(SDL3_mixer::SDL3_mixer)
-
-# SDL3_image
-set(SDLIMAGE_AVIF OFF)
-set(SDLIMAGE_BMP  ON)
-set(SDLIMAGE_GIF  OFF)
-set(SDLIMAGE_JPG  OFF)
-set(SDLIMAGE_JXL  OFF)
-set(SDLIMAGE_LBM  OFF)
-set(SDLIMAGE_PCX  OFF)
-set(SDLIMAGE_PNG  ON)
-set(SDLIMAGE_PNG_LIBPNG OFF)
-set(SDLIMAGE_PNM  OFF)
-set(SDLIMAGE_QOI  OFF)
-set(SDLIMAGE_SVG  OFF)
-set(SDLIMAGE_TGA  OFF)
-set(SDLIMAGE_TIF  OFF)
-set(SDLIMAGE_WEBP OFF)
-set(SDLIMAGE_XCF  OFF)
-set(SDLIMAGE_XPM  OFF)
-set(SDLIMAGE_XV   OFF)
-set(SDLIMAGE_VENDORED OFF)
-FetchContent_Declare(
-    SDL3_image
-    URL https://github.com/libsdl-org/SDL_image/releases/download/release-3.4.8/SDL3_image-3.4.8.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-)
-FetchContent_MakeAvailable(SDL3_image)
-dtr_mark_system_headers(SDL3_image::SDL3_image)
 
 # QuickJS-NG (download source only, we build it ourselves)
 FetchContent_Declare(
@@ -261,6 +254,11 @@ if (MSVC)
     target_compile_options(quickjs PRIVATE /W0)
 else()
     target_compile_options(quickjs PRIVATE -w)
+endif()
+if (EMSCRIPTEN AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    # -Os is the fastest QuickJS interpreter build in V8 (~25% faster than
+    # -O3, ~13% faster than -Oz) at a modest size cost over -Oz.
+    target_compile_options(quickjs PRIVATE -Os)
 endif()
 
 # --- Compile definitions shared with engine libraries ---
@@ -412,15 +410,12 @@ install(TARGETS dithr
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# Install runtime DLLs (SDL3, SDL3_mixer, SDL3_image, codec libs)
+# Install runtime DLLs (SDL3, SDL3_mixer, codec libs)
 if (TARGET SDL3-shared)
     install(TARGETS SDL3-shared RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 if (TARGET SDL3_mixer-shared)
     install(TARGETS SDL3_mixer-shared RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-endif()
-if (TARGET SDL3_image-shared)
-    install(TARGETS SDL3_image-shared RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # Install cart templates for new-project scaffolding (sourced from the SDK)

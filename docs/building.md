@@ -1,7 +1,7 @@
 # Building
 
 dithr uses CMake with presets for easy configuration. All library dependencies
-(SDL3, SDL3_mixer, SDL3_image, QuickJS-NG) are fetched automatically via
+(SDL3, SDL3_mixer, QuickJS-NG) are fetched automatically via
 `FetchContent` — no manual dependency management needed.
 
 ## Prerequisites
@@ -176,6 +176,19 @@ this, set `DTR_WASM_CART_DIR` to the path of your cart:
 ```bash
 cmake --preset wasm -DDTR_WASM_CART_DIR=/path/to/my-game
 ```
+
+### Download size
+
+Release WASM builds are tuned for size. Keep these in mind when changing
+dependencies:
+
+- Every target, including SDL and SDL_mixer, is compiled with `-Oz`; QuickJS
+  uses `-Os`, which runs faster than `-O3` under WebAssembly.
+- SDL is built without libc `iconv` (which adds about 120 KB of codepage
+  tables) and with `SDL_LEAN_AND_MEAN`, keeping only its software renderer as
+  a fallback for browsers without WebGL.
+- SDL_mixer only enables the documented WAV, MP3, and Ogg Vorbis decoders.
+- Images are loaded with SDL's built-in PNG/BMP support, without SDL_image.
 
 ### Run locally
 

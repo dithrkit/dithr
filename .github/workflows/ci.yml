@@ -257,6 +257,11 @@ jobs:
             - name: Build
               run: cmake --build build/coverage
 
+            # The cached _deps tree carries .gcda files from earlier runs; they
+            # no longer match recompiled sources and break gcov.
+            - name: Reset coverage counters
+              run: lcov --zerocounters --directory build/coverage
+
             - name: Test
               working-directory: build/coverage
               run: ctest --output-on-failure --timeout 300
