@@ -147,6 +147,17 @@
       "isBackground": true
     },
     {
+      "label": "Build WASM Package",
+      "detail": "Cart-free WASM runtime staged into packages/wasm/bin, for testing dithrkit export --web / watch",
+      "type": "shell",
+      "command": "cmake --preset wasm -B build/wasm-package -DDTR_WASM_CART_DIR= && cmake --build build/wasm-package && node tools/stage-wasm-package.js build/wasm-package",
+      "windows": {
+        "command": "cmake --preset wasm -B build/wasm-package -DDTR_WASM_CART_DIR= ; if ($?) { cmake --build build/wasm-package } ; if ($?) { node tools/stage-wasm-package.js build/wasm-package }"
+      },
+      "group": "build",
+      "problemMatcher": "$gcc"
+    },
+    {
       "label": "Coverage (Windows)",
       "type": "shell",
       "command": "if (Test-Path build/coverage-parts) { Remove-Item -Recurse build/coverage-parts }; New-Item -ItemType Directory build/coverage-parts -Force | Out-Null; foreach ($t in Get-ChildItem build/debug/tests/Debug/test_*.exe) { OpenCppCoverage --quiet --sources \"${workspaceFolder}\\src\" --export_type \"binary:build/coverage-parts/$($t.BaseName).cov\" -- $t.FullName }; $inputs = (Get-ChildItem build/coverage-parts/*.cov | ForEach-Object { '--input_coverage'; $_.FullName }); OpenCppCoverage @inputs --export_type html:build/coverage-report",
