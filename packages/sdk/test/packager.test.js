@@ -37,3 +37,81 @@ test("generatePackageLoader uses valid exported FS paths", () => {
     assert.match(loader, /Module\.FS\.createDataFile/);
     assert.doesNotMatch(loader, /FS_createPath|FS_createDataFile|\/\/cart/);
 });
+
+/**
+ * Run a generated loader against a fake Emscripten Module.
+ * `respond` resolves or rejects the fetch when called.
+ */
+function loadWithFakeRuntime(files, bytes) {
+    const vm = require("node:vm");
+    const created = [];
+    const deps = new Set();
+    const errors = [];
+    let respond = null;
+    const Module = {
+        preRun: [],
+        FS: {
+            createPath() {},
+            createDataFile(dir, name, data) {
+                created.push(`${dir}/${name}:${Buffer.from(data).toString()}`);
+            },
+        },
+        addRunDependency: (id) => deps.add(id),
+        removeRunDependency: (id) => deps.delete(id),
+    };
+    const fetch = () =>
+        new Promise((resolve, reject) => {
+            respond = (ok) =>
+                ok
+                    ? resolve({ ok: true, arrayBuffer: () => Promise.resolve(bytes) })
+                    : reject(new Error("offline"));
+        });
+    const context = {
+        Module,
+        fetch,
+        ArrayBuffer,
+        Uint8Array,
+        Error,
+        console: { error: (msg) => errors.push(msg) },
+    };
+    vm.runInNewContext(generatePackageLoader("dithr.data", files), context);
+    return { Module, created, deps, errors, respond: (ok) => respond(ok) };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const LOADER_FILES = [{ filename: "/cart/cart.json", start: 0, end: 2 }];
+
+test("package loader holds the runtime until data arrives after preRun", async () => {
+    const run = loadWithFakeRuntime(LOADER_FILES, new Uint8Array([123, 125]).buffer);
+    assert.equal(run.Module.preRun.length, 1);
+
+    run.Module.preRun[0]();
+    assert.equal(run.deps.size, 1, "startup must wait for the data file");
+    assert.deepEqual(run.created, []);
+
+    run.respond(true);
+    await flush();
+    assert.deepEqual(run.created, ["/cart/cart.json:{}"]);
+    assert.equal(run.deps.size, 0);
+});
+
+test("package loader uses data that arrived before preRun", async () => {
+    const run = loadWithFakeRuntime(LOADER_FILES, new Uint8Array([123, 125]).buffer);
+    run.respond(true);
+    await flush();
+
+    run.Module.preRun[0]();
+    assert.deepEqual(run.created, ["/cart/cart.json:{}"]);
+    assert.equal(run.deps.size, 0);
+});
+
+test("package loader reports a failed download and does not start the cart", async () => {
+    const run = loadWithFakeRuntime(LOADER_FILES, null);
+    run.Module.preRun[0]();
+    run.respond(false);
+    await flush();
+
+    assert.equal(run.deps.size, 1);
+    assert.deepEqual(run.created, []);
+    assert.match(run.errors.join("\n"), /Failed to load dithr\.data: offline/);
+});

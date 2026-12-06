@@ -15,6 +15,26 @@
 - New carts and the example carts approve esbuild's install script in
   `allowScripts`, so `npm install` on npm 11 no longer warns about it and
   esbuild's install step runs as it does on older npm.
+- `dithrkit dev` works with TypeScript carts again: esbuild's watch mode no
+  longer stops at once, the runtime starts after the first successful build
+  (a failed build waits for the fix), and esbuild is run natively where its
+  install script replaced the Node wrapper.
+- `dithrkit run` and `dithrkit dev` exit non-zero (128 + signal number) when
+  the runtime crashes, instead of 0.
+- `dithrkit watch` no longer rebuilds in a loop on its own `build/web` output,
+  and ignores `node_modules` and dot folders such as `.git`.
+- `dithrkit serve`, `dithrkit watch`, `tools/serve-wasm.js` and
+  `tools/watch-wasm.js` exit with a message when the port is in use, instead
+  of killing whatever process holds it and retrying forever.
+- Desktop exports start on their own: with no cart argument and no
+  `cart.json` in the working directory, the runtime loads `cart/cart.json`
+  next to the executable. `dithrkit export --desktop` refuses an `--out`
+  folder whose `cart/` would be the cart being exported.
+- Web exports wait for `dithr.data` to download before the cart starts, and
+  report a failed download in the console.
+- `dithrkit export --init-shell` writes `cart.json` in Prettier's format, and
+  `$` sequences in the cart title are kept as written in the web page.
+- `dithrkit --help` and `dithrkit <command> --help` exit with status 0.
 
 ### Security
 

@@ -22,6 +22,7 @@ const { execSync, spawn } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
 const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
 const { isRuntimeFile } = require("../packages/sdk/lib/cart-files.js");
+const { exitOnListenError, isIgnoredWatchPath } = require("../packages/sdk/lib/dev-server.js");
 
 const CART_DIR = process.argv[2];
 if (!CART_DIR) {
@@ -312,17 +313,11 @@ function rebuild(openBrowser) {
 let debounceTimer = null;
 let pendingFiles = new Set();
 
-/**
- * Returns true for editor temp / backup files that should be ignored.
- * This prevents atomic-save artefacts (VS Code, vim, etc.) from
- * defeating the JS-only hot-reload path.
- */
+// Ignore editor temp files, dot folders, node_modules and our own output
+const ignoredDirs = [path.relative(CART_ABS, BUILD_DIR)];
+
 function isIgnoredFile(filename) {
-    if (!filename) return true;
-    if (filename.endsWith("~") || filename.startsWith(".")) return true;
-    const ext = path.extname(filename).toLowerCase();
-    if (ext === ".tmp" || ext === ".swp" || ext === ".bak" || ext === ".crswap") return true;
-    return false;
+    return isIgnoredWatchPath(filename, ignoredDirs);
 }
 
 function onCartChange(eventType, filename) {
@@ -384,6 +379,8 @@ console.log(`[watch] Watching ${CART_ABS} for changes`);
 //  Start server
 // ------------------------------------------------------------------
 
+exitOnListenError(server, PORT, "pass another port as the second argument");
+
 function startServer() {
     server.listen(PORT, HOST, () => {
         const url = `http://localhost:${PORT}`;
@@ -401,35 +398,6 @@ function startServer() {
             execSync(cmd, { stdio: "ignore" });
         } catch {
             // ignore
-        }
-    });
-
-    server.on("error", (err) => {
-        if (err.code === "EADDRINUSE") {
-            console.log(`[watch] Port ${PORT} in use — killing previous process…`);
-            try {
-                if (process.platform === "win32") {
-                    const out = execSync(`netstat -ano | findstr :${PORT} | findstr LISTENING`, {
-                        encoding: "utf8",
-                    });
-                    const pids = new Set(
-                        out
-                            .trim()
-                            .split(/\r?\n/)
-                            .map((l) => l.trim().split(/\s+/).pop()),
-                    );
-                    for (const pid of pids) {
-                        execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
-                    }
-                } else {
-                    execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
-                }
-            } catch {
-                // ignore
-            }
-            setTimeout(startServer, 500);
-        } else {
-            throw err;
         }
     });
 }

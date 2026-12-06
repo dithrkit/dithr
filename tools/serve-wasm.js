@@ -15,6 +15,7 @@ const zlib = require("node:zlib");
 const { execSync } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
 const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
+const { exitOnListenError } = require("../packages/sdk/lib/dev-server.js");
 
 const PORT = parseInt(process.argv[2], 10) || 8080;
 // Loopback by default; set DTR_SERVE_HOST=0.0.0.0 to expose on the network
@@ -105,6 +106,8 @@ const server = http.createServer((req, res) => {
     });
 });
 
+exitOnListenError(server, PORT, "pass another port as the first argument");
+
 function startServer() {
     server.listen(PORT, HOST, () => {
         const url = `http://localhost:${PORT}`;
@@ -123,35 +126,6 @@ function startServer() {
             execSync(cmd, { stdio: "ignore" });
         } catch {
             // ignore
-        }
-    });
-
-    server.on("error", (err) => {
-        if (err.code === "EADDRINUSE") {
-            console.log(`Port ${PORT} in use — killing previous process…`);
-            try {
-                if (process.platform === "win32") {
-                    const out = execSync(`netstat -ano | findstr :${PORT} | findstr LISTENING`, {
-                        encoding: "utf8",
-                    });
-                    const pids = new Set(
-                        out
-                            .trim()
-                            .split(/\r?\n/)
-                            .map((l) => l.trim().split(/\s+/).pop()),
-                    );
-                    for (const pid of pids) {
-                        execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
-                    }
-                } else {
-                    execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
-                }
-            } catch {
-                // ignore — process may have already exited
-            }
-            setTimeout(startServer, 500);
-        } else {
-            throw err;
         }
     });
 }

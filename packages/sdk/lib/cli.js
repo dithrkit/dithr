@@ -42,7 +42,7 @@ const COMMANDS = {
     export: "./commands/export.js",
 };
 
-function printUsage() {
+function printUsage(exitCode = 1) {
     console.log("Usage: dithrkit <command> [options]");
     console.log("");
     console.log("Commands:");
@@ -57,12 +57,15 @@ function printUsage() {
     console.log("Options:");
     console.log("  --help, -h        Show help");
     console.log("  --version, -v     Show version");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
 
-if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
+if (args[0] === "--help" || args[0] === "-h") {
+    printUsage(0);
+}
+if (args.length === 0) {
     printUsage();
 }
 
