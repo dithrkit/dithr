@@ -2,14 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- Windows 11 on ARM support: the SDK installs and runs the x64 runtime
+  through Windows' x64 emulation. Windows 10 on ARM, which can't emulate x64,
+  gets an unsupported-platform message.
+
 ### Changed
 
 - `sfx` follows its documentation: `sfx.play(id)` with no channel (or `-1`)
   plays on the first free channel, and returns the channel used. When all
   channels are busy it reuses one that isn't looping forever, so a background
-  loop is never cut off. `sfx.volume(v)` and `sfx.volume(v, -1)` set
-  every channel, and `sfx.playing()` / `sfx.playing(-1)` report whether any
-  channel is playing. Before, all of these did nothing.
+  loop is never cut off. `sfx.volume(v)` and `sfx.volume(v, -1)` set every
+  channel, and `sfx.playing()` / `sfx.playing(-1)` report whether any channel
+  is playing. Before, all of these did nothing.
 - **Breaking:** `loops` in `sfx.play(id, channel, loops)` is the number of
   extra repeats, as documented: `0` plays once, `2` plays three times, and
   `-1` repeats until stopped. Before, looping never took effect.
@@ -17,29 +23,10 @@
 
 ### Fixed
 
-- `gfx.line`, `gfx.circ`, `gfx.tri`, `gfx.poly` and `map.draw` with huge
-  coordinates or sizes draw only what is on screen. Before, a call such as
-  `gfx.line(0, 0, 2147483647, 2147483647, 7)` stepped through every
-  off-screen pixel and froze the frame. Lines keep the same pixels when
-  clipped.
-- Drawing with coordinates or camera offsets near the ends of the 32-bit range
-  no longer overflows: shapes, sprites, text, `nine_slice` and `map.draw`
-  draw in the right place instead of wrapping around.
-- `gfx.circ` with a radius of 0 or less draws a single pixel, as
-  `gfx.circfill` does.
+#### Engine
+
 - Music loops as documented. `mus.play` tracks stopped at the end, because
   the loop count was reset when playback started.
-- `dithrkit export --web` and `--desktop` package only the cart's runtime
-  files: `cart.json`, the `code` entry point, `assets/`, files referenced from
-  `cart.json`, and root-level data files. Source code, tooling config, and
-  other project files are no longer shipped with the game.
-- Projects from `dithrkit create` pass `prettier --check .` as generated:
-  `cart.json` and `tsconfig.json` keep short arrays on one line, and
-  `eslint.config.js` uses single quotes. Their `format` and `format:check`
-  scripts now cover the whole project instead of only `src/`.
-- New carts and the example carts approve esbuild's install script in
-  `allowScripts`, so `npm install` on npm 11 no longer warns about it and
-  esbuild's install step runs as it does on older npm.
 - `map.draw` draws the right tile when a fill pattern is set, or on builds
   without SIMD, for tiles outside the first sprite-sheet column. It previously
   read the wrong pixels (and past the end of the sheet for the last column).
@@ -55,11 +42,24 @@
   are clamped, with a warning, instead of wrapping to 0 (no limit).
 - `gfx.rectfill`, `gfx.trifill` and `gfx.circfill` with huge coordinates or
   radii return quickly instead of stalling the frame.
+- `gfx.line`, `gfx.circ`, `gfx.tri`, `gfx.poly` and `map.draw` with huge
+  coordinates or sizes draw only what is on screen. Before, a call such as
+  `gfx.line(0, 0, 2147483647, 2147483647, 7)` stepped through every
+  off-screen pixel and froze the frame. Lines keep the same pixels when
+  clipped.
+- Drawing with coordinates or camera offsets near the ends of the 32-bit range
+  no longer overflows: shapes, sprites, text, `nine_slice` and `map.draw`
+  draw in the right place instead of wrapping around.
+- `gfx.circ` with a radius of 0 or less draws a single pixel, as
+  `gfx.circfill` does.
 - PostFX strength is clamped to 0–1, so out-of-range values no longer corrupt
   colours or differ between SIMD and scalar builds.
 - `pad.btn`, `pad.btnp` and `pad.axis` return false / 0 for negative ids.
 - `-DDTR_ENABLE_SIMD=OFF` builds the scalar code paths on x86-64 and AArch64;
   CI runs the test suite in that configuration.
+
+#### CLI and exports
+
 - `dithrkit dev` works with TypeScript carts again: esbuild's watch mode no
   longer stops at once, the runtime starts after the first successful build
   (a failed build waits for the fix), and esbuild is run natively where its
@@ -71,6 +71,10 @@
 - `dithrkit serve`, `dithrkit watch`, `tools/serve-wasm.js` and
   `tools/watch-wasm.js` exit with a message when the port is in use, instead
   of killing whatever process holds it and retrying forever.
+- `dithrkit export --web` and `--desktop` package only the cart's runtime
+  files: `cart.json`, the `code` entry point, `assets/`, files referenced from
+  `cart.json`, and root-level data files. Source code, tooling config, and
+  other project files are no longer shipped with the game.
 - Desktop exports start on their own: with no cart argument, the runtime
   loads `cart/cart.json` next to the executable when there is one, and
   `./cart.json` otherwise. `dithrkit export --desktop` refuses an `--out`
@@ -80,21 +84,32 @@
   default shell's loading screen.
 - `dithrkit export --init-shell` writes `cart.json` in Prettier's format, and
   `$` sequences in the cart title are kept as written in the web page.
-- `dithrkit --help` and `dithrkit <command> --help` exit with status 0.
-- Docs: `npm create @dithrkit my-game -- --ts` (npm ignored `--ts` and
-  `--template` without the `--`), the `@dithrkit/linux-arm64` README's create
-  command, `gfx.fset(n, mask)` replacing all flags, and the README's CI table.
-- Windows 11 on ARM runs the x64 runtime (through Windows' x64 emulation)
-  instead of reporting an unsupported platform. Windows 10 on ARM, which
-  can't emulate x64, still gets the unsupported-platform message.
-- The Linux runtime packages declare that they need glibc, so npm skips them
-  on musl (Alpine) instead of installing a binary that fails with
-  `spawn ENOENT`.
-- Every published package includes the `LICENSE` file.
 - `dithrkit run`, `dev` and `export` give the same advice when the runtime is
   missing: the package to install, every runtime package on an unsupported
   platform (including Linux ARM64), or `npm install --force` when the package
   is installed without its binary.
+- `dithrkit --help` and `dithrkit <command> --help` exit with status 0.
+
+#### Projects and packages
+
+- Projects from `dithrkit create` pass `prettier --check .` as generated:
+  `cart.json` and `tsconfig.json` keep short arrays on one line, and
+  `eslint.config.js` uses single quotes. Their `format` and `format:check`
+  scripts now cover the whole project instead of only `src/`.
+- New carts and the example carts approve esbuild's install script in
+  `allowScripts`, so `npm install` on npm 11 no longer warns about it and
+  esbuild's install step runs as it does on older npm.
+- The Linux runtime packages declare that they need glibc, so npm skips them
+  on musl (Alpine) instead of installing a binary that fails with
+  `spawn ENOENT`.
+- Every published package includes the `LICENSE` file.
+
+#### Docs
+
+- `npm create @dithrkit my-game -- --ts`: npm ignored `--ts` and `--template`
+  without the `--`, silently creating a JavaScript project.
+- The `@dithrkit/linux-arm64` README's create command, `gfx.fset(n, mask)`
+  replacing all flags, and the README's CI table.
 
 ### Security
 
