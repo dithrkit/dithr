@@ -3,10 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const EXCLUDED_DIRECTORIES = new Set([".git", "build", "node_modules"]);
-
 /**
- * Pack a directory tree into the Emscripten preload data format.
+ * Pack files into the Emscripten preload data format.
  *
  * Emscripten's file_packager.py produces two files:
  *   - .data  — concatenated raw file contents
@@ -18,52 +16,27 @@ const EXCLUDED_DIRECTORIES = new Set([".git", "build", "node_modules"]);
  * The .data file is simply all files concatenated. Metadata records
  * each file's virtual path, byte offset, and byte length.
  *
- * @param {string} dir    Directory to pack (e.g. the cart directory)
- * @param {string} mount  Virtual mount point (e.g. "/cart")
+ * @param {string} dir        Directory the paths are relative to (e.g. the cart directory)
+ * @param {string[]} relPaths POSIX-style paths of the files to pack, relative to dir
+ * @param {string} mount      Virtual mount point (e.g. "/cart")
  * @returns {{ dataBuffer: Buffer, files: Array<{filename: string, start: number, end: number}> }}
  */
-function packDirectory(dir, mount) {
+function packFiles(dir, relPaths, mount) {
     const files = [];
     const chunks = [];
     let offset = 0;
 
-    function walk(currentDir, relPrefix) {
-        const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-        // Sort for deterministic output
-        entries.sort((a, b) => a.name.localeCompare(b.name));
-
-        for (const entry of entries) {
-            const fullPath = path.join(currentDir, entry.name);
-            const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-
-            if (entry.isSymbolicLink()) {
-                // Skip symlinks to prevent including files outside the cart
-                continue;
-            }
-
-            if (entry.isDirectory() && EXCLUDED_DIRECTORIES.has(entry.name)) {
-                continue;
-            }
-
-            if (entry.isDirectory()) {
-                walk(fullPath, relPath);
-            } else if (entry.isFile()) {
-                const data = fs.readFileSync(fullPath);
-                const virtualPath = `${mount}/${relPath}`;
-
-                files.push({
-                    filename: virtualPath,
-                    start: offset,
-                    end: offset + data.length,
-                });
-
-                chunks.push(data);
-                offset += data.length;
-            }
-        }
+    // Sort for deterministic output
+    for (const relPath of [...relPaths].sort()) {
+        const data = fs.readFileSync(path.join(dir, ...relPath.split("/")));
+        files.push({
+            filename: `${mount}/${relPath}`,
+            start: offset,
+            end: offset + data.length,
+        });
+        chunks.push(data);
+        offset += data.length;
     }
-
-    walk(dir, "");
 
     const dataBuffer = Buffer.concat(chunks);
     return { dataBuffer, files };
@@ -170,4 +143,4 @@ function generatePackageLoader(dataFilename, files) {
     ].join("\n");
 }
 
-module.exports = { packDirectory, generatePackageLoader };
+module.exports = { packFiles, generatePackageLoader };
