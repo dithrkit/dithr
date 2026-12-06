@@ -5,9 +5,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { getBinaryPath } = require("../binary.js");
-const { detectBuild, findEsbuild } = require("../build-helper.js");
+const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
+const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit dev [cart-dir] [options]");
     console.log("");
     console.log("Build TypeScript in watch mode and launch the native dithr runtime.");
@@ -15,11 +17,11 @@ function usage() {
     console.log("");
     console.log("Options:");
     console.log("  --help, -h            Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) usage();
+if (args.includes("--help") || args.includes("-h")) usage(0);
 
 let cartDir = ".";
 
@@ -58,7 +60,8 @@ let esbuildProc = null;
 
 function cleanup() {
     if (esbuildProc) {
-        esbuildProc.kill();
+        // esbuild --watch exits when its stdin closes
+        esbuildProc.stdin.end();
         esbuildProc = null;
     }
 }
@@ -79,9 +82,9 @@ function launchRuntime() {
         cwd: process.cwd(),
     });
 
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
         cleanup();
-        process.exit(code || 0);
+        process.exit(childExitCode(code, signal));
     });
 
     child.on("error", (err) => {
@@ -101,30 +104,25 @@ if (buildInfo) {
 
     fs.mkdirSync(path.dirname(buildInfo.outFile), { recursive: true });
 
-    const esbuildArgs = [
-        esbuildBin,
-        buildInfo.srcEntry,
-        "--bundle",
-        "--format=esm",
-        "--target=es2020",
-        `--outfile=${buildInfo.outFile}`,
-        "--watch",
-    ];
-
     console.log("[dev] Starting esbuild in watch mode…");
-    esbuildProc = spawn(process.execPath, esbuildArgs, {
-        stdio: ["ignore", "pipe", "inherit"],
+    const { command, args: commandArgs } = esbuildCommand(esbuildBin, esbuildWatchArgs(buildInfo));
+    esbuildProc = spawn(command, commandArgs, {
+        stdio: ["pipe", "inherit", "pipe"],
         cwd: resolvedCartDir,
     });
 
+    // esbuild logs to stderr: pass it through, and start the runtime after
+    // the first successful build (later builds are hot-reloaded by it)
     let launched = false;
-    esbuildProc.stdout.on("data", (data) => {
-        process.stdout.write(data);
-        // Launch runtime after first successful build
-        if (!launched) {
-            launched = true;
-            launchRuntime();
+    esbuildProc.stderr.on("data", (data) => process.stderr.write(data));
+    onEsbuildBuild(esbuildProc.stderr, (ok) => {
+        if (launched) return;
+        if (!ok) {
+            console.error("[dev] Build failed. Fix the errors and save to try again.");
+            return;
         }
+        launched = true;
+        launchRuntime();
     });
 
     esbuildProc.on("error", (err) => {
@@ -132,11 +130,11 @@ if (buildInfo) {
         process.exit(1);
     });
 
-    esbuildProc.on("close", (code) => {
+    esbuildProc.on("close", (code, signal) => {
         esbuildProc = null;
         if (!launched) {
-            console.error(`esbuild exited with code ${code} before producing output.`);
-            process.exit(1);
+            console.error("[dev] esbuild exited before a successful build.");
+            process.exit(childExitCode(code, signal) || 1);
         }
     });
 } else {

@@ -7,8 +7,10 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { execSync } = require("node:child_process");
 const { decodeRequestPath, isInside } = require("../request-path.js");
+const { exitOnListenError } = require("../dev-server.js");
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit serve [port] [options]");
     console.log("");
     console.log("Start a local WASM dev server for the current cart.");
@@ -18,11 +20,11 @@ function usage() {
     console.log("  --dir <path>   Directory to serve (default: build/web)");
     console.log("  --host <addr>  Address to bind (default: 127.0.0.1; use 0.0.0.0 for LAN)");
     console.log("  --help, -h     Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) usage();
+if (args.includes("--help") || args.includes("-h")) usage(0);
 
 let port = 8080;
 let host = "127.0.0.1";
@@ -115,6 +117,8 @@ const server = http.createServer((req, res) => {
     });
 });
 
+exitOnListenError(server, port, "pass --port <n>");
+
 function startServer() {
     server.listen(port, host, () => {
         const url = `http://localhost:${port}`;
@@ -132,35 +136,6 @@ function startServer() {
             execSync(cmd, { stdio: "ignore" });
         } catch {
             // ignore
-        }
-    });
-
-    server.on("error", (err) => {
-        if (err.code === "EADDRINUSE") {
-            console.log(`Port ${port} in use — killing previous process…`);
-            try {
-                if (process.platform === "win32") {
-                    const out = execSync(`netstat -ano | findstr :${port} | findstr LISTENING`, {
-                        encoding: "utf8",
-                    });
-                    const pids = new Set(
-                        out
-                            .trim()
-                            .split(/\r?\n/)
-                            .map((l) => l.trim().split(/\s+/).pop()),
-                    );
-                    for (const pid of pids) {
-                        execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
-                    }
-                } else {
-                    execSync(`fuser -k ${port}/tcp`, { stdio: "ignore" });
-                }
-            } catch {
-                // ignore
-            }
-            setTimeout(startServer, 500);
-        } else {
-            throw err;
         }
     });
 }

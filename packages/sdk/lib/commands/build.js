@@ -6,7 +6,8 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
 
-function usage() {
+/** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
+function usage(exitCode = 1) {
     console.log("Usage: dithrkit build [options]");
     console.log("");
     console.log("Bundle cart TypeScript/JavaScript source via esbuild.");
@@ -15,11 +16,11 @@ function usage() {
     console.log("Options:");
     console.log("  --watch, -w   Watch for changes and rebuild");
     console.log("  --help, -h    Show help");
-    process.exit(1);
+    process.exit(exitCode);
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) usage();
+if (args.includes("--help") || args.includes("-h")) usage(0);
 
 const watchMode = args.includes("--watch") || args.includes("-w");
 const cartPath = path.resolve("cart.json");
