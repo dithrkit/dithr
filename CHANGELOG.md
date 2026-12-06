@@ -5,8 +5,9 @@
 ### Changed
 
 - `sfx` follows its documentation: `sfx.play(id)` with no channel (or `-1`)
-  plays on the first free channel, reusing a busy one when all are playing,
-  and returns the channel used. `sfx.volume(v)` and `sfx.volume(v, -1)` set
+  plays on the first free channel, and returns the channel used. When all
+  channels are busy it reuses one that isn't looping forever, so a background
+  loop is never cut off. `sfx.volume(v)` and `sfx.volume(v, -1)` set
   every channel, and `sfx.playing()` / `sfx.playing(-1)` report whether any
   channel is playing. Before, all of these did nothing.
 - **Breaking:** `loops` in `sfx.play(id, channel, loops)` is the number of

@@ -545,8 +545,9 @@ interface DithrEvt {
 
 interface DithrSfx {
     /**
-     * Play sound `id`. `channel` -1 (default) picks the first free channel,
-     * reusing a busy one when all are playing. `loops` is the number of extra
+     * Play sound `id`. `channel` -1 (default) picks the first free channel;
+     * when all are busy it reuses one that is not looping forever (and plays
+     * nothing if every channel loops forever). `loops` is the number of extra
      * repeats: 0 (default) plays once, -1 repeats until stopped.
      * @returns The channel used, or -1 if nothing was played.
      */
