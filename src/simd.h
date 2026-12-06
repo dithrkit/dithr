@@ -132,6 +132,42 @@ static inline void dtr_v4i_store_u32(uint32_t *ptr, dtr_v4i v)
     dtr_v4i_store((int32_t *)ptr, v);
 }
 
+/** Load 16 bytes from (unaligned) memory */
+static inline dtr_v4i dtr_v4i_load_u8(const uint8_t *ptr)
+{
+#if defined(DTR_SIMD_WASM)
+    return wasm_v128_load(ptr);
+#elif defined(DTR_SIMD_SSE2)
+    return _mm_loadu_si128((const __m128i *)ptr);
+#elif defined(DTR_SIMD_NEON)
+    return vreinterpretq_s32_u8(vld1q_u8(ptr));
+#endif
+}
+
+/** Store 16 bytes to (unaligned) memory */
+static inline void dtr_v4i_store_u8(uint8_t *ptr, dtr_v4i v)
+{
+#if defined(DTR_SIMD_WASM)
+    wasm_v128_store(ptr, v);
+#elif defined(DTR_SIMD_SSE2)
+    _mm_storeu_si128((__m128i *)ptr, v);
+#elif defined(DTR_SIMD_NEON)
+    vst1q_u8(ptr, vreinterpretq_u8_s32(v));
+#endif
+}
+
+/** Bitwise select: bits of \p a where \p mask is set, else bits of \p b */
+static inline dtr_v4i dtr_v4i_select(dtr_v4i mask, dtr_v4i a, dtr_v4i b)
+{
+#if defined(DTR_SIMD_WASM)
+    return wasm_v128_bitselect(a, b, mask);
+#elif defined(DTR_SIMD_SSE2)
+    return _mm_or_si128(_mm_and_si128(mask, a), _mm_andnot_si128(mask, b));
+#elif defined(DTR_SIMD_NEON)
+    return vbslq_s32(vreinterpretq_u32_s32(mask), a, b);
+#endif
+}
+
 /** Add 4 × int32 */
 static inline dtr_v4i dtr_v4i_add(dtr_v4i a, dtr_v4i b)
 {

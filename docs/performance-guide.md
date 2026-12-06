@@ -92,8 +92,8 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 - Batch sprites that share the same spritesheet tile dimensions.
 - For hundreds of single-tile sprites, use `gfx.sprBatch` with a
   persistent `Int32Array` (5 ints per sprite). It costs one JS→C call per
-  batch, and on ARM64 it blits 16 pixels per step (flipped or not) while
-  colour 0 is the only transparent colour (the default). Keep sprite
+  batch and remaps each tile through the palette once per call, so every
+  sprite row is a 16-pixel SIMD masked copy (flipped or not). Keep sprite
   positions in the batch array itself so `_draw` doesn't repack it.
 - Off-screen sprites are clipped per-row, not culled entirely.
   Pre-cull large sprite counts yourself.
@@ -155,8 +155,7 @@ SIMD accelerates:
 - `gfx.spr` (non-flipped) — 4-wide palette index processing
 - `map.draw` (non-patterned tiles) — same 4-wide path
 - Palette flip (`dtr_gfx_flip_to`) — gather-style LUT lookup
-- `gfx.sprBatch` on ARM64 — 16 pixels per step via NEON table lookups of
-  the draw palette when only colour 0 is transparent
+- `gfx.sprBatch` — 16-pixel masked copies of pre-remapped tiles
 
 No cart-side code changes are needed to benefit from SIMD.
 
@@ -210,6 +209,8 @@ cmake --build --preset pgo-use
 - SIMD is available via `-msimd128` when `DTR_ENABLE_SIMD=ON` (default).
 - Minimize the number of JS→C API calls per frame — each crossing has
   overhead in Emscripten.
+- Frames are paced with `requestAnimationFrame`, so the FPS readout caps
+  at the display refresh rate (native builds run uncapped).
 
 ## Engine Hotspots (for contributors)
 

@@ -27,6 +27,7 @@ static void prv_console_cleanup(dtr_console_t *con);
 static bool prv_load_cart_assets(dtr_console_t *con);
 static void prv_render_pause_overlay(dtr_console_t *con);
 static void prv_render_error_overlay(dtr_console_t *con);
+static void prv_present_frame(dtr_console_t *con, bool effects);
 #if DEV_BUILD
 static SDL_EnumerationResult
     SDLCALL prv_scan_src_cb(void *userdata, const char *dirname, const char *fname);
@@ -508,13 +509,21 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     }
 #endif
 
+#ifdef __EMSCRIPTEN__
+    /*
+     * Pace frames with requestAnimationFrame. Vsync off would switch the
+     * Emscripten main loop to setTimeout and render frames never shown.
+     */
+    SDL_SetRenderVSync(con->renderer, 1);
+#else
     SDL_SetRenderVSync(con->renderer, 0);
+#endif
 
     prv_apply_presentation(con);
 
     // Screen texture: streaming, nearest-neighbor for pixel-perfect
     con->screen_tex = SDL_CreateTexture(con->renderer,
-                                        SDL_PIXELFORMAT_RGBA8888,
+                                        SDL_PIXELFORMAT_ARGB8888,
                                         SDL_TEXTUREACCESS_STREAMING,
                                         con->fb_width,
                                         con->fb_height);
@@ -1149,35 +1158,7 @@ void dtr_console_iterate(dtr_console_t *con)
     }
 #endif
 
-    // Flip + transition + postfx directly into the streaming texture
-    {
-        void   *locked;
-        int     pitch;
-        int32_t row_bytes;
-
-        row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
-        SDL_LockTexture(con->screen_tex, NULL, &locked, &pitch);
-        if (pitch == row_bytes) {
-            dtr_gfx_flip_to(con->graphics, (uint32_t *)locked);
-            dtr_gfx_transition_update_buf(con->graphics, (uint32_t *)locked);
-            dtr_postfx_apply(con->postfx, (uint32_t *)locked, con->fb_width, con->fb_height);
-        } else {
-            dtr_gfx_flip(con->graphics);
-            dtr_gfx_transition_update(con->graphics);
-            dtr_postfx_apply(con->postfx, con->graphics->pixels, con->fb_width, con->fb_height);
-            for (int32_t y = 0; y < con->fb_height; ++y) {
-                SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
-                           con->graphics->pixels + (ptrdiff_t)y * con->fb_width,
-                           (size_t)row_bytes);
-            }
-        }
-        SDL_UnlockTexture(con->screen_tex);
-    }
-
-    // Present
-    SDL_RenderClear(con->renderer);
-    SDL_RenderTexture(con->renderer, con->screen_tex, NULL, NULL);
-    SDL_RenderPresent(con->renderer);
+    prv_present_frame(con, true);
 
     // Drain microtasks
     dtr_runtime_drain_jobs(con->runtime);
@@ -1830,6 +1811,47 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     return true;
 }
 
+/**
+ * \brief           Convert the framebuffer to the screen texture and present.
+ *
+ * \param[in]       effects  Apply the active transition and postfx stack.
+ */
+static void prv_present_frame(dtr_console_t *con, bool effects)
+{
+    void     *locked;
+    int       pitch;
+    int32_t   row_bytes;
+    size_t    count;
+    uint32_t *dst;
+
+    row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
+    count     = (size_t)con->fb_width * (size_t)con->fb_height;
+    if (SDL_LockTexture(con->screen_tex, NULL, &locked, &pitch)) {
+        // Render straight into the texture when its rows are contiguous
+        dst = (pitch == row_bytes) ? (uint32_t *)locked : con->graphics->pixels;
+
+        dtr_gfx_flip_to(con->graphics, dst);
+        if (effects) {
+            dtr_gfx_transition_update_buf(con->graphics, dst);
+            dtr_postfx_apply(con->postfx, dst, con->fb_width, con->fb_height);
+        }
+        dtr_gfx_rgba_to_argb(dst, count);
+
+        if (dst != (uint32_t *)locked) {
+            for (int32_t y = 0; y < con->fb_height; ++y) {
+                SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
+                           dst + (ptrdiff_t)y * con->fb_width,
+                           (size_t)row_bytes);
+            }
+        }
+        SDL_UnlockTexture(con->screen_tex);
+    }
+
+    SDL_RenderClear(con->renderer);
+    SDL_RenderTexture(con->renderer, con->screen_tex, NULL, NULL);
+    SDL_RenderPresent(con->renderer);
+}
+
 // ------------------------------------------------------------------
 // Internal: pause overlay
 // ------------------------------------------------------------------
@@ -1851,29 +1873,7 @@ static void prv_render_pause_overlay(dtr_console_t *con)
     center_y = con->fb_height / 2 - 3;
     dtr_gfx_print(gfx, "PAUSED", center_x, center_y, 7);
 
-    // Upload to screen
-    {
-        void   *locked;
-        int     pitch;
-        int32_t row_bytes;
-
-        row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
-        SDL_LockTexture(con->screen_tex, NULL, &locked, &pitch);
-        if (pitch == row_bytes) {
-            dtr_gfx_flip_to(gfx, (uint32_t *)locked);
-        } else {
-            dtr_gfx_flip(gfx);
-            for (int32_t y = 0; y < con->fb_height; ++y) {
-                SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
-                           gfx->pixels + (ptrdiff_t)y * con->fb_width,
-                           (size_t)row_bytes);
-            }
-        }
-        SDL_UnlockTexture(con->screen_tex);
-    }
-    SDL_RenderClear(con->renderer);
-    SDL_RenderTexture(con->renderer, con->screen_tex, NULL, NULL);
-    SDL_RenderPresent(con->renderer);
+    prv_present_frame(con, false);
 }
 
 // ------------------------------------------------------------------
@@ -1959,26 +1959,5 @@ static void prv_render_error_overlay(dtr_console_t *con)
     dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, 6);
 #endif
 
-    {
-        void   *locked;
-        int     pitch;
-        int32_t row_bytes;
-
-        row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
-        SDL_LockTexture(con->screen_tex, NULL, &locked, &pitch);
-        if (pitch == row_bytes) {
-            dtr_gfx_flip_to(gfx, (uint32_t *)locked);
-        } else {
-            dtr_gfx_flip(gfx);
-            for (int32_t y = 0; y < con->fb_height; ++y) {
-                SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
-                           gfx->pixels + (ptrdiff_t)y * con->fb_width,
-                           (size_t)row_bytes);
-            }
-        }
-        SDL_UnlockTexture(con->screen_tex);
-    }
-    SDL_RenderClear(con->renderer);
-    SDL_RenderTexture(con->renderer, con->screen_tex, NULL, NULL);
-    SDL_RenderPresent(con->renderer);
+    prv_present_frame(con, false);
 }

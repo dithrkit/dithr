@@ -140,6 +140,27 @@ typedef struct dtr_draw_list {
     bool           active; /**< True between dl_begin and dl_end */
 } dtr_draw_list_t;
 
+/**
+ * \brief           Tiles remapped through the draw palette for sprite batches
+ *
+ * Each slot holds one tile (optionally pre-flipped horizontally) after
+ * draw-palette remap, plus a mask that is 0xFF where the source pixel is
+ * transparent.  Entries are keyed by (tile index, flip_x) and are valid
+ * only while \c stamp matches \c gen, which advances on every batch call
+ * so palette, transparency, and sheet edits are always picked up.
+ */
+typedef struct dtr_tile_cache {
+    uint8_t  *pixels;  /**< Remapped tile pixels, \c area bytes per slot */
+    uint8_t  *masks;   /**< 0xFF = keep destination, \c area bytes per slot */
+    uint32_t *stamp;   /**< Per entry: generation that filled it */
+    int32_t  *slot;    /**< Per entry: slot index into pixels/masks */
+    int32_t   entries; /**< Entry count (sheet tile count × 2) */
+    int32_t   area;    /**< Pixels per slot (tile_w × tile_h) */
+    int32_t   used;    /**< Slots filled in the current generation */
+    int32_t   cap;     /**< Slots allocated */
+    uint32_t  gen;     /**< Current generation */
+} dtr_tile_cache_t;
+
 // ------------------------------------------------------------------------
 // Graphics state
 // ------------------------------------------------------------------------
@@ -200,6 +221,9 @@ struct dtr_graphics {
 
     // Cached 15-bit colour-cube LUT for palette quantisation (32*32*32)
     uint8_t *pal_lut;
+
+    // Pre-remapped tiles for dtr_gfx_spr_batch (rebuilt every call)
+    dtr_tile_cache_t tile_cache;
 
     // Framebuffer dimensions (may be overridden by cart)
     int32_t width;
@@ -455,6 +479,13 @@ void dtr_gfx_cursor(dtr_graphics_t *gfx, int32_t x, int32_t y);
 
 void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst);
 void dtr_gfx_flip(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Convert pixels in place from 0xRRGGBBAA to 0xAARRGGBB
+ *                  (SDL_PIXELFORMAT_ARGB8888, natively supported by every
+ *                  SDL renderer, so SDL uploads it without conversion).
+ */
+void dtr_gfx_rgba_to_argb(uint32_t *pixels, size_t count);
 
 // ------------------------------------------------------------------------
 // Screen transitions
