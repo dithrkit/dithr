@@ -168,35 +168,73 @@ bool dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len)
 // SFX playback
 // ------------------------------------------------------------------
 
-void dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t length)
+/**
+ * \brief           Pick a channel for sfx auto-play
+ *
+ * The first channel that is not playing. When all are busy, the channels
+ * are reused in turn, skipping sounds that loop forever (such as a
+ * background hum), so a new sound replaces a short one instead of being
+ * dropped.
+ * \return          Channel, or -1 if every channel loops forever
+ */
+static int32_t prv_auto_channel(dtr_audio_t *aud)
+{
+    int32_t count = SDL_min(aud->num_channels, CONSOLE_MAX_CHANNELS);
+
+    if (count <= 0) {
+        return -1;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        if (aud->sfx_tracks[idx] != NULL && !MIX_TrackPlaying(aud->sfx_tracks[idx])) {
+            return idx;
+        }
+    }
+    for (int32_t step = 0; step < count; ++step) {
+        int32_t    channel = (aud->next_auto_channel + step) % count;
+        MIX_Track *track   = aud->sfx_tracks[channel];
+
+        if (track != NULL && MIX_GetTrackLoops(track) >= 0) {
+            aud->next_auto_channel = (channel + 1) % count;
+            return channel;
+        }
+    }
+    return -1;
+}
+
+int32_t dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t loops)
 {
     MIX_Track       *track;
     SDL_PropertiesID props;
 
     if (aud == NULL || idx < 0 || idx >= aud->sfx_count) {
-        return;
+        return -1;
     }
     if (aud->sfx[idx] == NULL) {
-        return;
+        return -1;
     }
-    if (channel < 0 || channel >= aud->num_channels) {
-        return;
+    if (channel < 0) {
+        channel = prv_auto_channel(aud);
+    }
+    if (channel < 0 || channel >= aud->num_channels || channel >= CONSOLE_MAX_CHANNELS) {
+        return -1;
     }
 
     track = aud->sfx_tracks[channel];
     if (track == NULL) {
-        return;
+        return -1;
     }
 
     MIX_SetTrackAudio(track, aud->sfx[idx]);
-    MIX_SetTrackLoops(track, (length > 0) ? length - 1 : 0);
 
+    // MIX_PlayTrack takes the loop count from its properties (default 0)
     props = SDL_CreateProperties();
     if (props == 0) {
-        return;
+        return -1;
     }
+    SDL_SetNumberProperty(props, MIX_PROP_PLAY_LOOPS_NUMBER, (loops < 0) ? -1 : loops);
     MIX_PlayTrack(track, props);
     SDL_DestroyProperties(props);
+    return channel;
 }
 
 void dtr_sfx_stop(dtr_audio_t *aud, int32_t channel)
@@ -223,6 +261,16 @@ void dtr_sfx_volume(dtr_audio_t *aud, float vol, int32_t channel)
     if (aud == NULL) {
         return;
     }
+    if (channel < 0) {
+        // All channels
+        for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
+            aud->channel_volume[idx] = vol;
+            if (aud->sfx_tracks[idx] != NULL) {
+                MIX_SetTrackGain(aud->sfx_tracks[idx], vol * aud->master_volume);
+            }
+        }
+        return;
+    }
     if (channel >= 0 && channel < CONSOLE_MAX_CHANNELS) {
         aud->channel_volume[channel] = vol;
         if (aud->sfx_tracks[channel] != NULL) {
@@ -245,6 +293,15 @@ float dtr_sfx_get_volume(dtr_audio_t *aud, int32_t channel)
 bool dtr_sfx_playing(dtr_audio_t *aud, int32_t channel)
 {
     if (aud == NULL) {
+        return false;
+    }
+    if (channel < 0) {
+        // Any channel
+        for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
+            if (aud->sfx_tracks[idx] != NULL && MIX_TrackPlaying(aud->sfx_tracks[idx])) {
+                return true;
+            }
+        }
         return false;
     }
     if (channel < 0 || channel >= CONSOLE_MAX_CHANNELS) {
@@ -302,12 +359,13 @@ void dtr_mus_play(dtr_audio_t *aud, int32_t idx, int32_t fade_ms, uint32_t chann
     }
 
     MIX_SetTrackAudio(aud->music_track, aud->music[idx]);
-    MIX_SetTrackLoops(aud->music_track, -1);
 
+    // Music loops forever; MIX_PlayTrack takes the count from its properties
     props = SDL_CreateProperties();
     if (props == 0) {
         return;
     }
+    SDL_SetNumberProperty(props, MIX_PROP_PLAY_LOOPS_NUMBER, -1);
     if (fade_ms > 0) {
         SDL_SetNumberProperty(props, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, fade_ms);
     }
