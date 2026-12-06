@@ -72,6 +72,8 @@ static void prv_free_level(dtr_map_level_t *level)
 static const char *TILED_TILE_LAYER_JSON = "{"
                                            "  \"width\": 4,"
                                            "  \"height\": 3,"
+                                           "  \"tilewidth\": 16,"
+                                           "  \"tileheight\": 8,"
                                            "  \"layers\": ["
                                            "    {"
                                            "      \"name\": \"ground\","
@@ -99,6 +101,8 @@ static void test_tiled_tile_layer(void)
     DTR_ASSERT(level != NULL);
     DTR_ASSERT_EQ_INT(level->width, 4);
     DTR_ASSERT_EQ_INT(level->height, 3);
+    DTR_ASSERT_EQ_INT(level->tile_w, 16);
+    DTR_ASSERT_EQ_INT(level->tile_h, 8);
     DTR_ASSERT_EQ_INT(level->layer_count, 1);
     DTR_ASSERT(level->layers[0].is_tile_layer);
     DTR_ASSERT(strcmp(level->layers[0].name, "ground") == 0);
@@ -369,8 +373,11 @@ static void test_ldtk_basic(void)
 
     DTR_ASSERT(ok);
     DTR_ASSERT(level != NULL);
-    DTR_ASSERT_EQ_INT(level->width, 160);
-    DTR_ASSERT_EQ_INT(level->height, 128);
+    // Level size in cells, like Tiled: 160/16=10 x 128/16=8
+    DTR_ASSERT_EQ_INT(level->width, 10);
+    DTR_ASSERT_EQ_INT(level->height, 8);
+    DTR_ASSERT_EQ_INT(level->tile_w, 16);
+    DTR_ASSERT_EQ_INT(level->tile_h, 16);
     DTR_ASSERT_EQ_INT(level->layer_count, 1);
     DTR_ASSERT(level->layers[0].is_tile_layer);
 
@@ -383,6 +390,32 @@ static void test_ldtk_basic(void)
     // Tile at grid (1,0) = tile id 3
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[1], 3);
 
+    prv_free_level(level);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_ldtk_size_without_tile_layers(void)
+{
+    dtr_map_level_t *level = NULL;
+    bool             ok;
+    const char      *path = "_test_ldtk_entities.ldtk";
+    const char      *json = "{\"defaultGridSize\":8,\"levels\":[{\"pxWid\":64,\"pxHid\":32,"
+                            "\"layerInstances\":[{\"__type\":\"Entities\",\"__gridSize\":8,"
+                            "\"entityInstances\":[]}]}]}";
+
+    prv_setup();
+
+    DTR_ASSERT(prv_write_file(path, json));
+    ok = dtr_import_ldtk(path, &level, s_ctx);
+    remove(path);
+
+    // No tile layer: the project's default grid gives the size in cells
+    DTR_ASSERT(ok);
+    DTR_ASSERT(level != NULL);
+    DTR_ASSERT_EQ_INT(level->width, 8);
+    DTR_ASSERT_EQ_INT(level->height, 4);
+    DTR_ASSERT_EQ_INT(level->tile_w, 8);
     prv_free_level(level);
     prv_teardown();
     DTR_PASS();
@@ -670,6 +703,7 @@ int main(int argc, char *argv[])
 
     // LDtk
     DTR_RUN_TEST(test_ldtk_basic);
+    DTR_RUN_TEST(test_ldtk_size_without_tile_layers);
     DTR_RUN_TEST(test_ldtk_huge_layer_skipped);
     DTR_RUN_TEST(test_ldtk_missing_file);
     DTR_RUN_TEST(test_ldtk_invalid_json);
