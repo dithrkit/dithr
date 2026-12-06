@@ -42,6 +42,16 @@
   are clamped, with a warning, instead of wrapping to 0 (no limit).
 - `gfx.rectfill`, `gfx.trifill` and `gfx.circfill` with huge coordinates or
   radii return quickly instead of stalling the frame.
+- `gfx.line`, `gfx.circ`, `gfx.tri`, `gfx.poly` and `map.draw` with huge
+  coordinates or sizes draw only what is on screen. Before, a call such as
+  `gfx.line(0, 0, 2147483647, 2147483647, 7)` stepped through every
+  off-screen pixel and froze the frame. Lines keep the same pixels when
+  clipped.
+- Drawing with coordinates or camera offsets near the ends of the 32-bit range
+  no longer overflows: shapes, sprites, text, `nine_slice` and `map.draw`
+  draw in the right place instead of wrapping around.
+- `gfx.circ` with a radius of 0 or less draws a single pixel, as
+  `gfx.circfill` does.
 - PostFX strength is clamped to 0–1, so out-of-range values no longer corrupt
   colours or differ between SIMD and scalar builds.
 - `pad.btn`, `pad.btnp` and `pad.axis` return false / 0 for negative ids.
