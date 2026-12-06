@@ -21,6 +21,7 @@ dithr uses CMake with presets for easy configuration. All library dependencies
 | -------------- | -------------------- | ----------------------------------------------------------- |
 | `debug`        | `build/debug`        | Debug build, developer mode on                              |
 | `release`      | `build/release`      | Optimised release build                                     |
+| `release-dev`  | `build/release-dev`  | Optimised release build, developer mode on (hot reload)     |
 | `asan`         | `build/asan`         | Debug + AddressSanitizer + UndefinedBehaviorSanitizer       |
 | `coverage`     | `build/coverage`     | Debug + code coverage instrumentation (GCC/Clang only)      |
 | `pgo-generate` | `build/pgo-generate` | Release build that generates profile data (GCC/Clang only)  |
@@ -203,6 +204,15 @@ gzip/Brotli content negotiation. It binds to `127.0.0.1` only; set
 `DTR_SERVE_HOST=0.0.0.0` to reach it from other devices on your network (this
 also applies to `watch-wasm.js`).
 
+To serve another build, such as the `wasm-dev` debug preset, set
+`DTR_WASM_SERVE_DIR` for `serve-wasm.js` or `DTR_WASM_BUILD_DIR` for
+`watch-wasm.js` (which also rebuilds that directory):
+
+```bash
+DTR_WASM_SERVE_DIR=build/wasm-dev node tools/serve-wasm.js
+DTR_WASM_BUILD_DIR=build/wasm-dev node tools/watch-wasm.js examples/hello_world
+```
+
 Both `serve-wasm.js` and `watch-wasm.js` also serve an embed preview at
 `/__embed` (for example `http://localhost:8080/__embed`). It loads the game in
 an iframe of a size you choose (fill the window, Poki's 640×360 / 836×470 /
@@ -311,3 +321,18 @@ at runtime.
 | `tools/serve-wasm.js`           | `node tools/serve-wasm.js [port]`                         | WASM dev server (default port 8080)                                 |
 | `tools/watch-wasm.js`           | `node tools/watch-wasm.js <cart-dir>`                     | WASM dev server with file watching and live-reload                  |
 | `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>`            | Generate index.html linking to all built WASM examples (used by CI) |
+
+### VS Code tasks
+
+Each task asks for an example cart and a Release or Debug build:
+
+| Task                    | Runs                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| **Run Example**         | Native build (`release` or `debug` preset)                                     |
+| **Run Dev Example**     | Native build with hot reload (`release-dev` or `debug` preset)                 |
+| **Run Web Example**     | WASM build (`wasm` or `wasm-dev` preset) served by `serve-wasm.js`             |
+| **Run Web Dev Example** | WASM build rebuilt and live-reloaded by `watch-wasm.js` (`wasm` or `wasm-dev`) |
+
+Use Release to judge performance; native Debug builds are unoptimized and
+several times slower. The `debug` preset always enables developer mode, so
+**Run Example** with Debug also hot-reloads.
