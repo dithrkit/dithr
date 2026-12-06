@@ -31,3 +31,5 @@ node_modules/
 # Playwright output
 test-results/
 playwright-report/
+# Copied from the repo root when packages are packed
+packages/*/LICENSE
