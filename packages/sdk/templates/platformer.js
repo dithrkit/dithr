@@ -128,14 +128,14 @@ function _init() {
 }
 
 function _fixedUpdate(_dt) {
-    const running = input.btn("run");
+    const running = input.btn('run');
     const maxSpd = running ? RUN_MAX : WALK_MAX;
     const accel = WALK_ACCEL;
 
-    if (input.btn("left") && !input.btn("right")) {
+    if (input.btn('left') && !input.btn('right')) {
         facing = -1;
         vx = vx > 0 ? vx - SKID_DECEL : math.max(vx - accel, -maxSpd);
-    } else if (input.btn("right") && !input.btn("left")) {
+    } else if (input.btn('right') && !input.btn('left')) {
         facing = 1;
         vx = vx < 0 ? vx + SKID_DECEL : math.min(vx + accel, maxSpd);
     } else {
@@ -149,7 +149,7 @@ function _fixedUpdate(_dt) {
     }
 
     // Variable-height gravity
-    if (jumping && input.btn("jump") && vy < 0) vy += GRAV_HOLD;
+    if (jumping && input.btn('jump') && vy < 0) vy += GRAV_HOLD;
     else {
         vy += GRAV_RELEASE;
         jumping = false;
@@ -168,7 +168,7 @@ function _fixedUpdate(_dt) {
     if (grounded) coyote = COYOTE_TICKS;
     else if (coyote > 0) coyote--;
 
-    if (coyote > 0 && input.btnp("jump")) {
+    if (coyote > 0 && input.btnp('jump')) {
         vy = JUMP_VEL;
         jumping = true;
         coyote = 0;
@@ -226,6 +226,6 @@ function _draw() {
     gfx.pset(facing > 0 ? ipx + 3 : ipx + 2, ipy + 1, 0);
 
     // HUD
-    gfx.print("score: " + score, 4, 4, 7);
-    gfx.print("arrows: move  z: jump  x: run", 4, 170, 5);
+    gfx.print('score: ' + score, 4, 4, 7);
+    gfx.print('arrows: move  z: jump  x: run', 4, 170, 5);
 }

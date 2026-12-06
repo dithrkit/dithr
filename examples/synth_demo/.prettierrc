@@ -1,6 +1,17 @@
 {
-    "singleQuote": true,
-    "tabWidth": 4,
     "printWidth": 100,
-    "trailingComma": "all"
+    "tabWidth": 4,
+    "useTabs": false,
+    "semi": true,
+    "singleQuote": true,
+    "trailingComma": "all",
+    "bracketSpacing": true,
+    "overrides": [
+        {
+            "files": "*.json",
+            "options": {
+                "tabWidth": 2
+            }
+        }
+    ]
 }

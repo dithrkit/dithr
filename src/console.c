@@ -1629,7 +1629,8 @@ static bool prv_load_cart_assets(dtr_console_t *con)
             }
         } else {
             // PNG → RGBA → quantise to palette sheet
-            int32_t w = 0, h = 0;
+            int32_t w = 0;
+            int32_t h = 0;
 
             DTR_FREE(cart->sprite_rgba);
             cart->sprite_rgba = NULL;

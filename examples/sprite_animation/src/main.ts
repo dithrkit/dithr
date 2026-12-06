@@ -42,7 +42,6 @@ let rotation = 0;
 let playerX = 0;
 const playerVx = 30; // pixels per second
 
-
 // --- Callbacks -------------------------------------------------------
 
 export function _init(): void {
@@ -50,7 +49,6 @@ export function _init(): void {
 }
 
 export function _update(dt: number): void {
-
     // Advance animation timer
     animT += dt;
     if (animT >= animSpeed) {

@@ -97,7 +97,7 @@ ctest --test-dir build/debug -R test_graphics   # single suite
    without guards, no VLAs.
 4. Style (`docs/code-style.md`):
     - C11, `stdint.h` fixed-width types, `stdbool.h` for booleans.
-    - 4-space indent, 100-column limit, brace on the same line.
+    - 4-space indent, 100-column limit; braces on the same line except function bodies (next line).
     - Public functions `dtr_<module>_<verb>`; file-static helpers `prv_`.
       Never use leading `_` / `__` names.
     - One declaration per line; declare locals at the top of the block.
@@ -165,6 +165,7 @@ When adding or changing a function in a namespace (or a new namespace):
 ## Pre-finish checklist
 
 - [ ] `clang-format -i` on changed C files
+- [ ] `npx prettier --check .` passes (JS/TS/JSON/Markdown/YAML; CI enforces it)
 - [ ] Builds with no warnings (`cmake --build build/debug`)
 - [ ] `ctest --test-dir build/debug --output-on-failure` passes
 - [ ] Tests added/updated for new behaviour

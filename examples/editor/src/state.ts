@@ -200,7 +200,11 @@ export const st = {
     // caches (invalidated on edit)
     _blockStateCache: [] as boolean[],
     _blockStateDirty: true,
-    _bracketMatchCache: null as { cy: number; cx: number; result: { y: number; x: number } | null } | null,
+    _bracketMatchCache: null as {
+        cy: number;
+        cx: number;
+        result: { y: number; x: number } | null;
+    } | null,
     _bracketDepthCache: [] as number[],
     _bracketDepthDirty: true,
     _bufVersion: 0,

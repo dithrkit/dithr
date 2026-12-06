@@ -51,9 +51,10 @@ function interfaceMethods(source, typeName) {
         if (source[end] === "}") --depth;
     }
     const body = source.slice(bodyStart + 1, end - 1);
-    return [...body.matchAll(/^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\s*(?:\(|:)/gm)].map(
-        (match) => match[1],
-    );
+    const members = [...body.matchAll(/^([ \t]*)(?:readonly\s+)?([A-Za-z_$][\w$]*)\s*(?:\(|:)/gm)];
+    // Only top-level members: wrapped parameter lists are indented deeper
+    const memberIndent = Math.min(...members.map((match) => match[1].length));
+    return members.filter((match) => match[1].length === memberIndent).map((match) => match[2]);
 }
 
 test("registered API functions exist in TypeScript definitions", () => {

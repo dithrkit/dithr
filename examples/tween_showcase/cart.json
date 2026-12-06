@@ -21,14 +21,8 @@
   },
   "input": {
     "default_mappings": {
-      "move_left": [
-        "KEY_LEFT",
-        "KEY_A"
-      ],
-      "move_right": [
-        "KEY_RIGHT",
-        "KEY_D"
-      ]
+      "move_left": ["KEY_LEFT", "KEY_A"],
+      "move_right": ["KEY_RIGHT", "KEY_D"]
     }
   },
   "code": "dist/main.js",

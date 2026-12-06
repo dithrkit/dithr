@@ -3,7 +3,8 @@
     "ms-vscode.cpptools", // C/C++ language support
     "llvm-vs-code-extensions.vscode-clangd", // Clangd language server (better intellisense)
     "ms-vscode.cmake-tools", // CMake integration
-    "xaver.clang-format" // Clang-format integration
+    "xaver.clang-format", // Clang-format integration
+    "esbenp.prettier-vscode" // Prettier for JS/TS/JSON/Markdown/YAML
   ],
   "unwantedRecommendations": []
 }

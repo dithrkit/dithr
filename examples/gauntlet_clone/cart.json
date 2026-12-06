@@ -19,35 +19,12 @@
   },
   "input": {
     "default_mappings": {
-      "left": [
-        "KEY_LEFT",
-        "KEY_A",
-        "PAD_LEFT"
-      ],
-      "right": [
-        "KEY_RIGHT",
-        "KEY_D",
-        "PAD_RIGHT"
-      ],
-      "up": [
-        "KEY_UP",
-        "KEY_W",
-        "PAD_UP"
-      ],
-      "down": [
-        "KEY_DOWN",
-        "KEY_S",
-        "PAD_DOWN"
-      ],
-      "attack": [
-        "KEY_Z",
-        "KEY_SPACE",
-        "PAD_A"
-      ],
-      "use": [
-        "KEY_X",
-        "PAD_B"
-      ]
+      "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
+      "up": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "attack": ["KEY_Z", "KEY_SPACE", "PAD_A"],
+      "use": ["KEY_X", "PAD_B"]
     }
   },
   "code": "dist/main.js",

@@ -1232,7 +1232,13 @@ function drawEnemy(e: Enemy): void {
             // Squash death animation — flat
             const ex = math.flr(e.x);
             const ey = math.flr(e.y) + 5;
-            gfx.rectfill(ex - 1, ey, ex + e.w, ey + 2, e.kind === 'walker' ? COL_ENEMY_WALK : COL_ENEMY_FLY);
+            gfx.rectfill(
+                ex - 1,
+                ey,
+                ex + e.w,
+                ey + 2,
+                e.kind === 'walker' ? COL_ENEMY_WALK : COL_ENEMY_FLY,
+            );
         }
         return;
     }

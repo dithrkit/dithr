@@ -7,7 +7,6 @@
 
 // --- FPS widget ----------------------------------------------------------
 
-
 // -------------------------------------------------------------------------
 // Build a tiny spritesheet with a custom font and some sprites at runtime
 // -------------------------------------------------------------------------
@@ -69,7 +68,6 @@ export function _init(): void {
 }
 
 export function _update(dt: number): void {
-
     timer += dt;
 
     // Cycle demo mode with LEFT/RIGHT
