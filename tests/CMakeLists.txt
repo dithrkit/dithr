@@ -70,6 +70,7 @@ endif()
 
 # --- Graphics tests ---
 dtr_add_test(test_graphics test_graphics.c LINK_LIB dithr_core_test)
+dtr_add_test(test_graphics_extreme test_graphics_extreme.c LINK_LIB dithr_core_test)
 dtr_add_test(test_graphics_ext test_graphics_ext.c LINK_LIB dithr_core_test)
 
 # --- Event tests (require QuickJS init not available under Emscripten) ---
@@ -149,7 +150,7 @@ endif()
 
 # --- CTest properties ---
 set(DTR_TEST_TARGETS
-    test_input test_graphics test_graphics_ext
+    test_input test_graphics test_graphics_ext test_graphics_extreme
     test_mouse_gamepad test_touch test_module_normalize test_audio test_postfx
     test_col test_cam test_ui test_map test_synth test_tween test_particles
 )
