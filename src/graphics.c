@@ -221,16 +221,88 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
 }
 
 // ------------------------------------------------------------------
+// Internal: world-to-screen transform
+// ------------------------------------------------------------------
+
+/** Screen coordinates are kept within +-2^30 (see prv_sat_screen). */
+#define DTR_SCREEN_LIMIT ((int64_t)1 << 30)
+
+/**
+ * \brief           Saturate a screen coordinate to +-DTR_SCREEN_LIMIT
+ *
+ * Every visible pixel lies far inside that range, so saturating never moves
+ * one; it keeps far off-screen values (huge coordinates or camera offsets)
+ * from overflowing the int32 "+ size" arithmetic that follows.
+ */
+static int32_t prv_sat_screen(int64_t val)
+{
+    if (val < -DTR_SCREEN_LIMIT) {
+        return (int32_t)-DTR_SCREEN_LIMIT;
+    }
+    if (val > DTR_SCREEN_LIMIT) {
+        return (int32_t)DTR_SCREEN_LIMIT;
+    }
+    return (int32_t)val;
+}
+
+/** World x (camera applied) to a saturated screen x. */
+static int32_t prv_screen_x(const dtr_graphics_t *gfx, int64_t world_x)
+{
+    return prv_sat_screen(world_x - (int64_t)gfx->camera_x);
+}
+
+/** World y (camera applied) to a saturated screen y. */
+static int32_t prv_screen_y(const dtr_graphics_t *gfx, int64_t world_y)
+{
+    return prv_sat_screen(world_y - (int64_t)gfx->camera_y);
+}
+
+/** a + b, saturated to the int32 range (text cursor advance). */
+static int32_t prv_add_sat(int32_t a, int32_t b)
+{
+    int64_t sum = (int64_t)a + b;
+
+    if (sum > INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (sum < INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (int32_t)sum;
+}
+
+/** Clamp val to [lo, hi] (hi >= lo). */
+static int64_t prv_clamp64(int64_t val, int64_t lo, int64_t hi)
+{
+    if (val < lo) {
+        return lo;
+    }
+    return (val > hi) ? hi : val;
+}
+
+/** Clamp a float to +-DTR_SCREEN_LIMIT so converting it to int32 is defined. */
+static float prv_clamp_screen_f(float val)
+{
+    if (!(val > (float)-DTR_SCREEN_LIMIT)) {
+        return (float)-DTR_SCREEN_LIMIT;
+    }
+    if (val > (float)DTR_SCREEN_LIMIT) {
+        return (float)DTR_SCREEN_LIMIT;
+    }
+    return val;
+}
+
+// ------------------------------------------------------------------
 // Internal: safe pixel write respecting clip, camera, fill pattern
 // ------------------------------------------------------------------
 
-static void prv_put_pixel(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y, uint8_t col)
+static void prv_put_pixel(dtr_graphics_t *gfx, int64_t raw_x, int64_t raw_y, uint8_t col)
 {
     int32_t scr_x;
     int32_t scr_y;
 
-    scr_x = raw_x - gfx->camera_x;
-    scr_y = raw_y - gfx->camera_y;
+    scr_x = prv_screen_x(gfx, raw_x);
+    scr_y = prv_screen_y(gfx, raw_y);
 
     // Clip
     if (scr_x < gfx->clip_x || scr_x >= gfx->clip_x + gfx->clip_w) {
@@ -584,7 +656,7 @@ prv_blit_masked(uint8_t *dst, const uint8_t *src, const uint8_t *mask, int32_t s
  * the span is written with memset for maximum throughput.
  */
 static void
-prv_hline(dtr_graphics_t *gfx, int32_t raw_x0, int32_t raw_x1, int32_t raw_y, uint8_t col)
+prv_hline(dtr_graphics_t *gfx, int64_t raw_x0, int64_t raw_x1, int64_t raw_y, uint8_t col)
 {
     int32_t scr_y;
     int32_t left;
@@ -593,14 +665,14 @@ prv_hline(dtr_graphics_t *gfx, int32_t raw_x0, int32_t raw_x1, int32_t raw_y, ui
     int32_t clip_r;
 
     // Camera transform Y and clip
-    scr_y = raw_y - gfx->camera_y;
+    scr_y = prv_screen_y(gfx, raw_y);
     if (scr_y < gfx->clip_y || scr_y >= gfx->clip_y + gfx->clip_h) {
         return;
     }
 
     // Camera transform X
-    left  = raw_x0 - gfx->camera_x;
-    right = raw_x1 - gfx->camera_x;
+    left  = prv_screen_x(gfx, raw_x0);
+    right = prv_screen_x(gfx, raw_x1);
 
     // Clip X
     clip_l = gfx->clip_x;
@@ -647,7 +719,7 @@ prv_hline(dtr_graphics_t *gfx, int32_t raw_x0, int32_t raw_x1, int32_t raw_y, ui
 // ------------------------------------------------------------------
 
 static void
-prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, uint8_t col)
+prv_vline(dtr_graphics_t *gfx, int64_t raw_x, int64_t raw_y0, int64_t raw_y1, uint8_t col)
 {
     int32_t scr_x;
     int32_t top;
@@ -656,14 +728,14 @@ prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, ui
     int32_t clip_b;
 
     // Camera transform X and clip
-    scr_x = raw_x - gfx->camera_x;
+    scr_x = prv_screen_x(gfx, raw_x);
     if (scr_x < gfx->clip_x || scr_x >= gfx->clip_x + gfx->clip_w) {
         return;
     }
 
     // Camera transform Y
-    top = raw_y0 - gfx->camera_y;
-    bot = raw_y1 - gfx->camera_y;
+    top = prv_screen_y(gfx, raw_y0);
+    bot = prv_screen_y(gfx, raw_y1);
 
     // Clip Y
     clip_t = gfx->clip_y;
@@ -724,8 +796,8 @@ uint8_t dtr_gfx_pget(dtr_graphics_t *gfx, int32_t x, int32_t y)
     int32_t scr_x;
     int32_t scr_y;
 
-    scr_x = x - gfx->camera_x;
-    scr_y = y - gfx->camera_y;
+    scr_x = prv_screen_x(gfx, x);
+    scr_y = prv_screen_y(gfx, y);
 
     if (scr_x < 0 || scr_x >= gfx->width || scr_y < 0 || scr_y >= gfx->height) {
         return 0;
@@ -737,13 +809,80 @@ uint8_t dtr_gfx_pget(dtr_graphics_t *gfx, int32_t x, int32_t y)
 // Primitives
 // ------------------------------------------------------------------
 
+/**
+ * \brief           Minor-axis steps after idx major-axis steps of a line
+ *
+ * Closed form of Bresenham's line: floor(idx * minor / major + 1/2). All
+ * three values are below 2^32, so the product fits in 64 bits.
+ */
+static uint64_t prv_line_minor_steps(uint64_t idx, uint64_t minor, uint64_t major)
+{
+    uint64_t prod = idx * minor;
+    uint64_t rem  = prod % major;
+
+    return (prod / major) + ((2u * rem >= major) ? 1u : 0u);
+}
+
+/** First idx in [lo, hi] whose minor steps are >= target, or hi + 1. */
+static uint64_t
+prv_line_first_at_least(uint64_t lo, uint64_t hi, uint64_t target, uint64_t minor, uint64_t major)
+{
+    uint64_t end = hi + 1u;
+
+    while (lo < end) {
+        uint64_t mid = lo + ((end - lo) / 2u);
+
+        if (prv_line_minor_steps(mid, minor, major) >= target) {
+            end = mid;
+        } else {
+            lo = mid + 1u;
+        }
+    }
+    return lo;
+}
+
+/**
+ * \brief           Visible range [lo, hi] of offsets from start along one axis
+ *
+ * Offsets step away from start in direction dir (+1 / -1); the visible world
+ * span is [vis_lo, vis_hi].
+ */
+static void prv_axis_offsets(int64_t  start,
+                             int32_t  dir,
+                             int64_t  vis_lo,
+                             int64_t  vis_hi,
+                             int64_t *lo,
+                             int64_t *hi)
+{
+    if (dir > 0) {
+        *lo = vis_lo - start;
+        *hi = vis_hi - start;
+    } else {
+        *lo = start - vis_hi;
+        *hi = start - vis_lo;
+    }
+}
+
 void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t col)
 {
-    int32_t dx_val;
-    int32_t dy_val;
-    int32_t sx_val;
-    int32_t sy_val;
-    int32_t err;
+    bool     x_major;
+    int64_t  dx_abs;
+    int64_t  dy_abs;
+    uint64_t major;
+    uint64_t minor;
+    int32_t  step_major;
+    int32_t  step_minor;
+    int64_t  start_major;
+    int64_t  start_minor;
+    int64_t  vis_x0;
+    int64_t  vis_y0;
+    int64_t  first;
+    int64_t  last;
+    int64_t  k_lo;
+    int64_t  k_hi;
+    uint64_t idx;
+    uint64_t rem;
+    uint64_t quot;
 
     // Fast path for axis-aligned lines
     if (y0 == y1) {
@@ -758,28 +897,81 @@ void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
         prv_vline(gfx, x0, lo, hi, col);
         return;
     }
+    if (gfx->clip_w <= 0 || gfx->clip_h <= 0) {
+        return;
+    }
 
-    dx_val = abs(x1 - x0);
-    dy_val = -abs(y1 - y0);
-    sx_val = (x0 < x1) ? 1 : -1;
-    sy_val = (y0 < y1) ? 1 : -1;
-    err    = dx_val + dy_val;
+    /*
+     * Bresenham's line visits pixel idx = 0..major at major-axis offset idx
+     * and minor-axis offset prv_line_minor_steps(idx). Only the run of idx
+     * whose pixels fall inside the clip rect is walked, so a line from one
+     * end of the int32 range to the other costs no more than a short one.
+     */
+    dx_abs      = llabs((int64_t)x1 - (int64_t)x0);
+    dy_abs      = llabs((int64_t)y1 - (int64_t)y0);
+    x_major     = dx_abs >= dy_abs;
+    major       = (uint64_t)(x_major ? dx_abs : dy_abs);
+    minor       = (uint64_t)(x_major ? dy_abs : dx_abs);
+    step_major  = x_major ? ((x0 < x1) ? 1 : -1) : ((y0 < y1) ? 1 : -1);
+    step_minor  = x_major ? ((y0 < y1) ? 1 : -1) : ((x0 < x1) ? 1 : -1);
+    start_major = x_major ? x0 : y0;
+    start_minor = x_major ? y0 : x0;
+    vis_x0      = (int64_t)gfx->clip_x + gfx->camera_x;
+    vis_y0      = (int64_t)gfx->clip_y + gfx->camera_y;
 
+    if (x_major) {
+        prv_axis_offsets(start_major, step_major, vis_x0, vis_x0 + gfx->clip_w - 1, &first, &last);
+        prv_axis_offsets(start_minor, step_minor, vis_y0, vis_y0 + gfx->clip_h - 1, &k_lo, &k_hi);
+    } else {
+        prv_axis_offsets(start_major, step_major, vis_y0, vis_y0 + gfx->clip_h - 1, &first, &last);
+        prv_axis_offsets(start_minor, step_minor, vis_x0, vis_x0 + gfx->clip_w - 1, &k_lo, &k_hi);
+    }
+    if (first < 0) {
+        first = 0;
+    }
+    if (last > (int64_t)major) {
+        last = (int64_t)major;
+    }
+    if (first > last || k_hi < 0 || k_lo > (int64_t)minor) {
+        return;
+    }
+
+    // Minor steps never decrease along the line: narrow the run to [k_lo, k_hi]
+    if (k_lo > 0) {
+        first = (int64_t)prv_line_first_at_least(
+            (uint64_t)first, (uint64_t)last, (uint64_t)k_lo, minor, major);
+    }
+    if (k_hi < (int64_t)minor) {
+        last = (int64_t)prv_line_first_at_least(
+                   (uint64_t)first, (uint64_t)last, (uint64_t)k_hi + 1u, minor, major) -
+               1;
+    }
+    if (first > last) {
+        return;
+    }
+
+    // Walk the visible run, keeping idx * minor = quot * major + rem
+    idx  = (uint64_t)first;
+    quot = (idx * minor) / major;
+    rem  = (idx * minor) % major;
     for (;;) {
-        int32_t err2;
+        int64_t steps  = (int64_t)(quot + ((2u * rem >= major) ? 1u : 0u));
+        int64_t off_mj = start_major + (step_major * (int64_t)idx);
+        int64_t off_mn = start_minor + (step_minor * steps);
 
-        prv_put_pixel(gfx, x0, y0, col);
-        if (x0 == x1 && y0 == y1) {
+        if (x_major) {
+            prv_put_pixel(gfx, off_mj, off_mn, col);
+        } else {
+            prv_put_pixel(gfx, off_mn, off_mj, col);
+        }
+        if (idx == (uint64_t)last) {
             break;
         }
-        err2 = 2 * err;
-        if (err2 >= dy_val) {
-            err += dy_val;
-            x0 += sx_val;
-        }
-        if (err2 <= dx_val) {
-            err += dx_val;
-            y0 += sy_val;
+        ++idx;
+        rem += minor;
+        if (rem >= major) {
+            rem -= major;
+            ++quot;
         }
     }
 }
@@ -803,10 +995,10 @@ void dtr_gfx_rect(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
     }
 
     // Left and right edges (skip corners already drawn)
-    if (max_y - min_y > 1) {
-        prv_vline(gfx, min_x, min_y + 1, max_y - 1, col);
+    if ((int64_t)max_y - min_y > 1) {
+        prv_vline(gfx, min_x, (int64_t)min_y + 1, (int64_t)max_y - 1, col);
         if (max_x != min_x) {
-            prv_vline(gfx, max_x, min_y + 1, max_y - 1, col);
+            prv_vline(gfx, max_x, (int64_t)min_y + 1, (int64_t)max_y - 1, col);
         }
     }
 }
@@ -869,7 +1061,8 @@ void dtr_gfx_rectfill(dtr_graphics_t *gfx,
         return;
     }
 
-    for (int32_t row = min_y; row <= max_y; ++row) {
+    // int64: max_y may be INT32_MAX
+    for (int64_t row = min_y; row <= max_y; ++row) {
         prv_hline(gfx, min_x, max_x, row, col);
     }
 }
@@ -943,15 +1136,64 @@ void dtr_gfx_circ(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint8_t 
     int32_t dy_val;
     int32_t err;
 
+    if (r <= 0) {
+        prv_put_pixel(gfx, x, y, col);
+        return;
+    }
+
+    /*
+     * The midpoint loop below runs about 0.7 * r times. For radii far
+     * larger than any screen, draw the visible rows only: on each row the
+     * outline covers the x offsets whose distance from the centre rounds
+     * to r.
+     */
+    if (r > CONSOLE_MAX_WINDOW_SIZE) {
+        int64_t top;
+        int64_t bottom;
+        int32_t min_y;
+        int32_t max_y;
+        double  outer;
+        double  inner;
+
+        top    = (int64_t)y - r;
+        bottom = (int64_t)y + r;
+        min_y  = (int32_t)(top < INT32_MIN ? INT32_MIN : top);
+        max_y  = (int32_t)(bottom > INT32_MAX ? INT32_MAX : bottom);
+        if (!prv_visible_rows(gfx, &min_y, &max_y)) {
+            return;
+        }
+        outer = (double)r + 0.5;
+        inner = (double)r - 0.5;
+        // int64: max_y may be INT32_MAX
+        for (int64_t row = min_y; row <= max_y; ++row) {
+            double  dy_f;
+            int64_t half_out;
+            int64_t half_in;
+
+            dy_f = fabs((double)row - (double)y);
+            if (dy_f > outer) {
+                continue;
+            }
+            half_out = (int64_t)floor(sqrt((outer * outer) - (dy_f * dy_f)));
+            half_in  = (dy_f < inner) ? (int64_t)ceil(sqrt((inner * inner) - (dy_f * dy_f))) : 0;
+            if (half_in > half_out) {
+                half_in = half_out;
+            }
+            prv_hline(gfx, (int64_t)x + half_in, (int64_t)x + half_out, row, col);
+            prv_hline(gfx, (int64_t)x - half_out, (int64_t)x - half_in, row, col);
+        }
+        return;
+    }
+
     dx_val = -r;
     dy_val = 0;
     err    = 2 - 2 * r;
 
     do {
-        prv_put_pixel(gfx, x - dx_val, y + dy_val, col);
-        prv_put_pixel(gfx, x - dy_val, y - dx_val, col);
-        prv_put_pixel(gfx, x + dx_val, y - dy_val, col);
-        prv_put_pixel(gfx, x + dy_val, y + dx_val, col);
+        prv_put_pixel(gfx, (int64_t)x - dx_val, (int64_t)y + dy_val, col);
+        prv_put_pixel(gfx, (int64_t)x - dy_val, (int64_t)y - dx_val, col);
+        prv_put_pixel(gfx, (int64_t)x + dx_val, (int64_t)y - dy_val, col);
+        prv_put_pixel(gfx, (int64_t)x + dy_val, (int64_t)y + dx_val, col);
 
         {
             int32_t rad;
@@ -997,7 +1239,8 @@ void dtr_gfx_circfill(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint
         if (!prv_visible_rows(gfx, &min_y, &max_y)) {
             return;
         }
-        for (int32_t row = min_y; row <= max_y; ++row) {
+        // int64: max_y may be INT32_MAX
+        for (int64_t row = min_y; row <= max_y; ++row) {
             double  dy_f;
             int64_t half;
             int64_t left;
@@ -1007,12 +1250,7 @@ void dtr_gfx_circfill(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint
             half  = (int64_t)sqrt(((double)r * (double)r) - (dy_f * dy_f));
             left  = (int64_t)x - half;
             right = (int64_t)x + half;
-            // Keep x within half the int32 range so the camera offset can't overflow
-            prv_hline(gfx,
-                      (int32_t)(left < INT32_MIN / 2 ? INT32_MIN / 2 : left),
-                      (int32_t)(right > INT32_MAX / 2 ? INT32_MAX / 2 : right),
-                      row,
-                      col);
+            prv_hline(gfx, left, right, row, col);
         }
         return;
     }
@@ -1024,10 +1262,10 @@ void dtr_gfx_circfill(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint
 
     while (dx_val >= dy_val) {
         // Four symmetric horizontal spans
-        prv_hline(gfx, x - dx_val, x + dx_val, y + dy_val, col);
-        prv_hline(gfx, x - dx_val, x + dx_val, y - dy_val, col);
-        prv_hline(gfx, x - dy_val, x + dy_val, y + dx_val, col);
-        prv_hline(gfx, x - dy_val, x + dy_val, y - dx_val, col);
+        prv_hline(gfx, (int64_t)x - dx_val, (int64_t)x + dx_val, (int64_t)y + dy_val, col);
+        prv_hline(gfx, (int64_t)x - dx_val, (int64_t)x + dx_val, (int64_t)y - dy_val, col);
+        prv_hline(gfx, (int64_t)x - dy_val, (int64_t)x + dy_val, (int64_t)y + dx_val, col);
+        prv_hline(gfx, (int64_t)x - dy_val, (int64_t)x + dy_val, (int64_t)y - dx_val, col);
 
         ++dy_val;
         if (err < 0) {
@@ -1098,7 +1336,8 @@ void dtr_gfx_trifill(dtr_graphics_t *gfx,
         return;
     }
 
-    for (int32_t row = min_y; row <= max_y; ++row) {
+    // int64: max_y may be INT32_MAX
+    for (int64_t row = min_y; row <= max_y; ++row) {
         double  xa;
         double  xb;
         double  lo;
@@ -1192,8 +1431,6 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
     int32_t             glyph_idx;
     int32_t             gx;
     int32_t             gy;
-    int32_t             cam_x;
-    int32_t             cam_y;
     int32_t             clip_l;
     int32_t             clip_t;
     int32_t             clip_r;
@@ -1214,14 +1451,12 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
     gx = font->sx + (glyph_idx % font->cols) * font->char_w;
     gy = font->sy + (glyph_idx / font->cols) * font->char_h;
 
-    cam_x = gfx->camera_x;
-    cam_y = gfx->camera_y;
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
     // Early reject entire glyph
     {
-        int32_t scr_x0 = x - cam_x;
-        int32_t scr_y0 = y - cam_y;
+        int32_t scr_x0 = prv_screen_x(gfx, x);
+        int32_t scr_y0 = prv_screen_y(gfx, y);
         int32_t scr_x1 = scr_x0 + font->char_w - 1;
         int32_t scr_y1 = scr_y0 + font->char_h - 1;
 
@@ -1240,7 +1475,7 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
         mapped_col = gfx->draw_pal[col];
 
         for (int32_t row = 0; row < font->char_h; ++row) {
-            int32_t scr_y = y + row - cam_y;
+            int32_t scr_y = prv_screen_y(gfx, (int64_t)y + row);
 
             if (scr_y < clip_t || scr_y > clip_b) {
                 continue;
@@ -1255,7 +1490,7 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
                     int32_t src_y;
                     int32_t scr_x;
 
-                    scr_x = x + px - cam_x;
+                    scr_x = prv_screen_x(gfx, (int64_t)x + px);
                     if (scr_x < clip_l || scr_x > clip_r) {
                         continue;
                     }
@@ -1285,8 +1520,6 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
     const char *ptr;
     int32_t     cw;
     int32_t     ch;
-    int32_t     cam_x;
-    int32_t     cam_y;
     int32_t     clip_l;
     int32_t     clip_t;
     int32_t     clip_r;
@@ -1295,11 +1528,9 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
     uint16_t    pat;
     uint8_t     mapped_col;
 
-    ox    = x;
-    cw    = gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W;
-    ch    = gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H;
-    cam_x = gfx->camera_x;
-    cam_y = gfx->camera_y;
+    ox = x;
+    cw = gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W;
+    ch = gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H;
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
     fb_w       = gfx->width;
     pat        = gfx->fill_pattern;
@@ -1311,7 +1542,7 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
         chr = (uint8_t)*ptr;
         if (chr == '\n') {
             x = ox;
-            y += ch;
+            y = prv_add_sat(y, ch);
             continue;
         }
 
@@ -1320,7 +1551,7 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
 
             glyph_idx = (int32_t)chr - (int32_t)gfx->custom_font.first;
             if (glyph_idx < 0 || glyph_idx >= gfx->custom_font.count) {
-                x += cw + 1;
+                x = prv_add_sat(x, cw + 1);
                 continue;
             }
             prv_print_custom_char(gfx, chr, x, y, col);
@@ -1329,16 +1560,16 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
             int32_t scr_y0;
 
             if (chr < DTR_FONT_FIRST || chr > DTR_FONT_LAST) {
-                x += cw + 1;
+                x = prv_add_sat(x, cw + 1);
                 continue;
             }
 
             // Early reject entire glyph
-            scr_x0 = x - cam_x;
-            scr_y0 = y - cam_y;
+            scr_x0 = prv_screen_x(gfx, x);
+            scr_y0 = prv_screen_y(gfx, y);
             if (scr_x0 + DTR_FONT_W - 1 < clip_l || scr_x0 > clip_r ||
                 scr_y0 + DTR_FONT_H - 1 < clip_t || scr_y0 > clip_b) {
-                x += cw + 1;
+                x = prv_add_sat(x, cw + 1);
                 continue;
             }
 
@@ -1380,14 +1611,18 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
             }
         }
 
-        x += cw + 1;
+        x = prv_add_sat(x, cw + 1);
     }
 
     // Update cursor
     gfx->cursor_x = x;
     gfx->cursor_y = y;
 
-    return x - ox;
+    {
+        int64_t width = (int64_t)x - ox;
+
+        return (width > INT32_MAX) ? INT32_MAX : (int32_t)width;
+    }
 }
 
 int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
@@ -1496,7 +1731,7 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
         // Hard newline
         if (c == '\n') {
             x = ox;
-            y += ch;
+            y = prv_add_sat(y, ch);
             ++ptr;
             continue;
         }
@@ -1514,35 +1749,35 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
             int32_t space_w   = cw + 1;
             int32_t next_word = prv_word_width(cw, ptr + 1);
 
-            if (next_word > 0 && x + space_w + next_word - 1 > ox + max_w - 1) {
+            if (next_word > 0 && (int64_t)x + space_w + next_word - 1 > (int64_t)ox + max_w - 1) {
                 // Soft wrap — skip the space
                 x = ox;
-                y += ch;
+                y = prv_add_sat(y, ch);
                 ++ptr;
                 continue;
             }
             // Space fits — draw it (advance only)
-            x += space_w;
+            x = prv_add_sat(x, space_w);
             ++ptr;
             continue;
         }
 
         // Regular character: does it fit on this line?
-        if (x + cw - 1 > ox + max_w - 1) {
+        if ((int64_t)x + cw - 1 > (int64_t)ox + max_w - 1) {
             // Hard character-break
             x = ox;
-            y += ch;
+            y = prv_add_sat(y, ch);
         }
 
         if (draw) {
             glyph_buf[0] = (char)c;
             dtr_gfx_print(gfx, glyph_buf, x, y, col);
         }
-        x += cw + 1;
+        x = prv_add_sat(x, cw + 1);
         ++ptr;
     }
 
-    return y - oy + ch;
+    return (int32_t)prv_clamp64((int64_t)y - oy + ch, INT32_MIN, INT32_MAX);
 }
 
 int32_t dtr_gfx_print_wrapped(dtr_graphics_t *gfx,
@@ -1622,8 +1857,6 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
     int32_t             tile_h;
     int32_t             px_w;
     int32_t             px_h;
-    int32_t             cam_x;
-    int32_t             cam_y;
     int32_t             clip_l;
     int32_t             clip_t;
     int32_t             clip_r;
@@ -1644,6 +1877,13 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
     if (h_tiles <= 0) {
         h_tiles = 1;
     }
+    // No sheet is wider or taller than this many tiles; keeps px_w/px_h small
+    if (w_tiles > DTR_SHEET_MAX_DIM) {
+        w_tiles = DTR_SHEET_MAX_DIM;
+    }
+    if (h_tiles > DTR_SHEET_MAX_DIM) {
+        h_tiles = DTR_SHEET_MAX_DIM;
+    }
 
     tile_w = sht->tile_w;
     tile_h = sht->tile_h;
@@ -1654,10 +1894,8 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
     sht_w  = sht->width;
 
     // Precompute camera-adjusted destination rect
-    cam_x  = gfx->camera_x;
-    cam_y  = gfx->camera_y;
-    dst_x0 = x - cam_x;
-    dst_y0 = y - cam_y;
+    dst_x0 = prv_screen_x(gfx, x);
+    dst_y0 = prv_screen_y(gfx, y);
     dst_x1 = dst_x0 + px_w - 1;
     dst_y1 = dst_y0 + px_h - 1;
 
@@ -1827,8 +2065,6 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
     int32_t             tile_w;
     int32_t             tile_h;
     int32_t             sht_w;
-    int32_t             cam_x;
-    int32_t             cam_y;
     int32_t             clip_l;
     int32_t             clip_t;
     int32_t             clip_r;
@@ -1854,8 +2090,6 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
     tile_w = sht->tile_w;
     tile_h = sht->tile_h;
     sht_w  = sht->width;
-    cam_x  = gfx->camera_x;
-    cam_y  = gfx->camera_y;
     fb_w   = gfx->width;
 
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
@@ -1900,8 +2134,8 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
         sx0 = (idx % sht->cols) * tile_w;
         sy0 = (idx / sht->cols) * tile_h;
 
-        dst_x0 = x - cam_x;
-        dst_y0 = y - cam_y;
+        dst_x0 = prv_screen_x(gfx, x);
+        dst_y0 = prv_screen_y(gfx, y);
         dst_x1 = dst_x0 + tile_w - 1;
         dst_y1 = dst_y0 + tile_h - 1;
 
@@ -2024,8 +2258,6 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
     }
 
     {
-        int32_t        cam_x;
-        int32_t        cam_y;
         int32_t        dst_x0;
         int32_t        dst_y0;
         int32_t        dst_x1;
@@ -2045,10 +2277,8 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
         const bool    *transp;
         const uint8_t *dpal;
 
-        cam_x  = gfx->camera_x;
-        cam_y  = gfx->camera_y;
-        dst_x0 = dx - cam_x;
-        dst_y0 = dy - cam_y;
+        dst_x0 = prv_screen_x(gfx, dx);
+        dst_y0 = prv_screen_y(gfx, dy);
         dst_x1 = dst_x0 + dw - 1;
         dst_y1 = dst_y0 + dh - 1;
 
@@ -2109,6 +2339,27 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
     }
 }
 
+/** One nine-slice piece; skipped if its position is outside the int32 range. */
+static void prv_nine_piece(dtr_graphics_t *gfx,
+                           int64_t         sx,
+                           int64_t         sy,
+                           int32_t         sw,
+                           int32_t         sh,
+                           int64_t         dx,
+                           int64_t         dy,
+                           int32_t         dw,
+                           int32_t         dh)
+{
+    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) {
+        return;
+    }
+    if (sx < INT32_MIN || sx > INT32_MAX || sy < INT32_MIN || sy > INT32_MAX || dx < INT32_MIN ||
+        dx > INT32_MAX || dy < INT32_MIN || dy > INT32_MAX) {
+        return;
+    }
+    dtr_gfx_sspr(gfx, (int32_t)sx, (int32_t)sy, sw, sh, (int32_t)dx, (int32_t)dy, dw, dh);
+}
+
 void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         sx,
                         int32_t         sy,
@@ -2120,102 +2371,71 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         dh,
                         int32_t         border)
 {
-    int32_t center_sw;
-    int32_t center_sh;
-    int32_t center_dw;
-    int32_t center_dh;
+    int32_t src_off_x[3];
+    int32_t src_off_y[3];
+    int32_t src_len_x[3];
+    int32_t src_len_y[3];
+    int32_t dst_off_x[3];
+    int32_t dst_off_y[3];
+    int32_t dst_len_x[3];
+    int32_t dst_len_y[3];
 
     if (border < 0 || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) {
         return;
     }
     // Clamp border so it fits inside both source and destination.
-    if (border * 2 > sw) {
+    if ((int64_t)border * 2 > sw) {
         border = sw / 2;
     }
-    if (border * 2 > sh) {
+    if ((int64_t)border * 2 > sh) {
         border = sh / 2;
     }
-    if (border * 2 > dw) {
+    if ((int64_t)border * 2 > dw) {
         border = dw / 2;
     }
-    if (border * 2 > dh) {
+    if ((int64_t)border * 2 > dh) {
         border = dh / 2;
     }
 
-    center_sw = sw - border * 2;
-    center_sh = sh - border * 2;
-    center_dw = dw - border * 2;
-    center_dh = dh - border * 2;
+    // Columns and rows: border, stretched centre, border
+    src_off_x[0] = 0;
+    src_off_x[1] = border;
+    src_off_x[2] = sw - border;
+    src_len_x[0] = border;
+    src_len_x[1] = sw - border * 2;
+    src_len_x[2] = border;
+    src_off_y[0] = 0;
+    src_off_y[1] = border;
+    src_off_y[2] = sh - border;
+    src_len_y[0] = border;
+    src_len_y[1] = sh - border * 2;
+    src_len_y[2] = border;
+    dst_off_x[0] = 0;
+    dst_off_x[1] = border;
+    dst_off_x[2] = dw - border;
+    dst_len_x[0] = border;
+    dst_len_x[1] = dw - border * 2;
+    dst_len_x[2] = border;
+    dst_off_y[0] = 0;
+    dst_off_y[1] = border;
+    dst_off_y[2] = dh - border;
+    dst_len_y[0] = border;
+    dst_len_y[1] = dh - border * 2;
+    dst_len_y[2] = border;
 
-    // --- Corners (drawn at 1:1 when border == dst_corner, stretched otherwise) ---
-    dtr_gfx_sspr(gfx, sx, sy, border, border, dx, dy, border, border); // top-left
-    dtr_gfx_sspr(gfx,
-                 sx + sw - border,
-                 sy,
-                 border,
-                 border,
-                 dx + dw - border,
-                 dy,
-                 border,
-                 border); // top-right
-    dtr_gfx_sspr(gfx,
-                 sx,
-                 sy + sh - border,
-                 border,
-                 border,
-                 dx,
-                 dy + dh - border,
-                 border,
-                 border); // bottom-left
-    dtr_gfx_sspr(gfx,
-                 sx + sw - border,
-                 sy + sh - border,
-                 border,
-                 border,
-                 dx + dw - border,
-                 dy + dh - border,
-                 border,
-                 border); // bottom-right
-
-    // --- Edges (stretch one axis) ---
-    if (center_sw > 0 && center_dw > 0) {
-        dtr_gfx_sspr(
-            gfx, sx + border, sy, center_sw, border, dx + border, dy, center_dw, border); // top
-        dtr_gfx_sspr(gfx,
-                     sx + border,
-                     sy + sh - border,
-                     center_sw,
-                     border,
-                     dx + border,
-                     dy + dh - border,
-                     center_dw,
-                     border); // bottom
-    }
-    if (center_sh > 0 && center_dh > 0) {
-        dtr_gfx_sspr(
-            gfx, sx, sy + border, border, center_sh, dx, dy + border, border, center_dh); // left
-        dtr_gfx_sspr(gfx,
-                     sx + sw - border,
-                     sy + border,
-                     border,
-                     center_sh,
-                     dx + dw - border,
-                     dy + border,
-                     border,
-                     center_dh); // right
-    }
-
-    // --- Center (stretch both axes) ---
-    if (center_sw > 0 && center_sh > 0 && center_dw > 0 && center_dh > 0) {
-        dtr_gfx_sspr(gfx,
-                     sx + border,
-                     sy + border,
-                     center_sw,
-                     center_sh,
-                     dx + border,
-                     dy + border,
-                     center_dw,
-                     center_dh);
+    // Corners at 1:1 (when border fits), edges stretch one axis, centre both
+    for (int32_t row = 0; row < 3; ++row) {
+        for (int32_t col = 0; col < 3; ++col) {
+            prv_nine_piece(gfx,
+                           (int64_t)sx + src_off_x[col],
+                           (int64_t)sy + src_off_y[row],
+                           src_len_x[col],
+                           src_len_y[row],
+                           (int64_t)dx + dst_off_x[col],
+                           (int64_t)dy + dst_off_y[row],
+                           dst_len_x[col],
+                           dst_len_y[row]);
+        }
     }
 }
 
@@ -2261,8 +2481,6 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
     int32_t        d_y1;
     int32_t        vis_x0;
     int32_t        vis_y0;
-    int32_t        vis_x1;
-    int32_t        vis_y1;
 
     sht_w = gfx->sheet.width;
     cam_x = gfx->camera_x;
@@ -2308,32 +2526,40 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
         }
     }
 
-    d_x0 = (int32_t)floorf(min_dx);
-    d_x1 = (int32_t)ceilf(max_dx);
-    d_y0 = (int32_t)floorf(min_dy);
-    d_y1 = (int32_t)ceilf(max_dy);
+    // Clamped so a huge scale can't make the int32 conversion undefined
+    d_x0 = (int32_t)floorf(prv_clamp_screen_f(min_dx));
+    d_x1 = (int32_t)ceilf(prv_clamp_screen_f(max_dx));
+    d_y0 = (int32_t)floorf(prv_clamp_screen_f(min_dy));
+    d_y1 = (int32_t)ceilf(prv_clamp_screen_f(max_dy));
 
-    // Clip to screen
-    vis_x0 = x + d_x0 - cam_x;
-    vis_y0 = y + d_y0 - cam_y;
-    vis_x1 = x + d_x1 - cam_x;
-    vis_y1 = y + d_y1 - cam_y;
+    /*
+     * Clip to screen. Exact (not saturated) screen coordinates: the offsets
+     * are corrected by the clipped amount below, so an approximation would
+     * shift the visible pixels.
+     */
+    {
+        int64_t org_x = (int64_t)x - cam_x;
+        int64_t org_y = (int64_t)y - cam_y;
 
-    if (vis_x1 < clip_l || vis_x0 > clip_r || vis_y1 < clip_t || vis_y0 > clip_b) {
-        return;
-    }
-
-    if (vis_x0 < clip_l) {
-        d_x0 += clip_l - vis_x0;
-    }
-    if (vis_y0 < clip_t) {
-        d_y0 += clip_t - vis_y0;
-    }
-    if (vis_x1 > clip_r) {
-        d_x1 -= vis_x1 - clip_r;
-    }
-    if (vis_y1 > clip_b) {
-        d_y1 -= vis_y1 - clip_b;
+        if (org_x + d_x1 < clip_l || org_x + d_x0 > clip_r || org_y + d_y1 < clip_t ||
+            org_y + d_y0 > clip_b) {
+            return;
+        }
+        // Offsets so that org + d stays within the clip rect
+        if (org_x + d_x0 < clip_l) {
+            d_x0 = (int32_t)(clip_l - org_x);
+        }
+        if (org_y + d_y0 < clip_t) {
+            d_y0 = (int32_t)(clip_t - org_y);
+        }
+        if (org_x + d_x1 > clip_r) {
+            d_x1 = (int32_t)(clip_r - org_x);
+        }
+        if (org_y + d_y1 > clip_b) {
+            d_y1 = (int32_t)(clip_b - org_y);
+        }
+        vis_x0 = (int32_t)(org_x + d_x0);
+        vis_y0 = (int32_t)(org_y + d_y0);
     }
 
     for (int32_t dy_val = d_y0; dy_val <= d_y1; ++dy_val) {
@@ -2343,7 +2569,7 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
         float    base_fx;
         float    base_fy;
 
-        scr_y   = y + dy_val - cam_y;
+        scr_y   = vis_y0 + (dy_val - d_y0);
         dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
         row_pat = prv_row_pattern(pat, scr_y);
 
@@ -2374,7 +2600,7 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
                 continue;
             }
 
-            scr_x = x + dx_val - cam_x;
+            scr_x = vis_x0 + (dx_val - d_x0);
             if (pat == 0 || (row_pat & (1 << (scr_x & 3)))) {
                 dst_row[scr_x] = dpal[col];
             }
@@ -2490,8 +2716,10 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     int32_t             sht_w;
     int32_t             sht_cols;
     int32_t             sht_count;
-    int32_t             cam_x;
-    int32_t             cam_y;
+    int32_t             ty_start;
+    int32_t             ty_end;
+    int32_t             tx_start;
+    int32_t             tx_end;
     int32_t             clip_l;
     int32_t             clip_t;
     int32_t             clip_r;
@@ -2512,8 +2740,6 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     sht_w     = sht->width;
     sht_cols  = sht->cols;
     sht_count = sht->count;
-    cam_x     = gfx->camera_x;
-    cam_y     = gfx->camera_y;
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
     fb_w   = gfx->width;
     pat    = gfx->fill_pattern;
@@ -2521,7 +2747,13 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     dpal   = gfx->draw_pal;
     sheet  = sht->pixels;
 
-    for (int32_t ty = 0; ty < num_h; ++ty) {
+    // Only the cells that exist in the map: num_w/num_h may be huge
+    ty_start = (int32_t)prv_clamp64(-(int64_t)src_y, 0, num_h);
+    ty_end   = (int32_t)prv_clamp64((int64_t)map_h - src_y, ty_start, num_h);
+    tx_start = (int32_t)prv_clamp64(-(int64_t)src_x, 0, num_w);
+    tx_end   = (int32_t)prv_clamp64((int64_t)map_w - src_x, tx_start, num_w);
+
+    for (int32_t ty = ty_start; ty < ty_end; ++ty) {
         int32_t my;
         int32_t tile_dy;
         int32_t tile_dy1;
@@ -2531,7 +2763,7 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
             continue;
         }
 
-        tile_dy  = dst_y + ty * tile_ph - cam_y;
+        tile_dy  = prv_screen_y(gfx, (int64_t)dst_y + (int64_t)ty * tile_ph);
         tile_dy1 = tile_dy + sht_th - 1;
 
         // Skip entire row if off-screen
@@ -2539,7 +2771,7 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
             continue;
         }
 
-        for (int32_t tx = 0; tx < num_w; ++tx) {
+        for (int32_t tx = tx_start; tx < tx_end; ++tx) {
             int32_t mx;
             int32_t tile;
             int32_t idx;
@@ -2568,7 +2800,7 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
             }
 
             // Dest rect for this tile
-            tile_dx  = dst_x + tx * tile_pw - cam_x;
+            tile_dx  = prv_screen_x(gfx, (int64_t)dst_x + (int64_t)tx * tile_pw);
             tile_dx1 = tile_dx + sht_tw - 1;
 
             // Skip tile if off-screen horizontally

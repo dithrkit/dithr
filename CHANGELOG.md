@@ -17,6 +17,16 @@
 
 ### Fixed
 
+- `gfx.line`, `gfx.circ`, `gfx.tri`, `gfx.poly` and `map.draw` with huge
+  coordinates or sizes draw only what is on screen. Before, a call such as
+  `gfx.line(0, 0, 2147483647, 2147483647, 7)` stepped through every
+  off-screen pixel and froze the frame. Lines keep the same pixels when
+  clipped.
+- Drawing with coordinates or camera offsets near the ends of the 32-bit range
+  no longer overflows: shapes, sprites, text, `nine_slice` and `map.draw`
+  draw in the right place instead of wrapping around.
+- `gfx.circ` with a radius of 0 or less draws a single pixel, as
+  `gfx.circfill` does.
 - Music loops as documented. `mus.play` tracks stopped at the end, because
   the loop count was reset when playback started.
 - `dithrkit export --web` and `--desktop` package only the cart's runtime
