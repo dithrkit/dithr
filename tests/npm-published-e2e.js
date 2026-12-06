@@ -91,6 +91,21 @@ function assertFile(file) {
     }
 }
 
+// Source code and tooling config must not ship in either export
+function assertExportsExcludeProjectFiles(projectDir, projectType) {
+    const projectOnly = [".editorconfig", "package.json", "package-lock.json", "eslint.config.js"];
+    if (projectType === "typescript") projectOnly.push("src/main.ts", "tsconfig.json");
+    const loader = fs.readFileSync(path.join(projectDir, "build/web/dithr.data.js"), "utf-8");
+    for (const relPath of projectOnly) {
+        if (fs.existsSync(path.join(projectDir, "build/desktop/cart", relPath))) {
+            throw new Error(`Desktop export includes project file: ${relPath}`);
+        }
+        if (loader.includes(`"/cart/${relPath}`)) {
+            throw new Error(`Web export includes project file: ${relPath}`);
+        }
+    }
+}
+
 function currentPlatformPackage() {
     if (process.platform === "darwin" && process.arch === "arm64") return "darwin-arm64";
     if (process.platform === "win32" && process.arch === "x64") return "win32-x64";
@@ -191,6 +206,7 @@ async function main() {
         ]) {
             assertFile(path.join(projectDir, file));
         }
+        assertExportsExcludeProjectFiles(projectDir, projectType);
 
         const binary = isWindows
             ? path.join(projectDir, "build/desktop/dithr.exe")

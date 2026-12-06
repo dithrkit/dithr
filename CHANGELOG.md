@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- `dithrkit export --web` and `--desktop` package only the cart's runtime
+  files: `cart.json`, the `code` entry point, `assets/`, files referenced from
+  `cart.json`, and root-level data files. Source code, tooling config, and
+  other project files are no longer shipped with the game.
+
 ## 0.6.0
 
 ### Added

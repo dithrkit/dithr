@@ -4,7 +4,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath } = require("../binary.js");
-const { packDirectory, generatePackageLoader } = require("../packager.js");
+const { runtimeFiles } = require("../cart-files.js");
+const { packFiles, generatePackageLoader } = require("../packager.js");
 const {
     initializeShell,
     renderShell,
@@ -125,9 +126,9 @@ function exportWeb(cart, out, shellOverride) {
     fs.copyFileSync(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
     fs.copyFileSync(webHelperPath, path.join(out, "dithr-web.js"));
 
-    // Pack cart directory into .data file
+    // Pack the cart's runtime files into .data file
     const cartDir = path.dirname(cartJson);
-    const { dataBuffer, files } = packDirectory(cartDir, "/cart");
+    const { dataBuffer, files } = packFiles(cartDir, listRuntimeFiles(cartDir), "/cart");
 
     fs.writeFileSync(path.join(out, "dithr.data"), dataBuffer);
 
@@ -183,10 +184,15 @@ function exportDesktop(cart, out) {
         fs.chmodSync(destBinary, 0o755);
     }
 
-    // Copy cart directory
+    // Copy the cart's runtime files
     const cartDir = path.dirname(cartJson);
     const destCart = path.join(out, "cart");
-    copyDirSync(cartDir, destCart);
+    fs.rmSync(destCart, { recursive: true, force: true });
+    for (const relPath of listRuntimeFiles(cartDir)) {
+        const destPath = path.join(destCart, ...relPath.split("/"));
+        fs.mkdirSync(path.dirname(destPath), { recursive: true });
+        fs.copyFileSync(path.join(cartDir, ...relPath.split("/")), destPath);
+    }
 
     console.log(`Desktop export created in ${out}/`);
     console.log("Files:");
@@ -194,23 +200,12 @@ function exportDesktop(cart, out) {
     console.log("  cart/");
 }
 
-function copyDirSync(src, dest) {
-    fs.mkdirSync(dest, { recursive: true });
-    const entries = fs.readdirSync(src, { withFileTypes: true });
-
-    for (const entry of entries) {
-        const srcPath = path.join(src, entry.name);
-        const destPath = path.join(dest, entry.name);
-
-        // Skip node_modules, build, .git
-        if (entry.name === "node_modules" || entry.name === "build" || entry.name === ".git") {
-            continue;
-        }
-
-        if (entry.isDirectory()) {
-            copyDirSync(srcPath, destPath);
-        } else {
-            fs.copyFileSync(srcPath, destPath);
-        }
+function listRuntimeFiles(cartDir) {
+    try {
+        return runtimeFiles(cartDir);
+    } catch (error) {
+        console.error(error.message);
+        console.error('If the entry point is a build output, run "dithrkit build" first.');
+        process.exit(1);
     }
 }
