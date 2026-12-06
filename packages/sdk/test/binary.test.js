@@ -20,7 +20,11 @@ test("Windows 11 on ARM uses the x64 runtime; Windows 10 on ARM has none", () =>
     assert.equal(platformPackage("win32", "arm64", "10.0.19045"), undefined);
     assert.equal(platformPackage("win32", "arm64", "unknown"), undefined);
     assert.equal(platformPackage("win32", "x64", "10.0.19045"), "@dithrkit/win32-x64");
-    assert.equal(platformPackage("darwin", "x64"), undefined);
+});
+
+test("Intel Macs use the universal macOS runtime", () => {
+    assert.equal(platformPackage("darwin", "x64"), "@dithrkit/darwin-arm64");
+    assert.equal(platformPackage("darwin", "arm64"), "@dithrkit/darwin-arm64");
 });
 
 test("each platform's runtime package installs on that platform", () => {
