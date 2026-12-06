@@ -8,9 +8,9 @@
 
 #define TWN(ctx) (&dtr_api_get_console(ctx)->tween)
 
-/* ------------------------------------------------------------------ */
-/*  Promise storage — one resolve/reject pair per tween slot            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Promise storage — one resolve/reject pair per tween slot
+// ------------------------------------------------------------------
 
 /**
  * Per-slot Promise resolve functions.  Stored as duped JSValues so they
@@ -47,7 +47,7 @@ static void prv_clear_promise(JSContext *ctx, int32_t idx)
     }
 }
 
-/* ---- Helper: parse easing arg ------------------------------------------ */
+// ---- Helper: parse easing arg ------------------------------------------
 
 static dtr_ease_t prv_get_ease(JSContext *ctx, int argc, JSValueConst *argv, int idx)
 {
@@ -65,7 +65,7 @@ static dtr_ease_t prv_get_ease(JSContext *ctx, int argc, JSValueConst *argv, int
     return ease;
 }
 
-/* ---- Helper: extract id from number or {id, done} object --------------- */
+// ---- Helper: extract id from number or {id, done} object ---------------
 
 static int32_t prv_get_id(JSContext *ctx, int argc, JSValueConst *argv, int idx)
 {
@@ -76,7 +76,7 @@ static int32_t prv_get_id(JSContext *ctx, int argc, JSValueConst *argv, int idx)
         return -1;
     }
 
-    /* If it's a number, use directly */
+    // If it's a number, use directly
     if (JS_IsNumber(argv[idx])) {
         if (JS_ToInt32(ctx, &val, argv[idx]) != 0) {
             return -1;
@@ -84,7 +84,7 @@ static int32_t prv_get_id(JSContext *ctx, int argc, JSValueConst *argv, int idx)
         return val;
     }
 
-    /* If it's an object, read .id property */
+    // If it's an object, read .id property
     if (JS_IsObject(argv[idx])) {
         prop = JS_GetPropertyStr(ctx, argv[idx], "id");
         if (JS_ToInt32(ctx, &val, prop) != 0) {
@@ -97,9 +97,9 @@ static int32_t prv_get_id(JSContext *ctx, int argc, JSValueConst *argv, int idx)
     return -1;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.ease(t, name) → eased value 0..1                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.ease(t, name) → eased value 0..1
+// ------------------------------------------------------------------
 
 static JSValue js_tween_ease(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -110,9 +110,9 @@ static JSValue js_tween_ease(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewFloat64(ctx, dtr_ease_apply(prv_get_ease(ctx, argc, argv, 1), time));
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.start(from, to, dur, ease?, delay?) → {id, done: Promise}     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.start(from, to, dur, ease?, delay?) → {id, done: Promise}
+// ------------------------------------------------------------------
 
 static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -143,7 +143,7 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
         return result;
     }
 
-    /* Create a Promise that resolves when the tween finishes */
+    // Create a Promise that resolves when the tween finishes
     promise              = JS_NewPromiseCapability(ctx, resolve_funcs);
     prv_resolve[idx]     = JS_DupValue(ctx, resolve_funcs[0]);
     prv_reject[idx]      = JS_DupValue(ctx, resolve_funcs[1]);
@@ -151,7 +151,7 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
     JS_FreeValue(ctx, resolve_funcs[0]);
     JS_FreeValue(ctx, resolve_funcs[1]);
 
-    /* Return {id: number, done: Promise} */
+    // Return {id: number, done: Promise}
     result = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, idx));
     JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
@@ -159,9 +159,9 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.tick(dt) — advance all tweens, resolve finished Promises      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.tick(dt) — advance all tweens, resolve finished Promises
+// ------------------------------------------------------------------
 
 static JSValue js_tween_tick(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -172,7 +172,7 @@ static JSValue js_tween_tick(JSContext *ctx, JSValueConst this_val, int argc, JS
     twn = TWN(ctx);
     dtr_tween_tick(twn, dtr_api_opt_float(ctx, argc, argv, 0, 0.0));
 
-    /* Resolve any finished tweens that have pending Promises */
+    // Resolve any finished tweens that have pending Promises
     for (idx = 0; idx < twn->count; ++idx) {
         dtr_tween_entry_t *ent;
 
@@ -200,9 +200,9 @@ static JSValue js_tween_tick(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.val(handle_or_id, default?) → current interpolated value      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.val(handle_or_id, default?) → current interpolated value
+// ------------------------------------------------------------------
 
 static JSValue js_tween_val(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -219,9 +219,9 @@ static JSValue js_tween_val(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_NewFloat64(ctx, dtr_tween_val(TWN(ctx), idx));
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.done(handle_or_id) → bool                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.done(handle_or_id) → bool
+// ------------------------------------------------------------------
 
 static JSValue js_tween_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -229,9 +229,9 @@ static JSValue js_tween_done(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewBool(ctx, dtr_tween_done(TWN(ctx), prv_get_id(ctx, argc, argv, 0)));
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.cancel(handle_or_id)                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.cancel(handle_or_id)
+// ------------------------------------------------------------------
 
 static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -240,7 +240,7 @@ static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, 
     (void)this_val;
     idx = prv_get_id(ctx, argc, argv, 0);
 
-    /* Reject the Promise if any */
+    // Reject the Promise if any
     if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has_promise[idx]) {
         JSValue reason;
         JSValue ret;
@@ -258,9 +258,9 @@ static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.cancelAll()                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.cancelAll()
+// ------------------------------------------------------------------
 
 static JSValue
 js_tween_cancel_all(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -273,7 +273,7 @@ js_tween_cancel_all(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     (void)argv;
     twn = TWN(ctx);
 
-    /* Reject all pending Promises */
+    // Reject all pending Promises
     for (idx = 0; idx < twn->count; ++idx) {
         if (prv_has_promise[idx]) {
             JSValue reason;
@@ -293,9 +293,9 @@ js_tween_cancel_all(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.sequence([{from, to, dur, ease?}, ...]) → {id, done}         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.sequence([{from, to, dur, ease?}, ...]) → {id, done}
+// ------------------------------------------------------------------
 
 /**
  * Internal: parse an array of step configs into parallel arrays.
@@ -393,7 +393,7 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return result;
     }
 
-    /* Attach a Promise to the last sub-tween so it resolves when sequence ends */
+    // Attach a Promise to the last sub-tween so it resolves when sequence ends
     last_ti                  = TWN(ctx)->seqs[si].steps[count - 1];
     promise                  = JS_NewPromiseCapability(ctx, resolve_funcs);
     prv_resolve[last_ti]     = JS_DupValue(ctx, resolve_funcs[0]);
@@ -402,16 +402,16 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     JS_FreeValue(ctx, resolve_funcs[0]);
     JS_FreeValue(ctx, resolve_funcs[1]);
 
-    /* Return {id: seq_index (negative to distinguish), done: Promise} */
+    // Return {id: seq_index (negative to distinguish), done: Promise}
     JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -(si + 1)));
     JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
     JS_FreeValue(ctx, promise);
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.parallel([{from, to, dur, ease?}, ...]) → {id, done}         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.parallel([{from, to, dur, ease?}, ...]) → {id, done}
+// ------------------------------------------------------------------
 
 static JSValue
 js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -449,7 +449,7 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return result;
     }
 
-    /* Find the longest sub-tween and attach Promise to it */
+    // Find the longest sub-tween and attach Promise to it
     {
         int32_t longest_ti;
         double  max_dur;
@@ -478,9 +478,9 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.seqVal(handle_or_id) → current value of active step          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.seqVal(handle_or_id) → current value of active step
+// ------------------------------------------------------------------
 
 static JSValue js_tween_seq_val(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -490,16 +490,16 @@ static JSValue js_tween_seq_val(JSContext *ctx, JSValueConst this_val, int argc,
     (void)this_val;
     raw_id = prv_get_id(ctx, argc, argv, 0);
     if (raw_id >= 0) {
-        /* Plain tween id — delegate to val */
+        // Plain tween id — delegate to val
         return JS_NewFloat64(ctx, dtr_tween_val(TWN(ctx), raw_id));
     }
     seq_idx = -(raw_id + 1);
     return JS_NewFloat64(ctx, dtr_tween_seq_val(TWN(ctx), seq_idx));
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.seqDone(handle_or_id) → bool                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.seqDone(handle_or_id) → bool
+// ------------------------------------------------------------------
 
 static JSValue
 js_tween_seq_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -516,9 +516,9 @@ js_tween_seq_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewBool(ctx, dtr_tween_seq_done(TWN(ctx), seq_idx));
 }
 
-/* ------------------------------------------------------------------ */
-/*  tween.seqCancel(handle_or_id)                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// tween.seqCancel(handle_or_id)
+// ------------------------------------------------------------------
 
 static JSValue
 js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -569,7 +569,7 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_UNDEFINED;
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_tween_funcs[] = {
     JS_CFUNC_DEF("ease", 2, js_tween_ease),

@@ -11,9 +11,9 @@
 #include <emscripten.h>
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  Create                                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Create
+// ------------------------------------------------------------------
 
 dtr_cart_t *dtr_cart_create(void)
 {
@@ -26,50 +26,50 @@ dtr_cart_t *dtr_cart_create(void)
     return cart;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Defaults                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Defaults
+// ------------------------------------------------------------------
 
 void dtr_cart_defaults(dtr_cart_t *cart)
 {
     SDL_memset(cart, 0, sizeof(dtr_cart_t));
 
-    /* Display defaults */
+    // Display defaults
     cart->display.width         = CONSOLE_FB_WIDTH;
     cart->display.height        = CONSOLE_FB_HEIGHT;
     cart->display.window_width  = 0;
     cart->display.window_height = 0;
-    cart->display.scale_mode    = 0; /* integer */
+    cart->display.scale_mode    = 0; // integer
     cart->display.palette       = 0;
     cart->display.fullscreen    = false;
     cart->display.pause_key     = true;
 
-    /* Timing defaults */
+    // Timing defaults
     cart->timing.fps    = CONSOLE_FPS;
     cart->timing.ups    = CONSOLE_FPS;
     cart->timing.frozen = false;
 
-    /* Sprite defaults */
+    // Sprite defaults
     cart->sprites.tile_w = CONSOLE_TILE_W;
     cart->sprites.tile_h = CONSOLE_TILE_H;
 
-    /* Runtime defaults */
+    // Runtime defaults
     cart->runtime.mem_limit   = CONSOLE_JS_MEM_MB * 1024 * 1024;
     cart->runtime.stack_limit = CONSOLE_JS_STACK_KB * 1024;
 
-    /* Audio defaults */
+    // Audio defaults
     cart->audio.channels    = CONSOLE_AUDIO_CHANNELS;
     cart->audio.frequency   = CONSOLE_AUDIO_FREQ;
     cart->audio.buffer_size = CONSOLE_AUDIO_BUFFER;
 
-    /* Meta defaults */
+    // Meta defaults
     SDL_strlcpy(cart->meta.title, "Untitled", sizeof(cart->meta.title));
     cart->meta.version[0] = '\0';
 }
 
-/* ------------------------------------------------------------------ */
-/*  Helper: read a JSON property                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helper: read a JSON property
+// ------------------------------------------------------------------
 
 /**
  * \brief           Read an integer from a JSON object property
@@ -140,9 +140,9 @@ static bool prv_json_bool(JSContext *ctx, JSValue obj, const char *key, bool dfl
     return (bval > 0);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse cart.json                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse cart.json
+// ------------------------------------------------------------------
 
 bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t len)
 {
@@ -158,7 +158,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         return false;
     }
 
-    /* --- meta (flat at root level) --- */
+    // --- meta (flat at root level) ---
     prv_json_str(ctx, root, "title", cart->meta.title, sizeof(cart->meta.title), "Untitled");
     prv_json_str(ctx, root, "author", cart->meta.author, sizeof(cart->meta.author), "");
     prv_json_str(ctx, root, "version", cart->meta.version, sizeof(cart->meta.version), "");
@@ -166,7 +166,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         ctx, root, "description", cart->meta.description, sizeof(cart->meta.description), "");
     prv_json_str(ctx, root, "id", cart->meta.id, sizeof(cart->meta.id), "");
 
-    /* --- display --- */
+    // --- display ---
     sub = JS_GetPropertyStr(ctx, root, "display");
     if (JS_IsObject(sub)) {
         cart->display.width         = prv_json_int(ctx, sub, "width", CONSOLE_FB_WIDTH);
@@ -177,7 +177,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         cart->display.fullscreen    = prv_json_bool(ctx, sub, "fullscreen", false);
         cart->display.pause_key     = prv_json_bool(ctx, sub, "pauseKey", true);
 
-        /* scaleMode: "integer" (default), "letterbox", "stretch", "overscan" */
+        // scaleMode: "integer" (default), "letterbox", "stretch", "overscan"
         {
             char mode_str[32] = "";
             prv_json_str(ctx, sub, "scaleMode", mode_str, sizeof(mode_str), "integer");
@@ -193,7 +193,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     }
     JS_FreeValue(ctx, sub);
 
-    /* --- timing --- */
+    // --- timing ---
     sub = JS_GetPropertyStr(ctx, root, "timing");
     if (JS_IsObject(sub)) {
         cart->timing.fps = prv_json_int(ctx, sub, "fps", CONSOLE_FPS);
@@ -201,7 +201,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     }
     JS_FreeValue(ctx, sub);
 
-    /* --- sprites --- */
+    // --- sprites ---
     sub = JS_GetPropertyStr(ctx, root, "sprites");
     if (JS_IsObject(sub)) {
         JSValue sheet;
@@ -241,7 +241,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     }
     JS_FreeValue(ctx, sub);
 
-    /* --- runtime --- */
+    // --- runtime ---
     sub = JS_GetPropertyStr(ctx, root, "runtime");
     if (JS_IsObject(sub)) {
         int32_t mem_mb;
@@ -260,7 +260,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     }
     JS_FreeValue(ctx, sub);
 
-    /* --- audio --- */
+    // --- audio ---
     sub = JS_GetPropertyStr(ctx, root, "audio");
     if (JS_IsObject(sub)) {
         cart->audio.channels    = prv_json_int(ctx, sub, "channels", CONSOLE_AUDIO_CHANNELS);
@@ -269,7 +269,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     }
     JS_FreeValue(ctx, sub);
 
-    /* --- sfx (array of file paths) --- */
+    // --- sfx (array of file paths) ---
     {
         JSValue arr;
 
@@ -302,7 +302,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         JS_FreeValue(ctx, arr);
     }
 
-    /* --- music (array of file paths) --- */
+    // --- music (array of file paths) ---
     {
         JSValue arr;
 
@@ -335,7 +335,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         JS_FreeValue(ctx, arr);
     }
 
-    /* --- code (inline or path) --- */
+    // --- code (inline or path) ---
     {
         JSValue code_val;
 
@@ -352,7 +352,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         JS_FreeValue(ctx, code_val);
     }
 
-    /* --- buildCommand (optional, DEV_BUILD only) --- */
+    // --- buildCommand (optional, DEV_BUILD only) ---
     {
         JSValue build_val;
 
@@ -369,7 +369,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         JS_FreeValue(ctx, build_val);
     }
 
-    /* --- maps --- */
+    // --- maps ---
     {
         JSValue maps_val;
         int32_t maps_len;
@@ -402,7 +402,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         JS_FreeValue(ctx, maps_val);
     }
 
-    /* --- input.default_mappings --- */
+    // --- input.default_mappings ---
     sub = JS_GetPropertyStr(ctx, root, "input");
     if (JS_IsObject(sub)) {
         JSValue         dm;
@@ -489,9 +489,9 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate
+// ------------------------------------------------------------------
 
 bool dtr_cart_validate(dtr_cart_t *cart)
 {
@@ -499,7 +499,7 @@ bool dtr_cart_validate(dtr_cart_t *cart)
 
     valid = true;
 
-    /* Clamp display to compiled ceilings */
+    // Clamp display to compiled ceilings
     if (cart->display.width < 64 || cart->display.width > CONSOLE_FB_MAX_WIDTH) {
         SDL_Log("Cart: display.width %d out of range, clamped", cart->display.width);
         cart->display.width = CONSOLE_FB_WIDTH;
@@ -511,7 +511,7 @@ bool dtr_cart_validate(dtr_cart_t *cart)
         valid                = false;
     }
 
-    /* Window size: 0 derives from the framebuffer, keeping its aspect when only one is set */
+    // Window size: 0 derives from the framebuffer, keeping its aspect when only one is set
     if (cart->display.window_width < 0 || cart->display.window_width > CONSOLE_MAX_WINDOW_SIZE) {
         SDL_Log("Cart: display.windowWidth %d out of range, using default",
                 cart->display.window_width);
@@ -543,7 +543,7 @@ bool dtr_cart_validate(dtr_cart_t *cart)
         cart->display.window_height = 1;
     }
 
-    /* Clamp FPS */
+    // Clamp FPS
     if (cart->timing.fps < 15) {
         cart->timing.fps = 15;
         valid            = false;
@@ -553,7 +553,7 @@ bool dtr_cart_validate(dtr_cart_t *cart)
         valid            = false;
     }
 
-    /* Clamp UPS */
+    // Clamp UPS
     if (cart->timing.ups < 15) {
         cart->timing.ups = 15;
         valid            = false;
@@ -563,40 +563,40 @@ bool dtr_cart_validate(dtr_cart_t *cart)
         valid            = false;
     }
 
-    /* Audio channels */
+    // Audio channels
     if (cart->audio.channels < 0 || cart->audio.channels > CONSOLE_MAX_CHANNELS) {
         SDL_Log("Cart: audio.channels %d out of range, clamped", cart->audio.channels);
         cart->audio.channels = CONSOLE_AUDIO_CHANNELS;
         valid                = false;
     }
 
-    /* Audio frequency */
+    // Audio frequency
     if (cart->audio.frequency < 8000 || cart->audio.frequency > 96000) {
         SDL_Log("Cart: audio.frequency %d out of range, clamped", cart->audio.frequency);
         cart->audio.frequency = CONSOLE_AUDIO_FREQ;
         valid                 = false;
     }
 
-    /* Audio buffer size */
+    // Audio buffer size
     if (cart->audio.buffer_size < 256 || cart->audio.buffer_size > 8192) {
         SDL_Log("Cart: audio.buffer_size %d out of range, clamped", cart->audio.buffer_size);
         cart->audio.buffer_size = CONSOLE_AUDIO_BUFFER;
         valid                   = false;
     }
 
-    /* Clamp memory limits */
+    // Clamp memory limits
     if (cart->runtime.mem_limit > (uint32_t)CONSOLE_JS_MEM_MB * 1024u * 1024u) {
         cart->runtime.mem_limit = (uint32_t)CONSOLE_JS_MEM_MB * 1024u * 1024u;
         valid                   = false;
     }
 
-    /* Stack limit */
+    // Stack limit
     if (cart->runtime.stack_limit > (uint32_t)CONSOLE_JS_STACK_KB * 1024u) {
         cart->runtime.stack_limit = (uint32_t)CONSOLE_JS_STACK_KB * 1024u;
         valid                     = false;
     }
 
-    /* Tile dimensions must be in range 4-64 */
+    // Tile dimensions must be in range 4-64
     if (cart->sprites.tile_w < 4 || cart->sprites.tile_w > 64) {
         cart->sprites.tile_w = CONSOLE_TILE_W;
         valid                = false;
@@ -609,9 +609,9 @@ bool dtr_cart_validate(dtr_cart_t *cart)
     return valid;
 }
 
-/* ------------------------------------------------------------------ */
-/*  File loading                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// File loading
+// ------------------------------------------------------------------
 
 bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path)
 {
@@ -620,7 +620,7 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path)
     bool   result;
     char   dir[512];
 
-    /* Store base path for relative asset resolution */
+    // Store base path for relative asset resolution
     {
         const char *last_sep;
         size_t      dir_len;
@@ -642,7 +642,7 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path)
         SDL_strlcpy(cart->base_path, dir, sizeof(cart->base_path));
     }
 
-    /* Read JSON file */
+    // Read JSON file
     json = (char *)SDL_LoadFile(path, &len);
     if (json == NULL) {
         SDL_Log("Failed to load cart file: %s", path);
@@ -659,9 +659,9 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path)
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Code loading                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Code loading
+// ------------------------------------------------------------------
 
 char *dtr_cart_load_code(dtr_cart_t *cart)
 {
@@ -674,7 +674,7 @@ char *dtr_cart_load_code(dtr_cart_t *cart)
         return NULL;
     }
 
-    /* Build full path relative to cart base */
+    // Build full path relative to cart base
     SDL_snprintf(full_path, sizeof(full_path), "%s/%s", cart->base_path, cart->code_path);
 
     code = (char *)SDL_LoadFile(full_path, &len);
@@ -685,9 +685,9 @@ char *dtr_cart_load_code(dtr_cart_t *cart)
     return code;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Persistence (key-value)                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Persistence (key-value)
+// ------------------------------------------------------------------
 
 /**
  * \brief           Find a key-value entry by key
@@ -747,7 +747,7 @@ void dtr_cart_delete_key(dtr_cart_t *cart, const char *key)
         return;
     }
 
-    /* Compact: move last entry into removed slot */
+    // Compact: move last entry into removed slot
     --cart->kv_count;
     if (idx < cart->kv_count) {
         SDL_strlcpy(cart->kv_keys[idx], cart->kv_keys[cart->kv_count], sizeof(cart->kv_keys[idx]));
@@ -756,9 +756,9 @@ void dtr_cart_delete_key(dtr_cart_t *cart, const char *key)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Data-slot persistence (dset/dget)                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Data-slot persistence (dset/dget)
+// ------------------------------------------------------------------
 
 void dtr_cart_dset(dtr_cart_t *cart, int32_t slot, double value)
 {
@@ -775,9 +775,9 @@ double dtr_cart_dget(dtr_cart_t *cart, int32_t slot)
     return 0.0;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Disk persistence — JSON file                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Disk persistence — JSON file
+// ------------------------------------------------------------------
 
 /**
  * \brief           Build the save-file path from the cart title
@@ -819,7 +819,7 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         return false;
     }
 
-    /* Conservative upper bound: 64 slots * 30 chars + 64 kv * 350 chars + overhead */
+    // Conservative upper bound: 64 slots * 30 chars + 64 kv * 350 chars + overhead
     cap = 64 * 30 + 64 * 350 + 256;
     buf = DTR_MALLOC(cap);
     if (buf == NULL) {
@@ -829,7 +829,7 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     pos = 0;
     pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "{\n\"dslots\":[");
 
-    /* Write dslots array */
+    // Write dslots array
     for (idx = 0; idx < DTR_CART_MAX_DSLOTS; ++idx) {
         if (idx > 0) {
             pos += (size_t)SDL_snprintf(buf + pos, cap - pos, ",");
@@ -838,7 +838,7 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     }
     pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "],\n\"kv\":{");
 
-    /* Write kv object */
+    // Write kv object
     first = true;
     for (idx = 0; idx < cart->kv_count; ++idx) {
         if (!first) {
@@ -850,7 +850,7 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     }
     pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "}\n}");
 
-    /* Write file */
+    // Write file
     {
         bool ok;
 
@@ -861,7 +861,7 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         DTR_FREE(buf);
 
 #ifdef __EMSCRIPTEN__
-        /* Flush virtual FS to IndexedDB so data survives tab close */
+        // Flush virtual FS to IndexedDB so data survives tab close
         if (ok) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
@@ -895,11 +895,11 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
 
     json = (char *)SDL_LoadFile(path, &len);
     if (json == NULL) {
-        /* No save file — not an error */
+        // No save file — not an error
         return true;
     }
 
-    /* Use a temporary JS context for JSON parsing */
+    // Use a temporary JS context for JSON parsing
     jrt = JS_NewRuntime();
     ctx = JS_NewContext(jrt);
 
@@ -913,7 +913,7 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
         return false;
     }
 
-    /* dslots array */
+    // dslots array
     dslots = JS_GetPropertyStr(ctx, root, "dslots");
     if (JS_IsArray(dslots)) {
         for (int32_t idx = 0; idx < DTR_CART_MAX_DSLOTS; ++idx) {
@@ -929,7 +929,7 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
     }
     JS_FreeValue(ctx, dslots);
 
-    /* kv object */
+    // kv object
     kv_obj = JS_GetPropertyStr(ctx, root, "kv");
     if (JS_IsObject(kv_obj)) {
         JSPropertyEnum *props;
@@ -980,9 +980,9 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Cleanup                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Cleanup
+// ------------------------------------------------------------------
 
 void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
 {

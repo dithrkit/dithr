@@ -9,9 +9,9 @@
 
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  ui.rect                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.rect
+// ------------------------------------------------------------------
 
 static void test_rect_basic(void)
 {
@@ -25,9 +25,9 @@ static void test_rect_basic(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.inset                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.inset
+// ------------------------------------------------------------------
 
 static void test_inset_basic(void)
 {
@@ -55,9 +55,9 @@ static void test_inset_clamps_to_zero(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.anchor                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.anchor
+// ------------------------------------------------------------------
 
 static void test_anchor_top_left(void)
 {
@@ -76,8 +76,8 @@ static void test_anchor_center(void)
     dtr_ui_rect_t out;
 
     out = dtr_ui_anchor(0.5, 0.5, 32, 16, 320, 180);
-    DTR_ASSERT_EQ_INT(out.pos_x, 144); /* (320-32)/2 = 144 */
-    DTR_ASSERT_EQ_INT(out.pos_y, 82);  /* (180-16)/2 = 82 */
+    DTR_ASSERT_EQ_INT(out.pos_x, 144); // (320-32)/2 = 144
+    DTR_ASSERT_EQ_INT(out.pos_y, 82);  // (180-16)/2 = 82
     DTR_PASS();
 }
 
@@ -86,14 +86,14 @@ static void test_anchor_bottom_right(void)
     dtr_ui_rect_t out;
 
     out = dtr_ui_anchor(1.0, 1.0, 32, 16, 320, 180);
-    DTR_ASSERT_EQ_INT(out.pos_x, 288); /* 320-32 */
-    DTR_ASSERT_EQ_INT(out.pos_y, 164); /* 180-16 */
+    DTR_ASSERT_EQ_INT(out.pos_x, 288); // 320-32
+    DTR_ASSERT_EQ_INT(out.pos_y, 164); // 180-16
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.hsplit                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.hsplit
+// ------------------------------------------------------------------
 
 static void test_hsplit_even(void)
 {
@@ -122,14 +122,14 @@ static void test_hsplit_with_gap(void)
     dtr_ui_hsplit(rect, 0.5, 4, &left, &right);
     DTR_ASSERT_EQ_INT(left.pos_x, 10);
     DTR_ASSERT_EQ_INT(left.width, 50);
-    DTR_ASSERT_EQ_INT(right.pos_x, 64); /* 10 + 50 + 4 */
+    DTR_ASSERT_EQ_INT(right.pos_x, 64); // 10 + 50 + 4
     DTR_ASSERT_EQ_INT(right.width, 50);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.vsplit                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.vsplit
+// ------------------------------------------------------------------
 
 static void test_vsplit_even(void)
 {
@@ -156,14 +156,14 @@ static void test_vsplit_with_gap(void)
     dtr_ui_vsplit(rect, 0.5, 4, &top, &bot);
     DTR_ASSERT_EQ_INT(top.pos_y, 10);
     DTR_ASSERT_EQ_INT(top.height, 40);
-    DTR_ASSERT_EQ_INT(bot.pos_y, 54); /* 10 + 40 + 4 */
+    DTR_ASSERT_EQ_INT(bot.pos_y, 54); // 10 + 40 + 4
     DTR_ASSERT_EQ_INT(bot.height, 40);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.hstack                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.hstack
+// ------------------------------------------------------------------
 
 static void test_hstack_basic(void)
 {
@@ -197,9 +197,9 @@ static void test_hstack_with_gap(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.vstack                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.vstack
+// ------------------------------------------------------------------
 
 static void test_vstack_basic(void)
 {
@@ -223,16 +223,16 @@ static void test_vstack_with_gap(void)
     rect = dtr_ui_rect(0, 0, 100, 66);
     dtr_ui_vstack(rect, 3, 2, out);
     DTR_ASSERT_EQ_INT(out[0].pos_y, 0);
-    /* usable = 66 - 2*2 = 62, cell_h = 62/3 = 20 */
+    // usable = 66 - 2*2 = 62, cell_h = 62/3 = 20
     DTR_ASSERT_EQ_INT(out[0].height, 20);
     DTR_ASSERT_EQ_INT(out[1].pos_y, 22);
     DTR_ASSERT_EQ_INT(out[2].pos_y, 44);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui.place                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui.place
+// ------------------------------------------------------------------
 
 static void test_place_center(void)
 {
@@ -241,8 +241,8 @@ static void test_place_center(void)
 
     parent = dtr_ui_rect(0, 0, 100, 80);
     child  = dtr_ui_place(parent, 0.5, 0.5, 20, 10);
-    DTR_ASSERT_EQ_INT(child.pos_x, 40); /* (100-20)/2 */
-    DTR_ASSERT_EQ_INT(child.pos_y, 35); /* (80-10)/2 */
+    DTR_ASSERT_EQ_INT(child.pos_x, 40); // (100-20)/2
+    DTR_ASSERT_EQ_INT(child.pos_y, 35); // (80-10)/2
     DTR_ASSERT_EQ_INT(child.width, 20);
     DTR_ASSERT_EQ_INT(child.height, 10);
     DTR_PASS();
@@ -255,14 +255,14 @@ static void test_place_bottom_right(void)
 
     parent = dtr_ui_rect(10, 10, 100, 80);
     child  = dtr_ui_place(parent, 1.0, 1.0, 20, 10);
-    DTR_ASSERT_EQ_INT(child.pos_x, 90); /* 10 + (100-20) */
-    DTR_ASSERT_EQ_INT(child.pos_y, 80); /* 10 + (80-10) */
+    DTR_ASSERT_EQ_INT(child.pos_x, 90); // 10 + (100-20)
+    DTR_ASSERT_EQ_INT(child.pos_y, 80); // 10 + (80-10)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Group stack                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Group stack
+// ------------------------------------------------------------------
 
 static void test_group_push_pop_basic(void)
 {
@@ -287,7 +287,7 @@ static void test_group_push_pop_basic(void)
     DTR_ASSERT_EQ_INT(cur.height, 50);
 
     dtr_ui_group_pop(ui);
-    /* After pop, stack is empty — current returns zero rect */
+    // After pop, stack is empty — current returns zero rect
     cur = dtr_ui_group_current(ui);
     DTR_ASSERT_EQ_INT(cur.width, 0);
     DTR_ASSERT_EQ_INT(cur.height, 0);
@@ -307,7 +307,7 @@ static void test_group_pop_empty_is_safe(void)
     ui = dtr_ui_create(gfx);
     DTR_ASSERT_NOT_NULL(ui);
 
-    /* Should not crash */
+    // Should not crash
     dtr_ui_group_pop(ui);
     dtr_ui_group_pop(ui);
 
@@ -367,7 +367,7 @@ static void test_group_depth_limit(void)
         ok = dtr_ui_group_push(ui, rect, false);
         DTR_ASSERT(ok);
     }
-    /* One more should fail */
+    // One more should fail
     ok = dtr_ui_group_push(ui, rect, false);
     DTR_ASSERT(!ok);
 
@@ -390,12 +390,12 @@ static void test_group_fit_clamps_child(void)
     DTR_ASSERT_NOT_NULL(ui);
 
     parent = dtr_ui_rect(10, 10, 80, 60);
-    child  = dtr_ui_rect(0, 0, 200, 200); /* extends outside parent */
+    child  = dtr_ui_rect(0, 0, 200, 200); // extends outside parent
 
     dtr_ui_group_push(ui, parent, false);
     fit = dtr_ui_fit(ui, child);
 
-    /* Clamped to intersection */
+    // Clamped to intersection
     DTR_ASSERT_EQ_INT(fit.pos_x, 10);
     DTR_ASSERT_EQ_INT(fit.pos_y, 10);
     DTR_ASSERT_EQ_INT(fit.width, 80);
@@ -422,7 +422,7 @@ static void test_group_fit_no_group_passthrough(void)
     child = dtr_ui_rect(5, 5, 40, 30);
     fit   = dtr_ui_fit(ui, child);
 
-    /* No active group — child returned unchanged */
+    // No active group — child returned unchanged
     DTR_ASSERT_EQ_INT(fit.pos_x, 5);
     DTR_ASSERT_EQ_INT(fit.pos_y, 5);
     DTR_ASSERT_EQ_INT(fit.width, 40);
@@ -447,7 +447,7 @@ static void test_group_fit_zero_intersection(void)
     DTR_ASSERT_NOT_NULL(ui);
 
     parent = dtr_ui_rect(100, 100, 50, 50);
-    child  = dtr_ui_rect(0, 0, 20, 20); /* completely outside parent */
+    child  = dtr_ui_rect(0, 0, 20, 20); // completely outside parent
 
     dtr_ui_group_push(ui, parent, false);
     fit = dtr_ui_fit(ui, child);
@@ -461,12 +461,14 @@ static void test_group_fit_zero_intersection(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ui_panel                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ui_panel
+// ------------------------------------------------------------------
 
-/* panel with no active group must not crash, and with a sheet loaded
-   it should draw without exploding. */
+/*
+ * panel with no active group must not crash, and with a sheet loaded
+ * it should draw without exploding.
+ */
 static void test_panel_no_crash(void)
 {
     dtr_graphics_t *gfx;
@@ -488,10 +490,10 @@ static void test_panel_no_crash(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* No active group — rect passes through unchanged */
+    // No active group — rect passes through unchanged
     dtr_ui_panel(ui, dtr_ui_rect(0, 0, 32, 32), 0, 0, 8, 8, 2);
 
-    /* With a group that clips the rect */
+    // With a group that clips the rect
     dtr_ui_group_push(ui, dtr_ui_rect(0, 0, 16, 16), false);
     dtr_ui_panel(ui, dtr_ui_rect(0, 0, 32, 32), 0, 0, 8, 8, 2);
     dtr_ui_group_pop(ui);
@@ -502,9 +504,9 @@ static void test_panel_no_crash(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(void)
 {
@@ -527,7 +529,7 @@ int main(void)
     DTR_RUN_TEST(test_place_center);
     DTR_RUN_TEST(test_place_bottom_right);
 
-    /* Group stack */
+    // Group stack
     DTR_RUN_TEST(test_group_push_pop_basic);
     DTR_RUN_TEST(test_group_pop_empty_is_safe);
     DTR_RUN_TEST(test_group_nested);
@@ -536,7 +538,7 @@ int main(void)
     DTR_RUN_TEST(test_group_fit_no_group_passthrough);
     DTR_RUN_TEST(test_group_fit_zero_intersection);
 
-    /* ui_panel */
+    // ui_panel
     DTR_RUN_TEST(test_panel_no_crash);
 
     DTR_TEST_END();

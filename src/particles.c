@@ -43,7 +43,7 @@ int32_t dtr_particles_emit(dtr_particles_t *p, const dtr_particle_spawn_t *spawn
         return -1;
     }
 
-    /* Linear scan for first inactive slot. */
+    // Linear scan for first inactive slot.
     for (i = 0; i < CONSOLE_MAX_PARTICLES; ++i) {
         dtr_particle_t *pt;
 
@@ -97,7 +97,7 @@ void dtr_particles_tick(dtr_particles_t *p, float dt)
             continue;
         }
 
-        /* Integrate */
+        // Integrate
         pt->vx += pt->ax * dt;
         pt->vy += pt->ay * dt;
 

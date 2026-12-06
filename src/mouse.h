@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 /**
  * \brief           Mouse state (positions are in framebuffer coordinates)
@@ -30,7 +30,7 @@ struct dtr_mouse_state {
 
     bool visible;
 
-    /* Window → framebuffer mapping */
+    // Window → framebuffer mapping
     float scale_x;
     float scale_y;
     float offset_x;
@@ -52,6 +52,6 @@ void               dtr_mouse_hide(dtr_mouse_state_t *mouse);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_MOUSE_H */
+#endif // DTR_MOUSE_H

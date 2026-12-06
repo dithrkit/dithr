@@ -19,9 +19,9 @@
 
 #include <stdio.h>
 
-/* ------------------------------------------------------------------ */
-/*  Forward declarations for internal helpers                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Forward declarations for internal helpers
+// ------------------------------------------------------------------
 
 static void prv_console_cleanup(dtr_console_t *con);
 static bool prv_load_cart_assets(dtr_console_t *con);
@@ -48,7 +48,7 @@ static bool prv_validate_asset_path(const char *rel, const char *base, char *ful
     size_t base_len;
     char  *pos;
 
-    /* Reject absolute paths and explicit traversal */
+    // Reject absolute paths and explicit traversal
     if (rel[0] == '/' || rel[0] == '\\') {
         return false;
     }
@@ -58,14 +58,14 @@ static bool prv_validate_asset_path(const char *rel, const char *base, char *ful
 
     SDL_snprintf(full, full_size, "%s%s", base, rel);
 
-    /* Normalise backslashes to forward slashes */
+    // Normalise backslashes to forward slashes
     for (pos = full; *pos != '\0'; ++pos) {
         if (*pos == '\\') {
             *pos = '/';
         }
     }
 
-    /* Normalise base_path the same way for comparison */
+    // Normalise base_path the same way for comparison
     SDL_strlcpy(norm_base, base, sizeof(norm_base));
     for (pos = norm_base; *pos != '\0'; ++pos) {
         if (*pos == '\\') {
@@ -73,7 +73,7 @@ static bool prv_validate_asset_path(const char *rel, const char *base, char *ful
         }
     }
 
-    /* Final check: resolved path must start with base_path */
+    // Final check: resolved path must start with base_path
     base_len = SDL_strlen(norm_base);
     if (SDL_strncmp(full, norm_base, base_len) != 0) {
         return false;
@@ -127,9 +127,9 @@ static void prv_console_cleanup(dtr_console_t *con)
     DTR_FREE(con);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Hot-reload: directory mtime scanning                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Hot-reload: directory mtime scanning
+// ------------------------------------------------------------------
 
 #if DEV_BUILD
 
@@ -184,7 +184,7 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
 
     scan = (prv_dir_scan_t *)userdata;
 
-    /* Skip editor temp / backup files */
+    // Skip editor temp / backup files
     if (fname[0] == '.') {
         return SDL_ENUM_CONTINUE;
     }
@@ -206,7 +206,7 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
 
     SDL_snprintf(full, sizeof(full), "%s/%s", dirname, fname);
 
-    /* Recurse into subdirectories (skip node_modules and dist) */
+    // Recurse into subdirectories (skip node_modules and dist)
     if (SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
         char subdir[1024];
 
@@ -298,7 +298,7 @@ static void prv_poll_file_changes(dtr_console_t *con)
         }
     }
 
-    /* Debounce: fire reload after 300 ms of detected change */
+    // Debounce: fire reload after 300 ms of detected change
     if (con->reload_pending) {
         double debounce_ms;
 
@@ -318,11 +318,11 @@ static void prv_poll_file_changes(dtr_console_t *con)
     }
 }
 
-#endif /* DEV_BUILD */
+#endif // DEV_BUILD
 
-/* ------------------------------------------------------------------ */
-/*  Presentation                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Presentation
+// ------------------------------------------------------------------
 
 /**
  * \brief           Apply the cart scale mode to the renderer's logical presentation.
@@ -370,9 +370,9 @@ static void prv_apply_presentation(dtr_console_t *con)
     SDL_SetRenderLogicalPresentation(con->renderer, con->fb_width, con->fb_height, lp);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Create                                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Create
+// ------------------------------------------------------------------
 
 size_t dtr_console_sizeof(void)
 {
@@ -395,13 +395,13 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         return NULL;
     }
 
-    /* Default PRNG seed (xorshift64 needs non-zero) */
+    // Default PRNG seed (xorshift64 needs non-zero)
     con->rng_state = 1;
 
-    /* Store cart path for restart support */
+    // Store cart path for restart support
     SDL_strlcpy(con->cart_path, cart_path, sizeof(con->cart_path));
 
-    /* --- Cart (create + defaults) --- */
+    // --- Cart (create + defaults) ---
     con->cart = dtr_cart_create();
     if (con->cart == NULL) {
         prv_console_cleanup(con);
@@ -409,7 +409,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     }
     dtr_cart_defaults(con->cart);
 
-    /* --- JS runtime (temporary for JSON parsing) --- */
+    // --- JS runtime (temporary for JSON parsing) ---
     con->runtime = dtr_runtime_create(con,
                                       (int32_t)(con->cart->runtime.mem_limit / (1024u * 1024u)),
                                       (int32_t)(con->cart->runtime.stack_limit / 1024u));
@@ -418,7 +418,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         return NULL;
     }
 
-    /* --- Load and parse cart.json --- */
+    // --- Load and parse cart.json ---
     json_data = (char *)SDL_LoadFile(cart_path, &json_len);
     if (json_data != NULL) {
         if (!dtr_cart_parse(con->cart, con->runtime->ctx, json_data, json_len)) {
@@ -426,7 +426,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         }
         SDL_free(json_data);
 
-        /* Store base path for relative asset resolution */
+        // Store base path for relative asset resolution
         {
             const char *sep;
             size_t      base_len;
@@ -463,13 +463,13 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         SDL_Log("Warning: cart values clamped to compiled ceilings");
     }
 
-    /* --- Update SDL app metadata from cart --- */
+    // --- Update SDL app metadata from cart ---
     SDL_SetAppMetadata(con->cart->meta.title[0] != '\0' ? con->cart->meta.title : "dithr",
                        con->cart->meta.version[0] != '\0' ? con->cart->meta.version :
                                                             CONSOLE_VERSION,
                        con->cart->meta.id[0] != '\0' ? con->cart->meta.id : "com.dithrkit.dithr");
 
-    /* --- Apply framebuffer dimensions --- */
+    // --- Apply framebuffer dimensions ---
     con->fb_width   = con->cart->display.width;
     con->fb_height  = con->cart->display.height;
     con->win_width  = con->cart->display.window_width;
@@ -478,7 +478,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     con->fixed_dt   = 1.0f / (float)con->cart->timing.ups;
     con->fixed_acc  = 0.0f;
 
-    /* --- Window + renderer --- */
+    // --- Window + renderer ---
     con->window = SDL_CreateWindow(con->cart->display.window_title[0] != '\0' ?
                                        con->cart->display.window_title :
                                        con->cart->meta.title,
@@ -512,7 +512,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
 
     prv_apply_presentation(con);
 
-    /* Screen texture: streaming, nearest-neighbor for pixel-perfect */
+    // Screen texture: streaming, nearest-neighbor for pixel-perfect
     con->screen_tex = SDL_CreateTexture(con->renderer,
                                         SDL_PIXELFORMAT_RGBA8888,
                                         SDL_TEXTUREACCESS_STREAMING,
@@ -524,17 +524,17 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         return NULL;
     }
     SDL_SetTextureScaleMode(con->screen_tex, SDL_SCALEMODE_NEAREST);
-    /* The framebuffer is always opaque; skip per-pixel alpha blending */
+    // The framebuffer is always opaque; skip per-pixel alpha blending
     SDL_SetTextureBlendMode(con->screen_tex, SDL_BLENDMODE_NONE);
 
-    /* --- Graphics subsystem --- */
+    // --- Graphics subsystem ---
     con->graphics = dtr_gfx_create(con->fb_width, con->fb_height);
     if (con->graphics == NULL) {
         prv_console_cleanup(con);
         return NULL;
     }
 
-    /* --- Audio subsystem --- */
+    // --- Audio subsystem ---
     if (con->cart->audio.channels > 0) {
         con->audio = dtr_audio_create(
             con->cart->audio.channels, con->cart->audio.frequency, con->cart->audio.buffer_size);
@@ -543,11 +543,11 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         }
     }
 
-    /* --- Input subsystems --- */
+    // --- Input subsystems ---
     con->keys  = dtr_key_create();
     con->mouse = dtr_mouse_create();
 
-    /* Ensure gamepad subsystem is initialised (SDL callbacks only auto-init EVENTS) */
+    // Ensure gamepad subsystem is initialised (SDL callbacks only auto-init EVENTS)
     if (!SDL_WasInit(SDL_INIT_GAMEPAD)) {
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
             SDL_Log("Warning: SDL_InitSubSystem(GAMEPAD) failed: %s", SDL_GetError());
@@ -557,39 +557,39 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     con->touch    = dtr_touch_create(con->fb_width, con->fb_height);
     con->input    = dtr_input_create();
 
-    /* --- Mouse coordinate mapping (handled by SDL_ConvertEventToRenderCoordinates) --- */
+    // --- Mouse coordinate mapping (handled by SDL_ConvertEventToRenderCoordinates) ---
 
-    /* --- Event bus --- */
+    // --- Event bus ---
     con->events = dtr_event_create(con->runtime->ctx);
 
-    /* --- PostFX --- */
+    // --- PostFX ---
     con->postfx = dtr_postfx_create(con->fb_width, con->fb_height);
     if (con->cart->meta.default_postfx[0] != '\0') {
         dtr_postfx_use(con->postfx, con->cart->meta.default_postfx);
     }
 
-    /* --- Tween pool --- */
+    // --- Tween pool ---
     dtr_tween_init(&con->tween);
 
-    /* --- Particle pool --- */
+    // --- Particle pool ---
     con->particles = dtr_particles_create();
 
-    /* --- UI context --- */
+    // --- UI context ---
     con->ui = dtr_ui_create(con->graphics);
 
-    /* --- Cart ref to JS context --- */
+    // --- Cart ref to JS context ---
     con->cart->ctx = con->runtime->ctx;
 
-    /* --- Load assets (sprites, maps, sfx, music) --- */
+    // --- Load assets (sprites, maps, sfx, music) ---
     prv_load_cart_assets(con);
 
-    /* --- Load persisted save data (dslots + kv) --- */
+    // --- Load persisted save data (dslots + kv) ---
     dtr_cart_persist_load(con->cart);
 
-    /* --- Register all JS APIs --- */
+    // --- Register all JS APIs ---
     dtr_api_register_all(con->runtime);
 
-    /* --- Apply default input mappings from cart.json --- */
+    // --- Apply default input mappings from cart.json ---
     for (int32_t mi = 0; mi < con->cart->input.mapping_count; ++mi) {
         dtr_cart_input_mapping_t *mapping;
         dtr_binding_t             bindings[DTR_INPUT_MAX_BINDINGS];
@@ -611,19 +611,19 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         }
     }
 
-    /* --- Evaluate cart JS source --- */
+    // --- Evaluate cart JS source ---
     if (con->cart->code != NULL && con->cart->code_len > 0) {
         dtr_runtime_eval(con->runtime, con->cart->code, con->cart->code_len, con->cart->code_path);
     }
 
-    /* --- Fire sys:cart_load --- */
+    // --- Fire sys:cart_load ---
     dtr_event_emit(con->events, "sys:cart_load", JS_UNDEFINED);
     dtr_event_flush(con->events);
 
-    /* --- Call _init() --- */
+    // --- Call _init() ---
     dtr_runtime_call(con->runtime, con->runtime->atom_init);
 
-    /* --- Ready --- */
+    // --- Ready ---
     con->running     = true;
     con->paused      = false;
     con->frame_count = 0;
@@ -631,7 +631,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     con->delta       = 0.0f;
     con->time_prev   = SDL_GetPerformanceCounter();
 
-    /* Initialise built-in FPS widget state */
+    // Initialise built-in FPS widget state
     con->fps_smooth   = 60.0f;
     con->fps_hist_idx = 0;
     for (int32_t fi = 0; fi < 50; ++fi) {
@@ -639,7 +639,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     }
 
 #if DEV_BUILD
-    /* Set up file watcher for the source directory */
+    // Set up file watcher for the source directory
     con->watch_dir[0]        = '\0';
     con->watch_path[0]       = '\0';
     con->watch_mtime         = 0;
@@ -665,11 +665,13 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
             con->watch_mtime = info.modify_time;
 
             if (con->cart->build_command[0] != '\0') {
-                /* When a build command is set, watch the entire cart root
-                   so that .ts source changes are detected alongside .js. */
+                /*
+                 * When a build command is set, watch the entire cart root
+                 * so that .ts source changes are detected alongside .js.
+                 */
                 SDL_strlcpy(con->watch_dir, con->cart->base_path, sizeof(con->watch_dir));
             } else {
-                /* Extract directory from the full code path */
+                // Extract directory from the full code path
                 SDL_strlcpy(con->watch_dir, con->watch_path, sizeof(con->watch_dir));
                 {
                     char *last_sep;
@@ -686,8 +688,10 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
                 }
             }
 
-            /* Scan all source files so watch_mtime covers the whole directory,
-               preventing a spurious reload on the first poll cycle. */
+            /*
+             * Scan all source files so watch_mtime covers the whole directory,
+             * preventing a spurious reload on the first poll cycle.
+             */
             if (con->watch_dir[0] != '\0') {
                 prv_refresh_watch_mtimes(con);
                 SDL_Log("hot-reload: watching directory %s", con->watch_dir);
@@ -721,7 +725,7 @@ bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t heig
     if (!SDL_SetWindowSize(con->window, width, height)) {
         return false;
     }
-    /* Window resizes are asynchronous on some platforms; wait so the presentation sees it */
+    // Window resizes are asynchronous on some platforms; wait so the presentation sees it
     SDL_SyncWindow(con->window);
 
     con->cart->display.window_width  = width;
@@ -733,22 +737,24 @@ bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t heig
 #endif
 }
 
-/* ------------------------------------------------------------------ */
-/*  Per-event handler (called by SDL_AppEvent)                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Per-event handler (called by SDL_AppEvent)
+// ------------------------------------------------------------------
 
 void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 {
-    /* Let SDL handle logical-presentation coordinate conversion (letterbox, etc.) */
+    // Let SDL handle logical-presentation coordinate conversion (letterbox, etc.)
     SDL_ConvertEventToRenderCoordinates(con->renderer, event);
 
     switch (event->type) {
         case SDL_EVENT_QUIT:
 #ifdef __APPLE__
-            /* Suppress the QUIT only when it was generated by the
+            /*
+             * Suppress the QUIT only when it was generated by the
              * macOS Cmd+W menu shortcut (WINDOW_CLOSE_REQUESTED
              * already set the flag).  Cmd+Q and the close-button
-             * path leave the flag at 0, so they still quit. */
+             * path leave the flag at 0, so they still quit.
+             */
             if (con->mac_cmd_close_frames > 0) {
                 break;
             }
@@ -758,11 +764,13 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 #ifdef __APPLE__
-            /* On macOS, Cmd+W fires the menu-bar Close action which
+            /*
+             * On macOS, Cmd+W fires the menu-bar Close action which
              * sends WINDOW_CLOSE_REQUESTED.  The W key-down was
              * already delivered by SDL but a key-up arriving in the
              * same frame clears it before JS sees the press.  Set a
-             * flag so we can re-inject the press before JS _update. */
+             * flag so we can re-inject the press before JS _update.
+             */
             if (SDL_GetModState() & SDL_KMOD_GUI) {
                 con->mac_cmd_close_frames = 2;
                 break;
@@ -773,7 +781,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
         case SDL_EVENT_KEY_DOWN: {
             dtr_key_t key;
 
-            /* Copy error to clipboard: Ctrl+C while error overlay is shown */
+            // Copy error to clipboard: Ctrl+C while error overlay is shown
             if (con->runtime->error_active && event->key.scancode == SDL_SCANCODE_C &&
                 (event->key.mod & SDL_KMOD_CTRL)) {
                 char clip_buf[2048];
@@ -790,7 +798,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 break;
             }
 
-            /* Hardcoded pause toggle: Escape */
+            // Hardcoded pause toggle: Escape
             if (event->key.scancode == SDL_SCANCODE_ESCAPE && con->cart->display.pause_key) {
                 con->paused = !con->paused;
                 if (con->paused) {
@@ -801,21 +809,21 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 break;
             }
 #if DEV_BUILD
-            /* Manual hot-reload: F5 */
+            // Manual hot-reload: F5
             if (event->key.scancode == SDL_SCANCODE_F5) {
                 con->reload = true;
                 break;
             }
-            /* Manual asset-reload: F6 */
+            // Manual asset-reload: F6
             if (event->key.scancode == SDL_SCANCODE_F6) {
                 SDL_Log("asset-reload: F6 pressed");
                 dtr_console_reload_assets(con);
                 break;
             }
-            /* Undo last reload: F4 */
+            // Undo last reload: F4
             if (event->key.scancode == SDL_SCANCODE_F4) {
                 if (con->prev_code != NULL) {
-                    /* Swap current and previous code, then force a reload */
+                    // Swap current and previous code, then force a reload
                     char  *tmp_code;
                     size_t tmp_len;
 
@@ -828,7 +836,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                     con->prev_code     = tmp_code;
                     con->prev_code_len = tmp_len;
 
-                    /* Write the reverted code to disk so file watch doesn't re-trigger */
+                    // Write the reverted code to disk so file watch doesn't re-trigger
                     {
                         char full[1024];
 
@@ -852,7 +860,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
             }
 #endif
 #ifndef __EMSCRIPTEN__
-            /* Fullscreen toggle: F11 */
+            // Fullscreen toggle: F11
             if (event->key.scancode == SDL_SCANCODE_F11) {
                 bool fullscreen = !con->fullscreen;
 
@@ -964,7 +972,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 
         case SDL_EVENT_WINDOW_RESIZED:
             dtr_event_emit(con->events, "sys:resize", JS_UNDEFINED);
-            /* Update cached window size */
+            // Update cached window size
             {
                 int32_t win_w;
                 int32_t win_h;
@@ -987,7 +995,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 
                 ctx     = con->runtime->ctx;
                 payload = JS_NewString(ctx, event->text.text);
-                /* dtr_event_emit takes ownership of payload — do NOT free here */
+                // dtr_event_emit takes ownership of payload — do NOT free here
                 dtr_event_emit(con->events, "text:input", payload);
             }
             break;
@@ -997,23 +1005,23 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Per-frame iteration (called by SDL_AppIterate)                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Per-frame iteration (called by SDL_AppIterate)
+// ------------------------------------------------------------------
 
 void dtr_console_iterate(dtr_console_t *con)
 {
     uint64_t now;
     float    freq;
 
-    /* Timing */
+    // Timing
     freq           = (float)SDL_GetPerformanceFrequency();
     now            = SDL_GetPerformanceCounter();
     con->delta     = (float)(now - con->time_prev) / freq;
     con->time_prev = now;
     con->time += con->delta;
 
-    /* Mark start of a new frame */
+    // Mark start of a new frame
     con->new_frame         = true;
     con->perf_marker_count = 0;
 
@@ -1026,35 +1034,37 @@ void dtr_console_iterate(dtr_console_t *con)
         prv_render_error_overlay(con);
 
 #if DEV_BUILD
-        /* Keep polling for file changes so auto-reload works during errors */
+        // Keep polling for file changes so auto-reload works during errors
         prv_poll_file_changes(con);
 #endif
         return;
     }
 
 #ifdef __APPLE__
-    /* Re-inject the W key that the macOS menu-close key-up cleared. */
+    // Re-inject the W key that the macOS menu-close key-up cleared.
     if (con->mac_cmd_close_frames == 2) {
         dtr_key_set(con->keys, DTR_KEY_W, true);
         con->mac_cmd_close_frames = 1;
     }
 #endif
 
-    /* Event bus flush */
+    // Event bus flush
     dtr_event_flush(con->events);
 
-    /* Virtual input update — runs BEFORE JS callbacks so that
-       input.btnp() is frame-stable across _fixedUpdate / _update / _draw.
-       Raw key/mouse/gamepad state is already current (set by SDL events). */
+    /*
+     * Virtual input update — runs BEFORE JS callbacks so that
+     * input.btnp() is frame-stable across _fixedUpdate / _update / _draw.
+     * Raw key/mouse/gamepad state is already current (set by SDL events).
+     */
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
 
-    /* JS _fixedUpdate(fixed_dt) — fixed-timestep accumulator loop */
+    // JS _fixedUpdate(fixed_dt) — fixed-timestep accumulator loop
     {
         uint64_t t0 = SDL_GetPerformanceCounter();
 
         con->fixed_acc += con->delta;
 
-        /* Cap accumulator to prevent spiral of death (max 8 ticks) */
+        // Cap accumulator to prevent spiral of death (max 8 ticks)
         if (con->fixed_acc > con->fixed_dt * 8.0f) {
             con->fixed_acc = con->fixed_dt * 8.0f;
         }
@@ -1070,7 +1080,7 @@ void dtr_console_iterate(dtr_console_t *con)
             dtr_runtime_call_argv(con->runtime, con->runtime->atom_fixed_update, 1, &fdt_arg);
             JS_FreeValue(con->runtime->ctx, fdt_arg);
 
-            /* Consume pending presses so the next tick won't see them again */
+            // Consume pending presses so the next tick won't see them again
             dtr_key_consume_presses(con->keys);
             dtr_input_consume_presses(con->input);
         }
@@ -1082,7 +1092,7 @@ void dtr_console_iterate(dtr_console_t *con)
             (float)((double)(SDL_GetPerformanceCounter() - t0) / (double)freq * 1000.0);
     }
 
-    /* JS _update(dt) */
+    // JS _update(dt)
     {
         uint64_t t0     = SDL_GetPerformanceCounter();
         JSValue  dt_arg = JS_NewFloat64(con->runtime->ctx, (double)con->delta);
@@ -1092,7 +1102,7 @@ void dtr_console_iterate(dtr_console_t *con)
             (float)((double)(SDL_GetPerformanceCounter() - t0) / (double)freq * 1000.0);
     }
 
-    /* JS _draw */
+    // JS _draw
     {
         uint64_t t0 = SDL_GetPerformanceCounter();
         dtr_runtime_call(con->runtime, con->runtime->atom_draw);
@@ -1100,7 +1110,7 @@ void dtr_console_iterate(dtr_console_t *con)
     }
 
 #if DEV_BUILD
-    /* Reload toast overlay */
+    // Reload toast overlay
     if (con->reload_toast > 0.0f) {
         con->reload_toast -= con->delta;
         {
@@ -1122,11 +1132,11 @@ void dtr_console_iterate(dtr_console_t *con)
 
                 if (con->reload_toast_failed) {
                     SDL_snprintf(toast_buf, sizeof(toast_buf), "RELOAD FAILED");
-                    toast_bg = 8; /* red */
+                    toast_bg = 8; // red
                 } else {
                     SDL_snprintf(
                         toast_buf, sizeof(toast_buf), "RELOADED (%d)", (int)con->reload_count);
-                    toast_bg = 11; /* green */
+                    toast_bg = 11; // green
                 }
                 toast_w = (int32_t)SDL_strlen(toast_buf) * 5 + 3;
                 dtr_gfx_rectfill(gfx, 0, 0, toast_w, 8, toast_bg);
@@ -1139,7 +1149,7 @@ void dtr_console_iterate(dtr_console_t *con)
     }
 #endif
 
-    /* Flip + transition + postfx directly into the streaming texture */
+    // Flip + transition + postfx directly into the streaming texture
     {
         void   *locked;
         int     pitch;
@@ -1164,28 +1174,30 @@ void dtr_console_iterate(dtr_console_t *con)
         SDL_UnlockTexture(con->screen_tex);
     }
 
-    /* Present */
+    // Present
     SDL_RenderClear(con->renderer);
     SDL_RenderTexture(con->renderer, con->screen_tex, NULL, NULL);
     SDL_RenderPresent(con->renderer);
 
-    /* Drain microtasks */
+    // Drain microtasks
     dtr_runtime_drain_jobs(con->runtime);
 
 #ifdef __APPLE__
-    /* Clear the re-injected W press so it doesn't stick. */
+    // Clear the re-injected W press so it doesn't stick.
     if (con->mac_cmd_close_frames == 1) {
         con->keys->current[DTR_KEY_W] = false;
         con->mac_cmd_close_frames     = 0;
     }
 #endif
 
-    /* Input update — must happen AFTER JS _update/_draw so that btnp()
-       edge detection (current && !previous) is visible during the frame. */
+    /*
+     * Input update — must happen AFTER JS _update/_draw so that btnp()
+     * edge detection (current && !previous) is visible during the frame.
+     */
     dtr_key_update(con->keys, con->delta);
     dtr_mouse_update(con->mouse);
 
-    /* Reset per-frame mouse deltas after JS has consumed them */
+    // Reset per-frame mouse deltas after JS has consumed them
     con->mouse->dx      = 0.0f;
     con->mouse->dy      = 0.0f;
     con->mouse->wheel_x = 0.0f;
@@ -1196,14 +1208,14 @@ void dtr_console_iterate(dtr_console_t *con)
     ++con->frame_count;
 
 #if DEV_BUILD
-    /* Hot-reload: poll JS source directory for changes (every 200 ms) */
+    // Hot-reload: poll JS source directory for changes (every 200 ms)
     prv_poll_file_changes(con);
 #endif
 }
 
-/* ------------------------------------------------------------------ */
-/*  Hot reload (JS only)                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Hot reload (JS only)
+// ------------------------------------------------------------------
 
 bool dtr_console_reload(dtr_console_t *con)
 {
@@ -1214,11 +1226,11 @@ bool dtr_console_reload(dtr_console_t *con)
     dtr_runtime_t *new_rt = NULL;
     uint64_t       t_start;
 
-    /* PostFX snapshot for auto-preservation */
+    // PostFX snapshot for auto-preservation
     dtr_postfx_entry_t saved_pfx[DTR_POSTFX_MAX_STACK];
     int32_t            saved_pfx_count = 0;
 
-    /* Camera / draw state snapshot */
+    // Camera / draw state snapshot
     int32_t  saved_cam_x    = 0;
     int32_t  saved_cam_y    = 0;
     uint8_t  saved_color    = 0;
@@ -1230,18 +1242,18 @@ bool dtr_console_reload(dtr_console_t *con)
     int32_t  saved_cursor_y = 0;
     uint16_t saved_fill_pat = 0;
 
-    /* Fixed-update accumulator snapshot */
+    // Fixed-update accumulator snapshot
     float saved_fixed_acc = 0.0f;
 
-    /* Tween pool snapshot (in-flight tweens survive hot-reload) */
+    // Tween pool snapshot (in-flight tweens survive hot-reload)
     dtr_tween_t saved_tween;
 
-    /* Palette state snapshot */
+    // Palette state snapshot
     uint8_t saved_draw_pal[CONSOLE_PALETTE_SIZE];
     uint8_t saved_screen_pal[CONSOLE_PALETTE_SIZE];
     bool    saved_transparent[CONSOLE_PALETTE_SIZE];
 
-    /* Custom font snapshot */
+    // Custom font snapshot
     dtr_custom_font_t saved_custom_font = {0};
 
     if (con == NULL) {
@@ -1251,7 +1263,7 @@ bool dtr_console_reload(dtr_console_t *con)
     t_start = SDL_GetPerformanceCounter();
 
 #if DEV_BUILD
-    /* ---- 0. Run build command if configured (e.g. esbuild for TS) ---- */
+    // ---- 0. Run build command if configured (e.g. esbuild for TS) ----
     if (con->cart->build_command[0] != '\0') {
         SDL_PropertiesID props;
         SDL_Process     *proc;
@@ -1304,7 +1316,7 @@ bool dtr_console_reload(dtr_console_t *con)
     }
 #endif
 
-    /* ---- 1. Read new JS source from disk (before destroying anything) ---- */
+    // ---- 1. Read new JS source from disk (before destroying anything) ----
     SDL_snprintf(code_full, sizeof(code_full), "%s/%s", con->cart->base_path, con->cart->code_path);
     new_code = (char *)SDL_LoadFile(code_full, &new_len);
     if (new_code == NULL) {
@@ -1316,7 +1328,7 @@ bool dtr_console_reload(dtr_console_t *con)
         return false;
     }
 
-    /* ---- 2. Call _save() to capture game state (optional) ---- */
+    // ---- 2. Call _save() to capture game state (optional) ----
     if (con->runtime != NULL && con->runtime->ctx != NULL && !con->runtime->error_active) {
         JSValue global;
         JSValue func;
@@ -1359,7 +1371,7 @@ bool dtr_console_reload(dtr_console_t *con)
         JS_FreeValue(con->runtime->ctx, global);
     }
 
-    /* ---- 2b. Snapshot camera / draw state ---- */
+    // ---- 2b. Snapshot camera / draw state ----
     if (con->graphics != NULL) {
         saved_cam_x    = con->graphics->camera_x;
         saved_cam_y    = con->graphics->camera_y;
@@ -1377,20 +1389,20 @@ bool dtr_console_reload(dtr_console_t *con)
         saved_custom_font = con->graphics->custom_font;
     }
 
-    /* ---- 2c. Snapshot postfx stack ---- */
+    // ---- 2c. Snapshot postfx stack ----
     if (con->postfx != NULL && con->postfx->count > 0) {
         saved_pfx_count = con->postfx->count;
         SDL_memcpy(
             saved_pfx, con->postfx->stack, (size_t)saved_pfx_count * sizeof(dtr_postfx_entry_t));
     }
 
-    /* ---- 2d. Snapshot fixed-update accumulator ---- */
+    // ---- 2d. Snapshot fixed-update accumulator ----
     saved_fixed_acc = con->fixed_acc;
 
-    /* ---- 2e. Snapshot tween pool ---- */
+    // ---- 2e. Snapshot tween pool ----
     saved_tween = con->tween;
 
-    /* ---- 3. Create new runtime in temporary ---- */
+    // ---- 3. Create new runtime in temporary ----
     new_rt = dtr_runtime_create(con,
                                 (int32_t)(con->cart->runtime.mem_limit / (1024u * 1024u)),
                                 (int32_t)(con->cart->runtime.stack_limit / 1024u));
@@ -1405,7 +1417,7 @@ bool dtr_console_reload(dtr_console_t *con)
         return false;
     }
 
-    /* ---- 4. Register APIs and evaluate new code on temp runtime ---- */
+    // ---- 4. Register APIs and evaluate new code on temp runtime ----
     dtr_api_register_all(new_rt);
 
     if (!dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path)) {
@@ -1417,11 +1429,11 @@ bool dtr_console_reload(dtr_console_t *con)
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif
-        /* Old runtime + events stay intact; engine keeps running */
+        // Old runtime + events stay intact; engine keeps running
         return false;
     }
 
-    /* ---- 5. Eval succeeded — commit: tear down old runtime, keep event bus ---- */
+    // ---- 5. Eval succeeded — commit: tear down old runtime, keep event bus ----
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:cart_unload", JS_UNDEFINED);
         dtr_event_flush(con->events);
@@ -1430,24 +1442,24 @@ bool dtr_console_reload(dtr_console_t *con)
     dtr_event_clear(con->events, new_rt->ctx);
     dtr_runtime_destroy(con->runtime);
 
-    /* Stash previous code for undo */
+    // Stash previous code for undo
 #if DEV_BUILD
     SDL_free(con->prev_code);
-    con->prev_code     = con->cart->code; /* transfer ownership */
+    con->prev_code     = con->cart->code; // transfer ownership
     con->prev_code_len = con->cart->code_len;
 #else
     SDL_free(con->cart->code);
 #endif
 
-    /* Replace cart code buffer */
+    // Replace cart code buffer
     con->cart->code     = new_code;
     con->cart->code_len = new_len;
 
-    /* Install new runtime */
+    // Install new runtime
     con->runtime   = new_rt;
     con->cart->ctx = con->runtime->ctx;
 
-    /* ---- 6. Call _restore(state) if we have saved state ---- */
+    // ---- 6. Call _restore(state) if we have saved state ----
     if (saved_json != NULL) {
         JSValue global;
         JSValue func;
@@ -1490,14 +1502,14 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_free(saved_json);
     }
 
-    /* ---- 6b. Restore postfx stack ---- */
+    // ---- 6b. Restore postfx stack ----
     if (saved_pfx_count > 0 && con->postfx != NULL) {
         con->postfx->count = saved_pfx_count;
         SDL_memcpy(
             con->postfx->stack, saved_pfx, (size_t)saved_pfx_count * sizeof(dtr_postfx_entry_t));
     }
 
-    /* ---- 6c. Restore camera / draw state ---- */
+    // ---- 6c. Restore camera / draw state ----
     if (con->graphics != NULL) {
         con->graphics->camera_x     = saved_cam_x;
         con->graphics->camera_y     = saved_cam_y;
@@ -1514,31 +1526,33 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(con->graphics->transparent, saved_transparent, sizeof(saved_transparent));
         con->graphics->custom_font = saved_custom_font;
 
-        /* Reset in-progress transition to avoid stale visuals */
+        // Reset in-progress transition to avoid stale visuals
         SDL_memset(&con->graphics->transition, 0, sizeof(con->graphics->transition));
 
-        /* Reset draw list in case reload hit mid-batch */
+        // Reset draw list in case reload hit mid-batch
         con->graphics->draw_list.active = false;
         con->graphics->draw_list.count  = 0;
     }
 
-    /* ---- 6d. Restore fixed-update accumulator ---- */
+    // ---- 6d. Restore fixed-update accumulator ----
     con->fixed_acc = saved_fixed_acc;
 
-    /* ---- 6e. Restore tween pool (in-flight tweens survive hot-reload) ---- */
+    // ---- 6e. Restore tween pool (in-flight tweens survive hot-reload) ----
     con->tween = saved_tween;
 
-    /* ---- 6f. Particle pool already survives — it's heap-allocated and the
-     *          runtime swap doesn't touch it.  Nothing to do. ---- */
+    /*
+     * ---- 6f. Particle pool already survives — it's heap-allocated and the
+     * runtime swap doesn't touch it.  Nothing to do. ----
+     */
 
-    /* ---- 7. Call _init() ---- */
+    // ---- 7. Call _init() ----
     dtr_runtime_call(con->runtime, con->runtime->atom_init);
 
-    /* ---- 8. Fire sys:cart_load ---- */
+    // ---- 8. Fire sys:cart_load ----
     dtr_event_emit(con->events, "sys:cart_load", JS_UNDEFINED);
     dtr_event_flush(con->events);
 
-    /* ---- 9. Update watch mtime ---- */
+    // ---- 9. Update watch mtime ----
 
 #if DEV_BUILD
     {
@@ -1546,7 +1560,7 @@ bool dtr_console_reload(dtr_console_t *con)
     }
 #endif
 
-    /* ---- 10. Log result with timing ---- */
+    // ---- 10. Log result with timing ----
     {
         uint64_t t_end;
         double   elapsed_ms;
@@ -1558,16 +1572,16 @@ bool dtr_console_reload(dtr_console_t *con)
 
 #if DEV_BUILD
     ++con->reload_count;
-    con->reload_toast        = 1.0f; /* show "RELOADED" for 1 second */
+    con->reload_toast        = 1.0f; // show "RELOADED" for 1 second
     con->reload_toast_failed = false;
 #endif
 
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Destroy                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Destroy
+// ------------------------------------------------------------------
 
 void dtr_console_destroy(dtr_console_t *con)
 {
@@ -1575,27 +1589,27 @@ void dtr_console_destroy(dtr_console_t *con)
         return;
     }
 
-    /* Fire sys:quit before any cleanup */
+    // Fire sys:quit before any cleanup
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:quit", JS_UNDEFINED);
         dtr_event_flush(con->events);
     }
 
-    /* Fire sys:cart_unload */
+    // Fire sys:cart_unload
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:cart_unload", JS_UNDEFINED);
         dtr_event_flush(con->events);
     }
 
-    /* Persist before teardown */
+    // Persist before teardown
     dtr_cart_persist_save(con->cart);
 
     prv_console_cleanup(con);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: load cart assets                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: load cart assets
+// ------------------------------------------------------------------
 
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
@@ -1604,7 +1618,7 @@ static bool prv_load_cart_assets(dtr_console_t *con)
 
     cart = con->cart;
 
-    /* Sprites: load sheet from PNG or hex file */
+    // Sprites: load sheet from PNG or hex file
     if (cart->sprite_sheet_path[0] != '\0') {
         size_t path_len;
 
@@ -1618,7 +1632,7 @@ static bool prv_load_cart_assets(dtr_console_t *con)
         path_len = SDL_strlen(cart->sprite_sheet_path);
 
         if (path_len > 4 && SDL_strcmp(cart->sprite_sheet_path + path_len - 4, ".hex") == 0) {
-            /* Hex-encoded palette-indexed sheet */
+            // Hex-encoded palette-indexed sheet
             size_t hex_len = 0;
             char  *hex     = (char *)SDL_LoadFile(path_buf, &hex_len);
 
@@ -1633,7 +1647,7 @@ static bool prv_load_cart_assets(dtr_console_t *con)
                 SDL_free(hex);
             }
         } else {
-            /* PNG → RGBA → quantise to palette sheet */
+            // PNG → RGBA → quantise to palette sheet
             int32_t w = 0, h = 0;
 
             DTR_FREE(cart->sprite_rgba);
@@ -1656,7 +1670,7 @@ static bool prv_load_cart_assets(dtr_console_t *con)
 
 skip_sprites:
 
-    /* Sprite flags: load from hex if configured */
+    // Sprite flags: load from hex if configured
     if (cart->sprite_flags_path[0] != '\0') {
         size_t flags_len = 0;
         char  *flags_hex;
@@ -1677,8 +1691,8 @@ skip_sprites:
 
 skip_flags:
 
-    /* Maps: already parsed during cart_parse for baked carts */
-    /* For dev carts, import from source files */
+    // Maps: already parsed during cart_parse for baked carts
+    // For dev carts, import from source files
     if (!cart->baked) {
         for (int32_t idx = 0; idx < cart->map_count; ++idx) {
             const char *src;
@@ -1687,13 +1701,13 @@ skip_flags:
             src     = cart->map_paths[idx];
             src_len = SDL_strlen(src);
 
-            /* Validate and build full path */
+            // Validate and build full path
             if (!prv_validate_asset_path(src, cart->base_path, path_buf, sizeof(path_buf))) {
                 SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map path: %s", src);
                 continue;
             }
 
-            /* Detect format by extension */
+            // Detect format by extension
             if (src_len > 4 && SDL_strcmp(src + src_len - 4, ".tmj") == 0) {
                 dtr_import_tiled(path_buf, &cart->maps[idx], con->runtime->ctx);
             } else if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".ldtk") == 0) {
@@ -1702,7 +1716,7 @@ skip_flags:
         }
     }
 
-    /* SFX files */
+    // SFX files
     for (int32_t idx = 0; idx < cart->sfx_count; ++idx) {
         if (cart->sfx_paths[idx][0] != '\0') {
             size_t   len;
@@ -1724,7 +1738,7 @@ skip_flags:
         }
     }
 
-    /* Music files */
+    // Music files
     for (int32_t idx = 0; idx < cart->music_count; ++idx) {
         if (cart->music_paths[idx][0] != '\0') {
             size_t   len;
@@ -1747,7 +1761,7 @@ skip_flags:
         }
     }
 
-    /* JS source code */
+    // JS source code
     if (cart->code == NULL && cart->code_path[0] != '\0') {
         size_t len;
 
@@ -1767,9 +1781,9 @@ skip_flags:
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Asset hot reload                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Asset hot reload
+// ------------------------------------------------------------------
 
 bool dtr_console_reload_assets(dtr_console_t *con)
 {
@@ -1783,7 +1797,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
 
     t_start = SDL_GetPerformanceCounter();
 
-    /* Stop all playback before clearing audio assets (prevents use-after-free) */
+    // Stop all playback before clearing audio assets (prevents use-after-free)
     if (con->audio != NULL) {
         dtr_sfx_stop(con->audio, -1);
         dtr_mus_stop(con->audio, 0);
@@ -1791,7 +1805,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
         dtr_audio_clear_sfx(con->audio);
     }
 
-    /* Free existing map data to avoid leaks */
+    // Free existing map data to avoid leaks
     if (!con->cart->baked) {
         for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {
             dtr_cart_free_map(con->cart, idx);
@@ -1816,9 +1830,9 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: pause overlay                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: pause overlay
+// ------------------------------------------------------------------
 
 static void prv_render_pause_overlay(dtr_console_t *con)
 {
@@ -1828,16 +1842,16 @@ static void prv_render_pause_overlay(dtr_console_t *con)
 
     gfx = con->graphics;
 
-    /* Dim the existing framebuffer */
+    // Dim the existing framebuffer
     for (int32_t idx = 0; idx < con->fb_width * con->fb_height; ++idx) {
-        gfx->framebuffer[idx] = 0; /* Black fill */
+        gfx->framebuffer[idx] = 0; // Black fill
     }
 
     center_x = con->fb_width / 2 - 16;
     center_y = con->fb_height / 2 - 3;
     dtr_gfx_print(gfx, "PAUSED", center_x, center_y, 7);
 
-    /* Upload to screen */
+    // Upload to screen
     {
         void   *locked;
         int     pitch;
@@ -1862,9 +1876,9 @@ static void prv_render_pause_overlay(dtr_console_t *con)
     SDL_RenderPresent(con->renderer);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: error overlay                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: error overlay
+// ------------------------------------------------------------------
 
 static void prv_render_error_overlay(dtr_console_t *con)
 {
@@ -1876,14 +1890,14 @@ static void prv_render_error_overlay(dtr_console_t *con)
 
     gfx = con->graphics;
 
-    /* Black background */
+    // Black background
     SDL_memset(gfx->framebuffer, 0, (size_t)con->fb_width * (size_t)con->fb_height);
 
-    /* Red header bar */
+    // Red header bar
     dtr_gfx_rectfill(gfx, 0, 0, con->fb_width - 1, 10, 8);
     dtr_gfx_print(gfx, "RUNTIME ERROR", 2, 2, 7);
 
-    /* Line number (right-aligned in header) */
+    // Line number (right-aligned in header)
     if (con->runtime->error_line > 0) {
         int32_t tw;
 
@@ -1892,8 +1906,8 @@ static void prv_render_error_overlay(dtr_console_t *con)
         dtr_gfx_print(gfx, line_buf, con->fb_width - tw - 2, 2, 7);
     }
 
-    /* Word-wrapped error message */
-    max_chars = (con->fb_width - 4) / 4; /* 4px per char in default font */
+    // Word-wrapped error message
+    max_chars = (con->fb_width - 4) / 4; // 4px per char in default font
     if (max_chars < 1) {
         max_chars = 1;
     }
@@ -1908,7 +1922,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
 
         len = (int32_t)SDL_strlen(msg);
 
-        /* Find newline within range */
+        // Find newline within range
         chunk = (len < max_chars) ? len : max_chars;
         {
             int32_t ci;
@@ -1936,7 +1950,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
         }
     }
 
-    /* Hint at bottom */
+    // Hint at bottom
 #ifdef __EMSCRIPTEN__
     dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, 6);
 #elif DEV_BUILD

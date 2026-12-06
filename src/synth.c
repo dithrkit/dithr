@@ -8,9 +8,9 @@
 #include <SDL3/SDL.h>
 #include <math.h>
 
-/* ------------------------------------------------------------------ */
-/*  Pitch-to-frequency table (equal temperament, A4 = 440 Hz)          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Pitch-to-frequency table (equal temperament, A4 = 440 Hz)
+// ------------------------------------------------------------------
 
 /**
  * Pitch 1 = C-0 (16.35 Hz), pitch 96 = B-7 (3951.07 Hz).
@@ -19,7 +19,7 @@
  *
  * Precomputed to avoid per-sample powf() calls in the render loop.
  */
-/* clang-format off */
+// clang-format off
 static const float prv_pitch_table[97] = {
     0.0f,          /*  0: rest / invalid */
     16.351598f,    /*  1: C-0  */   17.323914f,    /*  2: C#0  */
@@ -71,7 +71,7 @@ static const float prv_pitch_table[97] = {
     3322.437500f,  /* 93: G#7  */ 3520.000000f,    /* 94: A-7  */
     3729.310059f,  /* 95: A#7  */ 3951.066406f,    /* 96: B-7  */
 };
-/* clang-format on */
+// clang-format on
 
 static float prv_pitch_freq(uint8_t pitch)
 {
@@ -86,9 +86,9 @@ float dtr_synth_pitch_freq(uint8_t pitch)
     return prv_pitch_freq(pitch);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Note name lookup                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Note name lookup
+// ------------------------------------------------------------------
 
 static const char *prv_note_names[] = {
     "C-",
@@ -120,9 +120,9 @@ const char *dtr_synth_note_name(uint8_t pitch)
     return buf;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Waveform generators (return -1.0 .. 1.0)                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Waveform generators (return -1.0 .. 1.0)
+// ------------------------------------------------------------------
 
 static float prv_polyblep(float ttt, float dtp)
 {
@@ -144,30 +144,30 @@ static float prv_waveform_ns(uint8_t wave, float phase, uint32_t *noise_state)
 
     switch (wave) {
         case DTR_WAVE_TRIANGLE:
-            /* peak ±0.50 */
+            // peak ±0.50
             return (1.0f - SDL_fabsf(4.0f * phase - 2.0f)) * 0.5f;
 
         case DTR_WAVE_TILTSAW:
-            /* Asymmetric triangle, ramp 87.5% up / 12.5% down, peak ±0.50 */
+            // Asymmetric triangle, ramp 87.5% up / 12.5% down, peak ±0.50
             val = 0.875f;
             ret = phase < val ? 2.0f * phase / val - 1.0f :
                                 2.0f * (1.0f - phase) / (1.0f - val) - 1.0f;
             return ret * 0.5f;
 
         case DTR_WAVE_SAW:
-            /* peak ±0.327 */
+            // peak ±0.327
             return 0.653f * (phase < 0.5f ? phase : phase - 1.0f);
 
         case DTR_WAVE_SQUARE:
-            /* 50% duty, peak ±0.25 */
+            // 50% duty, peak ±0.25
             return phase < 0.5f ? 0.25f : -0.25f;
 
         case DTR_WAVE_PULSE:
-            /* ~31.6% duty, peak ±0.25 */
+            // ~31.6% duty, peak ±0.25
             return phase < 0.316f ? 0.25f : -0.25f;
 
         case DTR_WAVE_ORGAN:
-            /* Dual-speed triangle, peak ±0.333 */
+            // Dual-speed triangle, peak ±0.333
             ret = phase < 0.5f ? 3.0f - SDL_fabsf(24.0f * phase - 6.0f) :
                                  1.0f - SDL_fabsf(16.0f * phase - 12.0f);
             return ret / 9.0f;
@@ -176,7 +176,7 @@ static float prv_waveform_ns(uint8_t wave, float phase, uint32_t *noise_state)
             return dtr_synth_noise(noise_state) * 0.5f;
 
         case DTR_WAVE_PHASER:
-            /* Two detuned triangles, peak ±0.50 */
+            // Two detuned triangles, peak ±0.50
             ret = 2.0f - SDL_fabsf(8.0f * phase - 4.0f);
             ret += 1.0f - SDL_fabsf(4.0f * phase - 2.0f);
             return ret / 6.0f;
@@ -207,7 +207,7 @@ static float prv_waveform_bl_ns(uint8_t wave, float phase, float dtp, uint32_t *
 
     switch (wave) {
         case DTR_WAVE_SQUARE:
-            /* Peak ±0.25 — PolyBLEP at 50% duty */
+            // Peak ±0.25 — PolyBLEP at 50% duty
             val = phase < 0.5f ? 0.25f : -0.25f;
             val += prv_polyblep(phase, dtp) * 0.25f;
             blp = phase + 0.5f;
@@ -218,7 +218,7 @@ static float prv_waveform_bl_ns(uint8_t wave, float phase, float dtp, uint32_t *
             return val;
 
         case DTR_WAVE_PULSE:
-            /* Peak ±0.25 — PolyBLEP at ~31.6% duty */
+            // Peak ±0.25 — PolyBLEP at ~31.6% duty
             val = phase < 0.316f ? 0.25f : -0.25f;
             val += prv_polyblep(phase, dtp) * 0.25f;
             blp = phase + (1.0f - 0.316f);
@@ -229,13 +229,13 @@ static float prv_waveform_bl_ns(uint8_t wave, float phase, float dtp, uint32_t *
             return val;
 
         case DTR_WAVE_SAW:
-            /* Peak ±0.327 — PolyBLEP on naive saw */
+            // Peak ±0.327 — PolyBLEP on naive saw
             val = 0.653f * (phase < 0.5f ? phase : phase - 1.0f);
             val -= prv_polyblep(phase, dtp) * 0.327f;
             return val;
 
         default:
-            /* Triangle, tilted_saw, organ, noise, phaser — no discontinuity */
+            // Triangle, tilted_saw, organ, noise, phaser — no discontinuity
             return prv_waveform_ns(wave, phase, noise_state);
     }
 }
@@ -246,15 +246,15 @@ float dtr_synth_waveform_bl(uint8_t wave, float phase, float dtp)
     return prv_waveform_bl_ns(wave, phase, dtp, &pub_noise_state);
 }
 
-/* ------------------------------------------------------------------ */
-/*  PCM rendering                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// PCM rendering
+// ------------------------------------------------------------------
 
 int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
 {
-    int32_t  spn;        /* samples per note */
-    int32_t  total;      /* total samples */
-    int32_t  note_count; /* how many notes to render */
+    int32_t  spn;        // samples per note
+    int32_t  total;      // total samples
+    int32_t  note_count; // how many notes to render
     int16_t *buf;
     int32_t  idx;
     float    phase;
@@ -296,17 +296,19 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
     idx   = 0;
     phase = 0.0f;
 
-    /* Reset noise state for deterministic output */
+    // Reset noise state for deterministic output
     noise_state = 0x12345678;
 
     {
-        uint8_t prev_key = 49; /* C-4 (261.6 Hz) */
+        uint8_t prev_key = 49; // C-4 (261.6 Hz)
         float   prev_vol = 0.0f;
         int32_t first_nti;
         float   smooth_vol_off;
 
-        /* Initialize volume smoother to the first note's volume so the
-         * opening of the SFX doesn't get an unintended ramp-up. */
+        /*
+         * Initialize volume smoother to the first note's volume so the
+         * opening of the SFX doesn't get an unintended ramp-up.
+         */
         first_nti = 0;
         if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
             sfx->loop_start < DTR_SYNTH_NOTES) {
@@ -321,7 +323,7 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
             uint8_t                 wave;
             int32_t                 nti;
 
-            /* Map rendered index to actual note index, wrapping in loop region */
+            // Map rendered index to actual note index, wrapping in loop region
             if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
                 sfx->loop_end < DTR_SYNTH_NOTES) {
                 int32_t loop_len;
@@ -331,18 +333,18 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
             } else {
                 nti = rendered;
             }
-            note      = &sfx->notes[nti]; /* NOLINT(clang-analyzer-security.ArrayBound) */
+            note      = &sfx->notes[nti]; // NOLINT(clang-analyzer-security.ArrayBound)
             base_freq = prv_pitch_freq(note->pitch);
             vol       = (float)note->volume / 7.0f;
             wave      = note->waveform;
 
             if (note->pitch == 0 || vol <= 0.0f) {
-                /* Rest — silence */
+                // Rest — silence
                 for (int32_t sid = 0; sid < spn; ++sid) {
                     buf[idx++] = 0;
                 }
                 phase = 0.0f;
-                /* Update previous-note tracking for slide */
+                // Update previous-note tracking for slide
                 if (prev_key != note->pitch) {
                     prev_vol = prev_key > 0 ? vol : 0.0f;
                 }
@@ -359,13 +361,13 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
 
                 frac = (float)sid / (float)spn;
 
-                /* Apply effects */
+                // Apply effects
                 cur_freq   = base_freq;
                 sample_vol = vol;
 
                 switch (note->effect) {
                     case DTR_FX_SLIDE: {
-                        /* Slide from previous note's pitch/vol to current */
+                        // Slide from previous note's pitch/vol to current
                         float prev_freq;
 
                         prev_freq  = prev_key > 0 ? prv_pitch_freq(prev_key) : base_freq;
@@ -374,7 +376,7 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                         break;
                     }
                     case DTR_FX_VIBRATO: {
-                        /* Triangle-wave LFO at 7.5 Hz, ±quarter semitone */
+                        // Triangle-wave LFO at 7.5 Hz, ±quarter semitone
                         float time_s;
                         float ttt;
 
@@ -397,8 +399,10 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                         break;
                     case DTR_FX_ARPF:
                     case DTR_FX_ARPS: {
-                        /* 4-note group arpeggio.
-                         * Cycles through notes (nti & ~3) .. (nti & ~3)+3. */
+                        /*
+                         * 4-note group arpeggio.
+                         * Cycles through notes (nti & ~3) .. (nti & ~3)+3.
+                         */
                         float   time_s;
                         int32_t mrate;
                         int32_t ncyc;
@@ -417,10 +421,12 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                         break;
                 }
 
-                /* Smooth volume transitions at note boundaries (prevents
+                /*
+                 * Smooth volume transitions at note boundaries (prevents
                  * pops when a fade-out note is followed by a loud note).
                  * Fade effects supply their own envelope so they bypass
-                 * the slow smoother — just keep smooth_vol_off in sync. */
+                 * the slow smoother — just keep smooth_vol_off in sync.
+                 */
                 if (note->effect == DTR_FX_FADE_IN || note->effect == DTR_FX_FADE_OUT) {
                     smooth_vol_off = sample_vol;
                 } else {
@@ -435,8 +441,10 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                     sample_vol = smooth_vol_off;
                 }
 
-                /* ADSR envelope — applied per-note when at least one
-                 * timing field is non-zero (backward compatible). */
+                /*
+                 * ADSR envelope — applied per-note when at least one
+                 * timing field is non-zero (backward compatible).
+                 */
                 if ((sfx->env_attack | sfx->env_decay | sfx->env_release) != 0) {
                     int32_t atk;
                     int32_t dec;
@@ -450,39 +458,39 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                     sus = (float)sfx->env_sustain / 255.0f;
 
                     if (sid < atk) {
-                        /* Attack: ramp 0 → 1 */
+                        // Attack: ramp 0 → 1
                         env = (float)sid / (float)atk;
                     } else if (sid < atk + dec) {
-                        /* Decay: ramp 1 → sustain level */
+                        // Decay: ramp 1 → sustain level
                         float df;
 
                         df  = (float)(sid - atk) / (float)dec;
                         env = 1.0f - df * (1.0f - sus);
                     } else if (rel > 0 && sid >= spn - rel) {
-                        /* Release: ramp sustain → 0 */
+                        // Release: ramp sustain → 0
                         float rf;
 
                         rf  = (float)(sid - (spn - rel)) / (float)rel;
                         env = sus * (1.0f - rf);
                     } else {
-                        /* Sustain: hold at sustain level */
+                        // Sustain: hold at sustain level
                         env = sus;
                     }
 
                     sample_vol *= env;
                 }
 
-                /* Advance phase */
+                // Advance phase
                 freq = cur_freq;
                 phase += freq / (float)DTR_SYNTH_SAMPLE_RATE;
                 phase -= SDL_floorf(phase);
 
-                /* Generate waveform sample (band-limited) */
+                // Generate waveform sample (band-limited)
                 cur_phase = phase;
                 sample    = prv_waveform_bl_ns(
                     wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE, &noise_state);
 
-                /* Apply volume and clamp */
+                // Apply volume and clamp
                 sample *= sample_vol;
                 if (sample > 1.0f) {
                     sample = 1.0f;
@@ -494,15 +502,15 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                 buf[idx++] = (int16_t)(sample * 32767.0f);
             }
 
-            /* Update previous-note tracking for slide */
+            // Update previous-note tracking for slide
             if (prev_key != note->pitch) {
                 prev_vol = prev_key > 0 ? vol : 0.0f;
             }
             prev_key = note->pitch;
         }
-    } /* end prev_key/prev_vol scope */
+    } // end prev_key/prev_vol scope
 
-    /* Fade-out ramp for non-looping SFX to prevent click at end */
+    // Fade-out ramp for non-looping SFX to prevent click at end
     if (!(sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
           sfx->loop_end < DTR_SYNTH_NOTES)) {
         int32_t ramp;

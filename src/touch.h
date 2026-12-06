@@ -10,7 +10,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_MAX_FINGERS 10
 
@@ -36,7 +36,7 @@ typedef struct dtr_touch_state {
     dtr_finger_t fingers[DTR_MAX_FINGERS];
     int32_t      count; /**< Number of active fingers */
 
-    /* Framebuffer dimensions for coordinate mapping */
+    // Framebuffer dimensions for coordinate mapping
     int32_t fb_width;
     int32_t fb_height;
 } dtr_touch_state_t;
@@ -74,7 +74,7 @@ void dtr_touch_on_motion(dtr_touch_state_t *touch,
  */
 void dtr_touch_on_up(dtr_touch_state_t *touch, int64_t finger_id);
 
-/* Query helpers */
+// Query helpers
 int32_t dtr_touch_count(dtr_touch_state_t *touch);
 bool    dtr_touch_active(dtr_touch_state_t *touch, int32_t index);
 bool    dtr_touch_pressed(dtr_touch_state_t *touch, int32_t index);
@@ -87,6 +87,6 @@ float   dtr_touch_pressure(dtr_touch_state_t *touch, int32_t index);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_TOUCH_H */
+#endif // DTR_TOUCH_H

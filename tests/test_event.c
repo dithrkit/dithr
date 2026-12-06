@@ -10,9 +10,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 static JSRuntime *s_rt;
 static JSContext *s_ctx;
@@ -31,9 +31,9 @@ static void prv_teardown(void)
     s_rt  = NULL;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 static void test_event_create_destroy(void)
 {
@@ -48,9 +48,9 @@ static void test_event_create_destroy(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Emit without handlers — should not crash                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Emit without handlers — should not crash
+// ------------------------------------------------------------------
 
 static void test_event_emit_no_handlers(void)
 {
@@ -70,11 +70,11 @@ static void test_event_emit_no_handlers(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  on / emit / flush — handler is called                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// on / emit / flush — handler is called
+// ------------------------------------------------------------------
 
-/* We detect the call by having the handler set a global flag */
+// We detect the call by having the handler set a global flag
 static const char *HANDLER_SRC =
     "globalThis.__called = 0;\n"
     "globalThis.__handler = function(payload) { globalThis.__called++; };\n";
@@ -95,7 +95,7 @@ static JSValue prv_get_handler(JSContext *ctx)
     JSValue global  = JS_GetGlobalObject(ctx);
     JSValue handler = JS_GetPropertyStr(ctx, global, "__handler");
     JS_FreeValue(ctx, global);
-    return handler; /* caller must free */
+    return handler; // caller must free
 }
 
 static void test_event_on_and_flush(void)
@@ -105,7 +105,7 @@ static void test_event_on_and_flush(void)
 
     prv_setup();
 
-    /* Install handler function in JS */
+    // Install handler function in JS
     {
         JSValue r = JS_Eval(s_ctx, HANDLER_SRC, strlen(HANDLER_SRC), "<test>", JS_EVAL_TYPE_GLOBAL);
         JS_FreeValue(s_ctx, r);
@@ -117,13 +117,13 @@ static void test_event_on_and_flush(void)
     dtr_event_on(bus, "test:ping", handler);
     JS_FreeValue(s_ctx, handler);
 
-    /* Emit and flush */
+    // Emit and flush
     dtr_event_emit(bus, "test:ping", JS_UNDEFINED);
     dtr_event_flush(bus);
 
     DTR_ASSERT_EQ_INT(prv_get_called(s_ctx), 1);
 
-    /* Emit again — handler persists */
+    // Emit again — handler persists
     dtr_event_emit(bus, "test:ping", JS_UNDEFINED);
     dtr_event_flush(bus);
 
@@ -134,9 +134,9 @@ static void test_event_on_and_flush(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  once — handler fires once then auto-removes                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// once — handler fires once then auto-removes
+// ------------------------------------------------------------------
 
 static void test_event_once(void)
 {
@@ -158,7 +158,7 @@ static void test_event_once(void)
     dtr_event_flush(bus);
     DTR_ASSERT_EQ_INT(prv_get_called(s_ctx), 1);
 
-    /* Second emit should not fire the handler */
+    // Second emit should not fire the handler
     dtr_event_emit(bus, "test:one", JS_UNDEFINED);
     dtr_event_flush(bus);
     DTR_ASSERT_EQ_INT(prv_get_called(s_ctx), 1);
@@ -168,9 +168,9 @@ static void test_event_once(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  off — remove handler by handle                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// off — remove handler by handle
+// ------------------------------------------------------------------
 
 static void test_event_off(void)
 {
@@ -189,7 +189,7 @@ static void test_event_off(void)
     handle  = dtr_event_on(bus, "test:rem", handler);
     JS_FreeValue(s_ctx, handler);
 
-    /* Remove before any emit */
+    // Remove before any emit
     dtr_event_off(bus, handle);
 
     dtr_event_emit(bus, "test:rem", JS_UNDEFINED);
@@ -201,9 +201,9 @@ static void test_event_off(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Wrong event name — handler should not fire                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Wrong event name — handler should not fire
+// ------------------------------------------------------------------
 
 static void test_event_wrong_name(void)
 {
@@ -230,9 +230,9 @@ static void test_event_wrong_name(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Queue overflow — events beyond limit are dropped                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Queue overflow — events beyond limit are dropped
+// ------------------------------------------------------------------
 
 static void test_event_queue_overflow(void)
 {
@@ -241,17 +241,17 @@ static void test_event_queue_overflow(void)
     prv_setup();
     bus = dtr_event_create(s_ctx);
 
-    /* Fill the queue to capacity */
+    // Fill the queue to capacity
     for (int32_t idx = 0; idx < DTR_EVENT_MAX_QUEUED; ++idx) {
         dtr_event_emit(bus, "test:flood", JS_UNDEFINED);
     }
     DTR_ASSERT_EQ_INT(bus->queue_count, DTR_EVENT_MAX_QUEUED);
 
-    /* One more emit should be silently dropped */
+    // One more emit should be silently dropped
     dtr_event_emit(bus, "test:overflow", JS_UNDEFINED);
     DTR_ASSERT_EQ_INT(bus->queue_count, DTR_EVENT_MAX_QUEUED);
 
-    /* Flush to clean up */
+    // Flush to clean up
     dtr_event_flush(bus);
     DTR_ASSERT_EQ_INT(bus->queue_count, 0);
 
@@ -260,9 +260,9 @@ static void test_event_queue_overflow(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Handler slot exhaustion                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Handler slot exhaustion
+// ------------------------------------------------------------------
 
 static void test_event_handler_overflow(void)
 {
@@ -279,13 +279,13 @@ static void test_event_handler_overflow(void)
     bus     = dtr_event_create(s_ctx);
     handler = prv_get_handler(s_ctx);
 
-    /* Register max handlers */
+    // Register max handlers
     for (int32_t idx = 0; idx < DTR_EVENT_MAX_HANDLERS; ++idx) {
         handle = dtr_event_on(bus, "test:slot", handler);
         DTR_ASSERT(handle >= 0);
     }
 
-    /* Next registration should fail */
+    // Next registration should fail
     handle = dtr_event_on(bus, "test:slot", handler);
     DTR_ASSERT_EQ_INT(handle, -1);
 
@@ -295,9 +295,9 @@ static void test_event_handler_overflow(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  destroy(NULL) — must not crash                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// destroy(NULL) — must not crash
+// ------------------------------------------------------------------
 
 static void test_event_destroy_null(void)
 {
@@ -305,9 +305,9 @@ static void test_event_destroy_null(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  FIFO ordering — events dispatched in emit order                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// FIFO ordering — events dispatched in emit order
+// ------------------------------------------------------------------
 
 static const char *FIFO_HANDLER_SRC = "globalThis.__order = [];\n"
                                       "globalThis.__fifo_handler = function(payload) {\n"
@@ -337,7 +337,7 @@ static void test_event_fifo_order(void)
     dtr_event_on(bus, "test:seq", handler);
     JS_FreeValue(s_ctx, handler);
 
-    /* Emit three events with distinct integer payloads */
+    // Emit three events with distinct integer payloads
     for (int32_t i = 1; i <= 3; ++i) {
         dtr_event_emit(bus, "test:seq", JS_NewInt32(s_ctx, i));
     }
@@ -346,7 +346,7 @@ static void test_event_fifo_order(void)
     dtr_event_flush(bus);
     DTR_ASSERT_EQ_INT(bus->queue_count, 0);
 
-    /* Verify __order === [1, 2, 3] */
+    // Verify __order === [1, 2, 3]
     {
         JSValue global = JS_GetGlobalObject(s_ctx);
         JSValue arr    = JS_GetPropertyStr(s_ctx, global, "__order");
@@ -373,9 +373,9 @@ static void test_event_fifo_order(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  clear — resets handlers and queue, rebinds context                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// clear — resets handlers and queue, rebinds context
+// ------------------------------------------------------------------
 
 static void test_event_clear_resets_handlers(void)
 {
@@ -384,15 +384,15 @@ static void test_event_clear_resets_handlers(void)
     prv_setup();
     bus = dtr_event_create(s_ctx);
 
-    /* Queue an event without any handler */
+    // Queue an event without any handler
     dtr_event_emit(bus, "test:clear", JS_UNDEFINED);
     DTR_ASSERT_EQ_INT(bus->queue_count, 1);
 
-    /* Clear should remove the queued event */
+    // Clear should remove the queued event
     dtr_event_clear(bus, s_ctx);
     DTR_ASSERT_EQ_INT(bus->queue_count, 0);
 
-    /* Verify no active handlers remain */
+    // Verify no active handlers remain
     for (int32_t i = 0; i < DTR_EVENT_MAX_HANDLERS; ++i) {
         DTR_ASSERT(!bus->handlers[i].active);
     }
@@ -407,13 +407,13 @@ static void test_event_clear_with_handler(void)
     dtr_event_bus_t *bus;
     JSValue          handler;
     int32_t          handle;
-    /* Use a no-op handler without closure references to avoid GC cycle issues */
+    // Use a no-op handler without closure references to avoid GC cycle issues
     static const char *NOOP_SRC = "globalThis.__noop = function() {};\n";
 
     prv_setup();
     bus = dtr_event_create(s_ctx);
 
-    /* Register a handler */
+    // Register a handler
     {
         JSValue r = JS_Eval(s_ctx, NOOP_SRC, strlen(NOOP_SRC), "<test>", JS_EVAL_TYPE_GLOBAL);
         JS_FreeValue(s_ctx, r);
@@ -427,7 +427,7 @@ static void test_event_clear_with_handler(void)
     JS_FreeValue(s_ctx, handler);
     DTR_ASSERT(handle >= 0);
 
-    /* Clear should deactivate all handlers */
+    // Clear should deactivate all handlers
     dtr_event_clear(bus, s_ctx);
 
     for (int32_t i = 0; i < DTR_EVENT_MAX_HANDLERS; ++i) {
@@ -441,14 +441,14 @@ static void test_event_clear_with_handler(void)
 
 static void test_event_clear_null_safe(void)
 {
-    /* Passing NULL should not crash */
+    // Passing NULL should not crash
     dtr_event_clear(NULL, NULL);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Re-emit during flush — chained events must not corrupt in-flight   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Re-emit during flush — chained events must not corrupt in-flight
+// ------------------------------------------------------------------
 
 static const char *REEMIT_SRC =
     "globalThis.__score = 0;\n"
@@ -468,7 +468,7 @@ static void test_event_reemit_during_flush(void)
     }
     bus = dtr_event_create(s_ctx);
 
-    /* Register a handler on 'a' that emits 'b' */
+    // Register a handler on 'a' that emits 'b'
     {
         static const char *CHAIN_SRC =
             "globalThis.__chainHandler = function(p) {\n"
@@ -482,7 +482,7 @@ static void test_event_reemit_during_flush(void)
         JS_FreeValue(s_ctx, r);
     }
 
-    /* Register score handler on 'collect' */
+    // Register score handler on 'collect'
     {
         JSValue global = JS_GetGlobalObject(s_ctx);
         handler        = JS_GetPropertyStr(s_ctx, global, "__scoreHandler");
@@ -491,7 +491,7 @@ static void test_event_reemit_during_flush(void)
     dtr_event_on(bus, "collect", handler);
     JS_FreeValue(s_ctx, handler);
 
-    /* Register spawn handler on 'spawn' */
+    // Register spawn handler on 'spawn'
     {
         JSValue global = JS_GetGlobalObject(s_ctx);
         handler        = JS_GetPropertyStr(s_ctx, global, "__spawnHandler");
@@ -500,10 +500,12 @@ static void test_event_reemit_during_flush(void)
     dtr_event_on(bus, "spawn", handler);
     JS_FreeValue(s_ctx, handler);
 
-    /* Simulate the problematic pattern: emit 'collect', then before flush
-       completes, emit 'spawn' into the same queue.  We do this by emitting
-       both before flush — the key property is that flushing the first event
-       must not corrupt the second. */
+    /*
+     * Simulate the problematic pattern: emit 'collect', then before flush
+     * completes, emit 'spawn' into the same queue.  We do this by emitting
+     * both before flush — the key property is that flushing the first event
+     * must not corrupt the second.
+     */
     {
         JSValue payload = JS_NewObject(s_ctx);
         JS_SetPropertyStr(s_ctx, payload, "value", JS_NewInt32(s_ctx, 10));
@@ -515,7 +517,7 @@ static void test_event_reemit_during_flush(void)
     dtr_event_flush(bus);
     DTR_ASSERT_EQ_INT(bus->queue_count, 0);
 
-    /* Both handlers should have fired */
+    // Both handlers should have fired
     {
         JSValue global = JS_GetGlobalObject(s_ctx);
         JSValue sv     = JS_GetPropertyStr(s_ctx, global, "__score");
@@ -534,9 +536,9 @@ static void test_event_reemit_during_flush(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Queue accepts up to 256 events after capacity increase             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Queue accepts up to 256 events after capacity increase
+// ------------------------------------------------------------------
 
 static void test_event_queue_large_burst(void)
 {
@@ -545,13 +547,13 @@ static void test_event_queue_large_burst(void)
     prv_setup();
     bus = dtr_event_create(s_ctx);
 
-    /* Emit 200 events — well beyond the old limit of 64 */
+    // Emit 200 events — well beyond the old limit of 64
     for (int32_t idx = 0; idx < 200; ++idx) {
         dtr_event_emit(bus, "test:burst", JS_UNDEFINED);
     }
     DTR_ASSERT_EQ_INT(bus->queue_count, 200);
 
-    /* Flush successfully */
+    // Flush successfully
     dtr_event_flush(bus);
     DTR_ASSERT_EQ_INT(bus->queue_count, 0);
 
@@ -560,9 +562,9 @@ static void test_event_queue_large_burst(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(int argc, char *argv[])
 {

@@ -8,9 +8,9 @@
 
 #define PFX(ctx) (dtr_api_get_console(ctx)->postfx)
 
-/* ------------------------------------------------------------------ */
-/*  Low-level stack manipulation (push / pop / clear / set)            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Low-level stack manipulation (push / pop / clear / set)
+// ------------------------------------------------------------------
 
 static JSValue js_postfx_push(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -59,9 +59,9 @@ static JSValue js_postfx_set(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  postfx.use(name)  — set active effect by name, return chain obj   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// postfx.use(name)  — set active effect by name, return chain obj
+// ------------------------------------------------------------------
 
 static JSValue
 js_postfx_chain_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -104,16 +104,16 @@ static JSValue js_postfx_use(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_UNDEFINED;
     }
 
-    /* Return a chain object { _idx, set() } */
+    // Return a chain object { _idx, set() }
     chain = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, chain, "_idx", JS_NewInt32(ctx, index));
     JS_SetPropertyStr(ctx, chain, "set", JS_NewCFunction(ctx, js_postfx_chain_set, "set", 2));
     return chain;
 }
 
-/* ------------------------------------------------------------------ */
-/*  postfx.stack(names)  — apply an array of effects at once           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// postfx.stack(names)  — apply an array of effects at once
+// ------------------------------------------------------------------
 
 static JSValue js_postfx_stack(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -150,9 +150,9 @@ static JSValue js_postfx_stack(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  postfx.available()  — return array of built-in effect names        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// postfx.available()  — return array of built-in effect names
+// ------------------------------------------------------------------
 
 static JSValue
 js_postfx_available(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -173,9 +173,9 @@ js_postfx_available(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  postfx.save() / postfx.restore()  — snapshot effect stack          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// postfx.save() / postfx.restore()  — snapshot effect stack
+// ------------------------------------------------------------------
 
 static JSValue js_postfx_save(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -217,7 +217,7 @@ js_postfx_useShader(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_FALSE;
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_postfx_funcs[] = {
     JS_CFUNC_DEF("push", 2, js_postfx_push),
@@ -239,7 +239,7 @@ void dtr_postfx_api_register(JSContext *ctx, JSValue global)
     ns = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, ns, js_postfx_funcs, countof(js_postfx_funcs));
 
-    /* Effect ID constants */
+    // Effect ID constants
     JS_SetPropertyStr(ctx, ns, "NONE", JS_NewInt32(ctx, DTR_POSTFX_NONE));
     JS_SetPropertyStr(ctx, ns, "CRT", JS_NewInt32(ctx, DTR_POSTFX_CRT));
     JS_SetPropertyStr(ctx, ns, "SCANLINES", JS_NewInt32(ctx, DTR_POSTFX_SCANLINES));

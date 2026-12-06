@@ -9,9 +9,9 @@
 #include "../mouse.h"
 #include "api_common.h"
 
-/* ------------------------------------------------------------------ */
-/*  Timing                                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Timing
+// ------------------------------------------------------------------
 
 static JSValue js_sys_time(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -74,9 +74,9 @@ js_sys_set_target_fps(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Fixed-update timing                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Fixed-update timing
+// ------------------------------------------------------------------
 
 static JSValue
 js_sys_fixed_delta(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -116,9 +116,9 @@ js_sys_set_target_ups(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Display info                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Display info
+// ------------------------------------------------------------------
 
 static JSValue js_sys_width(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -136,9 +136,9 @@ static JSValue js_sys_height(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewInt32(ctx, dtr_api_get_console(ctx)->fb_height);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Identity                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Identity
+// ------------------------------------------------------------------
 
 static JSValue js_sys_version(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -166,9 +166,9 @@ static JSValue js_sys_platform(JSContext *ctx, JSValueConst this_val, int argc, 
 #endif
 }
 
-/* ------------------------------------------------------------------ */
-/*  Logging                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Logging
+// ------------------------------------------------------------------
 
 static JSValue js_sys_log(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -221,9 +221,9 @@ static JSValue js_sys_error(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 static JSValue js_sys_pause(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -348,9 +348,9 @@ js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
                                                   dtr_api_opt_int(ctx, argc, argv, 1, 0)));
 }
 
-/* ------------------------------------------------------------------ */
-/*  Config / limits                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Config / limits
+// ------------------------------------------------------------------
 
 static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -391,7 +391,7 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
         return result;
     }
 
-    /* No path: return full config object */
+    // No path: return full config object
     {
         JSValue obj;
         JSValue disp;
@@ -470,9 +470,9 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  System stat query                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// System stat query
+// ------------------------------------------------------------------
 
 static JSValue js_sys_stat(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -485,48 +485,48 @@ static JSValue js_sys_stat(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
     switch (n) {
         case 0:
-            /* Memory usage (approximate) */
+            // Memory usage (approximate)
             return JS_NewFloat64(ctx, 0.0);
         case 1:
-            /* CPU usage (frame time / target) */
+            // CPU usage (frame time / target)
             return JS_NewFloat64(ctx, (double)(con->delta * (float)con->target_fps));
         case 7:
-            /* FPS */
+            // FPS
             return JS_NewFloat64(ctx, 1.0 / (con->delta > 0.0f ? con->delta : 0.016f));
         case 30:
-            /* key pressed */
+            // key pressed
             return JS_FALSE;
         case 31:
-            /* key char */
+            // key char
             return JS_NewString(ctx, "");
         case 32:
-            /* mouse x */
+            // mouse x
             return JS_NewFloat64(ctx, (double)con->mouse->x);
         case 33:
-            /* mouse y */
+            // mouse y
             return JS_NewFloat64(ctx, (double)con->mouse->y);
         case 34:
-            /* mouse buttons bitmask */
+            // mouse buttons bitmask
             return JS_NewInt32(ctx,
                                (con->mouse->btn_current[0] ? 1 : 0) |
                                    (con->mouse->btn_current[1] ? 2 : 0) |
                                    (con->mouse->btn_current[2] ? 4 : 0));
         case 36:
-            /* mouse wheel */
+            // mouse wheel
             return JS_NewFloat64(ctx, (double)con->mouse->wheel);
         case 80:
-            /* UTC year */
+            // UTC year
         case 90:
-            /* Ticks */
+            // Ticks
             return JS_NewFloat64(ctx, (double)SDL_GetTicks());
         default:
             return JS_NewFloat64(ctx, 0.0);
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Master volume                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Master volume
+// ------------------------------------------------------------------
 
 static JSValue js_sys_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -542,7 +542,7 @@ static JSValue js_sys_volume(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewFloat64(ctx, (double)dtr_audio_get_master_volume(con->audio));
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static JSValue js_sys_perf(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -579,9 +579,9 @@ static JSValue js_sys_perf(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return obj;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Perf markers                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Perf markers
+// ------------------------------------------------------------------
 
 static JSValue
 js_sys_perf_begin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -601,7 +601,7 @@ js_sys_perf_begin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_UNDEFINED;
     }
 
-    /* Reuse existing slot with the same label, or allocate a new one */
+    // Reuse existing slot with the same label, or allocate a new one
     idx = -1;
     for (int32_t i = 0; i < con->perf_marker_count; ++i) {
         if (SDL_strcmp(con->perf_markers[i].label, label) == 0) {
@@ -678,9 +678,9 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Clipboard                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Clipboard
+// ------------------------------------------------------------------
 
 static JSValue
 js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -717,9 +717,9 @@ js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  File I/O (sandboxed to cart directory)                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// File I/O (sandboxed to cart directory)
+// ------------------------------------------------------------------
 
 /**
  * \brief           Resolve a relative path against the cart base and validate
@@ -737,7 +737,7 @@ static bool prv_resolve_sandboxed(JSContext *ctx, const char *rel, char *full, s
     con  = dtr_api_get_console(ctx);
     base = con->cart->base_path;
 
-    /* Reject absolute paths and explicit traversal */
+    // Reject absolute paths and explicit traversal
     if (rel[0] == '/' || rel[0] == '\\') {
         return false;
     }
@@ -747,14 +747,14 @@ static bool prv_resolve_sandboxed(JSContext *ctx, const char *rel, char *full, s
 
     SDL_snprintf(full, full_size, "%s/%s", base, rel);
 
-    /* Normalise backslashes to forward slashes */
+    // Normalise backslashes to forward slashes
     for (pos = full; *pos != '\0'; ++pos) {
         if (*pos == '\\') {
             *pos = '/';
         }
     }
 
-    /* Normalise base_path the same way for comparison */
+    // Normalise base_path the same way for comparison
     SDL_strlcpy(norm_base, base, sizeof(norm_base));
     for (pos = norm_base; *pos != '\0'; ++pos) {
         if (*pos == '\\') {
@@ -762,7 +762,7 @@ static bool prv_resolve_sandboxed(JSContext *ctx, const char *rel, char *full, s
         }
     }
 
-    /* Final check: resolved path must start with base_path */
+    // Final check: resolved path must start with base_path
     base_len = SDL_strlen(norm_base);
     if (SDL_strncmp(full, norm_base, base_len) != 0) {
         return false;
@@ -909,9 +909,9 @@ js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Directory listing                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Directory listing
+// ------------------------------------------------------------------
 
 typedef struct {
     JSContext  *ctx;
@@ -977,9 +977,9 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
     return ld.arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Built-in FPS widget                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Built-in FPS widget
+// ------------------------------------------------------------------
 
 #define FPS_HIST_LEN 50
 
@@ -1003,13 +1003,13 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     con = dtr_api_get_console(ctx);
     g   = con->graphics;
 
-    /* Update smoothed FPS */
+    // Update smoothed FPS
     cur_fps = con->delta > 0.0f ? 1.0f / con->delta : 60.0f;
     con->fps_smooth += (cur_fps - con->fps_smooth) * 0.05f;
     con->fps_history[con->fps_hist_idx] = con->fps_smooth;
     con->fps_hist_idx                   = (con->fps_hist_idx + 1) % FPS_HIST_LEN;
 
-    /* Save and reset camera for screen-space drawing */
+    // Save and reset camera for screen-space drawing
     save_cam_x  = g->camera_x;
     save_cam_y  = g->camera_y;
     g->camera_x = 0;
@@ -1021,17 +1021,17 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     ww     = FPS_HIST_LEN + 4;
     gh     = 16;
 
-    /* Background */
+    // Background
     dtr_gfx_rectfill(g, wx, wy, wx + ww - 1, wy + 8 + gh + 1, 0);
 
-    /* FPS label */
+    // FPS label
     SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)con->fps_smooth);
     dtr_gfx_print(g, buf, wx + 2, wy + 1, 7);
 
-    /* Graph border */
+    // Graph border
     dtr_gfx_rect(g, wx + 1, wy + 8, wx + ww - 2, wy + 8 + gh, 5);
 
-    /* Graph lines */
+    // Graph lines
     for (int32_t idx = 1; idx < FPS_HIST_LEN; ++idx) {
         int32_t i0;
         int32_t i1;
@@ -1065,7 +1065,7 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
         dtr_gfx_line(g, wx + 2 + idx - 1, y0, wx + 2 + idx, y1, clr);
     }
 
-    /* Restore camera */
+    // Restore camera
     g->camera_x = save_cam_x;
     g->camera_y = save_cam_y;
 

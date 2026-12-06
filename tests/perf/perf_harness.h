@@ -68,4 +68,4 @@ static inline uint64_t dtr_perf_ns_(void)
 #define DTR_PERF_BEGIN(suite_name) printf("=== perf: %s ===\n", (suite_name))
 #define DTR_PERF_END()             return 0
 
-#endif /* DTR_PERF_HARNESS_H */
+#endif // DTR_PERF_HARNESS_H

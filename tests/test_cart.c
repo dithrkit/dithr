@@ -12,9 +12,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helper: create a minimal QuickJS context for JSON parsing          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helper: create a minimal QuickJS context for JSON parsing
+// ------------------------------------------------------------------
 
 static JSRuntime *s_rt;
 static JSContext *s_ctx;
@@ -33,9 +33,9 @@ static void prv_teardown(void)
     s_rt  = NULL;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Defaults                                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Defaults
+// ------------------------------------------------------------------
 
 static void test_cart_defaults(void)
 {
@@ -57,9 +57,9 @@ static void test_cart_defaults(void)
     printf("  PASS test_cart_defaults\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse minimal JSON                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse minimal JSON
+// ------------------------------------------------------------------
 
 static void test_cart_parse_minimal(void)
 {
@@ -71,7 +71,7 @@ static void test_cart_parse_minimal(void)
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     assert(ok);
-    /* Should keep defaults */
+    // Should keep defaults
     assert(cart->display.width == CONSOLE_FB_WIDTH);
     assert(cart->timing.fps == CONSOLE_FPS);
     assert(cart->meta.version[0] == '\0');
@@ -80,9 +80,9 @@ static void test_cart_parse_minimal(void)
     printf("  PASS test_cart_parse_minimal\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse display overrides                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse display overrides
+// ------------------------------------------------------------------
 
 static void test_cart_parse_display(void)
 {
@@ -110,9 +110,9 @@ static void test_cart_parse_display(void)
     printf("  PASS test_cart_parse_display\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse meta                                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse meta
+// ------------------------------------------------------------------
 
 static void test_cart_parse_meta(void)
 {
@@ -136,9 +136,9 @@ static void test_cart_parse_meta(void)
     printf("  PASS test_cart_parse_meta\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse input mappings                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse input mappings
+// ------------------------------------------------------------------
 
 static void test_cart_parse_input(void)
 {
@@ -159,7 +159,7 @@ static void test_cart_parse_input(void)
     assert(ok);
     assert(cart->input.mapping_count == 2);
 
-    /* Find jump mapping */
+    // Find jump mapping
     {
         bool found = false;
         for (int32_t i = 0; i < cart->input.mapping_count; i++) {
@@ -178,9 +178,9 @@ static void test_cart_parse_input(void)
     printf("  PASS test_cart_parse_input\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse invalid JSON                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse invalid JSON
+// ------------------------------------------------------------------
 
 static void test_cart_parse_invalid_json(void)
 {
@@ -196,9 +196,9 @@ static void test_cart_parse_invalid_json(void)
     printf("  PASS test_cart_parse_invalid_json\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — good values                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — good values
+// ------------------------------------------------------------------
 
 static void test_cart_validate_defaults(void)
 {
@@ -210,9 +210,9 @@ static void test_cart_validate_defaults(void)
     printf("  PASS test_cart_validate_defaults\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — out of range width triggers clamp                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — out of range width triggers clamp
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_width(void)
 {
@@ -226,9 +226,9 @@ static void test_cart_validate_clamp_width(void)
     printf("  PASS test_cart_validate_clamp_width\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — FPS clamped                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — FPS clamped
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_fps(void)
 {
@@ -242,9 +242,9 @@ static void test_cart_validate_clamp_fps(void)
     printf("  PASS test_cart_validate_clamp_fps\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — tile dimensions clamped                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — tile dimensions clamped
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_tile(void)
 {
@@ -260,9 +260,9 @@ static void test_cart_validate_clamp_tile(void)
     printf("  PASS test_cart_validate_clamp_tile\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  dset / dget — numeric persistence slots                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// dset / dget — numeric persistence slots
+// ------------------------------------------------------------------
 
 static void test_cart_dset_dget(void)
 {
@@ -270,18 +270,18 @@ static void test_cart_dset_dget(void)
 
     cart = dtr_cart_create();
 
-    /* Default slot value is 0 */
+    // Default slot value is 0
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 0), 0.0, 0.001);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 63), 0.0, 0.001);
 
-    /* Set and retrieve */
+    // Set and retrieve
     dtr_cart_dset(cart, 0, 42.5);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 0), 42.5, 0.001);
 
     dtr_cart_dset(cart, 63, -100.0);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 63), -100.0, 0.001);
 
-    /* Overwrite */
+    // Overwrite
     dtr_cart_dset(cart, 0, 99.0);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 0), 99.0, 0.001);
 
@@ -295,7 +295,7 @@ static void test_cart_dset_dget_out_of_range(void)
 
     cart = dtr_cart_create();
 
-    /* Out-of-range indices should be safe */
+    // Out-of-range indices should be safe
     dtr_cart_dset(cart, -1, 1.0);
     dtr_cart_dset(cart, DTR_CART_MAX_DSLOTS, 1.0);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, -1), 0.0, 0.001);
@@ -305,9 +305,9 @@ static void test_cart_dset_dget_out_of_range(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Key-value persistence                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Key-value persistence
+// ------------------------------------------------------------------
 
 static void test_cart_kv_save_load(void)
 {
@@ -316,19 +316,19 @@ static void test_cart_kv_save_load(void)
 
     cart = dtr_cart_create();
 
-    /* No keys initially */
+    // No keys initially
     DTR_ASSERT(!dtr_cart_has_key(cart, "score"));
     val = dtr_cart_load_key(cart, "score");
     DTR_ASSERT(val == NULL);
 
-    /* Save and load */
+    // Save and load
     dtr_cart_save(cart, "score", "100");
     DTR_ASSERT(dtr_cart_has_key(cart, "score"));
     val = dtr_cart_load_key(cart, "score");
     DTR_ASSERT(val != NULL);
     DTR_ASSERT(strcmp(val, "100") == 0);
 
-    /* Overwrite existing key */
+    // Overwrite existing key
     dtr_cart_save(cart, "score", "200");
     val = dtr_cart_load_key(cart, "score");
     DTR_ASSERT(strcmp(val, "200") == 0);
@@ -348,18 +348,18 @@ static void test_cart_kv_delete(void)
     dtr_cart_save(cart, "c", "3");
     DTR_ASSERT_EQ_INT(cart->kv_count, 3);
 
-    /* Delete middle key */
+    // Delete middle key
     dtr_cart_delete_key(cart, "b");
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
     DTR_ASSERT(!dtr_cart_has_key(cart, "b"));
     DTR_ASSERT(dtr_cart_has_key(cart, "a"));
     DTR_ASSERT(dtr_cart_has_key(cart, "c"));
 
-    /* Delete non-existent key — no crash */
+    // Delete non-existent key — no crash
     dtr_cart_delete_key(cart, "zzz");
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
 
-    /* Delete remaining keys */
+    // Delete remaining keys
     dtr_cart_delete_key(cart, "a");
     dtr_cart_delete_key(cart, "c");
     DTR_ASSERT_EQ_INT(cart->kv_count, 0);
@@ -375,14 +375,14 @@ static void test_cart_kv_max_keys(void)
 
     cart = dtr_cart_create();
 
-    /* Fill to capacity */
+    // Fill to capacity
     for (int32_t i = 0; i < DTR_CART_MAX_KV; ++i) {
         snprintf(key, sizeof(key), "key%d", i);
         dtr_cart_save(cart, key, "val");
     }
     DTR_ASSERT_EQ_INT(cart->kv_count, DTR_CART_MAX_KV);
 
-    /* One more should be silently rejected */
+    // One more should be silently rejected
     dtr_cart_save(cart, "overflow", "nope");
     DTR_ASSERT_EQ_INT(cart->kv_count, DTR_CART_MAX_KV);
     DTR_ASSERT(!dtr_cart_has_key(cart, "overflow"));
@@ -391,9 +391,9 @@ static void test_cart_kv_max_keys(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — height out of range                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — height out of range
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_height(void)
 {
@@ -407,9 +407,9 @@ static void test_cart_validate_clamp_height(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse timing overrides                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse timing overrides
+// ------------------------------------------------------------------
 
 static void test_cart_parse_timing(void)
 {
@@ -433,9 +433,9 @@ static void test_cart_parse_timing(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse audio overrides                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse audio overrides
+// ------------------------------------------------------------------
 
 static void test_cart_parse_audio(void)
 {
@@ -459,21 +459,21 @@ static void test_cart_parse_audio(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — window size defaults, derivation and range             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — window size defaults, derivation and range
+// ------------------------------------------------------------------
 
 static void test_cart_validate_window_size(void)
 {
     dtr_cart_t *cart;
 
-    /* Unset: framebuffer x CONSOLE_WINDOW_SCALE */
+    // Unset: framebuffer x CONSOLE_WINDOW_SCALE
     cart = dtr_cart_create();
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->display.window_width, CONSOLE_FB_WIDTH * CONSOLE_WINDOW_SCALE);
     DTR_ASSERT_EQ_INT(cart->display.window_height, CONSOLE_FB_HEIGHT * CONSOLE_WINDOW_SCALE);
 
-    /* Only width: height follows the framebuffer aspect */
+    // Only width: height follows the framebuffer aspect
     cart->display.width         = 320;
     cart->display.height        = 180;
     cart->display.window_width  = 1280;
@@ -481,20 +481,20 @@ static void test_cart_validate_window_size(void)
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->display.window_height, 720);
 
-    /* Only height: width follows the framebuffer aspect */
+    // Only height: width follows the framebuffer aspect
     cart->display.window_width  = 0;
     cart->display.window_height = 540;
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->display.window_width, 960);
 
-    /* Both set, including a non-integer multiple and a different aspect */
+    // Both set, including a non-integer multiple and a different aspect
     cart->display.window_width  = 1000;
     cart->display.window_height = 800;
     DTR_ASSERT(dtr_cart_validate(cart));
     DTR_ASSERT_EQ_INT(cart->display.window_width, 1000);
     DTR_ASSERT_EQ_INT(cart->display.window_height, 800);
 
-    /* Out of range: reset to the default and report it */
+    // Out of range: reset to the default and report it
     cart->display.window_width  = -1;
     cart->display.window_height = CONSOLE_MAX_WINDOW_SIZE + 1;
     DTR_ASSERT(!dtr_cart_validate(cart));
@@ -505,9 +505,9 @@ static void test_cart_validate_window_size(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — FPS upper bound                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — FPS upper bound
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_fps_upper(void)
 {
@@ -522,9 +522,9 @@ static void test_cart_validate_clamp_fps_upper(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — ups clamped                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — ups clamped
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_ups_lower(void)
 {
@@ -552,9 +552,9 @@ static void test_cart_validate_clamp_ups_upper(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — audio channels                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — audio channels
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_audio_channels(void)
 {
@@ -577,9 +577,9 @@ static void test_cart_validate_clamp_audio_channels(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — audio frequency                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — audio frequency
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_audio_freq(void)
 {
@@ -598,9 +598,9 @@ static void test_cart_validate_clamp_audio_freq(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — audio buffer                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — audio buffer
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_audio_buffer(void)
 {
@@ -619,9 +619,9 @@ static void test_cart_validate_clamp_audio_buffer(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Validate — runtime limits                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Validate — runtime limits
+// ------------------------------------------------------------------
 
 static void test_cart_validate_clamp_runtime(void)
 {
@@ -634,7 +634,7 @@ static void test_cart_validate_clamp_runtime(void)
     max_mem   = (uint32_t)CONSOLE_JS_MEM_MB * 1024u * 1024u;
     max_stack = (uint32_t)CONSOLE_JS_STACK_KB * 1024u;
 
-    /* Exceed limits */
+    // Exceed limits
     cart->runtime.mem_limit   = max_mem + 1;
     cart->runtime.stack_limit = max_stack + 1;
     dtr_cart_validate(cart);
@@ -645,9 +645,9 @@ static void test_cart_validate_clamp_runtime(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse — runtime overrides                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse — runtime overrides
+// ------------------------------------------------------------------
 
 static void test_cart_parse_runtime(void)
 {
@@ -671,9 +671,9 @@ static void test_cart_parse_runtime(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse — sfx and music arrays                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse — sfx and music arrays
+// ------------------------------------------------------------------
 
 static void test_cart_parse_sfx_music(void)
 {
@@ -698,9 +698,9 @@ static void test_cart_parse_sfx_music(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse — code path and maps                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse — code path and maps
+// ------------------------------------------------------------------
 
 static void test_cart_parse_code_maps(void)
 {
@@ -762,9 +762,9 @@ static void test_cart_parse_build_command_absent(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse — sprites section                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse — sprites section
+// ------------------------------------------------------------------
 
 static void test_cart_parse_sprites(void)
 {
@@ -788,9 +788,9 @@ static void test_cart_parse_sprites(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Destroy null safety                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Destroy null safety
+// ------------------------------------------------------------------
 
 static void test_cart_destroy_null(void)
 {
@@ -798,9 +798,9 @@ static void test_cart_destroy_null(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Edge case: extremely large display dimensions are clamped          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Edge case: extremely large display dimensions are clamped
+// ------------------------------------------------------------------
 
 static void test_cart_parse_huge_display(void)
 {
@@ -818,7 +818,7 @@ static void test_cart_parse_huge_display(void)
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     DTR_ASSERT(ok);
-    /* Validate should clamp these back to defaults */
+    // Validate should clamp these back to defaults
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->display.width, CONSOLE_FB_WIDTH);
     DTR_ASSERT_EQ_INT(cart->display.height, CONSOLE_FB_HEIGHT);
@@ -828,9 +828,9 @@ static void test_cart_parse_huge_display(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Edge case: negative values in numeric fields                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Edge case: negative values in numeric fields
+// ------------------------------------------------------------------
 
 static void test_cart_parse_negative_values(void)
 {
@@ -846,7 +846,7 @@ static void test_cart_parse_negative_values(void)
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     DTR_ASSERT(ok);
-    /* All should be clamped by validate */
+    // All should be clamped by validate
     dtr_cart_validate(cart);
     DTR_ASSERT(cart->display.width >= 64);
     DTR_ASSERT(cart->display.height >= 64);
@@ -858,9 +858,9 @@ static void test_cart_parse_negative_values(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Edge case: huge runtime memory limit is clamped                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Edge case: huge runtime memory limit is clamped
+// ------------------------------------------------------------------
 
 static void test_cart_parse_huge_runtime(void)
 {
@@ -889,9 +889,9 @@ static void test_cart_parse_huge_runtime(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Edge case: empty string fields                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Edge case: empty string fields
+// ------------------------------------------------------------------
 
 static void test_cart_parse_empty_strings(void)
 {
@@ -917,9 +917,9 @@ static void test_cart_parse_empty_strings(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Edge case: unknown top-level keys are safely ignored               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Edge case: unknown top-level keys are safely ignored
+// ------------------------------------------------------------------
 
 static void test_cart_parse_unknown_keys(void)
 {
@@ -941,9 +941,9 @@ static void test_cart_parse_unknown_keys(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Persist round-trip — dslots and KV survive save/load               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Persist round-trip — dslots and KV survive save/load
+// ------------------------------------------------------------------
 
 static void test_cart_persist_round_trip(void)
 {
@@ -951,7 +951,7 @@ static void test_cart_persist_round_trip(void)
     dtr_cart_t *cart2;
     bool        ok;
 
-    /* Save cart with data */
+    // Save cart with data
     cart = dtr_cart_create();
     SDL_strlcpy(cart->meta.title, "dithr_test_persist", sizeof(cart->meta.title));
 
@@ -964,19 +964,19 @@ static void test_cart_persist_round_trip(void)
     DTR_ASSERT(ok);
     dtr_cart_destroy(cart);
 
-    /* Load into a fresh cart */
+    // Load into a fresh cart
     cart2 = dtr_cart_create();
     SDL_strlcpy(cart2->meta.title, "dithr_test_persist", sizeof(cart2->meta.title));
 
     ok = dtr_cart_persist_load(cart2);
     DTR_ASSERT(ok);
 
-    /* Verify dslots restored */
+    // Verify dslots restored
     DTR_ASSERT_NEAR(dtr_cart_dget(cart2, 0), 42.5, 0.001);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart2, 63), -100.0, 0.001);
     DTR_ASSERT_NEAR(dtr_cart_dget(cart2, 1), 0.0, 0.001);
 
-    /* Verify KV restored */
+    // Verify KV restored
     DTR_ASSERT(dtr_cart_has_key(cart2, "score"));
     DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart2, "score"), "9999");
     DTR_ASSERT(dtr_cart_has_key(cart2, "name"));
@@ -986,9 +986,9 @@ static void test_cart_persist_round_trip(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Persist — empty data round-trip                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Persist — empty data round-trip
+// ------------------------------------------------------------------
 
 static void test_cart_persist_empty(void)
 {
@@ -996,7 +996,7 @@ static void test_cart_persist_empty(void)
     dtr_cart_t *cart2;
     bool        ok;
 
-    /* Save cart with no data at all */
+    // Save cart with no data at all
     cart = dtr_cart_create();
     SDL_strlcpy(cart->meta.title, "dithr_test_empty", sizeof(cart->meta.title));
 
@@ -1004,14 +1004,14 @@ static void test_cart_persist_empty(void)
     DTR_ASSERT(ok);
     dtr_cart_destroy(cart);
 
-    /* Load into fresh cart */
+    // Load into fresh cart
     cart2 = dtr_cart_create();
     SDL_strlcpy(cart2->meta.title, "dithr_test_empty", sizeof(cart2->meta.title));
 
     ok = dtr_cart_persist_load(cart2);
     DTR_ASSERT(ok);
 
-    /* All slots should still be zero */
+    // All slots should still be zero
     for (int32_t i = 0; i < DTR_CART_MAX_DSLOTS; ++i) {
         DTR_ASSERT_NEAR(dtr_cart_dget(cart2, i), 0.0, 0.001);
     }
@@ -1021,9 +1021,9 @@ static void test_cart_persist_empty(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Persist load — missing file returns true (not an error)            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Persist load — missing file returns true (not an error)
+// ------------------------------------------------------------------
 
 static void test_cart_persist_load_missing(void)
 {
@@ -1031,20 +1031,20 @@ static void test_cart_persist_load_missing(void)
     bool        ok;
 
     cart = dtr_cart_create();
-    /* Use a title that has no save file */
+    // Use a title that has no save file
     SDL_strlcpy(cart->meta.title, "dithr_test_nosuchgame_xyz", sizeof(cart->meta.title));
 
     ok = dtr_cart_persist_load(cart);
-    /* Missing file is not an error */
+    // Missing file is not an error
     DTR_ASSERT(ok);
 
     dtr_cart_destroy(cart);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Persist — overwrite existing save                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Persist — overwrite existing save
+// ------------------------------------------------------------------
 
 static void test_cart_persist_overwrite(void)
 {
@@ -1052,7 +1052,7 @@ static void test_cart_persist_overwrite(void)
     dtr_cart_t *cart2;
     bool        ok;
 
-    /* First save */
+    // First save
     cart = dtr_cart_create();
     SDL_strlcpy(cart->meta.title, "dithr_test_overwrite", sizeof(cart->meta.title));
     dtr_cart_dset(cart, 0, 1.0);
@@ -1060,7 +1060,7 @@ static void test_cart_persist_overwrite(void)
     DTR_ASSERT(ok);
     dtr_cart_destroy(cart);
 
-    /* Overwrite with different data */
+    // Overwrite with different data
     cart = dtr_cart_create();
     SDL_strlcpy(cart->meta.title, "dithr_test_overwrite", sizeof(cart->meta.title));
     dtr_cart_dset(cart, 0, 999.0);
@@ -1069,7 +1069,7 @@ static void test_cart_persist_overwrite(void)
     DTR_ASSERT(ok);
     dtr_cart_destroy(cart);
 
-    /* Load and verify latest data */
+    // Load and verify latest data
     cart2 = dtr_cart_create();
     SDL_strlcpy(cart2->meta.title, "dithr_test_overwrite", sizeof(cart2->meta.title));
     ok = dtr_cart_persist_load(cart2);
@@ -1082,9 +1082,9 @@ static void test_cart_persist_overwrite(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(int argc, char *argv[])
 {

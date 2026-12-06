@@ -24,8 +24,10 @@
 static dtr_graphics_t *prv_make_gfx(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(FB_W, FB_H);
-    /* Build a synthetic spritesheet whose tiles are non-trivial
-     * (mix of opaque + transparent) so the blit path is realistic. */
+    /*
+     * Build a synthetic spritesheet whose tiles are non-trivial
+     * (mix of opaque + transparent) so the blit path is realistic.
+     */
     dtr_gfx_create_sheet(gfx, SHEET_W, SHEET_H, TILE_W, TILE_H);
     for (int32_t i = 0; i < SHEET_W * SHEET_H; ++i) {
         gfx->sheet.pixels[i] = (uint8_t)(((uint32_t)i * 31u ^ (uint32_t)i >> 3) & 0x0Fu);

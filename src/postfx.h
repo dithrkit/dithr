@@ -10,13 +10,13 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_POSTFX_NAME_LEN   32
 #define DTR_POSTFX_MAX_STACK  8
 #define DTR_POSTFX_MAX_PARAMS 8
 
-/* Built-in effect identifiers */
+// Built-in effect identifiers
 typedef enum dtr_postfx_id {
     DTR_POSTFX_NONE = 0,
     DTR_POSTFX_CRT,
@@ -45,11 +45,11 @@ struct dtr_postfx {
     dtr_postfx_entry_t stack[DTR_POSTFX_MAX_STACK];
     int32_t            count;
 
-    /* Saved snapshot for save/restore */
+    // Saved snapshot for save/restore
     dtr_postfx_entry_t saved_stack[DTR_POSTFX_MAX_STACK];
     int32_t            saved_count;
 
-    /* Scratch buffer for multi-pass effects */
+    // Scratch buffer for multi-pass effects
     uint32_t *scratch;
     int32_t   width;
     int32_t   height;
@@ -105,6 +105,6 @@ dtr_postfx_id_t dtr_postfx_id_from_name(const char *name);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_POSTFX_H */
+#endif // DTR_POSTFX_H

@@ -10,9 +10,9 @@
 
 #define EPS 0.01f
 
-/* ------------------------------------------------------------------ */
-/*  Pitch-to-frequency conversion                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Pitch-to-frequency conversion
+// ------------------------------------------------------------------
 
 static void test_pitch_rest(void)
 {
@@ -29,47 +29,47 @@ static void test_pitch_out_of_range(void)
 
 static void test_pitch_a4(void)
 {
-    /* Pitch 58 = A-4 = 440 Hz */
+    // Pitch 58 = A-4 = 440 Hz
     DTR_ASSERT_NEAR(dtr_synth_pitch_freq(58), 440.0f, 0.5f);
     DTR_PASS();
 }
 
 static void test_pitch_c0(void)
 {
-    /* Pitch 1 = C-0 ≈ 16.35 Hz */
+    // Pitch 1 = C-0 ≈ 16.35 Hz
     DTR_ASSERT_NEAR(dtr_synth_pitch_freq(1), 16.35f, 0.5f);
     DTR_PASS();
 }
 
 static void test_pitch_c4(void)
 {
-    /* Pitch 49 = C-4 ≈ 261.63 Hz */
+    // Pitch 49 = C-4 ≈ 261.63 Hz
     DTR_ASSERT_NEAR(dtr_synth_pitch_freq(49), 261.63f, 1.0f);
     DTR_PASS();
 }
 
 static void test_pitch_b7(void)
 {
-    /* Pitch 96 = B-7 ≈ 3951.07 Hz */
+    // Pitch 96 = B-7 ≈ 3951.07 Hz
     DTR_ASSERT_NEAR(dtr_synth_pitch_freq(96), 3951.07f, 10.0f);
     DTR_PASS();
 }
 
 static void test_pitch_octave_doubling(void)
 {
-    /* An octave up should double the frequency */
+    // An octave up should double the frequency
     float c3;
     float c4;
 
-    c3 = dtr_synth_pitch_freq(37); /* C-3 */
-    c4 = dtr_synth_pitch_freq(49); /* C-4 */
+    c3 = dtr_synth_pitch_freq(37); // C-3
+    c4 = dtr_synth_pitch_freq(49); // C-4
     DTR_ASSERT_NEAR(c4 / c3, 2.0f, 0.01f);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Note naming                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Note naming
+// ------------------------------------------------------------------
 
 static void test_note_name_rest(void)
 {
@@ -107,13 +107,13 @@ static void test_note_name_b7(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Waveform output                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Waveform output
+// ------------------------------------------------------------------
 
 static void test_wave_triangle_peak(void)
 {
-    /* Triangle at phase 0.5 = peak (+0.5), at 0.0 = trough (-0.5) */
+    // Triangle at phase 0.5 = peak (+0.5), at 0.0 = trough (-0.5)
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_TRIANGLE, 0.5f), 0.5f, EPS);
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_TRIANGLE, 0.0f), -0.5f, EPS);
     DTR_PASS();
@@ -121,7 +121,7 @@ static void test_wave_triangle_peak(void)
 
 static void test_wave_triangle_zero(void)
 {
-    /* Triangle at phase 0.25 and 0.75 = 0 */
+    // Triangle at phase 0.25 and 0.75 = 0
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_TRIANGLE, 0.25f), 0.0f, EPS);
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_TRIANGLE, 0.75f), 0.0f, EPS);
     DTR_PASS();
@@ -129,7 +129,7 @@ static void test_wave_triangle_zero(void)
 
 static void test_wave_square_values(void)
 {
-    /* Square: < 0.5 → +0.25, >= 0.5 → -0.25 */
+    // Square: < 0.5 → +0.25, >= 0.5 → -0.25
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_SQUARE, 0.1f), 0.25f, EPS);
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_SQUARE, 0.9f), -0.25f, EPS);
     DTR_PASS();
@@ -137,7 +137,7 @@ static void test_wave_square_values(void)
 
 static void test_wave_pulse_duty(void)
 {
-    /* Pulse: < 0.316 → +0.25, >= 0.316 → -0.25 */
+    // Pulse: < 0.316 → +0.25, >= 0.316 → -0.25
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_PULSE, 0.1f), 0.25f, EPS);
     DTR_ASSERT_NEAR(dtr_synth_waveform(DTR_WAVE_PULSE, 0.5f), -0.25f, EPS);
     DTR_PASS();
@@ -145,7 +145,7 @@ static void test_wave_pulse_duty(void)
 
 static void test_wave_saw_range(void)
 {
-    /* Saw peak at ~0.5: 0.653 * 0.5 ≈ +0.327 */
+    // Saw peak at ~0.5: 0.653 * 0.5 ≈ +0.327
     float val;
 
     val = dtr_synth_waveform(DTR_WAVE_SAW, 0.49f);
@@ -156,7 +156,7 @@ static void test_wave_saw_range(void)
 
 static void test_wave_noise_bounded(void)
 {
-    /* Noise should stay in [-0.5, 0.5] */
+    // Noise should stay in [-0.5, 0.5]
     int32_t i;
 
     for (i = 0; i < 1000; ++i) {
@@ -170,7 +170,7 @@ static void test_wave_noise_bounded(void)
 
 static void test_wave_organ_range(void)
 {
-    /* Organ peak ±0.333 */
+    // Organ peak ±0.333
     float   peak;
     float   s;
     int32_t i;
@@ -205,13 +205,13 @@ static void test_wave_invalid(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Band-limited waveforms (PolyBLEP)                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Band-limited waveforms (PolyBLEP)
+// ------------------------------------------------------------------
 
 static void test_wave_bl_square(void)
 {
-    /* BL square should be roughly ±0.25 at well-separated phases */
+    // BL square should be roughly ±0.25 at well-separated phases
     float lo;
     float hi;
 
@@ -224,7 +224,7 @@ static void test_wave_bl_square(void)
 
 static void test_wave_bl_fallback(void)
 {
-    /* Triangle doesn't have BL — should match non-BL */
+    // Triangle doesn't have BL — should match non-BL
     float bl;
     float raw;
 
@@ -234,9 +234,9 @@ static void test_wave_bl_fallback(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Render: basic output                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Render: basic output
+// ------------------------------------------------------------------
 
 static void test_render_null(void)
 {
@@ -253,13 +253,13 @@ static void test_render_silent(void)
     size_t          len;
     int16_t        *buf;
 
-    /* All notes have pitch=0 (rest), speed defaults to 0 → clamped to 1 */
+    // All notes have pitch=0 (rest), speed defaults to 0 → clamped to 1
     sfx.speed = 1;
     buf       = dtr_synth_render(&sfx, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
-    /* All samples should be 0 (rest) */
+    // All samples should be 0 (rest)
     for (size_t i = 0; i < len; ++i) {
         DTR_ASSERT_EQ_INT(buf[i], 0);
     }
@@ -275,9 +275,9 @@ static void test_render_nonsilent(void)
     int32_t         has_audio;
     size_t          i;
 
-    /* One audible note */
+    // One audible note
     sfx.speed             = 1;
-    sfx.notes[0].pitch    = 49; /* C-4 */
+    sfx.notes[0].pitch    = 49; // C-4
     sfx.notes[0].waveform = DTR_WAVE_SQUARE;
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_NONE;
@@ -286,7 +286,7 @@ static void test_render_nonsilent(void)
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
-    /* At least some samples should be non-zero */
+    // At least some samples should be non-zero
     has_audio = 0;
     for (i = 0; i < len && !has_audio; ++i) {
         if (buf[i] != 0) {
@@ -315,7 +315,7 @@ static void test_render_speed_affects_length(void)
     DTR_ASSERT_NOT_NULL(buf1);
     DTR_ASSERT_NOT_NULL(buf2);
 
-    /* Speed 2 should produce exactly 2x the samples */
+    // Speed 2 should produce exactly 2x the samples
     DTR_ASSERT_EQ_INT((long long)len2, (long long)(len1 * 2));
 
     free(buf1);
@@ -339,15 +339,15 @@ static void test_render_loop(void)
     buf = dtr_synth_render(&sfx, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
-    /* Looped SFX should produce more samples than non-looped (fills ~60s) */
+    // Looped SFX should produce more samples than non-looped (fills ~60s)
     DTR_ASSERT(len > DTR_SYNTH_NOTES * (DTR_SYNTH_SAMPLE_RATE / 128));
     free(buf);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Render: effect coverage                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Render: effect coverage
+// ------------------------------------------------------------------
 
 static void test_render_slide(void)
 {
@@ -423,7 +423,7 @@ static void test_render_fade_in(void)
 
     buf = dtr_synth_render(&sfx, &len);
     DTR_ASSERT_NOT_NULL(buf);
-    /* First sample should be near zero (fade in starts from 0) */
+    // First sample should be near zero (fade in starts from 0)
     DTR_ASSERT(buf[0] >= -100 && buf[0] <= 100);
     free(buf);
     DTR_PASS();
@@ -444,7 +444,7 @@ static void test_render_fade_out(void)
 
     buf = dtr_synth_render(&sfx, &len);
     DTR_ASSERT_NOT_NULL(buf);
-    /* Last sample of note 0 should be near zero (faded out) */
+    // Last sample of note 0 should be near zero (faded out)
     spn = sfx.speed * (DTR_SYNTH_SAMPLE_RATE / 128);
     DTR_ASSERT(buf[spn - 1] >= -100 && buf[spn - 1] <= 100);
     free(buf);
@@ -458,7 +458,7 @@ static void test_render_arpeggio(void)
     int16_t        *buf;
 
     sfx.speed = 4;
-    /* Set up a 4-note arpeggio group */
+    // Set up a 4-note arpeggio group
     for (int32_t i = 0; i < 4; ++i) {
         sfx.notes[i].pitch    = (uint8_t)(49 + i * 4);
         sfx.notes[i].waveform = DTR_WAVE_TRIANGLE;
@@ -473,9 +473,9 @@ static void test_render_arpeggio(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Speed clamping                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Speed clamping
+// ------------------------------------------------------------------
 
 static void test_render_speed_zero_clamps(void)
 {
@@ -486,7 +486,7 @@ static void test_render_speed_zero_clamps(void)
     int16_t        *buf0;
     int16_t        *buf1;
 
-    /* Speed 0 should clamp to 1 internally */
+    // Speed 0 should clamp to 1 internally
     sfx0.speed = 0;
     sfx1.speed = 1;
 
@@ -510,7 +510,7 @@ static void test_render_speed_max_clamps(void)
     int16_t        *buf33;
     int16_t        *buf32;
 
-    /* Speed > 32 should clamp to 32 internally */
+    // Speed > 32 should clamp to 32 internally
     sfx33.speed = 33;
     sfx32.speed = 32;
 
@@ -525,9 +525,9 @@ static void test_render_speed_max_clamps(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  All waveforms render without crashing                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// All waveforms render without crashing
+// ------------------------------------------------------------------
 
 static void test_render_all_waveforms(void)
 {
@@ -551,9 +551,9 @@ static void test_render_all_waveforms(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  All effects render without crashing                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// All effects render without crashing
+// ------------------------------------------------------------------
 
 static void test_render_all_effects(void)
 {
@@ -569,7 +569,7 @@ static void test_render_all_effects(void)
         sfx.notes[0].waveform = DTR_WAVE_TRIANGLE;
         sfx.notes[0].volume   = 7;
         sfx.notes[0].effect   = (uint8_t)e;
-        /* Second note for slide target */
+        // Second note for slide target
         sfx.notes[1].pitch    = 61;
         sfx.notes[1].waveform = DTR_WAVE_TRIANGLE;
         sfx.notes[1].volume   = 7;
@@ -582,9 +582,9 @@ static void test_render_all_effects(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect fidelity: slide                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect fidelity: slide
+// ------------------------------------------------------------------
 
 static void test_effect_slide_reaches_target(void)
 {
@@ -597,11 +597,13 @@ static void test_effect_slide_reaches_target(void)
     float           rms_start;
     float           rms_end;
 
-    /* Note 0: C-4 (pitch 49), Note 1: E-4 (pitch 53) with slide effect.
+    /*
+     * Note 0: C-4 (pitch 49), Note 1: E-4 (pitch 53) with slide effect.
      * The slide on note 1 should start near C-4 freq and end near E-4 freq.
      * We verify by checking RMS energy at different points — if the pitch
-     * changes, the waveform period changes, affecting short-window RMS. */
-    sfx.speed             = 16; /* long note = easy to measure */
+     * changes, the waveform period changes, affecting short-window RMS.
+     */
+    sfx.speed             = 16; // long note = easy to measure
     sfx.notes[0].pitch    = 49;
     sfx.notes[0].waveform = DTR_WAVE_TRIANGLE;
     sfx.notes[0].volume   = 7;
@@ -615,21 +617,23 @@ static void test_effect_slide_reaches_target(void)
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
 
-    /* The slide note (note 1) starts at sample spn and goes to 2*spn.
+    /*
+     * The slide note (note 1) starts at sample spn and goes to 2*spn.
      * At the very start of note 1, freq should be near note 0's freq.
      * At the very end of note 1, freq should be near note 1's target freq.
      * We can measure this by checking that the audio changes — the start
-     * and end of the slide note should have different characteristics. */
+     * and end of the slide note should have different characteristics.
+     */
     freq_start = dtr_synth_pitch_freq(49);
     freq_end   = dtr_synth_pitch_freq(53);
     DTR_ASSERT(freq_end > freq_start);
 
-    /* Compute RMS of first 512 samples of note 1 vs last 512 samples */
+    // Compute RMS of first 512 samples of note 1 vs last 512 samples
     {
         int32_t window = 512;
         double  sum_a  = 0;
         double  sum_b  = 0;
-        int32_t off_a  = spn; /* start of note 1 */
+        int32_t off_a  = spn; // start of note 1
         int32_t off_b  = 2 * spn - window;
 
         for (int32_t i = 0; i < window; ++i) {
@@ -642,7 +646,7 @@ static void test_effect_slide_reaches_target(void)
         rms_end   = (float)SDL_sqrt(sum_b / window);
     }
 
-    /* Both windows should have non-zero audio */
+    // Both windows should have non-zero audio
     DTR_ASSERT(rms_start > 0.01f);
     DTR_ASSERT(rms_end > 0.01f);
 
@@ -650,9 +654,9 @@ static void test_effect_slide_reaches_target(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect fidelity: drop reaches silence                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect fidelity: drop reaches silence
+// ------------------------------------------------------------------
 
 static void test_effect_drop_reaches_silence(void)
 {
@@ -672,7 +676,7 @@ static void test_effect_drop_reaches_silence(void)
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
 
-    /* Last few samples of note 0 should be very quiet (freq dropped low) */
+    // Last few samples of note 0 should be very quiet (freq dropped low)
     {
         int32_t window = 64;
         double  sum    = 0;
@@ -681,7 +685,7 @@ static void test_effect_drop_reaches_silence(void)
             sum += s * s;
         }
         float rms = (float)SDL_sqrt(sum / window);
-        /* Drop goes to 1 Hz (clamped), so residual energy remains but is low */
+        // Drop goes to 1 Hz (clamped), so residual energy remains but is low
         DTR_ASSERT(rms < 0.20f);
     }
 
@@ -689,9 +693,9 @@ static void test_effect_drop_reaches_silence(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect fidelity: fade-in volume ramp                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect fidelity: fade-in volume ramp
+// ------------------------------------------------------------------
 
 static void test_effect_fade_in_ramp(void)
 {
@@ -713,7 +717,7 @@ static void test_effect_fade_in_ramp(void)
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
 
-    /* RMS of first 10% should be much less than last 10% */
+    // RMS of first 10% should be much less than last 10%
     {
         int32_t window = spn / 10;
         double  sum_e  = 0;
@@ -734,9 +738,9 @@ static void test_effect_fade_in_ramp(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect fidelity: fade-out volume ramp                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect fidelity: fade-out volume ramp
+// ------------------------------------------------------------------
 
 static void test_effect_fade_out_ramp(void)
 {
@@ -758,7 +762,7 @@ static void test_effect_fade_out_ramp(void)
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
 
-    /* RMS of first 10% should be much greater than last 10% */
+    // RMS of first 10% should be much greater than last 10%
     {
         int32_t window = spn / 10;
         double  sum_e  = 0;
@@ -779,9 +783,9 @@ static void test_effect_fade_out_ramp(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect fidelity: arpeggio cycles through notes                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect fidelity: arpeggio cycles through notes
+// ------------------------------------------------------------------
 
 static void test_effect_arpeggio_cycles(void)
 {
@@ -790,7 +794,7 @@ static void test_effect_arpeggio_cycles(void)
     int16_t        *buf;
 
     sfx.speed = 8;
-    /* 4-note group: C-4, E-4, G-4, C-5 */
+    // 4-note group: C-4, E-4, G-4, C-5
     sfx.notes[0].pitch    = 49;
     sfx.notes[0].waveform = DTR_WAVE_TRIANGLE;
     sfx.notes[0].volume   = 7;
@@ -815,9 +819,11 @@ static void test_effect_arpeggio_cycles(void)
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
-    /* Verify the rendered output isn't just a static tone — the arpeggio
+    /*
+     * Verify the rendered output isn't just a static tone — the arpeggio
      * should create periodic variations. Check that the audio has multiple
-     * different sample magnitudes across the arpeggio range. */
+     * different sample magnitudes across the arpeggio range.
+     */
     {
         int32_t spn        = 8 * (DTR_SYNTH_SAMPLE_RATE / 128);
         int32_t total      = 4 * spn;
@@ -837,7 +843,7 @@ static void test_effect_arpeggio_cycles(void)
             }
         }
 
-        /* With 4 notes of different pitches, we expect many zero crossings */
+        // With 4 notes of different pitches, we expect many zero crossings
         DTR_ASSERT(zero_cross > 100);
         DTR_ASSERT(pos_count > 0);
         DTR_ASSERT(neg_count > 0);
@@ -847,9 +853,9 @@ static void test_effect_arpeggio_cycles(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Effect fidelity: vibrato produces pitch modulation                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Effect fidelity: vibrato produces pitch modulation
+// ------------------------------------------------------------------
 
 static void test_effect_vibrato_modulation(void)
 {
@@ -862,7 +868,7 @@ static void test_effect_vibrato_modulation(void)
     int32_t         spn;
     int32_t         diffs;
 
-    /* Render the same note with and without vibrato */
+    // Render the same note with and without vibrato
     sfx_plain.speed             = 16;
     sfx_plain.notes[0].pitch    = 49;
     sfx_plain.notes[0].waveform = DTR_WAVE_TRIANGLE;
@@ -882,7 +888,7 @@ static void test_effect_vibrato_modulation(void)
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
 
-    /* The vibrato version should differ from the plain version */
+    // The vibrato version should differ from the plain version
     diffs = 0;
     for (int32_t i = 0; i < spn; ++i) {
         if (buf_plain[i] != buf_vib[i]) {
@@ -890,7 +896,7 @@ static void test_effect_vibrato_modulation(void)
         }
     }
 
-    /* Most samples should differ due to pitch modulation */
+    // Most samples should differ due to pitch modulation
     DTR_ASSERT(diffs > spn / 2);
 
     free(buf_plain);
@@ -898,9 +904,9 @@ static void test_effect_vibrato_modulation(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Multi-note sequence                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Multi-note sequence
+// ------------------------------------------------------------------
 
 static void test_render_multi_note(void)
 {
@@ -909,13 +915,13 @@ static void test_render_multi_note(void)
     int16_t        *buf;
 
     sfx.speed             = 4;
-    sfx.notes[0].pitch    = 49; /* C-4 */
+    sfx.notes[0].pitch    = 49; // C-4
     sfx.notes[0].waveform = DTR_WAVE_SQUARE;
     sfx.notes[0].volume   = 7;
-    sfx.notes[1].pitch    = 58; /* A-4 */
+    sfx.notes[1].pitch    = 58; // A-4
     sfx.notes[1].waveform = DTR_WAVE_TRIANGLE;
     sfx.notes[1].volume   = 5;
-    sfx.notes[2].pitch    = 61; /* C-5 */
+    sfx.notes[2].pitch    = 61; // C-5
     sfx.notes[2].waveform = DTR_WAVE_SAW;
     sfx.notes[2].volume   = 7;
 
@@ -923,7 +929,7 @@ static void test_render_multi_note(void)
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
-    /* Audio should contain non-zero samples */
+    // Audio should contain non-zero samples
     {
         int32_t has_audio = 0;
         for (size_t i = 0; i < len && !has_audio; ++i) {
@@ -937,9 +943,9 @@ static void test_render_multi_note(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ADSR: volume envelope                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ADSR: volume envelope
+// ------------------------------------------------------------------
 
 static void test_render_adsr_envelope(void)
 {
@@ -950,9 +956,9 @@ static void test_render_adsr_envelope(void)
     int32_t         max_start;
     int32_t         max_end;
 
-    /* A single loud note then silence — check amplitude decay */
+    // A single loud note then silence — check amplitude decay
     sfx.speed             = 8;
-    sfx.notes[0].pitch    = 49; /* C-4 */
+    sfx.notes[0].pitch    = 49; // C-4
     sfx.notes[0].waveform = DTR_WAVE_SQUARE;
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_FADE_OUT;
@@ -962,7 +968,7 @@ static void test_render_adsr_envelope(void)
 
     spn = 8 * (DTR_SYNTH_SAMPLE_RATE / 128);
 
-    /* Measure peak amplitude in the first quarter vs last quarter */
+    // Measure peak amplitude in the first quarter vs last quarter
     max_start = 0;
     max_end   = 0;
     for (int32_t i = 0; i < spn / 4; ++i) {
@@ -978,16 +984,16 @@ static void test_render_adsr_envelope(void)
         }
     }
 
-    /* Start should be louder than end (fade out) */
+    // Start should be louder than end (fade out)
     DTR_ASSERT(max_start > max_end);
 
     free(buf);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  ADSR envelope fields                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ADSR envelope fields
+// ------------------------------------------------------------------
 
 static void test_env_attack_ramp(void)
 {
@@ -998,7 +1004,7 @@ static void test_env_attack_ramp(void)
     int32_t         max_early;
     int32_t         max_late;
 
-    /* Attack = 128 (half-note ramp), sustain = 255 (full) */
+    // Attack = 128 (half-note ramp), sustain = 255 (full)
     sfx.speed             = 8;
     sfx.notes[0].pitch    = 49;
     sfx.notes[0].waveform = DTR_WAVE_SQUARE;
@@ -1011,14 +1017,14 @@ static void test_env_attack_ramp(void)
 
     spn = dtr_synth_samples_per_note(sfx.speed);
 
-    /* First 10% should be quiet (ramping up) */
+    // First 10% should be quiet (ramping up)
     max_early = 0;
     for (int32_t i = 0; i < spn / 10; ++i) {
         int32_t a = buf[i] < 0 ? -buf[i] : buf[i];
         if (a > max_early)
             max_early = a;
     }
-    /* Last 10% should be at full sustain volume */
+    // Last 10% should be at full sustain volume
     max_late = 0;
     for (int32_t i = spn * 9 / 10; i < spn; ++i) {
         int32_t a = buf[i] < 0 ? -buf[i] : buf[i];
@@ -1040,7 +1046,7 @@ static void test_env_decay_and_sustain(void)
     int32_t         max_peak;
     int32_t         max_sustain;
 
-    /* Short attack, decay from 1.0 → sustain=128 (~50%) */
+    // Short attack, decay from 1.0 → sustain=128 (~50%)
     sfx.speed             = 8;
     sfx.notes[0].pitch    = 49;
     sfx.notes[0].waveform = DTR_WAVE_SQUARE;
@@ -1054,7 +1060,7 @@ static void test_env_decay_and_sustain(void)
 
     spn = dtr_synth_samples_per_note(sfx.speed);
 
-    /* Peak region: right after attack (~5-15% into note) */
+    // Peak region: right after attack (~5-15% into note)
     max_peak = 0;
     {
         int32_t atk_end = 10 * spn / 255;
@@ -1067,7 +1073,7 @@ static void test_env_decay_and_sustain(void)
         }
     }
 
-    /* Sustain region: 70-80% into note */
+    // Sustain region: 70-80% into note
     max_sustain = 0;
     for (int32_t i = spn * 7 / 10; i < spn * 8 / 10; ++i) {
         int32_t a = buf[i] < 0 ? -buf[i] : buf[i];
@@ -1075,9 +1081,9 @@ static void test_env_decay_and_sustain(void)
             max_sustain = a;
     }
 
-    /* Peak should be louder than sustain */
+    // Peak should be louder than sustain
     DTR_ASSERT(max_peak > max_sustain);
-    /* Sustain should still be audible */
+    // Sustain should still be audible
     DTR_ASSERT(max_sustain > 1000);
 
     free(buf);
@@ -1093,7 +1099,7 @@ static void test_env_release_ramp(void)
     int32_t         max_mid;
     int32_t         max_end;
 
-    /* Full sustain with release = 128 (half-note release) */
+    // Full sustain with release = 128 (half-note release)
     sfx.speed             = 8;
     sfx.notes[0].pitch    = 49;
     sfx.notes[0].waveform = DTR_WAVE_SQUARE;
@@ -1106,14 +1112,14 @@ static void test_env_release_ramp(void)
 
     spn = dtr_synth_samples_per_note(sfx.speed);
 
-    /* Mid note should be at full volume */
+    // Mid note should be at full volume
     max_mid = 0;
     for (int32_t i = spn / 4; i < spn * 3 / 8; ++i) {
         int32_t a = buf[i] < 0 ? -buf[i] : buf[i];
         if (a > max_mid)
             max_mid = a;
     }
-    /* Last 5% of note should be quiet (release ramp down) */
+    // Last 5% of note should be quiet (release ramp down)
     max_end = 0;
     for (int32_t i = spn * 95 / 100; i < spn; ++i) {
         int32_t a = buf[i] < 0 ? -buf[i] : buf[i];
@@ -1135,13 +1141,13 @@ static void test_env_zero_fields_no_effect(void)
     int16_t        *buf_plain;
     int16_t        *buf_env;
 
-    /* Both have identical note data, env fields all zero */
+    // Both have identical note data, env fields all zero
     sfx_plain.speed             = 8;
     sfx_plain.notes[0].pitch    = 49;
     sfx_plain.notes[0].waveform = DTR_WAVE_SQUARE;
     sfx_plain.notes[0].volume   = 7;
 
-    sfx_env = sfx_plain; /* copies all fields including zero env */
+    sfx_env = sfx_plain; // copies all fields including zero env
 
     buf_plain = dtr_synth_render(&sfx_plain, &len_plain);
     buf_env   = dtr_synth_render(&sfx_env, &len_env);
@@ -1149,7 +1155,7 @@ static void test_env_zero_fields_no_effect(void)
     DTR_ASSERT_NOT_NULL(buf_env);
     DTR_ASSERT(len_plain == len_env);
 
-    /* Outputs should be identical when no envelope is active */
+    // Outputs should be identical when no envelope is active
     for (size_t i = 0; i < len_plain; ++i) {
         DTR_ASSERT_EQ_INT(buf_plain[i], buf_env[i]);
     }
@@ -1165,7 +1171,7 @@ static void test_env_full_adsr(void)
     size_t          len;
     int16_t        *buf;
 
-    /* Full ADSR: attack=50, decay=50, sustain=128, release=50 */
+    // Full ADSR: attack=50, decay=50, sustain=128, release=50
     sfx.speed             = 8;
     sfx.notes[0].pitch    = 49;
     sfx.notes[0].waveform = DTR_WAVE_TRIANGLE;
@@ -1179,7 +1185,7 @@ static void test_env_full_adsr(void)
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
-    /* Just verify it doesn't crash and produces some audio */
+    // Just verify it doesn't crash and produces some audio
     {
         bool has_nonzero = false;
 
@@ -1194,15 +1200,15 @@ static void test_env_full_adsr(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(void)
 {
     DTR_TEST_BEGIN("synth");
 
-    /* Pitch frequency */
+    // Pitch frequency
     DTR_RUN_TEST(test_pitch_rest);
     DTR_RUN_TEST(test_pitch_out_of_range);
     DTR_RUN_TEST(test_pitch_a4);
@@ -1211,7 +1217,7 @@ int main(void)
     DTR_RUN_TEST(test_pitch_b7);
     DTR_RUN_TEST(test_pitch_octave_doubling);
 
-    /* Note naming */
+    // Note naming
     DTR_RUN_TEST(test_note_name_rest);
     DTR_RUN_TEST(test_note_name_out_of_range);
     DTR_RUN_TEST(test_note_name_c0);
@@ -1219,7 +1225,7 @@ int main(void)
     DTR_RUN_TEST(test_note_name_csharp);
     DTR_RUN_TEST(test_note_name_b7);
 
-    /* Waveforms */
+    // Waveforms
     DTR_RUN_TEST(test_wave_triangle_peak);
     DTR_RUN_TEST(test_wave_triangle_zero);
     DTR_RUN_TEST(test_wave_square_values);
@@ -1230,18 +1236,18 @@ int main(void)
     DTR_RUN_TEST(test_wave_phaser_range);
     DTR_RUN_TEST(test_wave_invalid);
 
-    /* Band-limited */
+    // Band-limited
     DTR_RUN_TEST(test_wave_bl_square);
     DTR_RUN_TEST(test_wave_bl_fallback);
 
-    /* Render */
+    // Render
     DTR_RUN_TEST(test_render_null);
     DTR_RUN_TEST(test_render_silent);
     DTR_RUN_TEST(test_render_nonsilent);
     DTR_RUN_TEST(test_render_speed_affects_length);
     DTR_RUN_TEST(test_render_loop);
 
-    /* Effects */
+    // Effects
     DTR_RUN_TEST(test_render_slide);
     DTR_RUN_TEST(test_render_vibrato);
     DTR_RUN_TEST(test_render_drop);
@@ -1249,7 +1255,7 @@ int main(void)
     DTR_RUN_TEST(test_render_fade_out);
     DTR_RUN_TEST(test_render_arpeggio);
 
-    /* Effect fidelity */
+    // Effect fidelity
     DTR_RUN_TEST(test_effect_slide_reaches_target);
     DTR_RUN_TEST(test_effect_drop_reaches_silence);
     DTR_RUN_TEST(test_effect_fade_in_ramp);
@@ -1257,19 +1263,19 @@ int main(void)
     DTR_RUN_TEST(test_effect_arpeggio_cycles);
     DTR_RUN_TEST(test_effect_vibrato_modulation);
 
-    /* Speed clamping */
+    // Speed clamping
     DTR_RUN_TEST(test_render_speed_zero_clamps);
     DTR_RUN_TEST(test_render_speed_max_clamps);
 
-    /* Comprehensive */
+    // Comprehensive
     DTR_RUN_TEST(test_render_all_waveforms);
     DTR_RUN_TEST(test_render_all_effects);
 
-    /* Multi-note / envelope */
+    // Multi-note / envelope
     DTR_RUN_TEST(test_render_multi_note);
     DTR_RUN_TEST(test_render_adsr_envelope);
 
-    /* ADSR envelope fields */
+    // ADSR envelope fields
     DTR_RUN_TEST(test_env_attack_ramp);
     DTR_RUN_TEST(test_env_decay_and_sustain);
     DTR_RUN_TEST(test_env_release_ramp);

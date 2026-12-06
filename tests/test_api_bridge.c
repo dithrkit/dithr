@@ -23,9 +23,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ================================================================== */
-/*  Test console stub                                                  */
-/* ================================================================== */
+// ==================================================================
+// Test console stub
+// ==================================================================
 
 typedef struct test_ctx {
     dtr_console_t  con;
@@ -39,15 +39,15 @@ static test_ctx_t *prv_setup(void)
     tc = DTR_CALLOC(1, sizeof(test_ctx_t));
     DTR_ASSERT(tc != NULL);
 
-    /* Deterministic RNG seed */
+    // Deterministic RNG seed
     tc->con.rng_state = 42;
 
-    /* Framebuffer dimensions (needed by sys.width/height and touch) */
+    // Framebuffer dimensions (needed by sys.width/height and touch)
     tc->con.fb_width   = CONSOLE_FB_WIDTH;
     tc->con.fb_height  = CONSOLE_FB_HEIGHT;
     tc->con.target_fps = CONSOLE_TARGET_FPS;
 
-    /* Create subsystems needed by APIs under test */
+    // Create subsystems needed by APIs under test
     tc->con.keys     = dtr_key_create();
     tc->con.mouse    = dtr_mouse_create();
     tc->con.gamepads = dtr_gamepad_create();
@@ -62,14 +62,16 @@ static test_ctx_t *prv_setup(void)
     DTR_ASSERT(tc->con.touch != NULL);
     DTR_ASSERT(tc->con.cart != NULL);
 
-    /* Create runtime — sets JS_SetContextOpaque(ctx, &tc->con).
+    /*
+     * Create runtime — sets JS_SetContextOpaque(ctx, &tc->con).
      * Use a generous JS stack size (2 MB) so AppleClang ASan/UBSan, which
      * inflates C frames substantially, doesn't trip the JS engine's
-     * stack-size guard during nested calls like tween.sequence(). */
+     * stack-size guard during nested calls like tween.sequence().
+     */
     tc->rt = dtr_runtime_create(&tc->con, 8, 2048);
     DTR_ASSERT(tc->rt != NULL);
 
-    /* Event bus needs the JSContext */
+    // Event bus needs the JSContext
     tc->con.events = dtr_event_create(tc->rt->ctx);
     DTR_ASSERT(tc->con.events != NULL);
 
@@ -78,9 +80,11 @@ static test_ctx_t *prv_setup(void)
 
 static void prv_teardown(test_ctx_t *tc)
 {
-    /* Drain any pending JS jobs (Promise microtasks like .catch handlers) so
+    /*
+     * Drain any pending JS jobs (Promise microtasks like .catch handlers) so
      * they don't leak into runtime destruction and trip GC asserts under
-     * macOS ASan/UBSan. */
+     * macOS ASan/UBSan.
+     */
     dtr_runtime_drain_jobs(tc->rt);
     dtr_event_destroy(tc->con.events);
     dtr_runtime_destroy(tc->rt);
@@ -193,9 +197,9 @@ static void prv_eval_void(test_ctx_t *tc, const char *code)
     JS_FreeValue(tc->rt->ctx, val);
 }
 
-/* ================================================================== */
-/*  Math API tests                                                     */
-/* ================================================================== */
+// ==================================================================
+// Math API tests
+// ==================================================================
 
 static void test_math_flr(void)
 {
@@ -304,15 +308,15 @@ static void test_math_trig(void)
 
     prv_register(tc, dtr_math_api_register);
 
-    /* sin(0) = 0, sin(0.25) = -1 (0..1 = full rotation, negated) */
+    // sin(0) = 0, sin(0.25) = -1 (0..1 = full rotation, negated)
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.sin(0)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.sin(0.25)"), -1.0, 0.001);
 
-    /* cos(0) = 1, cos(0.25) = 0 */
+    // cos(0) = 1, cos(0.25) = 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.cos(0)"), 1.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.cos(0.25)"), 0.0, 0.001);
 
-    /* tan(0) = 0 */
+    // tan(0) = 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.tan(0)"), 0.0, 0.001);
 
     prv_teardown(tc);
@@ -327,7 +331,7 @@ static void test_math_inverse_trig(void)
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.asin(0)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.acos(1)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.atan(0)"), 0.0, 0.001);
-    /* atan2(0, 1) = 0 in 0..1 range */
+    // atan2(0, 1) = 0 in 0..1 range
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.atan2(0, 1)"), 0.0, 0.001);
     prv_teardown(tc);
     DTR_PASS();
@@ -351,7 +355,7 @@ static void test_math_unlerp(void)
 
     prv_register(tc, dtr_math_api_register);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.unlerp(0, 100, 50)"), 0.5, 0.001);
-    /* Division by zero returns 0 */
+    // Division by zero returns 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.unlerp(5, 5, 5)"), 0.0, 0.001);
     prv_teardown(tc);
     DTR_PASS();
@@ -362,9 +366,9 @@ static void test_math_remap(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_math_api_register);
-    /* remap(50, 0, 100, 0, 1000) = 500 */
+    // remap(50, 0, 100, 0, 1000) = 500
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.remap(50, 0, 100, 0, 1000)"), 500.0, 0.001);
-    /* remap with zero range returns c */
+    // remap with zero range returns c
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.remap(5, 5, 5, 10, 20)"), 10.0, 0.001);
     prv_teardown(tc);
     DTR_PASS();
@@ -390,9 +394,9 @@ static void test_math_smoothstep(void)
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.smoothstep(0, 1, 0)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.smoothstep(0, 1, 1)"), 1.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.smoothstep(0, 1, 0.5)"), 0.5, 0.001);
-    /* Zero range returns 0 */
+    // Zero range returns 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.smoothstep(5, 5, 5)"), 0.0, 0.001);
-    /* Clamped outside range */
+    // Clamped outside range
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.smoothstep(0, 1, -1)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.smoothstep(0, 1, 2)"), 1.0, 0.001);
     prv_teardown(tc);
@@ -406,7 +410,7 @@ static void test_math_pingpong(void)
     prv_register(tc, dtr_math_api_register);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.pingpong(0.5, 1)"), 0.5, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.pingpong(1.5, 1)"), 0.5, 0.001);
-    /* Zero length returns 0 */
+    // Zero length returns 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.pingpong(5, 0)"), 0.0, 0.001);
     prv_teardown(tc);
     DTR_PASS();
@@ -428,7 +432,7 @@ static void test_math_angle(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_math_api_register);
-    /* angle(0,0, 1,0) = atan2(0,1) = 0 */
+    // angle(0,0, 1,0) = atan2(0,1) = 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.angle(0, 0, 1, 0)"), 0.0, 0.001);
     prv_teardown(tc);
     DTR_PASS();
@@ -454,7 +458,7 @@ static void test_math_rnd_int(void)
     prv_register(tc, dtr_math_api_register);
     val = prv_eval_i32(tc, "math.rndInt(50)");
     DTR_ASSERT(val >= 0 && val < 50);
-    /* Zero max returns 0 */
+    // Zero max returns 0
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "math.rndInt(0)"), 0);
     prv_teardown(tc);
     DTR_PASS();
@@ -478,14 +482,14 @@ static void test_math_seed(void)
 
     prv_register(tc, dtr_math_api_register);
 
-    /* Seed then get a value, reseed and get same value */
+    // Seed then get a value, reseed and get same value
     prv_eval_void(tc, "math.seed(12345)");
     double v1 = prv_eval_f64(tc, "math.rnd(1000)");
     prv_eval_void(tc, "math.seed(12345)");
     double v2 = prv_eval_f64(tc, "math.rnd(1000)");
     DTR_ASSERT_NEAR(v1, v2, 0.001);
 
-    /* Seed with 0 should be bumped to 1 */
+    // Seed with 0 should be bumped to 1
     prv_eval_void(tc, "math.seed(0)");
     DTR_ASSERT(tc->con.rng_state == 1);
 
@@ -505,9 +509,9 @@ static void test_math_constants(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Key API tests                                                      */
-/* ================================================================== */
+// ==================================================================
+// Key API tests
+// ==================================================================
 
 static void test_key_btn_default(void)
 {
@@ -538,11 +542,11 @@ static void test_key_btnp(void)
 
     prv_register(tc, dtr_key_api_register);
 
-    /* btnp = current && !previous */
+    // btnp = current && !previous
     dtr_key_set(tc->con.keys, DTR_KEY_X, true);
     DTR_ASSERT(prv_eval_bool(tc, "key.btnp(key.X)"));
 
-    /* After update, previous = true → btnp false */
+    // After update, previous = true → btnp false
     dtr_key_update(tc->con.keys, 1.0f / 60.0f);
     DTR_ASSERT(!prv_eval_bool(tc, "key.btnp(key.X)"));
 
@@ -556,11 +560,11 @@ static void test_key_btnr(void)
 
     prv_register(tc, dtr_key_api_register);
 
-    /* btnr fires on initial press (current && !previous) */
+    // btnr fires on initial press (current && !previous)
     dtr_key_set(tc->con.keys, DTR_KEY_C, true);
     DTR_ASSERT(prv_eval_bool(tc, "key.btnr(key.C)"));
 
-    /* After update, it's no longer a fresh press (unless key-repeat fires) */
+    // After update, it's no longer a fresh press (unless key-repeat fires)
     dtr_key_update(tc->con.keys, 1.0f / 60.0f);
     DTR_ASSERT(!prv_eval_bool(tc, "key.btnr(key.C)"));
 
@@ -586,9 +590,9 @@ static void test_key_name(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Event API tests                                                    */
-/* ================================================================== */
+// ==================================================================
+// Event API tests
+// ==================================================================
 
 static void test_evt_on_emit(void)
 {
@@ -656,22 +660,22 @@ static void test_evt_invalid_args(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_evt_api_register);
-    /* on() with missing callback returns -1 */
+    // on() with missing callback returns -1
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "evt.on('x')"), -1);
-    /* on() with non-function returns -1 */
+    // on() with non-function returns -1
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "evt.on('x', 42)"), -1);
-    /* once() with missing callback returns -1 */
+    // once() with missing callback returns -1
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "evt.once('y')"), -1);
-    /* emit() with no args — should not crash */
+    // emit() with no args — should not crash
     prv_eval_void(tc, "evt.emit()");
 
     prv_teardown(tc);
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Input API tests                                                    */
-/* ================================================================== */
+// ==================================================================
+// Input API tests
+// ==================================================================
 
 static void test_input_btn_unmapped(void)
 {
@@ -690,14 +694,14 @@ static void test_input_map_btn(void)
     prv_register(tc, dtr_input_api_register);
     prv_register(tc, dtr_key_api_register);
 
-    /* Map "jump" to KEY_Z via JS */
+    // Map "jump" to KEY_Z via JS
     prv_eval_void(tc, "input.map('jump', [{type: input.KEY, code: key.Z}])");
 
-    /* Not pressed yet */
+    // Not pressed yet
     dtr_input_update(tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
     DTR_ASSERT(!prv_eval_bool(tc, "input.btn('jump')"));
 
-    /* Press Z */
+    // Press Z
     dtr_key_set(tc->con.keys, DTR_KEY_Z, true);
     dtr_input_update(tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
     DTR_ASSERT(prv_eval_bool(tc, "input.btn('jump')"));
@@ -712,7 +716,7 @@ static void test_input_btnp(void)
 
     prv_register(tc, dtr_input_api_register);
 
-    /* Map via C */
+    // Map via C
     {
         dtr_binding_t b = {DTR_BIND_KEY, DTR_KEY_Z, 0.0f};
         dtr_input_map(tc->con.input, "jump", &b, 1);
@@ -722,7 +726,7 @@ static void test_input_btnp(void)
     dtr_input_update(tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
     DTR_ASSERT(prv_eval_bool(tc, "input.btnp('jump')"));
 
-    /* Second frame: no longer "just pressed" */
+    // Second frame: no longer "just pressed"
     dtr_key_update(tc->con.keys, 1.0f / 60.0f);
     dtr_input_update(tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
     DTR_ASSERT(!prv_eval_bool(tc, "input.btnp('jump')"));
@@ -737,7 +741,7 @@ static void test_input_axis(void)
 
     prv_register(tc, dtr_input_api_register);
 
-    /* No mapping → axis returns 0 */
+    // No mapping → axis returns 0
     dtr_input_update(tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "input.axis('move')"), 0.0, 0.001);
 
@@ -751,11 +755,11 @@ static void test_input_clear(void)
 
     prv_register(tc, dtr_input_api_register);
 
-    /* Map, then clear specific action */
+    // Map, then clear specific action
     prv_eval_void(tc, "input.map('run', [{type: input.KEY, code: 1}])");
     prv_eval_void(tc, "input.clear('run')");
 
-    /* Map again, then clear all */
+    // Map again, then clear all
     prv_eval_void(tc, "input.map('run', [{type: input.KEY, code: 1}])");
     prv_eval_void(tc, "input.clear()");
 
@@ -768,7 +772,7 @@ static void test_input_no_args(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_input_api_register);
-    /* btn/btnp/axis with no args should return false/0 */
+    // btn/btnp/axis with no args should return false/0
     DTR_ASSERT(!prv_eval_bool(tc, "input.btn()"));
     DTR_ASSERT(!prv_eval_bool(tc, "input.btnp()"));
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "input.axis()"), 0.0, 0.001);
@@ -776,20 +780,20 @@ static void test_input_no_args(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Collision API tests                                                */
-/* ================================================================== */
+// ==================================================================
+// Collision API tests
+// ==================================================================
 
 static void test_col_rect(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_col_api_register);
-    /* Overlapping rects */
+    // Overlapping rects
     DTR_ASSERT(prv_eval_bool(tc, "col.rect(0, 0, 10, 10, 5, 5, 10, 10)"));
-    /* Non-overlapping */
+    // Non-overlapping
     DTR_ASSERT(!prv_eval_bool(tc, "col.rect(0, 0, 5, 5, 10, 10, 5, 5)"));
-    /* Zero-size rect */
+    // Zero-size rect
     DTR_ASSERT(!prv_eval_bool(tc, "col.rect(0, 0, 0, 10, 0, 0, 10, 10)"));
     prv_teardown(tc);
     DTR_PASS();
@@ -800,11 +804,11 @@ static void test_col_circ(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_col_api_register);
-    /* Overlapping circles */
+    // Overlapping circles
     DTR_ASSERT(prv_eval_bool(tc, "col.circ(0, 0, 5, 3, 0, 5)"));
-    /* Non-overlapping */
+    // Non-overlapping
     DTR_ASSERT(!prv_eval_bool(tc, "col.circ(0, 0, 1, 10, 0, 1)"));
-    /* Negative radius */
+    // Negative radius
     DTR_ASSERT(!prv_eval_bool(tc, "col.circ(0, 0, -1, 0, 0, 5)"));
     prv_teardown(tc);
     DTR_PASS();
@@ -817,7 +821,7 @@ static void test_col_point_rect(void)
     prv_register(tc, dtr_col_api_register);
     DTR_ASSERT(prv_eval_bool(tc, "col.pointRect(5, 5, 0, 0, 10, 10)"));
     DTR_ASSERT(!prv_eval_bool(tc, "col.pointRect(15, 5, 0, 0, 10, 10)"));
-    /* Zero-size rect */
+    // Zero-size rect
     DTR_ASSERT(!prv_eval_bool(tc, "col.pointRect(0, 0, 0, 0, 0, 10)"));
     prv_teardown(tc);
     DTR_PASS();
@@ -830,7 +834,7 @@ static void test_col_point_circ(void)
     prv_register(tc, dtr_col_api_register);
     DTR_ASSERT(prv_eval_bool(tc, "col.pointCirc(3, 4, 0, 0, 6)"));
     DTR_ASSERT(!prv_eval_bool(tc, "col.pointCirc(10, 0, 0, 0, 5)"));
-    /* Negative radius */
+    // Negative radius
     DTR_ASSERT(!prv_eval_bool(tc, "col.pointCirc(0, 0, 0, 0, -1)"));
     prv_teardown(tc);
     DTR_PASS();
@@ -841,28 +845,28 @@ static void test_col_circ_rect(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_col_api_register);
-    /* Circle overlapping rect */
+    // Circle overlapping rect
     DTR_ASSERT(prv_eval_bool(tc, "col.circRect(5, 5, 3, 0, 0, 10, 10)"));
-    /* Circle outside rect */
+    // Circle outside rect
     DTR_ASSERT(!prv_eval_bool(tc, "col.circRect(20, 20, 1, 0, 0, 10, 10)"));
-    /* Negative radius */
+    // Negative radius
     DTR_ASSERT(!prv_eval_bool(tc, "col.circRect(5, 5, -1, 0, 0, 10, 10)"));
-    /* Zero-size rect */
+    // Zero-size rect
     DTR_ASSERT(!prv_eval_bool(tc, "col.circRect(5, 5, 1, 0, 0, 0, 10)"));
     prv_teardown(tc);
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Pad API tests                                                      */
-/* ================================================================== */
+// ==================================================================
+// Pad API tests
+// ==================================================================
 
 static void test_pad_count_and_connected(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_pad_api_register);
-    /* No gamepads connected initially */
+    // No gamepads connected initially
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "pad.count()"), 0);
     DTR_ASSERT(!prv_eval_bool(tc, "pad.connected(0)"));
     prv_teardown(tc);
@@ -913,11 +917,11 @@ static void test_pad_deadzone(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_pad_api_register);
-    /* Default deadzone */
+    // Default deadzone
     double dz = prv_eval_f64(tc, "pad.deadzone()");
     DTR_ASSERT(dz >= 0.0 && dz <= 1.0);
 
-    /* Set deadzone */
+    // Set deadzone
     prv_eval_f64(tc, "pad.deadzone(0.25)");
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "pad.deadzone()"), 0.25, 0.01);
 
@@ -930,15 +934,15 @@ static void test_pad_rumble(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_pad_api_register);
-    /* Rumble on disconnected pad should not crash */
+    // Rumble on disconnected pad should not crash
     prv_eval_void(tc, "pad.rumble(0, 0xFFFF, 0xFFFF, 200)");
     prv_teardown(tc);
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Mouse API tests                                                    */
-/* ================================================================== */
+// ==================================================================
+// Mouse API tests
+// ==================================================================
 
 static void test_mouse_pos_default(void)
 {
@@ -975,11 +979,11 @@ static void test_mouse_btn_press(void)
     tc->con.mouse->btn_current[DTR_MOUSE_LEFT] = true;
     DTR_ASSERT(prv_eval_bool(tc, "mouse.btn(mouse.LEFT)"));
 
-    /* btnp uses btn_pressed[] (set externally by SDL event handling) */
+    // btnp uses btn_pressed[] (set externally by SDL event handling)
     tc->con.mouse->btn_pressed[DTR_MOUSE_LEFT] = true;
     DTR_ASSERT(prv_eval_bool(tc, "mouse.btnp(mouse.LEFT)"));
 
-    /* After update, btn_pressed is cleared */
+    // After update, btn_pressed is cleared
     dtr_mouse_update(tc->con.mouse);
     DTR_ASSERT(!prv_eval_bool(tc, "mouse.btnp(mouse.LEFT)"));
 
@@ -1018,9 +1022,9 @@ static void test_mouse_pos_set(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Touch API tests                                                    */
-/* ================================================================== */
+// ==================================================================
+// Touch API tests
+// ==================================================================
 
 static void test_touch_count_default(void)
 {
@@ -1064,7 +1068,7 @@ static void test_touch_position(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_touch_api_register);
-    /* Normalized 0.5,0.5 maps to center of framebuffer */
+    // Normalized 0.5,0.5 maps to center of framebuffer
     dtr_touch_on_down(tc->con.touch, 1, 0.5f, 0.5f, 1.0f);
     DTR_ASSERT(prv_eval_f64(tc, "touch.x(0)") > 0.0);
     DTR_ASSERT(prv_eval_f64(tc, "touch.y(0)") > 0.0);
@@ -1086,9 +1090,9 @@ static void test_touch_released(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Tween API tests                                                    */
-/* ================================================================== */
+// ==================================================================
+// Tween API tests
+// ==================================================================
 
 static void test_tween_ease_linear(void)
 {
@@ -1129,7 +1133,7 @@ static void test_tween_sequence_basic(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    /* valid steps → done is a Promise (not undefined) */
+    // valid steps → done is a Promise (not undefined)
     DTR_ASSERT(
         prv_eval_bool(tc,
                       "(function(){"
@@ -1148,7 +1152,7 @@ static void test_tween_sequence_invalid(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    /* empty array → failure, done is undefined */
+    // empty array → failure, done is undefined
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.sequence([]);"
@@ -1163,7 +1167,7 @@ static void test_tween_parallel_basic(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    /* valid steps → done is a Promise (not undefined) */
+    // valid steps → done is a Promise (not undefined)
     DTR_ASSERT(
         prv_eval_bool(tc,
                       "(function(){"
@@ -1182,7 +1186,7 @@ static void test_tween_parallel_empty(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    /* empty array → count<=0 guard fires, done is undefined */
+    // empty array → count<=0 guard fires, done is undefined
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.parallel([]);"
@@ -1197,7 +1201,7 @@ static void test_tween_seq_val(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    /* seqVal on a live sequence returns a number */
+    // seqVal on a live sequence returns a number
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.sequence([{from:0,to:100,dur:1}]);"
@@ -1215,7 +1219,7 @@ static void test_tween_seq_done_cancel(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    /* seqDone is false before cancel, true after */
+    // seqDone is false before cancel, true after
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.sequence([{from:0,to:100,dur:1}]);"
@@ -1229,9 +1233,9 @@ static void test_tween_seq_done_cancel(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Synth API tests                                                    */
-/* ================================================================== */
+// ==================================================================
+// Synth API tests
+// ==================================================================
 
 static void test_synth_env_set_get(void)
 {
@@ -1253,7 +1257,7 @@ static void test_synth_env_zero_default(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_synth_api_register);
-    /* no ADSR args → all env fields default to 0 */
+    // no ADSR args → all env fields default to 0
     DTR_ASSERT(prv_eval_bool(tc, "synth.set(0, [{pitch:49,waveform:1,volume:7}])"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envAttack"), 0);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envDecay"), 0);
@@ -1263,9 +1267,9 @@ static void test_synth_env_zero_default(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Sys API tests                                                      */
-/* ================================================================== */
+// ==================================================================
+// Sys API tests
+// ==================================================================
 
 static void test_sys_dimensions(void)
 {
@@ -1291,7 +1295,7 @@ static void test_sys_window_size(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().height"), 720);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.windowWidth')"), 960);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config().display.windowHeight"), 540);
-    /* No native window in the test console, so resizing reports failure */
+    // No native window in the test console, so resizing reports failure
     DTR_ASSERT(!prv_eval_bool(tc, "sys.windowSize(640, 360)"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.scale === undefined"));
     prv_teardown(tc);
@@ -1315,7 +1319,7 @@ static void test_sys_version(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_sys_api_register);
-    /* version() should return a non-empty string */
+    // version() should return a non-empty string
     DTR_ASSERT(prv_eval_bool(tc, "typeof sys.version() === 'string'"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.version().length > 0"));
     prv_teardown(tc);
@@ -1365,7 +1369,7 @@ static void test_sys_log_no_crash(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_sys_api_register);
-    /* Just assert these don't crash */
+    // Just assert these don't crash
     prv_eval_void(tc, "sys.log('test message')");
     prv_eval_void(tc, "sys.warn('test warning')");
     prv_eval_void(tc, "sys.error('test error')");
@@ -1378,7 +1382,7 @@ static void test_sys_file_io_roundtrip(void)
     test_ctx_t *tc = prv_setup();
     char       *cwd;
 
-    /* Sandbox base — use the test binary's cwd so we have write access. */
+    // Sandbox base — use the test binary's cwd so we have write access.
     cwd = SDL_GetCurrentDirectory();
     DTR_ASSERT_NOT_NULL(cwd);
     SDL_strlcpy(tc->con.cart->base_path, cwd, sizeof(tc->con.cart->base_path));
@@ -1386,15 +1390,15 @@ static void test_sys_file_io_roundtrip(void)
 
     prv_register(tc, dtr_sys_api_register);
 
-    /* Write → read → verify content matches */
+    // Write → read → verify content matches
     DTR_ASSERT(prv_eval_bool(tc, "sys.writeFile('dtr_test_io.txt', 'hello')"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.readFile('dtr_test_io.txt') === 'hello'"));
 
-    /* Delete should succeed and read should now return undefined */
+    // Delete should succeed and read should now return undefined
     DTR_ASSERT(prv_eval_bool(tc, "sys.deleteFile('dtr_test_io.txt')"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.readFile('dtr_test_io.txt') === undefined"));
 
-    /* Path traversal must be rejected (deleteFile throws RangeError) */
+    // Path traversal must be rejected (deleteFile throws RangeError)
     {
         const char *code = "(()=>{ try { sys.deleteFile('../escape'); return false; }"
                            " catch(e){ return true; } })()";
@@ -1417,16 +1421,16 @@ static void test_math_noise(void)
 
     prv_register(tc, dtr_math_api_register);
 
-    /* noise2d at integer lattice points should be ~0 (Perlin property) */
+    // noise2d at integer lattice points should be ~0 (Perlin property)
     DTR_ASSERT(fabs(prv_eval_f64(tc, "math.noise2d(1, 1)")) < 0.01);
     DTR_ASSERT(fabs(prv_eval_f64(tc, "math.noise3d(2, 3, 4)")) < 0.01);
 
-    /* Non-lattice values should fall in [-1, 1] and be deterministic */
+    // Non-lattice values should fall in [-1, 1] and be deterministic
     DTR_ASSERT(prv_eval_bool(tc, "Math.abs(math.noise2d(0.37, 0.91)) <= 1"));
     DTR_ASSERT(prv_eval_bool(tc, "math.noise2d(0.5, 0.5) === math.noise2d(0.5, 0.5)"));
     DTR_ASSERT(prv_eval_bool(tc, "math.noise3d(0.1, 0.2, 0.3) === math.noise3d(0.1, 0.2, 0.3)"));
 
-    /* Different inputs should produce different outputs */
+    // Different inputs should produce different outputs
     DTR_ASSERT(prv_eval_bool(tc, "math.noise2d(0.1, 0.2) !== math.noise2d(0.7, 0.4)"));
 
     prv_teardown(tc);
@@ -1437,7 +1441,7 @@ static void test_particles_emit_update(void)
 {
     test_ctx_t *tc = prv_setup();
 
-    /* particles.draw() requires graphics; only test emit/update/clear/count here */
+    // particles.draw() requires graphics; only test emit/update/clear/count here
     tc->con.particles = dtr_particles_create();
     DTR_ASSERT_NOT_NULL(tc->con.particles);
 
@@ -1445,25 +1449,25 @@ static void test_particles_emit_update(void)
 
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.count()"), 0);
 
-    /* Single emit */
+    // Single emit
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.emit({x:1,y:2,life:0.5,color:7})"), 1);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.count()"), 1);
 
-    /* Burst */
+    // Burst
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.emit({x:0,y:0,vx:10,count:8,spread:1,life:0.5})"),
                       8);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.count()"), 9);
 
-    /* Update beyond all lifetimes — every particle should retire */
+    // Update beyond all lifetimes — every particle should retire
     prv_eval_void(tc, "particles.update(2.0)");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.count()"), 0);
 
-    /* clear() resets state */
+    // clear() resets state
     prv_eval_void(tc, "particles.emit({life:1})");
     prv_eval_void(tc, "particles.clear()");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.count()"), 0);
 
-    /* Constants exposed */
+    // Constants exposed
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.PIXEL"), 0);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.RECT"), 1);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.CIRCLE"), 2);
@@ -1474,9 +1478,9 @@ static void test_particles_emit_update(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Cart API tests                                                     */
-/* ================================================================== */
+// ==================================================================
+// Cart API tests
+// ==================================================================
 
 static void test_cart_dset_dget(void)
 {
@@ -1506,7 +1510,7 @@ static void test_cart_metadata(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_cart_api_register);
-    /* Default cart has empty metadata strings */
+    // Default cart has empty metadata strings
     DTR_ASSERT(prv_eval_bool(tc, "typeof cart.title() === 'string'"));
     DTR_ASSERT(prv_eval_bool(tc, "typeof cart.author() === 'string'"));
     DTR_ASSERT(prv_eval_bool(tc, "typeof cart.version() === 'string'"));
@@ -1528,15 +1532,15 @@ static void test_cart_kv_roundtrip(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  API registration test                                              */
-/* ================================================================== */
+// ==================================================================
+// API registration test
+// ==================================================================
 
 static void test_register_all_namespaces(void)
 {
     test_ctx_t *tc = prv_setup();
 
-    /* Register the namespaces we can safely use without graphics */
+    // Register the namespaces we can safely use without graphics
     prv_register(tc, dtr_math_api_register);
     prv_register(tc, dtr_key_api_register);
     prv_register(tc, dtr_evt_api_register);
@@ -1549,7 +1553,7 @@ static void test_register_all_namespaces(void)
     prv_register(tc, dtr_sys_api_register);
     prv_register(tc, dtr_cart_api_register);
 
-    /* Verify all namespaces are accessible */
+    // Verify all namespaces are accessible
     DTR_ASSERT(prv_eval_bool(tc, "typeof math === 'object'"));
     DTR_ASSERT(prv_eval_bool(tc, "typeof key === 'object'"));
     DTR_ASSERT(prv_eval_bool(tc, "typeof evt === 'object'"));
@@ -1566,15 +1570,15 @@ static void test_register_all_namespaces(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Runner                                                             */
-/* ================================================================== */
+// ==================================================================
+// Runner
+// ==================================================================
 
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge");
 
-    /* Math API — 22 tests */
+    // Math API — 22 tests
     DTR_RUN_TEST(test_math_flr);
     DTR_RUN_TEST(test_math_ceil);
     DTR_RUN_TEST(test_math_round);
@@ -1600,21 +1604,21 @@ int main(void)
     DTR_RUN_TEST(test_math_seed);
     DTR_RUN_TEST(test_math_constants);
 
-    /* Key API — 5 tests */
+    // Key API — 5 tests
     DTR_RUN_TEST(test_key_btn_default);
     DTR_RUN_TEST(test_key_btn_after_press);
     DTR_RUN_TEST(test_key_btnp);
     DTR_RUN_TEST(test_key_btnr);
     DTR_RUN_TEST(test_key_name);
 
-    /* Event API — 5 tests */
+    // Event API — 5 tests
     DTR_RUN_TEST(test_evt_on_emit);
     DTR_RUN_TEST(test_evt_once);
     DTR_RUN_TEST(test_evt_off);
     DTR_RUN_TEST(test_evt_emit_payload);
     DTR_RUN_TEST(test_evt_invalid_args);
 
-    /* Input API — 6 tests */
+    // Input API — 6 tests
     DTR_RUN_TEST(test_input_btn_unmapped);
     DTR_RUN_TEST(test_input_map_btn);
     DTR_RUN_TEST(test_input_btnp);
@@ -1622,14 +1626,14 @@ int main(void)
     DTR_RUN_TEST(test_input_clear);
     DTR_RUN_TEST(test_input_no_args);
 
-    /* Collision API — 5 tests */
+    // Collision API — 5 tests
     DTR_RUN_TEST(test_col_rect);
     DTR_RUN_TEST(test_col_circ);
     DTR_RUN_TEST(test_col_point_rect);
     DTR_RUN_TEST(test_col_point_circ);
     DTR_RUN_TEST(test_col_circ_rect);
 
-    /* Pad API — 6 tests */
+    // Pad API — 6 tests
     DTR_RUN_TEST(test_pad_count_and_connected);
     DTR_RUN_TEST(test_pad_btn_default);
     DTR_RUN_TEST(test_pad_axis_default);
@@ -1637,21 +1641,21 @@ int main(void)
     DTR_RUN_TEST(test_pad_deadzone);
     DTR_RUN_TEST(test_pad_rumble);
 
-    /* Mouse API — 5 tests */
+    // Mouse API — 5 tests
     DTR_RUN_TEST(test_mouse_pos_default);
     DTR_RUN_TEST(test_mouse_btn_default);
     DTR_RUN_TEST(test_mouse_btn_press);
     DTR_RUN_TEST(test_mouse_show_hide);
     DTR_RUN_TEST(test_mouse_pos_set);
 
-    /* Touch API — 5 tests */
+    // Touch API — 5 tests
     DTR_RUN_TEST(test_touch_count_default);
     DTR_RUN_TEST(test_touch_active_default);
     DTR_RUN_TEST(test_touch_finger_down);
     DTR_RUN_TEST(test_touch_position);
     DTR_RUN_TEST(test_touch_released);
 
-    /* Tween API — 9 tests */
+    // Tween API — 9 tests
     DTR_RUN_TEST(test_tween_ease_linear);
     DTR_RUN_TEST(test_tween_ease_endpoints);
     DTR_RUN_TEST(test_tween_cancel_invalid);
@@ -1662,11 +1666,11 @@ int main(void)
     DTR_RUN_TEST(test_tween_seq_val);
     DTR_RUN_TEST(test_tween_seq_done_cancel);
 
-    /* Synth API — 2 tests */
+    // Synth API — 2 tests
     DTR_RUN_TEST(test_synth_env_set_get);
     DTR_RUN_TEST(test_synth_env_zero_default);
 
-    /* Sys API — 7 tests */
+    // Sys API — 7 tests
     DTR_RUN_TEST(test_sys_dimensions);
     DTR_RUN_TEST(test_sys_window_size);
     DTR_RUN_TEST(test_sys_target_fps);
@@ -1679,13 +1683,13 @@ int main(void)
     DTR_RUN_TEST(test_math_noise);
     DTR_RUN_TEST(test_particles_emit_update);
 
-    /* Cart API — 4 tests */
+    // Cart API — 4 tests
     DTR_RUN_TEST(test_cart_dset_dget);
     DTR_RUN_TEST(test_cart_dget_default);
     DTR_RUN_TEST(test_cart_metadata);
     DTR_RUN_TEST(test_cart_kv_roundtrip);
 
-    /* Registration — 1 test */
+    // Registration — 1 test
     DTR_RUN_TEST(test_register_all_namespaces);
 
     DTR_TEST_END();

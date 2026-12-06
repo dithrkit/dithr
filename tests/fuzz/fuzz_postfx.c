@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* libFuzzer entry point */
+// libFuzzer entry point
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dtr_postfx_t *pfx;
@@ -30,7 +30,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
 
-    /* Seed the pixel buffer with fuzz data */
+    // Seed the pixel buffer with fuzz data
     {
         size_t copy_len = size < sizeof(pixels) ? size : sizeof(pixels);
 
@@ -38,7 +38,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         memcpy(pixels, data, copy_len);
     }
 
-    /* Push effects from fuzz data */
+    // Push effects from fuzz data
     {
         const uint8_t *p   = data;
         const uint8_t *end = data + size;
@@ -55,7 +55,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     dtr_postfx_apply(pfx, pixels, 64, 64);
 
-    /* Verify we can pop and re-apply without crashing */
+    // Verify we can pop and re-apply without crashing
     dtr_postfx_pop(pfx);
     if (pixel_count > 0) {
         memset(pixels, 0xAA, sizeof(pixels));

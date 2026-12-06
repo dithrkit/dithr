@@ -14,51 +14,51 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Default 256-colour palette (first 16 match the classic palette)    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Default 256-colour palette (first 16 match the classic palette)
+// ------------------------------------------------------------------
 
-/* RGBA packed as 0xRRGGBBAA */
+// RGBA packed as 0xRRGGBBAA
 static const uint32_t DEFAULT_PALETTE[CONSOLE_PALETTE_SIZE] = {
     0x000000FF,
     0x1D2B53FF,
     0x7E2553FF,
-    0x008751FF, /*  0- 3 */
+    0x008751FF, // 0- 3
     0xAB5236FF,
     0x5F574FFF,
     0xC2C3C7FF,
-    0xFFF1E8FF, /*  4- 7 */
+    0xFFF1E8FF, // 4- 7
     0xFF004DFF,
     0xFFA300FF,
     0xFFEC27FF,
-    0x00E436FF, /*  8-11 */
+    0x00E436FF, // 8-11
     0x29ADFFFF,
     0x83769CFF,
     0xFF77A8FF,
-    0xFFCCAAFF, /* 12-15 */
-    /* 16-255: greyscale + colour ramps */
+    0xFFCCAAFF, // 12-15
+    // 16-255: greyscale + colour ramps
     0x111111FF,
     0x222222FF,
     0x333333FF,
-    0x444444FF, /* 16-19 */
+    0x444444FF, // 16-19
     0x555555FF,
     0x666666FF,
     0x777777FF,
-    0x888888FF, /* 20-23 */
+    0x888888FF, // 20-23
     0x999999FF,
     0xAAAAAAFF,
     0xBBBBBBFF,
-    0xCCCCCCFF, /* 24-27 */
+    0xCCCCCCFF, // 24-27
     0xDDDDDDFF,
     0xEEEEEEFF,
     0xFEFEFEFF,
-    0xF0F0F0FF, /* 28-31 */
-    /* Fill remaining 224 entries with incremental hues */
+    0xF0F0F0FF, // 28-31
+    // Fill remaining 224 entries with incremental hues
 };
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 dtr_graphics_t *dtr_gfx_create(int32_t width, int32_t height)
 {
@@ -129,13 +129,13 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->clip_w       = gfx->width;
     gfx->clip_h       = gfx->height;
 
-    /* Identity palettes */
+    // Identity palettes
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
         gfx->draw_pal[idx]    = (uint8_t)idx;
         gfx->screen_pal[idx]  = (uint8_t)idx;
         gfx->transparent[idx] = false;
     }
-    /* Colour 0 is transparent by default for sprites */
+    // Colour 0 is transparent by default for sprites
     gfx->transparent[0] = true;
 }
 
@@ -143,12 +143,12 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
 {
     int32_t idx;
 
-    /* Copy known entries */
+    // Copy known entries
     for (idx = 0; idx < 32 && idx < CONSOLE_PALETTE_SIZE; ++idx) {
         gfx->colors[idx] = DEFAULT_PALETTE[idx];
     }
 
-    /* Generate remaining as HSV ramps */
+    // Generate remaining as HSV ramps
     for (; idx < CONSOLE_PALETTE_SIZE; ++idx) {
         float   hue;
         float   sat;
@@ -163,7 +163,7 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
         sat = 0.7f;
         val = 0.8f;
 
-        /* HSV → RGB */
+        // HSV → RGB
         sector = hue / 60.0f;
         frac   = sector - floorf(sector);
 
@@ -217,9 +217,9 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: safe pixel write respecting clip, camera, fill pattern   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: safe pixel write respecting clip, camera, fill pattern
+// ------------------------------------------------------------------
 
 static void prv_put_pixel(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y, uint8_t col)
 {
@@ -229,7 +229,7 @@ static void prv_put_pixel(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y, uin
     scr_x = raw_x - gfx->camera_x;
     scr_y = raw_y - gfx->camera_y;
 
-    /* Clip */
+    // Clip
     if (scr_x < gfx->clip_x || scr_x >= gfx->clip_x + gfx->clip_w) {
         return;
     }
@@ -237,7 +237,7 @@ static void prv_put_pixel(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y, uin
         return;
     }
 
-    /* Fill pattern check */
+    // Fill pattern check
     if (gfx->fill_pattern != 0) {
         int32_t pat_x;
         int32_t pat_y;
@@ -251,7 +251,7 @@ static void prv_put_pixel(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y, uin
         }
     }
 
-    /* Draw palette remap */
+    // Draw palette remap
     col = gfx->draw_pal[col];
 
     gfx->framebuffer[scr_y * gfx->width + scr_x] = col;
@@ -322,7 +322,7 @@ static inline void prv_blit_span_impl(uint8_t       *dst_row,
     done = 0;
     dst  = dst_row + scr_x;
 
-    /* 8-wide: load 8 indices, remap, write non-transparent */
+    // 8-wide: load 8 indices, remap, write non-transparent
     for (; done + 7 < span; done += 8) {
         uint8_t i_0;
         uint8_t i_1;
@@ -368,7 +368,7 @@ static inline void prv_blit_span_impl(uint8_t       *dst_row,
         }
     }
 
-    /* Scalar tail */
+    // Scalar tail
     for (; done < span; ++done) {
         uint8_t col;
 
@@ -408,7 +408,7 @@ static void prv_blit_span_flip(uint8_t       *dst_row,
 {
     prv_blit_span_impl(dst_row, src_end, scr_x, span, transp, dpal, (int8_t)-1);
 }
-#endif /* DTR_HAS_SIMD */
+#endif // DTR_HAS_SIMD
 
 /*
  * AArch64 NEON blit: remaps 16 pixels per step with table lookups against
@@ -543,11 +543,11 @@ static inline void prv_blit_span_neon(uint8_t              *dst,
         }
     }
 }
-#endif /* DTR_BLIT_NEON */
+#endif // DTR_BLIT_NEON
 
-/* ------------------------------------------------------------------ */
-/*  Internal: fast horizontal span (pre-clipped scanline)              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: fast horizontal span (pre-clipped scanline)
+// ------------------------------------------------------------------
 
 /**
  * \brief           Draw a horizontal span from (raw_x0..raw_x1) at raw_y.
@@ -565,17 +565,17 @@ prv_hline(dtr_graphics_t *gfx, int32_t raw_x0, int32_t raw_x1, int32_t raw_y, ui
     int32_t clip_l;
     int32_t clip_r;
 
-    /* Camera transform Y and clip */
+    // Camera transform Y and clip
     scr_y = raw_y - gfx->camera_y;
     if (scr_y < gfx->clip_y || scr_y >= gfx->clip_y + gfx->clip_h) {
         return;
     }
 
-    /* Camera transform X */
+    // Camera transform X
     left  = raw_x0 - gfx->camera_x;
     right = raw_x1 - gfx->camera_x;
 
-    /* Clip X */
+    // Clip X
     clip_l = gfx->clip_x;
     clip_r = gfx->clip_x + gfx->clip_w - 1;
     if (left < clip_l) {
@@ -588,19 +588,19 @@ prv_hline(dtr_graphics_t *gfx, int32_t raw_x0, int32_t raw_x1, int32_t raw_y, ui
         return;
     }
 
-    /* Safety check: left must be non-negative after clipping */
+    // Safety check: left must be non-negative after clipping
     if (left < 0) {
         return;
     }
 
-    /* Remap colour once */
+    // Remap colour once
     col = gfx->draw_pal[col];
 
     if (gfx->fill_pattern == 0) {
-        /* Solid fill — memset the span */
+        // Solid fill — memset the span
         memset(&gfx->framebuffer[scr_y * gfx->width + left], col, (size_t)right - (size_t)left + 1);
     } else {
-        /* Patterned fill */
+        // Patterned fill
         int32_t pat_y_bits;
 
         pat_y_bits = (scr_y & 3) * 4;
@@ -615,9 +615,9 @@ prv_hline(dtr_graphics_t *gfx, int32_t raw_x0, int32_t raw_x1, int32_t raw_y, ui
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: fast vertical span (pre-clipped column)                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: fast vertical span (pre-clipped column)
+// ------------------------------------------------------------------
 
 static void
 prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, uint8_t col)
@@ -628,17 +628,17 @@ prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, ui
     int32_t clip_t;
     int32_t clip_b;
 
-    /* Camera transform X and clip */
+    // Camera transform X and clip
     scr_x = raw_x - gfx->camera_x;
     if (scr_x < gfx->clip_x || scr_x >= gfx->clip_x + gfx->clip_w) {
         return;
     }
 
-    /* Camera transform Y */
+    // Camera transform Y
     top = raw_y0 - gfx->camera_y;
     bot = raw_y1 - gfx->camera_y;
 
-    /* Clip Y */
+    // Clip Y
     clip_t = gfx->clip_y;
     clip_b = gfx->clip_y + gfx->clip_h - 1;
     if (top < clip_t) {
@@ -651,11 +651,11 @@ prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, ui
         return;
     }
 
-    /* Remap colour once */
+    // Remap colour once
     col = gfx->draw_pal[col];
 
     if (gfx->fill_pattern == 0) {
-        /* Solid fill */
+        // Solid fill
         int32_t stride;
 
         stride = gfx->width;
@@ -663,7 +663,7 @@ prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, ui
             gfx->framebuffer[sy * stride + scr_x] = col;
         }
     } else {
-        /* Patterned fill */
+        // Patterned fill
         int32_t pat_x_bit;
 
         pat_x_bit = scr_x & 3;
@@ -678,9 +678,9 @@ prv_vline(dtr_graphics_t *gfx, int32_t raw_x, int32_t raw_y0, int32_t raw_y1, ui
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Core drawing                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Core drawing
+// ------------------------------------------------------------------
 
 void dtr_gfx_cls(dtr_graphics_t *gfx, uint8_t col)
 {
@@ -706,9 +706,9 @@ uint8_t dtr_gfx_pget(dtr_graphics_t *gfx, int32_t x, int32_t y)
     return gfx->framebuffer[scr_y * gfx->width + scr_x];
 }
 
-/* ------------------------------------------------------------------ */
-/*  Primitives                                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Primitives
+// ------------------------------------------------------------------
 
 void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t col)
 {
@@ -718,7 +718,7 @@ void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
     int32_t sy_val;
     int32_t err;
 
-    /* Fast path for axis-aligned lines */
+    // Fast path for axis-aligned lines
     if (y0 == y1) {
         int32_t lo = (x0 < x1) ? x0 : x1;
         int32_t hi = (x0 > x1) ? x0 : x1;
@@ -769,13 +769,13 @@ void dtr_gfx_rect(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
     min_y = (y0 < y1) ? y0 : y1;
     max_y = (y0 > y1) ? y0 : y1;
 
-    /* Top and bottom edges */
+    // Top and bottom edges
     prv_hline(gfx, min_x, max_x, min_y, col);
     if (max_y != min_y) {
         prv_hline(gfx, min_x, max_x, max_y, col);
     }
 
-    /* Left and right edges (skip corners already drawn) */
+    // Left and right edges (skip corners already drawn)
     if (max_y - min_y > 1) {
         prv_vline(gfx, min_x, min_y + 1, max_y - 1, col);
         if (max_x != min_x) {
@@ -824,13 +824,13 @@ void dtr_gfx_tilemap(dtr_graphics_t *gfx,
     int32_t end_tx;
     int32_t end_ty;
 
-    /* Visible region in world coords */
+    // Visible region in world coords
     view_x0 = gfx->camera_x + gfx->clip_x;
     view_y0 = gfx->camera_y + gfx->clip_y;
     view_x1 = view_x0 + gfx->clip_w - 1;
     view_y1 = view_y0 + gfx->clip_h - 1;
 
-    /* Tile range to draw */
+    // Tile range to draw
     start_tx = view_x0 / tile_w;
     start_ty = view_y0 / tile_h;
     end_tx   = view_x1 / tile_w + 1;
@@ -912,13 +912,13 @@ void dtr_gfx_circfill(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint
         return;
     }
 
-    /* Midpoint circle algorithm — draw horizontal spans */
+    // Midpoint circle algorithm — draw horizontal spans
     dx_val = r;
     dy_val = 0;
     err    = 1 - r;
 
     while (dx_val >= dy_val) {
-        /* Four symmetric horizontal spans */
+        // Four symmetric horizontal spans
         prv_hline(gfx, x - dx_val, x + dx_val, y + dy_val, col);
         prv_hline(gfx, x - dx_val, x + dx_val, y - dy_val, col);
         prv_hline(gfx, x - dy_val, x + dy_val, y + dx_val, col);
@@ -961,7 +961,7 @@ void dtr_gfx_trifill(dtr_graphics_t *gfx,
     int32_t max_y;
     int32_t tmp;
 
-    /* Sort vertices by Y */
+    // Sort vertices by Y
     if (y0 > y1) {
         tmp = x0;
         x0  = x1;
@@ -996,7 +996,7 @@ void dtr_gfx_trifill(dtr_graphics_t *gfx,
         int32_t left;
         int32_t right;
 
-        /* Compute horizontal span using edge interpolation */
+        // Compute horizontal span using edge interpolation
         if (y2 != y0) {
             xa = (float)x0 + (float)(x2 - x0) * (float)(row - y0) / (float)(y2 - y0);
         } else {
@@ -1051,7 +1051,7 @@ void dtr_gfx_polyfill(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, ui
         return;
     }
 
-    /* Fan-of-triangles from vertex 0 */
+    // Fan-of-triangles from vertex 0
     for (int32_t idx = 1; idx < count - 1; ++idx) {
         dtr_gfx_trifill(gfx,
                         pts[0],
@@ -1064,9 +1064,9 @@ void dtr_gfx_polyfill(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, ui
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Text                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Text
+// ------------------------------------------------------------------
 
 /**
  * \\brief           Print a single character using the custom sprite-sheet font
@@ -1105,7 +1105,7 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
     cam_y = gfx->camera_y;
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
-    /* Early reject entire glyph */
+    // Early reject entire glyph
     {
         int32_t scr_x0 = x - cam_x;
         int32_t scr_y0 = y - cam_y;
@@ -1220,7 +1220,7 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
                 continue;
             }
 
-            /* Early reject entire glyph */
+            // Early reject entire glyph
             scr_x0 = x - cam_x;
             scr_y0 = y - cam_y;
             if (scr_x0 + DTR_FONT_W - 1 < clip_l || scr_x0 > clip_r ||
@@ -1270,7 +1270,7 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
         x += cw + 1;
     }
 
-    /* Update cursor */
+    // Update cursor
     gfx->cursor_x = x;
     gfx->cursor_y = y;
 
@@ -1327,7 +1327,7 @@ int32_t dtr_gfx_text_height(dtr_graphics_t *gfx, const char *str)
     return lines * ch;
 }
 
-/* ---- Wrap helpers ------------------------------------------------------ */
+// ---- Wrap helpers ------------------------------------------------------
 
 /**
  * Measure the pixel width of the next word in *src (up to first whitespace or
@@ -1343,7 +1343,7 @@ static int32_t prv_word_width(int32_t cw, const char *src)
         ++ptr;
     }
     if (w > 0) {
-        w -= 1; /* no trailing inter-char gap */
+        w -= 1; // no trailing inter-char gap
     }
     return w;
 }
@@ -1380,7 +1380,7 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
     for (ptr = str; *ptr != '\0';) {
         uint8_t c = (uint8_t)*ptr;
 
-        /* Hard newline */
+        // Hard newline
         if (c == '\n') {
             x = ox;
             y += ch;
@@ -1388,7 +1388,7 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
             continue;
         }
 
-        /* Skip spaces that land at line start (after a soft-wrap) */
+        // Skip spaces that land at line start (after a soft-wrap)
         if (c == ' ' || c == '\t') {
             if (x == ox) {
                 ++ptr;
@@ -1396,27 +1396,27 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
             }
         }
 
-        /* Space: check if next word still fits on this line */
+        // Space: check if next word still fits on this line
         if (c == ' ' || c == '\t') {
             int32_t space_w   = cw + 1;
             int32_t next_word = prv_word_width(cw, ptr + 1);
 
             if (next_word > 0 && x + space_w + next_word - 1 > ox + max_w - 1) {
-                /* Soft wrap — skip the space */
+                // Soft wrap — skip the space
                 x = ox;
                 y += ch;
                 ++ptr;
                 continue;
             }
-            /* Space fits — draw it (advance only) */
+            // Space fits — draw it (advance only)
             x += space_w;
             ++ptr;
             continue;
         }
 
-        /* Regular character: does it fit on this line? */
+        // Regular character: does it fit on this line?
         if (x + cw - 1 > ox + max_w - 1) {
-            /* Hard character-break */
+            // Hard character-break
             x = ox;
             y += ch;
         }
@@ -1471,11 +1471,11 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
     font->first  = first;
     font->count  = count;
 
-    /* Compute columns from sheet width */
+    // Compute columns from sheet width
     if (gfx->sheet.pixels != NULL && gfx->sheet.width > 0) {
         font->cols = (gfx->sheet.width - sx) / char_w;
     } else {
-        font->cols = count; /* single row fallback */
+        font->cols = count; // single row fallback
     }
     if (font->cols < 1) {
         font->cols = 1;
@@ -1489,9 +1489,9 @@ void dtr_gfx_font_reset(dtr_graphics_t *gfx)
     gfx->custom_font.active = false;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sprites                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprites
+// ------------------------------------------------------------------
 
 void dtr_gfx_spr(dtr_graphics_t *gfx,
                  int32_t         idx,
@@ -1540,7 +1540,7 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
     px_h   = h_tiles * tile_h;
     sht_w  = sht->width;
 
-    /* Precompute camera-adjusted destination rect */
+    // Precompute camera-adjusted destination rect
     cam_x  = gfx->camera_x;
     cam_y  = gfx->camera_y;
     dst_x0 = x - cam_x;
@@ -1548,15 +1548,15 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
     dst_x1 = dst_x0 + px_w - 1;
     dst_y1 = dst_y0 + px_h - 1;
 
-    /* Clip rect bounds */
+    // Clip rect bounds
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
-    /* Early reject: sprite entirely outside clip rect */
+    // Early reject: sprite entirely outside clip rect
     if (dst_x1 < clip_l || dst_x0 > clip_r || dst_y1 < clip_t || dst_y0 > clip_b) {
         return;
     }
 
-    /* Clamp visible region to clip rect */
+    // Clamp visible region to clip rect
     {
         int32_t  vis_x0;
         int32_t  vis_y0;
@@ -1646,12 +1646,12 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
                         dst_row[scr_x] = dpal[col];
                     }
                 }
-#endif /* DTR_HAS_SIMD */
+#endif // DTR_HAS_SIMD
             }
             return;
         }
 
-        /* General path: multi-tile and/or fill-pattern */
+        // General path: multi-tile and/or fill-pattern
         for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
             int32_t  row;
             int32_t  src_y;
@@ -1668,7 +1668,7 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
             row_off = src_y * sht_w;
             dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
 
-            /* Pre-shift pattern row once per scanline */
+            // Pre-shift pattern row once per scanline
             row_pat = prv_row_pattern(pat, scr_y);
 
             for (int32_t scr_x = vis_x0; scr_x <= vis_x1; ++scr_x) {
@@ -1699,9 +1699,9 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Batch sprite draw — single-tile sprites, no fill pattern           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Batch sprite draw — single-tile sprites, no fill pattern
+// ------------------------------------------------------------------
 
 void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
 {
@@ -1734,7 +1734,7 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
         return;
     }
 
-    /* Hoist invariants out of per-sprite loop */
+    // Hoist invariants out of per-sprite loop
     transp = gfx->transparent;
     dpal   = gfx->draw_pal;
     sheet  = sht->pixels;
@@ -1791,12 +1791,12 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
         dst_x1 = dst_x0 + tile_w - 1;
         dst_y1 = dst_y0 + tile_h - 1;
 
-        /* Early reject */
+        // Early reject
         if (dst_x1 < clip_l || dst_x0 > clip_r || dst_y1 < clip_t || dst_y0 > clip_b) {
             continue;
         }
 
-        /* Clamp visible region */
+        // Clamp visible region
         vis_x0 = (dst_x0 > clip_l) ? dst_x0 : clip_l;
         vis_y0 = (dst_y0 > clip_t) ? dst_y0 : clip_t;
         vis_x1 = (dst_x1 < clip_r) ? dst_x1 : clip_r;
@@ -1874,7 +1874,7 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
                     dst_row[scr_x] = dpal[col];
                 }
             }
-#endif /* DTR_HAS_SIMD */
+#endif // DTR_HAS_SIMD
         }
     }
 }
@@ -1896,7 +1896,7 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
         return;
     }
 
-    /* Sanity-limit destination size to prevent overflow in fixed-point math */
+    // Sanity-limit destination size to prevent overflow in fixed-point math
     if (dw > 16384 || dh > 16384) {
         return;
     }
@@ -1941,7 +1941,7 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
         vis_x1 = (dst_x1 < clip_r) ? dst_x1 : clip_r;
         vis_y1 = (dst_y1 < clip_b) ? dst_y1 : clip_b;
 
-        /* Fixed-point 16.16 stepping */
+        // Fixed-point 16.16 stepping
         step_x = (sw << 16) / dw;
         step_y = (sh << 16) / dh;
         fb_w   = gfx->width;
@@ -2006,7 +2006,7 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
     if (border < 0 || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) {
         return;
     }
-    /* Clamp border so it fits inside both source and destination. */
+    // Clamp border so it fits inside both source and destination.
     if (border * 2 > sw) {
         border = sw / 2;
     }
@@ -2025,8 +2025,8 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
     center_dw = dw - border * 2;
     center_dh = dh - border * 2;
 
-    /* --- Corners (drawn at 1:1 when border == dst_corner, stretched otherwise) --- */
-    dtr_gfx_sspr(gfx, sx, sy, border, border, dx, dy, border, border); /* top-left     */
+    // --- Corners (drawn at 1:1 when border == dst_corner, stretched otherwise) ---
+    dtr_gfx_sspr(gfx, sx, sy, border, border, dx, dy, border, border); // top-left
     dtr_gfx_sspr(gfx,
                  sx + sw - border,
                  sy,
@@ -2035,7 +2035,7 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                  dx + dw - border,
                  dy,
                  border,
-                 border); /* top-right    */
+                 border); // top-right
     dtr_gfx_sspr(gfx,
                  sx,
                  sy + sh - border,
@@ -2044,7 +2044,7 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                  dx,
                  dy + dh - border,
                  border,
-                 border); /* bottom-left  */
+                 border); // bottom-left
     dtr_gfx_sspr(gfx,
                  sx + sw - border,
                  sy + sh - border,
@@ -2053,12 +2053,12 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                  dx + dw - border,
                  dy + dh - border,
                  border,
-                 border); /* bottom-right */
+                 border); // bottom-right
 
-    /* --- Edges (stretch one axis) --- */
+    // --- Edges (stretch one axis) ---
     if (center_sw > 0 && center_dw > 0) {
         dtr_gfx_sspr(
-            gfx, sx + border, sy, center_sw, border, dx + border, dy, center_dw, border); /* top */
+            gfx, sx + border, sy, center_sw, border, dx + border, dy, center_dw, border); // top
         dtr_gfx_sspr(gfx,
                      sx + border,
                      sy + sh - border,
@@ -2067,11 +2067,11 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                      dx + border,
                      dy + dh - border,
                      center_dw,
-                     border); /* bottom */
+                     border); // bottom
     }
     if (center_sh > 0 && center_dh > 0) {
         dtr_gfx_sspr(
-            gfx, sx, sy + border, border, center_sh, dx, dy + border, border, center_dh); /* left */
+            gfx, sx, sy + border, border, center_sh, dx, dy + border, border, center_dh); // left
         dtr_gfx_sspr(gfx,
                      sx + sw - border,
                      sy + border,
@@ -2080,10 +2080,10 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                      dx + dw - border,
                      dy + border,
                      border,
-                     center_dh); /* right */
+                     center_dh); // right
     }
 
-    /* --- Center (stretch both axes) --- */
+    // --- Center (stretch both axes) ---
     if (center_sw > 0 && center_sh > 0 && center_dw > 0 && center_dh > 0) {
         dtr_gfx_sspr(gfx,
                      sx + border,
@@ -2151,7 +2151,7 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
     transp = gfx->transparent;
     dpal   = gfx->draw_pal;
 
-    /* Forward-transform the 4 source corners to find output AABB */
+    // Forward-transform the 4 source corners to find output AABB
     min_dx = 1e9f;
     max_dx = -1e9f;
     min_dy = 1e9f;
@@ -2191,7 +2191,7 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
     d_y0 = (int32_t)floorf(min_dy);
     d_y1 = (int32_t)ceilf(max_dy);
 
-    /* Clip to screen */
+    // Clip to screen
     vis_x0 = x + d_x0 - cam_x;
     vis_y0 = y + d_y0 - cam_y;
     vis_x1 = x + d_x1 - cam_x;
@@ -2225,7 +2225,7 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
         dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
         row_pat = prv_row_pattern(pat, scr_y);
 
-        /* Precompute the dy_val contribution to the inverse transform */
+        // Precompute the dy_val contribution to the inverse transform
         base_fx = inv_b * (float)dy_val + ox;
         base_fy = inv_a * (float)dy_val + oy;
 
@@ -2284,7 +2284,7 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
     cos_a  = cosf(angle);
     sin_a  = sinf(angle);
 
-    /* Rotation is orthonormal: forward = (cos, sin), inverse = (cos, sin) */
+    // Rotation is orthonormal: forward = (cos, sin), inverse = (cos, sin)
     prv_spr_xform(gfx,
                   (idx % sht->cols) * tile_w,
                   (idx / sht->cols) * tile_h,
@@ -2329,7 +2329,7 @@ void dtr_gfx_spr_affine(dtr_graphics_t *gfx,
     tile_h  = sht->tile_h;
     inv_det = 1.0f / det;
 
-    /* Affine: forward = (rot_x, rot_y), inverse = (rot_x/det, rot_y/det) */
+    // Affine: forward = (rot_x, rot_y), inverse = (rot_x/det, rot_y/det)
     prv_spr_xform(gfx,
                   (idx % sht->cols) * tile_w,
                   (idx / sht->cols) * tile_h,
@@ -2345,9 +2345,9 @@ void dtr_gfx_spr_affine(dtr_graphics_t *gfx,
                   origin_y);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Batch tilemap draw                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Batch tilemap draw
+// ------------------------------------------------------------------
 
 void dtr_gfx_map_draw(dtr_graphics_t *gfx,
                       const int32_t  *tiles,
@@ -2412,7 +2412,7 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
         tile_dy  = dst_y + ty * tile_ph - cam_y;
         tile_dy1 = tile_dy + sht_th - 1;
 
-        /* Skip entire row if off-screen */
+        // Skip entire row if off-screen
         if (tile_dy1 < clip_t || tile_dy > clip_b) {
             continue;
         }
@@ -2445,20 +2445,20 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
                 continue;
             }
 
-            /* Dest rect for this tile */
+            // Dest rect for this tile
             tile_dx  = dst_x + tx * tile_pw - cam_x;
             tile_dx1 = tile_dx + sht_tw - 1;
 
-            /* Skip tile if off-screen horizontally */
+            // Skip tile if off-screen horizontally
             if (tile_dx1 < clip_l || tile_dx > clip_r) {
                 continue;
             }
 
-            /* Source position in sprite sheet */
+            // Source position in sprite sheet
             sx0 = (idx % sht_cols) * sht_tw;
             sy0 = (idx / sht_cols) * sht_th;
 
-            /* Visible region */
+            // Visible region
             vis_x0 = (tile_dx > clip_l) ? tile_dx : clip_l;
             vis_y0 = (tile_dy > clip_t) ? tile_dy : clip_t;
             vis_x1 = (tile_dx1 < clip_r) ? tile_dx1 : clip_r;
@@ -2489,7 +2489,7 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
 
                     prv_blit_span(dst_row, src_ptr, scr_x, span, transp, dpal);
                 } else
-#endif /* DTR_HAS_SIMD */
+#endif // DTR_HAS_SIMD
                 {
                     for (int32_t scr_x = vis_x0; scr_x <= vis_x1; ++scr_x) {
                         int32_t src_col;
@@ -2511,9 +2511,9 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Draw list (sprite batch)                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Draw list (sprite batch)
+// ------------------------------------------------------------------
 
 void dtr_gfx_dl_begin(dtr_graphics_t *gfx)
 {
@@ -2698,9 +2698,11 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
         return;
     }
 
-    /* Stable counting sort by layer.
+    /*
+     * Stable counting sort by layer.
      * Items with the same layer keep their insertion order because the
-     * counting sort scans forward. */
+     * counting sort scans forward.
+     */
     {
         int32_t         min_l;
         int32_t         max_l;
@@ -2720,30 +2722,30 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
             }
         }
 
-        /* Layers are arbitrary int32 values from JS; widen to avoid overflow */
+        // Layers are arbitrary int32 values from JS; widen to avoid overflow
         span = (int64_t)max_l - (int64_t)min_l + 1;
 
         if (span == 1) {
-            /* All on same layer — already in insertion order, no sort needed */
+            // All on same layer — already in insertion order, no sort needed
         } else if (span <= 512) {
-            /* Small range: counting sort into a static scratch buffer */
+            // Small range: counting sort into a static scratch buffer
             int32_t               range = (int32_t)span;
             int32_t               counts[512];
             static dtr_draw_cmd_t scratch[CONSOLE_MAX_DRAW_CMDS];
 
             memset(counts, 0, (size_t)range * sizeof(int32_t));
 
-            /* Count */
+            // Count
             for (int32_t i = 0; i < cnt; ++i) {
                 ++counts[cmds[i].layer - min_l];
             }
 
-            /* Prefix sum */
+            // Prefix sum
             for (int32_t i = 1; i < range; ++i) {
                 counts[i] += counts[i - 1];
             }
 
-            /* Place in reverse to maintain stability */
+            // Place in reverse to maintain stability
             for (int32_t i = cnt - 1; i >= 0; --i) {
                 int32_t bucket;
 
@@ -2753,12 +2755,12 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
 
             memcpy(cmds, scratch, (size_t)cnt * sizeof(dtr_draw_cmd_t));
         } else {
-            /* Wide range: fallback to qsort */
+            // Wide range: fallback to qsort
             qsort(cmds, (size_t)cnt, sizeof(dtr_draw_cmd_t), prv_draw_cmd_cmp);
         }
     }
 
-    /* Flush all commands */
+    // Flush all commands
     for (int32_t i = 0; i < gfx->draw_list.count; ++i) {
         dtr_draw_cmd_t *cmd;
 
@@ -2822,9 +2824,9 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
     gfx->draw_list.count = 0;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Flip — palette framebuffer → RGBA                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Flip — palette framebuffer → RGBA
+// ------------------------------------------------------------------
 
 void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
 {
@@ -2842,8 +2844,10 @@ void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
 
 #if DTR_HAS_SIMD
     {
-        /* Process 4 pixels at a time via SIMD gather from the LUT.
-         * Each lane independently looks up its palette index. */
+        /*
+         * Process 4 pixels at a time via SIMD gather from the LUT.
+         * Each lane independently looks up its palette index.
+         */
         int32_t tail = total & ~3;
         for (idx = 0; idx < tail; idx += 4) {
             dtr_v4i indices = dtr_v4i_set((int32_t)src[idx],

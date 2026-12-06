@@ -7,9 +7,9 @@
 
 #include <math.h>
 
-/* ------------------------------------------------------------------ */
-/*  SDL gamepad button → dtr_pad_btn_t                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SDL gamepad button → dtr_pad_btn_t
+// ------------------------------------------------------------------
 
 static dtr_pad_btn_t prv_map_button(SDL_GamepadButton btn)
 {
@@ -49,9 +49,9 @@ static dtr_pad_btn_t prv_map_button(SDL_GamepadButton btn)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 dtr_gamepad_state_t *dtr_gamepad_create(void)
 {
@@ -84,9 +84,9 @@ void dtr_gamepad_destroy(dtr_gamepad_state_t *gp)
     DTR_FREE(gp);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Update — poll buttons/axes                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Update — poll buttons/axes
+// ------------------------------------------------------------------
 
 void dtr_gamepad_update(dtr_gamepad_state_t *gp)
 {
@@ -98,11 +98,11 @@ void dtr_gamepad_update(dtr_gamepad_state_t *gp)
             continue;
         }
 
-        /* Save previous state and clear press latches */
+        // Save previous state and clear press latches
         SDL_memcpy(pad->btn_previous, pad->btn_current, sizeof(pad->btn_current));
         SDL_memset(pad->btn_pressed, 0, sizeof(pad->btn_pressed));
 
-        /* Apply deadzone to axes */
+        // Apply deadzone to axes
         {
             float dz;
 
@@ -114,16 +114,16 @@ void dtr_gamepad_update(dtr_gamepad_state_t *gp)
                 }
             }
 
-            /* L2/R2 as digital buttons */
+            // L2/R2 as digital buttons
             pad->btn_current[DTR_PAD_L2] = (pad->axes[DTR_PAD_AXIS_L2] > 0.5f);
             pad->btn_current[DTR_PAD_R2] = (pad->axes[DTR_PAD_AXIS_R2] > 0.5f);
         }
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Hotplug                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Hotplug
+// ------------------------------------------------------------------
 
 void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id)
 {
@@ -238,9 +238,9 @@ void dtr_gamepad_on_axis(dtr_gamepad_state_t *gp,
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Queries                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Queries
+// ------------------------------------------------------------------
 
 bool dtr_gamepad_btn(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index)
 {

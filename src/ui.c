@@ -9,7 +9,7 @@
 
 #include <SDL3/SDL.h>
 
-/* ---- Group stack ------------------------------------------------------- */
+// ---- Group stack -------------------------------------------------------
 
 dtr_ui_t *dtr_ui_create(dtr_graphics_t *gfx)
 {
@@ -61,7 +61,7 @@ void dtr_ui_group_pop(dtr_ui_t *ui)
 
     if (entry->clip_applied && ui->gfx != NULL) {
         if (ui->depth > 0) {
-            /* Restore parent clip */
+            // Restore parent clip
             dtr_ui_rect_t pr = ui->stack[ui->depth - 1].rect;
             dtr_gfx_clip(ui->gfx, pr.pos_x, pr.pos_y, pr.width, pr.height);
         } else {

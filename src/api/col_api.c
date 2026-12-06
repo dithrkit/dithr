@@ -7,9 +7,9 @@
 
 #include <math.h>
 
-/* ------------------------------------------------------------------ */
-/*  Rect vs rect (AABB)                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Rect vs rect (AABB)
+// ------------------------------------------------------------------
 
 static JSValue js_col_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -42,9 +42,9 @@ static JSValue js_col_rect(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_FALSE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Circle vs circle                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Circle vs circle
+// ------------------------------------------------------------------
 
 static JSValue js_col_circ(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -82,9 +82,9 @@ static JSValue js_col_circ(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_FALSE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Point inside rect                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Point inside rect
+// ------------------------------------------------------------------
 
 static JSValue
 js_col_point_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -114,9 +114,9 @@ js_col_point_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_FALSE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Point inside circle                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Point inside circle
+// ------------------------------------------------------------------
 
 static JSValue
 js_col_point_circ(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -148,9 +148,9 @@ js_col_point_circ(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_FALSE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Circle vs rect                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Circle vs rect
+// ------------------------------------------------------------------
 
 static JSValue js_col_circ_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -179,7 +179,7 @@ static JSValue js_col_circ_rect(JSContext *ctx, JSValueConst this_val, int argc,
         return JS_FALSE;
     }
 
-    /* Clamp circle center to rect to find nearest point */
+    // Clamp circle center to rect to find nearest point
     nearest_x = cx;
     if (nearest_x < rx) {
         nearest_x = rx;
@@ -203,7 +203,7 @@ static JSValue js_col_circ_rect(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_FALSE;
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_col_funcs[] = {
     JS_CFUNC_DEF("rect", 8, js_col_rect),

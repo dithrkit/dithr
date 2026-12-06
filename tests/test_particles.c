@@ -59,8 +59,10 @@ static void test_tick_integration(void)
     idx = dtr_particles_emit(p, &s);
     DTR_ASSERT(idx >= 0);
 
-    /* Tick 1 second: x = vx*t = 10, y = vy*t + 0.5*ay*t^2 = -20 + 4.9 ≈ -15.1
-     * (Euler integration so y will be slightly different, just sanity check)  */
+    /*
+     * Tick 1 second: x = vx*t = 10, y = vy*t + 0.5*ay*t^2 = -20 + 4.9 ≈ -15.1
+     * (Euler integration so y will be slightly different, just sanity check)
+     */
     dtr_particles_tick(p, 0.5f);
     DTR_ASSERT(p->pool[idx].x > 4.0f && p->pool[idx].x < 6.0f);
 
@@ -150,7 +152,7 @@ static void test_drag_decays_velocity(void)
 
     p      = dtr_particles_create();
     s.vx   = 100.0f;
-    s.drag = 1.0f; /* full decay per second */
+    s.drag = 1.0f; // full decay per second
     s.life = 10.0f;
     s.size = 1;
 
@@ -158,7 +160,7 @@ static void test_drag_decays_velocity(void)
     DTR_ASSERT(idx >= 0);
 
     dtr_particles_tick(p, 0.5f);
-    /* vx should be ~50 after half a second of full drag */
+    // vx should be ~50 after half a second of full drag
     DTR_ASSERT(p->pool[idx].vx > 40.0f && p->pool[idx].vx < 60.0f);
 
     dtr_particles_destroy(p);
@@ -167,10 +169,10 @@ static void test_drag_decays_velocity(void)
 
 static void test_emit_null_safe(void)
 {
-    /* NULL pool / NULL spawn must return -1 without crashing */
+    // NULL pool / NULL spawn must return -1 without crashing
     DTR_ASSERT_EQ_INT(dtr_particles_emit(NULL, NULL), -1);
     DTR_ASSERT_EQ_INT(dtr_particles_count(NULL), 0);
-    dtr_particles_clear(NULL); /* no-op */
+    dtr_particles_clear(NULL); // no-op
     dtr_particles_tick(NULL, 0.1f);
     dtr_particles_destroy(NULL);
     DTR_PASS();

@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #ifndef CONSOLE_MAX_PARTICLES
 #define CONSOLE_MAX_PARTICLES 1024
@@ -65,13 +65,13 @@ typedef struct dtr_particle_spawn {
     uint8_t kind;
 } dtr_particle_spawn_t;
 
-/* ---- Lifecycle --------------------------------------------------------- */
+// ---- Lifecycle ---------------------------------------------------------
 
 dtr_particles_t *dtr_particles_create(void);
 void             dtr_particles_destroy(dtr_particles_t *p);
 void             dtr_particles_clear(dtr_particles_t *p);
 
-/* ---- Emit / step ------------------------------------------------------- */
+// ---- Emit / step -------------------------------------------------------
 
 /**
  * \brief           Spawn a single particle.
@@ -85,7 +85,7 @@ int32_t dtr_particles_emit(dtr_particles_t *p, const dtr_particle_spawn_t *spawn
  */
 void dtr_particles_tick(dtr_particles_t *p, float dt);
 
-/* ---- Query ------------------------------------------------------------- */
+// ---- Query -------------------------------------------------------------
 
 int32_t dtr_particles_count(const dtr_particles_t *p);
 
@@ -99,6 +99,6 @@ uint8_t dtr_particles_lerp_color(uint8_t c0, uint8_t c1, float t);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_PARTICLES_H */
+#endif // DTR_PARTICLES_H
