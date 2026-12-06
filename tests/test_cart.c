@@ -889,6 +889,28 @@ static void test_cart_parse_huge_runtime(void)
     DTR_PASS();
 }
 
+static void test_cart_parse_runtime_limit_wrap(void)
+{
+    dtr_cart_t *cart;
+    const char *json = "{"
+                       "  \"runtime\": {"
+                       "    \"memoryLimitMB\": 4096,"
+                       "    \"stackLimitKB\": 4194304"
+                       "  }"
+                       "}";
+
+    // 4096 MB and 4194304 KB are exactly 2^32 bytes: they must not wrap to 0
+    cart = dtr_cart_create();
+    prv_setup();
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, strlen(json)));
+    dtr_cart_validate(cart);
+    DTR_ASSERT_EQ_INT(cart->runtime.mem_limit, (uint32_t)CONSOLE_JS_MEM_MB * 1024u * 1024u);
+    DTR_ASSERT_EQ_INT(cart->runtime.stack_limit, (uint32_t)CONSOLE_JS_STACK_KB * 1024u);
+    prv_teardown();
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Edge case: empty string fields
 // ------------------------------------------------------------------
@@ -969,6 +991,44 @@ static void test_cart_persist_title_cannot_escape_pref_dir(void)
     SDL_RemovePath(safe_dir);
     SDL_free(safe_dir);
 
+    DTR_PASS();
+}
+
+static void test_cart_persist_escapes_values(void)
+{
+    dtr_cart_t *cart;
+    char       *dir;
+    char        file[1024];
+    const char *tricky = "{\"a\":\"b\\c\"}\nline2\t\x01end";
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_persist_escape", sizeof(cart->meta.title));
+    dtr_cart_save(cart, "json", tricky);
+    dtr_cart_save(cart, "quote\"key", "plain");
+    dtr_cart_dset(cart, 0, NAN);
+    dtr_cart_dset(cart, 1, INFINITY);
+    dtr_cart_dset(cart, 2, 7.5);
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+    dtr_cart_destroy(cart);
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_persist_escape", sizeof(cart->meta.title));
+    DTR_ASSERT(dtr_cart_persist_load(cart));
+    DTR_ASSERT_NOT_NULL(dtr_cart_load_key(cart, "json"));
+    DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart, "json"), tricky);
+    DTR_ASSERT_NOT_NULL(dtr_cart_load_key(cart, "quote\"key"));
+    DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart, "quote\"key"), "plain");
+    DTR_ASSERT_NEAR(dtr_cart_dget(cart, 0), 0.0, 0.001);
+    DTR_ASSERT_NEAR(dtr_cart_dget(cart, 1), 0.0, 0.001);
+    DTR_ASSERT_NEAR(dtr_cart_dget(cart, 2), 7.5, 0.001);
+    dtr_cart_destroy(cart);
+
+    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_escape");
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    SDL_RemovePath(file);
+    SDL_RemovePath(dir);
+    SDL_free(dir);
     DTR_PASS();
 }
 
@@ -1156,9 +1216,11 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_huge_display);
     DTR_RUN_TEST(test_cart_parse_negative_values);
     DTR_RUN_TEST(test_cart_parse_huge_runtime);
+    DTR_RUN_TEST(test_cart_parse_runtime_limit_wrap);
     DTR_RUN_TEST(test_cart_parse_empty_strings);
     DTR_RUN_TEST(test_cart_parse_unknown_keys);
     DTR_RUN_TEST(test_cart_persist_title_cannot_escape_pref_dir);
+    DTR_RUN_TEST(test_cart_persist_escapes_values);
     DTR_RUN_TEST(test_cart_persist_round_trip);
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);

@@ -7,6 +7,9 @@
 
 #include "runtime.h"
 
+#include <math.h>
+#include <stdarg.h>
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -253,6 +256,13 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
             mem_mb = CONSOLE_JS_MEM_MB;
         }
         if (stack_kb < 1) {
+            stack_kb = CONSOLE_JS_STACK_KB;
+        }
+        // Clamp before converting to bytes so the product can't wrap to 0
+        if (mem_mb > CONSOLE_JS_MEM_MB) {
+            mem_mb = CONSOLE_JS_MEM_MB;
+        }
+        if (stack_kb > CONSOLE_JS_STACK_KB) {
             stack_kb = CONSOLE_JS_STACK_KB;
         }
         cart->runtime.mem_limit   = (uint32_t)mem_mb * 1024u * 1024u;
@@ -832,6 +842,57 @@ static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
     return true;
 }
 
+/** snprintf onto the end of \p buf, never moving \p pos past the buffer. */
+static void SDL_PRINTF_VARARG_FUNC(4)
+    prv_append(char *buf, size_t cap, size_t *pos, SDL_PRINTF_FORMAT_STRING const char *fmt, ...)
+{
+    va_list args;
+    int     written;
+
+    if (*pos + 1 >= cap) {
+        return;
+    }
+    va_start(args, fmt);
+    written = SDL_vsnprintf(buf + *pos, cap - *pos, fmt, args);
+    va_end(args);
+    if (written > 0) {
+        *pos += SDL_min((size_t)written, cap - *pos - 1);
+    }
+}
+
+/** Append \p str as a quoted, escaped JSON string. */
+static void prv_append_json_str(char *buf, size_t cap, size_t *pos, const char *str)
+{
+    prv_append(buf, cap, pos, "\"");
+    for (const unsigned char *chr = (const unsigned char *)str; *chr != '\0'; ++chr) {
+        switch (*chr) {
+            case '"':
+                prv_append(buf, cap, pos, "\\\"");
+                break;
+            case '\\':
+                prv_append(buf, cap, pos, "\\\\");
+                break;
+            case '\n':
+                prv_append(buf, cap, pos, "\\n");
+                break;
+            case '\r':
+                prv_append(buf, cap, pos, "\\r");
+                break;
+            case '\t':
+                prv_append(buf, cap, pos, "\\t");
+                break;
+            default:
+                if (*chr < 0x20) {
+                    prv_append(buf, cap, pos, "\\u%04x", (unsigned int)*chr);
+                } else {
+                    prv_append(buf, cap, pos, "%c", (int)*chr);
+                }
+                break;
+        }
+    }
+    prv_append(buf, cap, pos, "\"");
+}
+
 bool dtr_cart_persist_save(dtr_cart_t *cart)
 {
     char    path[512];
@@ -845,36 +906,45 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         return false;
     }
 
-    // Conservative upper bound: 64 slots * 30 chars + 64 kv * 350 chars + overhead
-    cap = 64 * 30 + 64 * 350 + 256;
+    /*
+     * Upper bound: each slot is at most 24 chars plus a comma; each key or
+     * value character escapes to at most 6 ("\\u00XX"), plus quotes,
+     * colon and comma.
+     */
+    cap = (size_t)DTR_CART_MAX_DSLOTS * 25 +
+          (size_t)DTR_CART_MAX_KV * ((DTR_CART_KEY_LEN + DTR_CART_VAL_LEN) * 6 + 6) + 64;
     buf = DTR_MALLOC(cap);
     if (buf == NULL) {
         return false;
     }
 
     pos = 0;
-    pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "{\n\"dslots\":[");
+    prv_append(buf, cap, &pos, "{\n\"dslots\":[");
 
-    // Write dslots array
+    // Write dslots array (JSON has no NaN / Infinity: store them as 0)
     for (idx = 0; idx < DTR_CART_MAX_DSLOTS; ++idx) {
-        if (idx > 0) {
-            pos += (size_t)SDL_snprintf(buf + pos, cap - pos, ",");
+        double val;
+
+        val = cart->dslots[idx];
+        if (!isfinite(val)) {
+            val = 0.0;
         }
-        pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "%.17g", cart->dslots[idx]);
+        prv_append(buf, cap, &pos, idx > 0 ? ",%.17g" : "%.17g", val);
     }
-    pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "],\n\"kv\":{");
+    prv_append(buf, cap, &pos, "],\n\"kv\":{");
 
     // Write kv object
     first = true;
     for (idx = 0; idx < cart->kv_count; ++idx) {
         if (!first) {
-            pos += (size_t)SDL_snprintf(buf + pos, cap - pos, ",");
+            prv_append(buf, cap, &pos, ",");
         }
         first = false;
-        pos += (size_t)SDL_snprintf(
-            buf + pos, cap - pos, "\"%s\":\"%s\"", cart->kv_keys[idx], cart->kv_values[idx]);
+        prv_append_json_str(buf, cap, &pos, cart->kv_keys[idx]);
+        prv_append(buf, cap, &pos, ":");
+        prv_append_json_str(buf, cap, &pos, cart->kv_values[idx]);
     }
-    pos += (size_t)SDL_snprintf(buf + pos, cap - pos, "}\n}");
+    prv_append(buf, cap, &pos, "}\n}");
 
     // Write file
     {
@@ -947,7 +1017,7 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
             double  dbl;
 
             val = JS_GetPropertyUint32(ctx, dslots, (uint32_t)idx);
-            if (JS_ToFloat64(ctx, &dbl, val) == 0) {
+            if (JS_IsNumber(val) && JS_ToFloat64(ctx, &dbl, val) == 0) {
                 cart->dslots[idx] = dbl;
             }
             JS_FreeValue(ctx, val);

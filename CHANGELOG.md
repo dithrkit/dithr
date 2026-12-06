@@ -15,6 +15,24 @@
 - New carts and the example carts approve esbuild's install script in
   `allowScripts`, so `npm install` on npm 11 no longer warns about it and
   esbuild's install step runs as it does on older npm.
+- `map.draw` draws the right tile when a fill pattern is set, or on builds
+  without SIMD, for tiles outside the first sprite-sheet column. It previously
+  read the wrong pixels (and past the end of the sheet for the last column).
+- Saves survive values containing `"`, `\` or control characters. Such values
+  previously produced an unreadable `save.json`, and every slot and key was
+  lost on the next launch. `NaN` and `Infinity` slots are saved as `0`.
+- `map.resize` keeps the tiles of levels whose layers are smaller than the
+  level, such as LDtk levels, instead of scrambling them.
+- The cart's `runtime.memoryLimitMB` and `runtime.stackLimitKB` apply from
+  startup, not only after a hot reload. Values whose byte size is 4 GiB or more
+  are clamped instead of wrapping to 0 (no limit).
+- `gfx.rectfill`, `gfx.trifill` and `gfx.circfill` with huge coordinates or
+  radii return quickly instead of stalling the frame.
+- PostFX strength is clamped to 0–1, so out-of-range values no longer corrupt
+  colours or differ between SIMD and scalar builds.
+- `pad.btn`, `pad.btnp` and `pad.axis` return false / 0 for negative ids.
+- `-DDTR_ENABLE_SIMD=OFF` builds the scalar code paths on x86-64 and AArch64;
+  CI runs the test suite in that configuration.
 
 ### Security
 

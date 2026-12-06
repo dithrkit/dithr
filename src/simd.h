@@ -19,7 +19,9 @@
 // Detect SIMD support
 // ------------------------------------------------------------------
 
-#if defined(__wasm_simd128__)
+#if defined(DTR_NO_SIMD)
+// Scalar fallbacks only (CMake -DDTR_ENABLE_SIMD=OFF)
+#elif defined(__wasm_simd128__)
 #define DTR_SIMD_WASM 1
 #elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
 #define DTR_SIMD_SSE2 1

@@ -2870,6 +2870,86 @@ static void test_gfx_map_draw_with_pattern(void)
     DTR_PASS();
 }
 
+static void test_gfx_map_draw_pattern_second_column(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint8_t        *sheet_data;
+    int32_t         fives;
+    int32_t         others;
+
+    // 16x8 sheet: tile 1 (left half) is colour 3, tile 2 (right half) is 5
+    sheet_data = DTR_MALLOC(16 * 8);
+    DTR_ASSERT_NOT_NULL(sheet_data);
+    for (int32_t y = 0; y < 8; ++y) {
+        memset(&sheet_data[y * 16], 3, 8);
+        memset(&sheet_data[(y * 16) + 8], 5, 8);
+    }
+
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = 16;
+    gfx->sheet.height = 8;
+    gfx->sheet.tile_w = 8;
+    gfx->sheet.tile_h = 8;
+    gfx->sheet.cols   = 2;
+    gfx->sheet.rows   = 1;
+    gfx->sheet.count  = 2;
+
+    int32_t tiles[] = {2};
+
+    // A fill pattern forces the per-pixel path on every SIMD backend
+    dtr_gfx_cls(gfx, 0);
+    gfx->fill_pattern = 0x5A5A;
+    dtr_gfx_map_draw(gfx, tiles, 1, 1, 0, 0, 1, 1, 0, 0, 8, 8);
+
+    fives  = 0;
+    others = 0;
+    for (int32_t y = 0; y < 8; ++y) {
+        for (int32_t x = 0; x < 8; ++x) {
+            uint8_t px = gfx->framebuffer[(y * TW) + x];
+
+            if (px == 5) {
+                ++fives;
+            } else if (px != 0) {
+                ++others;
+            }
+        }
+    }
+    DTR_ASSERT(fives > 0);
+    DTR_ASSERT_EQ_INT(others, 0);
+
+    gfx->fill_pattern = 0;
+    gfx->sheet.pixels = NULL;
+    DTR_FREE(sheet_data);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_fill_huge_extents(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    // Rows are clamped to the clip area first, so these return immediately
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_rectfill(gfx, 0, 0, 0, INT32_MAX, 7);
+    dtr_gfx_rectfill(gfx, 1, INT32_MIN, 1, INT32_MAX, 7);
+    dtr_gfx_trifill(gfx, 2, INT32_MIN, 2, INT32_MAX, 3, INT32_MAX, 7);
+    dtr_gfx_circfill(gfx, 0, 0, INT32_MAX, 9);
+
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(5 * TW) + 0], 9);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[((TH - 1) * TW) + TW - 1], 9);
+
+    // Fully off-screen: nothing drawn
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_rectfill(gfx, 0, -100, 4, -50, 7);
+    dtr_gfx_circfill(gfx, 0, 100000000, 50000, 7);
+    for (int32_t idx = 0; idx < TW * TH; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[idx], 0);
+    }
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_gfx_map_draw_partial_clip(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -3406,6 +3486,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_sspr_offscreen);
     DTR_RUN_TEST(test_gfx_map_draw_transparency);
     DTR_RUN_TEST(test_gfx_map_draw_with_pattern);
+    DTR_RUN_TEST(test_gfx_map_draw_pattern_second_column);
+    DTR_RUN_TEST(test_gfx_fill_huge_extents);
     DTR_RUN_TEST(test_gfx_map_draw_partial_clip);
     DTR_RUN_TEST(test_gfx_print_with_camera);
     DTR_RUN_TEST(test_gfx_print_offscreen);
