@@ -12,7 +12,6 @@ export function tokenize(line: string, inBlock: boolean) {
         if (end >= 0) {
             toks.push({ text: line.slice(0, end + 2), col: COMCOL });
             i = end + 2;
-            inBlock = false;
         } else {
             toks.push({ text: line, col: COMCOL });
             return { toks, inBlock: true };
