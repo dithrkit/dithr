@@ -10,9 +10,9 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* Key constants (matching SDL scancodes conceptually) */
+// Key constants (matching SDL scancodes conceptually)
 typedef enum dtr_key {
     DTR_KEY_NONE = 0,
     DTR_KEY_UP,
@@ -50,8 +50,8 @@ typedef enum dtr_key {
     DTR_KEY_U,
     DTR_KEY_W,
     DTR_KEY_Y,
-    DTR_KEY_0, /* NOLINT(misc-confusable-identifiers) */
-    DTR_KEY_1, /* NOLINT(misc-confusable-identifiers) */
+    DTR_KEY_0, // NOLINT(misc-confusable-identifiers)
+    DTR_KEY_1, // NOLINT(misc-confusable-identifiers)
     DTR_KEY_2,
     DTR_KEY_3,
     DTR_KEY_4,
@@ -94,7 +94,7 @@ typedef enum dtr_key {
     DTR_KEY_COUNT
 } dtr_key_t;
 
-/* Gamepad button constants */
+// Gamepad button constants
 typedef enum dtr_pad_btn {
     DTR_PAD_UP = 0,
     DTR_PAD_DOWN,
@@ -116,7 +116,7 @@ typedef enum dtr_pad_btn {
     DTR_PAD_BTN_COUNT
 } dtr_pad_btn_t;
 
-/* Gamepad axis constants */
+// Gamepad axis constants
 typedef enum dtr_pad_axis {
     DTR_PAD_AXIS_LX = 0,
     DTR_PAD_AXIS_LY,
@@ -127,7 +127,7 @@ typedef enum dtr_pad_axis {
     DTR_PAD_AXIS_COUNT
 } dtr_pad_axis_t;
 
-/* Mouse button constants */
+// Mouse button constants
 typedef enum dtr_mouse_btn {
     DTR_MOUSE_LEFT = 0,
     DTR_MOUSE_MIDDLE,
@@ -135,11 +135,11 @@ typedef enum dtr_mouse_btn {
     DTR_MOUSE_BTN_COUNT
 } dtr_mouse_btn_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Keyboard state                                                           */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Keyboard state
+// ------------------------------------------------------------------------
 
-/* Key repeat default timing (seconds) */
+// Key repeat default timing (seconds)
 #define DTR_KEY_REPEAT_DELAY    0.35f
 #define DTR_KEY_REPEAT_INTERVAL 0.04f
 
@@ -169,15 +169,15 @@ void             dtr_key_consume_presses(dtr_key_state_t *keys);
  */
 dtr_key_t dtr_key_from_scancode(SDL_Scancode sc);
 
-/* ------------------------------------------------------------------------ */
-/*  Virtual input mapping                                                    */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Virtual input mapping
+// ------------------------------------------------------------------------
 
 #define DTR_INPUT_MAX_ACTIONS  32
 #define DTR_INPUT_MAX_BINDINGS 8
 #define DTR_INPUT_ACTION_LEN   32
 
-/* A single binding can reference a key, pad button, or pad axis */
+// A single binding can reference a key, pad button, or pad axis
 typedef enum dtr_binding_type {
     DTR_BIND_KEY,
     DTR_BIND_PAD_BTN,
@@ -240,6 +240,6 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_INPUT_H */
+#endif // DTR_INPUT_H

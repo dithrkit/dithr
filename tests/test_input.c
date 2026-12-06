@@ -11,9 +11,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Keyboard state tests                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Keyboard state tests
+// ------------------------------------------------------------------
 
 static void test_key_btn_default_false(void)
 {
@@ -48,22 +48,22 @@ static void test_key_btnp(void)
 
     keys = dtr_key_create();
 
-    /* Frame 1: press Z */
+    // Frame 1: press Z
     dtr_key_set(keys, DTR_KEY_Z, true);
-    assert(dtr_key_btnp(keys, DTR_KEY_Z)); /* first frame pressed → true */
+    assert(dtr_key_btnp(keys, DTR_KEY_Z)); // first frame pressed → true
 
-    /* Frame 2: still held */
-    dtr_key_update(keys, 0.016f);           /* copies current→previous */
-    assert(!dtr_key_btnp(keys, DTR_KEY_Z)); /* held, not newly pressed */
+    // Frame 2: still held
+    dtr_key_update(keys, 0.016f);           // copies current→previous
+    assert(!dtr_key_btnp(keys, DTR_KEY_Z)); // held, not newly pressed
 
-    /* Frame 3: release */
+    // Frame 3: release
     dtr_key_set(keys, DTR_KEY_Z, false);
     assert(!dtr_key_btnp(keys, DTR_KEY_Z));
 
-    /* Frame 4: re-press */
+    // Frame 4: re-press
     dtr_key_update(keys, 0.016f);
     dtr_key_set(keys, DTR_KEY_Z, true);
-    assert(dtr_key_btnp(keys, DTR_KEY_Z)); /* new press → true */
+    assert(dtr_key_btnp(keys, DTR_KEY_Z)); // new press → true
 
     dtr_key_destroy(keys);
     printf("  PASS test_key_btnp\n");
@@ -81,9 +81,9 @@ static void test_key_out_of_range(void)
     printf("  PASS test_key_out_of_range\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Parse binding tests                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Parse binding tests
+// ------------------------------------------------------------------
 
 static void test_parse_key_binding(void)
 {
@@ -154,9 +154,9 @@ static void test_parse_invalid_prefix(void)
     printf("  PASS test_parse_invalid_prefix\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Virtual input mapping tests                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Virtual input mapping tests
+// ------------------------------------------------------------------
 
 static void test_input_map_and_query(void)
 {
@@ -167,27 +167,27 @@ static void test_input_map_and_query(void)
     inp  = dtr_input_create();
     keys = dtr_key_create();
 
-    /* Map "jump" → KEY_Z */
+    // Map "jump" → KEY_Z
     binds[0].type      = DTR_BIND_KEY;
     binds[0].code      = DTR_KEY_Z;
     binds[0].threshold = 0.0f;
     dtr_input_map(inp, "jump", binds, 1);
 
-    /* Not pressed yet */
+    // Not pressed yet
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     assert(!dtr_input_btn(inp, "jump"));
 
-    /* Press the key */
+    // Press the key
     dtr_key_set(keys, DTR_KEY_Z, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     assert(dtr_input_btn(inp, "jump"));
-    assert(dtr_input_btnp(inp, "jump")); /* first frame → just pressed */
+    assert(dtr_input_btnp(inp, "jump")); // first frame → just pressed
 
-    /* Hold */
+    // Hold
     dtr_key_update(keys, 0.016f);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     assert(dtr_input_btn(inp, "jump"));
-    assert(!dtr_input_btnp(inp, "jump")); /* held → not just pressed */
+    assert(!dtr_input_btnp(inp, "jump")); // held → not just pressed
 
     dtr_input_destroy(inp);
     dtr_key_destroy(keys);
@@ -217,12 +217,12 @@ static void test_input_clear(void)
     binds[0].threshold = 0.0f;
     dtr_input_map(inp, "fire", binds, 1);
 
-    assert(dtr_input_axis(inp, "fire") == 0.0f); /* action exists */
+    assert(dtr_input_axis(inp, "fire") == 0.0f); // action exists
     dtr_input_clear_action(inp, "fire");
 
-    /* Clearing should remove bindings but action stays in array */
+    // Clearing should remove bindings but action stays in array
     dtr_input_clear_all(inp);
-    assert(!dtr_input_btn(inp, "fire")); /* action gone after clear_all */
+    assert(!dtr_input_btn(inp, "fire")); // action gone after clear_all
 
     dtr_input_destroy(inp);
     printf("  PASS test_input_clear\n");
@@ -246,9 +246,9 @@ static void test_input_map_negative_count(void)
     printf("  PASS test_input_map_negative_count\n");
 }
 
-/* ------------------------------------------------------------------ */
-/*  Key name / scancode mapping                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Key name / scancode mapping
+// ------------------------------------------------------------------
 
 static void test_key_name(void)
 {
@@ -257,7 +257,7 @@ static void test_key_name(void)
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_SPACE), "SPACE") == 0);
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_F12), "F12") == 0);
 
-    /* Out-of-range returns "NONE" */
+    // Out-of-range returns "NONE"
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_COUNT), "NONE") == 0);
     DTR_ASSERT(strcmp(dtr_key_name((dtr_key_t)-1), "NONE") == 0);
     DTR_PASS();
@@ -288,14 +288,14 @@ static void test_key_from_scancode(void)
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_LEFTBRACKET), DTR_KEY_LBRACKET);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_RIGHTBRACKET), DTR_KEY_RBRACKET);
 
-    /* Unmapped scancode returns NONE */
+    // Unmapped scancode returns NONE
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_CAPSLOCK), DTR_KEY_NONE);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Input remap (alias for map)                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Input remap (alias for map)
+// ------------------------------------------------------------------
 
 static void test_input_remap(void)
 {
@@ -306,7 +306,7 @@ static void test_input_remap(void)
     inp  = dtr_input_create();
     keys = dtr_key_create();
 
-    /* Map "move" → KEY_LEFT */
+    // Map "move" → KEY_LEFT
     binds[0].type      = DTR_BIND_KEY;
     binds[0].code      = DTR_KEY_LEFT;
     binds[0].threshold = 0.0f;
@@ -316,17 +316,17 @@ static void test_input_remap(void)
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "move"));
 
-    /* Remap "move" → KEY_RIGHT */
+    // Remap "move" → KEY_RIGHT
     binds[0].code = DTR_KEY_RIGHT;
     dtr_input_remap(inp, "move", binds, 1);
 
-    /* LEFT should no longer fire "move" */
+    // LEFT should no longer fire "move"
     dtr_key_set(keys, DTR_KEY_LEFT, true);
     dtr_key_set(keys, DTR_KEY_RIGHT, false);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(!dtr_input_btn(inp, "move"));
 
-    /* RIGHT should fire "move" */
+    // RIGHT should fire "move"
     dtr_key_set(keys, DTR_KEY_RIGHT, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "move"));
@@ -336,9 +336,9 @@ static void test_input_remap(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Input axis via gamepad binding                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Input axis via gamepad binding
+// ------------------------------------------------------------------
 
 static void test_input_axis_with_gamepad(void)
 {
@@ -351,29 +351,29 @@ static void test_input_axis_with_gamepad(void)
     keys = dtr_key_create();
     pads = dtr_gamepad_create();
 
-    /* Simulate connected pad */
+    // Simulate connected pad
     pads->pads[0].connected = true;
     pads->count             = 1;
 
-    /* Map "horizontal" → PAD_AXIS_LX */
+    // Map "horizontal" → PAD_AXIS_LX
     binds[0].type      = DTR_BIND_PAD_AXIS;
     binds[0].code      = DTR_PAD_AXIS_LX;
     binds[0].threshold = 0.1f;
     dtr_input_map(inp, "horizontal", binds, 1);
 
-    /* Axis at 0 — below threshold */
+    // Axis at 0 — below threshold
     pads->pads[0].axes[DTR_PAD_AXIS_LX] = 0.0f;
     dtr_input_update(inp, keys, pads, NULL, NULL);
     DTR_ASSERT(!dtr_input_btn(inp, "horizontal"));
     DTR_ASSERT_NEAR(dtr_input_axis(inp, "horizontal"), 0.0f, 0.001f);
 
-    /* Axis above threshold */
+    // Axis above threshold
     pads->pads[0].axes[DTR_PAD_AXIS_LX] = 0.8f;
     dtr_input_update(inp, keys, pads, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "horizontal"));
     DTR_ASSERT_NEAR(dtr_input_axis(inp, "horizontal"), 0.8f, 0.001f);
 
-    /* Negative axis */
+    // Negative axis
     pads->pads[0].axes[DTR_PAD_AXIS_LX] = -0.6f;
     dtr_input_update(inp, keys, pads, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "horizontal"));
@@ -385,9 +385,9 @@ static void test_input_axis_with_gamepad(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Input with gamepad button binding                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Input with gamepad button binding
+// ------------------------------------------------------------------
 
 static void test_input_pad_button_binding(void)
 {
@@ -403,17 +403,17 @@ static void test_input_pad_button_binding(void)
     pads->pads[0].connected = true;
     pads->count             = 1;
 
-    /* Map "jump" → PAD_A */
+    // Map "jump" → PAD_A
     binds[0].type      = DTR_BIND_PAD_BTN;
     binds[0].code      = DTR_PAD_A;
     binds[0].threshold = 0.0f;
     dtr_input_map(inp, "jump", binds, 1);
 
-    /* Not pressed */
+    // Not pressed
     dtr_input_update(inp, keys, pads, NULL, NULL);
     DTR_ASSERT(!dtr_input_btn(inp, "jump"));
 
-    /* Press pad A */
+    // Press pad A
     pads->pads[0].btn_current[DTR_PAD_A] = true;
     dtr_input_update(inp, keys, pads, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "jump"));
@@ -424,9 +424,9 @@ static void test_input_pad_button_binding(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Multiple bindings per action                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Multiple bindings per action
+// ------------------------------------------------------------------
 
 static void test_input_multiple_bindings(void)
 {
@@ -437,7 +437,7 @@ static void test_input_multiple_bindings(void)
     inp  = dtr_input_create();
     keys = dtr_key_create();
 
-    /* Map "fire" → KEY_Z or KEY_X */
+    // Map "fire" → KEY_Z or KEY_X
     binds[0].type      = DTR_BIND_KEY;
     binds[0].code      = DTR_KEY_Z;
     binds[0].threshold = 0.0f;
@@ -446,11 +446,11 @@ static void test_input_multiple_bindings(void)
     binds[1].threshold = 0.0f;
     dtr_input_map(inp, "fire", binds, 2);
 
-    /* Neither pressed */
+    // Neither pressed
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(!dtr_input_btn(inp, "fire"));
 
-    /* Only second binding pressed */
+    // Only second binding pressed
     dtr_key_set(keys, DTR_KEY_X, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "fire"));
@@ -460,9 +460,9 @@ static void test_input_multiple_bindings(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Input clear_action preserves other actions                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Input clear_action preserves other actions
+// ------------------------------------------------------------------
 
 static void test_input_clear_action_preserves_others(void)
 {
@@ -481,15 +481,15 @@ static void test_input_clear_action_preserves_others(void)
     binds[0].code = DTR_KEY_X;
     dtr_input_map(inp, "fire", binds, 1);
 
-    /* Clear only "jump" */
+    // Clear only "jump"
     dtr_input_clear_action(inp, "jump");
 
-    /* "fire" should still work */
+    // "fire" should still work
     dtr_key_set(keys, DTR_KEY_X, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(dtr_input_btn(inp, "fire"));
 
-    /* "jump" should not fire (bindings cleared) */
+    // "jump" should not fire (bindings cleared)
     dtr_key_set(keys, DTR_KEY_Z, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(!dtr_input_btn(inp, "jump"));
@@ -499,9 +499,9 @@ static void test_input_clear_action_preserves_others(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Frame-stable btnp tests                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Frame-stable btnp tests
+// ------------------------------------------------------------------
 
 static void test_key_btnp_frame_stable(void)
 {
@@ -509,12 +509,12 @@ static void test_key_btnp_frame_stable(void)
 
     keys = dtr_key_create();
 
-    /* Press Z — btnp should return true for multiple reads in same frame */
+    // Press Z — btnp should return true for multiple reads in same frame
     dtr_key_set(keys, DTR_KEY_Z, true);
     DTR_ASSERT(dtr_key_btnp(keys, DTR_KEY_Z));
-    DTR_ASSERT(dtr_key_btnp(keys, DTR_KEY_Z)); /* stable: still true */
+    DTR_ASSERT(dtr_key_btnp(keys, DTR_KEY_Z)); // stable: still true
 
-    /* Advance frame — btnp should expire */
+    // Advance frame — btnp should expire
     dtr_key_update(keys, 0.016f);
     DTR_ASSERT(!dtr_key_btnp(keys, DTR_KEY_Z));
 
@@ -536,26 +536,26 @@ static void test_input_btnp_frame_stable(void)
     binds[0].threshold = 0.0f;
     dtr_input_map(inp, "jump", binds, 1);
 
-    /* Press key and update virtual input */
+    // Press key and update virtual input
     dtr_key_set(keys, DTR_KEY_Z, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
     DTR_ASSERT(dtr_input_btnp(inp, "jump"));
-    DTR_ASSERT(dtr_input_btnp(inp, "jump")); /* stable: still true */
+    DTR_ASSERT(dtr_input_btnp(inp, "jump")); // stable: still true
 
-    /* Advance key frame, update virtual input — btnp should expire */
+    // Advance key frame, update virtual input — btnp should expire
     dtr_key_update(keys, 0.016f);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
-    DTR_ASSERT(dtr_input_btn(inp, "jump"));   /* still held */
-    DTR_ASSERT(!dtr_input_btnp(inp, "jump")); /* not just pressed */
+    DTR_ASSERT(dtr_input_btn(inp, "jump"));   // still held
+    DTR_ASSERT(!dtr_input_btnp(inp, "jump")); // not just pressed
 
     dtr_input_destroy(inp);
     dtr_key_destroy(keys);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Fixed-update pending press tests                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Fixed-update pending press tests
+// ------------------------------------------------------------------
 
 static void test_key_btnp_pending_survives_frame(void)
 {
@@ -563,23 +563,23 @@ static void test_key_btnp_pending_survives_frame(void)
 
     keys = dtr_key_create();
 
-    /* Press Z */
+    // Press Z
     dtr_key_set(keys, DTR_KEY_Z, true);
 
-    /* Without in_fixed_update, btnp returns true (frame-counter path) */
+    // Without in_fixed_update, btnp returns true (frame-counter path)
     DTR_ASSERT(dtr_key_btnp(keys, DTR_KEY_Z));
 
-    /* Advance frame (simulates end-of-frame update, no fixedUpdate ran) */
+    // Advance frame (simulates end-of-frame update, no fixedUpdate ran)
     dtr_key_update(keys, 0.016f);
 
-    /* Frame-counter btnp expires */
+    // Frame-counter btnp expires
     DTR_ASSERT(!dtr_key_btnp(keys, DTR_KEY_Z));
 
-    /* But in fixedUpdate context, pending_press persists */
+    // But in fixedUpdate context, pending_press persists
     keys->in_fixed_update = true;
     DTR_ASSERT(dtr_key_btnp(keys, DTR_KEY_Z));
 
-    /* Consume clears it */
+    // Consume clears it
     dtr_key_consume_presses(keys);
     DTR_ASSERT(!dtr_key_btnp(keys, DTR_KEY_Z));
 
@@ -602,23 +602,23 @@ static void test_input_btnp_pending_survives_frame(void)
     binds[0].threshold = 0.0f;
     dtr_input_map(inp, "jump", binds, 1);
 
-    /* Frame 1: press key, fixedUpdate does NOT run (0 ticks) */
+    // Frame 1: press key, fixedUpdate does NOT run (0 ticks)
     dtr_key_set(keys, DTR_KEY_Z, true);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
-    DTR_ASSERT(dtr_input_btnp(inp, "jump")); /* visible in _update */
+    DTR_ASSERT(dtr_input_btnp(inp, "jump")); // visible in _update
 
-    /* Frame 2: key still held, fixedUpdate runs this time */
+    // Frame 2: key still held, fixedUpdate runs this time
     dtr_key_update(keys, 0.016f);
     dtr_input_update(inp, keys, NULL, NULL, NULL);
 
-    /* Normal (non-fixed) btnp expired — press was last frame */
+    // Normal (non-fixed) btnp expired — press was last frame
     DTR_ASSERT(!dtr_input_btnp(inp, "jump"));
 
-    /* In fixedUpdate context, pending_press is still live */
+    // In fixedUpdate context, pending_press is still live
     inp->in_fixed_update = true;
     DTR_ASSERT(dtr_input_btnp(inp, "jump"));
 
-    /* After consuming, second tick should NOT see it */
+    // After consuming, second tick should NOT see it
     dtr_input_consume_presses(inp);
     DTR_ASSERT(!dtr_input_btnp(inp, "jump"));
 
@@ -628,9 +628,9 @@ static void test_input_btnp_pending_survives_frame(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Key repeat (btnr) tests                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Key repeat (btnr) tests
+// ------------------------------------------------------------------
 
 static void test_key_btnr_initial_press(void)
 {
@@ -638,7 +638,7 @@ static void test_key_btnr_initial_press(void)
 
     keys = dtr_key_create();
 
-    /* Initial press should fire btnr */
+    // Initial press should fire btnr
     dtr_key_set(keys, DTR_KEY_Z, true);
     DTR_ASSERT(dtr_key_btnr(keys, DTR_KEY_Z));
 
@@ -652,18 +652,18 @@ static void test_key_btnr_no_repeat_before_delay(void)
 
     keys = dtr_key_create();
 
-    /* Press the key */
+    // Press the key
     dtr_key_set(keys, DTR_KEY_Z, true);
 
-    /* Advance time but stay under the repeat delay (0.35s) */
-    dtr_key_update(keys, 0.016f); /* 16ms — frame 1 */
+    // Advance time but stay under the repeat delay (0.35s)
+    dtr_key_update(keys, 0.016f); // 16ms — frame 1
     DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
 
-    dtr_key_update(keys, 0.016f); /* 32ms — frame 2 */
+    dtr_key_update(keys, 0.016f); // 32ms — frame 2
     DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
 
-    /* Accumulate to just under the delay */
-    dtr_key_update(keys, 0.300f); /* 332ms total — still under 350ms */
+    // Accumulate to just under the delay
+    dtr_key_update(keys, 0.300f); // 332ms total — still under 350ms
     DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
 
     dtr_key_destroy(keys);
@@ -676,13 +676,13 @@ static void test_key_btnr_fires_after_delay(void)
 
     keys = dtr_key_create();
 
-    /* Press the key */
+    // Press the key
     dtr_key_set(keys, DTR_KEY_Z, true);
 
-    /* First update starts hold_time */
+    // First update starts hold_time
     dtr_key_update(keys, 0.016f);
 
-    /* Cross the delay threshold */
+    // Cross the delay threshold
     dtr_key_update(keys, DTR_KEY_REPEAT_DELAY);
     DTR_ASSERT(dtr_key_btnr(keys, DTR_KEY_Z));
 
@@ -696,16 +696,16 @@ static void test_key_btnr_repeats_at_interval(void)
 
     keys = dtr_key_create();
 
-    /* Press and pass the delay */
+    // Press and pass the delay
     dtr_key_set(keys, DTR_KEY_Z, true);
     dtr_key_update(keys, DTR_KEY_REPEAT_DELAY + 0.01f);
     DTR_ASSERT(dtr_key_btnr(keys, DTR_KEY_Z));
 
-    /* Advance by less than one interval — should not repeat */
+    // Advance by less than one interval — should not repeat
     dtr_key_update(keys, DTR_KEY_REPEAT_INTERVAL * 0.5f);
     DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
 
-    /* Cross the next interval boundary — should repeat */
+    // Cross the next interval boundary — should repeat
     dtr_key_update(keys, DTR_KEY_REPEAT_INTERVAL);
     DTR_ASSERT(dtr_key_btnr(keys, DTR_KEY_Z));
 
@@ -719,12 +719,12 @@ static void test_key_btnr_stops_on_release(void)
 
     keys = dtr_key_create();
 
-    /* Press, pass delay */
+    // Press, pass delay
     dtr_key_set(keys, DTR_KEY_Z, true);
     dtr_key_update(keys, DTR_KEY_REPEAT_DELAY + 0.01f);
     DTR_ASSERT(dtr_key_btnr(keys, DTR_KEY_Z));
 
-    /* Release the key */
+    // Release the key
     dtr_key_set(keys, DTR_KEY_Z, false);
     dtr_key_update(keys, DTR_KEY_REPEAT_INTERVAL * 2.0f);
     DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
@@ -744,9 +744,9 @@ static void test_key_btnr_out_of_range(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(int argc, char *argv[])
 {
@@ -755,20 +755,20 @@ int main(int argc, char *argv[])
 
     DTR_TEST_BEGIN("test_input");
 
-    /* Keyboard state */
+    // Keyboard state
     DTR_RUN_TEST(test_key_btn_default_false);
     DTR_RUN_TEST(test_key_set_and_btn);
     DTR_RUN_TEST(test_key_btnp);
     DTR_RUN_TEST(test_key_out_of_range);
 
-    /* Binding parser */
+    // Binding parser
     DTR_RUN_TEST(test_parse_key_binding);
     DTR_RUN_TEST(test_parse_pad_binding);
     DTR_RUN_TEST(test_parse_axis_binding);
     DTR_RUN_TEST(test_parse_mouse_binding);
     DTR_RUN_TEST(test_parse_invalid_prefix);
 
-    /* Virtual input mapping */
+    // Virtual input mapping
     DTR_RUN_TEST(test_input_map_and_query);
     DTR_RUN_TEST(test_input_unknown_action);
     DTR_RUN_TEST(test_input_clear);
@@ -781,15 +781,15 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_input_multiple_bindings);
     DTR_RUN_TEST(test_input_clear_action_preserves_others);
 
-    /* Frame-stable btnp */
+    // Frame-stable btnp
     DTR_RUN_TEST(test_key_btnp_frame_stable);
     DTR_RUN_TEST(test_input_btnp_frame_stable);
 
-    /* Fixed-update pending press */
+    // Fixed-update pending press
     DTR_RUN_TEST(test_key_btnp_pending_survives_frame);
     DTR_RUN_TEST(test_input_btnp_pending_survives_frame);
 
-    /* Key repeat */
+    // Key repeat
     DTR_RUN_TEST(test_key_btnr_initial_press);
     DTR_RUN_TEST(test_key_btnr_no_repeat_before_delay);
     DTR_RUN_TEST(test_key_btnr_fires_after_delay);

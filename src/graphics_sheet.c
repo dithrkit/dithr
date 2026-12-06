@@ -35,11 +35,13 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
     }
     sht->pixels = new_pixels;
 
-    /* Quantise RGBA to nearest palette colour.
+    /*
+     * Quantise RGBA to nearest palette colour.
      * Build a 15-bit (5 bits per channel) colour-cube LUT for O(1) lookup.
      * Most sprite sheets use exact palette colours, so the LUT hits ~99%
      * of the time, avoiding the inner 256-entry brute-force loop.
-     * The LUT is cached in gfx->pal_lut and reused across sheet loads. */
+     * The LUT is cached in gfx->pal_lut and reused across sheet loads.
+     */
     {
         uint8_t *lut;
         int32_t  lut_size = 32 * 32 * 32;
@@ -49,7 +51,7 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
         }
         lut = gfx->pal_lut;
         if (lut != NULL) {
-            /* Populate LUT: for each 15-bit colour, find nearest palette entry */
+            // Populate LUT: for each 15-bit colour, find nearest palette entry
             for (int32_t ri = 0; ri < 32; ++ri) {
                 for (int32_t gi = 0; gi < 32; ++gi) {
                     for (int32_t bi = 0; bi < 32; ++bi) {
@@ -82,7 +84,7 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
                 }
             }
 
-            /* Quantise using LUT */
+            // Quantise using LUT
             for (int32_t idx = 0; idx < total; ++idx) {
                 uint8_t src_a;
                 int32_t key;
@@ -97,7 +99,7 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
                 sht->pixels[idx] = lut[key];
             }
         } else {
-            /* Fallback: brute-force per-pixel quantisation */
+            // Fallback: brute-force per-pixel quantisation
             for (int32_t idx = 0; idx < total; ++idx) {
                 uint8_t src_r;
                 uint8_t src_g;
@@ -186,13 +188,13 @@ bool dtr_gfx_load_sheet_hex(dtr_graphics_t *gfx,
     total    = width * height;
     alloc_sz = (size_t)width * (size_t)height;
 
-    /* Strip trailing whitespace (newlines, spaces) that text editors may add */
+    // Strip trailing whitespace (newlines, spaces) that text editors may add
     while (hex_len > 0 && (hex[hex_len - 1] == '\n' || hex[hex_len - 1] == '\r' ||
                            hex[hex_len - 1] == ' ' || hex[hex_len - 1] == '\t')) {
         --hex_len;
     }
 
-    /* Hex string must have exactly 2 chars per pixel */
+    // Hex string must have exactly 2 chars per pixel
     if (hex_len != alloc_sz * 2) {
         return false;
     }
@@ -202,7 +204,7 @@ bool dtr_gfx_load_sheet_hex(dtr_graphics_t *gfx,
         return false;
     }
 
-    /* Decode hex pairs directly to palette indices */
+    // Decode hex pairs directly to palette indices
     for (int32_t idx = 0; idx < total; ++idx) {
         int     hic;
         int     loc;

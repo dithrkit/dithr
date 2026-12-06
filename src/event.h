@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_EVENT_MAX_HANDLERS 128
 #define DTR_EVENT_MAX_QUEUED   256
@@ -86,6 +86,6 @@ void dtr_event_flush(dtr_event_bus_t *bus);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_EVENT_H */
+#endif // DTR_EVENT_H

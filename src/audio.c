@@ -5,9 +5,9 @@
 
 #include "audio.h"
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 dtr_audio_t *dtr_audio_create(int32_t channels, int32_t freq, int32_t buffer)
 {
@@ -50,12 +50,12 @@ dtr_audio_t *dtr_audio_create(int32_t channels, int32_t freq, int32_t buffer)
         return NULL;
     }
 
-    /* Pre-create tracks for SFX channels */
+    // Pre-create tracks for SFX channels
     for (int32_t idx = 0; idx < channels && idx < CONSOLE_MAX_CHANNELS; ++idx) {
         aud->sfx_tracks[idx] = MIX_CreateTrack(aud->mixer);
     }
 
-    /* One dedicated track for music */
+    // One dedicated track for music
     aud->music_track = MIX_CreateTrack(aud->mixer);
     if (aud->music_track != NULL) {
         MIX_SetTrackLoops(aud->music_track, -1);
@@ -71,19 +71,19 @@ void dtr_audio_destroy(dtr_audio_t *aud)
         return;
     }
 
-    /* Destroy SFX tracks */
+    // Destroy SFX tracks
     for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
         if (aud->sfx_tracks[idx] != NULL) {
             MIX_DestroyTrack(aud->sfx_tracks[idx]);
         }
     }
 
-    /* Destroy music track */
+    // Destroy music track
     if (aud->music_track != NULL) {
         MIX_DestroyTrack(aud->music_track);
     }
 
-    /* Free loaded audio data */
+    // Free loaded audio data
     for (int32_t idx = 0; idx < aud->sfx_count; ++idx) {
         if (aud->sfx[idx] != NULL) {
             MIX_DestroyAudio(aud->sfx[idx]);
@@ -103,9 +103,9 @@ void dtr_audio_destroy(dtr_audio_t *aud)
     DTR_FREE(aud);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Clear loaded assets (for hot-reload without destroying mixer)      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Clear loaded assets (for hot-reload without destroying mixer)
+// ------------------------------------------------------------------
 
 void dtr_audio_clear_sfx(dtr_audio_t *aud)
 {
@@ -136,9 +136,9 @@ void dtr_audio_clear_music(dtr_audio_t *aud)
     aud->current_music_idx = -1;
 }
 
-/* ------------------------------------------------------------------ */
-/*  SFX loading                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SFX loading
+// ------------------------------------------------------------------
 
 bool dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len)
 {
@@ -164,9 +164,9 @@ bool dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len)
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  SFX playback                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SFX playback
+// ------------------------------------------------------------------
 
 void dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t length)
 {
@@ -205,7 +205,7 @@ void dtr_sfx_stop(dtr_audio_t *aud, int32_t channel)
         return;
     }
     if (channel < 0 || channel >= CONSOLE_MAX_CHANNELS) {
-        /* Stop all */
+        // Stop all
         for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
             if (aud->sfx_tracks[idx] != NULL) {
                 MIX_StopTrack(aud->sfx_tracks[idx], 0);
@@ -256,9 +256,9 @@ bool dtr_sfx_playing(dtr_audio_t *aud, int32_t channel)
     return MIX_TrackPlaying(aud->sfx_tracks[channel]);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Music loading                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Music loading
+// ------------------------------------------------------------------
 
 bool dtr_audio_load_music(dtr_audio_t *aud, const uint8_t *data, size_t len)
 {
@@ -284,9 +284,9 @@ bool dtr_audio_load_music(dtr_audio_t *aud, const uint8_t *data, size_t len)
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Music playback                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Music playback
+// ------------------------------------------------------------------
 
 void dtr_mus_play(dtr_audio_t *aud, int32_t idx, int32_t fade_ms, uint32_t channel_mask)
 {
@@ -370,9 +370,9 @@ int32_t dtr_mus_current(dtr_audio_t *aud)
     return aud->current_music_idx;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Master volume                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Master volume
+// ------------------------------------------------------------------
 
 void dtr_audio_set_master_volume(dtr_audio_t *aud, float vol)
 {
@@ -387,14 +387,14 @@ void dtr_audio_set_master_volume(dtr_audio_t *aud, float vol)
     }
     aud->master_volume = vol;
 
-    /* Re-apply gain to all SFX channels */
+    // Re-apply gain to all SFX channels
     for (int32_t idx = 0; idx < CONSOLE_MAX_CHANNELS; ++idx) {
         if (aud->sfx_tracks[idx] != NULL) {
             MIX_SetTrackGain(aud->sfx_tracks[idx], aud->channel_volume[idx] * vol);
         }
     }
 
-    /* Re-apply gain to music track */
+    // Re-apply gain to music track
     if (aud->music_track != NULL) {
         MIX_SetTrackGain(aud->music_track, aud->music_volume * vol);
     }

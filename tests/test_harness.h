@@ -105,9 +105,9 @@
 /** Print a passing test name. */
 #define DTR_PASS() printf("  PASS %s\n", __func__)
 
-/* ------------------------------------------------------------------ */
-/*  Graphics test helper — create / destroy boilerplate                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Graphics test helper — create / destroy boilerplate
+// ------------------------------------------------------------------
 
 /**
  * Declare a graphics test function that creates a \c dtr_graphics_t*
@@ -132,9 +132,9 @@
     }                                                                                              \
     static void name##_body(dtr_graphics_t *gfx)
 
-/* ------------------------------------------------------------------ */
-/*  Test runner helpers — optional counter / summary                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Test runner helpers — optional counter / summary
+// ------------------------------------------------------------------
 
 /** Declare a test counter (call once at the top of main). */
 #define DTR_TEST_BEGIN(suite_name)                                                                 \
@@ -166,4 +166,4 @@ static inline void dtr_test_suppress_crash_dialog_(void)
         return 0;                                                                                  \
     } while (0)
 
-#endif /* DTR_TEST_HARNESS_H */
+#endif // DTR_TEST_HARNESS_H

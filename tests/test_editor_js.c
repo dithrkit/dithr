@@ -14,12 +14,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* JS_TEST_DIR is defined by CMake — absolute path to tests/js/ */
+// JS_TEST_DIR is defined by CMake — absolute path to tests/js/
 #ifndef JS_TEST_DIR
 #error "JS_TEST_DIR must be defined at compile time"
 #endif
 
-/* ASan inflates stack frames; give QuickJS more room. */
+// ASan inflates stack frames; give QuickJS more room.
 #if defined(__SANITIZE_ADDRESS__)
 #define TEST_STACK_KB 1024
 #elif defined(__has_feature)
@@ -31,9 +31,9 @@
 #define TEST_STACK_KB 256
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 static char *prv_read_file(const char *path)
 {
@@ -77,7 +77,7 @@ static void prv_run_js_test(const char *filename)
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
 
-    /* Read __failures and __tests from global scope */
+    // Read __failures and __tests from global scope
     JSValue global   = JS_GetGlobalObject(rt->ctx);
     JSValue failures = JS_GetPropertyStr(rt->ctx, global, "__failures");
     JSValue tests    = JS_GetPropertyStr(rt->ctx, global, "__tests");
@@ -101,9 +101,9 @@ static void prv_run_js_test(const char *filename)
     DTR_ASSERT_EQ_INT(fail_count, 0);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Test functions                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Test functions
+// ------------------------------------------------------------------
 
 static void test_helpers(void)
 {
@@ -159,9 +159,9 @@ static void test_map_autotile(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(void)
 {

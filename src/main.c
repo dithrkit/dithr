@@ -17,26 +17,26 @@
 #include <emscripten/console.h>
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  App state                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// App state
+// ------------------------------------------------------------------
 
 typedef struct app_state {
     dtr_console_t        *con;
     const char           *cart_path;
-    int32_t               max_frames; /* 0 = unlimited */
+    int32_t               max_frames; // 0 = unlimited
     bool                  mute;
     dtr_console_options_t console_options;
 #ifdef __EMSCRIPTEN__
-    bool idbfs_ready; /* true once IDBFS initial sync completes */
+    bool idbfs_ready; // true once IDBFS initial sync completes
 #endif
 } app_state_t;
 
 #ifdef __EMSCRIPTEN__
-/* Global pointer so the IDBFS callback can set the ready flag */
+// Global pointer so the IDBFS callback can set the ready flag
 static app_state_t *s_wasm_app;
 
-/* Called from JS when FS.syncfs(true) finishes */
+// Called from JS when FS.syncfs(true) finishes
 EMSCRIPTEN_KEEPALIVE void dtr_idbfs_ready(void)
 {
     if (s_wasm_app != NULL) {
@@ -44,7 +44,7 @@ EMSCRIPTEN_KEEPALIVE void dtr_idbfs_ready(void)
     }
 }
 
-/* Called from JS live-reload client to trigger a JS-only hot reload */
+// Called from JS live-reload client to trigger a JS-only hot reload
 EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload(void)
 {
     if (s_wasm_app != NULL && s_wasm_app->con != NULL) {
@@ -52,7 +52,7 @@ EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload(void)
     }
 }
 
-/* Called from JS live-reload client to reload cart assets without rebuild */
+// Called from JS live-reload client to reload cart assets without rebuild
 EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload_assets(void)
 {
     if (s_wasm_app != NULL && s_wasm_app->con != NULL) {
@@ -61,17 +61,17 @@ EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload_assets(void)
 }
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  CLI options                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// CLI options
+// ------------------------------------------------------------------
 
 #ifndef DTR_WASM_CART_PATH
 
 typedef struct cli_opts {
     const char *cart_path;
-    int32_t     window_width;  /* 0 = use cart default */
-    int32_t     window_height; /* 0 = use cart default */
-    int32_t     frames;        /* 0 = unlimited, >0 = exit after N frames */
+    int32_t     window_width;  // 0 = use cart default
+    int32_t     window_height; // 0 = use cart default
+    int32_t     frames;        // 0 = unlimited, >0 = exit after N frames
     bool        fullscreen;
     bool        mute;
     bool        headless;
@@ -174,7 +174,7 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
             }
             continue;
         }
-        /* Positional: cart path (first non-flag argument) */
+        // Positional: cart path (first non-flag argument)
         if (argv[i][0] != '-') {
             opts->cart_path = argv[i];
             continue;
@@ -183,11 +183,11 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
     }
     return true;
 }
-#endif /* DTR_WASM_CART_PATH */
+#endif // DTR_WASM_CART_PATH
 
-/* ------------------------------------------------------------------ */
-/*  SDL_AppInit                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SDL_AppInit
+// ------------------------------------------------------------------
 
 #ifdef __EMSCRIPTEN__
 /**
@@ -197,7 +197,7 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
  * browser renders as console.warn/error.  This callback maps SDL log
  * priorities to console.log, console.warn, and console.error instead.
  */
-/* LCOV_EXCL_START */
+// LCOV_EXCL_START
 static void prv_emscripten_log_output(void           *userdata,
                                       int             category,
                                       SDL_LogPriority priority,
@@ -215,15 +215,15 @@ static void prv_emscripten_log_output(void           *userdata,
         case SDL_LOG_PRIORITY_WARN:
             emscripten_console_warn(message);
             break;
-        default: /* ERROR, CRITICAL */
+        default: // ERROR, CRITICAL
             emscripten_console_error(message);
             break;
     }
 }
-/* LCOV_EXCL_STOP */
+// LCOV_EXCL_STOP
 #endif
 
-/* LCOV_EXCL_START */
+// LCOV_EXCL_START
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
 {
     app_state_t *app;
@@ -260,7 +260,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     app->console_options.fullscreen          = opts.fullscreen;
     app->console_options.fullscreen_override = opts.fullscreen;
 
-    /* Headless mode: use dummy drivers so no window or audio device is opened */
+    // Headless mode: use dummy drivers so no window or audio device is opened
     if (opts.headless) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
@@ -269,9 +269,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     SDL_Log("dithr %s — loading %s", CONSOLE_VERSION, app->cart_path);
 
 #ifdef __EMSCRIPTEN__
-    /* Mount IDBFS so SDL_GetPrefPath writes persist to IndexedDB.
+    /*
+     * Mount IDBFS so SDL_GetPrefPath writes persist to IndexedDB.
      * syncfs(true) is async — console creation is deferred to SDL_AppIterate
-     * so the virtual FS is populated before persist_load runs. */
+     * so the virtual FS is populated before persist_load runs.
+     */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
     EM_ASM(FS.mkdir('/libsdl'); FS.mount(IDBFS, {}, '/libsdl'); var complete = false;
@@ -319,13 +321,13 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     *appstate = app;
     return SDL_APP_CONTINUE;
 }
-/* LCOV_EXCL_STOP */
+// LCOV_EXCL_STOP
 
-/* ------------------------------------------------------------------ */
-/*  SDL_AppEvent                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SDL_AppEvent
+// ------------------------------------------------------------------
 
-/* LCOV_EXCL_START */
+// LCOV_EXCL_START
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 {
     app_state_t *app = (app_state_t *)appstate;
@@ -342,22 +344,22 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 
     return SDL_APP_CONTINUE;
 }
-/* LCOV_EXCL_STOP */
+// LCOV_EXCL_STOP
 
-/* ------------------------------------------------------------------ */
-/*  SDL_AppIterate                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SDL_AppIterate
+// ------------------------------------------------------------------
 
-/* LCOV_EXCL_START */
+// LCOV_EXCL_START
 SDL_AppResult SDL_AppIterate(void *appstate)
 {
     app_state_t *app = (app_state_t *)appstate;
 
 #ifdef __EMSCRIPTEN__
-    /* Deferred console creation: wait for IDBFS sync to finish */
+    // Deferred console creation: wait for IDBFS sync to finish
     if (app->con == NULL) {
         if (!app->idbfs_ready) {
-            return SDL_APP_CONTINUE; /* still waiting */
+            return SDL_APP_CONTINUE; // still waiting
         }
         app->con = dtr_console_create(app->cart_path);
         if (app->con == NULL) {
@@ -391,19 +393,19 @@ SDL_AppResult SDL_AppIterate(void *appstate)
 
     dtr_console_iterate(app->con);
 
-    /* Handle hot-reload (JS only, preserves engine state) */
+    // Handle hot-reload (JS only, preserves engine state)
     if (app->con->reload) {
         app->con->reload = false;
         dtr_console_reload(app->con);
     }
 
-    /* Handle deferred asset-only reload */
+    // Handle deferred asset-only reload
     if (app->con->reload_assets) {
         app->con->reload_assets = false;
         dtr_console_reload_assets(app->con);
     }
 
-    /* Handle restart request from sys.restart() */
+    // Handle restart request from sys.restart()
     if (app->con->restart) {
         dtr_console_destroy(app->con);
 #ifdef __EMSCRIPTEN__
@@ -426,7 +428,7 @@ SDL_AppResult SDL_AppIterate(void *appstate)
         return SDL_APP_SUCCESS;
     }
 
-    /* --frames N: exit after N frames (headless smoke testing) */
+    // --frames N: exit after N frames (headless smoke testing)
     if (app->max_frames > 0 && app->con->frame_count >= (uint64_t)app->max_frames) {
         SDL_Log("Reached frame limit (%d), exiting", app->max_frames);
         return SDL_APP_SUCCESS;
@@ -434,13 +436,13 @@ SDL_AppResult SDL_AppIterate(void *appstate)
 
     return SDL_APP_CONTINUE;
 }
-/* LCOV_EXCL_STOP */
+// LCOV_EXCL_STOP
 
-/* ------------------------------------------------------------------ */
-/*  SDL_AppQuit                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// SDL_AppQuit
+// ------------------------------------------------------------------
 
-/* LCOV_EXCL_START */
+// LCOV_EXCL_START
 void SDL_AppQuit(void *appstate, SDL_AppResult result)
 {
     app_state_t *app = (app_state_t *)appstate;
@@ -452,4 +454,4 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
         SDL_free(app);
     }
 }
-/* LCOV_EXCL_STOP */
+// LCOV_EXCL_STOP

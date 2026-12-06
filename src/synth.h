@@ -14,11 +14,11 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* ------------------------------------------------------------------ */
-/*  Constants                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Constants
+// ------------------------------------------------------------------
 
 #define DTR_SYNTH_NOTES       32 /**< Notes per SFX pattern */
 #define DTR_SYNTH_MAX_SFX     64 /**< Max synth SFX slots */
@@ -46,9 +46,9 @@ extern "C" {
 #define DTR_FX_ARPS     7 /**< Arpeggio slow (4-note groups) */
 #define DTR_FX_COUNT    8
 
-/* ------------------------------------------------------------------ */
-/*  Data structures                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Data structures
+// ------------------------------------------------------------------
 
 /**
  * \brief           Single note in a synth SFX pattern
@@ -78,9 +78,9 @@ typedef struct dtr_synth_sfx {
     uint8_t env_release; /**< Release time  (0=instant, 255=full note) */
 } dtr_synth_sfx_t;
 
-/* ------------------------------------------------------------------ */
-/*  PCM rendering                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// PCM rendering
+// ------------------------------------------------------------------
 
 /**
  * \brief           Render a synth SFX to 16-bit signed PCM audio
@@ -122,9 +122,9 @@ float dtr_synth_waveform(uint8_t wave, float phase);
  */
 float dtr_synth_waveform_bl(uint8_t wave, float phase, float dtp);
 
-/* ------------------------------------------------------------------ */
-/*  Inline helpers (shared by synth.c and synth_api.c)                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Inline helpers (shared by synth.c and synth_api.c)
+// ------------------------------------------------------------------
 
 /**
  * \brief           Xorshift PRNG for noise waveform (returns -1 .. 1)
@@ -156,6 +156,6 @@ static inline int32_t dtr_synth_samples_per_note(uint8_t speed)
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_SYNTH_H */
+#endif // DTR_SYNTH_H

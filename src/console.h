@@ -16,10 +16,10 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* Override the stdlib-based memory macros with SDL equivalents so that all  */
-/* allocations go through SDL's allocator (custom allocator support, etc.).  */
+// Override the stdlib-based memory macros with SDL equivalents so that all
+// allocations go through SDL's allocator (custom allocator support, etc.).
 #undef DTR_MALLOC
 #undef DTR_CALLOC
 #undef DTR_REALLOC
@@ -29,9 +29,9 @@ extern "C" {
 #define DTR_REALLOC(ptr, size)  SDL_realloc((ptr), (size))
 #define DTR_FREE(ptr)           SDL_free(ptr)
 
-/* ------------------------------------------------------------------------ */
-/*  Console — top-level state                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Console — top-level state
+// ------------------------------------------------------------------------
 
 #if DEV_BUILD
 typedef enum {
@@ -64,7 +64,7 @@ typedef struct dtr_console {
     dtr_particles_t     *particles;
     dtr_ui_t            *ui;
 
-    /* Math PRNG state (xorshift64, per-console instance) */
+    // Math PRNG state (xorshift64, per-console instance)
     uint64_t rng_state;
 
     bool running;
@@ -85,21 +85,21 @@ typedef struct dtr_console {
     float    delta;
     int32_t  target_fps;
 
-    /* Fixed-update accumulator */
+    // Fixed-update accumulator
     float fixed_acc; /**< Accumulated time for fixed-step loop */
     float fixed_dt;  /**< Fixed step size (1.0 / ups) */
 
-    /* Per-frame profiling (populated by iterate) */
+    // Per-frame profiling (populated by iterate)
     float fixed_update_ms;
     float update_ms;
     float draw_ms;
 
-    /* Built-in FPS widget state (sys.drawFps) */
+    // Built-in FPS widget state (sys.drawFps)
     float   fps_smooth;
     float   fps_history[50];
     int32_t fps_hist_idx;
 
-    /* User perf markers (sys.perfBegin / sys.perfEnd) */
+    // User perf markers (sys.perfBegin / sys.perfEnd)
     struct {
         char     label[CONSOLE_PERF_LABEL_LEN];
         uint64_t start;
@@ -108,19 +108,19 @@ typedef struct dtr_console {
     } perf_markers[CONSOLE_MAX_PERF_MARKERS];
     int32_t perf_marker_count;
 
-    /* Window dimensions (current native window size, initially display.windowWidth/Height) */
+    // Window dimensions (current native window size, initially display.windowWidth/Height)
     int32_t win_width;
     int32_t win_height;
 
-    /* Framebuffer dimensions from cart or compiled default */
+    // Framebuffer dimensions from cart or compiled default
     int32_t fb_width;
     int32_t fb_height;
 
-    /* Cart path for restart support */
+    // Cart path for restart support
     char cart_path[512];
 
 #if DEV_BUILD
-    /* Hot-reload: JS source file watching */
+    // Hot-reload: JS source file watching
     char     watch_dir[1024];     /**< Directory to scan for source changes */
     char     watch_path[1024];    /**< Resolved path to the JS source file */
     int64_t  watch_mtime;         /**< Newest modify_time across watched code files */
@@ -133,22 +133,22 @@ typedef struct dtr_console {
     uint64_t reload_detect_time;  /**< Time the first change was detected */
     dtr_reload_pending_kind_t reload_pending_kind; /**< Pending debounce target: code or asset */
 
-    /* Undo: previous code buffer for one-step revert */
+    // Undo: previous code buffer for one-step revert
     char  *prev_code;     /**< Previous JS code before last reload */
     size_t prev_code_len; /**< Length of prev_code */
 #endif
 } dtr_console_t;
 
 typedef struct dtr_console_options {
-    int32_t window_width;  /* 0 = use cart default; overrides only when both are set */
-    int32_t window_height; /* 0 = use cart default; overrides only when both are set */
+    int32_t window_width;  // 0 = use cart default; overrides only when both are set
+    int32_t window_height; // 0 = use cart default; overrides only when both are set
     bool    fullscreen;
     bool    fullscreen_override;
 } dtr_console_options_t;
 
-/* ------------------------------------------------------------------------ */
-/*  Console lifecycle                                                        */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Console lifecycle
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Create and initialise a console instance
@@ -222,6 +222,6 @@ size_t dtr_console_sizeof(void);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_CONSOLE_H */
+#endif // DTR_CONSOLE_H

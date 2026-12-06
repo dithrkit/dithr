@@ -25,7 +25,7 @@ static uint32_t prv_hash_pixel(int32_t x, int32_t y, int32_t seed)
 {
     uint32_t h;
 
-    /* Unsigned arithmetic: wraparound is intended and well-defined */
+    // Unsigned arithmetic: wraparound is intended and well-defined
     h = ((uint32_t)x * 374761393U) + ((uint32_t)y * 668265263U) + ((uint32_t)seed * 2147483647U);
     h = (h ^ (h >> 13)) * 1274126177U;
     h = h ^ (h >> 16);
@@ -53,7 +53,7 @@ static void prv_gfx_dissolve(dtr_graphics_t *gfx, uint8_t color, int32_t frames,
         frames = 1;
     }
 
-    /* Free any previous dissolve table */
+    // Free any previous dissolve table
     if (gfx->transition.dissolve_order != NULL) {
         DTR_FREE(gfx->transition.dissolve_order);
         gfx->transition.dissolve_order = NULL;
@@ -62,15 +62,19 @@ static void prv_gfx_dissolve(dtr_graphics_t *gfx, uint8_t color, int32_t frames,
     total = gfx->width * gfx->height;
     order = (uint32_t *)DTR_MALLOC((size_t)total * sizeof(uint32_t));
     if (order != NULL) {
-        /* Fill with pixel offsets then sort by hash so the random
-         * dissolve pattern is computed once instead of every frame. */
+        /*
+         * Fill with pixel offsets then sort by hash so the random
+         * dissolve pattern is computed once instead of every frame.
+         */
         for (int32_t i = 0; i < total; ++i) {
             order[i] = (uint32_t)i;
         }
 
-        /* Fisher-Yates shuffle seeded by the per-pixel hash gives a
+        /*
+         * Fisher-Yates shuffle seeded by the per-pixel hash gives a
          * uniform random order with O(n) work and no comparator
-         * overhead from qsort. */
+         * overhead from qsort.
+         */
         for (int32_t i = total - 1; i > 0; --i) {
             uint32_t h_val;
             uint32_t j_idx;
@@ -126,7 +130,7 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
 
     switch (tr->type) {
         case DTR_TRANS_FADE: {
-            /* Blend already-flipped RGBA pixels towards target colour */
+            // Blend already-flipped RGBA pixels towards target colour
             uint32_t target_rgba;
             int32_t  total;
 
@@ -135,14 +139,16 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
             total = gfx->width * gfx->height;
 
             {
-                /* Fixed-point 8-bit lerp: result = (src*(256-t) + tgt*t) >> 8
+                /*
+                 * Fixed-point 8-bit lerp: result = (src*(256-t) + tgt*t) >> 8
                  * Processes even/odd byte channels in parallel.  The
                  * weighted-sum formulation avoids unsigned underflow that
-                 * would occur with (tgt - src) when tgt < src. */
+                 * would occur with (tgt - src) when tgt < src.
+                 */
                 uint32_t t256;
                 uint32_t inv;
-                uint32_t tgt_rb; /* target odd bytes (R, B) */
-                uint32_t tgt_ga; /* target even bytes (G, A) */
+                uint32_t tgt_rb; // target odd bytes (R, B)
+                uint32_t tgt_ga; // target even bytes (G, A)
 
                 t256 = (uint32_t)(t * 256.0f);
                 if (t256 > 256) {
@@ -161,11 +167,11 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
 
                     src_px = pixels[idx];
 
-                    /* High bytes of each 16-bit pair: R (bit 31-24), B (bit 15-8) */
+                    // High bytes of each 16-bit pair: R (bit 31-24), B (bit 15-8)
                     s_rb = (src_px >> 8) & 0x00FF00FFu;
                     r_rb = (s_rb * inv + tgt_rb * t256) & 0xFF00FF00u;
 
-                    /* Low bytes of each 16-bit pair: G (bit 23-16), A (bit 7-0) */
+                    // Low bytes of each 16-bit pair: G (bit 23-16), A (bit 7-0)
                     s_ga = src_px & 0x00FF00FFu;
                     r_ga = ((s_ga * inv + tgt_ga * t256) >> 8) & 0x00FF00FFu;
 
@@ -176,7 +182,7 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
         }
 
         case DTR_TRANS_WIPE: {
-            /* Progressive fill from one edge over flipped pixels */
+            // Progressive fill from one edge over flipped pixels
             int32_t  limit;
             uint32_t col_rgba;
 
@@ -220,8 +226,10 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
         }
 
         case DTR_TRANS_DISSOLVE: {
-            /* Dissolve-out fills newly-covered pixels incrementally.
-             * Dissolve-in masks pixels that have not been revealed. */
+            /*
+             * Dissolve-out fills newly-covered pixels incrementally.
+             * Dissolve-in masks pixels that have not been revealed.
+             */
             uint32_t col_rgba;
             int32_t  target;
 
@@ -237,14 +245,16 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
                         pixels[tr->dissolve_order[i]] = col_rgba;
                     }
                 } else {
-                    /* The frame buffer is replaced every render, so repaint the
-                     * complete covered prefix rather than only new pixels. */
+                    /*
+                     * The frame buffer is replaced every render, so repaint the
+                     * complete covered prefix rather than only new pixels.
+                     */
                     for (int32_t i = 0; i < target; ++i) {
                         pixels[tr->dissolve_order[i]] = col_rgba;
                     }
                 }
             } else {
-                /* Fallback: no table (malloc failed) — use hash */
+                // Fallback: no table (malloc failed) — use hash
                 uint32_t threshold;
 
                 threshold = (uint32_t)(t * 4294967295.0f);
@@ -266,7 +276,7 @@ void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels)
             break;
     }
 
-    /* Complete when done */
+    // Complete when done
     if (tr->frame >= tr->duration) {
         tr->type = DTR_TRANS_NONE;
         if (tr->dissolve_order != NULL) {

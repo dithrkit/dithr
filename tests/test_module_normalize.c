@@ -6,13 +6,13 @@
  * in runtime.c, we include the implementation directly to test them.
  */
 
-/* Include the implementation — gives access to static helpers */
+// Include the implementation — gives access to static helpers
 #include "runtime.c"
 #include "test_harness.h"
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 /** Create a bare QuickJS context for normalizer calls. */
 static JSContext *prv_make_ctx(void)
@@ -34,9 +34,9 @@ static void prv_free_ctx(JSContext *ctx)
     JS_FreeRuntime(rt);
 }
 
-/* ------------------------------------------------------------------ */
-/*  prv_module_normalize tests                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// prv_module_normalize tests
+// ------------------------------------------------------------------
 
 static void test_normalize_dot_slash(void)
 {
@@ -116,7 +116,7 @@ static void test_normalize_dot_dot_past_root(void)
     ctx = prv_make_ctx();
     out = prv_module_normalize(ctx, "main.js", "../x.js", NULL);
     DTR_ASSERT_NOT_NULL(out);
-    /* ".." from root-level file — no parent to walk, result is just "x.js" */
+    // ".." from root-level file — no parent to walk, result is just "x.js"
     DTR_ASSERT_EQ_STR(out, "x.js");
     js_free(ctx, out);
     prv_free_ctx(ctx);
@@ -151,9 +151,9 @@ static void test_normalize_nested_relative(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  prv_code_is_module tests                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// prv_code_is_module tests
+// ------------------------------------------------------------------
 
 static void test_is_module_import(void)
 {
@@ -219,15 +219,15 @@ static void test_is_module_after_block_comment(void)
 
 static void test_is_not_module_importmap(void)
 {
-    /* "importmap" starts with "import" but no space after 7 chars */
+    // "importmap" starts with "import" but no space after 7 chars
     const char *code = "importmap {}";
     DTR_ASSERT(!prv_code_is_module(code, strlen(code)));
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Main                                                               */
-/* ================================================================== */
+// ==================================================================
+// Main
+// ==================================================================
 
 int main(int argc, char *argv[])
 {
@@ -236,7 +236,7 @@ int main(int argc, char *argv[])
 
     DTR_TEST_BEGIN("test_module_normalize");
 
-    /* Path normalization */
+    // Path normalization
     DTR_RUN_TEST(test_normalize_dot_slash);
     DTR_RUN_TEST(test_normalize_dot_dot_slash);
     DTR_RUN_TEST(test_normalize_double_dot_dot);
@@ -246,7 +246,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_normalize_chained_dot_slash);
     DTR_RUN_TEST(test_normalize_nested_relative);
 
-    /* Code-is-module heuristic */
+    // Code-is-module heuristic
     DTR_RUN_TEST(test_is_module_import);
     DTR_RUN_TEST(test_is_module_export);
     DTR_RUN_TEST(test_is_module_export_default);

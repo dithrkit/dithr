@@ -10,9 +10,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 static JSRuntime *s_rt;
 static JSContext *s_ctx;
@@ -65,9 +65,9 @@ static void prv_free_level(dtr_map_level_t *level)
     DTR_FREE(level);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Tiled importer                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Tiled importer
+// ------------------------------------------------------------------
 
 static const char *TILED_TILE_LAYER_JSON = "{"
                                            "  \"width\": 4,"
@@ -105,7 +105,7 @@ static void test_tiled_tile_layer(void)
     DTR_ASSERT_EQ_INT(level->layers[0].width, 4);
     DTR_ASSERT_EQ_INT(level->layers[0].height, 3);
 
-    /* Verify tile data */
+    // Verify tile data
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[0], 1);
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[1], 2);
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[2], 3);
@@ -156,7 +156,7 @@ static void test_tiled_object_layer(void)
     DTR_ASSERT(!level->layers[0].is_tile_layer);
     DTR_ASSERT_EQ_INT(level->layers[0].object_count, 1);
 
-    /* Verify object data */
+    // Verify object data
     DTR_ASSERT(strcmp(level->layers[0].objects[0].name, "player") == 0);
     DTR_ASSERT(strcmp(level->layers[0].objects[0].type, "spawn") == 0);
     DTR_ASSERT_NEAR(level->layers[0].objects[0].x, 10.5f, 0.01);
@@ -212,7 +212,7 @@ static void test_tiled_no_layers(void)
     ok = dtr_import_tiled(path, &level, s_ctx);
     remove(path);
 
-    /* Should succeed with empty map */
+    // Should succeed with empty map
     DTR_ASSERT(ok);
     DTR_ASSERT(level != NULL);
     DTR_ASSERT_EQ_INT(level->width, 2);
@@ -267,9 +267,9 @@ static void test_tiled_mixed_layers(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Tiled: object with properties                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Tiled: object with properties
+// ------------------------------------------------------------------
 
 static const char *TILED_OBJECT_PROPS_JSON =
     "{"
@@ -312,7 +312,7 @@ static void test_tiled_object_properties(void)
     DTR_ASSERT(level != NULL);
     DTR_ASSERT_EQ_INT(level->layers[0].object_count, 1);
 
-    /* Verify property was stored in JS object */
+    // Verify property was stored in JS object
     {
         dtr_map_object_t *obj = &level->layers[0].objects[0];
         JSValue           val;
@@ -332,9 +332,9 @@ static void test_tiled_object_properties(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  LDtk importer                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// LDtk importer
+// ------------------------------------------------------------------
 
 static const char *LDTK_BASIC_JSON = "{"
                                      "  \"levels\": ["
@@ -374,13 +374,13 @@ static void test_ldtk_basic(void)
     DTR_ASSERT_EQ_INT(level->layer_count, 1);
     DTR_ASSERT(level->layers[0].is_tile_layer);
 
-    /* Grid is 160/16=10 x 128/16=8 */
+    // Grid is 160/16=10 x 128/16=8
     DTR_ASSERT_EQ_INT(level->layers[0].width, 10);
     DTR_ASSERT_EQ_INT(level->layers[0].height, 8);
 
-    /* Tile at grid (0,0) = tile id 5 */
+    // Tile at grid (0,0) = tile id 5
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[0], 5);
-    /* Tile at grid (1,0) = tile id 3 */
+    // Tile at grid (1,0) = tile id 3
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[1], 3);
 
     prv_free_level(level);
@@ -432,7 +432,7 @@ static void test_ldtk_empty_levels(void)
     ok = dtr_import_ldtk(path, &level, s_ctx);
     remove(path);
 
-    /* Should succeed with an empty level struct */
+    // Should succeed with an empty level struct
     DTR_ASSERT(ok);
     DTR_ASSERT(level != NULL);
     DTR_ASSERT_EQ_INT(level->layer_count, 0);
@@ -464,9 +464,9 @@ static void test_ldtk_no_levels_key(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Aseprite importer (can test NULL / missing file path)              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Aseprite importer (can test NULL / missing file path)
+// ------------------------------------------------------------------
 
 static void test_aseprite_missing_file(void)
 {
@@ -522,7 +522,7 @@ static void test_aseprite_no_meta(void)
     ok = dtr_import_aseprite(path, cart, s_ctx);
     remove(path);
 
-    /* No meta → sprite_rgba stays NULL → returns false */
+    // No meta → sprite_rgba stays NULL → returns false
     DTR_ASSERT(!ok);
 
     dtr_cart_destroy(cart);
@@ -530,9 +530,9 @@ static void test_aseprite_no_meta(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  PNG importer (missing file)                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// PNG importer (missing file)
+// ------------------------------------------------------------------
 
 static void test_png_missing_file(void)
 {
@@ -548,9 +548,9 @@ static void test_png_missing_file(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  PNG importer (corrupt file → graceful failure)                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// PNG importer (corrupt file → graceful failure)
+// ------------------------------------------------------------------
 
 static void test_png_corrupt_file(void)
 {
@@ -570,9 +570,9 @@ static void test_png_corrupt_file(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Image importer round trip (PNG and BMP via SDL)                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Image importer round trip (PNG and BMP via SDL)
+// ------------------------------------------------------------------
 
 static void prv_check_image_round_trip(bool png)
 {
@@ -625,7 +625,7 @@ static void test_bmp_round_trip(void)
     prv_check_image_round_trip(false);
     DTR_PASS();
 }
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
 
 int main(int argc, char *argv[])
 {
@@ -634,7 +634,7 @@ int main(int argc, char *argv[])
 
     DTR_TEST_BEGIN("test_cart_import");
 
-    /* Tiled */
+    // Tiled
     DTR_RUN_TEST(test_tiled_tile_layer);
     DTR_RUN_TEST(test_tiled_object_layer);
     DTR_RUN_TEST(test_tiled_missing_file);
@@ -643,19 +643,19 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_tiled_mixed_layers);
     DTR_RUN_TEST(test_tiled_object_properties);
 
-    /* LDtk */
+    // LDtk
     DTR_RUN_TEST(test_ldtk_basic);
     DTR_RUN_TEST(test_ldtk_missing_file);
     DTR_RUN_TEST(test_ldtk_invalid_json);
     DTR_RUN_TEST(test_ldtk_empty_levels);
     DTR_RUN_TEST(test_ldtk_no_levels_key);
 
-    /* Aseprite */
+    // Aseprite
     DTR_RUN_TEST(test_aseprite_missing_file);
     DTR_RUN_TEST(test_aseprite_invalid_json);
     DTR_RUN_TEST(test_aseprite_no_meta);
 
-    /* PNG */
+    // PNG
     DTR_RUN_TEST(test_png_missing_file);
     DTR_RUN_TEST(test_png_corrupt_file);
     DTR_RUN_TEST(test_png_round_trip);

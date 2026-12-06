@@ -11,9 +11,9 @@
 
 #include <math.h>
 
-/* ------------------------------------------------------------------ */
-/*  Key name table                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Key name table
+// ------------------------------------------------------------------
 
 static const char *KEY_NAMES[DTR_KEY_COUNT] = {
     "NONE",   "UP",       "DOWN",     "LEFT",   "RIGHT",     "Z",      "X",     "C",     "V",
@@ -27,9 +27,9 @@ static const char *KEY_NAMES[DTR_KEY_COUNT] = {
     "RGUI",   "LBRACKET", "RBRACKET", "MINUS",  "EQUALS",
 };
 
-/* ------------------------------------------------------------------ */
-/*  Scancode mapping                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Scancode mapping
+// ------------------------------------------------------------------
 
 dtr_key_t dtr_key_from_scancode(SDL_Scancode sc)
 {
@@ -191,9 +191,9 @@ dtr_key_t dtr_key_from_scancode(SDL_Scancode sc)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Keyboard state                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Keyboard state
+// ------------------------------------------------------------------
 
 dtr_key_state_t *dtr_key_create(void)
 {
@@ -203,7 +203,7 @@ dtr_key_state_t *dtr_key_create(void)
     if (keys == NULL) {
         return NULL;
     }
-    keys->frame = 1; /* Start at 1 so zero-initialised press_frame won't match */
+    keys->frame = 1; // Start at 1 so zero-initialised press_frame won't match
     return keys;
 }
 
@@ -214,7 +214,7 @@ void dtr_key_destroy(dtr_key_state_t *keys)
 
 void dtr_key_update(dtr_key_state_t *keys, float delta)
 {
-    ++keys->frame; /* Advance frame — previous presses expire */
+    ++keys->frame; // Advance frame — previous presses expire
     SDL_memcpy(keys->previous, keys->current, sizeof(keys->current));
     SDL_memset(keys->repeat_fired, 0, sizeof(keys->repeat_fired));
 
@@ -226,7 +226,7 @@ void dtr_key_update(dtr_key_state_t *keys, float delta)
             keys->hold_time[idx] += delta;
 
             if (prev_time >= DTR_KEY_REPEAT_DELAY) {
-                /* Already past initial delay — check repeat interval */
+                // Already past initial delay — check repeat interval
                 float prev_rep;
                 float curr_rep;
 
@@ -238,7 +238,7 @@ void dtr_key_update(dtr_key_state_t *keys, float delta)
                     keys->repeat_fired[idx] = true;
                 }
             } else if (keys->hold_time[idx] >= DTR_KEY_REPEAT_DELAY) {
-                /* Just crossed the initial delay threshold */
+                // Just crossed the initial delay threshold
                 keys->repeat_fired[idx] = true;
             }
         } else {
@@ -251,7 +251,7 @@ void dtr_key_set(dtr_key_state_t *keys, dtr_key_t key, bool down)
 {
     if (key > DTR_KEY_NONE && key < DTR_KEY_COUNT) {
         if (down && !keys->current[key]) {
-            keys->press_frame[key]   = keys->frame; /* Stamp rising edge */
+            keys->press_frame[key]   = keys->frame; // Stamp rising edge
             keys->pending_press[key] = true;
         }
         keys->current[key] = down;
@@ -308,9 +308,9 @@ const char *dtr_key_name(dtr_key_t key)
     return "NONE";
 }
 
-/* ------------------------------------------------------------------ */
-/*  Virtual input mapping                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Virtual input mapping
+// ------------------------------------------------------------------
 
 dtr_input_state_t *dtr_input_create(void)
 {
@@ -318,7 +318,7 @@ dtr_input_state_t *dtr_input_create(void)
 
     inp = DTR_CALLOC(1, sizeof(dtr_input_state_t));
     if (inp != NULL) {
-        inp->frame = 1; /* Start at 1 so zero-initialised press_frame won't match */
+        inp->frame = 1; // Start at 1 so zero-initialised press_frame won't match
     }
     return inp;
 }
@@ -396,7 +396,7 @@ void dtr_input_update(dtr_input_state_t   *inp,
                       dtr_mouse_state_t   *mouse,
                       dtr_touch_state_t   *touch)
 {
-    ++inp->frame; /* Advance frame — previous presses expire */
+    ++inp->frame; // Advance frame — previous presses expire
 
     for (int32_t idx = 0; idx < inp->action_count; ++idx) {
         dtr_input_action_t *act;
@@ -458,7 +458,7 @@ void dtr_input_update(dtr_input_state_t   *inp,
         act->current    = pressed;
         act->axis_value = axis_val;
 
-        /* Stamp frame and latch pending press on rising edge */
+        // Stamp frame and latch pending press on rising edge
         if (pressed && !act->previous) {
             act->press_frame   = inp->frame;
             act->pending_press = true;
@@ -509,13 +509,13 @@ void dtr_input_consume_presses(dtr_input_state_t *inp)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Binding string resolver                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Binding string resolver
+// ------------------------------------------------------------------
 
 bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
 {
-    /* KEY_* → key binding */
+    // KEY_* → key binding
     if (SDL_strncmp(str, "KEY_", 4) == 0) {
         const char *name;
 
@@ -531,7 +531,7 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
         return false;
     }
 
-    /* PAD_AXIS_* → axis binding */
+    // PAD_AXIS_* → axis binding
     if (SDL_strncmp(str, "PAD_AXIS_", 9) == 0) {
         const char *name;
 
@@ -555,12 +555,12 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
         return true;
     }
 
-    /* PAD_* → pad button binding */
+    // PAD_* → pad button binding
     if (SDL_strncmp(str, "PAD_", 4) == 0) {
         const char *name;
 
         name = str + 4;
-        /* clang-format off */
+        // clang-format off
         struct { const char *nm; dtr_pad_btn_t btn; } pad_map[] = {
             { "UP",     DTR_PAD_UP     }, { "DOWN",   DTR_PAD_DOWN   },
             { "LEFT",   DTR_PAD_LEFT   }, { "RIGHT",  DTR_PAD_RIGHT  },
@@ -572,7 +572,7 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
             { "START",  DTR_PAD_START  }, { "SELECT", DTR_PAD_SELECT },
             { "GUIDE",  DTR_PAD_GUIDE  },
         };
-        /* clang-format on */
+        // clang-format on
 
         for (size_t idx = 0; idx < sizeof(pad_map) / sizeof(pad_map[0]); ++idx) {
             if (SDL_strcmp(pad_map[idx].nm, name) == 0) {
@@ -585,7 +585,7 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
         return false;
     }
 
-    /* MOUSE_* → mouse button binding */
+    // MOUSE_* → mouse button binding
     if (SDL_strncmp(str, "MOUSE_", 6) == 0) {
         const char *name;
 
@@ -604,7 +604,7 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
         return true;
     }
 
-    /* TOUCH_* → touch finger binding */
+    // TOUCH_* → touch finger binding
     if (SDL_strncmp(str, "TOUCH_", 6) == 0) {
         const char *name;
         int32_t     idx;

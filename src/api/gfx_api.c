@@ -18,7 +18,7 @@ static uint8_t prv_resolve_col(JSContext *ctx, int argc, JSValueConst *argv, int
     return (raw < 0) ? GFX(ctx)->color : (uint8_t)(raw & 0xFF);
 }
 
-/* ---- Drawing ---------------------------------------------------------- */
+// ---- Drawing ----------------------------------------------------------
 
 static JSValue js_gfx_cls(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -82,13 +82,14 @@ static JSValue js_gfx_rectfill(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_UNDEFINED;
 }
 
-/* gfx.tilemap(tiles, mapW, mapH, colors [, tileW, tileH])
- *   tiles  — flat JS array of tile indices (uint8)
- *   mapW   — map width in tiles
- *   mapH   — map height in tiles
- *   colors — JS array mapping tile index → palette colour
- *   tileW  — tile pixel width  (default 8)
- *   tileH  — tile pixel height (default 8)
+/*
+ * gfx.tilemap(tiles, mapW, mapH, colors [, tileW, tileH])
+ * tiles  — flat JS array of tile indices (uint8)
+ * mapW   — map width in tiles
+ * mapH   — map height in tiles
+ * colors — JS array mapping tile index → palette colour
+ * tileW  — tile pixel width  (default 8)
+ * tileH  — tile pixel height (default 8)
  */
 static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -106,7 +107,7 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
     if (argc < 4) {
         return JS_UNDEFINED;
     }
-    /* Accept plain arrays or typed arrays (e.g. Uint8Array) for tiles/colors */
+    // Accept plain arrays or typed arrays (e.g. Uint8Array) for tiles/colors
     if (!JS_IsArray(argv[0]) && JS_GetTypedArrayType(argv[0]) < 0) {
         return JS_UNDEFINED;
     }
@@ -126,20 +127,20 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
         return JS_UNDEFINED;
     }
 
-    /* Read tiles array into temp buffer */
+    // Read tiles array into temp buffer
     {
         size_t   ta_size = 0;
         uint8_t *ta_ptr  = JS_GetUint8Array(ctx, &ta_size, argv[0]);
 
         if (ta_ptr != NULL && (int32_t)ta_size >= map_w * map_h) {
-            /* Fast path: Uint8Array — direct memcpy */
+            // Fast path: Uint8Array — direct memcpy
             tiles = (uint8_t *)SDL_malloc((size_t)map_w * (size_t)map_h);
             if (tiles == NULL) {
                 return JS_UNDEFINED;
             }
             SDL_memcpy(tiles, ta_ptr, (size_t)map_w * (size_t)map_h);
         } else {
-            /* Slow path: plain JS array — per-element lookup */
+            // Slow path: plain JS array — per-element lookup
             len_val = JS_GetPropertyStr(ctx, argv[0], "length");
             JS_ToInt32(ctx, &tile_cnt, len_val);
             JS_FreeValue(ctx, len_val);
@@ -165,7 +166,7 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
         }
     }
 
-    /* Read colors array */
+    // Read colors array
     {
         size_t   ta_size = 0;
         uint8_t *ta_ptr  = JS_GetUint8Array(ctx, &ta_size, argv[3]);
@@ -265,7 +266,7 @@ static JSValue js_gfx_trifill(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_UNDEFINED;
 }
 
-/* Max vertices for polygon calls (stack-allocated) */
+// Max vertices for polygon calls (stack-allocated)
 #define PRV_MAX_POLY_PTS 64
 
 /**
@@ -339,7 +340,7 @@ static JSValue js_gfx_polyfill(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_UNDEFINED;
 }
 
-/* ---- Text ------------------------------------------------------------- */
+// ---- Text -------------------------------------------------------------
 
 static JSValue js_gfx_print(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -364,7 +365,7 @@ static JSValue js_gfx_print(JSContext *ctx, JSValueConst this_val, int argc, JSV
     col = prv_resolve_col(ctx, argc, argv, 3);
 
     if (x == -1 && y == -1) {
-        /* Use cursor position */
+        // Use cursor position
         dtr_gfx_print(GFX(ctx), text, GFX(ctx)->cursor_x, GFX(ctx)->cursor_y, col);
     } else {
         dtr_gfx_print(GFX(ctx), text, x, y, col);
@@ -460,7 +461,7 @@ js_gfx_text_wrap_height(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     return JS_NewInt32(ctx, h);
 }
 
-/* ---- Sprites ---------------------------------------------------------- */
+// ---- Sprites ----------------------------------------------------------
 
 static JSValue js_gfx_spr(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -511,7 +512,7 @@ static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc,
 
     ab = JS_GetTypedArrayBuffer(ctx, argv[0], &byte_off, &byte_len, NULL);
     if (JS_IsException(ab)) {
-        /* Detached / out-of-bounds view: draw nothing, like other bad input */
+        // Detached / out-of-bounds view: draw nothing, like other bad input
         JS_FreeValue(ctx, JS_GetException(ctx));
         return JS_UNDEFINED;
     }
@@ -523,10 +524,10 @@ static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc,
     }
 
     buf_ptr += byte_off;
-    /* Bound by the typed array view, not the whole backing buffer */
+    // Bound by the typed array view, not the whole backing buffer
     total_ints = byte_len / sizeof(int32_t);
 
-    /* Sprite count defaults to the whole view (length / 5) */
+    // Sprite count defaults to the whole view (length / 5)
     if (argc < 2) {
         count = (int32_t)(total_ints / 5);
     }
@@ -598,7 +599,7 @@ js_gfx_spr_affine(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_UNDEFINED;
 }
 
-/* ---- Sprite flags ----------------------------------------------------- */
+// ---- Sprite flags -----------------------------------------------------
 
 static JSValue js_gfx_fget(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -623,10 +624,10 @@ static JSValue js_gfx_fset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     idx = dtr_api_opt_int(ctx, argc, argv, 0, 0);
 
     if (argc <= 2) {
-        /* fset(n, mask) — set the full 8-bit flag bitmask */
+        // fset(n, mask) — set the full 8-bit flag bitmask
         dtr_gfx_fset(GFX(ctx), idx, dtr_api_opt_u8(ctx, argc, argv, 1, 0));
     } else {
-        /* fset(n, bit, val) — set a single flag bit */
+        // fset(n, bit, val) — set a single flag bit
         dtr_gfx_fset_bit(GFX(ctx),
                          idx,
                          dtr_api_opt_int(ctx, argc, argv, 1, 0),
@@ -635,7 +636,7 @@ static JSValue js_gfx_fset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/* ---- Palette ---------------------------------------------------------- */
+// ---- Palette ----------------------------------------------------------
 
 static JSValue js_gfx_pal(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -664,7 +665,7 @@ static JSValue js_gfx_palt(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/* ---- State ------------------------------------------------------------ */
+// ---- State ------------------------------------------------------------
 
 static JSValue js_gfx_camera(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -731,7 +732,7 @@ static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/* ---- Screen transitions ----------------------------------------------- */
+// ---- Screen transitions -----------------------------------------------
 
 static JSValue js_gfx_fade(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -775,7 +776,7 @@ js_gfx_transitioning(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_NewBool(ctx, dtr_gfx_transitioning(GFX(ctx)));
 }
 
-/* ---- Draw list (sprite batch) ----------------------------------------- */
+// ---- Draw list (sprite batch) -----------------------------------------
 
 static JSValue js_gfx_dl_begin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -875,7 +876,7 @@ js_gfx_dl_spr_affine(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_UNDEFINED;
 }
 
-/* ---- Spritesheet pixel access ----------------------------------------- */
+// ---- Spritesheet pixel access -----------------------------------------
 
 static JSValue js_gfx_sget(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -932,7 +933,7 @@ js_gfx_sheet_create(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_NewBool(ctx, dtr_gfx_create_sheet(gfx, wid, hei, til_w, til_h));
 }
 
-/* ---- Sheet data export / import (hex encoding) ------------------------ */
+// ---- Sheet data export / import (hex encoding) ------------------------
 
 static const char prv_hex_table[] = "0123456789abcdef";
 
@@ -1126,9 +1127,9 @@ js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Raw framebuffer access (no camera/clip/palette remap)              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Raw framebuffer access (no camera/clip/palette remap)
+// ------------------------------------------------------------------
 
 static JSValue js_gfx_poke(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1167,7 +1168,7 @@ static JSValue js_gfx_peek(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_NewInt32(ctx, gfx->framebuffer[addr]);
 }
 
-/* ---- exportPNG -------------------------------------------------------- */
+// ---- exportPNG --------------------------------------------------------
 
 /**
  * \brief  gfx.exportPNG(path) — save the sprite sheet as a PNG file
@@ -1204,7 +1205,7 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    /* Reject absolute paths and traversal */
+    // Reject absolute paths and traversal
     if (rel[0] == '/' || rel[0] == '\\' || SDL_strstr(rel, "..") != NULL) {
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
@@ -1221,7 +1222,7 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    /* Convert palette indices → RGBA (0xRRGGBBAA → SDL RGBA byte order) */
+    // Convert palette indices → RGBA (0xRRGGBBAA → SDL RGBA byte order)
     for (int32_t i = 0; i < total; i++) {
         uint32_t c = gfx->colors[gfx->sheet.pixels[i]];
         uint8_t  r = (uint8_t)(c >> 24);
@@ -1245,7 +1246,7 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return ok ? JS_TRUE : JS_FALSE;
 }
 
-/* ---- Function list ---------------------------------------------------- */
+// ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("cls", 1, js_gfx_cls),

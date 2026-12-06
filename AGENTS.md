@@ -1,0 +1,174 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository. Read this first, then
+the linked docs for depth.
+
+## What this is
+
+**dithr** is a fantasy console: a C11 engine (SDL3 + QuickJS-NG) that runs
+"carts" — a `cart.json` plus JavaScript/TypeScript game code and assets.
+Rendering is fully **software** into an 8-bit indexed framebuffer (default
+320×180, 256-colour palette). It targets Windows (MSVC), Linux (GCC/Clang),
+macOS (Clang), and the web (Emscripten/WASM). It ships to npm as `@dithrkit/*`
+packages (SDK/CLI, per-platform runtime binaries, wasm, `create`).
+
+## Repository map
+
+| Path                  | Contents                                                            |
+| --------------------- | ------------------------------------------------------------------- |
+| `src/`                | Engine C sources (`dithr_core` library + `main.c`)                  |
+| `src/api/*_api.c`     | JS namespace bindings (`gfx`, `map`, `sfx`, `col`, `ui`, …)         |
+| `src/simd.h`          | Portable SIMD layer: SSE2 / NEON / wasm-simd128 / scalar fallback   |
+| `tests/test_*.c`      | C unit tests (CTest), harness in `tests/test_harness.h`             |
+| `tests/perf/`         | Opt-in micro-benchmarks (`-DDTR_BUILD_PERF=ON`, CTest label `perf`) |
+| `tests/fuzz/`         | libFuzzer harnesses (`fuzz` preset, Clang only)                     |
+| `tests/js/`           | Editor-cart JS logic tests, driven by `test_editor_js.c`            |
+| `tests/wasm-browser/` | Playwright smoke tests for the WASM build                           |
+| `examples/<name>/`    | Example carts (TS in `src/`, bundled to `dist/main.js`)             |
+| `packages/sdk/`       | `dithrkit` CLI, templates, `types/dithr.d.ts`, node tests           |
+| `packages/*`          | npm wrapper packages for runtimes / wasm / `create`                 |
+| `tools/`              | Node scripts: cart staging, WASM dev server, Pages index, etc.      |
+| `docs/`               | Architecture, API reference, building, testing, style guides        |
+| `build/<preset>/`     | Build output (git-ignored). Don't edit or commit anything here.     |
+
+Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
+`docs/api-reference.md` (JS API), `docs/cart-format.md`, `docs/building.md`,
+`docs/testing.md`, `docs/performance-guide.md`, `docs/code-style.md`,
+`docs/js-code-style.md`.
+
+## Architecture essentials
+
+- **Entry point** uses `SDL_MAIN_USE_CALLBACKS` (`src/main.c`): `SDL_AppInit` /
+  `Event` / `Iterate` / `Quit` → `dtr_console_create/event/iterate/destroy`.
+  Never add `SDL_Init`, `SDL_Quit`, a `main()` loop, or `SDL_Delay` frame caps.
+- `dtr_console_t` (`console.h`) owns every subsystem: runtime, graphics, audio,
+  input, events, cart, postfx. API bindings reach it via
+  `JS_GetContextOpaque(ctx)`.
+- Frame: input snapshot → fixed-step `_fixedUpdate(dt)` 0..N times →
+  `_update(dt)` → `_draw()` → postfx → palette flip to ARGB texture → present →
+  flush event bus.
+- **Graphics is SDL-free.** `graphics.c` includes `console_defs.h`, not
+  `console.h`, so it can be built/tested without SDL. Keep it that way.
+- **Memory**: always use `DTR_MALLOC` / `DTR_CALLOC` / `DTR_REALLOC` /
+  `DTR_FREE`. `console_defs.h` maps them to libc; `console.h` remaps to SDL.
+- Hot paths (see `docs/performance-guide.md`): sprite blit / `sprBatch`, palette
+  flip, tilemap, transitions, postfx. SIMD code must keep all four backends in
+  `simd.h` (SSE2, NEON, wasm-simd128, scalar) working and equivalent.
+- `buildCommand` in `cart.json` is only honoured in `DEV_BUILD` (debug /
+  `release-dev` presets), which also enables hot reload.
+
+## Build & run
+
+Requires CMake ≥ 3.22.1 and a C11 compiler. Dependencies (SDL3, SDL3_mixer,
+QuickJS-NG) are fetched by CMake into `build/<preset>/_deps`.
+
+```bash
+cmake --preset debug                 # also: release, release-dev, asan, coverage, wasm, fuzz…
+cmake --build build/debug
+ctest --test-dir build/debug --output-on-failure
+ctest --test-dir build/debug -R test_graphics   # single suite
+```
+
+- Single-config generators put the binary at `build/<preset>/dithr`;
+  multi-config (MSVC) at `build/<preset>/<Config>/dithr`. Check which exists.
+- Run a cart: `build/debug/dithr examples/hello_world` (folder or `cart.json`).
+- Example carts are TypeScript; bundle before running a release build:
+  `cd examples/<name> && npm ci && npm run build`.
+- Running a cart opens a window; you usually can't see it. Prefer tests, perf
+  benchmarks, or ask the user to run it and report results.
+- WASM: `cmake --preset wasm -DDTR_WASM_CART_DIR=examples/hello_world`,
+  `cmake --build build/wasm`, `node tools/serve-wasm.js` (needs Emscripten).
+- Perf comparison: `release` preset (optionally `-DDTR_NATIVE_ARCH=ON`) plus
+  `examples/spritemark`, or `-DDTR_BUILD_PERF=ON` and `ctest -L perf`.
+- Compile-time console defaults (`DTR_FB_WIDTH`, `DTR_MAX_SPRITES`, …) are
+  CMake cache variables in the root `CMakeLists.txt`.
+
+## C code rules (CI enforces these — violations fail the build)
+
+1. **clang-format 22** with the repo `.clang-format`. After editing any `.c`/`.h`
+   in `src/` or `tests/`, run `clang-format -i <files>`. CI uses `--Werror`.
+2. **clang-tidy** with `WarningsAsErrors: "*"` on `src/**/*.c` (except
+   `main.c`). Common traps:
+    - Implicit narrowing / signed↔unsigned conversions — cast explicitly.
+    - Identifiers shorter than 3 chars (except `a b i j k x y z`).
+    - Ignored return values flagged by `cert-*` / `bugprone-*`.
+3. Warnings: `-Wall -Wextra -Wpedantic -Wshadow -Wformat=2` / MSVC `/W4`. Code
+   must compile cleanly on MSVC, GCC and Clang — no GNU-only extensions
+   without guards, no VLAs.
+4. Style (`docs/code-style.md`):
+    - C11, `stdint.h` fixed-width types, `stdbool.h` for booleans.
+    - 4-space indent, 100-column limit, brace on the same line.
+    - Public functions `dtr_<module>_<verb>`; file-static helpers `prv_`.
+      Never use leading `_` / `__` names.
+    - One declaration per line; declare locals at the top of the block.
+    - `//` for single-line comments; multi-line `/* */` with `*` on each line;
+      `/** ... */` only for Doxygen docs on headers, including macros.
+    - Prefer SDL equivalents of libc functions where SDL is available
+      (`SDL_memcpy`, `SDL_strlcpy`, …), except in SDL-free modules.
+    - No initialisers on file-scope globals; set them in an init function.
+
+## Tests & coverage
+
+- Every behaviour change in `src/` needs a test in `tests/`. CI enforces a
+  **65 % line-coverage** minimum (`coverage` preset, lcov).
+- New suite: `tests/test_<module>.c` using `DTR_ASSERT*` from `test_harness.h`,
+  registered in `tests/CMakeLists.txt` with
+  `dtr_add_test(test_x test_x.c [LINK_LIB dithr_core_test])`. Link
+  `dithr_core_test` when you need internal engine symbols.
+- On Linux/macOS run the `asan` preset for memory-sensitive changes
+  (graphics, cart import, runtime). LSan suppressions: `tests/lsan_suppressions.txt`.
+- Parsers / importers / postfx have fuzz targets in `tests/fuzz/`; extend them
+  when you add new input-handling surface.
+- JS-side tests:
+    - `npm test --prefix packages/sdk` (needs `npm install --prefix packages/sdk`).
+    - `node --test tools/*.test.js` for tooling scripts.
+    - `packages/sdk/test/api-parity.test.js` checks that every
+      `JS_CFUNC_DEF("name")` in `src/api/<ns>_api.c` appears in
+      `packages/sdk/types/dithr.d.ts` and `docs/api-reference.md`.
+
+## Changing the JS API
+
+When adding or changing a function in a namespace (or a new namespace):
+
+1. Implement in `src/api/<ns>_api.c` (`static JSValue` wrappers, a
+   `JSCFunctionListEntry` table, `dtr_<ns>_api_register`). New namespaces also
+   need a declaration in `src/api/api_common.h`, a call in `api_register.c`,
+   the source in the core source list, and an entry in `api-parity.test.js`.
+2. Add C tests (`tests/test_api_bridge*.c` or a module test).
+3. Update `packages/sdk/types/dithr.d.ts`.
+4. Update `docs/api-reference.md`.
+5. Add a `CHANGELOG.md` entry under `## Unreleased`; mark breaking changes with
+   `**Breaking:**`.
+
+## Example carts & TypeScript
+
+- Each example has its own `package.json`, ESLint + Prettier + `tsconfig.json`.
+  After editing an example, in that directory run:
+  `npm ci --ignore-scripts && npm run lint && npm run typecheck`.
+- Follow `docs/js-code-style.md`. Engine globals are typed by
+  `packages/sdk/types/dithr.d.ts`.
+- New examples must also be listed in `examples/CMakeLists.txt` (install list).
+- SDK templates in `packages/sdk/templates/` mirror the public API — keep them
+  compiling when the API changes.
+
+## Git, commits, PRs
+
+- Work on a branch (`feat/…`, `fix/…`, `perf/…`, `ci/…`); PRs target `main`.
+- Commit subjects: short imperative sentence ("Speed up sprBatch with NEON and
+  fix its bounds check"); `ci:` / `chore:` prefixes are used for infra.
+- Keep PRs focused; fill in `.github/pull_request_template.md`.
+- Update `CHANGELOG.md` (`## Unreleased` → Added / Changed / Fixed /
+  Performance) for user-visible changes, with measured numbers for perf work.
+- Don't touch release/version fields across `packages/*/package.json` unless
+  asked; releases follow the RC process in `CONTRIBUTING.md`.
+
+## Pre-finish checklist
+
+- [ ] `clang-format -i` on changed C files
+- [ ] Builds with no warnings (`cmake --build build/debug`)
+- [ ] `ctest --test-dir build/debug --output-on-failure` passes
+- [ ] Tests added/updated for new behaviour
+- [ ] API changes reflected in `dithr.d.ts`, `api-reference.md`, CHANGELOG
+- [ ] Changed examples pass `npm run lint` and `npm run typecheck`
+- [ ] Perf-sensitive change: before/after numbers from spritemark or `tests/perf`
+- [ ] SIMD change: scalar fallback and every backend still compile and agree

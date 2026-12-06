@@ -9,11 +9,11 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
-/* ASan inflates stack frames; give QuickJS more room. */
+// ASan inflates stack frames; give QuickJS more room.
 #if defined(__SANITIZE_ADDRESS__)
 #define TEST_STACK_KB 1024
 #elif defined(__has_feature)
@@ -31,9 +31,9 @@ static dtr_runtime_t *prv_make_rt(void)
     return dtr_runtime_create(NULL, 8, TEST_STACK_KB);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle tests                                                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle tests
+// ------------------------------------------------------------------
 
 static void test_create_destroy(void)
 {
@@ -50,13 +50,13 @@ static void test_create_destroy(void)
 
 static void test_destroy_null(void)
 {
-    dtr_runtime_destroy(NULL); /* must not crash */
+    dtr_runtime_destroy(NULL); // must not crash
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Eval tests                                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Eval tests
+// ------------------------------------------------------------------
 
 static void test_eval_valid(void)
 {
@@ -99,9 +99,9 @@ static void test_eval_runtime_error(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Call tests                                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Call tests
+// ------------------------------------------------------------------
 
 static void test_call_existing(void)
 {
@@ -117,7 +117,7 @@ static void test_call_existing(void)
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
 
-    /* Verify the function ran by reading __val */
+    // Verify the function ran by reading __val
     {
         JSValue global;
         JSValue val;
@@ -141,7 +141,7 @@ static void test_call_missing_function(void)
     bool           ok;
 
     rt = prv_make_rt();
-    /* _init is not defined — call should succeed (skip silently) */
+    // _init is not defined — call should succeed (skip silently)
     ok = dtr_runtime_call(rt, rt->atom_init);
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
@@ -177,12 +177,12 @@ static void test_call_blocked_after_error(void)
     rt = prv_make_rt();
     dtr_runtime_eval(rt, code, strlen(code), "<test>");
 
-    /* Trigger error in _update */
+    // Trigger error in _update
     ok = dtr_runtime_call(rt, rt->atom_update);
     DTR_ASSERT(!ok);
     DTR_ASSERT(rt->error_active);
 
-    /* _draw should be blocked while error is active */
+    // _draw should be blocked while error is active
     ok = dtr_runtime_call(rt, rt->atom_draw);
     DTR_ASSERT(!ok);
 
@@ -190,9 +190,9 @@ static void test_call_blocked_after_error(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Clear error tests                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Clear error tests
+// ------------------------------------------------------------------
 
 static void test_clear_error(void)
 {
@@ -213,9 +213,9 @@ static void test_clear_error(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  JSON parsing tests                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// JSON parsing tests
+// ------------------------------------------------------------------
 
 static void test_parse_json_valid(void)
 {
@@ -255,9 +255,9 @@ static void test_parse_json_invalid(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Drain jobs tests                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Drain jobs tests
+// ------------------------------------------------------------------
 
 static void test_drain_jobs(void)
 {
@@ -270,10 +270,10 @@ static void test_drain_jobs(void)
     ok = dtr_runtime_eval(rt, code, strlen(code), "<test>");
     DTR_ASSERT(ok);
 
-    /* Before draining, promise callback hasn't run */
+    // Before draining, promise callback hasn't run
     dtr_runtime_drain_jobs(rt);
 
-    /* After draining, callback should have executed */
+    // After draining, callback should have executed
     {
         JSValue global;
         JSValue val;
@@ -291,9 +291,9 @@ static void test_drain_jobs(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  call_argv — call function with arguments                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// call_argv — call function with arguments
+// ------------------------------------------------------------------
 
 static void test_call_argv_existing(void)
 {
@@ -312,7 +312,7 @@ static void test_call_argv_existing(void)
     JS_FreeValue(rt->ctx, argv[0]);
     DTR_ASSERT(ok);
 
-    /* Verify the argument was received */
+    // Verify the argument was received
     {
         JSValue global;
         JSValue val;
@@ -336,7 +336,7 @@ static void test_call_argv_missing(void)
     bool           ok;
 
     rt = prv_make_rt();
-    /* _init not defined — should silently succeed */
+    // _init not defined — should silently succeed
     ok = dtr_runtime_call_argv(rt, rt->atom_init, 0, NULL);
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
@@ -375,10 +375,10 @@ static void test_call_argv_blocked_after_error(void)
 
     rt = prv_make_rt();
     dtr_runtime_eval(rt, code, strlen(code), "<test>");
-    dtr_runtime_call(rt, rt->atom_init); /* trigger error */
+    dtr_runtime_call(rt, rt->atom_init); // trigger error
     DTR_ASSERT(rt->error_active);
 
-    /* call_argv should also be blocked */
+    // call_argv should also be blocked
     ok = dtr_runtime_call_argv(rt, rt->atom_update, 0, NULL);
     DTR_ASSERT(!ok);
 
@@ -386,9 +386,9 @@ static void test_call_argv_blocked_after_error(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  _fixedUpdate atom                                                  */
-/* ================================================================== */
+// ==================================================================
+// _fixedUpdate atom
+// ==================================================================
 
 static void test_call_fixed_update(void)
 {
@@ -408,7 +408,7 @@ static void test_call_fixed_update(void)
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
 
-    /* Verify argument was received correctly */
+    // Verify argument was received correctly
     {
         JSValue global;
         JSValue val;
@@ -432,7 +432,7 @@ static void test_call_fixed_update_missing(void)
     bool           ok;
 
     rt = prv_make_rt();
-    /* _fixedUpdate not defined — should silently succeed */
+    // _fixedUpdate not defined — should silently succeed
     ok = dtr_runtime_call_argv(rt, rt->atom_fixed_update, 0, NULL);
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
@@ -463,9 +463,9 @@ static void test_call_fixed_update_throwing(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Module detection — prv_code_is_module (via eval path)              */
-/* ================================================================== */
+// ==================================================================
+// Module detection — prv_code_is_module (via eval path)
+// ==================================================================
 
 /** Helper: read a globalThis property as int32. */
 static int32_t prv_read_global_int(dtr_runtime_t *rt, const char *name)
@@ -486,7 +486,7 @@ static void test_eval_export_detected_as_module(void)
 {
     dtr_runtime_t *rt;
     bool           ok;
-    /* export triggers the module path; promoted _init should be callable */
+    // export triggers the module path; promoted _init should be callable
     const char *code = "export function _init() { globalThis.__mod = 1; }";
 
     rt = prv_make_rt();
@@ -494,7 +494,7 @@ static void test_eval_export_detected_as_module(void)
     DTR_ASSERT(ok);
     DTR_ASSERT(!rt->error_active);
 
-    /* _init should have been promoted to global */
+    // _init should have been promoted to global
     ok = dtr_runtime_call(rt, rt->atom_init);
     DTR_ASSERT(ok);
     DTR_ASSERT_EQ_INT(prv_read_global_int(rt, "__mod"), 1);
@@ -507,7 +507,7 @@ static void test_eval_import_keyword_not_module(void)
 {
     dtr_runtime_t *rt;
     bool           ok;
-    /* "import" appears mid-line inside a string literal — script path */
+    // "import" appears mid-line inside a string literal — script path
     const char *code = "var s = 'import something';";
 
     rt = prv_make_rt();
@@ -536,7 +536,7 @@ static void test_eval_comment_then_export(void)
 {
     dtr_runtime_t *rt;
     bool           ok;
-    /* Single-line comment before export keyword — still a module */
+    // Single-line comment before export keyword — still a module
     const char *code = "// header comment\n"
                        "export function _init() { globalThis.__commented = 7; }";
 
@@ -555,7 +555,7 @@ static void test_eval_block_comment_then_export(void)
 {
     dtr_runtime_t *rt;
     bool           ok;
-    /* Block comment before export */
+    // Block comment before export
     const char *code = "/* block */\n"
                        "export function _draw() { globalThis.__blk = 3; }";
 
@@ -597,7 +597,7 @@ static void test_eval_module_syntax_error(void)
 {
     dtr_runtime_t *rt;
     bool           ok;
-    /* Malformed export — should trigger module compilation error */
+    // Malformed export — should trigger module compilation error
     const char *code = "export {";
 
     rt = prv_make_rt();
@@ -626,24 +626,24 @@ static void test_eval_module_runtime_error(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Memory & stack limits                                              */
-/* ================================================================== */
+// ==================================================================
+// Memory & stack limits
+// ==================================================================
 
 static void test_memory_limit(void)
 {
     dtr_runtime_t *rt;
     bool           ok;
 
-    /* Create a tiny 1 MB runtime */
+    // Create a tiny 1 MB runtime
     rt = dtr_runtime_create(NULL, 1, TEST_STACK_KB);
     DTR_ASSERT_NOT_NULL(rt);
 
-    /* Try to allocate a huge array — should exceed the 1 MB heap limit */
+    // Try to allocate a huge array — should exceed the 1 MB heap limit
     const char *code = "var arr = new Uint8Array(8 * 1024 * 1024);";
     ok               = dtr_runtime_eval(rt, code, strlen(code), "<test>");
 
-    /* Allocation should fail, producing an error */
+    // Allocation should fail, producing an error
     DTR_ASSERT(!ok);
     DTR_ASSERT(rt->error_active);
 
@@ -659,7 +659,7 @@ static void test_stack_overflow(void)
     rt = prv_make_rt();
     DTR_ASSERT_NOT_NULL(rt);
 
-    /* Infinite recursion — should hit stack limit */
+    // Infinite recursion — should hit stack limit
     const char *code = "function boom() { return boom(); } boom();";
     ok               = dtr_runtime_eval(rt, code, strlen(code), "<test>");
 
@@ -670,9 +670,9 @@ static void test_stack_overflow(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Bytecode cache                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Bytecode cache
+// ------------------------------------------------------------------
 
 /** The cache is process-global; clearing an empty cache or clearing twice
  *  must be a safe no-op. */
@@ -683,9 +683,9 @@ static void test_bc_cache_clear_idempotent(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Main                                                               */
-/* ================================================================== */
+// ==================================================================
+// Main
+// ==================================================================
 
 int main(int argc, char *argv[])
 {
@@ -694,43 +694,43 @@ int main(int argc, char *argv[])
 
     DTR_TEST_BEGIN("test_runtime");
 
-    /* Lifecycle */
+    // Lifecycle
     DTR_RUN_TEST(test_create_destroy);
     DTR_RUN_TEST(test_destroy_null);
 
-    /* Eval */
+    // Eval
     DTR_RUN_TEST(test_eval_valid);
     DTR_RUN_TEST(test_eval_syntax_error);
     DTR_RUN_TEST(test_eval_runtime_error);
 
-    /* Call */
+    // Call
     DTR_RUN_TEST(test_call_existing);
     DTR_RUN_TEST(test_call_missing_function);
     DTR_RUN_TEST(test_call_throwing_function);
     DTR_RUN_TEST(test_call_blocked_after_error);
 
-    /* Error management */
+    // Error management
     DTR_RUN_TEST(test_clear_error);
 
-    /* JSON */
+    // JSON
     DTR_RUN_TEST(test_parse_json_valid);
     DTR_RUN_TEST(test_parse_json_invalid);
 
-    /* Microtasks */
+    // Microtasks
     DTR_RUN_TEST(test_drain_jobs);
 
-    /* call_argv */
+    // call_argv
     DTR_RUN_TEST(test_call_argv_existing);
     DTR_RUN_TEST(test_call_argv_missing);
     DTR_RUN_TEST(test_call_argv_throwing);
     DTR_RUN_TEST(test_call_argv_blocked_after_error);
 
-    /* _fixedUpdate */
+    // _fixedUpdate
     DTR_RUN_TEST(test_call_fixed_update);
     DTR_RUN_TEST(test_call_fixed_update_missing);
     DTR_RUN_TEST(test_call_fixed_update_throwing);
 
-    /* Module detection + eval */
+    // Module detection + eval
     DTR_RUN_TEST(test_eval_export_detected_as_module);
     DTR_RUN_TEST(test_eval_import_keyword_not_module);
     DTR_RUN_TEST(test_eval_no_module_keywords);
@@ -740,11 +740,11 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_eval_module_syntax_error);
     DTR_RUN_TEST(test_eval_module_runtime_error);
 
-    /* Memory & stack limits */
+    // Memory & stack limits
     DTR_RUN_TEST(test_memory_limit);
     DTR_RUN_TEST(test_stack_overflow);
 
-    /* Bytecode cache */
+    // Bytecode cache
     DTR_RUN_TEST(test_bc_cache_clear_idempotent);
 
     DTR_TEST_END();

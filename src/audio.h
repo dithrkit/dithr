@@ -12,7 +12,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_MAX_SFX   256
 #define DTR_MAX_MUSIC 64
@@ -44,13 +44,13 @@ struct dtr_audio {
     bool initialized;
 };
 
-/* Lifecycle */
+// Lifecycle
 dtr_audio_t *dtr_audio_create(int32_t channels, int32_t freq, int32_t buffer);
 void         dtr_audio_destroy(dtr_audio_t *aud);
 void         dtr_audio_clear_sfx(dtr_audio_t *aud);
 void         dtr_audio_clear_music(dtr_audio_t *aud);
 
-/* SFX */
+// SFX
 bool  dtr_audio_load_sfx(dtr_audio_t *aud, const uint8_t *data, size_t len);
 void  dtr_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel, int32_t length);
 void  dtr_sfx_stop(dtr_audio_t *aud, int32_t channel);
@@ -58,7 +58,7 @@ void  dtr_sfx_volume(dtr_audio_t *aud, float vol, int32_t channel);
 float dtr_sfx_get_volume(dtr_audio_t *aud, int32_t channel);
 bool  dtr_sfx_playing(dtr_audio_t *aud, int32_t channel);
 
-/* Music */
+// Music
 bool    dtr_audio_load_music(dtr_audio_t *aud, const uint8_t *data, size_t len);
 void    dtr_mus_play(dtr_audio_t *aud, int32_t idx, int32_t fade_ms, uint32_t channel_mask);
 void    dtr_mus_stop(dtr_audio_t *aud, int32_t fade_ms);
@@ -67,12 +67,12 @@ float   dtr_mus_get_volume(dtr_audio_t *aud);
 bool    dtr_mus_playing(dtr_audio_t *aud);
 int32_t dtr_mus_current(dtr_audio_t *aud);
 
-/* Master volume */
+// Master volume
 void  dtr_audio_set_master_volume(dtr_audio_t *aud, float vol);
 float dtr_audio_get_master_volume(dtr_audio_t *aud);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_AUDIO_H */
+#endif // DTR_AUDIO_H

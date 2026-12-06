@@ -10,7 +10,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 /**
  * \brief           Import sprite sheet from Aseprite JSON sidecar + PNG
@@ -50,6 +50,6 @@ uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_CART_IMPORT_H */
+#endif // DTR_CART_IMPORT_H

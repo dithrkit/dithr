@@ -15,9 +15,9 @@
 
 #include <stdint.h>
 
-/* ------------------------------------------------------------------ */
-/*  Detect SIMD support                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Detect SIMD support
+// ------------------------------------------------------------------
 
 #if defined(__wasm_simd128__)
 #define DTR_SIMD_WASM 1
@@ -34,12 +34,12 @@
 #endif
 
 #if !DTR_HAS_SIMD
-/* No SIMD — header is still includable but nothing is defined */
-#else /* DTR_HAS_SIMD */
+// No SIMD — header is still includable but nothing is defined
+#else // DTR_HAS_SIMD
 
-/* ------------------------------------------------------------------ */
-/*  Include platform headers                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Include platform headers
+// ------------------------------------------------------------------
 
 #if defined(DTR_SIMD_WASM)
 #include <wasm_simd128.h>
@@ -55,9 +55,9 @@ typedef int32x4_t   dtr_v4i;
 typedef float32x4_t dtr_v4f;
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  4×int32 operations                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// 4×int32 operations
+// ------------------------------------------------------------------
 
 /** Set all four lanes to zero */
 static inline dtr_v4i dtr_v4i_zero(void)
@@ -89,7 +89,7 @@ static inline dtr_v4i dtr_v4i_set(int32_t a, int32_t b, int32_t c, int32_t d)
 #if defined(DTR_SIMD_WASM)
     return wasm_i32x4_make(a, b, c, d);
 #elif defined(DTR_SIMD_SSE2)
-    return _mm_set_epi32(d, c, b, a); /* SSE: reversed order */
+    return _mm_set_epi32(d, c, b, a); // SSE: reversed order
 #elif defined(DTR_SIMD_NEON)
     int32_t arr[4] = {a, b, c, d};
     return vld1q_s32(arr);
@@ -224,7 +224,7 @@ static inline dtr_v4i dtr_v4i_srl(dtr_v4i v, int32_t count)
 #elif defined(DTR_SIMD_SSE2)
     return _mm_srli_epi32(v, count);
 #elif defined(DTR_SIMD_NEON)
-    /* Must use unsigned shift to avoid sign-extension on pixel data */
+    // Must use unsigned shift to avoid sign-extension on pixel data
     return (int32x4_t)vshlq_u32((uint32x4_t)v, vdupq_n_s32(-count));
 #endif
 }
@@ -244,9 +244,11 @@ static inline dtr_v4i dtr_v4i_sll(dtr_v4i v, int32_t count)
 /** Extract lane (0-3).  idx must be a compile-time constant. */
 static inline int32_t dtr_v4i_lane(dtr_v4i v, int32_t idx)
 {
-    /* All three backends use store+load to avoid the compile-time
+    /*
+     * All three backends use store+load to avoid the compile-time
      * constant requirement of the native lane-extract intrinsics
-     * (NEON vgetq_lane, WASM wasm_i32x4_extract_lane). */
+     * (NEON vgetq_lane, WASM wasm_i32x4_extract_lane).
+     */
     int32_t tmp[4];
 #if defined(DTR_SIMD_WASM)
     wasm_v128_store(tmp, v);
@@ -277,9 +279,9 @@ static inline dtr_v4i dtr_v4i_unpack_rgba(uint32_t px)
                        (int32_t)(px & 0xFF));
 }
 
-/* ------------------------------------------------------------------ */
-/*  4×float operations                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// 4×float operations
+// ------------------------------------------------------------------
 
 /** Splat a float to all four lanes */
 static inline dtr_v4f dtr_v4f_splat(float v)
@@ -390,5 +392,5 @@ static inline dtr_v4i dtr_v4f_to_v4i(dtr_v4f v)
 #endif
 }
 
-#endif /* DTR_HAS_SIMD */
-#endif /* DTR_SIMD_H */
+#endif // DTR_HAS_SIMD
+#endif // DTR_SIMD_H

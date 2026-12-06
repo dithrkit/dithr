@@ -8,9 +8,9 @@
 
 #define EPS 0.001
 
-/* ------------------------------------------------------------------ */
-/*  Easing: boundary values                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Easing: boundary values
+// ------------------------------------------------------------------
 
 static void test_ease_linear(void)
 {
@@ -22,7 +22,7 @@ static void test_ease_linear(void)
 
 static void test_ease_clamp(void)
 {
-    /* Values outside 0..1 should clamp */
+    // Values outside 0..1 should clamp
     DTR_ASSERT_NEAR(dtr_ease_apply(DTR_EASE_IN_QUAD, -0.5), 0.0, EPS);
     DTR_ASSERT_NEAR(dtr_ease_apply(DTR_EASE_IN_QUAD, 1.5), 1.0, EPS);
     DTR_PASS();
@@ -32,7 +32,7 @@ static void test_ease_boundaries(void)
 {
     int32_t idx;
 
-    /* Every easing should return 0 at t=0 and 1 at t=1 */
+    // Every easing should return 0 at t=0 and 1 at t=1
     for (idx = 0; idx < DTR_EASE_COUNT; ++idx) {
         DTR_ASSERT_NEAR(dtr_ease_apply((dtr_ease_t)idx, 0.0), 0.0, EPS);
         DTR_ASSERT_NEAR(dtr_ease_apply((dtr_ease_t)idx, 1.0), 1.0, EPS);
@@ -45,7 +45,7 @@ static void test_ease_out_quad(void)
     double val;
 
     val = dtr_ease_apply(DTR_EASE_OUT_QUAD, 0.5);
-    DTR_ASSERT(val > 0.5); /* Out-ease should be ahead at midpoint */
+    DTR_ASSERT(val > 0.5); // Out-ease should be ahead at midpoint
     DTR_PASS();
 }
 
@@ -54,13 +54,13 @@ static void test_ease_in_quad(void)
     double val;
 
     val = dtr_ease_apply(DTR_EASE_IN_QUAD, 0.5);
-    DTR_ASSERT(val < 0.5); /* In-ease should be behind at midpoint */
+    DTR_ASSERT(val < 0.5); // In-ease should be behind at midpoint
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Easing: name lookup                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Easing: name lookup
+// ------------------------------------------------------------------
 
 static void test_ease_from_name(void)
 {
@@ -75,9 +75,9 @@ static void test_ease_from_name(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Managed tweens: add + val + done                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Managed tweens: add + val + done
+// ------------------------------------------------------------------
 
 static void test_tween_add_val(void)
 {
@@ -89,16 +89,16 @@ static void test_tween_add_val(void)
     idx = dtr_tween_add(&twn, 0.0, 100.0, 1.0, DTR_EASE_LINEAR, 0.0);
     DTR_ASSERT(idx >= 0);
 
-    /* At t=0 should be at start */
+    // At t=0 should be at start
     val = dtr_tween_val(&twn, idx);
     DTR_ASSERT_NEAR(val, 0.0, EPS);
 
-    /* Tick half-way */
+    // Tick half-way
     dtr_tween_tick(&twn, 0.5);
     val = dtr_tween_val(&twn, idx);
     DTR_ASSERT_NEAR(val, 50.0, EPS);
 
-    /* Tick to completion */
+    // Tick to completion
     dtr_tween_tick(&twn, 0.5);
     val = dtr_tween_val(&twn, idx);
     DTR_ASSERT_NEAR(val, 100.0, EPS);
@@ -115,13 +115,13 @@ static void test_tween_delay(void)
     dtr_tween_init(&twn);
     idx = dtr_tween_add(&twn, 0.0, 100.0, 1.0, DTR_EASE_LINEAR, 0.5);
 
-    /* During delay, value should be at start */
+    // During delay, value should be at start
     dtr_tween_tick(&twn, 0.3);
     val = dtr_tween_val(&twn, idx);
     DTR_ASSERT_NEAR(val, 0.0, EPS);
 
-    /* Tick past delay — leftover carries over */
-    dtr_tween_tick(&twn, 0.4); /* 0.2 into delay left, 0.2 into tween */
+    // Tick past delay — leftover carries over
+    dtr_tween_tick(&twn, 0.4); // 0.2 into delay left, 0.2 into tween
     val = dtr_tween_val(&twn, idx);
     DTR_ASSERT(val > 0.0);
     DTR_ASSERT(!dtr_tween_done(&twn, idx));
@@ -138,7 +138,7 @@ static void test_tween_cancel(void)
     dtr_tween_tick(&twn, 0.5);
     dtr_tween_cancel(&twn, idx);
 
-    /* After cancel, done should return true (inactive) */
+    // After cancel, done should return true (inactive)
     DTR_ASSERT(dtr_tween_done(&twn, idx));
     DTR_PASS();
 }
@@ -170,7 +170,7 @@ static void test_tween_pool_full(void)
         idx = dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0);
         DTR_ASSERT(idx >= 0);
     }
-    /* Pool should be full */
+    // Pool should be full
     idx = dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0);
     DTR_ASSERT_EQ_INT(idx, -1);
     DTR_PASS();
@@ -186,7 +186,7 @@ static void test_tween_reuse_slot(void)
     idx0 = dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0);
     dtr_tween_cancel(&twn, idx0);
 
-    /* Cancelled slot should be reusable */
+    // Cancelled slot should be reusable
     idx1 = dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0);
     DTR_ASSERT_EQ_INT(idx1, idx0);
     DTR_PASS();
@@ -203,7 +203,7 @@ static void test_tween_eased(void)
     dtr_tween_tick(&twn, 0.5);
     val = dtr_tween_val(&twn, idx);
 
-    /* easeInQuad at t=0.5 → 0.25, so val ≈ 25 */
+    // easeInQuad at t=0.5 → 0.25, so val ≈ 25
     DTR_ASSERT_NEAR(val, 25.0, 1.0);
     DTR_PASS();
 }
@@ -231,9 +231,9 @@ static void test_tween_done_invalid(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sequence / Parallel                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sequence / Parallel
+// ------------------------------------------------------------------
 
 static void test_seq_basic(void)
 {
@@ -249,26 +249,26 @@ static void test_seq_basic(void)
     si = dtr_tween_seq_add(&twn, from, too, dur, ease, 2);
     DTR_ASSERT(si >= 0);
 
-    /* At t=0, first step is active, val=0 */
+    // At t=0, first step is active, val=0
     val = dtr_tween_seq_val(&twn, si);
     DTR_ASSERT_NEAR(val, 0.0, EPS);
     DTR_ASSERT(!dtr_tween_seq_done(&twn, si));
 
-    /* At t=0.5, first step at 50% → val=50 */
+    // At t=0.5, first step at 50% → val=50
     dtr_tween_tick(&twn, 0.5);
     val = dtr_tween_seq_val(&twn, si);
     DTR_ASSERT_NEAR(val, 50.0, 1.0);
 
-    /* At t=1.0, first step done, second starts at 100 */
+    // At t=1.0, first step done, second starts at 100
     dtr_tween_tick(&twn, 0.5);
     DTR_ASSERT(!dtr_tween_seq_done(&twn, si));
 
-    /* At t=1.5, second step at 50% → val=150 */
+    // At t=1.5, second step at 50% → val=150
     dtr_tween_tick(&twn, 0.5);
     val = dtr_tween_seq_val(&twn, si);
     DTR_ASSERT_NEAR(val, 150.0, 1.0);
 
-    /* At t=2.0, all done */
+    // At t=2.0, all done
     dtr_tween_tick(&twn, 0.5);
     DTR_ASSERT(dtr_tween_seq_done(&twn, si));
     val = dtr_tween_seq_val(&twn, si);
@@ -290,14 +290,14 @@ static void test_par_basic(void)
     si = dtr_tween_par_add(&twn, from, too, dur, ease, 2);
     DTR_ASSERT(si >= 0);
 
-    /* Both start simultaneously */
+    // Both start simultaneously
     DTR_ASSERT(!dtr_tween_seq_done(&twn, si));
 
-    /* At t=0.5, shorter is done but longer isn't */
+    // At t=0.5, shorter is done but longer isn't
     dtr_tween_tick(&twn, 0.5);
     DTR_ASSERT(!dtr_tween_seq_done(&twn, si));
 
-    /* At t=1.0, both done */
+    // At t=1.0, both done
     dtr_tween_tick(&twn, 0.5);
     DTR_ASSERT(dtr_tween_seq_done(&twn, si));
 
@@ -329,17 +329,17 @@ static void test_seq_invalid(void)
 
     dtr_tween_init(&twn);
 
-    /* Invalid seq index returns safe defaults */
+    // Invalid seq index returns safe defaults
     DTR_ASSERT(dtr_tween_seq_done(&twn, -1));
     DTR_ASSERT(dtr_tween_seq_done(&twn, 999));
     DTR_ASSERT_NEAR(dtr_tween_seq_val(&twn, -1), 0.0, EPS);
 
-    /* Malformed active sequences cannot index outside the step array. */
+    // Malformed active sequences cannot index outside the step array.
     twn.seqs[0].active     = true;
     twn.seqs[0].step_count = CONSOLE_MAX_SEQ_STEPS + 1;
     DTR_ASSERT_NEAR(dtr_tween_seq_val(&twn, 0), 0.0, EPS);
 
-    /* Zero count fails */
+    // Zero count fails
     DTR_ASSERT_EQ_INT(dtr_tween_seq_add(&twn, NULL, NULL, NULL, NULL, 0), -1);
 
     DTR_PASS();
@@ -360,16 +360,16 @@ static void test_seq_pool_limit(void)
         si = dtr_tween_seq_add(&twn, from, too, dur, ease, 1);
         DTR_ASSERT(si >= 0);
     }
-    /* Pool should be full */
+    // Pool should be full
     si = dtr_tween_seq_add(&twn, from, too, dur, ease, 1);
     DTR_ASSERT_EQ_INT(si, -1);
 
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(void)
 {
@@ -391,7 +391,7 @@ int main(void)
     DTR_RUN_TEST(test_tween_val_invalid);
     DTR_RUN_TEST(test_tween_done_invalid);
 
-    /* Sequences / Parallels */
+    // Sequences / Parallels
     DTR_RUN_TEST(test_seq_basic);
     DTR_RUN_TEST(test_par_basic);
     DTR_RUN_TEST(test_seq_cancel);
