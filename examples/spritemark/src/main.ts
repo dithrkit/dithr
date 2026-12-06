@@ -11,7 +11,7 @@
 
 // --- Config ----------------------------------------------------------
 
-const SPAWN_COUNT = 200; // sprites added per click/press
+const SPAWN_COUNT = 1000; // sprites added per click/press
 const SPEED = 60; // pixels per second (scaled by dt)
 const SCREEN_W = 320;
 const SCREEN_H = 180;
