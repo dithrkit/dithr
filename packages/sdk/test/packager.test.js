@@ -128,3 +128,16 @@ test("package loader still loads data when the runtime lacks run dependencies", 
     await flush();
     assert.deepEqual(run.created, ["/cart/cart.json:{}"]);
 });
+
+test("package loader reports data it cannot unpack", async () => {
+    const run = loadWithFakeRuntime(LOADER_FILES, new Uint8Array([1]).buffer);
+    run.Module.FS.createDataFile = () => {
+        throw new Error("bad data");
+    };
+    run.Module.preRun[0]();
+    run.respond(true);
+    await flush();
+
+    assert.equal(run.deps.size, 1);
+    assert.match(run.errors.join("\n"), /Failed to load dithr\.data: bad data/);
+});

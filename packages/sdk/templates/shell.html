@@ -151,7 +151,7 @@
     </head>
     <body>
         <div id="splash">
-            <div>loading…</div>
+            <div id="splash-status">loading…</div>
             <div id="progress-bar"><div id="progress-fill"></div></div>
             <div id="touch-start">tap to start</div>
         </div>
@@ -187,7 +187,11 @@
                     if (m) {
                         var pct = ((parseInt(m[1]) / parseInt(m[2])) * 100).toFixed(0);
                         if (fill) fill.style.width = pct + "%";
-                    } else if (text === "") {
+                    } else if (text !== "") {
+                        // Messages such as a failed download
+                        var status = document.getElementById("splash-status");
+                        if (status) status.textContent = text;
+                    } else {
                         // Loading complete
                         if (fill) fill.style.width = "100%";
                         var splash = document.getElementById("splash");

@@ -26,12 +26,13 @@
 - `dithrkit serve`, `dithrkit watch`, `tools/serve-wasm.js` and
   `tools/watch-wasm.js` exit with a message when the port is in use, instead
   of killing whatever process holds it and retrying forever.
-- Desktop exports start on their own: with no cart argument and no
-  `cart.json` in the working directory, the runtime loads `cart/cart.json`
-  next to the executable. `dithrkit export --desktop` refuses an `--out`
+- Desktop exports start on their own: with no cart argument, the runtime
+  loads `cart/cart.json` next to the executable when there is one, and
+  `./cart.json` otherwise. `dithrkit export --desktop` refuses an `--out`
   folder whose `cart/` would be the cart being exported.
-- Web exports wait for `dithr.data` to download before the cart starts, and
-  report a failed download in the console.
+- Web exports wait for `dithr.data` to download before the cart starts. A
+  failed download or unreadable data is reported in the console and on the
+  default shell's loading screen.
 - `dithrkit export --init-shell` writes `cart.json` in Prettier's format, and
   `$` sequences in the cart title are kept as written in the web page.
 - `dithrkit --help` and `dithrkit <command> --help` exit with status 0.

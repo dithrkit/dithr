@@ -213,11 +213,20 @@ function exportDesktop(cart, out) {
  * containing it), e.g. `--out ..` run from a cart folder named `cart`.
  */
 function wouldReplaceCart(destCart, cartDir) {
-    // Nothing to delete if it does not exist; otherwise compare real paths so
-    // symlinks (such as macOS /var -> /private/var) cannot hide a match
+    // Nothing to delete if it does not exist. Otherwise compare the folders
+    // themselves (device + inode), walking up from the cart, so symlinks
+    // (macOS /var -> /private/var) and letter case on case-insensitive disks
+    // (`Cart` vs `cart`) cannot hide a match.
     if (!fs.existsSync(destCart)) return false;
-    const rel = path.relative(fs.realpathSync(destCart), fs.realpathSync(cartDir));
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+    const target = fs.statSync(destCart);
+    let dir = fs.realpathSync(cartDir);
+    for (;;) {
+        const stat = fs.statSync(dir);
+        if (stat.dev === target.dev && stat.ino === target.ino) return true;
+        const parent = path.dirname(dir);
+        if (parent === dir) return false;
+        dir = parent;
+    }
 }
 
 function listRuntimeFiles(cartDir) {

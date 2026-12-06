@@ -117,7 +117,7 @@ const server = http.createServer((req, res) => {
     });
 });
 
-exitOnListenError(server, port, "pass --port <n>");
+exitOnListenError(server, port, "pass another port, e.g. dithrkit serve 8081");
 
 function startServer() {
     server.listen(port, host, () => {
