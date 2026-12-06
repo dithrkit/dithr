@@ -203,6 +203,20 @@ gzip/Brotli content negotiation. It binds to `127.0.0.1` only; set
 `DTR_SERVE_HOST=0.0.0.0` to reach it from other devices on your network (this
 also applies to `watch-wasm.js`).
 
+To serve another build, such as the `wasm-dev` debug preset, set
+`DTR_WASM_SERVE_DIR` for `serve-wasm.js` or `DTR_WASM_BUILD_DIR` for
+`watch-wasm.js` (which also rebuilds that directory):
+
+```bash
+DTR_WASM_SERVE_DIR=build/wasm-dev node tools/serve-wasm.js
+DTR_WASM_BUILD_DIR=build/wasm-dev node tools/watch-wasm.js examples/hello_world
+```
+
+In VS Code, the **Run Example**, **WASM: Run Example**, and **WASM: Dev
+Example** tasks ask for a cart and a Release or Debug build. Use Release to
+judge performance; Debug native builds are unoptimized and several times
+slower.
+
 Both `serve-wasm.js` and `watch-wasm.js` also serve an embed preview at
 `/__embed` (for example `http://localhost:8080/__embed`). It loads the game in
 an iframe of a size you choose (fill the window, Poki's 640×360 / 836×470 /

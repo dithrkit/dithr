@@ -57,9 +57,9 @@
     {
       "label": "WASM: Clean Data",
       "type": "shell",
-      "command": "rm -f build/wasm/dithr.data build/wasm/dithr.html",
+      "command": "rm -f build/${input:WasmBuild}/dithr.data build/${input:WasmBuild}/dithr.html",
       "windows": {
-        "command": "Remove-Item build/wasm/dithr.data,build/wasm/dithr.html -ErrorAction SilentlyContinue"
+        "command": "Remove-Item build/${input:WasmBuild}/dithr.data,build/${input:WasmBuild}/dithr.html -ErrorAction SilentlyContinue"
       },
       "problemMatcher": [],
       "dependsOn": "WASM: Configure"
@@ -67,7 +67,7 @@
     {
       "label": "WASM: Build",
       "type": "shell",
-      "command": "cmake --build build/wasm",
+      "command": "cmake --build build/${input:WasmBuild}",
       "group": "build",
       "problemMatcher": "$gcc",
       "dependsOn": "WASM: Clean Data"
@@ -75,7 +75,7 @@
     {
       "label": "WASM: Configure",
       "type": "shell",
-      "command": "cmake --preset wasm -DDTR_WASM_CART_DIR=\"${workspaceFolder}/${input:ExampleCartWeb}\"",
+      "command": "cmake --preset ${input:WasmBuild} -DDTR_WASM_CART_DIR=\"${workspaceFolder}/${input:ExampleCartWeb}\"",
       "problemMatcher": [],
       "dependsOn": "Build Example TS"
     },
@@ -83,6 +83,9 @@
       "label": "WASM: Run Example",
       "type": "shell",
       "command": "node tools/serve-wasm.js",
+      "options": {
+        "env": { "DTR_WASM_SERVE_DIR": "${workspaceFolder}/build/${input:WasmBuild}" }
+      },
       "dependsOn": "WASM: Build",
       "problemMatcher": [],
       "isBackground": true
@@ -91,9 +94,25 @@
       "label": "WASM: Dev Example",
       "type": "shell",
       "command": "node tools/watch-wasm.js \"${workspaceFolder}/${input:ExampleCartWeb}\"",
+      "options": {
+        "env": { "DTR_WASM_BUILD_DIR": "${workspaceFolder}/build/${input:WasmBuild}" }
+      },
       "dependsOn": "WASM: Configure",
       "problemMatcher": [],
       "isBackground": true
+    },
+    {
+      "label": "Configure (Selected)",
+      "type": "shell",
+      "command": "cmake --preset ${input:NativeBuild}",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build (Selected)",
+      "type": "shell",
+      "command": "cmake --build build/${input:NativeBuild} --config ${input:NativeBuild}",
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Configure (Selected)"
     },
     {
       "label": "Build Example TS (Cart)",
@@ -107,11 +126,11 @@
     {
       "label": "Run Example",
       "type": "shell",
-      "command": "build/debug/dithr ${input:ExampleCart}",
+      "command": "build/${input:NativeBuild}/dithr ${input:ExampleCart}",
       "windows": {
-        "command": "build/debug/Debug/dithr.exe ${input:ExampleCart}"
+        "command": "build/${input:NativeBuild}/${input:NativeBuild}/dithr.exe ${input:ExampleCart}"
       },
-      "dependsOn": ["Build (Debug)", "Build Example TS (Cart)"],
+      "dependsOn": ["Build (Selected)", "Build Example TS (Cart)"],
       "problemMatcher": []
     },
     {
@@ -124,6 +143,26 @@
     }
   ],
   "inputs": [
+    {
+      "id": "NativeBuild",
+      "type": "pickString",
+      "description": "Native build to run (Debug is unoptimized and much slower)",
+      "options": [
+        { "label": "Release", "value": "release" },
+        { "label": "Debug", "value": "debug" }
+      ],
+      "default": "release"
+    },
+    {
+      "id": "WasmBuild",
+      "type": "pickString",
+      "description": "WASM build to run",
+      "options": [
+        { "label": "Release (wasm preset)", "value": "wasm" },
+        { "label": "Debug (wasm-dev preset)", "value": "wasm-dev" }
+      ],
+      "default": "wasm"
+    },
     {
       "id": "ExampleCartWeb",
       "type": "pickString",
