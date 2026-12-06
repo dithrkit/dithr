@@ -260,9 +260,15 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         }
         // Clamp before converting to bytes so the product can't wrap to 0
         if (mem_mb > CONSOLE_JS_MEM_MB) {
+            SDL_Log("Cart: runtime.memoryLimitMB %d above the %d MB ceiling, clamped",
+                    (int)mem_mb,
+                    CONSOLE_JS_MEM_MB);
             mem_mb = CONSOLE_JS_MEM_MB;
         }
         if (stack_kb > CONSOLE_JS_STACK_KB) {
+            SDL_Log("Cart: runtime.stackLimitKB %d above the %d KB ceiling, clamped",
+                    (int)stack_kb,
+                    CONSOLE_JS_STACK_KB);
             stack_kb = CONSOLE_JS_STACK_KB;
         }
         cart->runtime.mem_limit   = (uint32_t)mem_mb * 1024u * 1024u;
@@ -701,11 +707,16 @@ char *dtr_cart_load_code(dtr_cart_t *cart)
 
 /**
  * \brief           Find a key-value entry by key
+ *
+ * Long keys are stored truncated, so compare the key as it would be stored.
  */
 static int32_t prv_find_key(dtr_cart_t *cart, const char *key)
 {
+    char stored[DTR_CART_KEY_LEN];
+
+    SDL_utf8strlcpy(stored, key, sizeof(stored));
     for (int32_t idx = 0; idx < cart->kv_count; ++idx) {
-        if (SDL_strcmp(cart->kv_keys[idx], key) == 0) {
+        if (SDL_strcmp(cart->kv_keys[idx], stored) == 0) {
             return idx;
         }
     }
@@ -718,7 +729,7 @@ void dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
 
     idx = prv_find_key(cart, key);
     if (idx >= 0) {
-        SDL_strlcpy(cart->kv_values[idx], value, sizeof(cart->kv_values[idx]));
+        SDL_utf8strlcpy(cart->kv_values[idx], value, sizeof(cart->kv_values[idx]));
         return;
     }
 
@@ -727,8 +738,11 @@ void dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
         return;
     }
 
-    SDL_strlcpy(cart->kv_keys[cart->kv_count], key, sizeof(cart->kv_keys[cart->kv_count]));
-    SDL_strlcpy(cart->kv_values[cart->kv_count], value, sizeof(cart->kv_values[cart->kv_count]));
+    // Truncate on a character boundary: a split UTF-8 sequence would make
+    // save.json invalid and lose every saved value on the next load
+    SDL_utf8strlcpy(cart->kv_keys[cart->kv_count], key, sizeof(cart->kv_keys[cart->kv_count]));
+    SDL_utf8strlcpy(
+        cart->kv_values[cart->kv_count], value, sizeof(cart->kv_values[cart->kv_count]));
     ++cart->kv_count;
 }
 

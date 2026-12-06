@@ -18,14 +18,16 @@
 - `map.draw` draws the right tile when a fill pattern is set, or on builds
   without SIMD, for tiles outside the first sprite-sheet column. It previously
   read the wrong pixels (and past the end of the sheet for the last column).
-- Saves survive values containing `"`, `\` or control characters. Such values
-  previously produced an unreadable `save.json`, and every slot and key was
-  lost on the next launch. `NaN` and `Infinity` slots are saved as `0`.
+- Saves survive values containing `"`, `\` or control characters, and long
+  non-ASCII keys or values, which are now shortened on a character boundary.
+  Such values previously produced an unreadable `save.json`, and every slot
+  and key was lost on the next launch. `NaN` and `Infinity` slots are saved as
+  `0`. A key longer than 63 bytes is found again by the same full key.
 - `map.resize` keeps the tiles of levels whose layers are smaller than the
   level, such as LDtk levels, instead of scrambling them.
 - The cart's `runtime.memoryLimitMB` and `runtime.stackLimitKB` apply from
   startup, not only after a hot reload. Values whose byte size is 4 GiB or more
-  are clamped instead of wrapping to 0 (no limit).
+  are clamped, with a warning, instead of wrapping to 0 (no limit).
 - `gfx.rectfill`, `gfx.trifill` and `gfx.circfill` with huge coordinates or
   radii return quickly instead of stalling the frame.
 - PostFX strength is clamped to 0–1, so out-of-range values no longer corrupt
