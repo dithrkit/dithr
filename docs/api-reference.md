@@ -158,7 +158,7 @@ gfx.print(msg, (320 - w) / 2, 87, 7);
 | Function    | Parameters                                           | Returns | Description                                                                               |
 | ----------- | ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- |
 | `spr`       | `idx?, x?, y?, w?, h?, flip_x?, flip_y?`             | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flip_x`/`flip_y` mirror the sprite    |
-| `sprBatch`  | `commands`                                           | —       | Draw an array of sprite commands in one call                                              |
+| `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`      |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                          |
 | `nineSlice` | `idx, x, y, w, h, border_x?, border_y?`              | —       | Draw a scalable nine-slice sprite region                                                  |
 | `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 = center     |

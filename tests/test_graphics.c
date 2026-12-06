@@ -1413,6 +1413,85 @@ static void test_gfx_spr_batch_matches_individual(void)
     DTR_PASS();
 }
 
+#define WIDE_TILE_W  29 /* exercises 16-wide, 8-wide and scalar tail stages */
+#define WIDE_TILE_H  3
+#define WIDE_FB_W    64
+#define WIDE_FB_H    12
+#define WIDE_SPRITES 64
+
+/*
+ * Compare spr_batch against individual spr calls for wide, clipped and
+ * flipped sprites with every palette quarter remapped.
+ */
+static void prv_check_wide_batch(dtr_graphics_t *gfx, const int32_t *batch_data)
+{
+    uint8_t expected[WIDE_FB_W * WIDE_FB_H];
+
+    dtr_gfx_cls(gfx, 1);
+    for (int32_t i = 0; i < WIDE_SPRITES; ++i) {
+        const int32_t *cmd = &batch_data[(ptrdiff_t)i * 5];
+
+        dtr_gfx_spr(gfx, cmd[0], cmd[1], cmd[2], 1, 1, cmd[3] != 0, cmd[4] != 0);
+    }
+    memcpy(expected, gfx->framebuffer, sizeof(expected));
+
+    dtr_gfx_cls(gfx, 1);
+    dtr_gfx_spr_batch(gfx, batch_data, WIDE_SPRITES);
+
+    for (int32_t i = 0; i < WIDE_FB_W * WIDE_FB_H; ++i) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[i], expected[i]);
+    }
+}
+
+static void test_gfx_spr_batch_wide_matches_individual(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(WIDE_FB_W, WIDE_FB_H);
+    uint8_t         sheet_data[WIDE_TILE_W * 2 * WIDE_TILE_H];
+    int32_t         batch_data[WIDE_SPRITES * 5];
+    uint32_t        seed = 12345u;
+
+    for (size_t i = 0; i < sizeof(sheet_data); ++i) {
+        seed = seed * 1103515245u + 12345u;
+        /* ~1/4 transparent, the rest spread across all 256 indices */
+        sheet_data[i] = ((seed >> 16) & 3u) == 0u ? 0 : (uint8_t)(seed >> 24);
+    }
+    sheet_data[1] = 7;
+
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = WIDE_TILE_W * 2;
+    gfx->sheet.height = WIDE_TILE_H;
+    gfx->sheet.tile_w = WIDE_TILE_W;
+    gfx->sheet.tile_h = WIDE_TILE_H;
+    gfx->sheet.cols   = 2;
+    gfx->sheet.rows   = 1;
+    gfx->sheet.count  = 2;
+
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        gfx->draw_pal[idx] = (uint8_t)(CONSOLE_PALETTE_SIZE - 1 - idx);
+    }
+
+    for (int32_t i = 0; i < WIDE_SPRITES; ++i) {
+        int32_t *cmd = &batch_data[(ptrdiff_t)i * 5];
+
+        cmd[0] = i & 1;
+        cmd[1] = (i * 7) % (WIDE_FB_W + WIDE_TILE_W) - WIDE_TILE_W + 4; /* clips both edges */
+        cmd[2] = (i * 5) % (WIDE_FB_H + WIDE_TILE_H) - WIDE_TILE_H + 1;
+        cmd[3] = (i >> 1) & 1;
+        cmd[4] = (i >> 2) & 1;
+    }
+
+    /* Default transparency: only colour 0 (NEON fast path on AArch64) */
+    prv_check_wide_batch(gfx, batch_data);
+
+    /* Extra transparent colour forces the generic span path */
+    gfx->transparent[7] = true;
+    prv_check_wide_batch(gfx, batch_data);
+
+    gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 /* Verify batch with NULL/zero input doesn't crash */
 static void test_gfx_spr_batch_empty(void)
 {
@@ -3190,6 +3269,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_spr_flip);
     DTR_RUN_TEST(test_gfx_spr_flip_x_wide);
     DTR_RUN_TEST(test_gfx_spr_batch_matches_individual);
+    DTR_RUN_TEST(test_gfx_spr_batch_wide_matches_individual);
     DTR_RUN_TEST(test_gfx_spr_batch_empty);
     DTR_RUN_TEST(test_gfx_sspr_basic);
     DTR_RUN_TEST(test_gfx_sspr_null_sheet);

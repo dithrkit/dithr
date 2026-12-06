@@ -410,6 +410,141 @@ static void prv_blit_span_flip(uint8_t       *dst_row,
 }
 #endif /* DTR_HAS_SIMD */
 
+/*
+ * AArch64 NEON blit: remaps 16 pixels per step with table lookups against
+ * the whole 256-entry draw palette held in registers.  Only used when
+ * colour 0 is the sole transparent colour, so transparency is a compare
+ * against zero.
+ */
+#if defined(DTR_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64)) &&                       \
+    CONSOLE_PALETTE_SIZE == 256
+#define DTR_BLIT_NEON 1
+#else
+#define DTR_BLIT_NEON 0
+#endif
+
+#if DTR_BLIT_NEON
+/**
+ * \brief           Draw palette split into four 64-byte lookup tables.
+ */
+typedef struct prv_neon_pal {
+    uint8x16x4_t quarter[4];
+} prv_neon_pal_t;
+
+static void prv_neon_pal_load(prv_neon_pal_t *npal, const uint8_t *dpal)
+{
+    for (int32_t qtr = 0; qtr < 4; ++qtr) {
+        for (int32_t reg = 0; reg < 4; ++reg) {
+            npal->quarter[qtr].val[reg] =
+                vld1q_u8(dpal + (ptrdiff_t)qtr * 64 + (ptrdiff_t)reg * 16);
+        }
+    }
+}
+
+/**
+ * \brief           True when colour 0 is the only transparent colour.
+ */
+static bool prv_only_zero_transparent(const bool *transp)
+{
+    if (!transp[0]) {
+        return false;
+    }
+    for (int32_t idx = 1; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        if (transp[idx]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * \brief           Remap 16 palette indices through the draw palette.
+ *
+ * Out-of-range table indices yield 0 (vqtbl) or keep the previous lane
+ * (vqtbx), so each quarter only fills the lanes it owns.
+ */
+static inline uint8x16_t prv_neon_remap16(const prv_neon_pal_t *npal, uint8x16_t idx)
+{
+    uint8x16_t out;
+
+    out = vqtbl4q_u8(npal->quarter[0], idx);
+    out = vqtbx4q_u8(out, npal->quarter[1], vsubq_u8(idx, vdupq_n_u8(64)));
+    out = vqtbx4q_u8(out, npal->quarter[2], vsubq_u8(idx, vdupq_n_u8(128)));
+    out = vqtbx4q_u8(out, npal->quarter[3], vsubq_u8(idx, vdupq_n_u8(192)));
+    return out;
+}
+
+/**
+ * \brief           Remap 8 palette indices through the draw palette.
+ */
+static inline uint8x8_t prv_neon_remap8(const prv_neon_pal_t *npal, uint8x8_t idx)
+{
+    uint8x8_t out;
+
+    out = vqtbl4_u8(npal->quarter[0], idx);
+    out = vqtbx4_u8(out, npal->quarter[1], vsub_u8(idx, vdup_n_u8(64)));
+    out = vqtbx4_u8(out, npal->quarter[2], vsub_u8(idx, vdup_n_u8(128)));
+    out = vqtbx4_u8(out, npal->quarter[3], vsub_u8(idx, vdup_n_u8(192)));
+    return out;
+}
+
+/**
+ * \brief           Blit a span where only colour 0 is transparent.
+ *
+ * \param[in]       src_base  First source pixel, or the LAST source pixel
+ *                            when \p flip is true (source is read in
+ *                            reverse while \p dst is written forward).
+ * \param[in]       flip      Must be a compile-time constant at the call
+ *                            site so each variant is specialised.
+ */
+static inline void prv_blit_span_neon(uint8_t              *dst,
+                                      const uint8_t        *src_base,
+                                      int32_t               span,
+                                      bool                  flip,
+                                      const prv_neon_pal_t *npal,
+                                      const uint8_t        *dpal)
+{
+    int32_t done;
+
+    done = 0;
+    for (; done + 15 < span; done += 16) {
+        uint8x16_t idx;
+        uint8x16_t keep;
+
+        if (flip) {
+            idx = vld1q_u8(src_base - done - 15);
+            idx = vrev64q_u8(idx);
+            idx = vextq_u8(idx, idx, 8);
+        } else {
+            idx = vld1q_u8(src_base + done);
+        }
+        keep = vceqq_u8(idx, vdupq_n_u8(0));
+        vst1q_u8(dst + done, vbslq_u8(keep, vld1q_u8(dst + done), prv_neon_remap16(npal, idx)));
+    }
+    if (done + 7 < span) {
+        uint8x8_t idx;
+        uint8x8_t keep;
+
+        if (flip) {
+            idx = vrev64_u8(vld1_u8(src_base - done - 7));
+        } else {
+            idx = vld1_u8(src_base + done);
+        }
+        keep = vceq_u8(idx, vdup_n_u8(0));
+        vst1_u8(dst + done, vbsl_u8(keep, vld1_u8(dst + done), prv_neon_remap8(npal, idx)));
+        done += 8;
+    }
+    for (; done < span; ++done) {
+        uint8_t col;
+
+        col = flip ? src_base[-(ptrdiff_t)done] : src_base[done];
+        if (col != 0) {
+            dst[done] = dpal[col];
+        }
+    }
+}
+#endif /* DTR_BLIT_NEON */
+
 /* ------------------------------------------------------------------ */
 /*  Internal: fast horizontal span (pre-clipped scanline)              */
 /* ------------------------------------------------------------------ */
@@ -1585,6 +1720,10 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
     int32_t             clip_b;
     int32_t             fb_w;
     int32_t             i;
+#if DTR_BLIT_NEON
+    prv_neon_pal_t npal;
+    bool           use_neon;
+#endif
 
     if (data == NULL || count <= 0) {
         return;
@@ -1607,6 +1746,13 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
     fb_w   = gfx->width;
 
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
+
+#if DTR_BLIT_NEON
+    use_neon = prv_only_zero_transparent(transp);
+    if (use_neon) {
+        prv_neon_pal_load(&npal, dpal);
+    }
+#endif
 
     for (i = 0; i < count; ++i) {
         int32_t   idx;
@@ -1667,6 +1813,29 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
             row_off = (src_y + sy0) * sht_w + sx0;
             dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
 
+#if DTR_BLIT_NEON
+            if (use_neon) {
+                int32_t span;
+
+                span = vis_x1 - vis_x0 + 1;
+                if (!flip_x) {
+                    prv_blit_span_neon(dst_row + vis_x0,
+                                       &sheet[row_off + (vis_x0 - dst_x0)],
+                                       span,
+                                       false,
+                                       &npal,
+                                       dpal);
+                } else {
+                    prv_blit_span_neon(dst_row + vis_x0,
+                                       &sheet[row_off + tile_w - 1 - (vis_x0 - dst_x0)],
+                                       span,
+                                       true,
+                                       &npal,
+                                       dpal);
+                }
+                continue;
+            }
+#endif
 #if DTR_HAS_SIMD
             if (!flip_x) {
                 int32_t        start_col;

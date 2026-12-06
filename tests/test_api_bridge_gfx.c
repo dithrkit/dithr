@@ -48,7 +48,7 @@ static test_ctx_t *prv_setup(void)
     DTR_ASSERT(tc->con.postfx != NULL);
     DTR_ASSERT(tc->con.cart != NULL);
 
-    tc->rt = dtr_runtime_create(&tc->con, 8, 256);
+    tc->rt = dtr_runtime_create(&tc->con, 8, 2048);
     DTR_ASSERT(tc->rt != NULL);
     tc->con.runtime = tc->rt;
 
@@ -288,6 +288,41 @@ static void test_gfx_peek_poke(void)
     DTR_PASS();
 }
 
+static void test_gfx_spr_batch_bounds(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    DTR_ASSERT(dtr_gfx_create_sheet(tc->con.graphics, 8, 8, 8, 8));
+    memset(tc->con.graphics->sheet.pixels, 5, 64);
+
+    /* Subarray view: draws the sprite at the view's offset */
+    prv_eval_void(tc, "gfx.cls(0)");
+    prv_eval_void(tc,
+                  "var buf = new Int32Array(15); buf[6] = 8;"
+                  "gfx.sprBatch(buf.subarray(5, 10))");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(8, 0)"), 5);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
+
+    /* Count past the end of the view (but inside the buffer) is rejected */
+    prv_eval_void(tc, "gfx.cls(0); gfx.sprBatch(buf.subarray(5), 3)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(8, 0)"), 0);
+
+    /* Non-Int32Array input is rejected */
+    prv_eval_void(tc, "gfx.cls(0); gfx.sprBatch(new Uint8Array(20))");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
+
+    /* Detaching the buffer while converting count draws nothing, cleanly */
+    prv_eval_void(tc,
+                  "gfx.cls(0); var det = new Int32Array(5);"
+                  "gfx.sprBatch(det, { valueOf() { det.buffer.transfer(); return 1; } })");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
+    DTR_ASSERT(prv_eval_bool(tc, "det.length === 0"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_color(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -501,6 +536,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_camera);
     DTR_RUN_TEST(test_gfx_pal);
     DTR_RUN_TEST(test_gfx_peek_poke);
+    DTR_RUN_TEST(test_gfx_spr_batch_bounds);
     DTR_RUN_TEST(test_gfx_color);
     DTR_RUN_TEST(test_gfx_fget_fset);
     DTR_RUN_TEST(test_gfx_dissolve_reverse);
