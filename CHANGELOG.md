@@ -40,6 +40,12 @@
   `0`. A key longer than 63 bytes is found again by the same full key.
 - `map.resize` keeps the tiles of levels whose layers are smaller than the
   level, such as LDtk levels, instead of scrambling them.
+- LDtk levels report their size in tiles, as documented and as Tiled levels
+  do. `map.width()`, `map.height()`, `map.data()` and the default `map.draw`
+  extent used to give pixels until the level was resized, then tiles.
+  `map.addLayer` on an LDtk level now makes a layer the size of the level.
+  Imported Tiled and LDtk levels also report their tile size in
+  `map.data().tileW` / `tileH`, which was 0.
 - The cart's `runtime.memoryLimitMB` and `runtime.stackLimitKB` apply from
   startup, not only after a hot reload. Values whose byte size is 4 GiB or more
   are clamped, with a warning, instead of wrapping to 0 (no limit).
