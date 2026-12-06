@@ -177,11 +177,6 @@ function exportDesktop(cart, out) {
 
     const binary = getBinaryPath();
 
-    if (!fs.existsSync(binary)) {
-        console.error(`dithr binary not found at: ${binary}`);
-        process.exit(1);
-    }
-
     fs.mkdirSync(out, { recursive: true });
 
     // Copy binary
