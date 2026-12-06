@@ -84,7 +84,7 @@ indent_size = 4
 
 ### Base configuration
 
-Carts use an ESLint v9 **flat config** (`eslint.config.js`) built from two
+Carts use an ESLint **flat config** (`eslint.config.js`) built from two
 layers:
 
 1. `@eslint/js` recommended rules

@@ -225,7 +225,6 @@ function drawSysInfo() {
     gfx.print(`stat(7) fps: ${(sys.stat(7) as number).toFixed(1)}`, 4, y, 6);
     y += gap;
     gfx.print(`Last key: ${lastKeyName} (key.name)`, 4, y, 6);
-    y += gap;
 }
 
 function drawLimits() {

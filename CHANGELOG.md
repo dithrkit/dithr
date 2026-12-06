@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- New projects from `dithrkit create` and `npm create @dithrkit` use ESLint 10
+  instead of the deprecated ESLint 9, and list `@eslint/js`, which the SDK's
+  shared ESLint config needs and ESLint 10 no longer installs. The example
+  carts use ESLint 10 too.
+
 ### Fixed
 
 - `dithrkit` and `npm create @dithrkit` stop with a clear message on Node.js
