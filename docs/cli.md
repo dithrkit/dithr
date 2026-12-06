@@ -157,7 +157,7 @@ npx dithrkit run          # edit src/main.js, save → hot-reload
 ### TypeScript project (native)
 
 ```bash
-npm create @dithrkit my-game --ts
+npm create @dithrkit my-game -- --ts
 cd my-game && npm install
 npx dithrkit dev          # builds TS in watch mode + runs
 ```
