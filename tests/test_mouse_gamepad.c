@@ -177,6 +177,19 @@ static void test_gamepad_btn_default_false(void)
     DTR_PASS();
 }
 
+static void test_gamepad_negative_ids(void)
+{
+    dtr_gamepad_state_t *gp;
+
+    gp                    = dtr_gamepad_create();
+    gp->pads[0].connected = true;
+    DTR_ASSERT(!dtr_gamepad_btn(gp, (dtr_pad_btn_t)-100000, 0));
+    DTR_ASSERT(!dtr_gamepad_btnp(gp, (dtr_pad_btn_t)-1, 0));
+    DTR_ASSERT(dtr_gamepad_axis(gp, (dtr_pad_axis_t)-1, 0) == 0.0f);
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
 static void test_gamepad_count_zero(void)
 {
     dtr_gamepad_state_t *gp;
@@ -447,6 +460,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gamepad_create_destroy);
     DTR_RUN_TEST(test_gamepad_destroy_null);
     DTR_RUN_TEST(test_gamepad_btn_default_false);
+    DTR_RUN_TEST(test_gamepad_negative_ids);
     DTR_RUN_TEST(test_gamepad_count_zero);
     DTR_RUN_TEST(test_gamepad_connected_false);
     DTR_RUN_TEST(test_gamepad_deadzone);

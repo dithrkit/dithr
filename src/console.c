@@ -466,6 +466,10 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         SDL_Log("Warning: cart values clamped to compiled ceilings");
     }
 
+    // The runtime was created before cart.json was read: apply its limits now
+    dtr_runtime_set_limits(
+        con->runtime, con->cart->runtime.mem_limit, con->cart->runtime.stack_limit);
+
     // --- Update SDL app metadata from cart ---
     SDL_SetAppMetadata(con->cart->meta.title[0] != '\0' ? con->cart->meta.title : "dithr",
                        con->cart->meta.version[0] != '\0' ? con->cart->meta.version :
