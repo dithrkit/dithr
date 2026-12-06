@@ -28,6 +28,9 @@ test("create-cart scaffolds from the SDK templates and type declarations", (t) =
         read(path.join(root, "game", "types", "dithr.d.ts")),
         read(path.join(SDK_DIR, "types", "dithr.d.ts")),
     );
+    assert.deepEqual(JSON.parse(read(path.join(root, "game", "package.json"))).allowScripts, {
+        esbuild: true,
+    });
 });
 
 for (const args of [[], ["--ts"]]) {

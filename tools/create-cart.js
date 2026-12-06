@@ -193,6 +193,9 @@ function main() {
         pkg.devDependencies.esbuild = "^0.24.0";
         pkg.devDependencies.typescript = "^5.0.0";
         pkg.devDependencies["typescript-eslint"] = "^8.0.0";
+        // npm 11 blocks dependency install scripts unless approved; esbuild's
+        // postinstall verifies its platform binary
+        pkg.allowScripts = { esbuild: true };
     }
     fs.writeFileSync(path.join(dir, "package.json"), formatJson(pkg));
 
