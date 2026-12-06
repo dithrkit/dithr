@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Smaller, faster web builds: `dithr.wasm` drops from about 906 KB to 539 KB
+  gzipped (2.6 MB to 1.3 MB raw). Dependencies are compiled for size instead
+  of `-O3`, QuickJS uses `-Os` (about 25% faster than before in V8), SDL is
+  built without libc `iconv` and with `SDL_LEAN_AND_MEAN`.
+- Images are loaded and saved with SDL's built-in PNG/BMP support; SDL3_image
+  is no longer a dependency.
+- Audio supports only the documented WAV, MP3, and Ogg Vorbis formats; the
+  undocumented AIFF, AU, and VOC decoders were removed.
+
 ## 0.6.0
 
 ### Added
