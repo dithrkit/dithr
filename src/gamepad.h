@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_MAX_GAMEPADS 4
 
@@ -46,7 +46,7 @@ dtr_gamepad_state_t *dtr_gamepad_create(void);
 void                 dtr_gamepad_destroy(dtr_gamepad_state_t *gp);
 void                 dtr_gamepad_update(dtr_gamepad_state_t *gp);
 
-/* Hotplug */
+// Hotplug
 void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id);
 void dtr_gamepad_on_removed(dtr_gamepad_state_t *gp, SDL_JoystickID id);
 void dtr_gamepad_on_button(dtr_gamepad_state_t *gp,
@@ -58,7 +58,7 @@ void dtr_gamepad_on_axis(dtr_gamepad_state_t *gp,
                          SDL_GamepadAxis      axis,
                          int16_t              value);
 
-/* Queries */
+// Queries
 bool        dtr_gamepad_btn(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index);
 bool        dtr_gamepad_btnp(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index);
 float       dtr_gamepad_axis(dtr_gamepad_state_t *gp, dtr_pad_axis_t a, int32_t index);
@@ -68,7 +68,7 @@ const char *dtr_gamepad_name(dtr_gamepad_state_t *gp, int32_t index);
 void        dtr_gamepad_set_deadzone(dtr_gamepad_state_t *gp, float val, int32_t index);
 float       dtr_gamepad_get_deadzone(dtr_gamepad_state_t *gp, int32_t index);
 
-/* Rumble */
+// Rumble
 void dtr_gamepad_rumble(dtr_gamepad_state_t *gp,
                         int32_t              index,
                         uint16_t             low,
@@ -82,6 +82,6 @@ void dtr_gamepad_rumble_triggers(dtr_gamepad_state_t *gp,
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_GAMEPAD_H */
+#endif // DTR_GAMEPAD_H

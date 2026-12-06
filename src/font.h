@@ -12,7 +12,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #define DTR_FONT_W     4
 #define DTR_FONT_H     6
@@ -20,7 +20,7 @@ extern "C" {
 #define DTR_FONT_LAST  126
 #define DTR_FONT_COUNT (DTR_FONT_LAST - DTR_FONT_FIRST + 1)
 
-/* clang-format off */
+// clang-format off
 static const unsigned char DTR_FONT_DATA[DTR_FONT_COUNT][DTR_FONT_H] = {
     {0x0,0x0,0x0,0x0,0x0,0x0}, //  32 ' '
     {0x4,0x4,0x4,0x0,0x4,0x0}, //  33 '!'
@@ -118,10 +118,10 @@ static const unsigned char DTR_FONT_DATA[DTR_FONT_COUNT][DTR_FONT_H] = {
     {0x6,0x2,0x3,0x2,0x6,0x0}, // 125 '}'
     {0x0,0x5,0xA,0x0,0x0,0x0}, // 126 '~'
 };
-/* clang-format on */
+// clang-format on
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_FONT_H_INCLUDED */
+#endif // DTR_FONT_H_INCLUDED

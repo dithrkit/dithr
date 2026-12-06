@@ -12,7 +12,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 /**
  * \brief           Retrieve the console pointer from a JS context
@@ -73,7 +73,7 @@ static inline const char *dtr_api_get_string(JSContext *ctx, JSValueConst val)
     return JS_ToCString(ctx, val);
 }
 
-/* Per-namespace registration functions */
+// Per-namespace registration functions
 void dtr_gfx_api_register(JSContext *ctx, JSValue global);
 void dtr_map_api_register(JSContext *ctx, JSValue global);
 void dtr_sfx_api_register(JSContext *ctx, JSValue global);
@@ -97,6 +97,6 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_API_COMMON_H */
+#endif // DTR_API_COMMON_H

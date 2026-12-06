@@ -11,13 +11,13 @@
 
 #include <SDL3/SDL.h>
 
-/* ------------------------------------------------------------------ */
-/*  NULL safety                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// NULL safety
+// ------------------------------------------------------------------
 
 static void test_console_destroy_null(void)
 {
-    dtr_console_destroy(NULL); /* must not crash */
+    dtr_console_destroy(NULL); // must not crash
     DTR_PASS();
 }
 
@@ -33,21 +33,21 @@ static void test_console_reload_assets_null(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle: create with nonexistent cart (uses defaults)             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle: create with nonexistent cart (uses defaults)
+// ------------------------------------------------------------------
 
 static void test_console_create_no_cart(void)
 {
     dtr_console_t *con;
 
-    /* Verify struct layout matches between library and test translation unit */
+    // Verify struct layout matches between library and test translation unit
     DTR_ASSERT_EQ_INT((long long)dtr_console_sizeof(), (long long)sizeof(dtr_console_t));
 
     con = dtr_console_create("__nonexistent_cart__.json");
     DTR_ASSERT(con != NULL);
 
-    /* Verify subsystem pointers were populated */
+    // Verify subsystem pointers were populated
     DTR_ASSERT(con->runtime != NULL);
     DTR_ASSERT(con->graphics != NULL);
     DTR_ASSERT(con->keys != NULL);
@@ -58,16 +58,16 @@ static void test_console_create_no_cart(void)
     DTR_ASSERT(con->cart != NULL);
     DTR_ASSERT(con->postfx != NULL);
 
-    /* Verify default framebuffer dimensions */
+    // Verify default framebuffer dimensions
     DTR_ASSERT(con->fb_width > 0);
     DTR_ASSERT(con->fb_height > 0);
 
-    /* Window and renderer should exist */
+    // Window and renderer should exist
     DTR_ASSERT(con->window != NULL);
     DTR_ASSERT(con->renderer != NULL);
     DTR_ASSERT(con->screen_tex != NULL);
 
-    /* State flags */
+    // State flags
     DTR_ASSERT(!con->paused);
     DTR_ASSERT(!con->fullscreen);
 
@@ -80,9 +80,9 @@ static void test_console_create_no_cart(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  iterate: single frame must not crash                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// iterate: single frame must not crash
+// ------------------------------------------------------------------
 
 static void test_console_iterate_once(void)
 {
@@ -94,16 +94,16 @@ static void test_console_iterate_once(void)
     con->running = true;
     dtr_console_iterate(con);
 
-    /* Frame count should have advanced */
+    // Frame count should have advanced
     DTR_ASSERT(con->frame_count >= 1);
 
     dtr_console_destroy(con);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  event: quit event sets running to false                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// event: quit event sets running to false
+// ------------------------------------------------------------------
 
 static void test_console_event_quit(void)
 {
@@ -125,9 +125,9 @@ static void test_console_event_quit(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  reload_assets: safe on default console (no assets to load)         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// reload_assets: safe on default console (no assets to load)
+// ------------------------------------------------------------------
 
 static void test_console_reload_assets_empty(void)
 {
@@ -144,9 +144,9 @@ static void test_console_reload_assets_empty(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  reload: full round-trip with on-disk JS file                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// reload: full round-trip with on-disk JS file
+// ------------------------------------------------------------------
 
 static void test_console_reload_roundtrip(void)
 {
@@ -161,7 +161,7 @@ static void test_console_reload_roundtrip(void)
     con = dtr_console_create("__nonexistent_cart__.json");
     DTR_ASSERT(con != NULL);
 
-    /* Wire up an on-disk JS file under a known sandbox base. */
+    // Wire up an on-disk JS file under a known sandbox base.
     cwd = SDL_GetCurrentDirectory();
     DTR_ASSERT_NOT_NULL(cwd);
     SDL_strlcpy(con->cart->base_path, cwd, sizeof(con->cart->base_path));
@@ -170,17 +170,17 @@ static void test_console_reload_roundtrip(void)
     SDL_strlcpy(con->cart->code_path, "__dtr_reload_test.js", sizeof(con->cart->code_path));
     SDL_snprintf(js_path, sizeof(js_path), "%s/%s", con->cart->base_path, con->cart->code_path);
 
-    /* Initial load */
+    // Initial load
     DTR_ASSERT(SDL_SaveFile(js_path, src1, SDL_strlen(src1)));
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
 
-    /* Mutate source and reload again */
+    // Mutate source and reload again
     DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
 
-    /* Cleanup test file */
+    // Cleanup test file
     SDL_RemovePath(js_path);
 
     dtr_console_destroy(con);
@@ -188,9 +188,9 @@ static void test_console_reload_roundtrip(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  event: key down sets key state                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// event: key down sets key state
+// ------------------------------------------------------------------
 
 static void test_console_event_key_down(void)
 {
@@ -206,16 +206,16 @@ static void test_console_event_key_down(void)
     ev.key.repeat   = false;
     dtr_console_event(con, &ev);
 
-    /* The key should now be pressed */
+    // The key should now be pressed
     DTR_ASSERT(dtr_key_btn(con->keys, DTR_KEY_Z));
 
     dtr_console_destroy(con);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  event: key up clears key state                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// event: key up clears key state
+// ------------------------------------------------------------------
 
 static void test_console_event_key_up(void)
 {
@@ -225,7 +225,7 @@ static void test_console_event_key_up(void)
     con = dtr_console_create("__nonexistent_cart__.json");
     DTR_ASSERT(con != NULL);
 
-    /* Press */
+    // Press
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type         = SDL_EVENT_KEY_DOWN;
     ev.key.scancode = SDL_SCANCODE_Z;
@@ -233,7 +233,7 @@ static void test_console_event_key_up(void)
     dtr_console_event(con, &ev);
     DTR_ASSERT(dtr_key_btn(con->keys, DTR_KEY_Z));
 
-    /* Release */
+    // Release
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type         = SDL_EVENT_KEY_UP;
     ev.key.scancode = SDL_SCANCODE_Z;
@@ -244,9 +244,9 @@ static void test_console_event_key_up(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  event: escape toggles pause                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// event: escape toggles pause
+// ------------------------------------------------------------------
 
 static void test_console_event_escape_pause(void)
 {
@@ -266,7 +266,7 @@ static void test_console_event_escape_pause(void)
 
     DTR_ASSERT(con->paused);
 
-    /* Pressing escape again unpauses */
+    // Pressing escape again unpauses
     dtr_console_event(con, &ev);
     DTR_ASSERT(!con->paused);
 
@@ -274,9 +274,9 @@ static void test_console_event_escape_pause(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  event: mouse button events                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// event: mouse button events
+// ------------------------------------------------------------------
 
 static void test_console_event_mouse_button(void)
 {
@@ -286,7 +286,7 @@ static void test_console_event_mouse_button(void)
     con = dtr_console_create("__nonexistent_cart__.json");
     DTR_ASSERT(con != NULL);
 
-    /* Press left mouse button */
+    // Press left mouse button
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type          = SDL_EVENT_MOUSE_BUTTON_DOWN;
     ev.button.button = SDL_BUTTON_LEFT;
@@ -296,7 +296,7 @@ static void test_console_event_mouse_button(void)
 
     DTR_ASSERT(dtr_mouse_btn(con->mouse, DTR_MOUSE_LEFT));
 
-    /* Release left mouse button */
+    // Release left mouse button
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type          = SDL_EVENT_MOUSE_BUTTON_UP;
     ev.button.button = SDL_BUTTON_LEFT;
@@ -308,9 +308,9 @@ static void test_console_event_mouse_button(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  iterate: multiple frames advance frame count                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// iterate: multiple frames advance frame count
+// ------------------------------------------------------------------
 
 static void test_console_iterate_multi_frame(void)
 {
@@ -376,7 +376,7 @@ static void test_console_cart_window_size(void)
 
     DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
 
-    /* Without options the cart window size is used as-is, even when not an integer multiple */
+    // Without options the cart window size is used as-is, even when not an integer multiple
     con = dtr_console_create(cart_path);
     DTR_ASSERT_NOT_NULL(con);
     DTR_ASSERT_EQ_INT(con->win_width, 1000);
@@ -404,13 +404,15 @@ static void test_console_integer_presentation_fallback(void)
     DTR_ASSERT_EQ_INT(log_w, con->fb_width);
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
-    /* Smaller than the framebuffer (in pixels, even on high-density displays): integer scaling
-     * would crop, so it letterboxes instead */
+    /*
+     * Smaller than the framebuffer (in pixels, even on high-density displays): integer scaling
+     * would crop, so it letterboxes instead
+     */
     DTR_ASSERT(dtr_console_set_window_size(con, con->fb_width / 4, con->fb_height / 4));
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
-    /* Back at or above 1x: integer scaling again */
+    // Back at or above 1x: integer scaling again
     DTR_ASSERT(dtr_console_set_window_size(con, con->fb_width * 2, con->fb_height * 2));
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
@@ -440,20 +442,20 @@ static void test_console_cart_fullscreen(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(void)
 {
     DTR_TEST_BEGIN("console");
 
-    /* NULL safety — no SDL init required */
+    // NULL safety — no SDL init required
     DTR_RUN_TEST(test_console_destroy_null);
     DTR_RUN_TEST(test_console_reload_null);
     DTR_RUN_TEST(test_console_reload_assets_null);
 
-    /* Full lifecycle tests — need SDL with dummy drivers */
+    // Full lifecycle tests — need SDL with dummy drivers
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         fprintf(stderr, "  SKIP SDL_Init failed (no dummy drivers?): %s\n", SDL_GetError());
         DTR_TEST_END();

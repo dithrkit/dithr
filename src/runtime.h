@@ -11,9 +11,9 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* Maximum length of the error message stored for the overlay */
+// Maximum length of the error message stored for the overlay
 #define DTR_ERROR_MSG_LEN 1024
 
 /**
@@ -24,7 +24,7 @@ struct dtr_runtime {
     JSContext     *ctx;
     dtr_console_t *console;
 
-    /* Cached global function atoms */
+    // Cached global function atoms
     JSAtom atom_init;
     JSAtom atom_update;
     JSAtom atom_fixed_update;
@@ -32,15 +32,15 @@ struct dtr_runtime {
     JSAtom atom_save;
     JSAtom atom_restore;
 
-    /* Error overlay state */
+    // Error overlay state
     bool    error_active;
     char    error_msg[DTR_ERROR_MSG_LEN];
     int32_t error_line;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  Lifecycle                                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Create QuickJS runtime and context with configured limits
@@ -62,9 +62,9 @@ void dtr_runtime_destroy(dtr_runtime_t *rt);
  */
 void dtr_runtime_bc_cache_clear(void);
 
-/* ------------------------------------------------------------------------ */
-/*  Evaluation and invocation                                                */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Evaluation and invocation
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Evaluate a JS source string in the current context
@@ -120,9 +120,9 @@ JSValue dtr_runtime_parse_json(dtr_runtime_t *rt, const char *json, size_t len);
  */
 void dtr_runtime_clear_error(dtr_runtime_t *rt);
 
-/* ------------------------------------------------------------------------ */
-/*  API registration — called by each api module                            */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// API registration — called by each api module
+// ------------------------------------------------------------------------
 
 /**
  * \brief           Register all JS API namespaces on the global object
@@ -132,6 +132,6 @@ void dtr_api_register_all(dtr_runtime_t *rt);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_RUNTIME_H */
+#endif // DTR_RUNTIME_H

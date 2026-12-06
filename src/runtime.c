@@ -10,15 +10,17 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Module bytecode cache                                              */
-/* ------------------------------------------------------------------ */
-/*  QuickJS bytecode is portable across contexts of the same runtime
- *  vintage, so we serialize compiled modules with `JS_WriteObject` and
- *  cache them keyed by `path` + `mtime`.  On hot-reload, unchanged
- *  modules skip the lexer/parser entirely and are deserialized with
- *  `JS_ReadObject`.  The cache is process-wide and survives runtime
- *  destruction — that's the whole point.                               */
+// ------------------------------------------------------------------
+// Module bytecode cache
+// ------------------------------------------------------------------
+/*
+ * QuickJS bytecode is portable across contexts of the same runtime
+ * vintage, so we serialize compiled modules with `JS_WriteObject` and
+ * cache them keyed by `path` + `mtime`.  On hot-reload, unchanged
+ * modules skip the lexer/parser entirely and are deserialized with
+ * `JS_ReadObject`.  The cache is process-wide and survives runtime
+ * destruction — that's the whole point.
+ */
 
 #define DTR_BC_CACHE_SIZE 64
 
@@ -55,14 +57,14 @@ static dtr_bc_entry_t *prv_bc_evict_slot(void)
     int32_t  victim;
     uint32_t oldest;
 
-    /* Prefer empty slot. */
+    // Prefer empty slot.
     for (i = 0; i < DTR_BC_CACHE_SIZE; ++i) {
         if (s_bc_cache[i].mtime == 0) {
             return &s_bc_cache[i];
         }
     }
 
-    /* Else evict least-recently-used. */
+    // Else evict least-recently-used.
     victim = 0;
     oldest = s_bc_cache[0].lru;
     for (i = 1; i < DTR_BC_CACHE_SIZE; ++i) {
@@ -94,8 +96,10 @@ static void prv_bc_store(const char *path, int64_t mtime, JSContext *ctx, JSValu
     slot = prv_bc_evict_slot();
     SDL_strlcpy(slot->path, path, sizeof(slot->path));
     slot->mtime = mtime;
-    /* QuickJS allocates with js_malloc; copy into SDL-owned buffer so we can
-     * outlive the JSContext. */
+    /*
+     * QuickJS allocates with js_malloc; copy into SDL-owned buffer so we can
+     * outlive the JSContext.
+     */
     slot->buf = SDL_malloc(bc_len);
     if (slot->buf != NULL) {
         SDL_memcpy(slot->buf, bc, bc_len);
@@ -123,9 +127,9 @@ void dtr_runtime_bc_cache_clear(void)
     s_bc_lru_counter = 0;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal helpers                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal helpers
+// ------------------------------------------------------------------
 
 /**
  * \brief           Extract exception message + line from context
@@ -146,12 +150,12 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
         SDL_strlcpy(rt->error_msg, "Unknown error", DTR_ERROR_MSG_LEN);
     }
 
-    /* Try to get line from stack */
+    // Try to get line from stack
     stack = JS_GetPropertyStr(rt->ctx, exc, "stack");
     if (JS_IsString(stack)) {
         stk = JS_ToCString(rt->ctx, stack);
         if (stk != NULL) {
-            /* Append first line of stack to message */
+            // Append first line of stack to message
             size_t cur_len;
 
             cur_len = SDL_strlen(rt->error_msg);
@@ -161,7 +165,7 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
     }
     JS_FreeValue(rt->ctx, stack);
 
-    /* Attempt to extract lineNumber */
+    // Attempt to extract lineNumber
     {
         JSValue line_val;
         int32_t line_num;
@@ -179,9 +183,9 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
     SDL_Log("JS Error (line %d): %s", rt->error_line, rt->error_msg);
 }
 
-/* ------------------------------------------------------------------ */
-/*  ES module normalizer + loader                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// ES module normalizer + loader
+// ------------------------------------------------------------------
 
 /**
  * \brief           Resolve a module specifier relative to the importing file.
@@ -195,12 +199,12 @@ prv_module_normalize(JSContext *ctx, const char *base_name, const char *name, vo
 {
     (void)opaque;
 
-    /* Non-relative specifier — return as-is */
+    // Non-relative specifier — return as-is
     if (name[0] != '.') {
         return js_strdup(ctx, name);
     }
 
-    /* Find directory portion of base_name */
+    // Find directory portion of base_name
     const char *sep;
     int         base_len;
     int         cap;
@@ -222,7 +226,7 @@ prv_module_normalize(JSContext *ctx, const char *base_name, const char *name, vo
     memcpy(result, base_name, (size_t)base_len);
     result[base_len] = '\0';
 
-    /* Resolve leading "./" and "../" segments */
+    // Resolve leading "./" and "../" segments
     const char *ptr;
 
     ptr = name;
@@ -230,7 +234,7 @@ prv_module_normalize(JSContext *ctx, const char *base_name, const char *name, vo
         if (ptr[0] == '.' && ptr[1] == '/') {
             ptr += 2;
         } else if (ptr[0] == '.' && ptr[1] == '.' && ptr[2] == '/') {
-            /* Walk up one directory */
+            // Walk up one directory
             if (result[0] != '\0') {
                 char *last;
 
@@ -281,7 +285,7 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
 
     SDL_snprintf(path, sizeof(path), "%s%s", con->cart->base_path, module_name);
 
-    /* ---- Bytecode cache fast-path ---- */
+    // ---- Bytecode cache fast-path ----
     if (SDL_GetPathInfo(path, &info)) {
         mtime  = (int64_t)info.modify_time;
         cached = prv_bc_lookup(path, mtime);
@@ -292,7 +296,7 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
                 JS_FreeValue(ctx, func_val);
                 return mod;
             }
-            /* Stale cache entry — fall through to recompile. */
+            // Stale cache entry — fall through to recompile.
             JS_FreeValue(ctx, func_val);
         }
     }
@@ -311,7 +315,7 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
         return NULL;
     }
 
-    /* Cache compiled bytecode (if we have a valid mtime). */
+    // Cache compiled bytecode (if we have a valid mtime).
     if (mtime != 0) {
         prv_bc_store(path, mtime, ctx, func_val);
     }
@@ -344,19 +348,19 @@ static bool prv_code_is_module(const char *code, size_t len)
         cur = *ptr;
 
         if (at_line_start) {
-            /* Skip leading whitespace */
+            // Skip leading whitespace
             if (cur == ' ' || cur == '\t') {
                 ++ptr;
                 continue;
             }
-            /* Check for single-line comment — skip entire line */
+            // Check for single-line comment — skip entire line
             if (cur == '/' && (ptr + 1) < end && ptr[1] == '/') {
                 while (ptr < end && *ptr != '\n') {
                     ++ptr;
                 }
                 continue;
             }
-            /* Check for block comment */
+            // Check for block comment
             if (cur == '/' && (ptr + 1) < end && ptr[1] == '*') {
                 ptr += 2;
                 while (ptr < end) {
@@ -368,7 +372,7 @@ static bool prv_code_is_module(const char *code, size_t len)
                 }
                 continue;
             }
-            /* Check for "import " or "export " */
+            // Check for "import " or "export "
             if (cur == 'i' && (ptr + 7) <= end && memcmp(ptr, "import ", 7) == 0) {
                 return true;
             }
@@ -386,9 +390,9 @@ static bool prv_code_is_module(const char *code, size_t len)
     return false;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Create / destroy                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Create / destroy
+// ------------------------------------------------------------------
 
 dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t stack_kb)
 {
@@ -407,7 +411,7 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
         return NULL;
     }
 
-    /* Apply memory limits */
+    // Apply memory limits
     JS_SetMemoryLimit(rt->rt, (size_t)heap_mb * 1024 * 1024);
     JS_SetMaxStackSize(rt->rt, (size_t)stack_kb * 1024);
 
@@ -418,13 +422,13 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
         return NULL;
     }
 
-    /* Store console pointer as context opaque for API access */
+    // Store console pointer as context opaque for API access
     JS_SetContextOpaque(rt->ctx, con);
 
-    /* Register ES module normalizer + loader */
+    // Register ES module normalizer + loader
     JS_SetModuleLoaderFunc(rt->rt, prv_module_normalize, prv_module_loader, con);
 
-    /* Cache frequently used atoms */
+    // Cache frequently used atoms
     rt->atom_init         = JS_NewAtom(rt->ctx, "_init");
     rt->atom_update       = JS_NewAtom(rt->ctx, "_update");
     rt->atom_fixed_update = JS_NewAtom(rt->ctx, "_fixedUpdate");
@@ -461,9 +465,9 @@ void dtr_runtime_destroy(dtr_runtime_t *rt)
     DTR_FREE(rt);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Eval                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Eval
+// ------------------------------------------------------------------
 
 bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const char *filename)
 {
@@ -475,7 +479,7 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
     if (is_module) {
         JSModuleDef *mod;
 
-        /* Compile the module without executing it */
+        // Compile the module without executing it
         result =
             JS_Eval(rt->ctx, code, len, filename, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
         if (JS_IsException(result)) {
@@ -486,7 +490,7 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
 
         mod = JS_VALUE_GET_PTR(result);
 
-        /* Execute the compiled module */
+        // Execute the compiled module
         result = JS_EvalFunction(rt->ctx, result);
         if (JS_IsException(result)) {
             dtr_runtime_capture_exception(rt);
@@ -495,10 +499,10 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
         }
         JS_FreeValue(rt->ctx, result);
 
-        /* Drain pending jobs (module execution may create promises) */
+        // Drain pending jobs (module execution may create promises)
         dtr_runtime_drain_jobs(rt);
 
-        /* Promote exported lifecycle functions to the global object */
+        // Promote exported lifecycle functions to the global object
         {
             JSValue ns;
             JSValue global;
@@ -541,9 +545,9 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Call global function by atom                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Call global function by atom
+// ------------------------------------------------------------------
 
 bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
 {
@@ -559,7 +563,7 @@ bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
     func   = JS_GetProperty(rt->ctx, global, name);
 
     if (!JS_IsFunction(rt->ctx, func)) {
-        /* Function not defined — not an error, just skip */
+        // Function not defined — not an error, just skip
         JS_FreeValue(rt->ctx, func);
         JS_FreeValue(rt->ctx, global);
         return true;
@@ -580,9 +584,9 @@ bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Call global function by atom with arguments                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Call global function by atom with arguments
+// ------------------------------------------------------------------
 
 bool dtr_runtime_call_argv(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *argv)
 {
@@ -618,9 +622,9 @@ bool dtr_runtime_call_argv(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *ar
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Drain microtasks                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Drain microtasks
+// ------------------------------------------------------------------
 
 void dtr_runtime_drain_jobs(dtr_runtime_t *rt)
 {
@@ -639,9 +643,9 @@ void dtr_runtime_drain_jobs(dtr_runtime_t *rt)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  JSON parsing                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// JSON parsing
+// ------------------------------------------------------------------
 
 JSValue dtr_runtime_parse_json(dtr_runtime_t *rt, const char *json, size_t len)
 {
@@ -654,9 +658,9 @@ JSValue dtr_runtime_parse_json(dtr_runtime_t *rt, const char *json, size_t len)
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Clear error                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Clear error
+// ------------------------------------------------------------------
 
 void dtr_runtime_clear_error(dtr_runtime_t *rt)
 {

@@ -9,13 +9,13 @@
 
 #include <string.h>
 
-/* Small framebuffer for fast tests */
+// Small framebuffer for fast tests
 #define TW 16
 #define TH 16
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 static void test_gfx_create_destroy(void)
 {
@@ -29,13 +29,13 @@ static void test_gfx_create_destroy(void)
 
 static void test_gfx_destroy_null(void)
 {
-    dtr_gfx_destroy(NULL); /* must not crash */
+    dtr_gfx_destroy(NULL); // must not crash
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  cls / pset / pget                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// cls / pset / pget
+// ------------------------------------------------------------------
 
 static void test_gfx_cls(void)
 {
@@ -56,7 +56,7 @@ static void test_gfx_pset_pget(void)
     dtr_gfx_pset(gfx, 3, 4, 9);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 4), 9);
 
-    /* Unset pixel should be 0 */
+    // Unset pixel should be 0
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
     dtr_gfx_destroy(gfx);
@@ -68,7 +68,7 @@ static void test_gfx_pget_out_of_bounds(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 7);
 
-    /* Out-of-bounds pget returns 0 */
+    // Out-of-bounds pget returns 0
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, -1, 0), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, TW, 0), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, TH), 0);
@@ -82,11 +82,11 @@ static void test_gfx_pset_clipped(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Drawing outside framebuffer should not crash or write */
+    // Drawing outside framebuffer should not crash or write
     dtr_gfx_pset(gfx, -1, -1, 3);
     dtr_gfx_pset(gfx, TW, TH, 3);
 
-    /* No pixel should have changed to 3 */
+    // No pixel should have changed to 3
     for (int i = 0; i < TW * TH; ++i) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[i], 0);
     }
@@ -95,54 +95,54 @@ static void test_gfx_pset_clipped(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Camera                                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Camera
+// ------------------------------------------------------------------
 
 static void test_gfx_camera(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Camera shifts drawing coordinates */
+    // Camera shifts drawing coordinates
     dtr_gfx_camera(gfx, 5, 5);
     dtr_gfx_pset(gfx, 7, 7, 2);
 
-    /* Screen position: (7-5, 7-5) = (2, 2) */
+    // Screen position: (7-5, 7-5) = (2, 2)
     DTR_ASSERT_EQ_INT(gfx->framebuffer[2 * TW + 2], 2);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Clip                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Clip
+// ------------------------------------------------------------------
 
 static void test_gfx_clip(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Restrict clip to a 4x4 region at (2, 2) */
+    // Restrict clip to a 4x4 region at (2, 2)
     dtr_gfx_clip(gfx, 2, 2, 4, 4);
     DTR_ASSERT_EQ_INT(gfx->clip_x, 2);
     DTR_ASSERT_EQ_INT(gfx->clip_y, 2);
     DTR_ASSERT_EQ_INT(gfx->clip_w, 4);
     DTR_ASSERT_EQ_INT(gfx->clip_h, 4);
 
-    /* Drawing inside clip should work */
+    // Drawing inside clip should work
     dtr_gfx_pset(gfx, 3, 3, 1);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 3), 1);
 
-    /* Drawing outside clip should be rejected */
+    // Drawing outside clip should be rejected
     dtr_gfx_pset(gfx, 0, 0, 5);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 0);
 
     dtr_gfx_pset(gfx, 6, 6, 5);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[6 * TW + 6], 0);
 
-    /* Reset clip */
+    // Reset clip
     dtr_gfx_clip_reset(gfx);
     DTR_ASSERT_EQ_INT(gfx->clip_x, 0);
     DTR_ASSERT_EQ_INT(gfx->clip_w, TW);
@@ -151,20 +151,20 @@ static void test_gfx_clip(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Palette                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Palette
+// ------------------------------------------------------------------
 
 static void test_gfx_draw_pal(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Remap colour 5 → 9 in the draw palette */
+    // Remap colour 5 → 9 in the draw palette
     dtr_gfx_pal(gfx, 5, 9, false);
     dtr_gfx_pset(gfx, 0, 0, 5);
 
-    /* The framebuffer should store the remapped colour */
+    // The framebuffer should store the remapped colour
     DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 9);
 
     dtr_gfx_pal_reset(gfx);
@@ -179,7 +179,7 @@ static void test_gfx_transparency(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* Colour 0 transparent by default */
+    // Colour 0 transparent by default
     DTR_ASSERT(gfx->transparent[0] == true);
     DTR_ASSERT(gfx->transparent[1] == false);
 
@@ -188,21 +188,21 @@ static void test_gfx_transparency(void)
 
     dtr_gfx_palt_reset(gfx);
     DTR_ASSERT(gfx->transparent[3] == false);
-    DTR_ASSERT(gfx->transparent[0] == true); /* 0 remains transparent */
+    DTR_ASSERT(gfx->transparent[0] == true); // 0 remains transparent
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Color / cursor state                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Color / cursor state
+// ------------------------------------------------------------------
 
 static void test_gfx_color(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    DTR_ASSERT_EQ_INT(gfx->color, 7); /* default */
+    DTR_ASSERT_EQ_INT(gfx->color, 7); // default
     dtr_gfx_color(gfx, 12);
     DTR_ASSERT_EQ_INT(gfx->color, 12);
 
@@ -222,9 +222,9 @@ static void test_gfx_cursor(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Primitives: line, rect, rectfill                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Primitives: line, rect, rectfill
+// ------------------------------------------------------------------
 
 static void test_gfx_line_horizontal(void)
 {
@@ -233,11 +233,11 @@ static void test_gfx_line_horizontal(void)
 
     dtr_gfx_line(gfx, 2, 3, 8, 3, 4);
 
-    /* All pixels on row 3 from x=2..8 should be colour 4 */
+    // All pixels on row 3 from x=2..8 should be colour 4
     for (int x = 2; x <= 8; ++x) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[3 * TW + x], 4);
     }
-    /* Pixel just outside shouldn't be set */
+    // Pixel just outside shouldn't be set
     DTR_ASSERT_EQ_INT(gfx->framebuffer[3 * TW + 1], 0);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[3 * TW + 9], 0);
 
@@ -252,11 +252,11 @@ static void test_gfx_line_vertical(void)
 
     dtr_gfx_line(gfx, 5, 2, 5, 10, 6);
 
-    /* All pixels in column 5 from y=2..10 should be colour 6 */
+    // All pixels in column 5 from y=2..10 should be colour 6
     for (int y = 2; y <= 10; ++y) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[y * TW + 5], 6);
     }
-    /* Pixels just outside */
+    // Pixels just outside
     DTR_ASSERT_EQ_INT(gfx->framebuffer[1 * TW + 5], 0);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[11 * TW + 5], 0);
 
@@ -269,10 +269,10 @@ static void test_gfx_line_diagonal_clip(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Draw a diagonal line that extends well outside the framebuffer */
+    // Draw a diagonal line that extends well outside the framebuffer
     dtr_gfx_line(gfx, -10, -10, TW + 10, TH + 10, 3);
 
-    /* Should not corrupt memory — just verify no crash and some pixels drawn */
+    // Should not corrupt memory — just verify no crash and some pixels drawn
     int count = 0;
     for (int i = 0; i < TW * TH; ++i) {
         if (gfx->framebuffer[i] == 3) {
@@ -290,7 +290,7 @@ static void test_gfx_line_single_point(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Line from a point to itself — should draw a single pixel */
+    // Line from a point to itself — should draw a single pixel
     dtr_gfx_line(gfx, 7, 7, 7, 7, 5);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[7 * TW + 7], 5);
 
@@ -305,13 +305,13 @@ static void test_gfx_rectfill(void)
 
     dtr_gfx_rectfill(gfx, 2, 2, 5, 5, 3);
 
-    /* Pixels inside the filled rect */
+    // Pixels inside the filled rect
     for (int y = 2; y <= 5; ++y) {
         for (int x = 2; x <= 5; ++x) {
             DTR_ASSERT_EQ_INT(gfx->framebuffer[y * TW + x], 3);
         }
     }
-    /* Pixel just outside */
+    // Pixel just outside
     DTR_ASSERT_EQ_INT(gfx->framebuffer[1 * TW + 2], 0);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[6 * TW + 2], 0);
 
@@ -326,22 +326,22 @@ static void test_gfx_rect_outline(void)
 
     dtr_gfx_rect(gfx, 2, 2, 6, 6, 8);
 
-    /* Corners should be set */
+    // Corners should be set
     DTR_ASSERT_EQ_INT(gfx->framebuffer[2 * TW + 2], 8);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[2 * TW + 6], 8);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[6 * TW + 2], 8);
     DTR_ASSERT_EQ_INT(gfx->framebuffer[6 * TW + 6], 8);
 
-    /* Interior should be empty */
+    // Interior should be empty
     DTR_ASSERT_EQ_INT(gfx->framebuffer[4 * TW + 4], 0);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Circle                                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Circle
+// ------------------------------------------------------------------
 
 static void test_gfx_circ_basic(void)
 {
@@ -350,13 +350,13 @@ static void test_gfx_circ_basic(void)
 
     dtr_gfx_circ(gfx, 8, 8, 3, 2);
 
-    /* Top, bottom, left, right of circle should be drawn */
-    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 5), 2);  /* top */
-    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 11), 2); /* bottom */
-    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 5, 8), 2);  /* left */
-    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 11, 8), 2); /* right */
+    // Top, bottom, left, right of circle should be drawn
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 5), 2);  // top
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 11), 2); // bottom
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 5, 8), 2);  // left
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 11, 8), 2); // right
 
-    /* Centre should not be filled (outline only) */
+    // Centre should not be filled (outline only)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 0);
 
     dtr_gfx_destroy(gfx);
@@ -370,10 +370,10 @@ static void test_gfx_circfill_basic(void)
 
     dtr_gfx_circfill(gfx, 8, 8, 3, 4);
 
-    /* Centre should be filled */
+    // Centre should be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 4);
 
-    /* Cardinal edges should be filled */
+    // Cardinal edges should be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 5), 4);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 5, 8), 4);
 
@@ -386,11 +386,11 @@ static void test_gfx_circ_at_boundary(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Circle centred at corner — should clip without crashing */
+    // Circle centred at corner — should clip without crashing
     dtr_gfx_circ(gfx, 0, 0, 5, 1);
     dtr_gfx_circfill(gfx, TW - 1, TH - 1, 5, 2);
 
-    /* Just verify no crash and some pixels were drawn */
+    // Just verify no crash and some pixels were drawn
     int count = 0;
     for (int i = 0; i < TW * TH; ++i) {
         if (gfx->framebuffer[i] != 0) {
@@ -408,7 +408,7 @@ static void test_gfx_circ_zero_radius(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Radius 0 — should draw a single pixel */
+    // Radius 0 — should draw a single pixel
     dtr_gfx_circ(gfx, 8, 8, 0, 6);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 6);
 
@@ -416,19 +416,19 @@ static void test_gfx_circ_zero_radius(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Rect boundary tests                                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Rect boundary tests
+// ------------------------------------------------------------------
 
 static void test_gfx_rectfill_clipped(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Rect that extends beyond all edges — should not crash */
+    // Rect that extends beyond all edges — should not crash
     dtr_gfx_rectfill(gfx, -5, -5, TW + 5, TH + 5, 1);
 
-    /* Entire framebuffer should be filled */
+    // Entire framebuffer should be filled
     for (int i = 0; i < TW * TH; ++i) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[i], 1);
     }
@@ -442,7 +442,7 @@ static void test_gfx_rect_fully_outside(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Rect completely outside the framebuffer — should draw nothing */
+    // Rect completely outside the framebuffer — should draw nothing
     dtr_gfx_rectfill(gfx, TW + 1, TH + 1, TW + 10, TH + 10, 5);
 
     for (int i = 0; i < TW * TH; ++i) {
@@ -453,21 +453,21 @@ static void test_gfx_rect_fully_outside(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sprite flags                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprite flags
+// ------------------------------------------------------------------
 
 static void test_gfx_sprite_flags(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* Default flags are 0 */
+    // Default flags are 0
     DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, 0), 0);
 
     dtr_gfx_fset(gfx, 0, 0xFF);
     DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, 0), 0xFF);
 
-    /* Per-bit set/get */
+    // Per-bit set/get
     dtr_gfx_fset(gfx, 1, 0);
     dtr_gfx_fset_bit(gfx, 1, 2, true);
     DTR_ASSERT(dtr_gfx_fget_bit(gfx, 1, 2));
@@ -484,16 +484,16 @@ static void test_gfx_sprite_flags_oob(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* Out-of-bounds index should return 0 and not crash */
+    // Out-of-bounds index should return 0 and not crash
     DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, -1), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, CONSOLE_MAX_SPRITES), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, CONSOLE_MAX_SPRITES + 100), 0);
 
-    /* Out-of-bounds set should not crash */
+    // Out-of-bounds set should not crash
     dtr_gfx_fset(gfx, -1, 0xFF);
     dtr_gfx_fset(gfx, CONSOLE_MAX_SPRITES, 0xFF);
 
-    /* Out-of-bounds bit flag should return false */
+    // Out-of-bounds bit flag should return false
     DTR_ASSERT(!dtr_gfx_fget_bit(gfx, 0, -1));
     DTR_ASSERT(!dtr_gfx_fget_bit(gfx, 0, CONSOLE_SPRITE_FLAGS));
 
@@ -501,9 +501,9 @@ static void test_gfx_sprite_flags_oob(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Spritesheet pixel access (sget / sset)                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Spritesheet pixel access (sget / sset)
+// ------------------------------------------------------------------
 
 DTR_GFX_TEST(test_gfx_sget_sset_basic, TW, TH)
 {
@@ -514,14 +514,14 @@ DTR_GFX_TEST(test_gfx_sget_sset_basic, TW, TH)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Default pixel should be 0 */
+    // Default pixel should be 0
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, 0, 0), 0);
 
-    /* Set and get a pixel */
+    // Set and get a pixel
     dtr_gfx_sset(gfx, 3, 4, 7);
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, 3, 4), 7);
 
-    /* Other pixels unchanged */
+    // Other pixels unchanged
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, 0, 0), 0);
 
     gfx->sheet.pixels = NULL;
@@ -537,7 +537,7 @@ DTR_GFX_TEST(test_gfx_sget_oob, TW, TH)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Out-of-bounds reads return 0 */
+    // Out-of-bounds reads return 0
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, -1, 0), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, 0, -1), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, 8, 0), 0);
@@ -556,13 +556,13 @@ DTR_GFX_TEST(test_gfx_sset_oob, TW, TH)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Out-of-bounds writes should not crash or corrupt memory */
+    // Out-of-bounds writes should not crash or corrupt memory
     dtr_gfx_sset(gfx, -1, 0, 5);
     dtr_gfx_sset(gfx, 0, -1, 5);
     dtr_gfx_sset(gfx, 8, 0, 5);
     dtr_gfx_sset(gfx, 0, 8, 5);
 
-    /* All pixels should still be 0 */
+    // All pixels should still be 0
     for (int i = 0; i < 8 * 8; ++i) {
         DTR_ASSERT_EQ_INT(sheet_data[i], 0);
     }
@@ -573,28 +573,28 @@ DTR_GFX_TEST(test_gfx_sset_oob, TW, TH)
 
 DTR_GFX_TEST(test_gfx_sget_null_sheet, TW, TH)
 {
-    /* With no sheet loaded, sget returns 0 and sset doesn't crash */
+    // With no sheet loaded, sget returns 0 and sset doesn't crash
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(gfx, 0, 0), 0);
     dtr_gfx_sset(gfx, 0, 0, 5);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Fill pattern                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Fill pattern
+// ------------------------------------------------------------------
 
 static void test_gfx_fill_pattern(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Checkerboard pattern: alternating bits in a 4x4 grid */
+    // Checkerboard pattern: alternating bits in a 4x4 grid
     dtr_gfx_fillp(gfx, 0x5A5A);
 
-    /* Draw a filled rect — only pattern-enabled pixels should be set */
+    // Draw a filled rect — only pattern-enabled pixels should be set
     dtr_gfx_rectfill(gfx, 0, 0, 3, 3, 2);
 
-    /* Count filled pixels — should be exactly half of 4x4 = 8 */
+    // Count filled pixels — should be exactly half of 4x4 = 8
     int count = 0;
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
@@ -604,12 +604,12 @@ static void test_gfx_fill_pattern(void)
     }
     DTR_ASSERT_EQ_INT(count, 8);
 
-    /* Reset pattern */
+    // Reset pattern
     dtr_gfx_fillp(gfx, 0);
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_rectfill(gfx, 0, 0, 3, 3, 2);
 
-    /* All 16 pixels should be filled now */
+    // All 16 pixels should be filled now
     count = 0;
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
@@ -623,9 +623,9 @@ static void test_gfx_fill_pattern(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Flip (palette → RGBA)                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Flip (palette → RGBA)
+// ------------------------------------------------------------------
 
 static void test_gfx_flip(void)
 {
@@ -635,25 +635,25 @@ static void test_gfx_flip(void)
     dtr_gfx_pset(gfx, 0, 0, 1);
     dtr_gfx_flip(gfx);
 
-    /* Pixel at (0,0) should be colour 1 from the palette */
+    // Pixel at (0,0) should be colour 1 from the palette
     DTR_ASSERT_EQ_INT(gfx->pixels[0], gfx->colors[gfx->screen_pal[1]]);
 
-    /* Pixel at (1,0) should be colour 0 */
+    // Pixel at (1,0) should be colour 0
     DTR_ASSERT_EQ_INT(gfx->pixels[1], gfx->colors[gfx->screen_pal[0]]);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Reset                                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Reset
+// ------------------------------------------------------------------
 
 static void test_gfx_reset(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* Mutate state */
+    // Mutate state
     dtr_gfx_color(gfx, 12);
     dtr_gfx_camera(gfx, 3, 3);
     dtr_gfx_clip(gfx, 1, 1, 4, 4);
@@ -677,9 +677,9 @@ static void test_gfx_reset(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Polygon                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Polygon
+// ------------------------------------------------------------------
 
 static void test_gfx_poly_outline(void)
 {
@@ -689,13 +689,13 @@ static void test_gfx_poly_outline(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_poly(gfx, pts, 4, 7);
 
-    /* Corners should be drawn */
+    // Corners should be drawn
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 7);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 2), 7);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 7);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 8), 7);
 
-    /* Centre should not be filled */
+    // Centre should not be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 5, 5), 0);
 
     dtr_gfx_destroy(gfx);
@@ -710,10 +710,10 @@ static void test_gfx_polyfill(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_polyfill(gfx, pts, 4, 3);
 
-    /* Centre should be filled */
+    // Centre should be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 5, 5), 3);
 
-    /* Corners should be filled */
+    // Corners should be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 3);
 
     dtr_gfx_destroy(gfx);
@@ -727,7 +727,7 @@ static void test_gfx_poly_degenerate(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Less than 3 vertices — should not crash */
+    // Less than 3 vertices — should not crash
     dtr_gfx_poly(gfx, pts, 1, 7);
     dtr_gfx_polyfill(gfx, pts, 2, 7);
     dtr_gfx_poly(gfx, NULL, 0, 7);
@@ -736,15 +736,15 @@ static void test_gfx_poly_degenerate(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Custom font                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Custom font
+// ------------------------------------------------------------------
 
 static void test_gfx_font_custom_and_reset(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* Set custom font */
+    // Set custom font
     dtr_gfx_font(gfx, 0, 0, 8, 8, ' ', 95);
     DTR_ASSERT(gfx->custom_font.active);
     DTR_ASSERT_EQ_INT(gfx->custom_font.char_w, 8);
@@ -752,7 +752,7 @@ static void test_gfx_font_custom_and_reset(void)
     DTR_ASSERT_EQ_INT(gfx->custom_font.first, ' ');
     DTR_ASSERT_EQ_INT(gfx->custom_font.count, 95);
 
-    /* Reset */
+    // Reset
     dtr_gfx_font_reset(gfx);
     DTR_ASSERT(!gfx->custom_font.active);
 
@@ -760,9 +760,9 @@ static void test_gfx_font_custom_and_reset(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Screen transitions                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Screen transitions
+// ------------------------------------------------------------------
 
 static void test_gfx_fade(void)
 {
@@ -776,7 +776,7 @@ static void test_gfx_fade(void)
     DTR_ASSERT_EQ_INT(gfx->transition.duration, 10);
     DTR_ASSERT_EQ_INT(gfx->transition.color, 0);
 
-    /* Run until completion */
+    // Run until completion
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_flip(gfx);
     for (int i = 0; i < 10; ++i) {
@@ -797,7 +797,7 @@ static void test_gfx_wipe(void)
     DTR_ASSERT_EQ_INT(gfx->transition.type, DTR_TRANS_WIPE);
     DTR_ASSERT_EQ_INT(gfx->transition.direction, DTR_WIPE_LEFT);
 
-    /* Run until completion */
+    // Run until completion
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_flip(gfx);
     for (int i = 0; i < 5; ++i) {
@@ -817,7 +817,7 @@ static void test_gfx_dissolve(void)
     DTR_ASSERT(dtr_gfx_transitioning(gfx));
     DTR_ASSERT_EQ_INT(gfx->transition.type, DTR_TRANS_DISSOLVE);
 
-    /* Run until completion */
+    // Run until completion
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_flip(gfx);
     for (int i = 0; i < 8; ++i) {
@@ -833,7 +833,7 @@ static void test_gfx_transition_clamp_frames(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* frames < 1 should be clamped to 1 */
+    // frames < 1 should be clamped to 1
     dtr_gfx_fade(gfx, 0, 0);
     DTR_ASSERT_EQ_INT(gfx->transition.duration, 1);
 
@@ -847,9 +847,9 @@ static void test_gfx_transition_clamp_frames(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Draw list                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Draw list
+// ------------------------------------------------------------------
 
 static void test_gfx_dl_begin_end(void)
 {
@@ -872,13 +872,13 @@ static void test_gfx_dl_queue_and_sort(void)
 
     dtr_gfx_dl_begin(gfx);
 
-    /* Queue sprites at different layers (higher layer first) */
+    // Queue sprites at different layers (higher layer first)
     dtr_gfx_dl_spr(gfx, 10, 0, 0, 0, 1, 1, false, false);
     dtr_gfx_dl_spr(gfx, 1, 0, 0, 0, 1, 1, false, false);
     dtr_gfx_dl_spr(gfx, 5, 0, 0, 0, 1, 1, false, false);
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, 3);
 
-    /* dl_end sorts by layer and flushes */
+    // dl_end sorts by layer and flushes
     dtr_gfx_dl_end(gfx);
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, 0);
 
@@ -892,26 +892,26 @@ static void test_gfx_dl_overflow(void)
 
     dtr_gfx_dl_begin(gfx);
 
-    /* Fill to capacity */
+    // Fill to capacity
     for (int i = 0; i < CONSOLE_MAX_DRAW_CMDS; ++i) {
         dtr_gfx_dl_spr(gfx, 0, 0, 0, 0, 1, 1, false, false);
     }
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
 
-    /* One more should be silently dropped */
+    // One more should be silently dropped
     dtr_gfx_dl_spr(gfx, 0, 0, 0, 0, 1, 1, false, false);
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
 
-    /* Clear queue before dl_end to avoid rendering 1024 sprites */
+    // Clear queue before dl_end to avoid rendering 1024 sprites
     gfx->draw_list.count = 0;
     dtr_gfx_dl_end(gfx);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Draw list overflow — each command type caps at max                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Draw list overflow — each command type caps at max
+// ------------------------------------------------------------------
 
 static void test_gfx_dl_overflow_sspr(void)
 {
@@ -923,7 +923,7 @@ static void test_gfx_dl_overflow_sspr(void)
     }
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
 
-    /* Overflow */
+    // Overflow
     dtr_gfx_dl_sspr(gfx, 0, 0, 0, 1, 1, 0, 0, 1, 1);
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
 
@@ -971,13 +971,13 @@ static void test_gfx_dl_overflow_spr_affine(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Flip with larger framebuffer — exercises SIMD tail handling         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Flip with larger framebuffer — exercises SIMD tail handling
+// ------------------------------------------------------------------
 
 static void test_gfx_flip_odd_size(void)
 {
-    /* Non-multiple-of-4 pixel count to test SIMD tail loop */
+    // Non-multiple-of-4 pixel count to test SIMD tail loop
     dtr_graphics_t *gfx = dtr_gfx_create(13, 7);
 
     dtr_gfx_cls(gfx, 0);
@@ -985,10 +985,10 @@ static void test_gfx_flip_odd_size(void)
     dtr_gfx_pset(gfx, 12, 6, 7);
     dtr_gfx_flip(gfx);
 
-    /* Verify the RGBA output matches palette lookup */
-    DTR_ASSERT(gfx->pixels[0] != 0);                   /* color 1 → non-black */
-    DTR_ASSERT(gfx->pixels[12 + 6 * 13] != 0);         /* color 7 → non-black */
-    DTR_ASSERT_EQ_INT(gfx->pixels[1], gfx->pixels[2]); /* both color 0 → same */
+    // Verify the RGBA output matches palette lookup
+    DTR_ASSERT(gfx->pixels[0] != 0);                   // color 1 → non-black
+    DTR_ASSERT(gfx->pixels[12 + 6 * 13] != 0);         // color 7 → non-black
+    DTR_ASSERT_EQ_INT(gfx->pixels[1], gfx->pixels[2]); // both color 0 → same
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -1005,9 +1005,9 @@ static void test_gfx_rgba_to_argb(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Polygon with fewer than 3 vertices — edge cases                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Polygon with fewer than 3 vertices — edge cases
+// ------------------------------------------------------------------
 
 static void test_gfx_polyfill_single_point(void)
 {
@@ -1017,7 +1017,7 @@ static void test_gfx_polyfill_single_point(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_polyfill(gfx, pts, 1, 3);
 
-    /* 1 vertex — nothing drawn */
+    // 1 vertex — nothing drawn
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 5, 5), 0);
 
     dtr_gfx_destroy(gfx);
@@ -1032,7 +1032,7 @@ static void test_gfx_polyfill_two_points(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_polyfill(gfx, pts, 2, 5);
 
-    /* 2 vertices — draws a line */
+    // 2 vertices — draws a line
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 5);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 10, 2), 5);
 
@@ -1040,9 +1040,9 @@ static void test_gfx_polyfill_two_points(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Circle with negative radius                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Circle with negative radius
+// ------------------------------------------------------------------
 
 static void test_gfx_circ_negative_radius(void)
 {
@@ -1050,7 +1050,7 @@ static void test_gfx_circ_negative_radius(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Negative radius — should not crash */
+    // Negative radius — should not crash
     dtr_gfx_circ(gfx, 8, 8, -3, 5);
     dtr_gfx_circfill(gfx, 8, 8, -3, 5);
 
@@ -1058,40 +1058,40 @@ static void test_gfx_circ_negative_radius(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Fill pattern with all patterns active                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Fill pattern with all patterns active
+// ------------------------------------------------------------------
 
 static void test_gfx_fill_pattern_all(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* Solid fill pattern (all bits set) — all pixels drawn */
+    // Solid fill pattern (all bits set) — all pixels drawn
     dtr_gfx_fillp(gfx, 0xFFFF);
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_rectfill(gfx, 0, 0, 3, 3, 5);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 5);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 3), 5);
 
-    /* Checkerboard pattern — alternating pixels drawn */
+    // Checkerboard pattern — alternating pixels drawn
     dtr_gfx_fillp(gfx, 0x5555);
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_rectfill(gfx, 0, 0, 3, 3, 7);
-    /* bit 0 is set → (0,0) drawn */
+    // bit 0 is set → (0,0) drawn
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 7);
-    /* bit 1 is not set → (1,0) not drawn */
+    // bit 1 is not set → (1,0) not drawn
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 0);
 
-    /* Reset to solid */
+    // Reset to solid
     dtr_gfx_fillp(gfx, 0);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Triangle outline                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Triangle outline
+// ------------------------------------------------------------------
 
 static void test_gfx_tri_outline(void)
 {
@@ -1100,12 +1100,12 @@ static void test_gfx_tri_outline(void)
 
     dtr_gfx_tri(gfx, 2, 2, 10, 2, 6, 10, 5);
 
-    /* Vertices should be drawn */
+    // Vertices should be drawn
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 5);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 10, 2), 5);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 6, 10), 5);
 
-    /* Interior should not be filled */
+    // Interior should not be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 6, 5), 0);
 
     dtr_gfx_destroy(gfx);
@@ -1119,10 +1119,10 @@ static void test_gfx_trifill(void)
 
     dtr_gfx_trifill(gfx, 2, 2, 12, 2, 7, 12, 3);
 
-    /* Interior should be filled */
+    // Interior should be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 5), 3);
 
-    /* Vertices should be filled */
+    // Vertices should be filled
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 3);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 12, 2), 3);
 
@@ -1135,7 +1135,7 @@ static void test_gfx_trifill_clipped(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Triangle extending outside — should not crash */
+    // Triangle extending outside — should not crash
     dtr_gfx_trifill(gfx, -5, -5, TW + 5, 0, TW / 2, TH + 5, 2);
 
     int count = 0;
@@ -1149,9 +1149,9 @@ static void test_gfx_trifill_clipped(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Print (built-in font)                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Print (built-in font)
+// ------------------------------------------------------------------
 
 static void test_gfx_print_basic(void)
 {
@@ -1161,10 +1161,10 @@ static void test_gfx_print_basic(void)
     dtr_gfx_cls(gfx, 0);
     advance = dtr_gfx_print(gfx, "AB", 0, 0, 7);
 
-    /* Each built-in char is 4px wide + 1px spacing = 5 per char, 2 chars = 10 */
+    // Each built-in char is 4px wide + 1px spacing = 5 per char, 2 chars = 10
     DTR_ASSERT(advance > 0);
 
-    /* Some pixels should have been drawn */
+    // Some pixels should have been drawn
     int count = 0;
     for (int i = 0; i < TW * TH; ++i) {
         if (gfx->framebuffer[i] == 7)
@@ -1183,7 +1183,7 @@ static void test_gfx_print_newline(void)
 
     dtr_gfx_print(gfx, "A\nB", 0, 0, 7);
 
-    /* Cursor Y should have advanced past the first line */
+    // Cursor Y should have advanced past the first line
     DTR_ASSERT(gfx->cursor_y > 0);
 
     dtr_gfx_destroy(gfx);
@@ -1203,9 +1203,9 @@ static void test_gfx_print_empty(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sprite drawing                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprite drawing
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_basic(void)
 {
@@ -1214,9 +1214,9 @@ static void test_gfx_spr_basic(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Set up a minimal 8x8 sprite sheet with one 8x8 tile */
+    // Set up a minimal 8x8 sprite sheet with one 8x8 tile
     memset(sheet_data, 0, sizeof(sheet_data));
-    sheet_data[0] = 5; /* top-left pixel */
+    sheet_data[0] = 5; // top-left pixel
 
     gfx->sheet.pixels = sheet_data;
     gfx->sheet.width  = 8;
@@ -1227,13 +1227,13 @@ static void test_gfx_spr_basic(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Draw sprite 0 at (0, 0) */
+    // Draw sprite 0 at (0, 0)
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, false);
 
-    /* Top-left pixel should be colour 5 */
+    // Top-left pixel should be colour 5
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 5);
 
-    /* Clean up */
+    // Clean up
     gfx->sheet.pixels = NULL;
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -1244,7 +1244,7 @@ static void test_gfx_spr_null_sheet(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Drawing with no sprite sheet should not crash */
+    // Drawing with no sprite sheet should not crash
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, false);
 
     dtr_gfx_destroy(gfx);
@@ -1268,7 +1268,7 @@ static void test_gfx_spr_out_of_range(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Negative index and beyond-count index: should not crash or draw */
+    // Negative index and beyond-count index: should not crash or draw
     dtr_gfx_spr(gfx, -1, 0, 0, 1, 1, false, false);
     dtr_gfx_spr(gfx, 1, 0, 0, 1, 1, false, false);
 
@@ -1289,7 +1289,7 @@ static void test_gfx_spr_flip(void)
     dtr_gfx_cls(gfx, 0);
     memset(sheet_data, 0, sizeof(sheet_data));
 
-    /* Only top-left pixel has colour */
+    // Only top-left pixel has colour
     sheet_data[0] = 3;
 
     gfx->sheet.pixels = sheet_data;
@@ -1301,12 +1301,12 @@ static void test_gfx_spr_flip(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Flip X: top-left pixel should appear at top-right (x=7) */
+    // Flip X: top-left pixel should appear at top-right (x=7)
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, true, false);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 0), 3);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
-    /* Flip Y: top-left pixel should appear at bottom-left (y=7) */
+    // Flip Y: top-left pixel should appear at bottom-left (y=7)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, true);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 7), 3);
@@ -1317,16 +1317,18 @@ static void test_gfx_spr_flip(void)
     DTR_PASS();
 }
 
-/* Verify that flip_x with a wide tile (16px) produces the same result
+/*
+ * Verify that flip_x with a wide tile (16px) produces the same result
  * via the prv_blit_span_flip fast path as the scalar fallback.  Uses a
- * gradient pattern so every column is distinguishable. */
+ * gradient pattern so every column is distinguishable.
+ */
 static void test_gfx_spr_flip_x_wide(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(32, 16);
     uint8_t         sheet_data[16 * 8];
 
     memset(sheet_data, 0, sizeof(sheet_data));
-    /* Fill first row with a gradient: col 0→1, 1→2, ... 15→16 */
+    // Fill first row with a gradient: col 0→1, 1→2, ... 15→16
     for (int c = 0; c < 16; ++c) {
         sheet_data[c] = (uint8_t)(c + 1);
     }
@@ -1340,21 +1342,21 @@ static void test_gfx_spr_flip_x_wide(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Draw unflipped at row 0 */
+    // Draw unflipped at row 0
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, false);
 
-    /* Draw flipped at row 8 */
+    // Draw flipped at row 8
     dtr_gfx_spr(gfx, 0, 0, 8, 1, 1, true, false);
 
-    /* Verify every column is mirrored */
+    // Verify every column is mirrored
     for (int c = 0; c < 16; ++c) {
         uint8_t normal  = dtr_gfx_pget(gfx, c, 0);
         uint8_t flipped = dtr_gfx_pget(gfx, 15 - c, 8);
         DTR_ASSERT_EQ_INT(normal, flipped);
     }
 
-    /* Verify first pixel of each row specifically */
+    // Verify first pixel of each row specifically
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 1);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 8), 1);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 8), 16);
@@ -1364,21 +1366,21 @@ static void test_gfx_spr_flip_x_wide(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  spr_batch                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// spr_batch
+// ------------------------------------------------------------------
 
-/* Verify that spr_batch produces the same output as individual spr calls */
+// Verify that spr_batch produces the same output as individual spr calls
 static void test_gfx_spr_batch_matches_individual(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(32, 16);
     uint8_t         sheet_data[8 * 8];
     uint8_t         expected[32 * 16];
-    int32_t         batch_data[3 * 5]; /* 3 sprites × 5 ints each */
+    int32_t         batch_data[3 * 5]; // 3 sprites × 5 ints each
 
-    /* Sheet: fill with colour 5 */
+    // Sheet: fill with colour 5
     memset(sheet_data, 5, sizeof(sheet_data));
-    sheet_data[0] = 3; /* top-left pixel distinct */
+    sheet_data[0] = 3; // top-left pixel distinct
 
     gfx->sheet.pixels = sheet_data;
     gfx->sheet.width  = 8;
@@ -1389,30 +1391,30 @@ static void test_gfx_spr_batch_matches_individual(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Draw 3 sprites individually and save the framebuffer */
+    // Draw 3 sprites individually and save the framebuffer
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, false);
     dtr_gfx_spr(gfx, 0, 10, 0, 1, 1, true, false);
     dtr_gfx_spr(gfx, 0, 20, 5, 1, 1, false, true);
     memcpy(expected, gfx->framebuffer, sizeof(expected));
 
-    /* Draw the same 3 sprites via batch and compare */
+    // Draw the same 3 sprites via batch and compare
     dtr_gfx_cls(gfx, 0);
     batch_data[0]  = 0;
     batch_data[1]  = 0;
     batch_data[2]  = 0;
     batch_data[3]  = 0;
-    batch_data[4]  = 0; /* no flip */
+    batch_data[4]  = 0; // no flip
     batch_data[5]  = 0;
     batch_data[6]  = 10;
     batch_data[7]  = 0;
     batch_data[8]  = 1;
-    batch_data[9]  = 0; /* flip_x */
+    batch_data[9]  = 0; // flip_x
     batch_data[10] = 0;
     batch_data[11] = 20;
     batch_data[12] = 5;
     batch_data[13] = 0;
-    batch_data[14] = 1; /* flip_y */
+    batch_data[14] = 1; // flip_y
     dtr_gfx_spr_batch(gfx, batch_data, 3);
 
     for (int i = 0; i < 32 * 16; ++i) {
@@ -1424,7 +1426,7 @@ static void test_gfx_spr_batch_matches_individual(void)
     DTR_PASS();
 }
 
-#define WIDE_TILE_W  29 /* exercises 16-wide, 8-wide and scalar tail stages */
+#define WIDE_TILE_W  29 // exercises 16-wide, 8-wide and scalar tail stages
 #define WIDE_TILE_H  3
 #define WIDE_FB_W    64
 #define WIDE_FB_H    12
@@ -1463,7 +1465,7 @@ static void test_gfx_spr_batch_wide_matches_individual(void)
 
     for (size_t i = 0; i < sizeof(sheet_data); ++i) {
         seed = seed * 1103515245u + 12345u;
-        /* ~1/4 transparent, the rest spread across all 256 indices */
+        // ~1/4 transparent, the rest spread across all 256 indices
         sheet_data[i] = ((seed >> 16) & 3u) == 0u ? 0 : (uint8_t)(seed >> 24);
     }
     sheet_data[1] = 7;
@@ -1485,16 +1487,16 @@ static void test_gfx_spr_batch_wide_matches_individual(void)
         int32_t *cmd = &batch_data[(ptrdiff_t)i * 5];
 
         cmd[0] = i & 1;
-        cmd[1] = (i * 7) % (WIDE_FB_W + WIDE_TILE_W) - WIDE_TILE_W + 4; /* clips both edges */
+        cmd[1] = (i * 7) % (WIDE_FB_W + WIDE_TILE_W) - WIDE_TILE_W + 4; // clips both edges
         cmd[2] = (i * 5) % (WIDE_FB_H + WIDE_TILE_H) - WIDE_TILE_H + 1;
         cmd[3] = (i >> 1) & 1;
         cmd[4] = (i >> 2) & 1;
     }
 
-    /* Default transparency: only colour 0 */
+    // Default transparency: only colour 0
     prv_check_wide_batch(gfx, batch_data);
 
-    /* An extra transparent colour must also be masked out */
+    // An extra transparent colour must also be masked out
     gfx->transparent[7] = true;
     prv_check_wide_batch(gfx, batch_data);
 
@@ -1503,7 +1505,7 @@ static void test_gfx_spr_batch_wide_matches_individual(void)
     DTR_PASS();
 }
 
-/* Many distinct tiles and flips force the tile cache to grow */
+// Many distinct tiles and flips force the tile cache to grow
 static void test_gfx_spr_batch_many_tiles(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(64, 32);
@@ -1511,7 +1513,7 @@ static void test_gfx_spr_batch_many_tiles(void)
     uint8_t         expected[64 * 32];
     uint32_t        seed = 99u;
 
-    DTR_ASSERT(dtr_gfx_create_sheet(gfx, 64, 16, 4, 4)); /* 64 tiles */
+    DTR_ASSERT(dtr_gfx_create_sheet(gfx, 64, 16, 4, 4)); // 64 tiles
     for (int32_t i = 0; i < 64 * 16; ++i) {
         seed                 = seed * 1103515245u + 12345u;
         gfx->sheet.pixels[i] = (uint8_t)((seed >> 16) & 0x1Fu);
@@ -1542,7 +1544,7 @@ static void test_gfx_spr_batch_many_tiles(void)
     DTR_PASS();
 }
 
-/* Palette and sheet edits between batch calls must not reuse stale tiles */
+// Palette and sheet edits between batch calls must not reuse stale tiles
 static void test_gfx_spr_batch_refreshes_tiles(void)
 {
     dtr_graphics_t *gfx           = dtr_gfx_create(TW, TH);
@@ -1574,7 +1576,7 @@ static void test_gfx_spr_batch_refreshes_tiles(void)
     DTR_PASS();
 }
 
-/* Verify batch with NULL/zero input doesn't crash */
+// Verify batch with NULL/zero input doesn't crash
 static void test_gfx_spr_batch_empty(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -1583,16 +1585,16 @@ static void test_gfx_spr_batch_empty(void)
     dtr_gfx_spr_batch(gfx, NULL, 0);
     dtr_gfx_spr_batch(gfx, NULL, 5);
 
-    /* Framebuffer should be untouched */
+    // Framebuffer should be untouched
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  sspr (stretch sprite)                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// sspr (stretch sprite)
+// ------------------------------------------------------------------
 
 static void test_gfx_sspr_basic(void)
 {
@@ -1611,17 +1613,17 @@ static void test_gfx_sspr_basic(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Copy 4x4 source region → 4x4 destination */
+    // Copy 4x4 source region → 4x4 destination
     dtr_gfx_sspr(gfx, 0, 0, 4, 4, 2, 2, 4, 4);
 
-    /* Destination pixels should have colour 4 */
+    // Destination pixels should have colour 4
     for (int y = 2; y < 6; ++y) {
         for (int x = 2; x < 6; ++x) {
             DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), 4);
         }
     }
 
-    /* Outside should remain 0 */
+    // Outside should remain 0
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 2), 0);
 
     gfx->sheet.pixels = NULL;
@@ -1634,16 +1636,16 @@ static void test_gfx_sspr_null_sheet(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Should not crash with no sheet */
+    // Should not crash with no sheet
     dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 4, 4);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  spr_rot — rotated sprite drawing                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// spr_rot — rotated sprite drawing
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_rot_basic(void)
 {
@@ -1653,7 +1655,7 @@ static void test_gfx_spr_rot_basic(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Fill sheet with colour 3 */
+    // Fill sheet with colour 3
     memset(sheet_data, 3, sizeof(sheet_data));
 
     gfx->sheet.pixels = sheet_data;
@@ -1665,10 +1667,10 @@ static void test_gfx_spr_rot_basic(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Rotate 0 radians around center (4,4): should draw sprite normally */
+    // Rotate 0 radians around center (4,4): should draw sprite normally
     dtr_gfx_spr_rot(gfx, 0, 4, 4, 0.0f, 4, 4);
 
-    /* At least some pixels should be drawn with colour 3 */
+    // At least some pixels should be drawn with colour 3
     found = 0;
     for (int32_t idx = 0; idx < TW * TH; ++idx) {
         if (gfx->framebuffer[idx] == 3) {
@@ -1687,7 +1689,7 @@ static void test_gfx_spr_rot_null_sheet(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Should not crash with no sheet */
+    // Should not crash with no sheet
     dtr_gfx_spr_rot(gfx, 0, 4, 4, 1.0f, 4, 4);
 
     dtr_gfx_destroy(gfx);
@@ -1711,11 +1713,11 @@ static void test_gfx_spr_rot_out_of_range(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Invalid index: negative and beyond count */
+    // Invalid index: negative and beyond count
     dtr_gfx_spr_rot(gfx, -1, 4, 4, 0.0f, 4, 4);
     dtr_gfx_spr_rot(gfx, 99, 4, 4, 0.0f, 4, 4);
 
-    /* Framebuffer should be untouched */
+    // Framebuffer should be untouched
     for (int32_t idx = 0; idx < TW * TH; ++idx) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[idx], 0);
     }
@@ -1725,9 +1727,9 @@ static void test_gfx_spr_rot_out_of_range(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  spr_affine — affine-transformed sprite drawing                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// spr_affine — affine-transformed sprite drawing
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_affine_basic(void)
 {
@@ -1737,7 +1739,7 @@ static void test_gfx_spr_affine_basic(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Fill sheet with colour 6 */
+    // Fill sheet with colour 6
     memset(sheet_data, 6, sizeof(sheet_data));
 
     gfx->sheet.pixels = sheet_data;
@@ -1749,10 +1751,10 @@ static void test_gfx_spr_affine_basic(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Identity affine: rot_x=1, rot_y=0 → no rotation */
+    // Identity affine: rot_x=1, rot_y=0 → no rotation
     dtr_gfx_spr_affine(gfx, 0, 4, 4, 4.0f, 4.0f, 1.0f, 0.0f);
 
-    /* Some pixels should have been drawn */
+    // Some pixels should have been drawn
     found = 0;
     for (int32_t idx = 0; idx < TW * TH; ++idx) {
         if (gfx->framebuffer[idx] == 6) {
@@ -1771,7 +1773,7 @@ static void test_gfx_spr_affine_null_sheet(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Should not crash with no sheet */
+    // Should not crash with no sheet
     dtr_gfx_spr_affine(gfx, 0, 4, 4, 4.0f, 4.0f, 1.0f, 0.0f);
 
     dtr_gfx_destroy(gfx);
@@ -1795,7 +1797,7 @@ static void test_gfx_spr_affine_zero_det(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Zero determinant (rot_x=0, rot_y=0) → nothing should draw */
+    // Zero determinant (rot_x=0, rot_y=0) → nothing should draw
     dtr_gfx_spr_affine(gfx, 0, 4, 4, 4.0f, 4.0f, 0.0f, 0.0f);
 
     for (int32_t idx = 0; idx < TW * TH; ++idx) {
@@ -1807,48 +1809,48 @@ static void test_gfx_spr_affine_zero_det(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Tilemap                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Tilemap
+// ------------------------------------------------------------------
 
 static void test_gfx_tilemap_basic(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* 2x2 tile map, 8x8 tiles */
+    // 2x2 tile map, 8x8 tiles
     uint8_t tiles[]  = {0, 1, 2, 0};
     uint8_t colors[] = {1, 2, 3};
 
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_tilemap(gfx, tiles, 2, 2, 8, 8, colors, 3);
 
-    /* Tile (0,0) = index 0 → colour 1 */
+    // Tile (0,0) = index 0 → colour 1
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 1);
-    /* Tile (1,0) = index 1 → colour 2 */
+    // Tile (1,0) = index 1 → colour 2
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 0), 2);
-    /* Tile (0,1) = index 2 → colour 3 */
+    // Tile (0,1) = index 2 → colour 3
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 8), 3);
-    /* Tile (1,1) = index 0 → colour 1 */
+    // Tile (1,1) = index 0 → colour 1
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 1);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Screen palette (display pal)                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Screen palette (display pal)
+// ------------------------------------------------------------------
 
 static void test_gfx_screen_pal(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* Remap colour 1 → 5 in screen palette */
+    // Remap colour 1 → 5 in screen palette
     dtr_gfx_pal(gfx, 1, 5, true);
     DTR_ASSERT_EQ_INT(gfx->screen_pal[1], 5);
 
-    /* Reset should restore identity */
+    // Reset should restore identity
     dtr_gfx_pal_reset(gfx);
     DTR_ASSERT_EQ_INT(gfx->screen_pal[1], 1);
 
@@ -1856,16 +1858,16 @@ static void test_gfx_screen_pal(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Hex sheet loading                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Hex sheet loading
+// ------------------------------------------------------------------
 
 static void test_gfx_load_sheet_hex_basic(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
 
-    /* 4×2 sheet, tile 2×2: "00010203 04050607" = 8 pixels, 16 hex chars */
+    // 4×2 sheet, tile 2×2: "00010203 04050607" = 8 pixels, 16 hex chars
     ret = dtr_gfx_load_sheet_hex(gfx, "0001020304050607", 16, 4, 2, 2, 2);
     DTR_ASSERT(ret);
     DTR_ASSERT_EQ_INT(gfx->sheet.width, 4);
@@ -1888,15 +1890,15 @@ static void test_gfx_load_sheet_hex_bad_length(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
 
-    /* Too short */
+    // Too short
     ret = dtr_gfx_load_sheet_hex(gfx, "0001", 4, 4, 2, 2, 2);
     DTR_ASSERT(!ret);
 
-    /* Too long */
+    // Too long
     ret = dtr_gfx_load_sheet_hex(gfx, "000102030405060708", 18, 4, 2, 2, 2);
     DTR_ASSERT(!ret);
 
-    /* Odd length */
+    // Odd length
     ret = dtr_gfx_load_sheet_hex(gfx, "00010", 5, 4, 2, 2, 2);
     DTR_ASSERT(!ret);
 
@@ -1909,11 +1911,11 @@ static void test_gfx_load_sheet_hex_bad_char(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
 
-    /* 'g' is not a valid hex char */
+    // 'g' is not a valid hex char
     ret = dtr_gfx_load_sheet_hex(gfx, "00010203040506g7", 16, 4, 2, 2, 2);
     DTR_ASSERT(!ret);
 
-    /* Sheet pixels should not have been modified on failure */
+    // Sheet pixels should not have been modified on failure
     DTR_ASSERT(gfx->sheet.pixels == NULL);
 
     dtr_gfx_destroy(gfx);
@@ -1928,7 +1930,7 @@ static void test_gfx_load_sheet_hex_null(void)
     ret = dtr_gfx_load_sheet_hex(gfx, NULL, 0, 4, 2, 2, 2);
     DTR_ASSERT(!ret);
 
-    /* Zero dimensions */
+    // Zero dimensions
     ret = dtr_gfx_load_sheet_hex(gfx, "0001020304050607", 16, 0, 2, 2, 2);
     DTR_ASSERT(!ret);
 
@@ -1944,7 +1946,7 @@ static void test_gfx_load_sheet_hex_uppercase(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
 
-    /* Mixed case: 0A0B0C0D */
+    // Mixed case: 0A0B0C0D
     ret = dtr_gfx_load_sheet_hex(gfx, "0A0b0C0d", 8, 2, 2, 2, 2);
     DTR_ASSERT(ret);
     DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 0x0A);
@@ -1961,13 +1963,13 @@ static void test_gfx_load_sheet_hex_trailing_whitespace(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
 
-    /* 4×2 sheet with trailing newline — should be stripped */
+    // 4×2 sheet with trailing newline — should be stripped
     ret = dtr_gfx_load_sheet_hex(gfx, "0001020304050607\n", 17, 4, 2, 2, 2);
     DTR_ASSERT(ret);
     DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 0x00);
     DTR_ASSERT_EQ_INT(gfx->sheet.pixels[7], 0x07);
 
-    /* Trailing \r\n */
+    // Trailing \r\n
     ret = dtr_gfx_load_sheet_hex(gfx, "ff00ff00ff00ff00\r\n", 18, 4, 2, 2, 2);
     DTR_ASSERT(ret);
     DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 0xFF);
@@ -1976,9 +1978,9 @@ static void test_gfx_load_sheet_hex_trailing_whitespace(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Flags hex loading                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Flags hex loading
+// ------------------------------------------------------------------
 
 static void test_gfx_load_flags_hex_basic(void)
 {
@@ -1986,7 +1988,7 @@ static void test_gfx_load_flags_hex_basic(void)
     bool            ret;
     char            hex[CONSOLE_MAX_SPRITES * 2 + 1];
 
-    /* Build a hex string: flag[0]=0xAB, flag[1]=0xCD, rest=00 */
+    // Build a hex string: flag[0]=0xAB, flag[1]=0xCD, rest=00
     memset(hex, '0', CONSOLE_MAX_SPRITES * 2);
     hex[0]                       = 'a';
     hex[1]                       = 'b';
@@ -2035,9 +2037,9 @@ static void test_gfx_load_flags_hex_trailing_newline(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sprite + fill pattern                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprite + fill pattern
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_fill_pattern(void)
 {
@@ -2046,7 +2048,7 @@ static void test_gfx_spr_fill_pattern(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Fill the entire tile with colour 3 */
+    // Fill the entire tile with colour 3
     memset(sheet_data, 3, sizeof(sheet_data));
 
     gfx->sheet.pixels = sheet_data;
@@ -2058,12 +2060,12 @@ static void test_gfx_spr_fill_pattern(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Checkerboard fill pattern — half of pixels should be masked */
+    // Checkerboard fill pattern — half of pixels should be masked
     dtr_gfx_fillp(gfx, 0x5A5A);
 
     dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, false);
 
-    /* Count drawn pixels in the 8x8 tile area */
+    // Count drawn pixels in the 8x8 tile area
     int count = 0;
     for (int y = 0; y < 8; ++y) {
         for (int x = 0; x < 8; ++x) {
@@ -2071,7 +2073,7 @@ static void test_gfx_spr_fill_pattern(void)
                 ++count;
         }
     }
-    /* Checkerboard pattern should mask exactly half the pixels */
+    // Checkerboard pattern should mask exactly half the pixels
     DTR_ASSERT_EQ_INT(count, 32);
 
     dtr_gfx_fillp(gfx, 0);
@@ -2080,9 +2082,9 @@ static void test_gfx_spr_fill_pattern(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sprite + camera (exercises fast path)                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprite + camera (exercises fast path)
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_with_camera(void)
 {
@@ -2091,7 +2093,7 @@ static void test_gfx_spr_with_camera(void)
 
     dtr_gfx_cls(gfx, 0);
     memset(sheet_data, 0, sizeof(sheet_data));
-    sheet_data[0] = 5; /* top-left pixel */
+    sheet_data[0] = 5; // top-left pixel
 
     gfx->sheet.pixels = sheet_data;
     gfx->sheet.width  = 8;
@@ -2102,15 +2104,15 @@ static void test_gfx_spr_with_camera(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Camera offset shifts the draw position */
+    // Camera offset shifts the draw position
     dtr_gfx_camera(gfx, 3, 2);
 
-    /* Draw at world (3, 2) → screen (0, 0) */
+    // Draw at world (3, 2) → screen (0, 0)
     dtr_gfx_spr(gfx, 0, 3, 2, 1, 1, false, false);
 
-    /* pget also applies camera, so use framebuffer directly */
+    // pget also applies camera, so use framebuffer directly
     DTR_ASSERT_EQ_INT(gfx->framebuffer[0 * TW + 0], 5);
-    /* Screen position (3, 2) should be untouched */
+    // Screen position (3, 2) should be untouched
     DTR_ASSERT_EQ_INT(gfx->framebuffer[2 * TW + 3], 0);
 
     dtr_gfx_camera(gfx, 0, 0);
@@ -2119,9 +2121,9 @@ static void test_gfx_spr_with_camera(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Sprite fast-path clipping (1x1 tile partially off-screen)          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Sprite fast-path clipping (1x1 tile partially off-screen)
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_fast_path_clip(void)
 {
@@ -2140,17 +2142,17 @@ static void test_gfx_spr_fast_path_clip(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Draw 1x1 sprite at x=TW-4 — only 4 columns should be visible */
+    // Draw 1x1 sprite at x=TW-4 — only 4 columns should be visible
     dtr_gfx_spr(gfx, 0, TW - 4, 0, 1, 1, false, false);
 
-    /* Visible columns: x = TW-4 .. TW-1 */
+    // Visible columns: x = TW-4 .. TW-1
     for (int y = 0; y < 8; ++y) {
         for (int x = TW - 4; x < TW; ++x) {
             DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), 7);
         }
     }
 
-    /* Column just before the sprite should be untouched */
+    // Column just before the sprite should be untouched
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, TW - 5, 0), 0);
 
     gfx->sheet.pixels = NULL;
@@ -2158,9 +2160,9 @@ static void test_gfx_spr_fast_path_clip(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  sspr — scale up (4x4 → 8x8)                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// sspr — scale up (4x4 → 8x8)
+// ------------------------------------------------------------------
 
 static void test_gfx_sspr_scale_up(void)
 {
@@ -2174,17 +2176,17 @@ static void test_gfx_sspr_scale_up(void)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Scale 4x4 source → 8x8 destination at (0, 0) */
+    // Scale 4x4 source → 8x8 destination at (0, 0)
     dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 8, 8);
 
-    /* All 8x8 destination pixels should be colour 6 */
+    // All 8x8 destination pixels should be colour 6
     for (int y = 0; y < 8; ++y) {
         for (int x = 0; x < 8; ++x) {
             DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), 6);
         }
     }
 
-    /* Pixel just outside should be 0 */
+    // Pixel just outside should be 0
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 0), 0);
 
     gfx->sheet.pixels = NULL;
@@ -2192,9 +2194,9 @@ static void test_gfx_sspr_scale_up(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  sspr — scale down (8x8 → 4x4)                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// sspr — scale down (8x8 → 4x4)
+// ------------------------------------------------------------------
 
 static void test_gfx_sspr_scale_down(void)
 {
@@ -2208,17 +2210,17 @@ static void test_gfx_sspr_scale_down(void)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Scale 8x8 source → 4x4 destination at (2, 2) */
+    // Scale 8x8 source → 4x4 destination at (2, 2)
     dtr_gfx_sspr(gfx, 0, 0, 8, 8, 2, 2, 4, 4);
 
-    /* All 4x4 destination pixels should be colour 9 */
+    // All 4x4 destination pixels should be colour 9
     for (int y = 2; y < 6; ++y) {
         for (int x = 2; x < 6; ++x) {
             DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), 9);
         }
     }
 
-    /* Just outside should be 0 */
+    // Just outside should be 0
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 2), 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 6, 2), 0);
 
@@ -2227,9 +2229,9 @@ static void test_gfx_sspr_scale_down(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  sspr — clip (destination extends past framebuffer edge)            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// sspr — clip (destination extends past framebuffer edge)
+// ------------------------------------------------------------------
 
 static void test_gfx_sspr_clip(void)
 {
@@ -2243,17 +2245,17 @@ static void test_gfx_sspr_clip(void)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Destination extends 4 pixels past right edge — should not crash */
+    // Destination extends 4 pixels past right edge — should not crash
     dtr_gfx_sspr(gfx, 0, 0, 8, 8, TW - 4, 0, 8, 8);
 
-    /* Visible part: x = TW-4 .. TW-1 */
+    // Visible part: x = TW-4 .. TW-1
     for (int y = 0; y < 8; ++y) {
         for (int x = TW - 4; x < TW; ++x) {
             DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), 2);
         }
     }
 
-    /* Just before the visible region */
+    // Just before the visible region
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, TW - 5, 0), 0);
 
     gfx->sheet.pixels = NULL;
@@ -2261,9 +2263,9 @@ static void test_gfx_sspr_clip(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  sspr — zero/negative dimensions (safety)                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// sspr — zero/negative dimensions (safety)
+// ------------------------------------------------------------------
 
 static void test_gfx_sspr_zero_dims(void)
 {
@@ -2277,11 +2279,11 @@ static void test_gfx_sspr_zero_dims(void)
     gfx->sheet.width  = 8;
     gfx->sheet.height = 8;
 
-    /* Zero source width — should be a no-op */
+    // Zero source width — should be a no-op
     dtr_gfx_sspr(gfx, 0, 0, 0, 4, 0, 0, 4, 4);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
-    /* Zero destination height — should be a no-op */
+    // Zero destination height — should be a no-op
     dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 4, 0);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
@@ -2290,25 +2292,25 @@ static void test_gfx_sspr_zero_dims(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  map_draw (batch tilemap blit from sprite sheet)                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map_draw (batch tilemap blit from sprite sheet)
+// ------------------------------------------------------------------
 
 static void test_gfx_map_draw_basic(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    /* 16x16 sheet, one 8x8 tile filled with colour 5 */
+    // 16x16 sheet, one 8x8 tile filled with colour 5
     uint8_t sheet_data[16 * 16];
 
     memset(sheet_data, 0, sizeof(sheet_data));
-    /* Fill tile 0 (top-left 8x8 region) with colour 5 */
+    // Fill tile 0 (top-left 8x8 region) with colour 5
     for (int r = 0; r < 8; ++r) {
         for (int c = 0; c < 8; ++c) {
             sheet_data[r * 16 + c] = 5;
         }
     }
-    /* Fill tile 1 (top-right 8x8 region) with colour 7 */
+    // Fill tile 1 (top-right 8x8 region) with colour 7
     for (int r = 0; r < 8; ++r) {
         for (int c = 0; c < 8; ++c) {
             sheet_data[r * 16 + 8 + c] = 7;
@@ -2324,16 +2326,16 @@ static void test_gfx_map_draw_basic(void)
     gfx->sheet.rows   = 2;
     gfx->sheet.count  = 4;
 
-    /* 2x1 map: tile indices 1-based (1 = sprite 0, 2 = sprite 1) */
+    // 2x1 map: tile indices 1-based (1 = sprite 0, 2 = sprite 1)
     int32_t tiles[] = {1, 2};
 
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_map_draw(gfx, tiles, 2, 1, 0, 0, 2, 1, 0, 0, 8, 8);
 
-    /* Tile 0 → colour 5 at (0,0) */
+    // Tile 0 → colour 5 at (0,0)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 5);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 7), 5);
-    /* Tile 1 → colour 7 at (8,0) */
+    // Tile 1 → colour 7 at (8,0)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 0), 7);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 7), 7);
 
@@ -2358,7 +2360,7 @@ static void test_gfx_map_draw_empty_tiles(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Tile value 0 = empty, should not draw anything */
+    // Tile value 0 = empty, should not draw anything
     int32_t tiles[] = {0, 0, 0, 0};
 
     dtr_gfx_cls(gfx, 0);
@@ -2377,10 +2379,10 @@ static void test_gfx_map_draw_null_inputs(void)
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_cls(gfx, 0);
 
-    /* NULL tiles — should not crash */
+    // NULL tiles — should not crash
     dtr_gfx_map_draw(gfx, NULL, 2, 2, 0, 0, 2, 2, 0, 0, 8, 8);
 
-    /* NULL sheet — should not crash */
+    // NULL sheet — should not crash
     int32_t tiles[] = {1};
     dtr_gfx_map_draw(gfx, tiles, 1, 1, 0, 0, 1, 1, 0, 0, 8, 8);
 
@@ -2408,15 +2410,17 @@ static void test_gfx_map_draw_with_camera(void)
 
     int32_t tiles[] = {1};
 
-    /* Camera offset shifts tile left by 4 pixels */
+    // Camera offset shifts tile left by 4 pixels
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_camera(gfx, 4, 0);
     dtr_gfx_map_draw(gfx, tiles, 1, 1, 0, 0, 1, 1, 0, 0, 8, 8);
 
-    /* Tile at world (0,0) drawn at screen (-4,0); pget uses world coords.
+    /*
+     * Tile at world (0,0) drawn at screen (-4,0); pget uses world coords.
      * World x=4 → screen x=0 → visible, filled with colour 9.
      * World x=7 → screen x=3 → visible.
-     * World x=8 → screen x=4 → past the tile → should be 0.            */
+     * World x=8 → screen x=4 → past the tile → should be 0.
+     */
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 4, 0), 9);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 0), 9);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 0), 0);
@@ -2427,9 +2431,9 @@ static void test_gfx_map_draw_with_camera(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  spr_rot — fill pattern and camera paths                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// spr_rot — fill pattern and camera paths
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_rot_with_pattern(void)
 {
@@ -2450,11 +2454,11 @@ static void test_gfx_spr_rot_with_pattern(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Checkerboard fill pattern */
+    // Checkerboard fill pattern
     gfx->fill_pattern = 0x5A5A;
     dtr_gfx_spr_rot(gfx, 0, 4, 4, 0.0f, 4, 4);
 
-    /* Some pixels drawn, some masked by pattern */
+    // Some pixels drawn, some masked by pattern
     drawn = 0;
     blank = 0;
     for (int32_t i = 0; i < TW * TH; ++i) {
@@ -2491,7 +2495,7 @@ static void test_gfx_spr_rot_with_camera(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Camera shifts drawing; some pixels should still appear */
+    // Camera shifts drawing; some pixels should still appear
     dtr_gfx_camera(gfx, 2, 2);
     dtr_gfx_spr_rot(gfx, 0, 4, 4, 0.5f, 4, 4);
 
@@ -2526,7 +2530,7 @@ static void test_gfx_spr_rot_offscreen(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Entirely off-screen: early reject path */
+    // Entirely off-screen: early reject path
     dtr_gfx_spr_rot(gfx, 0, -100, -100, 0.0f, 4, 4);
 
     for (int32_t i = 0; i < TW * TH; ++i) {
@@ -2538,9 +2542,9 @@ static void test_gfx_spr_rot_offscreen(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  spr_affine — fill pattern and camera paths                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// spr_affine — fill pattern and camera paths
+// ------------------------------------------------------------------
 
 static void test_gfx_spr_affine_with_pattern(void)
 {
@@ -2634,7 +2638,7 @@ static void test_gfx_spr_affine_offscreen(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* Entirely off-screen */
+    // Entirely off-screen
     dtr_gfx_spr_affine(gfx, 0, -100, -100, 4.0f, 4.0f, 1.0f, 0.0f);
 
     for (int32_t i = 0; i < TW * TH; ++i) {
@@ -2664,7 +2668,7 @@ static void test_gfx_spr_affine_rotated(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* 45-degree rotation: rot_x=cos(45°)≈0.707, rot_y=sin(45°)≈0.707 */
+    // 45-degree rotation: rot_x=cos(45°)≈0.707, rot_y=sin(45°)≈0.707
     dtr_gfx_spr_affine(gfx, 0, 8, 8, 4.0f, 4.0f, 0.707f, 0.707f);
 
     found = 0;
@@ -2680,9 +2684,9 @@ static void test_gfx_spr_affine_rotated(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  sspr — fill pattern and camera paths                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// sspr — fill pattern and camera paths
+// ------------------------------------------------------------------
 
 static void test_gfx_sspr_with_pattern(void)
 {
@@ -2744,10 +2748,10 @@ static void test_gfx_sspr_with_camera(void)
     dtr_gfx_camera(gfx, 4, 4);
     dtr_gfx_sspr(gfx, 0, 0, 8, 8, 0, 0, 8, 8);
 
-    /* Drawn at screen (-4,-4) to (3,3); pixel at world (4,4)→screen (0,0) */
+    // Drawn at screen (-4,-4) to (3,3); pixel at world (4,4)→screen (0,0)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 4, 4), 11);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 7), 11);
-    /* World (8,8) → screen (4,4): past the 8x8 dest region */
+    // World (8,8) → screen (4,4): past the 8x8 dest region
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 0);
 
     dtr_gfx_camera(gfx, 0, 0);
@@ -2784,18 +2788,18 @@ static void test_gfx_sspr_offscreen(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  map_draw — fill pattern and transparency paths                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// map_draw — fill pattern and transparency paths
+// ------------------------------------------------------------------
 
 static void test_gfx_map_draw_transparency(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     uint8_t         sheet_data[8 * 8];
 
-    /* Fill sheet with colour 0 (transparent by default) */
+    // Fill sheet with colour 0 (transparent by default)
     memset(sheet_data, 0, sizeof(sheet_data));
-    /* Set a few pixels to non-transparent colour */
+    // Set a few pixels to non-transparent colour
     sheet_data[0] = 5;
 
     gfx->sheet.pixels = sheet_data;
@@ -2812,9 +2816,9 @@ static void test_gfx_map_draw_transparency(void)
     dtr_gfx_cls(gfx, 7);
     dtr_gfx_map_draw(gfx, tiles, 1, 1, 0, 0, 1, 1, 0, 0, 8, 8);
 
-    /* Pixel (0,0) has colour 5 from sprite */
+    // Pixel (0,0) has colour 5 from sprite
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 5);
-    /* Pixel (1,0) was transparent (colour 0), so background 7 shows through */
+    // Pixel (1,0) was transparent (colour 0), so background 7 shows through
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 7);
 
     gfx->sheet.pixels = NULL;
@@ -2882,15 +2886,15 @@ static void test_gfx_map_draw_partial_clip(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    /* 3x3 tile map drawn at (-4,-4): partially off-screen */
+    // 3x3 tile map drawn at (-4,-4): partially off-screen
     int32_t tiles[] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
 
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_map_draw(gfx, tiles, 3, 3, 0, 0, 3, 3, -4, -4, 8, 8);
 
-    /* Top-left tile is mostly off-screen, but pixels at (4,4) visible */
+    // Top-left tile is mostly off-screen, but pixels at (4,4) visible
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 4);
-    /* Bottom-right corner of last tile at (19,19): off-screen (fb=16x16) */
+    // Bottom-right corner of last tile at (19,19): off-screen (fb=16x16)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 15), 4);
 
     gfx->sheet.pixels = NULL;
@@ -2898,9 +2902,9 @@ static void test_gfx_map_draw_partial_clip(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  print — camera and clipping paths                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// print — camera and clipping paths
+// ------------------------------------------------------------------
 
 static void test_gfx_print_with_camera(void)
 {
@@ -2911,7 +2915,7 @@ static void test_gfx_print_with_camera(void)
     dtr_gfx_camera(gfx, 2, 0);
     dtr_gfx_print(gfx, "A", 0, 0, 7);
 
-    /* Some pixels should still be visible */
+    // Some pixels should still be visible
     found = 0;
     for (int32_t i = 0; i < TW * TH; ++i) {
         if (gfx->framebuffer[i] == 7) {
@@ -2932,7 +2936,7 @@ static void test_gfx_print_offscreen(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_print(gfx, "A", -100, -100, 7);
 
-    /* Entirely off-screen: no pixels drawn */
+    // Entirely off-screen: no pixels drawn
     for (int32_t i = 0; i < TW * TH; ++i) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[i], 0);
     }
@@ -2960,7 +2964,7 @@ static void test_gfx_print_with_pattern(void)
             ++blank;
         }
     }
-    /* Pattern should mask some pixels */
+    // Pattern should mask some pixels
     DTR_ASSERT(drawn > 0);
     DTR_ASSERT(blank > 0);
 
@@ -2969,9 +2973,9 @@ static void test_gfx_print_with_pattern(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Print — custom font actually renders pixels                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Print — custom font actually renders pixels
+// ------------------------------------------------------------------
 
 static void test_gfx_print_custom_font_draws(void)
 {
@@ -2981,10 +2985,12 @@ static void test_gfx_print_custom_font_draws(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Build a 16×8 sheet with two 8×8 character cells.
-     * Cell 0 = space (blank), Cell 1 = 'A' (filled). */
+    /*
+     * Build a 16×8 sheet with two 8×8 character cells.
+     * Cell 0 = space (blank), Cell 1 = 'A' (filled).
+     */
     memset(sheet_data, 0, sizeof(sheet_data));
-    /* Fill the second cell (columns 8-15) with colour 5 */
+    // Fill the second cell (columns 8-15) with colour 5
     for (int32_t row = 0; row < 8; ++row) {
         for (int32_t col = 8; col < 16; ++col) {
             sheet_data[row * 16 + col] = 5;
@@ -3000,10 +3006,10 @@ static void test_gfx_print_custom_font_draws(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 2;
 
-    /* Custom font: 8×8, starting at ASCII ' ' (32), 2 chars */
+    // Custom font: 8×8, starting at ASCII ' ' (32), 2 chars
     dtr_gfx_font(gfx, 0, 0, 8, 8, ' ', 2);
 
-    /* Print '!' which is font index 1 → the filled cell */
+    // Print '!' which is font index 1 → the filled cell
     dtr_gfx_print(gfx, "!", 0, 0, 5);
 
     count = 0;
@@ -3020,9 +3026,9 @@ static void test_gfx_print_custom_font_draws(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Print — out-of-range characters produce no pixels                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Print — out-of-range characters produce no pixels
+// ------------------------------------------------------------------
 
 static void test_gfx_print_special_chars(void)
 {
@@ -3030,7 +3036,7 @@ static void test_gfx_print_special_chars(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Characters outside printable ASCII (DEL=127, tab=9) should be skipped */
+    // Characters outside printable ASCII (DEL=127, tab=9) should be skipped
     dtr_gfx_print(gfx, "\x7F\x01\x09", 0, 0, 7);
 
     for (int32_t i = 0; i < TW * TH; ++i) {
@@ -3041,9 +3047,9 @@ static void test_gfx_print_special_chars(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Print — draw palette remap applies to text colour                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Print — draw palette remap applies to text colour
+// ------------------------------------------------------------------
 
 static void test_gfx_print_pal_remap(void)
 {
@@ -3053,7 +3059,7 @@ static void test_gfx_print_pal_remap(void)
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Remap colour 7 → 3 for drawing */
+    // Remap colour 7 → 3 for drawing
     dtr_gfx_pal(gfx, 7, 3, false);
     dtr_gfx_print(gfx, "A", 0, 0, 7);
 
@@ -3067,25 +3073,27 @@ static void test_gfx_print_pal_remap(void)
             ++col3;
         }
     }
-    /* Colour 7 should NOT appear; colour 3 should have the glyph pixels */
+    // Colour 7 should NOT appear; colour 3 should have the glyph pixels
     DTR_ASSERT_EQ_INT(col7, 0);
     DTR_ASSERT(col3 > 0);
 
-    /* Reset palette */
+    // Reset palette
     dtr_gfx_pal(gfx, 7, 7, false);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Print — text wrapping at framebuffer right edge                    */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Print — text wrapping at framebuffer right edge
+// ------------------------------------------------------------------
 
 static void test_gfx_print_right_edge(void)
 {
-    /* FB width = 16; built-in font is 4px wide + 1px gap = 5px per char.
+    /*
+     * FB width = 16; built-in font is 4px wide + 1px gap = 5px per char.
      * Printing 4 characters = 20px total → last char extends past edge.
-     * Characters that start off-screen should be clipped but not crash. */
+     * Characters that start off-screen should be clipped but not crash.
+     */
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     int32_t         adv;
     int32_t         count;
@@ -3101,16 +3109,16 @@ static void test_gfx_print_right_edge(void)
             ++count;
         }
     }
-    /* Some pixels drawn, but not all 4 chars fully visible */
+    // Some pixels drawn, but not all 4 chars fully visible
     DTR_ASSERT(count > 0);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Print — very long multi-line string                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Print — very long multi-line string
+// ------------------------------------------------------------------
 
 static void test_gfx_print_multiline_stress(void)
 {
@@ -3120,32 +3128,32 @@ static void test_gfx_print_multiline_stress(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_print(gfx, "A\nB\nC\nD\nE\nF", 0, 0, 7);
 
-    /* 6 lines × DTR_FONT_H=6 = 36px; FB height=16 → last lines clipped */
+    // 6 lines × DTR_FONT_H=6 = 36px; FB height=16 → last lines clipped
     count = 0;
     for (int32_t i = 0; i < TW * TH; ++i) {
         if (gfx->framebuffer[i] == 7) {
             ++count;
         }
     }
-    /* At least some pixels visible */
+    // At least some pixels visible
     DTR_ASSERT(count > 0);
-    /* cursor_y should have advanced through all lines */
+    // cursor_y should have advanced through all lines
     DTR_ASSERT(gfx->cursor_y > TH);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Map draw — viewport offset (src_x/src_y > 0)                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Map draw — viewport offset (src_x/src_y > 0)
+// ------------------------------------------------------------------
 
 static void test_gfx_map_draw_viewport_offset(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
-    uint8_t         sheet_data[16 * 8]; /* 2×1 tiles, each 8×8 */
+    uint8_t         sheet_data[16 * 8]; // 2×1 tiles, each 8×8
 
-    /* Tile 0 (cols 0-7) = colour 2, Tile 1 (cols 8-15) = colour 5 */
+    // Tile 0 (cols 0-7) = colour 2, Tile 1 (cols 8-15) = colour 5
     for (int32_t row = 0; row < 8; ++row) {
         for (int32_t col = 0; col < 8; ++col) {
             sheet_data[row * 16 + col] = 2;
@@ -3164,17 +3172,17 @@ static void test_gfx_map_draw_viewport_offset(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 2;
 
-    /* 3×1 map: [tile1, tile2, tile1] (1-based tile IDs) */
+    // 3×1 map: [tile1, tile2, tile1] (1-based tile IDs)
     int32_t tiles[] = {1, 2, 1};
 
     dtr_gfx_cls(gfx, 0);
 
-    /* Draw starting from tile column 1 (skip first tile), 2 tiles wide */
+    // Draw starting from tile column 1 (skip first tile), 2 tiles wide
     dtr_gfx_map_draw(gfx, tiles, 3, 1, 1, 0, 2, 1, 0, 0, 8, 8);
 
-    /* First visible tile should be tile 2 (colour 5) */
+    // First visible tile should be tile 2 (colour 5)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 4, 4), 5);
-    /* Second visible tile should be tile 1 (colour 2) */
+    // Second visible tile should be tile 1 (colour 2)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 12, 4), 2);
 
     gfx->sheet.pixels = NULL;
@@ -3182,16 +3190,16 @@ static void test_gfx_map_draw_viewport_offset(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Map draw — non-square tiles (tile_pw != tile_ph)                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Map draw — non-square tiles (tile_pw != tile_ph)
+// ------------------------------------------------------------------
 
 static void test_gfx_map_draw_nonsquare_tiles(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
-    uint8_t         sheet_data[16 * 4]; /* 16×4 sheet */
+    uint8_t         sheet_data[16 * 4]; // 16×4 sheet
 
-    /* Single 16×4 tile filled with colour 3 */
+    // Single 16×4 tile filled with colour 3
     memset(sheet_data, 3, sizeof(sheet_data));
 
     gfx->sheet.pixels = sheet_data;
@@ -3208,11 +3216,11 @@ static void test_gfx_map_draw_nonsquare_tiles(void)
     dtr_gfx_cls(gfx, 0);
     dtr_gfx_map_draw(gfx, tiles, 1, 1, 0, 0, 1, 1, 0, 0, 16, 4);
 
-    /* Pixels inside the tile area should be drawn */
+    // Pixels inside the tile area should be drawn
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 3);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 3), 3);
 
-    /* Pixel below the tile (row 4) should still be background */
+    // Pixel below the tile (row 4) should still be background
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 4), 0);
 
     gfx->sheet.pixels = NULL;
@@ -3220,26 +3228,26 @@ static void test_gfx_map_draw_nonsquare_tiles(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Zero-size framebuffer                                              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Zero-size framebuffer
+// ------------------------------------------------------------------
 
 static void test_gfx_create_zero_size(void)
 {
     dtr_graphics_t *gfx;
 
-    /* Zero dimensions — should either return NULL or handle gracefully */
+    // Zero dimensions — should either return NULL or handle gracefully
     gfx = dtr_gfx_create(0, 0);
     if (gfx != NULL) {
         dtr_gfx_destroy(gfx);
     }
-    /* No crash is the assertion */
+    // No crash is the assertion
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Text measurement                                                   */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Text measurement
+// ------------------------------------------------------------------
 
 static void test_gfx_text_width_and_height(void)
 {
@@ -3247,26 +3255,26 @@ static void test_gfx_text_width_and_height(void)
     int32_t         w;
     int32_t         h;
 
-    /* Single character: 4px wide (no trailing spacing) */
+    // Single character: 4px wide (no trailing spacing)
     w = dtr_gfx_text_width(gfx, "A");
     DTR_ASSERT_EQ_INT(w, DTR_FONT_W);
 
-    /* Two characters: 4 + 1 + 4 = 9 */
+    // Two characters: 4 + 1 + 4 = 9
     w = dtr_gfx_text_width(gfx, "AB");
     DTR_ASSERT_EQ_INT(w, DTR_FONT_W * 2 + 1);
 
-    /* Multi-line: widest line wins */
+    // Multi-line: widest line wins
     w = dtr_gfx_text_width(gfx, "AB\nC");
     DTR_ASSERT_EQ_INT(w, DTR_FONT_W * 2 + 1);
 
-    /* Height: 1 line = DTR_FONT_H, 2 lines = 2*DTR_FONT_H */
+    // Height: 1 line = DTR_FONT_H, 2 lines = 2*DTR_FONT_H
     h = dtr_gfx_text_height(gfx, "A");
     DTR_ASSERT_EQ_INT(h, DTR_FONT_H);
 
     h = dtr_gfx_text_height(gfx, "A\nB");
     DTR_ASSERT_EQ_INT(h, DTR_FONT_H * 2);
 
-    /* Empty: width = 0, height = 1 line */
+    // Empty: width = 0, height = 1 line
     w = dtr_gfx_text_width(gfx, "");
     DTR_ASSERT_EQ_INT(w, 0);
     h = dtr_gfx_text_height(gfx, "");
@@ -3276,9 +3284,9 @@ static void test_gfx_text_width_and_height(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main                                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Main
+// ------------------------------------------------------------------
 
 int main(int argc, char *argv[])
 {

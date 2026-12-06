@@ -29,7 +29,8 @@ Follow the rules in [docs/code-style.md](docs/code-style.md). The key points:
 - C11 with `stdint.h` types (`int32_t`, `uint8_t`, …)
 - 4-space indentation, 100-character line limit
 - `dtr_` prefix for public functions, `prv_` prefix for file-static helpers
-- `/* */` block comments only — no `//` comments
+- `//` for single-line comments; `/* */` with a leading `*` on each line for
+  multi-line comments; `/** */` only for Doxygen documentation
 - Declare variables at the start of each block
 
 ## Adding a New API Namespace

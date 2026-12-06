@@ -15,11 +15,11 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* ------------------------------------------------------------------------ */
-/*  Compile-time defaults — every value overridable via CMake cache          */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Compile-time defaults — every value overridable via CMake cache
+// ------------------------------------------------------------------------
 
-/* Display */
+// Display
 #ifndef CONSOLE_FB_WIDTH
 #define CONSOLE_FB_WIDTH 320
 #endif
@@ -36,13 +36,13 @@
 #define CONSOLE_PALETTE_SIZE 256
 #endif
 #ifndef CONSOLE_WINDOW_SCALE
-#define CONSOLE_WINDOW_SCALE 3 /* Default window size = framebuffer x this */
+#define CONSOLE_WINDOW_SCALE 3 // Default window size = framebuffer x this
 #endif
 #ifndef CONSOLE_MAX_WINDOW_SIZE
 #define CONSOLE_MAX_WINDOW_SIZE 16384
 #endif
 
-/* Sprites */
+// Sprites
 #ifndef CONSOLE_MAX_SPRITES
 #define CONSOLE_MAX_SPRITES 256
 #endif
@@ -50,7 +50,7 @@
 #define CONSOLE_SPRITE_FLAGS 8
 #endif
 
-/* Maps */
+// Maps
 #ifndef CONSOLE_MAX_MAPS
 #define CONSOLE_MAX_MAPS 32
 #endif
@@ -61,12 +61,12 @@
 #define CONSOLE_MAX_MAP_OBJECTS 512
 #endif
 
-/* Audio */
+// Audio
 #ifndef CONSOLE_MAX_CHANNELS
 #define CONSOLE_MAX_CHANNELS 16
 #endif
 
-/* Draw list */
+// Draw list
 #ifndef CONSOLE_MAX_DRAW_CMDS
 #define CONSOLE_MAX_DRAW_CMDS 1024
 #endif
@@ -77,7 +77,7 @@
 #define CONSOLE_AUDIO_BUFFER 2048
 #endif
 
-/* Runtime */
+// Runtime
 #ifndef CONSOLE_TARGET_FPS
 #define CONSOLE_TARGET_FPS 60
 #endif
@@ -91,7 +91,7 @@
 #define CONSOLE_VERSION "0.5.6"
 #endif
 
-/* Convenience aliases used by subsystem code */
+// Convenience aliases used by subsystem code
 #ifndef CONSOLE_FPS
 #define CONSOLE_FPS CONSOLE_TARGET_FPS
 #endif
@@ -111,25 +111,25 @@
 #define CONSOLE_JS_MEM_MB CONSOLE_JS_HEAP_MB
 #endif
 
-/* Profiler */
+// Profiler
 #ifndef CONSOLE_MAX_PERF_MARKERS
 #define CONSOLE_MAX_PERF_MARKERS 16
 #endif
 #define CONSOLE_PERF_LABEL_LEN 32
 
-/* Dev */
+// Dev
 #ifndef DEV_BUILD
 #define DEV_BUILD 0
 #endif
 
-/* Array element count helper */
+// Array element count helper
 #ifndef countof
 #define countof(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-/* ------------------------------------------------------------------------ */
-/*  Memory macros — use stdlib so consumers aren't forced to link SDL        */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Memory macros — use stdlib so consumers aren't forced to link SDL
+// ------------------------------------------------------------------------
 
 #ifndef DTR_MALLOC
 #define DTR_MALLOC(size) malloc(size)
@@ -144,9 +144,9 @@
 #define DTR_FREE(ptr) free(ptr)
 #endif
 
-/* ------------------------------------------------------------------------ */
-/*  Forward declarations (typedef once — subsystem headers define bodies)    */
-/* ------------------------------------------------------------------------ */
+// ------------------------------------------------------------------------
+// Forward declarations (typedef once — subsystem headers define bodies)
+// ------------------------------------------------------------------------
 
 typedef struct dtr_graphics      dtr_graphics_t;
 typedef struct dtr_audio         dtr_audio_t;
@@ -160,4 +160,4 @@ typedef struct dtr_postfx        dtr_postfx_t;
 typedef struct dtr_runtime       dtr_runtime_t;
 typedef struct dtr_tween         dtr_tween_t;
 
-#endif /* DTR_CONSOLE_DEFS_H */
+#endif // DTR_CONSOLE_DEFS_H

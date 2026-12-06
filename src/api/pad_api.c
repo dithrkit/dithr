@@ -99,7 +99,7 @@ void dtr_pad_api_register(JSContext *ctx, JSValue global)
     ns = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, ns, js_pad_funcs, countof(js_pad_funcs));
 
-    /* Button constants */
+    // Button constants
     JS_SetPropertyStr(ctx, ns, "UP", JS_NewInt32(ctx, DTR_PAD_UP));
     JS_SetPropertyStr(ctx, ns, "DOWN", JS_NewInt32(ctx, DTR_PAD_DOWN));
     JS_SetPropertyStr(ctx, ns, "LEFT", JS_NewInt32(ctx, DTR_PAD_LEFT));
@@ -115,7 +115,7 @@ void dtr_pad_api_register(JSContext *ctx, JSValue global)
     JS_SetPropertyStr(ctx, ns, "START", JS_NewInt32(ctx, DTR_PAD_START));
     JS_SetPropertyStr(ctx, ns, "SELECT", JS_NewInt32(ctx, DTR_PAD_SELECT));
 
-    /* Axis constants */
+    // Axis constants
     JS_SetPropertyStr(ctx, ns, "LX", JS_NewInt32(ctx, DTR_PAD_AXIS_LX));
     JS_SetPropertyStr(ctx, ns, "LY", JS_NewInt32(ctx, DTR_PAD_AXIS_LY));
     JS_SetPropertyStr(ctx, ns, "RX", JS_NewInt32(ctx, DTR_PAD_AXIS_RX));

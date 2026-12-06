@@ -11,7 +11,7 @@
 
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4244) /* QuickJS-NG: int64_t -> int32_t in quickjs.h */
+#pragma warning(disable : 4244) // QuickJS-NG: int64_t -> int32_t in quickjs.h
 #endif
 
 #include "quickjs.h"
@@ -20,4 +20,4 @@
 #pragma warning(pop)
 #endif
 
-#endif /* DTR_QUICKJS_COMPAT_H */
+#endif // DTR_QUICKJS_COMPAT_H

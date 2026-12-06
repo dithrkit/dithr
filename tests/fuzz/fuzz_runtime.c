@@ -14,13 +14,13 @@
 #include <stdint.h>
 #include <string.h>
 
-/* libFuzzer entry point */
+// libFuzzer entry point
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dtr_runtime_t *rt;
     char          *src;
 
-    /* Skip very large inputs */
+    // Skip very large inputs
     if (size > 4096) {
         return 0;
     }
@@ -30,7 +30,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
 
-    /* NUL-terminate the input for JS_Eval */
+    // NUL-terminate the input for JS_Eval
     src = SDL_malloc(size + 1);
     if (src != NULL) {
         memcpy(src, data, size);

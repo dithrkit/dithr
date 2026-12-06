@@ -9,9 +9,9 @@
 
 #include <stdio.h>
 
-/* ================================================================== */
-/*  Mouse state tests                                                  */
-/* ================================================================== */
+// ==================================================================
+// Mouse state tests
+// ==================================================================
 
 static void test_mouse_create_destroy(void)
 {
@@ -30,7 +30,7 @@ static void test_mouse_create_destroy(void)
 
 static void test_mouse_destroy_null(void)
 {
-    dtr_mouse_destroy(NULL); /* must not crash */
+    dtr_mouse_destroy(NULL); // must not crash
     DTR_PASS();
 }
 
@@ -52,7 +52,7 @@ static void test_mouse_btn_set_and_query(void)
 
     mouse = dtr_mouse_create();
 
-    /* Simulate a left-click */
+    // Simulate a left-click
     mouse->btn_current[DTR_MOUSE_LEFT] = true;
     DTR_ASSERT(dtr_mouse_btn(mouse, DTR_MOUSE_LEFT));
     DTR_ASSERT(!dtr_mouse_btn(mouse, DTR_MOUSE_RIGHT));
@@ -70,16 +70,16 @@ static void test_mouse_btnp(void)
 
     mouse = dtr_mouse_create();
 
-    /* Frame 1: press left */
+    // Frame 1: press left
     mouse->btn_current[DTR_MOUSE_LEFT] = true;
     mouse->btn_pressed[DTR_MOUSE_LEFT] = true;
     DTR_ASSERT(dtr_mouse_btnp(mouse, DTR_MOUSE_LEFT));
 
-    /* Frame 2: held */
+    // Frame 2: held
     dtr_mouse_update(mouse);
     DTR_ASSERT(!dtr_mouse_btnp(mouse, DTR_MOUSE_LEFT));
 
-    /* Frame 3: release then re-press */
+    // Frame 3: release then re-press
     dtr_mouse_update(mouse);
     mouse->btn_current[DTR_MOUSE_LEFT] = false;
     DTR_ASSERT(!dtr_mouse_btnp(mouse, DTR_MOUSE_LEFT));
@@ -137,9 +137,9 @@ static void test_mouse_update_copies_previous(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Gamepad state tests                                                */
-/* ================================================================== */
+// ==================================================================
+// Gamepad state tests
+// ==================================================================
 
 static void test_gamepad_create_destroy(void)
 {
@@ -149,7 +149,7 @@ static void test_gamepad_create_destroy(void)
     DTR_ASSERT(gp != NULL);
     DTR_ASSERT_EQ_INT(gp->count, 0);
 
-    /* All pads should have default deadzone */
+    // All pads should have default deadzone
     for (int32_t i = 0; i < DTR_MAX_GAMEPADS; ++i) {
         DTR_ASSERT_NEAR(gp->pads[i].deadzone, 0.15f, 0.001f);
         DTR_ASSERT(!gp->pads[i].connected);
@@ -161,7 +161,7 @@ static void test_gamepad_create_destroy(void)
 
 static void test_gamepad_destroy_null(void)
 {
-    dtr_gamepad_destroy(NULL); /* must not crash */
+    dtr_gamepad_destroy(NULL); // must not crash
     DTR_PASS();
 }
 
@@ -209,7 +209,7 @@ static void test_gamepad_deadzone(void)
     dtr_gamepad_set_deadzone(gp, 0.25f, 0);
     DTR_ASSERT_NEAR(dtr_gamepad_get_deadzone(gp, 0), 0.25f, 0.001f);
 
-    /* Other pads should keep default */
+    // Other pads should keep default
     DTR_ASSERT_NEAR(dtr_gamepad_get_deadzone(gp, 1), 0.15f, 0.001f);
 
     dtr_gamepad_destroy(gp);
@@ -229,9 +229,9 @@ static void test_gamepad_axis_default_zero(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Gamepad button / axis via direct struct manipulation                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Gamepad button / axis via direct struct manipulation
+// ------------------------------------------------------------------
 
 static void test_gamepad_btn_set_and_query(void)
 {
@@ -239,16 +239,16 @@ static void test_gamepad_btn_set_and_query(void)
 
     gp = dtr_gamepad_create();
 
-    /* Simulate a connected pad (without SDL handle) */
+    // Simulate a connected pad (without SDL handle)
     gp->pads[0].connected = true;
     gp->count             = 1;
 
-    /* Press button A */
+    // Press button A
     gp->pads[0].btn_current[DTR_PAD_A] = true;
     DTR_ASSERT(dtr_gamepad_btn(gp, DTR_PAD_A, 0));
     DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_B, 0));
 
-    /* Release */
+    // Release
     gp->pads[0].btn_current[DTR_PAD_A] = false;
     DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_A, 0));
 
@@ -264,11 +264,11 @@ static void test_gamepad_btnp(void)
     gp->pads[0].connected = true;
     gp->count             = 1;
 
-    /* Frame 1: press A */
+    // Frame 1: press A
     gp->pads[0].btn_pressed[DTR_PAD_A] = true;
     DTR_ASSERT(dtr_gamepad_btnp(gp, DTR_PAD_A, 0));
 
-    /* Clear pressed flag (as update would) */
+    // Clear pressed flag (as update would)
     gp->pads[0].btn_pressed[DTR_PAD_A] = false;
     DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_A, 0));
 
@@ -282,13 +282,13 @@ static void test_gamepad_btn_out_of_range(void)
 
     gp = dtr_gamepad_create();
 
-    /* Index out of range */
+    // Index out of range
     DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_A, -1));
     DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_A, DTR_MAX_GAMEPADS));
     DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_A, -1));
     DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_A, DTR_MAX_GAMEPADS));
 
-    /* Button out of range */
+    // Button out of range
     gp->pads[0].connected = true;
     gp->count             = 1;
     DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_BTN_COUNT, 0));
@@ -309,11 +309,11 @@ static void test_gamepad_axis_set_and_query(void)
     gp->pads[0].axes[DTR_PAD_AXIS_LX] = 0.75f;
     DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_LX, 0), 0.75f, 0.001f);
 
-    /* Out-of-range index */
+    // Out-of-range index
     DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_LX, -1), 0.0f, 0.001f);
     DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_LX, DTR_MAX_GAMEPADS), 0.0f, 0.001f);
 
-    /* Out-of-range axis */
+    // Out-of-range axis
     DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_COUNT, 0), 0.0f, 0.001f);
 
     dtr_gamepad_destroy(gp);
@@ -338,11 +338,11 @@ static void test_gamepad_name_default(void)
 
     gp = dtr_gamepad_create();
 
-    /* Connected pad without a name set */
+    // Connected pad without a name set
     name = dtr_gamepad_name(gp, 0);
     DTR_ASSERT(name != NULL);
 
-    /* Out-of-range returns empty string */
+    // Out-of-range returns empty string
     name = dtr_gamepad_name(gp, -1);
     DTR_ASSERT(name != NULL);
     DTR_ASSERT(name[0] == '\0');
@@ -361,13 +361,13 @@ static void test_gamepad_update_deadzone(void)
 
     gp                    = dtr_gamepad_create();
     gp->pads[0].connected = true;
-    gp->pads[0].handle    = NULL; /* update skips pads without handle */
+    gp->pads[0].handle    = NULL; // update skips pads without handle
     gp->count             = 1;
 
-    /* Axis below deadzone should be zeroed — but update skips NULL handle */
+    // Axis below deadzone should be zeroed — but update skips NULL handle
     gp->pads[0].axes[DTR_PAD_AXIS_LX] = 0.1f;
     dtr_gamepad_update(gp);
-    /* With NULL handle, update skips this pad */
+    // With NULL handle, update skips this pad
     DTR_ASSERT_NEAR(gp->pads[0].axes[DTR_PAD_AXIS_LX], 0.1f, 0.001f);
 
     dtr_gamepad_destroy(gp);
@@ -380,11 +380,11 @@ static void test_gamepad_deadzone_out_of_range(void)
 
     gp = dtr_gamepad_create();
 
-    /* Out-of-range set should not crash */
+    // Out-of-range set should not crash
     dtr_gamepad_set_deadzone(gp, 0.3f, -1);
     dtr_gamepad_set_deadzone(gp, 0.3f, DTR_MAX_GAMEPADS);
 
-    /* Out-of-range get returns default-ish value (no crash) */
+    // Out-of-range get returns default-ish value (no crash)
     DTR_ASSERT_NEAR(dtr_gamepad_get_deadzone(gp, -1), 0.0f, 0.001f);
     DTR_ASSERT_NEAR(dtr_gamepad_get_deadzone(gp, DTR_MAX_GAMEPADS), 0.0f, 0.001f);
 
@@ -398,7 +398,7 @@ static void test_gamepad_rumble_not_connected(void)
 
     gp = dtr_gamepad_create();
 
-    /* Not connected — should silently return */
+    // Not connected — should silently return
     dtr_gamepad_rumble(gp, 0, 1000, 1000, 100);
     dtr_gamepad_rumble(gp, -1, 1000, 1000, 100);
     dtr_gamepad_rumble(gp, DTR_MAX_GAMEPADS, 1000, 1000, 100);
@@ -413,7 +413,7 @@ static void test_gamepad_rumble_triggers_not_connected(void)
 
     gp = dtr_gamepad_create();
 
-    /* Not connected — should silently return */
+    // Not connected — should silently return
     dtr_gamepad_rumble_triggers(gp, 0, 1000, 1000, 100);
     dtr_gamepad_rumble_triggers(gp, -1, 1000, 1000, 100);
     dtr_gamepad_rumble_triggers(gp, DTR_MAX_GAMEPADS, 1000, 1000, 100);
@@ -422,9 +422,9 @@ static void test_gamepad_rumble_triggers_not_connected(void)
     DTR_PASS();
 }
 
-/* ================================================================== */
-/*  Main                                                               */
-/* ================================================================== */
+// ==================================================================
+// Main
+// ==================================================================
 
 int main(int argc, char *argv[])
 {
@@ -433,7 +433,7 @@ int main(int argc, char *argv[])
 
     DTR_TEST_BEGIN("test_mouse_gamepad");
 
-    /* Mouse tests */
+    // Mouse tests
     DTR_RUN_TEST(test_mouse_create_destroy);
     DTR_RUN_TEST(test_mouse_destroy_null);
     DTR_RUN_TEST(test_mouse_btn_default_false);
@@ -443,7 +443,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_mouse_set_mapping);
     DTR_RUN_TEST(test_mouse_update_copies_previous);
 
-    /* Gamepad tests */
+    // Gamepad tests
     DTR_RUN_TEST(test_gamepad_create_destroy);
     DTR_RUN_TEST(test_gamepad_destroy_null);
     DTR_RUN_TEST(test_gamepad_btn_default_false);

@@ -14,12 +14,12 @@
 #define CON(ctx) dtr_api_get_console(ctx)
 #define AUD(ctx) (CON(ctx)->audio)
 
-/* Default prev_key pitch: C-4 (261.6 Hz) */
+// Default prev_key pitch: C-4 (261.6 Hz)
 #define DEFAULT_PREV_KEY 49
 
-/* ------------------------------------------------------------------ */
-/*  Real-time synthesis playback state                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Real-time synthesis playback state
+// ------------------------------------------------------------------
 
 /**
  * State for real-time sample generation in the audio callback.
@@ -30,27 +30,27 @@
 typedef struct dtr_synth_voice {
     SDL_AudioStream       *stream;
     MIX_Track             *track;
-    const dtr_synth_sfx_t *def;       /* live pointer into store->defs[] */
-    float                  phase;     /* oscillator phase accumulator 0..1 */
-    int32_t                note_idx;  /* current note index in pattern */
-    int32_t                note_pos;  /* sample position within current note */
-    int32_t                total_pos; /* total sample position since start */
+    const dtr_synth_sfx_t *def;       // live pointer into store->defs[]
+    float                  phase;     // oscillator phase accumulator 0..1
+    int32_t                note_idx;  // current note index in pattern
+    int32_t                note_pos;  // sample position within current note
+    int32_t                total_pos; // total sample position since start
     bool                   playing;
     bool                   looping;
     bool                   fade_out;
     int32_t                fade_rem;
-    uint32_t               noise_state; /* per-voice noise PRNG */
-    /* Parameter crossfade — smooths edits during playback */
-    uint8_t latch_pitch; /* latched pitch for current note */
-    uint8_t latch_wave;  /* latched waveform for current note */
-    uint8_t latch_fx;    /* latched effect for current note */
-    uint8_t prev_key;    /* previous note pitch (for slide) */
-    float   smooth_vol;  /* smoothed volume (0..1), ramped */
-    float   prev_vol;    /* previous note volume (for slide) */
-    float   last_out;    /* previous output sample (S16 scale) */
-    float   xfade_base;  /* output at start of crossfade */
-    int32_t xfade_rem;   /* remaining crossfade samples */
-    int32_t xfade_len;   /* initial crossfade length */
+    uint32_t               noise_state; // per-voice noise PRNG
+    // Parameter crossfade — smooths edits during playback
+    uint8_t latch_pitch; // latched pitch for current note
+    uint8_t latch_wave;  // latched waveform for current note
+    uint8_t latch_fx;    // latched effect for current note
+    uint8_t prev_key;    // previous note pitch (for slide)
+    float   smooth_vol;  // smoothed volume (0..1), ramped
+    float   prev_vol;    // previous note volume (for slide)
+    float   last_out;    // previous output sample (S16 scale)
+    float   xfade_base;  // output at start of crossfade
+    int32_t xfade_rem;   // remaining crossfade samples
+    int32_t xfade_len;   // initial crossfade length
 } dtr_synth_voice_t;
 
 /**
@@ -66,20 +66,20 @@ typedef struct dtr_synth_note_voice {
     bool             playing;
     bool             fade_out;
     int32_t          fade_rem;
-    /* Crossfade from previous note to avoid pop on rapid entry */
-    float   last_out;   /* last output sample (S16 scale) */
-    float   xfade_base; /* output at start of crossfade */
-    int32_t xfade_rem;  /* remaining crossfade samples */
+    // Crossfade from previous note to avoid pop on rapid entry
+    float   last_out;   // last output sample (S16 scale)
+    float   xfade_base; // output at start of crossfade
+    int32_t xfade_rem;  // remaining crossfade samples
 } dtr_synth_note_voice_t;
 
-/* ------------------------------------------------------------------ */
-/*  In-editor synth SFX storage                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// In-editor synth SFX storage
+// ------------------------------------------------------------------
 
 typedef struct dtr_synth_store {
     dtr_synth_sfx_t        defs[DTR_SYNTH_MAX_SFX];
-    dtr_synth_voice_t      play[4]; /* 4 pattern playback voices */
-    dtr_synth_note_voice_t note;    /* single-note preview (pre-rendered) */
+    dtr_synth_voice_t      play[4]; // 4 pattern playback voices
+    dtr_synth_note_voice_t note;    // single-note preview (pre-rendered)
     int32_t                count;
     bool                   initialized;
 } dtr_synth_store_t;
@@ -100,15 +100,15 @@ static dtr_synth_store_t *prv_get_store(void)
     return &g_store;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Real-time synthesis callback                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Real-time synthesis callback
+// ------------------------------------------------------------------
 
 #define FADE_SAMPLES     128
-#define PARAM_XFADE      128    /* crossfade length for mid-note edits */
-#define NOTE_XFADE       96     /* crossfade for rapid note preview */
-#define FADE_IN_SAMPLES  64     /* fade-in at playback start */
-#define VOL_SMOOTH_COEFF 0.005f /* exponential smoothing (~4.5ms tau) */
+#define PARAM_XFADE      128    // crossfade length for mid-note edits
+#define NOTE_XFADE       96     // crossfade for rapid note preview
+#define FADE_IN_SAMPLES  64     // fade-in at playback start
+#define VOL_SMOOTH_COEFF 0.005f // exponential smoothing (~4.5ms tau)
 
 /**
  * Generate one sample from the voice's current state, then advance.
@@ -134,18 +134,20 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
 
     spn = dtr_synth_samples_per_note(sfx->speed);
 
-    /* Determine which note we're on */
+    // Determine which note we're on
     nti  = v->note_idx;
     note = &sfx->notes[nti];
 
-    /* Latch parameters at the start of each note.
+    /*
+     * Latch parameters at the start of each note.
      * When transitioning into a rest, crossfade from the previous
      * output level to silence so the waveform doesn't cut abruptly.
      * Also crossfade when the waveform changes between consecutive
      * active notes — different wave shapes at the same phase produce
-     * a discontinuity click. */
+     * a discontinuity click.
+     */
     if (v->note_pos == 0) {
-        /* NOLINTBEGIN(bugprone-branch-clone) — same duration, different trigger */
+        // NOLINTBEGIN(bugprone-branch-clone) — same duration, different trigger
         if (note->pitch == 0 && (v->last_out > 1.0f || v->last_out < -1.0f)) {
             v->xfade_base = v->last_out;
             v->xfade_len  = PARAM_XFADE;
@@ -158,28 +160,34 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         } else if (v->total_pos > 0 && note->pitch > 0 &&
                    (note->effect == DTR_FX_FADE_IN || note->effect == DTR_FX_FADE_OUT ||
                     v->latch_fx == DTR_FX_FADE_IN || v->latch_fx == DTR_FX_FADE_OUT)) {
-            /* Always crossfade at fade-effect boundaries.
+            /*
+             * Always crossfade at fade-effect boundaries.
              * Fade curves create volume discontinuities at note
              * edges (e.g. fade-out ends at ~0 then next note
-             * jumps to full volume). */
+             * jumps to full volume).
+             */
             v->xfade_base = v->last_out;
             v->xfade_len  = PARAM_XFADE;
             v->xfade_rem  = PARAM_XFADE;
         }
-        /* NOLINTEND(bugprone-branch-clone) */
+        // NOLINTEND(bugprone-branch-clone)
         v->latch_pitch = note->pitch;
         v->latch_wave  = note->waveform;
         v->latch_fx    = note->effect;
-        /* Volume is NOT hard-set here — the exponential smoothing
+        /*
+         * Volume is NOT hard-set here — the exponential smoothing
          * below handles note-to-note volume transitions smoothly,
-         * avoiding pops from abrupt amplitude changes. */
+         * avoiding pops from abrupt amplitude changes.
+         */
     }
 
-    /* Detect mid-note waveform/pitch/effect change from a synth.set()
+    /*
+     * Detect mid-note waveform/pitch/effect change from a synth.set()
      * edit.  Start a crossfade from the previous output level to avoid
      * a waveform discontinuity.  Volume is handled separately via
      * smooth_vol ramp below (output-level crossfade causes DC-offset
-     * artifacts for pure amplitude changes). */
+     * artifacts for pure amplitude changes).
+     */
     if (v->note_pos > 0 && (note->pitch != v->latch_pitch || note->waveform != v->latch_wave ||
                             note->effect != v->latch_fx)) {
         v->xfade_base  = v->last_out;
@@ -190,9 +198,11 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         v->latch_fx    = note->effect;
     }
 
-    /* Smoothly ramp volume toward target — exponential smoothing
+    /*
+     * Smoothly ramp volume toward target — exponential smoothing
      * avoids both the pop from a step change and the subtle click
-     * from slope discontinuities in a linear ramp. */
+     * from slope discontinuities in a linear ramp.
+     */
     {
         float target_vol;
         float diff;
@@ -217,10 +227,10 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         cur_freq   = base_freq;
         sample_vol = vol;
 
-        /* Effects */
+        // Effects
         switch (note->effect) {
             case DTR_FX_SLIDE: {
-                /* Slide from previous note's pitch/vol to current */
+                // Slide from previous note's pitch/vol to current
                 float prev_freq;
 
                 prev_freq  = v->prev_key > 0 ? dtr_synth_pitch_freq(v->prev_key) : base_freq;
@@ -229,7 +239,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
                 break;
             }
             case DTR_FX_VIBRATO: {
-                /* Triangle-wave LFO at 7.5 Hz, ±quarter semitone */
+                // Triangle-wave LFO at 7.5 Hz, ±quarter semitone
                 float time_s;
                 float ttt;
 
@@ -254,8 +264,10 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
                 break;
             case DTR_FX_ARPF:
             case DTR_FX_ARPS: {
-                /* 4-note group arpeggio.
-                 * Cycles through notes (nti & ~3) .. (nti & ~3)+3. */
+                /*
+                 * 4-note group arpeggio.
+                 * Cycles through notes (nti & ~3) .. (nti & ~3)+3.
+                 */
                 float   time_s;
                 int32_t mrate;
                 int32_t ncyc;
@@ -274,8 +286,10 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
                 break;
         }
 
-        /* ADSR envelope — applied per-note when at least one
-         * timing field is non-zero (backward compatible). */
+        /*
+         * ADSR envelope — applied per-note when at least one
+         * timing field is non-zero (backward compatible).
+         */
         if ((sfx->env_attack | sfx->env_decay | sfx->env_release) != 0) {
             int32_t atk;
             int32_t dec;
@@ -307,11 +321,11 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
             sample_vol *= env;
         }
 
-        /* Advance phase */
+        // Advance phase
         v->phase += cur_freq / (float)DTR_SYNTH_SAMPLE_RATE;
         v->phase -= SDL_floorf(v->phase);
 
-        /* Generate waveform (band-limited to reduce aliasing) */
+        // Generate waveform (band-limited to reduce aliasing)
         if (note->waveform == DTR_WAVE_NOISE) {
             sample = dtr_synth_noise(&v->noise_state);
         } else {
@@ -328,11 +342,11 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         }
     }
 
-    /* Advance position */
+    // Advance position
     v->note_pos++;
     v->total_pos++;
     if (v->note_pos >= spn) {
-        /* Update previous-note tracking for slide effect */
+        // Update previous-note tracking for slide effect
         if (v->prev_key != note->pitch) {
             v->prev_vol = v->prev_key > 0 ? (float)note->volume / 7.0f : 0.0f;
         }
@@ -341,15 +355,17 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         v->note_pos = 0;
         v->note_idx++;
 
-        /* Handle looping / end */
+        // Handle looping / end
         if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
             sfx->loop_end < DTR_SYNTH_NOTES) {
             if (v->note_idx > sfx->loop_end) {
                 v->note_idx = sfx->loop_start;
             }
         } else if (v->note_idx >= DTR_SYNTH_NOTES) {
-            /* Trigger fade-out ramp instead of hard stop to prevent
-             * an audible click when the pattern ends naturally. */
+            /*
+             * Trigger fade-out ramp instead of hard stop to prevent
+             * an audible click when the pattern ends naturally.
+             */
             v->note_idx = DTR_SYNTH_NOTES - 1;
             v->fade_out = true;
             v->fade_rem = FADE_SAMPLES;
@@ -358,7 +374,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
 
     output = sample * 32767.0f;
 
-    /* Crossfade from previous output level to smooth mid-note edits */
+    // Crossfade from previous output level to smooth mid-note edits
     if (v->xfade_rem > 0) {
         float ttt;
 
@@ -367,7 +383,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         v->xfade_rem--;
     }
 
-    /* Fade-in at playback start to avoid silent→loud pop */
+    // Fade-in at playback start to avoid silent→loud pop
     if (v->total_pos <= FADE_IN_SAMPLES) {
         float fin;
 
@@ -425,7 +441,7 @@ static void SDLCALL prv_voice_get(void            *userdata,
 
             s = prv_voice_sample(v);
 
-            /* Apply fade-out if requested */
+            // Apply fade-out if requested
             if (v->fade_out && v->fade_rem > 0) {
                 float t;
 
@@ -540,7 +556,7 @@ static void SDLCALL prv_note_get(void *userdata, SDL_AudioStream *stream, int ad
                     return;
                 }
             } else if (nv->xfade_rem > 0) {
-                /* Crossfade from previous note's amplitude */
+                // Crossfade from previous note's amplitude
                 int16_t tmp[512];
                 int     seg;
 
@@ -578,9 +594,9 @@ static void SDLCALL prv_note_get(void *userdata, SDL_AudioStream *stream, int ad
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Stream/track setup helpers                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Stream/track setup helpers
+// ------------------------------------------------------------------
 
 static void prv_ensure_voice(dtr_synth_voice_t *v, dtr_audio_t *aud)
 {
@@ -641,7 +657,7 @@ static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def)
     }
 
     SDL_LockAudioStream(v->stream);
-    SDL_ClearAudioStream(v->stream); /* flush stale data */
+    SDL_ClearAudioStream(v->stream); // flush stale data
     v->def         = def;
     v->phase       = 0.0f;
     v->note_idx    = start;
@@ -701,16 +717,16 @@ static void prv_note_voice_stop(dtr_synth_note_voice_t *nv)
     SDL_UnlockAudioStream(nv->stream);
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.set(idx, notesArray, speed, loopStart, loopEnd)              */
-/*                                                                     */
-/*  notesArray: [{pitch, waveform, volume, effect}, ...]  (32 entries) */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.set(idx, notesArray, speed, loopStart, loopEnd)
+//
+// notesArray: [{pitch, waveform, volume, effect}, ...]  (32 entries)
+// ------------------------------------------------------------------
 
 static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_synth_store_t *store;
-    dtr_synth_sfx_t    tmp; /* build into local copy first */
+    dtr_synth_sfx_t    tmp; // build into local copy first
     int32_t            idx;
     JSValue            arr;
     int32_t            len;
@@ -728,7 +744,7 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
     SDL_memset(&tmp, 0, sizeof(dtr_synth_sfx_t));
 
-    /* Read notes array */
+    // Read notes array
     arr = argv[1];
     {
         JSValue len_val;
@@ -829,7 +845,7 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
         tmp.loop_end   = (uint8_t)le;
     }
 
-    /* ADSR envelope (optional positional args 5–8) */
+    // ADSR envelope (optional positional args 5–8)
     {
         int32_t ea = dtr_api_opt_int(ctx, argc, argv, 5, 0);
         int32_t ed = dtr_api_opt_int(ctx, argc, argv, 6, 0);
@@ -882,7 +898,7 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
         (void)locked;
     }
 
-    /* Update count */
+    // Update count
     if (idx >= store->count) {
         store->count = idx + 1;
     }
@@ -890,9 +906,9 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.get(idx) → {notes, speed, loopStart, loopEnd}                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.get(idx) → {notes, speed, loopStart, loopEnd}
+// ------------------------------------------------------------------
 
 static JSValue js_synth_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -936,13 +952,13 @@ static JSValue js_synth_get(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.play(idx, channel?)                                          */
-/*                                                                     */
-/*  Starts real-time synthesis playback of the given SFX definition.    */
-/*  The audio callback reads directly from store->defs[idx], so edits  */
-/*  are heard instantly with no buffer swap and no clicks.              */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.play(idx, channel?)
+//
+// Starts real-time synthesis playback of the given SFX definition.
+// The audio callback reads directly from store->defs[idx], so edits
+// are heard instantly with no buffer swap and no clicks.
+// ------------------------------------------------------------------
 
 static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -968,25 +984,27 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     prv_ensure_voice(&store->play[channel], aud);
 
-    /* If already playing this def and sample_offset > 0, it's a mid-play
+    /*
+     * If already playing this def and sample_offset > 0, it's a mid-play
      * edit — the callback is already reading from the live definition,
-     * so nothing to do. */
+     * so nothing to do.
+     */
     if (sample_offset > 0 && store->play[channel].playing &&
         store->play[channel].def == &store->defs[idx]) {
         return JS_UNDEFINED;
     }
 
-    /* Fresh start */
+    // Fresh start
     prv_voice_start(&store->play[channel], &store->defs[idx]);
 
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.playNote(pitch, waveform, volume, effect, speed, channel?)    */
-/*                                                                     */
-/*  Renders and plays a single note for preview.                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.playNote(pitch, waveform, volume, effect, speed, channel?)
+//
+// Renders and plays a single note for preview.
+// ------------------------------------------------------------------
 
 static JSValue
 js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1011,7 +1029,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         return JS_UNDEFINED;
     }
 
-    /* Build a 1-note SFX */
+    // Build a 1-note SFX
     SDL_memset(&tmp, 0, sizeof(tmp));
     tmp.notes[0].pitch    = (uint8_t)dtr_api_opt_int(ctx, argc, argv, 0, 0);
     tmp.notes[0].waveform = (uint8_t)dtr_api_opt_int(ctx, argc, argv, 1, 0);
@@ -1026,7 +1044,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         return JS_UNDEFINED;
     }
 
-    /* Truncate to 1 note and apply fade ramps to avoid clicks */
+    // Truncate to 1 note and apply fade ramps to avoid clicks
     {
         int32_t spn;
         int32_t ramp;
@@ -1044,7 +1062,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
             ramp = rl;
         }
 
-        /* Fade-in */
+        // Fade-in
         for (int32_t ri = 0; ri < ramp; ++ri) {
             float t;
 
@@ -1052,7 +1070,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
             pcm[ri] = (int16_t)((float)pcm[ri] * t);
         }
 
-        /* Fade-out */
+        // Fade-out
         for (int32_t ri = 0; ri < ramp; ++ri) {
             float t;
 
@@ -1061,15 +1079,15 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         }
     }
 
-    /* Free previous note preview PCM safely under the stream lock */
+    // Free previous note preview PCM safely under the stream lock
     prv_ensure_note_voice(&store->note, aud);
 
     {
         int16_t *old_buf;
 
         SDL_LockAudioStream(store->note.stream);
-        SDL_ClearAudioStream(store->note.stream); /* flush stale data */
-        /* Capture previous amplitude for crossfade */
+        SDL_ClearAudioStream(store->note.stream); // flush stale data
+        // Capture previous amplitude for crossfade
         store->note.xfade_base = store->note.last_out;
         store->note.xfade_rem  = store->note.playing ? NOTE_XFADE : 0;
         old_buf                = store->note.buf;
@@ -1081,7 +1099,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         store->note.fade_rem   = 0;
         SDL_UnlockAudioStream(store->note.stream);
 
-        /* Now safe to free — callback can no longer access old_buf */
+        // Now safe to free — callback can no longer access old_buf
         if (old_buf != NULL && old_buf != pcm) {
             DTR_FREE(old_buf);
         }
@@ -1101,9 +1119,9 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.stop(channel?)                                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.stop(channel?)
+// ------------------------------------------------------------------
 
 static JSValue js_synth_stop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1115,10 +1133,10 @@ static JSValue js_synth_stop(JSContext *ctx, JSValueConst this_val, int argc, JS
     channel = dtr_api_opt_int(ctx, argc, argv, 0, -1);
 
     if (channel >= 0 && channel < 4) {
-        /* Stop a specific pattern voice */
+        // Stop a specific pattern voice
         prv_voice_stop(&store->play[channel]);
     } else {
-        /* No channel specified: stop all pattern voices + note preview */
+        // No channel specified: stop all pattern voices + note preview
         for (int32_t vi = 0; vi < 4; ++vi) {
             prv_voice_stop(&store->play[vi]);
         }
@@ -1127,11 +1145,11 @@ static JSValue js_synth_stop(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.playing() → bool                                             */
-/*                                                                     */
-/*  Returns true if the pattern voice is currently playing.             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.playing() → bool
+//
+// Returns true if the pattern voice is currently playing.
+// ------------------------------------------------------------------
 
 static JSValue js_synth_playing(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1152,11 +1170,11 @@ static JSValue js_synth_playing(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_NewBool(ctx, false);
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.noteIdx() → int                                              */
-/*                                                                     */
-/*  Returns the current note index of the pattern voice, or -1.        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.noteIdx() → int
+//
+// Returns the current note index of the pattern voice, or -1.
+// ------------------------------------------------------------------
 
 static JSValue
 js_synth_note_idx(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1181,9 +1199,9 @@ js_synth_note_idx(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewInt32(ctx, -1);
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.count()                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.count()
+// ------------------------------------------------------------------
 
 static JSValue js_synth_count(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1193,9 +1211,9 @@ static JSValue js_synth_count(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_NewInt32(ctx, prv_get_store()->count);
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.noteName(pitch) → "C-4"                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.noteName(pitch) → "C-4"
+// ------------------------------------------------------------------
 
 static JSValue
 js_synth_note_name(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1207,9 +1225,9 @@ js_synth_note_name(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     return JS_NewString(ctx, dtr_synth_note_name((uint8_t)pitch));
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.waveNames() → ["triangle","tiltsaw","saw",...]               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.waveNames() → ["triangle","tiltsaw","saw",...]
+// ------------------------------------------------------------------
 
 static const char *prv_wave_names[] = {
     "triangle",
@@ -1238,9 +1256,9 @@ js_synth_wave_names(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.fxNames() → ["none","slide up","slide down",...]             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.fxNames() → ["none","slide up","slide down",...]
+// ------------------------------------------------------------------
 
 static const char *prv_fx_names[] = {
     "none",
@@ -1269,9 +1287,9 @@ js_synth_fx_names(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return arr;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.render(idx) → ArrayBuffer (PCM S16 mono 44100)               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.render(idx) → ArrayBuffer (PCM S16 mono 44100)
+// ------------------------------------------------------------------
 
 static JSValue js_synth_render(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1298,9 +1316,9 @@ static JSValue js_synth_render(JSContext *ctx, JSValueConst this_val, int argc, 
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.exportWav(idx, path) — render SFX and write WAV to disk      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.exportWav(idx, path) — render SFX and write WAV to disk
+// ------------------------------------------------------------------
 
 static JSValue
 js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1334,7 +1352,7 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    /* Reject absolute paths and traversal */
+    // Reject absolute paths and traversal
     if (rel[0] == '/' || rel[0] == '\\' || SDL_strstr(rel, "..") != NULL) {
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
@@ -1356,10 +1374,10 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    /* WAV header (44 bytes, PCM S16 mono 44100) */
+    // WAV header (44 bytes, PCM S16 mono 44100)
     pos = wav;
 
-    /* RIFF chunk */
+    // RIFF chunk
     SDL_memcpy(pos, "RIFF", 4);
     pos += 4;
     {
@@ -1375,20 +1393,20 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     SDL_memcpy(pos, "WAVE", 4);
     pos += 4;
 
-    /* fmt sub-chunk */
+    // fmt sub-chunk
     SDL_memcpy(pos, "fmt ", 4);
     pos += 4;
     pos[0] = 16;
     pos[1] = 0;
     pos[2] = 0;
     pos[3] = 0;
-    pos += 4; /* sub-chunk size */
+    pos += 4; // sub-chunk size
     pos[0] = 1;
     pos[1] = 0;
-    pos += 2; /* PCM format */
+    pos += 2; // PCM format
     pos[0] = 1;
     pos[1] = 0;
-    pos += 2; /* mono */
+    pos += 2; // mono
     {
         uint32_t sr;
 
@@ -1397,26 +1415,26 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         pos[1] = (uint8_t)(sr >> 8);
         pos[2] = (uint8_t)(sr >> 16);
         pos[3] = (uint8_t)(sr >> 24);
-        pos += 4; /* sample rate */
+        pos += 4; // sample rate
     }
     {
         uint32_t byte_rate;
 
-        byte_rate = DTR_SYNTH_SAMPLE_RATE * 2; /* mono * 16-bit */
+        byte_rate = DTR_SYNTH_SAMPLE_RATE * 2; // mono * 16-bit
         pos[0]    = (uint8_t)(byte_rate);
         pos[1]    = (uint8_t)(byte_rate >> 8);
         pos[2]    = (uint8_t)(byte_rate >> 16);
         pos[3]    = (uint8_t)(byte_rate >> 24);
-        pos += 4; /* byte rate */
+        pos += 4; // byte rate
     }
     pos[0] = 2;
     pos[1] = 0;
-    pos += 2; /* block align */
+    pos += 2; // block align
     pos[0] = 16;
     pos[1] = 0;
-    pos += 2; /* bits per sample */
+    pos += 2; // bits per sample
 
-    /* data sub-chunk */
+    // data sub-chunk
     SDL_memcpy(pos, "data", 4);
     pos += 4;
     {
@@ -1442,9 +1460,9 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_TRUE;
 }
 
-/* ------------------------------------------------------------------ */
-/*  synth.pitchFreq(pitch) → float (Hz)                                */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// synth.pitchFreq(pitch) → float (Hz)
+// ------------------------------------------------------------------
 
 static JSValue
 js_synth_pitch_freq(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1459,9 +1477,9 @@ js_synth_pitch_freq(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_NewFloat64(ctx, (double)dtr_synth_pitch_freq((uint8_t)pitch));
 }
 
-/* ------------------------------------------------------------------ */
-/*  Registration                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Registration
+// ------------------------------------------------------------------
 
 static const JSCFunctionListEntry js_synth_funcs[] = {
     JS_CFUNC_DEF("set", 9, js_synth_set),

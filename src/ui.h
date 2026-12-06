@@ -10,9 +10,9 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-/* Forward declaration — full definition is in graphics.h */
+// Forward declaration — full definition is in graphics.h
 typedef struct dtr_graphics dtr_graphics_t;
 
 /**
@@ -25,7 +25,7 @@ typedef struct dtr_ui_rect {
     int32_t height;
 } dtr_ui_rect_t;
 
-/* ---- Group stack ------------------------------------------------------- */
+// ---- Group stack -------------------------------------------------------
 
 /** Maximum nesting depth of ui_group_push calls. */
 #define DTR_UI_GROUP_MAX_DEPTH 16
@@ -98,14 +98,14 @@ void dtr_ui_panel(dtr_ui_t     *ui,
                   int32_t       sh,
                   int32_t       border);
 
-/* ---- Construction ------------------------------------------------------ */
+// ---- Construction ------------------------------------------------------
 
 /**
  * \brief           Create a rect from position and size
  */
 dtr_ui_rect_t dtr_ui_rect(int32_t pos_x, int32_t pos_y, int32_t width, int32_t height);
 
-/* ---- Transforms -------------------------------------------------------- */
+// ---- Transforms --------------------------------------------------------
 
 /**
  * \brief           Shrink a rect on all four sides by n pixels
@@ -126,7 +126,7 @@ dtr_ui_rect_t dtr_ui_anchor(double  anc_x,
                             int32_t scr_w,
                             int32_t scr_h);
 
-/* ---- Splitting --------------------------------------------------------- */
+// ---- Splitting ---------------------------------------------------------
 
 /**
  * \brief           Split a rect horizontally at fraction t
@@ -152,7 +152,7 @@ void dtr_ui_vsplit(dtr_ui_rect_t  rect,
                    dtr_ui_rect_t *top,
                    dtr_ui_rect_t *bottom);
 
-/* ---- Stacking ---------------------------------------------------------- */
+// ---- Stacking ----------------------------------------------------------
 
 /**
  * \brief           Divide a rect into n equal columns
@@ -168,7 +168,7 @@ void dtr_ui_hstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t
  */
 void dtr_ui_vstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t *out);
 
-/* ---- Placement --------------------------------------------------------- */
+// ---- Placement ---------------------------------------------------------
 
 /**
  * \brief           Place a child rect within a parent using 0–1 anchors
@@ -180,6 +180,6 @@ dtr_ui_place(dtr_ui_rect_t parent, double anc_x, double anc_y, int32_t width, in
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_UI_H */
+#endif // DTR_UI_H

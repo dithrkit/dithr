@@ -10,7 +10,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 #ifndef CONSOLE_MAX_TWEENS
 #define CONSOLE_MAX_TWEENS 64
@@ -66,7 +66,7 @@ typedef struct dtr_tween {
     int32_t seq_count; /**< High-water mark for sequence scan */
 } dtr_tween_t;
 
-/* ---- Easing (stateless) ------------------------------------------------ */
+// ---- Easing (stateless) ------------------------------------------------
 
 /**
  * \brief           Apply an easing function to a normalised 0–1 value
@@ -78,7 +78,7 @@ double dtr_ease_apply(dtr_ease_t ease, double time);
  */
 dtr_ease_t dtr_ease_from_name(const char *name);
 
-/* ---- Managed tweens ---------------------------------------------------- */
+// ---- Managed tweens ----------------------------------------------------
 
 void    dtr_tween_init(dtr_tween_t *twn);
 int32_t dtr_tween_add(dtr_tween_t *twn,
@@ -93,7 +93,7 @@ bool    dtr_tween_done(dtr_tween_t *twn, int32_t idx);
 void    dtr_tween_cancel(dtr_tween_t *twn, int32_t idx);
 void    dtr_tween_cancel_all(dtr_tween_t *twn);
 
-/* ---- Sequences & parallels --------------------------------------------- */
+// ---- Sequences & parallels ---------------------------------------------
 
 /**
  * \brief           Create a sequence of tweens that run one after another.
@@ -140,6 +140,6 @@ void dtr_tween_seq_cancel(dtr_tween_t *twn, int32_t seq_idx);
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_TWEEN_H */
+#endif // DTR_TWEEN_H

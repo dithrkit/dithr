@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif // __cplusplus
 
 /**
  * \brief           Convert a hex ASCII character to its 0–15 nibble value.
@@ -36,6 +36,6 @@ static inline bool dtr_gfx_hex_nibble(uint8_t chr, int *out)
 
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif // __cplusplus
 
-#endif /* DTR_GRAPHICS_INTERNAL_H */
+#endif // DTR_GRAPHICS_INTERNAL_H

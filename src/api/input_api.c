@@ -84,7 +84,7 @@ static JSValue js_input_map(JSContext *ctx, JSValueConst this_val, int argc, JSV
         return JS_UNDEFINED;
     }
 
-    /* argv[1] should be an array of binding objects */
+    // argv[1] should be an array of binding objects
     bind_count = 0;
     if (JS_IsArray(argv[1])) {
         JSValue len_val;
@@ -167,7 +167,7 @@ static const JSCFunctionListEntry js_input_funcs[] = {
     JS_CFUNC_DEF("clear", 1, js_input_clear),
 };
 
-/* Binding type constants */
+// Binding type constants
 void dtr_input_api_register(JSContext *ctx, JSValue global)
 {
     JSValue ns;

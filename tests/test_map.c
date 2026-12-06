@@ -12,9 +12,9 @@
 
 #include <string.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
 
 /** Create a minimal cart with one map level of the given size. */
 static dtr_cart_t *prv_make_cart(int32_t width, int32_t height, const char *name)
@@ -188,9 +188,9 @@ static bool prv_remove_object(dtr_map_layer_t *layer, int32_t idx)
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Level creation                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Level creation
+// ------------------------------------------------------------------
 
 static void test_map_create_basic(void)
 {
@@ -226,9 +226,9 @@ static void test_map_create_bounds(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Tile get / set                                                     */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Tile get / set
+// ------------------------------------------------------------------
 
 static void test_map_tile_set_get(void)
 {
@@ -240,11 +240,11 @@ static void test_map_tile_set_get(void)
     level = cart->maps[0];
     layer = &level->layers[0];
 
-    /* Set a tile and read it back */
+    // Set a tile and read it back
     layer->tiles[3 * 8 + 5] = 42;
     DTR_ASSERT_EQ_INT(layer->tiles[3 * 8 + 5], 42);
 
-    /* Verify default is 0 */
+    // Verify default is 0
     DTR_ASSERT_EQ_INT(layer->tiles[0], 0);
 
     dtr_cart_destroy(cart);
@@ -262,11 +262,11 @@ static void test_map_tile_all_cells(void)
     level = cart->maps[0];
     layer = &level->layers[0];
 
-    /* Fill all cells */
+    // Fill all cells
     for (idx = 0; idx < 16; ++idx) {
         layer->tiles[idx] = idx + 1;
     }
-    /* Verify */
+    // Verify
     for (idx = 0; idx < 16; ++idx) {
         DTR_ASSERT_EQ_INT(layer->tiles[idx], idx + 1);
     }
@@ -275,9 +275,9 @@ static void test_map_tile_all_cells(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Layer add / remove                                                 */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Layer add / remove
+// ------------------------------------------------------------------
 
 static void test_map_add_layer(void)
 {
@@ -309,7 +309,7 @@ static void test_map_add_layer_max(void)
     cart  = prv_make_cart(4, 4, "maxlayers");
     level = cart->maps[0];
 
-    /* Add layers up to the max (already have 1) */
+    // Add layers up to the max (already have 1)
     for (int32_t cnt = 1; cnt < CONSOLE_MAX_MAP_LAYERS; ++cnt) {
         SDL_snprintf(name, sizeof(name), "Layer %d", cnt + 1);
         idx = prv_add_tile_layer(level, name);
@@ -317,7 +317,7 @@ static void test_map_add_layer_max(void)
     }
     DTR_ASSERT_EQ_INT(level->layer_count, CONSOLE_MAX_MAP_LAYERS);
 
-    /* One more should fail */
+    // One more should fail
     idx = prv_add_tile_layer(level, "overflow");
     DTR_ASSERT_EQ_INT(idx, -1);
     DTR_ASSERT_EQ_INT(level->layer_count, CONSOLE_MAX_MAP_LAYERS);
@@ -337,7 +337,7 @@ static void test_map_remove_layer(void)
     prv_add_tile_layer(level, "Second");
     DTR_ASSERT_EQ_INT(level->layer_count, 2);
 
-    /* Remove first layer */
+    // Remove first layer
     res = prv_remove_layer(level, 0);
     DTR_ASSERT(res);
     DTR_ASSERT_EQ_INT(level->layer_count, 1);
@@ -356,7 +356,7 @@ static void test_map_remove_last_layer_fails(void)
     cart  = prv_make_cart(4, 4, "single");
     level = cart->maps[0];
 
-    /* Cannot remove the only layer */
+    // Cannot remove the only layer
     res = prv_remove_layer(level, 0);
     DTR_ASSERT(!res);
     DTR_ASSERT_EQ_INT(level->layer_count, 1);
@@ -382,9 +382,9 @@ static void test_map_remove_layer_out_of_bounds(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Layer rename                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Layer rename
+// ------------------------------------------------------------------
 
 static void test_map_rename_layer(void)
 {
@@ -409,7 +409,7 @@ static void test_map_rename_layer_truncation(void)
     cart  = prv_make_cart(4, 4, "truncate");
     level = cart->maps[0];
 
-    /* name[32]: string longer than 31 chars should be truncated */
+    // name[32]: string longer than 31 chars should be truncated
     SDL_strlcpy(level->layers[0].name,
                 "ThisIsAVeryLongLayerNameThatExceeds32Characters",
                 sizeof(level->layers[0].name));
@@ -421,9 +421,9 @@ static void test_map_rename_layer_truncation(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Resize                                                             */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Resize
+// ------------------------------------------------------------------
 
 static void test_map_resize_grow(void)
 {
@@ -442,12 +442,12 @@ static void test_map_resize_grow(void)
     level = cart->maps[0];
     layer = &level->layers[0];
 
-    /* Paint a known pattern */
+    // Paint a known pattern
     layer->tiles[0 * 4 + 0] = 1;
     layer->tiles[1 * 4 + 1] = 2;
     layer->tiles[3 * 4 + 3] = 3;
 
-    /* Resize to 8x8 */
+    // Resize to 8x8
     old_w = level->width;
     old_h = level->height;
     new_w = 8;
@@ -471,12 +471,12 @@ static void test_map_resize_grow(void)
     level->width  = new_w;
     level->height = new_h;
 
-    /* Verify old data preserved */
+    // Verify old data preserved
     DTR_ASSERT_EQ_INT(layer->tiles[0 * 8 + 0], 1);
     DTR_ASSERT_EQ_INT(layer->tiles[1 * 8 + 1], 2);
     DTR_ASSERT_EQ_INT(layer->tiles[3 * 8 + 3], 3);
 
-    /* New cells should be 0 */
+    // New cells should be 0
     DTR_ASSERT_EQ_INT(layer->tiles[0 * 8 + 7], 0);
     DTR_ASSERT_EQ_INT(layer->tiles[7 * 8 + 7], 0);
 
@@ -500,10 +500,10 @@ static void test_map_resize_shrink(void)
     level = cart->maps[0];
     layer = &level->layers[0];
 
-    /* Paint tiles */
+    // Paint tiles
     layer->tiles[0 * 8 + 0] = 10;
     layer->tiles[1 * 8 + 1] = 20;
-    layer->tiles[7 * 8 + 7] = 30; /* will be lost */
+    layer->tiles[7 * 8 + 7] = 30; // will be lost
 
     old_w = level->width;
     new_w = 4;
@@ -527,11 +527,11 @@ static void test_map_resize_shrink(void)
     level->width  = new_w;
     level->height = new_h;
 
-    /* Tiles within new bounds should be preserved */
+    // Tiles within new bounds should be preserved
     DTR_ASSERT_EQ_INT(layer->tiles[0 * 4 + 0], 10);
     DTR_ASSERT_EQ_INT(layer->tiles[1 * 4 + 1], 20);
 
-    /* Can't access (7,7) anymore — it's outside 4x4 */
+    // Can't access (7,7) anymore — it's outside 4x4
     DTR_ASSERT_EQ_INT(level->width, 4);
     DTR_ASSERT_EQ_INT(level->height, 4);
 
@@ -539,9 +539,9 @@ static void test_map_resize_shrink(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Object layers                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Object layers
+// ------------------------------------------------------------------
 
 static void test_map_add_object_layer(void)
 {
@@ -564,9 +564,9 @@ static void test_map_add_object_layer(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Object CRUD                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Object CRUD
+// ------------------------------------------------------------------
 
 static void test_map_add_object(void)
 {
@@ -636,7 +636,7 @@ static void test_map_remove_object(void)
     prv_add_object(layer, "second", 16.0f, 0.0f, 8.0f, 8.0f);
     prv_add_object(layer, "third", 32.0f, 0.0f, 8.0f, 8.0f);
 
-    /* Remove the middle one */
+    // Remove the middle one
     res = prv_remove_object(layer, 1);
     DTR_ASSERT(res);
     DTR_ASSERT_EQ_INT(layer->object_count, 2);
@@ -685,19 +685,19 @@ static void test_map_set_object(void)
     prv_add_object(layer, "moveme", 0.0f, 0.0f, 8.0f, 8.0f);
     obj = &layer->objects[0];
 
-    /* Simulate set_object: update position */
+    // Simulate set_object: update position
     obj->x = 100.0f;
     obj->y = 200.0f;
     DTR_ASSERT_NEAR(obj->x, 100.0, 0.01);
     DTR_ASSERT_NEAR(obj->y, 200.0, 0.01);
 
-    /* Simulate set_object: update size */
+    // Simulate set_object: update size
     obj->w = 24.0f;
     obj->h = 32.0f;
     DTR_ASSERT_NEAR(obj->w, 24.0, 0.01);
     DTR_ASSERT_NEAR(obj->h, 32.0, 0.01);
 
-    /* Simulate set_object: update name */
+    // Simulate set_object: update name
     SDL_strlcpy(obj->name, "renamed", sizeof(obj->name));
     DTR_ASSERT_EQ_STR(obj->name, "renamed");
 
@@ -705,9 +705,9 @@ static void test_map_set_object(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Multi-layer tile isolation                                         */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Multi-layer tile isolation
+// ------------------------------------------------------------------
 
 static void test_map_layer_tile_isolation(void)
 {
@@ -718,11 +718,11 @@ static void test_map_layer_tile_isolation(void)
     level = cart->maps[0];
     prv_add_tile_layer(level, "Layer 2");
 
-    /* Set different tiles on each layer */
+    // Set different tiles on each layer
     level->layers[0].tiles[0] = 10;
     level->layers[1].tiles[0] = 20;
 
-    /* Verify isolation */
+    // Verify isolation
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[0], 10);
     DTR_ASSERT_EQ_INT(level->layers[1].tiles[0], 20);
 
@@ -730,9 +730,9 @@ static void test_map_layer_tile_isolation(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Cart free_map                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Cart free_map
+// ------------------------------------------------------------------
 
 static void test_map_cart_free_map(void)
 {
@@ -743,13 +743,13 @@ static void test_map_cart_free_map(void)
     cart  = prv_make_cart(4, 4, "freeme");
     level = cart->maps[0];
 
-    /* Add extra layers and objects to exercise cleanup */
+    // Add extra layers and objects to exercise cleanup
     prv_add_tile_layer(level, "Extra");
     lay_idx = prv_add_object_layer(level, "Objs");
     prv_add_object(&level->layers[lay_idx], "obj_a", 0.0f, 0.0f, 8.0f, 8.0f);
     prv_add_object(&level->layers[lay_idx], "obj_b", 8.0f, 8.0f, 16.0f, 16.0f);
 
-    /* Free the map — should not crash or leak */
+    // Free the map — should not crash or leak
     dtr_cart_free_map(cart, 0);
     DTR_ASSERT(cart->maps[0] == NULL);
 
@@ -763,11 +763,11 @@ static void test_map_cart_free_map_invalid(void)
 
     cart = prv_make_cart(4, 4, "invalid");
 
-    /* Out-of-bounds index should not crash */
+    // Out-of-bounds index should not crash
     dtr_cart_free_map(cart, -1);
     dtr_cart_free_map(cart, 99);
 
-    /* NULL cart should not crash */
+    // NULL cart should not crash
     dtr_cart_free_map(NULL, 0);
 
     DTR_ASSERT_NOT_NULL(cart->maps[0]);
@@ -776,9 +776,9 @@ static void test_map_cart_free_map_invalid(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Multiple maps                                                      */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Multiple maps
+// ------------------------------------------------------------------
 
 static void test_map_multiple_levels(void)
 {
@@ -788,7 +788,7 @@ static void test_map_multiple_levels(void)
 
     cart = prv_make_cart(4, 4, "level_0");
 
-    /* Create a second map level manually */
+    // Create a second map level manually
     level2 = DTR_CALLOC(1, sizeof(dtr_map_level_t));
     DTR_ASSERT_NOT_NULL(level2);
     level2->width       = 8;
@@ -815,7 +815,7 @@ static void test_map_multiple_levels(void)
     DTR_ASSERT_EQ_STR(cart->maps[0]->name, "level_0");
     DTR_ASSERT_EQ_STR(cart->maps[1]->name, "level_1");
 
-    /* Verify independent dimensions */
+    // Verify independent dimensions
     DTR_ASSERT_EQ_INT(cart->maps[0]->width, 4);
     DTR_ASSERT_EQ_INT(cart->maps[1]->width, 8);
 
@@ -823,9 +823,9 @@ static void test_map_multiple_levels(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Layer type checks                                                  */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Layer type checks
+// ------------------------------------------------------------------
 
 static void test_map_layer_type(void)
 {
@@ -843,9 +843,9 @@ static void test_map_layer_type(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Remove middle layer shifts correctly                               */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Remove middle layer shifts correctly
+// ------------------------------------------------------------------
 
 static void test_map_remove_middle_layer(void)
 {
@@ -858,7 +858,7 @@ static void test_map_remove_middle_layer(void)
     prv_add_tile_layer(level, "C");
     DTR_ASSERT_EQ_INT(level->layer_count, 3);
 
-    /* Remove middle layer "B" (index 1) */
+    // Remove middle layer "B" (index 1)
     DTR_ASSERT(prv_remove_layer(level, 1));
     DTR_ASSERT_EQ_INT(level->layer_count, 2);
     DTR_ASSERT_EQ_STR(level->layers[0].name, "Layer 1");
@@ -868,23 +868,23 @@ static void test_map_remove_middle_layer(void)
     DTR_PASS();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Entry point                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Entry point
+// ------------------------------------------------------------------
 
 int main(void)
 {
     DTR_TEST_BEGIN("map");
 
-    /* Creation */
+    // Creation
     DTR_RUN_TEST(test_map_create_basic);
     DTR_RUN_TEST(test_map_create_bounds);
 
-    /* Tile access */
+    // Tile access
     DTR_RUN_TEST(test_map_tile_set_get);
     DTR_RUN_TEST(test_map_tile_all_cells);
 
-    /* Layers */
+    // Layers
     DTR_RUN_TEST(test_map_add_layer);
     DTR_RUN_TEST(test_map_add_layer_max);
     DTR_RUN_TEST(test_map_remove_layer);
@@ -894,15 +894,15 @@ int main(void)
     DTR_RUN_TEST(test_map_layer_tile_isolation);
     DTR_RUN_TEST(test_map_layer_type);
 
-    /* Rename */
+    // Rename
     DTR_RUN_TEST(test_map_rename_layer);
     DTR_RUN_TEST(test_map_rename_layer_truncation);
 
-    /* Resize */
+    // Resize
     DTR_RUN_TEST(test_map_resize_grow);
     DTR_RUN_TEST(test_map_resize_shrink);
 
-    /* Object layers */
+    // Object layers
     DTR_RUN_TEST(test_map_add_object_layer);
     DTR_RUN_TEST(test_map_add_object);
     DTR_RUN_TEST(test_map_add_multiple_objects);
@@ -910,11 +910,11 @@ int main(void)
     DTR_RUN_TEST(test_map_remove_object_out_of_bounds);
     DTR_RUN_TEST(test_map_set_object);
 
-    /* Cleanup */
+    // Cleanup
     DTR_RUN_TEST(test_map_cart_free_map);
     DTR_RUN_TEST(test_map_cart_free_map_invalid);
 
-    /* Multiple levels */
+    // Multiple levels
     DTR_RUN_TEST(test_map_multiple_levels);
 
     DTR_TEST_END();

@@ -5,9 +5,9 @@
 
 #include "event.h"
 
-/* ------------------------------------------------------------------ */
-/*  Hash helper                                                        */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Hash helper
+// ------------------------------------------------------------------
 
 static uint32_t prv_name_hash(const char *name)
 {
@@ -21,9 +21,9 @@ static uint32_t prv_name_hash(const char *name)
     return h & (DTR_EVENT_HASH_BUCKETS - 1);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Lifecycle                                                          */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Lifecycle
+// ------------------------------------------------------------------
 
 dtr_event_bus_t *dtr_event_create(JSContext *ctx)
 {
@@ -66,7 +66,7 @@ void dtr_event_clear(dtr_event_bus_t *bus, JSContext *new_ctx)
         return;
     }
 
-    /* Free all active handler callbacks */
+    // Free all active handler callbacks
     for (int32_t idx = 0; idx < DTR_EVENT_MAX_HANDLERS; ++idx) {
         if (bus->handlers[idx].active) {
             JS_FreeValue(bus->ctx, bus->handlers[idx].callback);
@@ -74,24 +74,24 @@ void dtr_event_clear(dtr_event_bus_t *bus, JSContext *new_ctx)
         }
     }
 
-    /* Reset hash table */
+    // Reset hash table
     for (int32_t idx = 0; idx < DTR_EVENT_HASH_BUCKETS; ++idx) {
         bus->hash_heads[idx] = -1;
     }
 
-    /* Free queued event payloads */
+    // Free queued event payloads
     for (int32_t idx = 0; idx < bus->queue_count; ++idx) {
         JS_FreeValue(bus->ctx, bus->queue[idx].payload);
     }
     bus->queue_count = 0;
 
-    /* Rebind to the new runtime's context */
+    // Rebind to the new runtime's context
     bus->ctx = new_ctx;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Internal: find free slot                                           */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Internal: find free slot
+// ------------------------------------------------------------------
 
 static int32_t prv_find_free_slot(dtr_event_bus_t *bus)
 {
@@ -103,9 +103,9 @@ static int32_t prv_find_free_slot(dtr_event_bus_t *bus)
     return -1;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Registration                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Registration
+// ------------------------------------------------------------------
 
 int32_t dtr_event_on(dtr_event_bus_t *bus, const char *name, JSValue callback)
 {
@@ -126,7 +126,7 @@ int32_t dtr_event_on(dtr_event_bus_t *bus, const char *name, JSValue callback)
     h->once     = false;
     h->active   = true;
 
-    /* Insert into hash chain */
+    // Insert into hash chain
     bucket                  = prv_name_hash(name);
     h->hash_next            = bus->hash_heads[bucket];
     bus->hash_heads[bucket] = slot;
@@ -141,7 +141,7 @@ int32_t dtr_event_once(dtr_event_bus_t *bus, const char *name, JSValue callback)
 
     handle = dtr_event_on(bus, name, callback);
     if (handle >= 0) {
-        /* Find the handler we just registered and mark it once */
+        // Find the handler we just registered and mark it once
         for (int32_t idx = 0; idx < DTR_EVENT_MAX_HANDLERS; ++idx) {
             if (bus->handlers[idx].active && bus->handlers[idx].handle == handle) {
                 bus->handlers[idx].once = true;
@@ -180,9 +180,9 @@ void dtr_event_off(dtr_event_bus_t *bus, int32_t handle)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Emit / flush                                                       */
-/* ------------------------------------------------------------------ */
+// ------------------------------------------------------------------
+// Emit / flush
+// ------------------------------------------------------------------
 
 void dtr_event_emit(dtr_event_bus_t *bus, const char *name, JSValue payload)
 {
@@ -256,7 +256,7 @@ void dtr_event_flush(dtr_event_bus_t *bus)
             JS_FreeValue(bus->ctx, result);
 
             if (h->once) {
-                /* Unlink from chain and deactivate */
+                // Unlink from chain and deactivate
                 *prev     = next;
                 h->active = false;
                 JS_FreeValue(bus->ctx, h->callback);
