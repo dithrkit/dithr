@@ -16,6 +16,8 @@
   arrays draw nothing.
 - The `spritemark` example keeps sprite state in per-colour `Int32Array`
   batches with fixed-point physics, so `_draw` does no per-sprite work.
+- GitHub releases use the version's `CHANGELOG.md` section as their notes,
+  followed by the generated list of merged pull requests.
 - New carts from `dithrkit create` write `cart.json`, `tsconfig.json`, and
   `package.json` with 2-space indentation, and their `.prettierrc` formats
   JSON the same way, matching the generated `.editorconfig`.
