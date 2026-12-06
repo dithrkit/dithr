@@ -29,6 +29,18 @@
       }
     },
     {
+      "name": "release-dev",
+      "displayName": "Release + Dev",
+      "description": "Optimised release build with developer mode (hot reload)",
+      "binaryDir": "${sourceDir}/build/release-dev",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "DTR_DEV_BUILD": "ON",
+        "DTR_ENABLE_LTO": "ON",
+        "BUILD_SHARED_LIBS": "OFF"
+      }
+    },
+    {
       "name": "relwithdebinfo",
       "displayName": "Release + Debug Info",
       "description": "Optimised build with debug info — useful for profiling and crash analysis",
@@ -163,11 +175,18 @@
   "buildPresets": [
     {
       "name": "debug",
-      "configurePreset": "debug"
+      "configurePreset": "debug",
+      "configuration": "Debug"
     },
     {
       "name": "release",
-      "configurePreset": "release"
+      "configurePreset": "release",
+      "configuration": "Release"
+    },
+    {
+      "name": "release-dev",
+      "configurePreset": "release-dev",
+      "configuration": "Release"
     },
     {
       "name": "relwithdebinfo",

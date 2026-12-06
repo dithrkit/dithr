@@ -50,69 +50,101 @@
     {
       "label": "Build Example TS",
       "type": "shell",
-      "command": "npm run build",
-      "options": { "cwd": "${workspaceFolder}/${input:ExampleCartWeb}" },
+      "command": "{ [ -x node_modules/.bin/esbuild ] || npm install; } && npm run build",
+      "windows": {
+        "command": "if (-not (Test-Path node_modules/.bin/esbuild.cmd)) { npm install }; npm run build"
+      },
+      "options": { "cwd": "${workspaceFolder}/${input:Example}" },
       "problemMatcher": []
     },
     {
-      "label": "WASM: Clean Data",
+      "label": "Configure (Native)",
       "type": "shell",
-      "command": "rm -f build/wasm/dithr.data build/wasm/dithr.html",
-      "windows": {
-        "command": "Remove-Item build/wasm/dithr.data,build/wasm/dithr.html -ErrorAction SilentlyContinue"
-      },
-      "problemMatcher": [],
-      "dependsOn": "WASM: Configure"
-    },
-    {
-      "label": "WASM: Build",
-      "type": "shell",
-      "command": "cmake --build build/wasm",
-      "group": "build",
-      "problemMatcher": "$gcc",
-      "dependsOn": "WASM: Clean Data"
-    },
-    {
-      "label": "WASM: Configure",
-      "type": "shell",
-      "command": "cmake --preset wasm -DDTR_WASM_CART_DIR=\"${workspaceFolder}/${input:ExampleCartWeb}\"",
-      "problemMatcher": [],
-      "dependsOn": "Build Example TS"
-    },
-    {
-      "label": "WASM: Run Example",
-      "type": "shell",
-      "command": "node tools/serve-wasm.js",
-      "dependsOn": "WASM: Build",
-      "problemMatcher": [],
-      "isBackground": true
-    },
-    {
-      "label": "WASM: Dev Example",
-      "type": "shell",
-      "command": "node tools/watch-wasm.js \"${workspaceFolder}/${input:ExampleCartWeb}\"",
-      "dependsOn": "WASM: Configure",
-      "problemMatcher": [],
-      "isBackground": true
-    },
-    {
-      "label": "Build Example TS (Cart)",
-      "type": "shell",
-      "command": "cd $(dirname ${input:ExampleCart}) && { [ -x node_modules/.bin/esbuild ] || npm install; } && npm run build",
-      "windows": {
-        "command": "cd (Split-Path -Parent '${input:ExampleCart}'); if (-not (Test-Path node_modules/.bin/esbuild.cmd)) { npm install }; npm run build"
-      },
+      "command": "cmake --preset ${input:NativeBuild}",
       "problemMatcher": []
+    },
+    {
+      "label": "Build (Native)",
+      "type": "shell",
+      "command": "cmake --build --preset ${input:NativeBuild}",
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Configure (Native)"
+    },
+    {
+      "label": "Configure (Native Dev)",
+      "type": "shell",
+      "command": "cmake --preset ${input:NativeDevBuild}",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build (Native Dev)",
+      "type": "shell",
+      "command": "cmake --build --preset ${input:NativeDevBuild}",
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Configure (Native Dev)"
     },
     {
       "label": "Run Example",
       "type": "shell",
-      "command": "build/debug/dithr ${input:ExampleCart}",
+      "command": "build/${input:NativeBuild}/dithr \"${workspaceFolder}/${input:Example}/cart.json\"",
       "windows": {
-        "command": "build/debug/Debug/dithr.exe ${input:ExampleCart}"
+        "command": "& \"build/${input:NativeBuild}/$(if ('${input:NativeBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" \"${workspaceFolder}/${input:Example}/cart.json\""
       },
-      "dependsOn": ["Build (Debug)", "Build Example TS (Cart)"],
+      "dependsOn": ["Build (Native)", "Build Example TS"],
       "problemMatcher": []
+    },
+    {
+      "label": "Run Dev Example",
+      "type": "shell",
+      "command": "build/${input:NativeDevBuild}/dithr \"${workspaceFolder}/${input:Example}/cart.json\"",
+      "windows": {
+        "command": "& \"build/${input:NativeDevBuild}/$(if ('${input:NativeDevBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" \"${workspaceFolder}/${input:Example}/cart.json\""
+      },
+      "dependsOn": ["Build (Native Dev)", "Build Example TS"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Configure (Web)",
+      "type": "shell",
+      "command": "cmake --preset ${input:WebBuild} -DDTR_WASM_CART_DIR=\"${workspaceFolder}/${input:Example}\"",
+      "problemMatcher": [],
+      "dependsOn": "Build Example TS"
+    },
+    {
+      "label": "Clean Web Data",
+      "type": "shell",
+      "command": "rm -f build/${input:WebBuild}/dithr.data build/${input:WebBuild}/dithr.html",
+      "windows": {
+        "command": "Remove-Item build/${input:WebBuild}/dithr.data,build/${input:WebBuild}/dithr.html -ErrorAction SilentlyContinue"
+      },
+      "problemMatcher": [],
+      "dependsOn": "Configure (Web)"
+    },
+    {
+      "label": "Build (Web)",
+      "type": "shell",
+      "command": "cmake --build build/${input:WebBuild}",
+      "group": "build",
+      "problemMatcher": "$gcc",
+      "dependsOn": "Clean Web Data"
+    },
+    {
+      "label": "Run Web Example",
+      "type": "shell",
+      "command": "node tools/serve-wasm.js",
+      "options": { "env": { "DTR_WASM_SERVE_DIR": "${workspaceFolder}/build/${input:WebBuild}" } },
+      "dependsOn": "Build (Web)",
+      "problemMatcher": [],
+      "isBackground": true
+    },
+    {
+      "label": "Run Web Dev Example",
+      "type": "shell",
+      "command": "node tools/watch-wasm.js \"${workspaceFolder}/${input:Example}\"",
+      "options": { "env": { "DTR_WASM_BUILD_DIR": "${workspaceFolder}/build/${input:WebBuild}" } },
+      "dependsOn": "Configure (Web)",
+      "problemMatcher": [],
+      "isBackground": true
     },
     {
       "label": "Coverage (Windows)",
@@ -125,11 +157,10 @@
   ],
   "inputs": [
     {
-      "id": "ExampleCartWeb",
+      "id": "Example",
       "type": "pickString",
-      "description": "Select cart to embed in WASM build",
+      "description": "Select example cart",
       "options": [
-        "",
         "examples/hello_world",
         "examples/sprite_animation",
         "examples/input_demo",
@@ -157,35 +188,34 @@
       "default": "examples/hello_world"
     },
     {
-      "id": "ExampleCart",
+      "id": "NativeBuild",
       "type": "pickString",
-      "description": "Select example cartridge to run",
+      "description": "Build type (Debug is unoptimized and much slower)",
       "options": [
-        "${workspaceFolder}/examples/hello_world/cart.json",
-        "${workspaceFolder}/examples/sprite_animation/cart.json",
-        "${workspaceFolder}/examples/input_demo/cart.json",
-        "${workspaceFolder}/examples/tilemap/cart.json",
-        "${workspaceFolder}/examples/audio_demo/cart.json",
-        "${workspaceFolder}/examples/postfx_demo/cart.json",
-        "${workspaceFolder}/examples/persistence/cart.json",
-        "${workspaceFolder}/examples/platformer/cart.json",
-        "${workspaceFolder}/examples/raycaster/cart.json",
-        "${workspaceFolder}/examples/spritemark/cart.json",
-        "${workspaceFolder}/examples/ui_demo/cart.json",
-        "${workspaceFolder}/examples/editor/cart.json",
-        "${workspaceFolder}/examples/gauntlet_clone/cart.json",
-        "${workspaceFolder}/examples/map_demo/cart.json",
-        "${workspaceFolder}/examples/event_demo/cart.json",
-        "${workspaceFolder}/examples/transition_demo/cart.json",
-        "${workspaceFolder}/examples/drawlist_demo/cart.json",
-        "${workspaceFolder}/examples/palette_fx/cart.json",
-        "${workspaceFolder}/examples/collision_demo/cart.json",
-        "${workspaceFolder}/examples/sys_explorer/cart.json",
-        "${workspaceFolder}/examples/tween_showcase/cart.json",
-        "${workspaceFolder}/examples/particles_demo/cart.json",
-        "${workspaceFolder}/examples/synth_demo/cart.json"
+        { "label": "Release", "value": "release" },
+        { "label": "Debug", "value": "debug" }
       ],
-      "default": "${workspaceFolder}/examples/hello_world/cart.json"
+      "default": "release"
+    },
+    {
+      "id": "NativeDevBuild",
+      "type": "pickString",
+      "description": "Build type, with hot reload (Debug is unoptimized and much slower)",
+      "options": [
+        { "label": "Release", "value": "release-dev" },
+        { "label": "Debug", "value": "debug" }
+      ],
+      "default": "release-dev"
+    },
+    {
+      "id": "WebBuild",
+      "type": "pickString",
+      "description": "Build type",
+      "options": [
+        { "label": "Release", "value": "wasm" },
+        { "label": "Debug", "value": "wasm-dev" }
+      ],
+      "default": "wasm"
     }
   ]
 }
