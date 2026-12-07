@@ -707,18 +707,13 @@ export function updateMapEditor() {
     clampCam();
 
     // ── Middle-click pan ──
-    if (ui.press('mapView', view, mouse.MIDDLE).held) {
-        st.mapCamX -= Math.round(mouse.dx() / ts);
-        st.mapCamY -= Math.round(mouse.dy() / ts);
-        clampCam();
-    }
+    const pan = ui.press('mapView', view, mouse.MIDDLE);
+    if (pan.held) panByDrag(midPan, pan.dragX, pan.dragY, ts, pan.pressed);
 
     // ── Spacebar+drag pan ──
     if (key.btn(key.SPACE) && mBtn) {
-        if (!st.mapSpacePan) st.mapSpacePan = true;
-        st.mapCamX -= Math.round(mouse.dx() / ts);
-        st.mapCamY -= Math.round(mouse.dy() / ts);
-        clampCam();
+        panByDrag(spacePan, tool.dragX, tool.dragY, ts, !st.mapSpacePan);
+        st.mapSpacePan = true;
         return;
     }
     if (st.mapSpacePan && !key.btn(key.SPACE)) st.mapSpacePan = false;
@@ -755,10 +750,10 @@ export function updateMapEditor() {
 
     // ── Layer panel click handling ──
     const layerPanelY = layerPanel.y;
+    const layerRow = ui.cell(layerPanel, layerPanel.w, LAYER_ROW_H, { count: layers.length });
     if (ui.press('mapLayers', layerPanel).pressed) {
-        const relY = my - layerPanelY;
-        const layerIdx = Math.floor(relY / LAYER_ROW_H);
-        if (layerIdx >= 0 && layerIdx < layers.length) {
+        if (layerRow) {
+            const layerIdx = layerRow.row;
             const eyeX = picker.x + 2;
             if (mx >= eyeX && mx < eyeX + CW * 2) {
                 ensureLayerVis(layers.length);
@@ -841,45 +836,39 @@ export function updateMapEditor() {
     }
 
     // ── Tile picker interaction ──
-    const overTiles = inRect(tiles, mx, my);
-
     if (!ctrl) {
         st.mapPickScrollY = scrollCells('mapPick', tiles, 'col', MAP_PICK_CELL, st.mapPickScrollY);
     }
 
     const pick = ui.press('mapTiles', tiles);
-    if (pick.pressed && overTiles) {
-        const pc = Math.floor((mx - tiles.x) / MAP_PICK_CELL);
-        const pr = Math.floor((my - tiles.y) / MAP_PICK_CELL) + st.mapPickScrollY;
-        const idx = pr * MAP_PICK_COLS + pc;
-        if (idx >= 0 && idx < sheetCount) {
-            if (shift && sheetCols > 0) {
-                const col = idx % sheetCols;
-                const row = Math.floor(idx / sheetCols);
-                st.mapStampAnchor = { x: col, y: row };
-            } else {
-                st.mapTile = idx;
-                st.mapStampRect = null;
-                st.mapStampAnchor = null;
-            }
+    const picked = ui.cell(tiles, MAP_PICK_CELL, {
+        firstRow: st.mapPickScrollY,
+        cols: MAP_PICK_COLS,
+        count: sheetCount,
+    });
+    if (pick.pressed && picked) {
+        const idx = picked.index;
+        if (shift && sheetCols > 0) {
+            const col = idx % sheetCols;
+            const row = Math.floor(idx / sheetCols);
+            st.mapStampAnchor = { x: col, y: row };
+        } else {
+            st.mapTile = idx;
+            st.mapStampRect = null;
+            st.mapStampAnchor = null;
         }
     }
 
     // Stamp drag
-    if (pick.held && st.mapStampAnchor && sheetCols > 0 && overTiles) {
-        const pc = Math.floor((mx - tiles.x) / MAP_PICK_CELL);
-        const pr = Math.floor((my - tiles.y) / MAP_PICK_CELL) + st.mapPickScrollY;
-        const idx = pr * MAP_PICK_COLS + pc;
-        if (idx >= 0 && idx < sheetCount) {
-            const col = idx % sheetCols;
-            const row = Math.floor(idx / sheetCols);
-            st.mapStampRect = {
-                x0: Math.min(st.mapStampAnchor.x, col),
-                y0: Math.min(st.mapStampAnchor.y, row),
-                x1: Math.max(st.mapStampAnchor.x, col),
-                y1: Math.max(st.mapStampAnchor.y, row),
-            };
-        }
+    if (pick.held && st.mapStampAnchor && sheetCols > 0 && picked) {
+        const col = picked.index % sheetCols;
+        const row = Math.floor(picked.index / sheetCols);
+        st.mapStampRect = {
+            x0: Math.min(st.mapStampAnchor.x, col),
+            y0: Math.min(st.mapStampAnchor.y, row),
+            x1: Math.max(st.mapStampAnchor.x, col),
+            y1: Math.max(st.mapStampAnchor.y, row),
+        };
     }
     if (!pick.held && st.mapStampAnchor) {
         if (st.mapStampRect && sheetCols > 0) {
@@ -1511,6 +1500,37 @@ function maxCamY() {
 function clampCam() {
     st.mapCamX = clamp(st.mapCamX, 0, maxCamX());
     st.mapCamY = clamp(st.mapCamY, 0, maxCamY());
+}
+
+/** A pan in progress: the drag distance it began at and the tiles it has moved the camera by. */
+interface PanDrag {
+    fromX: number;
+    fromY: number;
+    tilesX: number;
+    tilesY: number;
+}
+const midPan: PanDrag = { fromX: 0, fromY: 0, tilesX: 0, tilesY: 0 };
+const spacePan: PanDrag = { fromX: 0, fromY: 0, tilesX: 0, tilesY: 0 };
+
+/**
+ * Move the camera by a drag. The tiles are worked out from the whole drag
+ * distance and only the difference to last frame is applied, so a slow drag
+ * is not rounded away and the keys and the wheel still work while dragging.
+ */
+function panByDrag(pan: PanDrag, dragX: number, dragY: number, ts: number, begin: boolean) {
+    if (begin) {
+        pan.fromX = dragX;
+        pan.fromY = dragY;
+        pan.tilesX = 0;
+        pan.tilesY = 0;
+    }
+    const tilesX = Math.round((dragX - pan.fromX) / ts);
+    const tilesY = Math.round((dragY - pan.fromY) / ts);
+    st.mapCamX -= tilesX - pan.tilesX;
+    st.mapCamY -= tilesY - pan.tilesY;
+    pan.tilesX = tilesX;
+    pan.tilesY = tilesY;
+    clampCam();
 }
 
 // ─── Draw ────────────────────────────────────────────────────────────────────

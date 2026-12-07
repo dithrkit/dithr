@@ -555,17 +555,17 @@ export function updateMusicEditor(_dt: number) {
 
 function handleMusMouse() {
     const mx = mouse.x();
-    const my = mouse.y();
 
     const { rows } = musShell();
+    const line = ui.cell(rows, rows.w, ROW_H, { firstRow: st.musScrollY, count: 64 });
     if (ui.press('musRows', rows).pressed) {
-        const row = Math.floor((my - rows.y) / ROW_H) + st.musScrollY;
+        // The label column selects the row only; a channel column selects both
         const col = Math.floor((mx - LABEL_W) / COL_W);
-        if (row >= 0 && row < 64 && col >= 0 && col < NUM_CHANNELS && mx >= LABEL_W) {
-            st.musSel = row;
+        if (line && mx >= LABEL_W && col < NUM_CHANNELS) {
+            st.musSel = line.row;
             st.musCol = col;
-        } else if (mx < LABEL_W && row >= 0 && row < 64) {
-            st.musSel = row;
+        } else if (line && mx < LABEL_W) {
+            st.musSel = line.row;
         }
         return;
     }
