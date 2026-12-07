@@ -9,6 +9,11 @@
  * Percentages of a size, limit or basis refer to the parent's content box (its
  * rect minus padding). A percentage does not count towards the content size of
  * an auto-sized parent; it is resolved once the parent's size is known.
+ *
+ * A node that wraps lays its children out in lines, and a leaf that is
+ * measured (wrapping text) takes its height from its width. The size such
+ * content needs is only known once it has been laid out, so the solver repeats
+ * its passes until those sizes stop changing.
  */
 
 #ifndef DTR_UI_FLEX_H
@@ -32,6 +37,8 @@ extern "C" {
 #define DTR_UI_FLEX_MAX_FACTOR 10000.0f
 /** Largest percentage; larger inputs are clamped. */
 #define DTR_UI_FLEX_MAX_PERCENT 10000.0f
+/** Most layout passes one solve makes while wrapped sizes settle. */
+#define DTR_UI_FLEX_MAX_PASSES (DTR_UI_FLEX_MAX_DEPTH + 1)
 
 /** No parent (root node). */
 #define DTR_UI_FLEX_NONE (-1)
@@ -87,6 +94,23 @@ extern "C" {
 /** Number of align modes. */
 #define DTR_UI_FLEX_ALIGN_COUNT 5
 
+/** Lines share the free cross-axis space, each growing by the same amount. */
+#define DTR_UI_FLEX_CONTENT_STRETCH 0
+/** Pack lines at the start of the cross axis. */
+#define DTR_UI_FLEX_CONTENT_START 1
+/** Centre lines on the cross axis. */
+#define DTR_UI_FLEX_CONTENT_CENTER 2
+/** Pack lines at the end of the cross axis. */
+#define DTR_UI_FLEX_CONTENT_END 3
+/** Spread free space between lines. */
+#define DTR_UI_FLEX_CONTENT_BETWEEN 4
+/** Spread free space around lines (half-size space at the edges). */
+#define DTR_UI_FLEX_CONTENT_AROUND 5
+/** Spread free space evenly between lines and the edges. */
+#define DTR_UI_FLEX_CONTENT_EVENLY 6
+/** Number of content align modes. */
+#define DTR_UI_FLEX_CONTENT_COUNT 7
+
 /**
  * \brief           A length in pixels or percent, or unset (auto)
  *
@@ -105,17 +129,28 @@ typedef struct dtr_ui_flex_len {
  * padding, where the content of a container is its in-flow children and the
  * content of a leaf is \c content_w by \c content_h.
  *
+ * With \c wrap set, children that do not fit on the main axis continue on a
+ * new line. Each line is as large on the cross axis as its largest child, and
+ * \c align places a child within its line. A node whose content wraps (a
+ * wrapping node, or a measured leaf) and that has no explicit size does not
+ * overflow its parent on the parent's cross axis; on the main axis it shrinks
+ * like any other child. An absolute one stays inside its parent's rect.
+ *
  * The root always fills the rect given to dtr_ui_flex_solve(): its size,
  * limits, basis, position and insets are ignored.
  */
 typedef struct dtr_ui_flex_node {
-    int32_t parent;     /**< Parent index, or DTR_UI_FLEX_NONE for the root */
-    uint8_t dir;        /**< DTR_UI_FLEX_ROW, COL, ROW_REVERSE or COL_REVERSE */
-    uint8_t justify;    /**< DTR_UI_FLEX_JUSTIFY_* for the children */
-    uint8_t align;      /**< DTR_UI_FLEX_ALIGN_* for the children */
-    uint8_t align_self; /**< DTR_UI_FLEX_ALIGN_*, AUTO inherits the parent's */
-    uint8_t position;   /**< DTR_UI_FLEX_POSITION_* */
-    bool    hidden;     /**< Takes no space; it and its subtree get empty rects */
+    int32_t parent;        /**< Parent index, or DTR_UI_FLEX_NONE for the root */
+    uint8_t dir;           /**< DTR_UI_FLEX_ROW, COL, ROW_REVERSE or COL_REVERSE */
+    uint8_t justify;       /**< DTR_UI_FLEX_JUSTIFY_* for the children */
+    uint8_t align;         /**< DTR_UI_FLEX_ALIGN_* for the children */
+    uint8_t align_self;    /**< DTR_UI_FLEX_ALIGN_*, AUTO inherits the parent's */
+    uint8_t position;      /**< DTR_UI_FLEX_POSITION_* */
+    uint8_t align_content; /**< DTR_UI_FLEX_CONTENT_* for the lines of a wrapping node */
+    bool    hidden;        /**< Takes no space; it and its subtree get empty rects */
+    bool    wrap;          /**< Children that do not fit continue on a new line */
+    bool    measure;       /**< Leaf: \c content_h is replaced by the measure callback's
+                                answer for the width the leaf ends up with */
 
     dtr_ui_flex_len_t width;  /**< Auto sizes to the content */
     dtr_ui_flex_len_t height; /**< Auto sizes to the content */
@@ -137,7 +172,8 @@ typedef struct dtr_ui_flex_node {
     int32_t pad_right;  /**< Padding inside the right edge */
     int32_t pad_bottom; /**< Padding inside the bottom edge */
     int32_t pad_left;   /**< Padding inside the left edge */
-    int32_t gap;        /**< Space between adjacent children */
+    int32_t gap;        /**< Space between adjacent children on the main axis */
+    int32_t line_gap;   /**< Space between the lines of a wrapping node */
     float   grow;       /**< Share of free main-axis space to take */
     float   shrink;     /**< Share of main-axis overflow to give up */
 
@@ -161,11 +197,30 @@ typedef struct dtr_ui_flex_node {
     int32_t hyp_h;
     int32_t main_base;
     int32_t main_size;
+    int32_t cross_size;
+    int32_t line_count;
+    int32_t line_next;
+    int32_t line_cross;
+    int32_t line_flow;
+    int32_t line_free;
+    int32_t flow_size;
+    int32_t flow_cross;
+    int32_t flow_used;
+    int32_t flow_width;
     int32_t violation;
     double  factor;
     bool    frozen;
     bool    skipped;
 } dtr_ui_flex_node_t;
+
+/**
+ * \brief           Content height of a measured leaf at a given content width
+ * \param[in]       user: Pointer given to dtr_ui_flex_solve_measured()
+ * \param[in]       index: Index of the leaf in the node array
+ * \param[in]       width: Width of the leaf's content box in pixels
+ * \return          Height the content needs at that width, in pixels
+ */
+typedef int32_t (*dtr_ui_flex_measure_fn)(void *user, int32_t index, int32_t width);
 
 /**
  * \brief           Make an unset length: content size, no limit, or no inset
@@ -190,7 +245,8 @@ dtr_ui_flex_len_t dtr_ui_flex_percent(float percent);
 /**
  * \brief           Reset a node to the defaults: auto size and basis, no
  *                  limits or insets, row direction, grow 0, shrink 1, justify
- *                  start, align stretch, relative position, not hidden
+ *                  start, align and content align stretch, relative position,
+ *                  not hidden, not wrapping, not measured
  * \param[out]      node: Node to initialise
  * \param[in]       parent: Parent index, or DTR_UI_FLEX_NONE for the root
  */
@@ -202,7 +258,7 @@ void dtr_ui_flex_node_init(dtr_ui_flex_node_t *node, int32_t parent);
  * The root node fills \p root. Every size is a whole number of pixels, and
  * grown or shrunk children plus gaps add up exactly to the space they share.
  * Out-of-range inputs are clamped in place. With no free space, the between,
- * around and evenly justify modes behave like start.
+ * around and evenly modes of \c justify and \c align_content behave like start.
  *
  * An absolute node is sized and placed against its parent's whole rect,
  * padding included. On an axis with no inset it goes where the parent's
@@ -217,6 +273,28 @@ void dtr_ui_flex_node_init(dtr_ui_flex_node_t *node, int32_t parent);
  *                  own index, or nesting deeper than DTR_UI_FLEX_MAX_DEPTH
  */
 bool dtr_ui_flex_solve(dtr_ui_flex_node_t *nodes, int32_t count, dtr_ui_rect_t root);
+
+/**
+ * \brief           Lay out a tree whose measured leaves change height with
+ *                  their width, such as wrapping text
+ *
+ * Works like dtr_ui_flex_solve(). In addition, every leaf with \c measure set
+ * is given to \p measure with the width of its content box once that width is
+ * known, and the answer replaces its \c content_h in the next pass.
+ *
+ * \param[in,out]   nodes: Node array; \c rect of each node receives the result
+ * \param[in]       count: Number of nodes (1 to DTR_UI_FLEX_MAX_NODES)
+ * \param[in]       root: Rectangle the root node fills
+ * \param[in]       measure: Callback for measured leaves, or NULL to keep
+ *                  their \c content_h
+ * \param[in]       user: Passed to \p measure unchanged
+ * \return          false if the tree is malformed, as for dtr_ui_flex_solve()
+ */
+bool dtr_ui_flex_solve_measured(dtr_ui_flex_node_t    *nodes,
+                                int32_t                count,
+                                dtr_ui_rect_t          root,
+                                dtr_ui_flex_measure_fn measure,
+                                void                  *user);
 
 #ifdef __cplusplus
 }

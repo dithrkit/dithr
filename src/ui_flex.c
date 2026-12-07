@@ -84,6 +84,9 @@ static void prv_normalise(dtr_ui_flex_node_t *node)
     if (node->align_self >= DTR_UI_FLEX_ALIGN_COUNT) {
         node->align_self = DTR_UI_FLEX_ALIGN_AUTO;
     }
+    if (node->align_content >= DTR_UI_FLEX_CONTENT_COUNT) {
+        node->align_content = DTR_UI_FLEX_CONTENT_STRETCH;
+    }
 
     node->width  = prv_clean_len(node->width, false);
     node->height = prv_clean_len(node->height, false);
@@ -104,6 +107,7 @@ static void prv_normalise(dtr_ui_flex_node_t *node)
     node->pad_bottom = prv_clamp_size(node->pad_bottom);
     node->pad_left   = prv_clamp_size(node->pad_left);
     node->gap        = prv_clamp_size(node->gap);
+    node->line_gap   = prv_clamp_size(node->line_gap);
 
     node->grow   = prv_clamp_factor(node->grow);
     node->shrink = prv_clamp_factor(node->shrink);
@@ -112,6 +116,11 @@ static void prv_normalise(dtr_ui_flex_node_t *node)
     node->first_abs    = DTR_UI_FLEX_NONE;
     node->next_sibling = DTR_UI_FLEX_NONE;
     node->child_count  = 0;
+
+    // No pass has found the size of wrapped content yet
+    node->flow_cross = -1;
+    node->flow_width = -1;
+    node->flow_used  = 0;
 }
 
 // ---- Directions --------------------------------------------------------
@@ -124,6 +133,18 @@ static bool prv_is_row(const dtr_ui_flex_node_t *node)
 static bool prv_is_reverse(const dtr_ui_flex_node_t *node)
 {
     return node->dir == DTR_UI_FLEX_ROW_REVERSE || node->dir == DTR_UI_FLEX_COL_REVERSE;
+}
+
+/*
+ * Does the node's content wrap along the given axis? A measured leaf wraps
+ * horizontally; a wrapping node wraps along its main axis.
+ */
+static bool prv_wraps_along(const dtr_ui_flex_node_t *node, bool horizontal)
+{
+    if (node->child_count == 0) {
+        return node->measure && horizontal;
+    }
+    return node->wrap && prv_is_row(node) == horizontal;
 }
 
 // ---- Lengths and size limits -------------------------------------------
@@ -241,13 +262,25 @@ static void prv_measure(dtr_ui_flex_node_t *nodes, int32_t idx)
         }
     }
 
+    /*
+     * Wrapped content counts as one line (or as the height given by the
+     * caller) until a pass has laid it out and found the size it needs.
+     */
     if (node->child_count > 0) {
         sum_main += node->gap * (node->child_count - 1);
-        inner_w = row ? sum_main : max_cross;
-        inner_h = row ? max_cross : sum_main;
+        if (node->wrap && node->flow_cross >= 0) {
+            max_cross = node->flow_cross;
+        }
+        inner_w         = row ? sum_main : max_cross;
+        inner_h         = row ? max_cross : sum_main;
+        node->flow_used = max_cross;
     } else {
         inner_w = node->content_w;
         inner_h = node->content_h;
+        if (node->measure && node->flow_cross >= 0) {
+            inner_h = node->flow_cross;
+        }
+        node->flow_used = inner_h;
     }
 
     node->auto_w = prv_clamp_size(inner_w) + node->pad_left + node->pad_right;
@@ -260,14 +293,15 @@ static void prv_measure(dtr_ui_flex_node_t *nodes, int32_t idx)
 // ---- Pass 2: main-axis sizes -------------------------------------------
 
 /*
- * Share `remaining` pixels among the unfrozen children in proportion to their
- * factors. Running totals are rounded, so the shares add up to exactly
- * `remaining`. Each child's size is then limited by its min/max, and the
- * signed difference is recorded as its violation.
+ * Share `remaining` pixels among the unfrozen children of a line in proportion
+ * to their factors. Running totals are rounded, so the shares add up to
+ * exactly `remaining`. Each child's size is then limited by its min/max, and
+ * the signed difference is recorded as its violation.
  * Returns the sum of the violations.
  */
 static int32_t prv_distribute(dtr_ui_flex_node_t *nodes,
-                              int32_t             parent,
+                              int32_t             first,
+                              int32_t             count,
                               bool                row,
                               int32_t             remaining,
                               double              sum_factor,
@@ -275,6 +309,7 @@ static int32_t prv_distribute(dtr_ui_flex_node_t *nodes,
 {
     dtr_ui_flex_node_t *child;
     int32_t             kid;
+    int32_t             seen;
     int32_t             target;
     int32_t             rounded;
     int32_t             prev;
@@ -284,9 +319,11 @@ static int32_t prv_distribute(dtr_ui_flex_node_t *nodes,
     acc   = 0.0;
     prev  = 0;
     total = 0;
+    kid   = first;
 
-    for (kid = nodes[parent].first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+    for (seen = 0; seen < count; ++seen) {
         child = &nodes[kid];
+        kid   = child->next_sibling;
         if (child->frozen) {
             continue;
         }
@@ -304,18 +341,15 @@ static int32_t prv_distribute(dtr_ui_flex_node_t *nodes,
 }
 
 /*
- * Grow or shrink the children of `parent` to fit `avail` pixels on the main
- * axis. `inner_main` is the parent's content size, which a percentage basis
- * refers to.
+ * Grow or shrink one line, the `count` children starting at `first`, to fit
+ * `avail` pixels on the main axis. Their `main_base` is already set.
  */
-static void prv_resolve_main(dtr_ui_flex_node_t *nodes,
-                             int32_t             parent,
-                             bool                row,
-                             int32_t             inner_main,
-                             int32_t             avail)
+static void
+prv_resolve_main(dtr_ui_flex_node_t *nodes, int32_t first, int32_t count, bool row, int32_t avail)
 {
     dtr_ui_flex_node_t *child;
     int32_t             kid;
+    int32_t             seen;
     int32_t             pass;
     int32_t             remaining;
     int32_t             unfrozen;
@@ -324,9 +358,10 @@ static void prv_resolve_main(dtr_ui_flex_node_t *nodes,
     bool                growing;
 
     remaining = avail;
-    for (kid = nodes[parent].first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+    kid       = first;
+    for (seen = 0; seen < count; ++seen) {
         child            = &nodes[kid];
-        child->main_base = prv_main_base(child, row, inner_main, true);
+        kid              = child->next_sibling;
         child->main_size = child->main_base;
         remaining -= child->main_base;
     }
@@ -335,8 +370,10 @@ static void prv_resolve_main(dtr_ui_flex_node_t *nodes,
     }
 
     growing = remaining > 0;
-    for (kid = nodes[parent].first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+    kid     = first;
+    for (seen = 0; seen < count; ++seen) {
         child = &nodes[kid];
+        kid   = child->next_sibling;
         if (growing) {
             child->factor = (double)child->grow;
         } else {
@@ -345,13 +382,15 @@ static void prv_resolve_main(dtr_ui_flex_node_t *nodes,
         child->frozen = !(child->factor > 0.0);
     }
 
-    // Each pass freezes at least one child, so child_count passes suffice
-    for (pass = 0; pass < nodes[parent].child_count; ++pass) {
+    // Each pass freezes at least one child, so `count` passes suffice
+    for (pass = 0; pass < count; ++pass) {
         remaining  = avail;
         unfrozen   = 0;
         sum_factor = 0.0;
-        for (kid = nodes[parent].first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+        kid        = first;
+        for (seen = 0; seen < count; ++seen) {
             child = &nodes[kid];
+            kid   = child->next_sibling;
             if (child->frozen) {
                 remaining -= child->main_size;
             } else {
@@ -364,14 +403,16 @@ static void prv_resolve_main(dtr_ui_flex_node_t *nodes,
             return;
         }
 
-        total = prv_distribute(nodes, parent, row, remaining, sum_factor, unfrozen);
+        total = prv_distribute(nodes, first, count, row, remaining, sum_factor, unfrozen);
         if (total == 0) {
             return;
         }
 
         // Freeze the children that hit a minimum (total > 0) or a maximum
-        for (kid = nodes[parent].first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+        kid = first;
+        for (seen = 0; seen < count; ++seen) {
             child = &nodes[kid];
+            kid   = child->next_sibling;
             if (child->frozen) {
                 continue;
             }
@@ -380,6 +421,93 @@ static void prv_resolve_main(dtr_ui_flex_node_t *nodes,
             }
         }
     }
+}
+
+// ---- Pass 2: lines -----------------------------------------------------
+
+/*
+ * Cross-axis size of a resolved child before stretching. Content that wraps
+ * along this axis gives way to the space the parent has for it.
+ */
+static int32_t prv_cross_base(const dtr_ui_flex_node_t *child, bool row, int32_t inner_cross)
+{
+    int32_t size;
+    bool    sized;
+
+    size  = row ? child->hyp_h : child->hyp_w;
+    sized = (row ? child->size_h : child->size_w) >= 0;
+    if (!sized && size > inner_cross && prv_wraps_along(child, !row)) {
+        size = prv_bound_cross(child, row, inner_cross);
+    }
+    return size;
+}
+
+// Number of children, starting at `first`, that go on one line of `node`
+static int32_t prv_line_length(const dtr_ui_flex_node_t *nodes,
+                               const dtr_ui_flex_node_t *node,
+                               int32_t                   first,
+                               int32_t                   inner_main)
+{
+    int32_t kid;
+    int32_t count;
+    int32_t used;
+
+    count = 0;
+    used  = 0;
+    for (kid = first; kid >= 0; kid = nodes[kid].next_sibling) {
+        if (count > 0) {
+            used += node->gap;
+            if (node->wrap && used + nodes[kid].main_base > inner_main) {
+                break;
+            }
+        }
+        used += nodes[kid].main_base;
+        ++count;
+    }
+    return count;
+}
+
+/*
+ * Size the children of one line along the main axis, and record in its first
+ * child the line's length, its cross size (that of its largest child), the
+ * cross size its content asks for, the main-axis space left over and the
+ * first child of the next line.
+ */
+static void prv_size_line(dtr_ui_flex_node_t       *nodes,
+                          const dtr_ui_flex_node_t *node,
+                          int32_t                   first,
+                          int32_t                   inner_main)
+{
+    int32_t kid;
+    int32_t seen;
+    int32_t count;
+    int32_t avail;
+    int32_t cross;
+    int32_t flow;
+
+    count = prv_line_length(nodes, node, first, inner_main);
+    avail = inner_main - node->gap * (count - 1);
+    prv_resolve_main(nodes, first, count, prv_is_row(node), avail);
+
+    cross = 0;
+    flow  = 0;
+    kid   = first;
+    for (seen = 0; seen < count; ++seen) {
+        avail -= nodes[kid].main_size;
+        if (nodes[kid].cross_size > cross) {
+            cross = nodes[kid].cross_size;
+        }
+        if (nodes[kid].flow_size > flow) {
+            flow = nodes[kid].flow_size;
+        }
+        kid = nodes[kid].next_sibling;
+    }
+
+    nodes[first].line_count = count;
+    nodes[first].line_next  = kid;
+    nodes[first].line_cross = cross;
+    nodes[first].line_flow  = flow;
+    nodes[first].line_free  = avail;
 }
 
 // ---- Pass 2: placement -------------------------------------------------
@@ -406,6 +534,25 @@ static int32_t prv_justify_offset(uint8_t justify, int32_t leftover, int32_t pos
         return leftover * (pos + 1) / (count + 1);
     }
     return 0;
+}
+
+// Free cross-axis space placed before line `pos` of `count`
+static int32_t prv_content_offset(uint8_t mode, int32_t leftover, int32_t pos, int32_t count)
+{
+    switch (mode) {
+        case DTR_UI_FLEX_CONTENT_CENTER:
+            return prv_justify_offset(DTR_UI_FLEX_JUSTIFY_CENTER, leftover, pos, count);
+        case DTR_UI_FLEX_CONTENT_END:
+            return prv_justify_offset(DTR_UI_FLEX_JUSTIFY_END, leftover, pos, count);
+        case DTR_UI_FLEX_CONTENT_BETWEEN:
+            return prv_justify_offset(DTR_UI_FLEX_JUSTIFY_BETWEEN, leftover, pos, count);
+        case DTR_UI_FLEX_CONTENT_AROUND:
+            return prv_justify_offset(DTR_UI_FLEX_JUSTIFY_AROUND, leftover, pos, count);
+        case DTR_UI_FLEX_CONTENT_EVENLY:
+            return prv_justify_offset(DTR_UI_FLEX_JUSTIFY_EVENLY, leftover, pos, count);
+        default:
+            return 0;
+    }
 }
 
 static uint8_t prv_align_of(const dtr_ui_flex_node_t *node, const dtr_ui_flex_node_t *child)
@@ -450,6 +597,8 @@ prv_absolute_axis(const dtr_ui_flex_node_t *node, dtr_ui_flex_node_t *child, boo
     int32_t           trail_px;
     int32_t           size;
     int32_t           pos;
+    int32_t           limit;
+    bool              pinned;
 
     if (horizontal) {
         lead     = child->left;
@@ -471,12 +620,18 @@ prv_absolute_axis(const dtr_ui_flex_node_t *node, dtr_ui_flex_node_t *child, boo
     }
     lead_px  = prv_len_px(lead, box, true, 0);
     trail_px = prv_len_px(trail, box, true, 0);
+    pinned   = lead.unit != DTR_UI_FLEX_UNIT_AUTO || trail.unit != DTR_UI_FLEX_UNIT_AUTO;
 
     if (size < 0) {
         if (lead.unit != DTR_UI_FLEX_UNIT_AUTO && trail.unit != DTR_UI_FLEX_UNIT_AUTO) {
             size = box - lead_px - trail_px;
         } else {
             size = horizontal ? child->auto_w : child->auto_h;
+            // Content that wraps along this axis stays inside the parent
+            limit = pinned ? box - lead_px - trail_px : inner;
+            if (size > limit && prv_wraps_along(child, horizontal)) {
+                size = limit;
+            }
         }
     }
     size = prv_bound_main(child, horizontal, size);
@@ -518,77 +673,55 @@ static void prv_arrange_absolute(dtr_ui_flex_node_t *nodes, const dtr_ui_flex_no
     }
 }
 
-// Set the rect of every child of `idx`, whose own rect is already final
-static void prv_arrange(dtr_ui_flex_node_t *nodes, int32_t idx)
+/*
+ * Set the rects of one line of children. `line_pos` and `line_cross` are the
+ * line's offset and size on the cross axis of the parent's content box.
+ */
+static void prv_place_line(dtr_ui_flex_node_t       *nodes,
+                           const dtr_ui_flex_node_t *node,
+                           int32_t                   first,
+                           int32_t                   line_pos,
+                           int32_t                   line_cross)
 {
-    const dtr_ui_flex_node_t *node;
-    dtr_ui_flex_node_t       *child;
-    bool                      row;
-    bool                      reverse;
-    int32_t                   kid;
-    int32_t                   pos;
-    int32_t                   inner_w;
-    int32_t                   inner_h;
-    int32_t                   inner_main;
-    int32_t                   inner_cross;
-    int32_t                   avail;
-    int32_t                   leftover;
-    int32_t                   cursor;
-    int32_t                   main_pos;
-    int32_t                   cross_pos;
-    int32_t                   cross_size;
-    uint8_t                   align;
+    dtr_ui_flex_node_t *child;
+    bool                row;
+    int32_t             kid;
+    int32_t             pos;
+    int32_t             count;
+    int32_t             leftover;
+    int32_t             inner_w;
+    int32_t             inner_h;
+    int32_t             cursor;
+    int32_t             main_pos;
+    int32_t             cross_pos;
+    int32_t             cross_size;
+    uint8_t             align;
 
-    node = &nodes[idx];
-    prv_arrange_absolute(nodes, node);
-    if (node->child_count == 0) {
-        return;
-    }
-    row     = prv_is_row(node);
-    reverse = prv_is_reverse(node);
+    row      = prv_is_row(node);
+    count    = nodes[first].line_count;
+    leftover = nodes[first].line_free;
+    inner_w  = prv_clamp_size(node->rect.width - node->pad_left - node->pad_right);
+    inner_h  = prv_clamp_size(node->rect.height - node->pad_top - node->pad_bottom);
+    cursor   = 0;
+    kid      = first;
 
-    inner_w = node->rect.width - node->pad_left - node->pad_right;
-    inner_h = node->rect.height - node->pad_top - node->pad_bottom;
-    if (inner_w < 0) {
-        inner_w = 0;
-    }
-    if (inner_h < 0) {
-        inner_h = 0;
-    }
-    inner_main  = row ? inner_w : inner_h;
-    inner_cross = row ? inner_h : inner_w;
-
-    for (kid = node->first_child; kid >= 0; kid = nodes[kid].next_sibling) {
-        prv_resolve(&nodes[kid], inner_w, inner_h, true);
-    }
-
-    avail = inner_main - node->gap * (node->child_count - 1);
-    prv_resolve_main(nodes, idx, row, inner_main, avail);
-
-    leftover = avail;
-    for (kid = node->first_child; kid >= 0; kid = nodes[kid].next_sibling) {
-        leftover -= nodes[kid].main_size;
-    }
-
-    cursor = 0;
-    pos    = 0;
-    for (kid = node->first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+    for (pos = 0; pos < count; ++pos) {
         child = &nodes[kid];
+        kid   = child->next_sibling;
 
-        main_pos = cursor + prv_justify_offset(node->justify, leftover, pos, node->child_count);
+        main_pos = cursor + prv_justify_offset(node->justify, leftover, pos, count);
         cursor += child->main_size + node->gap;
-        ++pos;
-        if (reverse) {
-            main_pos = inner_main - main_pos - child->main_size;
+        if (prv_is_reverse(node)) {
+            main_pos = (row ? inner_w : inner_h) - main_pos - child->main_size;
         }
 
         align = prv_align_of(node, child);
         if ((row ? child->size_h : child->size_w) < 0 && align == DTR_UI_FLEX_ALIGN_STRETCH) {
-            cross_size = prv_bound_cross(child, row, inner_cross);
+            cross_size = prv_bound_cross(child, row, line_cross);
         } else {
-            cross_size = row ? child->hyp_h : child->hyp_w;
+            cross_size = child->cross_size;
         }
-        cross_pos = prv_align_offset(align, inner_cross, cross_size);
+        cross_pos = line_pos + prv_align_offset(align, line_cross, cross_size);
 
         if (row) {
             child->rect.pos_x  = node->rect.pos_x + node->pad_left + main_pos;
@@ -604,6 +737,175 @@ static void prv_arrange(dtr_ui_flex_node_t *nodes, int32_t idx)
         child->rect.pos_x += prv_inset_shift(child->left, child->right, inner_w);
         child->rect.pos_y += prv_inset_shift(child->top, child->bottom, inner_h);
     }
+}
+
+/*
+ * Place the lines of a wrapping node on its cross axis, `total` being the
+ * space they and the gaps between them need.
+ */
+static void prv_place_lines(dtr_ui_flex_node_t       *nodes,
+                            const dtr_ui_flex_node_t *node,
+                            int32_t                   lines,
+                            int32_t                   total,
+                            int32_t                   inner_cross)
+{
+    int32_t kid;
+    int32_t pos;
+    int32_t leftover;
+    int32_t cursor;
+    int32_t offset;
+    int32_t line_cross;
+    bool    stretch;
+
+    leftover = inner_cross - total;
+    stretch  = node->align_content == DTR_UI_FLEX_CONTENT_STRETCH && leftover > 0;
+    cursor   = 0;
+    pos      = 0;
+
+    for (kid = node->first_child; kid >= 0; kid = nodes[kid].line_next) {
+        line_cross = nodes[kid].line_cross;
+        offset     = 0;
+        if (stretch) {
+            // Whole pixels that add up to exactly the free space
+            line_cross += leftover * (pos + 1) / lines - leftover * pos / lines;
+        } else {
+            offset = prv_content_offset(node->align_content, leftover, pos, lines);
+        }
+        prv_place_line(nodes, node, kid, cursor + offset, line_cross);
+        cursor += line_cross + node->line_gap;
+        ++pos;
+    }
+}
+
+/*
+ * Set the rect of every child of `idx`, whose own rect is already final.
+ * Returns true if the node wraps and its lines turned out to need a different
+ * size from the one its content size was based on.
+ *
+ * That size is added up from the children's content sizes, as in pass 1, not
+ * from their rects: a child sized as a percentage of this node must not feed
+ * back into the size of the node.
+ */
+static bool prv_arrange(dtr_ui_flex_node_t *nodes, int32_t idx)
+{
+    dtr_ui_flex_node_t *node;
+    dtr_ui_flex_node_t *child;
+    bool                row;
+    int32_t             kid;
+    int32_t             lines;
+    int32_t             total;
+    int32_t             flow;
+    int32_t             inner_w;
+    int32_t             inner_h;
+    int32_t             inner_main;
+    int32_t             inner_cross;
+
+    node = &nodes[idx];
+    prv_arrange_absolute(nodes, node);
+    if (node->child_count == 0) {
+        return false;
+    }
+
+    row         = prv_is_row(node);
+    inner_w     = prv_clamp_size(node->rect.width - node->pad_left - node->pad_right);
+    inner_h     = prv_clamp_size(node->rect.height - node->pad_top - node->pad_bottom);
+    inner_main  = row ? inner_w : inner_h;
+    inner_cross = row ? inner_h : inner_w;
+
+    for (kid = node->first_child; kid >= 0; kid = nodes[kid].next_sibling) {
+        child = &nodes[kid];
+        // Still the size from pass 1, where percentages count as auto
+        child->flow_size = row ? child->hyp_h : child->hyp_w;
+        prv_resolve(child, inner_w, inner_h, true);
+        child->main_base  = prv_main_base(child, row, inner_main, true);
+        child->cross_size = prv_cross_base(child, row, inner_cross);
+    }
+
+    lines = 0;
+    total = 0;
+    flow  = 0;
+    for (kid = node->first_child; kid >= 0; kid = nodes[kid].line_next) {
+        prv_size_line(nodes, node, kid, inner_main);
+        total += nodes[kid].line_cross;
+        flow += nodes[kid].line_flow;
+        ++lines;
+    }
+
+    if (!node->wrap) {
+        // Everything is on one line, which fills the node
+        prv_place_line(nodes, node, node->first_child, 0, inner_cross);
+        return false;
+    }
+
+    total += node->line_gap * (lines - 1);
+    prv_place_lines(nodes, node, lines, total, inner_cross);
+
+    node->flow_cross = prv_clamp_size(flow + node->line_gap * (lines - 1));
+    return node->flow_cross != node->flow_used;
+}
+
+/*
+ * Ask for the content height of a measured leaf at the width it now has.
+ * Returns true if that differs from the height its size was based on.
+ */
+static bool
+prv_remeasure(dtr_ui_flex_node_t *nodes, int32_t idx, dtr_ui_flex_measure_fn measure, void *user)
+{
+    dtr_ui_flex_node_t *node;
+    int32_t             width;
+
+    node = &nodes[idx];
+    if (!node->measure || node->child_count > 0) {
+        return false;
+    }
+    width = prv_clamp_size(node->rect.width - node->pad_left - node->pad_right);
+    if (width != node->flow_width) {
+        node->flow_width = width;
+        node->flow_cross = prv_clamp_size(measure(user, idx, width));
+    }
+    return node->flow_cross != node->flow_used;
+}
+
+/*
+ * One layout pass over the linked tree: content sizes from the leaves up,
+ * then rects from the root down.
+ * Returns true if wrapped content turned out to need a different size, so
+ * another pass is due.
+ */
+static bool prv_layout_pass(dtr_ui_flex_node_t    *nodes,
+                            int32_t                count,
+                            dtr_ui_flex_measure_fn measure,
+                            void                  *user)
+{
+    int32_t idx;
+    bool    changed;
+
+    for (idx = count - 1; idx >= 0; --idx) {
+        if (!nodes[idx].skipped) {
+            prv_measure(nodes, idx);
+        }
+    }
+
+    changed = false;
+    for (idx = 0; idx < count; ++idx) {
+        if (!nodes[idx].skipped) {
+            if (prv_arrange(nodes, idx)) {
+                changed = true;
+            }
+            if (measure != NULL && prv_remeasure(nodes, idx, measure, user)) {
+                changed = true;
+            }
+            continue;
+        }
+        // Parents come first, so the rect this collapses onto is already final
+        if (idx > 0) {
+            nodes[idx].rect.pos_x = nodes[nodes[idx].parent].rect.pos_x;
+            nodes[idx].rect.pos_y = nodes[nodes[idx].parent].rect.pos_y;
+        }
+        nodes[idx].rect.width  = 0;
+        nodes[idx].rect.height = 0;
+    }
+    return changed;
 }
 
 // ---- Public API --------------------------------------------------------
@@ -653,8 +955,18 @@ void dtr_ui_flex_node_init(dtr_ui_flex_node_t *node, int32_t parent)
 
 bool dtr_ui_flex_solve(dtr_ui_flex_node_t *nodes, int32_t count, dtr_ui_rect_t root)
 {
+    return dtr_ui_flex_solve_measured(nodes, count, root, NULL, NULL);
+}
+
+bool dtr_ui_flex_solve_measured(dtr_ui_flex_node_t    *nodes,
+                                int32_t                count,
+                                dtr_ui_rect_t          root,
+                                dtr_ui_flex_measure_fn measure,
+                                void                  *user)
+{
     int32_t idx;
     int32_t parent;
+    int32_t pass;
 
     if (nodes == NULL || count < 1 || count > DTR_UI_FLEX_MAX_NODES) {
         return false;
@@ -703,29 +1015,20 @@ bool dtr_ui_flex_solve(dtr_ui_flex_node_t *nodes, int32_t count, dtr_ui_rect_t r
         }
     }
 
-    for (idx = count - 1; idx >= 0; --idx) {
-        if (!nodes[idx].skipped) {
-            prv_measure(nodes, idx);
-        }
-    }
-
     nodes[0].rect.pos_x  = prv_clamp_pos(root.pos_x);
     nodes[0].rect.pos_y  = prv_clamp_pos(root.pos_y);
     nodes[0].rect.width  = prv_clamp_size(root.width);
     nodes[0].rect.height = prv_clamp_size(root.height);
 
-    for (idx = 0; idx < count; ++idx) {
-        if (!nodes[idx].skipped) {
-            prv_arrange(nodes, idx);
-            continue;
+    /*
+     * The size of wrapped content is only known after it has been laid out,
+     * and a parent can only take it into account in the pass after that. Each
+     * pass settles one more level of nesting.
+     */
+    for (pass = 0; pass < DTR_UI_FLEX_MAX_PASSES; ++pass) {
+        if (!prv_layout_pass(nodes, count, measure, user)) {
+            break;
         }
-        // Parents come first, so the rect this collapses onto is already final
-        if (idx > 0) {
-            nodes[idx].rect.pos_x = nodes[nodes[idx].parent].rect.pos_x;
-            nodes[idx].rect.pos_y = nodes[nodes[idx].parent].rect.pos_y;
-        }
-        nodes[idx].rect.width  = 0;
-        nodes[idx].rect.height = 0;
     }
     return true;
 }

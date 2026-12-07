@@ -3,7 +3,8 @@
  * \brief           Fuzz harness for the flexbox-style layout solver
  *
  * Builds a node array from arbitrary bytes, including hostile sizes, factors
- * and parent links, and checks that every accepted tree produces sane rects.
+ * and parent links, and checks that every accepted tree produces sane rects
+ * and that the sizes of wrapped content settle.
  */
 
 #include "console_defs.h"
@@ -29,6 +30,7 @@ typedef struct fuzz_reader {
 
 static dtr_ui_flex_node_t fuzz_nodes[FUZZ_MAX_NODES];
 static bool               fuzz_gone[FUZZ_MAX_NODES];
+static int32_t            fuzz_count;
 
 static uint8_t prv_u8(fuzz_reader_t *reader)
 {
@@ -95,6 +97,40 @@ static dtr_ui_flex_len_t prv_len(fuzz_reader_t *reader)
     return len;
 }
 
+/*
+ * Content height of a measured leaf: more lines the narrower it is. Depends
+ * only on the node and the width, as a real text measurement would, and gives
+ * some nodes an out-of-range answer.
+ */
+static int32_t prv_measure(void *user, int32_t index, int32_t width)
+{
+    const dtr_ui_flex_node_t *node;
+    int64_t                   height;
+
+    (void)user;
+    if (index < 0 || index >= fuzz_count || width < 0 || width > DTR_UI_FLEX_MAX_SIZE) {
+        abort();
+    }
+    node = &fuzz_nodes[index];
+    if (!node->measure || node->child_count > 0) {
+        abort();
+    }
+    if (node->content_h == 7) {
+        return INT32_MIN;
+    }
+    if (node->content_h == 8) {
+        return INT32_MAX;
+    }
+    height = ((int64_t)node->content_w / (width + 1) + 1) * (node->content_h % 32 + 1);
+    return height > INT32_MAX ? INT32_MAX : (int32_t)height;
+}
+
+// Does the node hold wrapped content whose size the solver works out?
+static bool prv_flows(const dtr_ui_flex_node_t *node)
+{
+    return node->child_count > 0 ? node->wrap : node->measure;
+}
+
 static void prv_fill_node(fuzz_reader_t *reader, dtr_ui_flex_node_t *node, int32_t idx)
 {
     uint8_t link;
@@ -115,6 +151,12 @@ static void prv_fill_node(fuzz_reader_t *reader, dtr_ui_flex_node_t *node, int32
     node->align_self = prv_u8(reader);
     node->position   = prv_u8(reader);
     node->hidden     = prv_u8(reader) > 230;
+
+    node->align_content = prv_u8(reader);
+    node->wrap          = prv_u8(reader) > 150;
+    node->measure       = prv_u8(reader) > 150;
+    node->line_gap      = prv_i32(reader);
+
     node->width      = prv_len(reader);
     node->height     = prv_len(reader);
     node->basis      = prv_len(reader);
@@ -144,6 +186,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     dtr_ui_rect_t root;
     int32_t       count;
     int32_t       idx;
+    bool          settles;
 
     // Skip very large inputs
     if (size > 8192) {
@@ -170,17 +213,37 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         prv_fill_node(&reader, &fuzz_nodes[idx], idx);
     }
 
-    if (!dtr_ui_flex_solve(fuzz_nodes, count, root)) {
+    fuzz_count = count;
+    if (!dtr_ui_flex_solve_measured(fuzz_nodes, count, root, prv_measure, NULL)) {
         return 0;
+    }
+
+    /*
+     * Wrapped sizes must settle within the pass limit unless a wrapping
+     * column is involved: its widths depend on heights, which can go round in
+     * circles.
+     */
+    settles = true;
+    for (idx = 0; idx < count; ++idx) {
+        const dtr_ui_flex_node_t *node = &fuzz_nodes[idx];
+
+        // Hidden nodes and their subtrees are empty
+        fuzz_gone[idx] = node->hidden || (idx > 0 && fuzz_gone[node->parent]);
+        if (!fuzz_gone[idx] && node->wrap && node->child_count > 0 &&
+            (node->dir == DTR_UI_FLEX_COL || node->dir == DTR_UI_FLEX_COL_REVERSE)) {
+            settles = false;
+        }
     }
 
     // Accepted trees must yield bounded, non-negative rects
     for (idx = 0; idx < count; ++idx) {
-        const dtr_ui_rect_t *rect = &fuzz_nodes[idx].rect;
+        const dtr_ui_flex_node_t *node = &fuzz_nodes[idx];
+        const dtr_ui_rect_t      *rect = &node->rect;
 
-        // Hidden nodes and their subtrees are empty
-        fuzz_gone[idx] = fuzz_nodes[idx].hidden || (idx > 0 && fuzz_gone[fuzz_nodes[idx].parent]);
         if (fuzz_gone[idx] && (rect->width != 0 || rect->height != 0)) {
+            abort();
+        }
+        if (settles && !fuzz_gone[idx] && prv_flows(node) && node->flow_cross != node->flow_used) {
             abort();
         }
 
