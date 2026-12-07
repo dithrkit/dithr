@@ -213,17 +213,17 @@ static void test_grow_respects_max(void)
 static void test_shrink_on_overflow(void)
 {
     int32_t root;
-    int32_t small;
-    int32_t large;
+    int32_t narrow;
+    int32_t wide;
 
     prv_reset();
-    root  = prv_add(DTR_UI_FLEX_NONE);
-    small = prv_add_sized(root, 50, DTR_UI_FLEX_AUTO);
-    large = prv_add_sized(root, 150, DTR_UI_FLEX_AUTO);
+    root   = prv_add(DTR_UI_FLEX_NONE);
+    narrow = prv_add_sized(root, 50, DTR_UI_FLEX_AUTO);
+    wide   = prv_add_sized(root, 150, DTR_UI_FLEX_AUTO);
     // 200 wide content in 100: each gives up space in proportion to its size
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
-    ASSERT_RECT(small, 0, 0, 25, 10);
-    ASSERT_RECT(large, 25, 0, 75, 10);
+    ASSERT_RECT(narrow, 0, 0, 25, 10);
+    ASSERT_RECT(wide, 25, 0, 75, 10);
     DTR_PASS();
 }
 
