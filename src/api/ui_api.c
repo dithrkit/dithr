@@ -1,9 +1,11 @@
 /**
  * \file            ui_api.c
- * \brief           JS bindings for stateless UI layout helpers
+ * \brief           JS bindings for UI layout helpers
  */
 
+#include "../graphics.h"
 #include "../ui.h"
+#include "../ui_flex.h"
 #include "api_common.h"
 
 // ---- Helper: build {x, y, w, h} JS object from rect -------------------
@@ -375,6 +377,442 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_UNDEFINED;
 }
 
+// ------------------------------------------------------------------
+// ui.layout(rect, spec) → { [id]: {x, y, w, h} }
+// ------------------------------------------------------------------
+
+// One container whose children are still being read
+typedef struct prv_layout_frame {
+    JSValue  children; // Owned reference to the children array
+    uint32_t length;
+    uint32_t next;
+    int32_t  parent;
+} prv_layout_frame_t;
+
+typedef struct prv_layout_state {
+    JSContext          *ctx;
+    dtr_graphics_t     *gfx;
+    dtr_ui_flex_node_t *nodes;
+    JSAtom             *ids; // JS_ATOM_NULL for nodes without an id
+    int32_t             count;
+    int32_t             depth;
+    prv_layout_frame_t  frames[DTR_UI_FLEX_MAX_DEPTH];
+    JSValue             result;
+} prv_layout_state_t;
+
+static const char *const PRV_DIR_NAMES[]     = {"row", "col"};
+static const char *const PRV_JUSTIFY_NAMES[] = {
+    "start",
+    "center",
+    "end",
+    "between",
+    "around",
+    "evenly",
+};
+// Offset by one: index 0 is DTR_UI_FLEX_ALIGN_START
+static const char *const PRV_ALIGN_NAMES[] = {"start", "center", "end", "stretch"};
+
+static int32_t prv_to_px(double num)
+{
+    if (!(num > 0.0)) {
+        return 0;
+    }
+    if (num > (double)DTR_UI_FLEX_MAX_SIZE) {
+        return DTR_UI_FLEX_MAX_SIZE;
+    }
+    return (int32_t)num;
+}
+
+/*
+ * Property readers. Each leaves *out untouched when the property is
+ * undefined or null, and returns false when a JS exception is pending.
+ */
+
+static bool prv_prop_px(JSContext *ctx, JSValueConst obj, const char *name, int32_t *out)
+{
+    JSValue prop;
+    double  num;
+    int     err;
+
+    prop = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    err = JS_ToFloat64(ctx, &num, prop);
+    JS_FreeValue(ctx, prop);
+    if (err != 0) {
+        return false;
+    }
+    *out = prv_to_px(num);
+    return true;
+}
+
+static bool prv_prop_factor(JSContext *ctx, JSValueConst obj, const char *name, float *out)
+{
+    JSValue prop;
+    double  num;
+    int     err;
+
+    prop = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    err = JS_ToFloat64(ctx, &num, prop);
+    JS_FreeValue(ctx, prop);
+    if (err != 0) {
+        return false;
+    }
+    if (!(num > 0.0)) {
+        num = 0.0;
+    }
+    if (num > (double)DTR_UI_FLEX_MAX_FACTOR) {
+        num = (double)DTR_UI_FLEX_MAX_FACTOR;
+    }
+    *out = (float)num;
+    return true;
+}
+
+static bool prv_prop_enum(JSContext         *ctx,
+                          JSValueConst       obj,
+                          const char        *name,
+                          const char *const *names,
+                          int32_t            count,
+                          int32_t            first,
+                          uint8_t           *out)
+{
+    JSValue     prop;
+    const char *str;
+    int32_t     idx;
+
+    prop = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    str = JS_ToCString(ctx, prop);
+    JS_FreeValue(ctx, prop);
+    if (str == NULL) {
+        return false;
+    }
+    for (idx = 0; idx < count; ++idx) {
+        if (SDL_strcmp(str, names[idx]) == 0) {
+            *out = (uint8_t)(first + idx);
+            JS_FreeCString(ctx, str);
+            return true;
+        }
+    }
+    JS_ThrowTypeError(ctx, "ui.layout: unknown %s '%s'", name, str);
+    JS_FreeCString(ctx, str);
+    return false;
+}
+
+// pad: a number for all four sides, or [top, right, bottom, left]
+static bool prv_prop_pad(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *node)
+{
+    JSValue  prop;
+    JSValue  item;
+    double   num;
+    int32_t  sides[4];
+    uint32_t idx;
+    int      err;
+
+    prop = JS_GetPropertyStr(ctx, obj, "pad");
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+
+    if (JS_IsArray(prop)) {
+        for (idx = 0; idx < 4; ++idx) {
+            item = JS_GetPropertyUint32(ctx, prop, idx);
+            num  = 0.0;
+            err  = JS_IsUndefined(item) ? 0 : JS_ToFloat64(ctx, &num, item);
+            JS_FreeValue(ctx, item);
+            if (err != 0) {
+                JS_FreeValue(ctx, prop);
+                return false;
+            }
+            sides[idx] = prv_to_px(num);
+        }
+    } else {
+        err = JS_ToFloat64(ctx, &num, prop);
+        if (err != 0) {
+            JS_FreeValue(ctx, prop);
+            return false;
+        }
+        for (idx = 0; idx < 4; ++idx) {
+            sides[idx] = prv_to_px(num);
+        }
+    }
+    JS_FreeValue(ctx, prop);
+
+    node->pad_top    = sides[0];
+    node->pad_right  = sides[1];
+    node->pad_bottom = sides[2];
+    node->pad_left   = sides[3];
+    return true;
+}
+
+// text: the node's content size is the string measured in the current font
+static bool prv_prop_text(prv_layout_state_t *lay, JSValueConst obj, dtr_ui_flex_node_t *node)
+{
+    JSValue     prop;
+    const char *str;
+
+    prop = JS_GetPropertyStr(lay->ctx, obj, "text");
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    str = JS_ToCString(lay->ctx, prop);
+    JS_FreeValue(lay->ctx, prop);
+    if (str == NULL) {
+        return false;
+    }
+    if (lay->gfx != NULL) {
+        node->content_w = dtr_gfx_text_width(lay->gfx, str);
+        node->content_h = dtr_gfx_text_height(lay->gfx, str);
+    }
+    JS_FreeCString(lay->ctx, str);
+    return true;
+}
+
+// id: reserve a key in the result object, rejecting duplicates
+static bool prv_prop_id(prv_layout_state_t *lay, JSValueConst obj, int32_t idx)
+{
+    JSValue prop;
+    JSAtom  atom;
+    int     has;
+
+    prop = JS_GetPropertyStr(lay->ctx, obj, "id");
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    atom = JS_ValueToAtom(lay->ctx, prop);
+    JS_FreeValue(lay->ctx, prop);
+    if (atom == JS_ATOM_NULL) {
+        return false;
+    }
+    lay->ids[idx] = atom;
+
+    has = JS_HasProperty(lay->ctx, lay->result, atom);
+    if (has < 0) {
+        return false;
+    }
+    if (has > 0) {
+        JS_ThrowTypeError(lay->ctx, "ui.layout: duplicate id");
+        return false;
+    }
+    return JS_SetProperty(lay->ctx, lay->result, atom, JS_NULL) >= 0;
+}
+
+// children: queue a non-empty array so its items are read next
+static bool prv_prop_children(prv_layout_state_t *lay, JSValueConst obj, int32_t idx)
+{
+    JSValue             prop;
+    int64_t             length;
+    prv_layout_frame_t *frame;
+
+    prop = JS_GetPropertyStr(lay->ctx, obj, "children");
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    if (!JS_IsArray(prop)) {
+        JS_FreeValue(lay->ctx, prop);
+        JS_ThrowTypeError(lay->ctx, "ui.layout: children must be an array");
+        return false;
+    }
+    length = 0;
+    if (JS_GetLength(lay->ctx, prop, &length) != 0) {
+        JS_FreeValue(lay->ctx, prop);
+        return false;
+    }
+    if (length <= 0) {
+        JS_FreeValue(lay->ctx, prop);
+        return true;
+    }
+    // Frame N holds the children of a node at depth N + 1
+    if (lay->depth + 1 >= DTR_UI_FLEX_MAX_DEPTH) {
+        JS_FreeValue(lay->ctx, prop);
+        JS_ThrowRangeError(
+            lay->ctx, "ui.layout: nested deeper than %d levels", DTR_UI_FLEX_MAX_DEPTH);
+        return false;
+    }
+    if (length > DTR_UI_FLEX_MAX_NODES) {
+        length = DTR_UI_FLEX_MAX_NODES + 1;
+    }
+
+    frame           = &lay->frames[lay->depth];
+    frame->children = prop;
+    frame->length   = (uint32_t)length;
+    frame->next     = 0;
+    frame->parent   = idx;
+    lay->depth++;
+    return true;
+}
+
+// Append one spec object as a node. Returns false with a JS exception pending.
+static bool prv_layout_node(prv_layout_state_t *lay, JSValueConst obj, int32_t parent)
+{
+    JSContext          *ctx;
+    dtr_ui_flex_node_t *node;
+    int32_t             idx;
+
+    ctx = lay->ctx;
+    if (!JS_IsObject(obj) || JS_IsArray(obj)) {
+        JS_ThrowTypeError(ctx, "ui.layout: every node must be an object");
+        return false;
+    }
+    if (lay->count >= DTR_UI_FLEX_MAX_NODES) {
+        JS_ThrowRangeError(ctx, "ui.layout: more than %d nodes", DTR_UI_FLEX_MAX_NODES);
+        return false;
+    }
+
+    idx  = lay->count++;
+    node = &lay->nodes[idx];
+    dtr_ui_flex_node_init(node, parent);
+
+    return prv_prop_enum(ctx, obj, "dir", PRV_DIR_NAMES, 2, DTR_UI_FLEX_ROW, &node->dir) &&
+           prv_prop_enum(ctx,
+                         obj,
+                         "justify",
+                         PRV_JUSTIFY_NAMES,
+                         DTR_UI_FLEX_JUSTIFY_COUNT,
+                         DTR_UI_FLEX_JUSTIFY_START,
+                         &node->justify) &&
+           prv_prop_enum(
+               ctx, obj, "align", PRV_ALIGN_NAMES, 4, DTR_UI_FLEX_ALIGN_START, &node->align) &&
+           prv_prop_enum(ctx,
+                         obj,
+                         "alignSelf",
+                         PRV_ALIGN_NAMES,
+                         4,
+                         DTR_UI_FLEX_ALIGN_START,
+                         &node->align_self) &&
+           prv_prop_text(lay, obj, node) && prv_prop_px(ctx, obj, "w", &node->width) &&
+           prv_prop_px(ctx, obj, "h", &node->height) &&
+           prv_prop_px(ctx, obj, "minW", &node->min_w) &&
+           prv_prop_px(ctx, obj, "maxW", &node->max_w) &&
+           prv_prop_px(ctx, obj, "minH", &node->min_h) &&
+           prv_prop_px(ctx, obj, "maxH", &node->max_h) &&
+           prv_prop_px(ctx, obj, "gap", &node->gap) && prv_prop_pad(ctx, obj, node) &&
+           prv_prop_factor(ctx, obj, "grow", &node->grow) &&
+           prv_prop_factor(ctx, obj, "shrink", &node->shrink) && prv_prop_id(lay, obj, idx) &&
+           prv_prop_children(lay, obj, idx);
+}
+
+// Read the whole spec tree without recursion, depth-first in document order
+static bool prv_layout_read(prv_layout_state_t *lay, JSValueConst spec)
+{
+    prv_layout_frame_t *frame;
+    JSValue             item;
+    bool                read_ok;
+
+    if (!prv_layout_node(lay, spec, DTR_UI_FLEX_NONE)) {
+        return false;
+    }
+    while (lay->depth > 0) {
+        frame = &lay->frames[lay->depth - 1];
+        if (frame->next >= frame->length) {
+            JS_FreeValue(lay->ctx, frame->children);
+            lay->depth--;
+            continue;
+        }
+        item = JS_GetPropertyUint32(lay->ctx, frame->children, frame->next);
+        frame->next++;
+        if (JS_IsException(item)) {
+            return false;
+        }
+        read_ok = prv_layout_node(lay, item, frame->parent);
+        JS_FreeValue(lay->ctx, item);
+        if (!read_ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    prv_layout_state_t lay;
+    dtr_console_t     *con;
+    JSValue            out;
+    int32_t            idx;
+    bool               solved;
+
+    (void)this_val;
+    if (argc < 2) {
+        return JS_ThrowTypeError(ctx, "ui.layout: expected (rect, spec)");
+    }
+    if (!JS_IsObject(argv[0])) {
+        return JS_ThrowTypeError(ctx, "ui.layout: rect must be an object");
+    }
+
+    con       = dtr_api_get_console(ctx);
+    lay.ctx   = ctx;
+    lay.gfx   = con->graphics;
+    lay.count = 0;
+    lay.depth = 0;
+    lay.nodes = DTR_CALLOC(DTR_UI_FLEX_MAX_NODES, sizeof(dtr_ui_flex_node_t));
+    lay.ids   = DTR_CALLOC(DTR_UI_FLEX_MAX_NODES, sizeof(JSAtom));
+    if (lay.nodes == NULL || lay.ids == NULL) {
+        DTR_FREE(lay.nodes);
+        DTR_FREE(lay.ids);
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    // No prototype, so ids such as "constructor" are ordinary keys
+    lay.result = JS_NewObjectProto(ctx, JS_NULL);
+
+    solved = !JS_IsException(lay.result) && prv_layout_read(&lay, argv[1]);
+    if (solved && !dtr_ui_flex_solve(lay.nodes, lay.count, prv_js_to_rect(ctx, argv[0]))) {
+        JS_ThrowRangeError(ctx, "ui.layout: invalid layout tree");
+        solved = false;
+    }
+    for (idx = 0; solved && idx < lay.count; ++idx) {
+        if (lay.ids[idx] != JS_ATOM_NULL) {
+            solved =
+                JS_SetProperty(
+                    ctx, lay.result, lay.ids[idx], prv_rect_to_js(ctx, lay.nodes[idx].rect)) >= 0;
+        }
+    }
+
+    // Release everything still held, whether or not the layout succeeded
+    while (lay.depth > 0) {
+        lay.depth--;
+        JS_FreeValue(ctx, lay.frames[lay.depth].children);
+    }
+    for (idx = 0; idx < lay.count; ++idx) {
+        JS_FreeAtom(ctx, lay.ids[idx]);
+    }
+    DTR_FREE(lay.nodes);
+    DTR_FREE(lay.ids);
+
+    out = lay.result;
+    if (!solved) {
+        JS_FreeValue(ctx, out);
+        return JS_EXCEPTION;
+    }
+    return out;
+}
+
 static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("rect", 4, js_ui_rect),
     JS_CFUNC_DEF("inset", 2, js_ui_inset),
@@ -390,6 +828,7 @@ static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("fit", 1, js_ui_fit),
     JS_CFUNC_DEF("panel", 6, js_ui_panel),
     JS_CFUNC_DEF("withGroup", 3, js_ui_with_group),
+    JS_CFUNC_DEF("layout", 2, js_ui_layout),
 };
 
 void dtr_ui_api_register(JSContext *ctx, JSValue global)
