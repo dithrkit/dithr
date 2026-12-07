@@ -7,7 +7,7 @@
 import { st } from './state.js';
 import { CW, CH, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, inRect, fillRect, cellList, cellSpan } from './layout.js';
+import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 
 // ─── SFX types ───────────────────────────────────────────────────────────────
 
@@ -51,6 +51,7 @@ function sfxShell() {
         dir: 'row',
         children: [
             {
+                id: 'side',
                 dir: 'col',
                 w: LIST_W,
                 children: [
@@ -1025,7 +1026,7 @@ export function updateSfxEditor(_dt: number) {
 }
 
 function handleMouse() {
-    const { toolbar, listRows, grid, cells, notes, preview } = sfxShell();
+    const { side, toolbar, listRows, grid, cells, notes, preview } = sfxShell();
     const mx = mouse.x();
     const my = mouse.y();
 
@@ -1126,23 +1127,11 @@ function handleMouse() {
     }
     if (!mouse.btn(0)) st.sfxDragging = false;
 
-    // Scroll SFX list
-    if (mx < toolbar.x + toolbar.w && my >= toolbar.y) {
-        const wheel = mouse.wheel();
-        if (wheel !== 0) {
-            const maxScroll = cellSpan(listRows, 'col', LIST_ROW_H).max;
-            st.sfxListScroll = clamp(st.sfxListScroll - wheel, 0, maxScroll);
-        }
-    }
+    // Scroll SFX list, from anywhere in its column
+    st.sfxListScroll = scrollCells('sfxList', listRows, 'col', LIST_ROW_H, st.sfxListScroll, side);
 
     // Scroll note grid horizontally
-    if (inRect(grid, mx, my)) {
-        const wheel = mouse.wheel();
-        if (wheel !== 0) {
-            const maxScroll = cellSpan(notes, 'row', NOTE_W).max;
-            st.sfxScrollX = clamp(st.sfxScrollX - wheel, 0, maxScroll);
-        }
-    }
+    st.sfxScrollX = scrollCells('sfxNotes', notes, 'row', NOTE_W, st.sfxScrollX, grid);
 }
 
 function ensureSfxVisible() {
