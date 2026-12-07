@@ -10,7 +10,15 @@
 import { st } from './state.js';
 import { CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { screenLayout, screenRect, inRect, fillRect, cellList, cellSpan } from './layout.js';
+import {
+    screenLayout,
+    screenRect,
+    inRect,
+    fillRect,
+    cellList,
+    cellSpan,
+    scrollCells,
+} from './layout.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -622,9 +630,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Scroll sheet grid
-    if (inRect(grid, mx, my)) {
-        st.sprScrollY = clamp(st.sprScrollY - wheel, 0, gridMaxScroll);
-    }
+    st.sprScrollY = scrollCells('sprGrid', grid, 'col', SPR_GRID_CELL, st.sprScrollY);
 
     const base = selBase(sheetCols);
 
@@ -780,9 +786,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Scroll palette with wheel when hovering over it
-    if (wheel !== 0 && inRect(pal, mx, my)) {
-        st.sprPalScrollY = clamp(st.sprPalScrollY - wheel, 0, palMaxScroll);
-    }
+    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', SPR_PAL_CELL, st.sprPalScrollY);
 
     // ── Flags toggle (below palette, left panel) ──
     const flagsY = pal.y + pal.h + 2;
