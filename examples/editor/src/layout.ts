@@ -17,7 +17,7 @@ import {
 } from './config.js';
 
 /** Rects of a layout, keyed by node id. */
-export type Shell = Record<string, DithrRect>;
+export type Shell = Record<string, DithrUiRect>;
 
 let fbW = 0;
 let fbH = 0;
@@ -165,6 +165,37 @@ export function dialog(w: number, h: number): Shell {
             },
         ],
     }));
+}
+
+/**
+ * A scroll area over `count` cells of `cell` pixels laid along `dir`. It shows
+ * whole cells only: its size along `dir` is rounded down to a multiple of
+ * `cell`. Read what it shows with `cellSpan`.
+ */
+export function cellList(id: string, dir: 'row' | 'col', count: number, cell: number): DithrUiNode {
+    const col = dir === 'col';
+    const len = count * cell;
+    return {
+        id,
+        dir,
+        scroll: true,
+        snap: col ? [0, cell] : [cell, 0],
+        children: [col ? { h: len } : { w: len }],
+    };
+}
+
+/**
+ * How many cells a `cellList` shows at once (`vis`) and the furthest it
+ * scrolls (`max`), both in cells.
+ */
+export function cellSpan(
+    list: DithrUiRect,
+    dir: 'row' | 'col',
+    cell: number,
+): { vis: number; max: number } {
+    const size = dir === 'col' ? list.h : list.w;
+    const content = dir === 'col' ? list.contentH : list.contentW;
+    return { vis: size / cell, max: (content - size) / cell };
 }
 
 /** Is the point inside the rect? */

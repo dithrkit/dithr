@@ -23,6 +23,13 @@
   shrinking, for scroll areas), `aspect` (a width-to-height ratio to keep) and
   `snap` (round the size down to a whole number of cells).
 
+### Fixed
+
+- Editor example: the last pattern row of the music tab can be scrolled into
+  view, the SFX list no longer scrolls past its last entry, and a click just
+  below the last whole row of a list no longer selects a row that is not
+  shown.
+
 ## 0.6.2
 
 ### Changed
