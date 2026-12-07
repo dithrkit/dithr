@@ -895,6 +895,60 @@ static void test_ui_layout_text_wrap(void)
     DTR_PASS();
 }
 
+static void test_ui_layout_scroll_aspect_snap(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "function same(r, x, y, w, h) {"
+                  "  return r.x === x && r.y === y && r.w === w && r.h === h;"
+                  "}"
+                  "var R = ui.rect(0, 0, 100, 50);"
+                  "function rows(n) {"
+                  "  var kids = [];"
+                  "  for (var i = 0; i < n; i++) kids.push({ id: 'row' + i, h: 20 });"
+                  "  return kids;"
+                  "}");
+
+    // Every result carries the size its content needs
+    prv_eval_void(tc, "var L = ui.layout(R, { id: 'list', dir: 'col', children: rows(4) });");
+    DTR_ASSERT(prv_eval_bool(tc, "L.list.contentW === 100 && L.list.contentH === 50"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.row0.h === 13 && L.row0.contentH === 13"));
+
+    // A scroll area keeps its rows at full size and reports how far they run
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { id: 'list', dir: 'col', scroll: true, pad: 2,"
+                  "  children: rows(4) });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.row3, 2, 62, 96, 20)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.list, 0, 0, 100, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.list.contentW === 100 && L.list.contentH === 84"));
+
+    // aspect: one size gives the other; a stretched node takes its width from its height
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 200, 50), { children: ["
+                  "  { id: 'wide', w: 40, aspect: 2 }, { id: 'tall', h: 30, aspect: 0.5 },"
+                  "  { id: 'fill', aspect: 1 } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.wide, 0, 0, 40, 20)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.tall, 40, 0, 15, 30)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.fill, 55, 0, 50, 50)"));
+
+    // snap: one cell size for both axes, or one per axis
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { children: ["
+                  "  { id: 'grid', grow: 1, snap: 8 }, { id: 'side', w: 30, snap: [0, 12] } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.grid, 0, 0, 64, 48)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.side, 64, 0, 30, 48)"));
+    prv_eval_void(tc, "L = ui.layout(R, { children: [{ id: 'grid', grow: 1, snap: [8] }] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.grid, 0, 0, 96, 50)"));
+
+    // Values that mean nothing switch the property off
+    DTR_ASSERT(prv_eval_bool(
+        tc, "ui.layout(R, { id: 'a', aspect: -1, snap: -4, scroll: 0 }).a.w === 100"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_layout_errors(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -999,6 +1053,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_layout_text);
     DTR_RUN_TEST(test_ui_layout_wrap);
     DTR_RUN_TEST(test_ui_layout_text_wrap);
+    DTR_RUN_TEST(test_ui_layout_scroll_aspect_snap);
     DTR_RUN_TEST(test_ui_layout_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
