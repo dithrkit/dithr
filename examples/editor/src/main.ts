@@ -480,7 +480,7 @@ function drawHelpOverlay() {
             `${MOD}+W      Close file`,
             `${MOD}+Tab    Next file`,
             `${MOD}+Sh+Tab Prev file`,
-            `${MOD}+'      Toggle vim mode`,
+            `${MOD}+\`      Toggle vim mode`,
             `${MOD}+Left   Word left`,
             `${MOD}+Right  Word right`,
             'Home        Smart home',
