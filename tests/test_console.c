@@ -383,6 +383,64 @@ static void test_console_event_mouse_button(void)
 }
 
 // ------------------------------------------------------------------
+// event: typed text is kept for the frame, for ui.textField
+// ------------------------------------------------------------------
+
+static void test_console_event_text_input(void)
+{
+    dtr_console_t *con;
+    SDL_Event      ev;
+    JSContext     *ctx;
+    JSValue        val;
+    const char    *str;
+    char           flood[DTR_UI_TEXT_TYPED_MAX + 32];
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT(con != NULL);
+    DTR_ASSERT_EQ_INT((int)con->text_typed_len, 0);
+
+    // Two events in one frame add up
+    SDL_memset(&ev, 0, sizeof(ev));
+    ev.type      = SDL_EVENT_TEXT_INPUT;
+    ev.text.text = "h\xC3\xA9";
+    dtr_console_event(con, &ev);
+    ev.text.text = "!";
+    dtr_console_event(con, &ev);
+    DTR_ASSERT_EQ_INT((int)con->text_typed_len, 4);
+    DTR_ASSERT(SDL_memcmp(con->text_typed, "h\xC3\xA9!", 4) == 0);
+
+    // ui.textField reads it, as often as it is asked within the frame
+    ctx = con->runtime->ctx;
+    val = JS_Eval(ctx, "ui.textField('a').text", 22, "<test>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(!JS_IsException(val));
+    str = JS_ToCString(ctx, val);
+    DTR_ASSERT(str != NULL);
+    DTR_ASSERT_EQ_STR(str, "ah\xC3\xA9!");
+    JS_FreeCString(ctx, str);
+    JS_FreeValue(ctx, val);
+
+    // A missing text is ignored
+    ev.text.text = NULL;
+    dtr_console_event(con, &ev);
+    DTR_ASSERT_EQ_INT((int)con->text_typed_len, 4);
+
+    // The frame's end drops it
+    con->running = true;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT((int)con->text_typed_len, 0);
+
+    // More than fits is cut off, not written past the buffer
+    SDL_memset(flood, 'x', sizeof(flood) - 1);
+    flood[sizeof(flood) - 1] = '\0';
+    ev.text.text             = flood;
+    dtr_console_event(con, &ev);
+    DTR_ASSERT_EQ_INT((int)con->text_typed_len, DTR_UI_TEXT_TYPED_MAX);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // iterate: multiple frames advance frame count
 // ------------------------------------------------------------------
 
@@ -545,6 +603,7 @@ int main(void)
     DTR_RUN_TEST(test_console_event_key_up);
     DTR_RUN_TEST(test_console_event_escape_pause);
     DTR_RUN_TEST(test_console_event_mouse_button);
+    DTR_RUN_TEST(test_console_event_text_input);
     DTR_RUN_TEST(test_console_iterate_multi_frame);
     DTR_RUN_TEST(test_console_display_overrides);
     DTR_RUN_TEST(test_console_cart_window_size);

@@ -9,11 +9,13 @@
 #include "api/api_common.h"
 #include "cart.h"
 #include "graphics.h"
+#include "input.h"
 #include "mouse.h"
 #include "postfx.h"
 #include "runtime.h"
 #include "test_harness.h"
 #include "ui.h"
+#include "ui_text.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -1272,6 +1274,138 @@ static void test_ui_cell(void)
     DTR_PASS();
 }
 
+// Put text in the console's buffer of text typed this frame
+static void prv_type(test_ctx_t *tc, const char *str)
+{
+    tc->con.text_typed_len = dtr_ui_text_append(
+        tc->con.text_typed, tc->con.text_typed_len, sizeof(tc->con.text_typed), str);
+}
+
+// End the frame the way the console does: keys age, typed text is dropped
+static void prv_key_frame(test_ctx_t *tc)
+{
+    dtr_key_update(tc->con.keys, 1.0f / 60.0f);
+    tc->con.text_typed_len = 0;
+}
+
+static void test_ui_text_field(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.keys = dtr_key_create();
+    DTR_ASSERT(tc->con.keys != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var s = 'ab'; var f;");
+
+    // Nothing typed: the same string comes back, caret at the end
+    prv_eval_void(tc, "f = ui.textField(s)");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'ab' && f.caret === 2 && !f.changed"));
+    DTR_ASSERT(prv_eval_bool(tc, "!f.submitted && !f.cancelled"));
+
+    // Typed text goes in at the caret
+    prv_type(tc, "c");
+    prv_eval_void(tc, "f = ui.textField(s)");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'abc' && f.caret === 3 && f.changed"));
+    prv_eval_void(tc, "f = ui.textField(s, { caret: 1 })");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'acb' && f.caret === 2"));
+    prv_eval_void(tc, "f = ui.textField(s, { caret: -4 })");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'cab' && f.caret === 1"));
+    prv_key_frame(tc);
+
+    // Keys: Backspace now, and again when it repeats, but not in between
+    dtr_key_set(tc->con.keys, DTR_KEY_BACKSPACE, true);
+    prv_eval_void(tc, "f = ui.textField('abcd')");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'abc' && f.caret === 3 && f.changed"));
+    prv_key_frame(tc);
+    prv_eval_void(tc, "f = ui.textField('abc')");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'abc' && !f.changed"));
+    dtr_key_update(tc->con.keys, DTR_KEY_REPEAT_DELAY);
+    prv_eval_void(tc, "f = ui.textField('abc')");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'ab' && f.changed"));
+    dtr_key_set(tc->con.keys, DTR_KEY_BACKSPACE, false);
+    prv_key_frame(tc);
+
+    dtr_key_set(tc->con.keys, DTR_KEY_LEFT, true);
+    dtr_key_set(tc->con.keys, DTR_KEY_DELETE, true);
+    prv_eval_void(tc, "f = ui.textField('abcd', { caret: 2 })");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'acd' && f.caret === 1"));
+    dtr_key_set(tc->con.keys, DTR_KEY_LEFT, false);
+    dtr_key_set(tc->con.keys, DTR_KEY_DELETE, false);
+    prv_key_frame(tc);
+
+    dtr_key_set(tc->con.keys, DTR_KEY_HOME, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('abcd').caret === 0"));
+    dtr_key_set(tc->con.keys, DTR_KEY_HOME, false);
+    prv_key_frame(tc);
+    dtr_key_set(tc->con.keys, DTR_KEY_END, true);
+    dtr_key_set(tc->con.keys, DTR_KEY_RIGHT, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('abcd', { caret: 1 }).caret === 4"));
+    dtr_key_set(tc->con.keys, DTR_KEY_END, false);
+    dtr_key_set(tc->con.keys, DTR_KEY_RIGHT, false);
+    prv_key_frame(tc);
+
+    // Enter and Escape
+    dtr_key_set(tc->con.keys, DTR_KEY_ENTER, true);
+    prv_type(tc, "!");
+    prv_eval_void(tc, "f = ui.textField('ok')");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'ok!' && f.submitted && !f.cancelled"));
+    dtr_key_set(tc->con.keys, DTR_KEY_ENTER, false);
+    prv_key_frame(tc);
+    dtr_key_set(tc->con.keys, DTR_KEY_ESCAPE, true);
+    prv_eval_void(tc, "f = ui.textField('ok')");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'ok' && f.cancelled && !f.submitted"));
+    dtr_key_set(tc->con.keys, DTR_KEY_ESCAPE, false);
+    prv_key_frame(tc);
+
+    // Limits
+    prv_type(tc, "12a3456");
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('', { allow: '0123456789' }).text === '123456'"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('x', { max: 4 }).text === 'x12a'"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('x', { max: 0 }).text === 'x'"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('x', { max: -3 }).changed === false"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('', { allow: '', max: 9 }).text === ''"));
+    prv_key_frame(tc);
+
+    // The caret counts the way JavaScript strings do: an emoji is two units
+    prv_type(tc, "\xF0\x9F\x98\x80\xC3\xA9");
+    prv_eval_void(tc, "f = ui.textField('ab', { caret: 1 })");
+    DTR_ASSERT(prv_eval_bool(tc, "f.text === 'a\\u{1F600}\\u00E9b' && f.caret === 4"));
+    DTR_ASSERT(prv_eval_bool(tc, "f.text.length === 5 && f.text.slice(f.caret) === 'b'"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('', { max: 1 }).text === '\\u00E9'"));
+    prv_key_frame(tc);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('a\\u{1F600}b', { caret: 2 }).caret === 1"));
+
+    // A shortcut types nothing; AltGr (Ctrl+Alt) does
+    prv_type(tc, "s");
+    dtr_key_set(tc->con.keys, DTR_KEY_LCTRL, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('a').text === 'a'"));
+    dtr_key_set(tc->con.keys, DTR_KEY_RALT, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('a').text === 'as'"));
+    dtr_key_set(tc->con.keys, DTR_KEY_LCTRL, false);
+    dtr_key_set(tc->con.keys, DTR_KEY_RALT, false);
+    dtr_key_set(tc->con.keys, DTR_KEY_RGUI, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('a').text === 'a'"));
+    dtr_key_set(tc->con.keys, DTR_KEY_RGUI, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('a').text === 'as'"));
+    prv_key_frame(tc);
+
+    DTR_ASSERT(prv_throws(tc, "ui.textField()", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.textField(5)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.textField('a', { caret: Symbol('a') })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.textField('a', { max: Symbol('a') })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.textField('a', { allow: Symbol('a') })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.textField('a', 5)", "none"));
+
+    // Without a keyboard nothing is typed, and nothing throws
+    prv_type(tc, "z");
+    dtr_key_destroy(tc->con.keys);
+    tc->con.keys = NULL;
+    DTR_ASSERT(prv_eval_bool(tc, "ui.textField('a').text === 'a'"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_scroll_wheel(void)
 {
     test_ctx_t        *tc = prv_setup();
@@ -1475,6 +1609,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_press_position);
     DTR_RUN_TEST(test_ui_press_errors);
     DTR_RUN_TEST(test_ui_cell);
+    DTR_RUN_TEST(test_ui_text_field);
     DTR_RUN_TEST(test_ui_scroll_wheel);
     DTR_RUN_TEST(test_ui_scroll_bar);
     DTR_RUN_TEST(test_ui_scroll_errors);

@@ -1008,6 +1008,12 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 JSContext *ctx;
                 JSValue    payload;
 
+                // Kept for the frame so that ui.textField can read it
+                con->text_typed_len = dtr_ui_text_append(con->text_typed,
+                                                         con->text_typed_len,
+                                                         sizeof(con->text_typed),
+                                                         event->text.text);
+
                 ctx     = con->runtime->ctx;
                 payload = JS_NewString(ctx, event->text.text);
                 // dtr_event_emit takes ownership of payload — do NOT free here
@@ -1183,6 +1189,7 @@ void dtr_console_iterate(dtr_console_t *con)
      */
     dtr_key_update(con->keys, con->delta);
     dtr_mouse_update(con->mouse);
+    con->text_typed_len = 0;
 
     // Reset per-frame mouse deltas after JS has consumed them
     con->mouse->dx      = 0.0f;

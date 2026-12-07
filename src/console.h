@@ -12,6 +12,7 @@
 #include "tween.h"
 #include "ui.h"
 #include "ui_pointer.h"
+#include "ui_text.h"
 
 #include <SDL3/SDL.h>
 
@@ -64,7 +65,9 @@ typedef struct dtr_console {
     dtr_tween_t          tween;
     dtr_particles_t     *particles;
     dtr_ui_t            *ui;
-    dtr_ui_pointer_t     ui_pointer; /**< Which rect holds each mouse button (ui.press) */
+    dtr_ui_pointer_t     ui_pointer;          /**< Which rect holds each mouse button (ui.press) */
+    char   text_typed[DTR_UI_TEXT_TYPED_MAX]; /**< UTF-8 text typed this frame (ui.textField) */
+    size_t text_typed_len;                    /**< Bytes in text_typed */
 
     // Math PRNG state (xorshift64, per-console instance)
     uint64_t rng_state;

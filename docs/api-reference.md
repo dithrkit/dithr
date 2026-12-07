@@ -1029,6 +1029,7 @@ boxes. Rects are `{x, y, w, h}` objects.
 | `press`     | `id, rect, button?`            | `{hover, held, …}`        | What the mouse is doing to a rect (see below)           |
 | `scroll`    | `id, view, pos?, opts?`        | `{pos, max, …}`           | Scroll a view with the wheel and a scrollbar            |
 | `cell`      | `rect, cellW, cellH?, opts?`   | `{col, row, …}` or `null` | The grid cell under the pointer                         |
+| `textField` | `text, opts?`                  | `{text, caret, …}`        | Edit a line of text from the keyboard                   |
 
 ```js
 // Three-column HUD bar along the bottom of the screen
@@ -1419,6 +1420,65 @@ if (row && ui.press("items", LIST).pressed) selected = row.index;
 - A cell size of 0 or less gives `null`.
 - Inside `ui.withGroup` or `ui.groupPush`, only the part of `rect` that
   overlaps the group can be hit.
+
+#### Text fields
+
+`ui.textField(text, opts?)` applies this frame's typing to a line of text and
+returns the result. It draws nothing and keeps no state: you hold the text
+and the caret, and call it only for the field that has the keyboard.
+
+```js
+let name = "";
+let caret = 0;
+
+function _init() {
+    sys.textInput(true);
+}
+
+function _update() {
+    const f = ui.textField(name, { caret, max: 12 });
+    name = f.text;
+    caret = f.caret;
+    if (f.submitted) saveAs(name);
+    if (f.cancelled) closePrompt();
+}
+
+function _draw() {
+    gfx.print(name, 8, 8, 7);
+    const x = 8 + gfx.textWidth(name.slice(0, caret));
+    gfx.line(x, 8, x, 14, 7);
+}
+```
+
+| Field       | Value                                           |
+| ----------- | ----------------------------------------------- |
+| `text`      | The text after this frame's typing              |
+| `caret`     | Where the caret is now, as an index into `text` |
+| `changed`   | `true` when the text itself changed             |
+| `submitted` | `true` on the frame Enter is pressed            |
+| `cancelled` | `true` on the frame Escape is pressed           |
+
+| Option  | Meaning                                                  | Default         |
+| ------- | -------------------------------------------------------- | --------------- |
+| `caret` | Where the caret is, as an index into `text`              | The end of text |
+| `max`   | Longest the text may get, as `text.length`               | No limit        |
+| `allow` | The only characters that may be typed, such as `"01234"` | Any             |
+
+- Typed characters go in at the caret. Left and Right move it, Home and End
+  jump to the ends, Backspace and Delete remove a character. Left, Right,
+  Backspace and Delete repeat while held.
+- Typing needs `sys.textInput(true)`, which is what makes the system send
+  typed text. Without it only the keys above work.
+- Leave `caret` out for a field that is only typed into at its end.
+- `caret` and `max` count the way `text.length` does, so
+  `text.slice(0, caret)` is the part before the caret. The caret never stops
+  inside a character that takes two places, such as an emoji.
+- Text typed while Ctrl or the Command key is held is ignored, so a shortcut
+  such as Ctrl+S does not type an "s". Ctrl together with Alt still types,
+  because that is how AltGr arrives on some keyboards.
+- Control characters, such as a line break, are never typed in.
+- Two fields called in the same frame both receive the typing. Call it once
+  per frame, from `_update` or `_draw`.
 
 ---
 

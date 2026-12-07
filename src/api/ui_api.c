@@ -8,6 +8,7 @@
 #include "../ui.h"
 #include "../ui_flex.h"
 #include "../ui_pointer.h"
+#include "../ui_text.h"
 #include "api_common.h"
 
 // ---- Helper: build {x, y, w, h} JS object from rect -------------------
@@ -1481,6 +1482,131 @@ static JSValue js_ui_cell(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return obj;
 }
 
+// ------------------------------------------------------------------
+// ui.textField(text [, opts]) → {text, caret, changed, submitted, cancelled}
+// ------------------------------------------------------------------
+
+// This frame's keyboard, as the text field sees it
+static void prv_text_keys(dtr_console_t *con, dtr_ui_text_keys_t *keys)
+{
+    dtr_key_state_t *state;
+    bool             ctrl;
+    bool             alt;
+    bool             gui;
+
+    SDL_memset(keys, 0, sizeof(*keys));
+    state = con->keys;
+    if (state == NULL) {
+        return;
+    }
+    keys->left      = dtr_key_btnr(state, DTR_KEY_LEFT);
+    keys->right     = dtr_key_btnr(state, DTR_KEY_RIGHT);
+    keys->home      = dtr_key_btnp(state, DTR_KEY_HOME);
+    keys->end       = dtr_key_btnp(state, DTR_KEY_END);
+    keys->backspace = dtr_key_btnr(state, DTR_KEY_BACKSPACE);
+    keys->del       = dtr_key_btnr(state, DTR_KEY_DELETE);
+    keys->enter     = dtr_key_btnp(state, DTR_KEY_ENTER);
+    keys->escape    = dtr_key_btnp(state, DTR_KEY_ESCAPE);
+
+    // A shortcut such as Ctrl+S types nothing. Ctrl+Alt is AltGr, which does type.
+    ctrl = dtr_key_btn(state, DTR_KEY_LCTRL) || dtr_key_btn(state, DTR_KEY_RCTRL);
+    alt  = dtr_key_btn(state, DTR_KEY_LALT) || dtr_key_btn(state, DTR_KEY_RALT);
+    gui  = dtr_key_btn(state, DTR_KEY_LGUI) || dtr_key_btn(state, DTR_KEY_RGUI);
+    if (gui || (ctrl && !alt)) {
+        return;
+    }
+    keys->typed     = con->text_typed;
+    keys->typed_len = con->text_typed_len;
+}
+
+static JSValue js_ui_text_field(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t       *con;
+    dtr_ui_text_keys_t   keys;
+    dtr_ui_text_opts_t   limits;
+    dtr_ui_text_result_t res;
+    JSValue              prop;
+    JSValue              obj;
+    const char          *text;
+    const char          *allow;
+    char                *buf;
+    size_t               len;
+    size_t               cap;
+    int32_t              caret;
+    int32_t              val;
+    bool                 present;
+
+    (void)this_val;
+    if (argc < 1 || !JS_IsString(argv[0])) {
+        return JS_ThrowTypeError(ctx, "ui.textField: expected the text as a string");
+    }
+    con = dtr_api_get_console(ctx);
+    prv_text_keys(con, &keys);
+
+    caret            = -1;
+    allow            = NULL;
+    limits.allow     = NULL;
+    limits.allow_len = 0;
+    limits.max_len   = -1;
+    if (argc > 1 && JS_IsObject(argv[1])) {
+        if (!prv_prop_whole(ctx, argv[1], "caret", &val, &present)) {
+            return JS_EXCEPTION;
+        }
+        if (present) {
+            caret = val > 0 ? val : 0;
+        }
+        if (!prv_prop_whole(ctx, argv[1], "max", &val, &present)) {
+            return JS_EXCEPTION;
+        }
+        if (present) {
+            limits.max_len = val > 0 ? val : 0;
+        }
+        prop = JS_GetPropertyStr(ctx, argv[1], "allow");
+        if (JS_IsException(prop)) {
+            return JS_EXCEPTION;
+        }
+        if (!JS_IsUndefined(prop) && !JS_IsNull(prop)) {
+            allow = JS_ToCStringLen(ctx, &limits.allow_len, prop);
+            JS_FreeValue(ctx, prop);
+            if (allow == NULL) {
+                return JS_EXCEPTION;
+            }
+            limits.allow = allow;
+        }
+    }
+
+    text = JS_ToCStringLen(ctx, &len, argv[0]);
+    if (text == NULL) {
+        JS_FreeCString(ctx, allow);
+        return JS_EXCEPTION;
+    }
+    cap = len + keys.typed_len;
+    buf = DTR_MALLOC(cap + 1);
+    if (buf == NULL) {
+        JS_FreeCString(ctx, text);
+        JS_FreeCString(ctx, allow);
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    SDL_memcpy(buf, text, len);
+    JS_FreeCString(ctx, text);
+
+    res = dtr_ui_text_edit(buf, len, cap, caret, &keys, &limits);
+    JS_FreeCString(ctx, allow);
+
+    obj = JS_NewObject(ctx);
+    // An unchanged text goes back as the same string, so `===` holds
+    JS_SetPropertyStr(ctx,
+                      obj,
+                      "text",
+                      res.changed ? JS_NewStringLen(ctx, buf, res.len) : JS_DupValue(ctx, argv[0]));
+    JS_SetPropertyStr(ctx, obj, "caret", JS_NewInt32(ctx, res.caret));
+    JS_SetPropertyStr(ctx, obj, "changed", JS_NewBool(ctx, res.changed));
+    JS_SetPropertyStr(ctx, obj, "submitted", JS_NewBool(ctx, res.submitted));
+    JS_SetPropertyStr(ctx, obj, "cancelled", JS_NewBool(ctx, res.cancelled));
+    DTR_FREE(buf);
+    return obj;
+}
+
 static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("rect", 4, js_ui_rect),
     JS_CFUNC_DEF("inset", 2, js_ui_inset),
@@ -1500,6 +1626,7 @@ static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("press", 3, js_ui_press),
     JS_CFUNC_DEF("scroll", 4, js_ui_scroll),
     JS_CFUNC_DEF("cell", 4, js_ui_cell),
+    JS_CFUNC_DEF("textField", 2, js_ui_text_field),
 };
 
 void dtr_ui_api_register(JSContext *ctx, JSValue global)

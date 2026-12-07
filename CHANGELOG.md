@@ -19,6 +19,10 @@
   pointer is over (a palette swatch, a list row, a tile) and returns its
   column, row, index and rect on screen, or `null`. Options cover scrolled
   grids, a cell count and testing a point other than the pointer.
+- `ui.textField(text, opts?)` applies a frame's typing to a line of text:
+  typed characters go in at the caret, and Left, Right, Home, End, Backspace
+  and Delete work with key repeat. It reports Enter and Escape, and can limit
+  the length and the characters allowed.
 
 ### Changed
 

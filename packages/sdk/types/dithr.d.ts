@@ -1006,6 +1006,30 @@ interface DithrUiCell extends DithrRect {
     index: number;
 }
 
+/** Options for `ui.textField`. */
+interface DithrUiTextFieldOpts {
+    /** Where the caret is, as an index into the text. Default: the end of the text. */
+    caret?: number;
+    /** Longest the text may get, as `text.length`. Default: no limit. */
+    max?: number;
+    /** The only characters that may be typed, such as `'0123456789'`. Default: any. */
+    allow?: string;
+}
+
+/** Result of `ui.textField`. */
+interface DithrUiTextField {
+    /** The text after this frame's typing. */
+    text: string;
+    /** Where the caret is now, as an index into `text`. */
+    caret: number;
+    /** The text itself changed (not only the caret). */
+    changed: boolean;
+    /** Enter was pressed this frame. */
+    submitted: boolean;
+    /** Escape was pressed this frame. */
+    cancelled: boolean;
+}
+
 interface DithrUi {
     rect(x: number, y: number, w: number, h: number): DithrRect;
     inset(rect: DithrRect, n: number): DithrRect;
@@ -1067,6 +1091,14 @@ interface DithrUi {
         cellH: number | undefined,
         opts?: DithrUiCellOpts,
     ): DithrUiCell | null;
+    /**
+     * Apply this frame's typing to a line of text: typed characters go in at
+     * the caret, and Left, Right, Home, End, Backspace and Delete work as
+     * usual. Keeps no state: store the returned `text` and `caret`, and call
+     * it only for the field that has the keyboard. Typing needs
+     * `sys.textInput(true)`.
+     */
+    textField(text: string, opts?: DithrUiTextFieldOpts): DithrUiTextField;
 }
 
 // ---------------------------------------------------------------------------
