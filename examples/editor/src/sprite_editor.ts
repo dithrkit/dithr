@@ -10,6 +10,7 @@
 import { st } from './state.js';
 import { CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { DIGITS, printPrompt, promptField } from './prompt.js';
 import {
     screenLayout,
     screenRect,
@@ -557,25 +558,10 @@ export function updateSpriteEditor(dt: number) {
 
     // ── Sprite goto input (N to open, Enter to confirm, Escape to cancel) ──
     if (st.sprGoto) {
-        const numKeys = [
-            key.NUM0,
-            key.NUM1,
-            key.NUM2,
-            key.NUM3,
-            key.NUM4,
-            key.NUM5,
-            key.NUM6,
-            key.NUM7,
-            key.NUM8,
-            key.NUM9,
-        ];
-        for (let i = 0; i < 10; i++) {
-            if (key.btnp(numKeys[i])) st.sprGotoTxt += `${i}`;
-        }
-        if (key.btnp(key.BACKSPACE)) {
-            st.sprGotoTxt = st.sprGotoTxt.slice(0, -1);
-        }
-        if (key.btnp(key.ENTER)) {
+        const field = promptField('sprGoto', st.sprGotoTxt, { allow: DIGITS });
+
+        st.sprGotoTxt = field.text;
+        if (field.submitted) {
             const n = parseInt(st.sprGotoTxt, 10);
             if (n >= 0 && n < sprCount) {
                 st.sprSel = n;
@@ -589,7 +575,7 @@ export function updateSpriteEditor(dt: number) {
             st.sprGoto = false;
             st.sprGotoTxt = '';
         }
-        if (key.btnp(key.ESCAPE)) {
+        if (field.cancelled) {
             st.sprGoto = false;
             st.sprGotoTxt = '';
         }
@@ -1686,7 +1672,9 @@ export function drawSpriteEditor() {
 
     // ── Goto sprite overlay ──
     if (st.sprGoto) {
-        const goTxt = `Go to sprite #: ${st.sprGotoTxt}_`;
+        const goLabel = 'Go to sprite #: ';
+        // The box leaves a cell for the caret after the last digit
+        const goTxt = `${goLabel}${st.sprGotoTxt}_`;
         // A box that fits its text, centred on the canvas and raised 3 pixels
         const { box, label } = ui.layout(canvas, {
             justify: 'center',
@@ -1702,7 +1690,8 @@ export function drawSpriteEditor() {
         });
         fillRect(box, FOOTBG);
         gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-        gfx.print(goTxt, label.x, label.y, FG);
+        gfx.print(goLabel, label.x, label.y, FG);
+        printPrompt('sprGoto', st.sprGotoTxt, label.x + goLabel.length * CW, label.y, FG);
     }
 
     // ── Footer (status bar) ──

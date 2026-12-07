@@ -5,21 +5,23 @@ import { CH, CW, FG, GUTFG, HEADBG } from './config.js';
 import { codeShell, fillRect } from './layout.js';
 import { clamp, ensureVisible, resetBlink, status, modKey, MOD_NAME } from './helpers.js';
 import { selOrdered, pushUndo } from './buffer.js';
+import { DIGITS, printPrompt, promptField } from './prompt.js';
 
 export function updateFind() {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
-    if (key.btnp(key.ESCAPE)) {
+    const field =
+        st.findField === 0
+            ? promptField('find', st.findText)
+            : promptField('replace', st.replaceText);
+
+    if (st.findField === 0) st.findText = field.text;
+    else st.replaceText = field.text;
+
+    if (field.cancelled) {
         if (st.findText) st.lastFindText = st.findText;
         st.findMode = false;
-        return;
-    }
-
-    if (key.btnr(key.BACKSPACE)) {
-        if (st.findField === 0 && st.findText.length) st.findText = st.findText.slice(0, -1);
-        if (st.findField === 1 && st.replaceText.length)
-            st.replaceText = st.replaceText.slice(0, -1);
         return;
     }
 
@@ -28,7 +30,7 @@ export function updateFind() {
         return;
     }
 
-    if (key.btnp(key.ENTER)) {
+    if (field.submitted) {
         if (st.findField === 0) {
             findNext(shift ? -1 : 1);
         } else if (ctrl) {
@@ -125,12 +127,9 @@ export function drawFind() {
     const footTextY = footY + Math.floor((footer.h - CH) / 2);
     const fl = 'Find: ';
     gfx.print(fl, gutterPx, footTextY, st.findField === 0 ? FG : GUTFG);
-    gfx.print(
-        st.findText + (st.findField === 0 ? '_' : ''),
-        gutterPx + fl.length * CW,
-        footTextY,
-        FG,
-    );
+    if (st.findField === 0)
+        printPrompt('find', st.findText, gutterPx + fl.length * CW, footTextY, FG);
+    else gfx.print(st.findText, gutterPx + fl.length * CW, footTextY, FG);
 
     // Hint on right
     const hint = st.findReplace ? `Tab:switch  ${MOD_NAME}+Ent:all` : 'Enter:next  Shift+Ent:prev';
@@ -143,28 +142,25 @@ export function drawFind() {
         const replTextY = replace.y + Math.floor((replace.h - CH) / 2);
         const rl = 'Repl: ';
         gfx.print(rl, gutterPx, replTextY, st.findField === 1 ? FG : GUTFG);
-        gfx.print(
-            st.replaceText + (st.findField === 1 ? '_' : ''),
-            gutterPx + rl.length * CW,
-            replTextY,
-            FG,
-        );
+        if (st.findField === 1)
+            printPrompt('replace', st.replaceText, gutterPx + rl.length * CW, replTextY, FG);
+        else gfx.print(st.replaceText, gutterPx + rl.length * CW, replTextY, FG);
     }
 }
 
 // ─── Go to line ──────────────────────────────────────────────────────────────
 
 export function updateGoto() {
-    if (key.btnp(key.ESCAPE)) {
+    // Backspace in an empty field closes it
+    const empty = st.gotoText.length === 0;
+    const field = promptField('goto', st.gotoText, { allow: DIGITS });
+
+    st.gotoText = field.text;
+    if (field.cancelled || (empty && key.btnr(key.BACKSPACE))) {
         st.gotoMode = false;
         return;
     }
-    if (key.btnr(key.BACKSPACE)) {
-        if (st.gotoText.length) st.gotoText = st.gotoText.slice(0, -1);
-        else st.gotoMode = false;
-        return;
-    }
-    if (key.btnp(key.ENTER)) {
+    if (field.submitted) {
         const line = parseInt(st.gotoText, 10);
         if (line > 0) {
             st.cy = clamp(line - 1, 0, st.buf.length - 1);
@@ -185,5 +181,5 @@ export function drawGoto() {
     const footTextY = footY + Math.floor((footer.h - CH) / 2);
     const gl = 'Go to line: ';
     gfx.print(gl, gutterPx, footTextY, FG);
-    gfx.print(`${st.gotoText}_`, gutterPx + gl.length * CW, footTextY, FG);
+    printPrompt('goto', st.gotoText, gutterPx + gl.length * CW, footTextY, FG);
 }

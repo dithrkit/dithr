@@ -3,6 +3,7 @@
 import { st } from './state.js';
 import { LINE_H, CW } from './config.js';
 import { codeShell } from './layout.js';
+import { promptField } from './prompt.js';
 import {
     clamp,
     ensureVisible,
@@ -24,27 +25,45 @@ import {
     closeFile,
 } from './buffer.js';
 
+/*
+ * The command line opens from a typed character (`:` or `/`), which is still
+ * in the frame's typed text when the keys are read. Until then the text that
+ * follows it in the same frame comes through vimCmdTyped, and the prompt
+ * takes no typed text.
+ */
+let cmdOpening = false;
+
+function openCmd(text: string) {
+    st.vim = 'command';
+    st.vimCmd = text;
+    cmdOpening = true;
+}
+
+/** Text typed after the character that opened the command line, in its frame. */
+export function vimCmdTyped(ch: string) {
+    if (cmdOpening) st.vimCmd += ch;
+}
+
 export function updateVimKeys() {
     if (st.vim === 'command') {
-        if (key.btnp(key.ESCAPE)) {
+        // Backspace in an empty line closes it
+        const empty = st.vimCmd.length === 0;
+        const line = promptField('vim', st.vimCmd, cmdOpening ? { allow: '' } : {});
+
+        cmdOpening = false;
+        st.vimCmd = line.text;
+        if (line.cancelled) {
             st.vim = 'normal';
             st.vimCmd = '';
             return;
         }
-        if (key.btnp(key.ENTER)) {
+        if (line.submitted) {
             vimExecCmd(st.vimCmd);
             st.vim = 'normal';
             st.vimCmd = '';
             return;
         }
-        if (key.btnr(key.BACKSPACE)) {
-            if (st.vimCmd.length > 0) {
-                st.vimCmd = st.vimCmd.slice(0, -1);
-            } else {
-                st.vim = 'normal';
-            }
-            return;
-        }
+        if (empty && key.btnr(key.BACKSPACE)) st.vim = 'normal';
         return;
     }
 
@@ -151,12 +170,10 @@ export function vimNormal(ch: string) {
             st.vim = 'vline';
             return;
         case ':':
-            st.vim = 'command';
-            st.vimCmd = '';
+            openCmd('');
             return;
         case '/':
-            st.vim = 'command';
-            st.vimCmd = '/';
+            openCmd('/');
             return;
 
         case 'h':

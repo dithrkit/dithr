@@ -23,6 +23,7 @@ import {
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, dialog, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
+import { DIGITS, printPrompt, promptField } from './prompt.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -553,17 +554,6 @@ function clearSel() {
     if (st.mapSelFloat) dropSelection();
     st.mapSelRect = null;
     st.mapSelAnchor = null;
-}
-
-/** Handle text input forwarded from main.js for resize/rename dialog. */
-export function mapTextInput(ch: string) {
-    if (st.mapResizeMode && ch >= '0' && ch <= '9') {
-        if (st.mapResizeField === 0 && st.mapResizeW.length < 4) st.mapResizeW += ch;
-        else if (st.mapResizeField === 1 && st.mapResizeH.length < 4) st.mapResizeH += ch;
-    }
-    if (st.mapRenameMode && ch.length === 1 && ch >= ' ' && st.mapRenameTxt.length < 31) {
-        st.mapRenameTxt += ch;
-    }
 }
 
 /** Save map data to disk as JSON. */
@@ -1416,15 +1406,24 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
 }
 
 function updateResizeDialog() {
+    const limits = { allow: DIGITS, max: 4 };
+    const field =
+        st.mapResizeField === 0
+            ? promptField('mapW', st.mapResizeW, limits)
+            : promptField('mapH', st.mapResizeH, limits);
+
+    if (st.mapResizeField === 0) st.mapResizeW = field.text;
+    else st.mapResizeH = field.text;
+
     if (key.btnp(key.TAB)) {
         st.mapResizeField = st.mapResizeField === 0 ? 1 : 0;
         return;
     }
-    if (key.btnp(key.ESCAPE)) {
+    if (field.cancelled) {
         st.mapResizeMode = false;
         return;
     }
-    if (key.btnp(key.ENTER)) {
+    if (field.submitted) {
         const w = parseInt(st.mapResizeW, 10) || 0;
         const h = parseInt(st.mapResizeH, 10) || 0;
         if (w >= 1 && w <= 4096 && h >= 1 && h <= 4096) {
@@ -1435,20 +1434,18 @@ function updateResizeDialog() {
             status('Invalid size (1-4096)');
         }
         st.mapResizeMode = false;
-        return;
-    }
-    if (key.btnp(key.BACKSPACE)) {
-        if (st.mapResizeField === 0) st.mapResizeW = st.mapResizeW.slice(0, -1);
-        else st.mapResizeH = st.mapResizeH.slice(0, -1);
     }
 }
 
 function updateRenameDialog() {
-    if (key.btnp(key.ESCAPE)) {
+    const field = promptField('mapLayerName', st.mapRenameTxt, { max: 31 });
+
+    st.mapRenameTxt = field.text;
+    if (field.cancelled) {
         st.mapRenameMode = false;
         return;
     }
-    if (key.btnp(key.ENTER)) {
+    if (field.submitted) {
         const name = st.mapRenameTxt.trim();
         if (name.length > 0) {
             map.renameLayer(st.mapLayer, name);
@@ -1456,10 +1453,6 @@ function updateRenameDialog() {
             status('Renamed layer');
         }
         st.mapRenameMode = false;
-        return;
-    }
-    if (key.btnp(key.BACKSPACE)) {
-        st.mapRenameTxt = st.mapRenameTxt.slice(0, -1);
     }
 }
 
@@ -1932,30 +1925,22 @@ function drawResizeDialog() {
 
     let fy = body.y;
     gfx.print('W:', body.x, fy, st.mapResizeField === 0 ? FG : 6);
-    gfx.print(
-        st.mapResizeW + (st.mapResizeField === 0 ? '_' : ''),
-        body.x + CW * 3,
-        fy,
-        wOk ? FG : 8,
-    );
+    if (st.mapResizeField === 0)
+        printPrompt('mapW', st.mapResizeW, body.x + CW * 3, fy, wOk ? FG : 8);
+    else gfx.print(st.mapResizeW, body.x + CW * 3, fy, wOk ? FG : 8);
     fy += CH + 4;
     gfx.print('H:', body.x, fy, st.mapResizeField === 1 ? FG : 6);
-    gfx.print(
-        st.mapResizeH + (st.mapResizeField === 1 ? '_' : ''),
-        body.x + CW * 3,
-        fy,
-        hOk ? FG : 8,
-    );
+    if (st.mapResizeField === 1)
+        printPrompt('mapH', st.mapResizeH, body.x + CW * 3, fy, hOk ? FG : 8);
+    else gfx.print(st.mapResizeH, body.x + CW * 3, fy, hOk ? FG : 8);
     gfx.print('Tab:switch Enter:ok Esc:cancel', hint.x, hint.y, 6);
 }
 
 function drawRenameDialog() {
     const { box, title, body, hint } = dialog(200, 40);
     drawDialogBox(box, title, 'Rename Layer');
-    let txt = st.mapRenameTxt;
-    const maxChars = Math.floor((box.w - 12) / CW) - 1;
-    if (txt.length > maxChars) txt = txt.slice(txt.length - maxChars);
-    gfx.print(`${txt}_`, body.x, body.y, FG);
+    // The longest name, 31 characters, fits the box
+    printPrompt('mapLayerName', st.mapRenameTxt, body.x, body.y, FG);
     gfx.print('Enter:ok Esc:cancel', hint.x, hint.y, 6);
 }
 
