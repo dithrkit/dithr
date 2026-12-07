@@ -1091,7 +1091,7 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
 }
 
 // ------------------------------------------------------------------
-// ui.press(id, rect [, button]) → {hover, held, pressed, released, clicked}
+// ui.press(id, rect [, button]) → {hover, held, pressed, released, clicked, x, y, dragX, dragY}
 // ------------------------------------------------------------------
 
 static void prv_pointer_input(const dtr_console_t *con, dtr_ui_pointer_input_t *inp)
@@ -1119,6 +1119,7 @@ static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     dtr_ui_pointer_input_t inp;
     dtr_ui_press_t         res;
     dtr_ui_rect_t          rect;
+    dtr_ui_rect_t          hit;
     const char            *str;
     size_t                 len;
     uint64_t               ident;
@@ -1143,8 +1144,9 @@ static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     con = dtr_api_get_console(ctx);
     prv_pointer_input(con, &inp);
     // A rect inside a group can only be hit where the group shows it
-    rect = dtr_ui_fit(con->ui, prv_js_to_rect(ctx, argv[1]));
-    res  = dtr_ui_press(&con->ui_pointer, &inp, ident, rect, button);
+    rect = prv_js_to_rect(ctx, argv[1]);
+    hit  = dtr_ui_fit(con->ui, rect);
+    res  = dtr_ui_press(&con->ui_pointer, &inp, ident, hit, button);
 
     obj = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, obj, "hover", JS_NewBool(ctx, res.hover));
@@ -1152,6 +1154,11 @@ static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     JS_SetPropertyStr(ctx, obj, "pressed", JS_NewBool(ctx, res.pressed));
     JS_SetPropertyStr(ctx, obj, "released", JS_NewBool(ctx, res.released));
     JS_SetPropertyStr(ctx, obj, "clicked", JS_NewBool(ctx, res.clicked));
+    // Counted from the rect as the cart gave it, not from the part a group shows
+    JS_SetPropertyStr(ctx, obj, "x", JS_NewInt64(ctx, (int64_t)inp.pos_x - (int64_t)rect.pos_x));
+    JS_SetPropertyStr(ctx, obj, "y", JS_NewInt64(ctx, (int64_t)inp.pos_y - (int64_t)rect.pos_y));
+    JS_SetPropertyStr(ctx, obj, "dragX", JS_NewInt32(ctx, res.drag_x));
+    JS_SetPropertyStr(ctx, obj, "dragY", JS_NewInt32(ctx, res.drag_y));
     return obj;
 }
 

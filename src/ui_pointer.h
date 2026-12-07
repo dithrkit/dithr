@@ -36,26 +36,32 @@ typedef struct dtr_ui_pointer_input {
  *                  Zero-initialise before first use.
  */
 typedef struct dtr_ui_pointer {
-    uint64_t owner[DTR_UI_POINTER_BUTTONS]; /**< Id holding the button; 0 = none */
-    bool     idle[DTR_UI_POINTER_BUTTONS];  /**< Button was up last frame while still held */
-    bool     taken[DTR_UI_POINTER_BUTTONS]; /**< This frame's press already went to a rect */
-    bool     wheel_taken[2];                /**< This frame's sideways [0] and ordinary [1] wheel
-                                                 already went to a scroll area */
-    uint64_t wheel_owner[2];                /**< Scroll area that last took each wheel */
-    float    wheel_rem[2];                  /**< Part of a step it has not moved by yet */
-    int32_t  grab;  /**< Pointer offset into the scrollbar thumb being dragged */
-    uint64_t frame; /**< Frame of the last call */
+    uint64_t owner[DTR_UI_POINTER_BUTTONS];   /**< Id holding the button; 0 = none */
+    bool     idle[DTR_UI_POINTER_BUTTONS];    /**< Button was up last frame while still held */
+    bool     taken[DTR_UI_POINTER_BUTTONS];   /**< This frame's press already went to a rect */
+    int32_t  start_x[DTR_UI_POINTER_BUTTONS]; /**< Where the pointer was when the hold began */
+    int32_t  start_y[DTR_UI_POINTER_BUTTONS];
+    bool     wheel_taken[2]; /**< This frame's sideways [0] and ordinary [1] wheel
+                                  already went to a scroll area */
+    uint64_t wheel_owner[2]; /**< Scroll area that last took each wheel */
+    float    wheel_rem[2];   /**< Part of a step it has not moved by yet */
+    int32_t  grab;           /**< Pointer offset into the scrollbar thumb being dragged */
+    uint64_t frame;          /**< Frame of the last call */
 } dtr_ui_pointer_t;
 
 /**
  * \brief           What the pointer is doing to one rect this frame
  */
 typedef struct dtr_ui_press {
-    bool hover;    /**< Pointer is over the rect and no other rect holds a button */
-    bool held;     /**< The button went down on the rect and is still down */
-    bool pressed;  /**< The button went down on the rect this frame */
-    bool released; /**< The button came up this frame after a press on the rect */
-    bool clicked;  /**< Released while the pointer was still over the rect */
+    bool    hover;    /**< Pointer is over the rect and no other rect holds a button */
+    bool    held;     /**< The button went down on the rect and is still down */
+    bool    pressed;  /**< The button went down on the rect this frame */
+    bool    released; /**< The button came up this frame after a press on the rect */
+    bool    clicked;  /**< Released while the pointer was still over the rect */
+    int32_t pos_x;    /**< Pointer position counted from the rect's top-left corner */
+    int32_t pos_y;
+    int32_t drag_x; /**< How far the pointer has moved since the press began; 0 without a press */
+    int32_t drag_y;
 } dtr_ui_press_t;
 
 /**
@@ -75,12 +81,16 @@ uint64_t dtr_ui_pointer_id(const char *str, size_t len);
  * hover and take no presses. When rects overlap, the first one asked in a frame
  * takes the press. Ask about each id at most once per frame.
  *
+ * The position is reported whether or not the pointer is over the rect. The
+ * drag distance is reported while the rect holds the button and on the frame
+ * the button comes up.
+ *
  * \param[in,out]   ptr: State kept between frames
  * \param[in]       inp: This frame's pointer state
  * \param[in]       ident: Id from dtr_ui_pointer_id
  * \param[in]       rect: Hit area; an empty rect is never hit
  * \param[in]       button: Button index, 0..DTR_UI_POINTER_BUTTONS-1
- * \return          All false when an argument is out of range
+ * \return          All false and 0 when an argument is out of range
  */
 dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
                             const dtr_ui_pointer_input_t *inp,

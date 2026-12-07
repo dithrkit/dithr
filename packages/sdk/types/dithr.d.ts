@@ -936,6 +936,20 @@ interface DithrUiPress {
     released: boolean;
     /** Released while the pointer was still over the rect. */
     clicked: boolean;
+    /**
+     * Pointer position in whole pixels, counted from the rect's top-left
+     * corner. Reported outside the rect too, so it can be negative or past
+     * the rect's size.
+     */
+    x: number;
+    y: number;
+    /**
+     * How far the pointer has moved, in whole pixels, since the press began
+     * on the rect. Set while `held` and on the frame of `released`; 0
+     * otherwise.
+     */
+    dragX: number;
+    dragY: number;
 }
 
 /**

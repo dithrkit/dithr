@@ -7,7 +7,9 @@
 - `ui.press(id, rect, button?)` reports what the mouse is doing to a rect:
   `hover`, `held`, `pressed`, `released` and `clicked`. A press stays with the
   rect it started on until the button comes up, so drags keep working when
-  the pointer leaves the rect and other rects ignore it meanwhile.
+  the pointer leaves the rect and other rects ignore it meanwhile. It also
+  returns the pointer position inside the rect (`x`, `y`) and how far the
+  pointer has moved since the press began (`dragX`, `dragY`).
 - `ui.scroll(id, view, pos, opts?)` moves a scroll position with the mouse
   wheel and an optional draggable scrollbar, clamps it to the content, and
   returns where to draw the scrollbar thumb. It reads the content size from a

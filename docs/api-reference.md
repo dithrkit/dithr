@@ -1279,10 +1279,26 @@ function _update() {
 | `released` | The button came up this frame after a press on the rect |
 | `clicked`  | `released`, and the pointer was still over the rect     |
 
+The result also says where the pointer is, in whole pixels:
+
+| Field            | Value                                                           |
+| ---------------- | --------------------------------------------------------------- |
+| `x`, `y`         | Pointer position counted from the rect's top-left corner        |
+| `dragX`, `dragY` | How far the pointer has moved since the press began on the rect |
+
+```js
+const pan = ui.press("map", VIEW, mouse.MIDDLE);
+if (pan.pressed) camAtPress = camX;
+if (pan.held) camX = camAtPress - Math.floor(pan.dragX / TILE);
+```
+
 - A press belongs to the rect it started on until the button comes up. While
   dragging, `held` stays true after the pointer leaves the rect, and every
-  other rect reports no `hover` and takes no press. Read `mouse.x()` and
-  `mouse.y()` for the drag position.
+  other rect reports no `hover` and takes no press.
+- `x` and `y` are reported whether or not the pointer is over the rect, so
+  they can be negative or past its size. `dragX` and `dragY` are set while
+  `held` and on the frame of `released`, and are 0 otherwise. Working from
+  the whole distance, as above, keeps slow drags from being rounded away.
 - `id` is a string or a number that names the rect from one frame to the
   next. The rect itself may move or change size between frames. Give each
   rect on screen its own id, such as `"row" + i` for the rows of a list.
