@@ -11,6 +11,7 @@
 #include "touch.h"
 #include "tween.h"
 #include "ui.h"
+#include "ui_pointer.h"
 
 #include <SDL3/SDL.h>
 
@@ -63,6 +64,7 @@ typedef struct dtr_console {
     dtr_tween_t          tween;
     dtr_particles_t     *particles;
     dtr_ui_t            *ui;
+    dtr_ui_pointer_t     ui_pointer; /**< Which rect holds each mouse button (ui.press) */
 
     // Math PRNG state (xorshift64, per-console instance)
     uint64_t rng_state;
