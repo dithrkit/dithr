@@ -116,7 +116,7 @@ export function replaceAll() {
 }
 
 export function drawFind() {
-    const { text, footer } = codeShell();
+    const { text, footer, replace } = codeShell();
     const footY = footer.y;
     const gutterPx = text.x;
 
@@ -139,9 +139,8 @@ export function drawFind() {
 
     // Replace field one row above footer
     if (st.findReplace) {
-        const replY = footY - footer.h;
-        gfx.rectfill(footer.x, replY, footer.x + footer.w - 1, footY - 1, HEADBG);
-        const replTextY = replY + Math.floor((footer.h - CH) / 2);
+        fillRect(replace, HEADBG);
+        const replTextY = replace.y + Math.floor((replace.h - CH) / 2);
         const rl = 'Repl: ';
         gfx.print(rl, gutterPx, replTextY, st.findField === 1 ? FG : GUTFG);
         gfx.print(
