@@ -4,7 +4,17 @@
 // under a key and rebuilt only when the framebuffer size changes, so callers
 // can ask for it every frame.
 
-import { TAB_H, FILE_TAB_H, FOOT_H, LINE_H, GUTTER, CW, MINIMAP_W, SCROLLBAR_W } from './config.js';
+import {
+    TAB_H,
+    FILE_TAB_H,
+    FOOT_H,
+    LINE_H,
+    GUTTER,
+    CW,
+    CH,
+    MINIMAP_W,
+    SCROLLBAR_W,
+} from './config.js';
 
 /** Rects of a layout, keyed by node id. */
 export type Shell = Record<string, DithrRect>;
@@ -66,7 +76,8 @@ export function tabBar(): DithrRect {
 /**
  * The code tab: the open-file tabs, then the editing area (`edit`) split into
  * the line-number `gutter` and the `text` area. The `minimap` and `scrollbar`
- * sit over the right edge of the text area.
+ * lie over the right edge of the text area, and the `replace` row of the find
+ * bar lies over the last lines of the editing area, just above the footer.
  */
 export function codeShell(): Shell {
     return tabLayout('code', FOOT_H, () => ({
@@ -81,17 +92,29 @@ export function codeShell(): Shell {
                     { id: 'gutter', w: GUTTER * CW },
                     {
                         id: 'text',
-                        dir: 'row',
                         grow: 1,
-                        justify: 'end',
                         children: [
-                            { id: 'minimap', w: MINIMAP_W },
-                            { w: 1 },
-                            { id: 'scrollbar', w: SCROLLBAR_W },
+                            {
+                                id: 'minimap',
+                                position: 'absolute',
+                                top: 0,
+                                bottom: 0,
+                                right: SCROLLBAR_W + 1,
+                                w: MINIMAP_W,
+                            },
+                            {
+                                id: 'scrollbar',
+                                position: 'absolute',
+                                top: 0,
+                                bottom: 0,
+                                right: 0,
+                                w: SCROLLBAR_W,
+                            },
                         ],
                     },
                 ],
             },
+            { id: 'replace', position: 'absolute', left: 0, right: 0, bottom: 0, h: FOOT_H },
         ],
     }));
 }
@@ -106,15 +129,42 @@ export function editCols(): number {
     return Math.floor(codeShell().text.w / CW);
 }
 
-/** A `w` by `h` rect centred on the framebuffer, for dialogs. */
-export function centered(w: number, h: number): DithrRect {
-    const scr = screenRect();
-    return {
-        x: scr.x + Math.floor((scr.w - w) / 2),
-        y: scr.y + Math.floor((scr.h - h) / 2),
-        w,
-        h,
-    };
+const DIALOG_PAD = 4; // inner margin of a dialog box
+const DIALOG_TITLE_H = CH + 6; // title line and the space below it
+const DIALOG_HINT_BOTTOM = 2; // space below the hint line
+
+/**
+ * A `w` by `h` dialog centred on the framebuffer: its frame (`box`), the
+ * `title` line at the top, the `body` below it and the key `hint` line along
+ * the bottom edge.
+ */
+export function dialog(w: number, h: number): Shell {
+    return screenLayout(`dialog:${w}x${h}`, () => ({
+        justify: 'center',
+        align: 'center',
+        children: [
+            {
+                id: 'box',
+                position: 'absolute',
+                dir: 'col',
+                w,
+                h,
+                pad: DIALOG_PAD,
+                children: [
+                    { id: 'title', h: DIALOG_TITLE_H },
+                    { id: 'body', grow: 1 },
+                    {
+                        id: 'hint',
+                        position: 'absolute',
+                        left: DIALOG_PAD,
+                        right: DIALOG_PAD,
+                        bottom: DIALOG_HINT_BOTTOM,
+                        h: CH,
+                    },
+                ],
+            },
+        ],
+    }));
 }
 
 /** Is the point inside the rect? */

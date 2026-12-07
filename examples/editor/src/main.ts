@@ -13,7 +13,7 @@ import {
     FG,
     GUTFG,
 } from './config.js';
-import { screenRect, fillRect } from './layout.js';
+import { screenLayout, screenRect, fillRect } from './layout.js';
 import { ensureVisible, resetBlink, status, handleTabSwitch, modKey, MOD_NAME } from './helpers.js';
 import {
     deleteSel,
@@ -429,16 +429,22 @@ export function _draw(): void {
 function drawHelpOverlay() {
     const MOD = MOD_NAME;
     const pad = 4;
-    const col1X = pad;
-    const scr = screenRect();
-    const col2X = scr.w / 2 + pad;
+    // Two columns, each half the screen wide
+    const cols = screenLayout('help', () => ({
+        children: [
+            { w: '50%', pad, children: [{ id: 'left', grow: 1 }] },
+            { w: '50%', pad, children: [{ id: 'right', grow: 1 }] },
+        ],
+    }));
+    const col1X = cols.left.x;
+    const col2X = cols.right.x;
     const lh = CH + 2;
 
     // Semi-transparent background
-    fillRect(scr, 0);
+    fillRect(screenRect(), 0);
 
-    let y = pad;
-    gfx.print('KEYBOARD SHORTCUTS  (F1 to close)', pad, y, FG);
+    let y = cols.left.y;
+    gfx.print('KEYBOARD SHORTCUTS  (F1 to close)', col1X, y, FG);
     y += lh + 4;
 
     if (st.activeTab === TAB_CODE) {
