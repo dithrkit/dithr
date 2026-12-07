@@ -793,6 +793,39 @@ interface DithrUiGroup {
     end(): void;
 }
 
+/** One node of a `ui.layout` tree. Sizes are in pixels. */
+interface DithrUiNode {
+    /** Key under which this node's rect is returned. Must be unique in the tree. */
+    id?: string | number;
+    /** Direction the children are laid out in. Default `"row"`. */
+    dir?: "row" | "col";
+    /** Width including padding. Omit to size to the content. */
+    w?: number;
+    /** Height including padding. Omit to size to the content. */
+    h?: number;
+    /** Share of the parent's free space this node takes. Default 0. */
+    grow?: number;
+    /** Share of the parent's overflow this node gives up. Default 1. */
+    shrink?: number;
+    minW?: number;
+    maxW?: number;
+    minH?: number;
+    maxH?: number;
+    /** Inner padding: one number for all sides, or `[top, right, bottom, left]`. */
+    pad?: number | [number, number, number, number];
+    /** Space between adjacent children. */
+    gap?: number;
+    /** How children share free space along `dir`. Default `"start"`. */
+    justify?: "start" | "center" | "end" | "between" | "around" | "evenly";
+    /** How children are placed across `dir`. Default `"stretch"`. */
+    align?: "start" | "center" | "end" | "stretch";
+    /** Overrides the parent's `align` for this node. */
+    alignSelf?: "start" | "center" | "end" | "stretch";
+    /** Sizes a childless node to this string in the current font. */
+    text?: string;
+    children?: DithrUiNode[];
+}
+
 interface DithrUi {
     rect(x: number, y: number, w: number, h: number): DithrRect;
     inset(rect: DithrRect, n: number): DithrRect;
@@ -814,6 +847,13 @@ interface DithrUi {
     panel(rect: DithrRect, sx: number, sy: number, sw: number, sh: number, border: number): void;
     /** Push a group, call fn, then pop.  opts.clip applies gfx.clip automatically. */
     withGroup(rect: DithrRect, fn: () => void, opts?: { clip?: boolean }): void;
+    /**
+     * Lay out a flexbox-style tree inside `rect`; the root node fills it.
+     * Returns the rect of every node that has an `id`, keyed by that id.
+     * Throws on more than 256 nodes, more than 16 levels, a duplicate id or
+     * an unknown option value.
+     */
+    layout(rect: DithrRect, spec: DithrUiNode): Record<string, DithrRect>;
 }
 
 // ---------------------------------------------------------------------------
