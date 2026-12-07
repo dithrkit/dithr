@@ -199,6 +199,23 @@ export function cellSpan(
 }
 
 /** Is the point inside the rect? */
+/**
+ * Scroll a `cellList` with the mouse wheel. `first` is the first cell it
+ * shows; the result is the new first cell, kept within the list. The wheel
+ * works while the pointer is over `over`, which is the list unless given.
+ */
+export function scrollCells(
+    id: string,
+    list: DithrUiRect,
+    dir: 'row' | 'col',
+    cell: number,
+    first: number,
+    over: DithrRect = list,
+): number {
+    const { vis, max } = cellSpan(list, dir, cell);
+    return ui.scroll(id, over, first, { dir, size: vis, content: vis + max, step: 1 }).pos;
+}
+
 export function inRect(r: DithrRect, x: number, y: number): boolean {
     return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }

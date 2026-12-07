@@ -9,7 +9,7 @@
 import { st } from './state.js';
 import { CW, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, fillRect, cellList, cellSpan } from './layout.js';
+import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
@@ -571,10 +571,7 @@ function handleMusMouse() {
     }
 
     // Scroll
-    const wheel = mouse.wheel();
-    if (wheel !== 0) {
-        st.musScrollY = clamp(st.musScrollY - wheel, 0, cellSpan(rows, 'col', ROW_H).max);
-    }
+    st.musScrollY = scrollCells('musRows', rows, 'col', ROW_H, st.musScrollY, screenRect());
 }
 
 function ensureMusVisible() {

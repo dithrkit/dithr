@@ -22,7 +22,7 @@ import {
     SELBG,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, dialog, inRect, fillRect, cellList, cellSpan } from './layout.js';
+import { tabLayout, dialog, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -836,11 +836,10 @@ export function updateMapEditor() {
     }
 
     // ── Tile picker interaction ──
-    const maxPickScroll = cellSpan(tiles, 'col', MAP_PICK_CELL).max;
     const overTiles = inRect(tiles, mx, my);
 
-    if (overTiles && !ctrl) {
-        st.mapPickScrollY = clamp(st.mapPickScrollY - wheel, 0, maxPickScroll);
+    if (!ctrl) {
+        st.mapPickScrollY = scrollCells('mapPick', tiles, 'col', MAP_PICK_CELL, st.mapPickScrollY);
     }
 
     if (mPress && overTiles) {
@@ -887,12 +886,22 @@ export function updateMapEditor() {
     }
 
     // ── Viewport scroll with wheel (no ctrl) ──
-    if (!ctrl && wheel !== 0 && inRect(view, mx, my)) {
-        if (shift) {
-            st.mapCamX = clamp(st.mapCamX - wheel * 3, 0, maxCamX());
-        } else {
-            st.mapCamY = clamp(st.mapCamY - wheel * 3, 0, maxCamY());
+    if (!ctrl) {
+        const ts = tileSize();
+        // Shift turns the wheel sideways; a trackpad pans both ways without it
+        if (!shift) {
+            st.mapCamY = ui.scroll('mapCamY', view, st.mapCamY, {
+                size: Math.floor(view.h / ts),
+                content: map.height(),
+                step: 3,
+            }).pos;
         }
+        st.mapCamX = ui.scroll('mapCamX', view, st.mapCamX, {
+            dir: 'row',
+            size: Math.floor(view.w / ts),
+            content: map.width(),
+            step: 3,
+        }).pos;
     }
 
     // ── Layer switching (keyboard) ──
