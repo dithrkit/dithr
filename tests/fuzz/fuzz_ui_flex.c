@@ -18,7 +18,7 @@
 #define FUZZ_MAX_NODES (DTR_UI_FLEX_MAX_NODES + 4)
 
 // Furthest a rect can sit from the origin: root offset plus every node's
-// size, gap and padding stacked along one axis
+// size, gap, padding and insets stacked along one axis
 #define FUZZ_MAX_COORD ((int64_t)DTR_UI_FLEX_MAX_POS + (int64_t)8 * 256 * DTR_UI_FLEX_MAX_SIZE)
 
 typedef struct fuzz_reader {
@@ -28,6 +28,7 @@ typedef struct fuzz_reader {
 } fuzz_reader_t;
 
 static dtr_ui_flex_node_t fuzz_nodes[FUZZ_MAX_NODES];
+static bool               fuzz_gone[FUZZ_MAX_NODES];
 
 static uint8_t prv_u8(fuzz_reader_t *reader)
 {
@@ -73,6 +74,27 @@ static float prv_f32(fuzz_reader_t *reader)
     return val;
 }
 
+// Mostly whole pixels or percentages, sometimes a raw unit and value
+static dtr_ui_flex_len_t prv_len(fuzz_reader_t *reader)
+{
+    dtr_ui_flex_len_t len;
+    uint8_t           mode;
+
+    mode = prv_u8(reader);
+    if (mode < 90) {
+        return dtr_ui_flex_auto();
+    }
+    if (mode < 170) {
+        return dtr_ui_flex_px((int32_t)prv_u8(reader) - 32);
+    }
+    if (mode < 240) {
+        return dtr_ui_flex_percent((float)prv_u8(reader) - 32.0f);
+    }
+    len.unit  = prv_u8(reader);
+    len.value = prv_f32(reader);
+    return len;
+}
+
 static void prv_fill_node(fuzz_reader_t *reader, dtr_ui_flex_node_t *node, int32_t idx)
 {
     uint8_t link;
@@ -91,12 +113,19 @@ static void prv_fill_node(fuzz_reader_t *reader, dtr_ui_flex_node_t *node, int32
     node->justify    = prv_u8(reader);
     node->align      = prv_u8(reader);
     node->align_self = prv_u8(reader);
-    node->width      = prv_i32(reader);
-    node->height     = prv_i32(reader);
-    node->min_w      = prv_i32(reader);
-    node->max_w      = prv_i32(reader);
-    node->min_h      = prv_i32(reader);
-    node->max_h      = prv_i32(reader);
+    node->position   = prv_u8(reader);
+    node->hidden     = prv_u8(reader) > 230;
+    node->width      = prv_len(reader);
+    node->height     = prv_len(reader);
+    node->basis      = prv_len(reader);
+    node->min_w      = prv_len(reader);
+    node->max_w      = prv_len(reader);
+    node->min_h      = prv_len(reader);
+    node->max_h      = prv_len(reader);
+    node->left       = prv_len(reader);
+    node->top        = prv_len(reader);
+    node->right      = prv_len(reader);
+    node->bottom     = prv_len(reader);
     node->content_w  = prv_i32(reader);
     node->content_h  = prv_i32(reader);
     node->pad_top    = prv_i32(reader);
@@ -148,6 +177,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     // Accepted trees must yield bounded, non-negative rects
     for (idx = 0; idx < count; ++idx) {
         const dtr_ui_rect_t *rect = &fuzz_nodes[idx].rect;
+
+        // Hidden nodes and their subtrees are empty
+        fuzz_gone[idx] = fuzz_nodes[idx].hidden || (idx > 0 && fuzz_gone[fuzz_nodes[idx].parent]);
+        if (fuzz_gone[idx] && (rect->width != 0 || rect->height != 0)) {
+            abort();
+        }
 
         if (rect->width < 0 || rect->width > DTR_UI_FLEX_MAX_SIZE || rect->height < 0 ||
             rect->height > DTR_UI_FLEX_MAX_SIZE) {
