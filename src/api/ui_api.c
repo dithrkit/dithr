@@ -1109,6 +1109,8 @@ static void prv_pointer_input(const dtr_console_t *con, dtr_ui_pointer_input_t *
         inp->down[idx]    = con->mouse->btn_current[idx];
         inp->pressed[idx] = con->mouse->btn_pressed[idx];
     }
+    inp->wheel_x = con->mouse->wheel_x;
+    inp->wheel_y = con->mouse->wheel;
 }
 
 static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1153,6 +1155,180 @@ static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return obj;
 }
 
+// ------------------------------------------------------------------
+// ui.scroll(id, view, pos [, opts]) → {pos, max, thumb, dragging}
+// ------------------------------------------------------------------
+
+// Mixed into scroll ids so that ui.scroll("a") and ui.press("a") are different rects
+#define PRV_SCROLL_ID_SALT UINT64_C(0x9e3779b97f4a7c15)
+
+// A scroll amount: whole, 0 or more, and as large as an int32 allows
+static int32_t prv_to_amount(double num)
+{
+    if (!(num > 0.0)) {
+        return 0;
+    }
+    if (num > (double)INT32_MAX) {
+        return INT32_MAX;
+    }
+    return (int32_t)num;
+}
+
+// Like prv_prop_px, without the layout's size limit
+static bool prv_prop_amount(JSContext *ctx, JSValueConst obj, const char *name, int32_t *out)
+{
+    JSValue prop;
+    double  num;
+    int     err;
+
+    prop = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    err = JS_ToFloat64(ctx, &num, prop);
+    JS_FreeValue(ctx, prop);
+    if (err != 0) {
+        return false;
+    }
+    *out = prv_to_amount(num);
+    return true;
+}
+
+static bool prv_scroll_dir(JSContext *ctx, JSValueConst opts, bool *horizontal)
+{
+    JSValue     prop;
+    const char *str;
+    bool        known;
+
+    prop = JS_GetPropertyStr(ctx, opts, "dir");
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    str = JS_ToCString(ctx, prop);
+    JS_FreeValue(ctx, prop);
+    if (str == NULL) {
+        return false;
+    }
+    *horizontal = SDL_strcmp(str, "row") == 0;
+    known       = *horizontal || SDL_strcmp(str, "col") == 0;
+    if (!known) {
+        JS_ThrowTypeError(ctx, "ui.scroll: unknown dir '%s'", str);
+    }
+    JS_FreeCString(ctx, str);
+    return known;
+}
+
+// Read opts into spec. Returns false when a JS exception is pending.
+static bool prv_scroll_opts(JSContext *ctx, JSValueConst opts, dtr_ui_scroll_spec_t *spec)
+{
+    JSValue bar;
+    int32_t size;
+    int32_t content;
+    int32_t step;
+
+    size    = -1;
+    content = -1;
+    step    = -1;
+    if (!prv_scroll_dir(ctx, opts, &spec->horizontal) ||
+        !prv_prop_amount(ctx, opts, "size", &size) ||
+        !prv_prop_amount(ctx, opts, "content", &content) ||
+        !prv_prop_amount(ctx, opts, "step", &step) ||
+        !prv_prop_amount(ctx, opts, "minThumb", &spec->min_thumb)) {
+        return false;
+    }
+    bar = JS_GetPropertyStr(ctx, opts, "bar");
+    if (JS_IsException(bar)) {
+        return false;
+    }
+    if (JS_IsObject(bar)) {
+        spec->bar = prv_js_to_rect(ctx, bar);
+    }
+    JS_FreeValue(ctx, bar);
+
+    // Negative means "not given"; the caller fills in the default
+    spec->size    = size;
+    spec->content = content;
+    spec->step    = step;
+    return true;
+}
+
+static JSValue js_ui_scroll(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t         *con;
+    dtr_ui_pointer_input_t inp;
+    dtr_ui_scroll_spec_t   spec;
+    dtr_ui_scroll_t        res;
+    const char            *str;
+    size_t                 len;
+    uint64_t               ident;
+    double                 pos;
+    int32_t                extent;
+    JSValue                obj;
+
+    (void)this_val;
+    if (argc < 2 || !JS_IsObject(argv[1])) {
+        return JS_ThrowTypeError(ctx, "ui.scroll: expected an id and a rect");
+    }
+    SDL_memset(&spec, 0, sizeof(spec));
+    spec.size      = -1;
+    spec.content   = -1;
+    spec.step      = -1;
+    spec.min_thumb = 4;
+    if (argc >= 4 && JS_IsObject(argv[3]) && !prv_scroll_opts(ctx, argv[3], &spec)) {
+        return JS_EXCEPTION;
+    }
+    pos = 0.0;
+    if (argc >= 3 && !JS_IsUndefined(argv[2]) && JS_ToFloat64(ctx, &pos, argv[2]) != 0) {
+        return JS_EXCEPTION;
+    }
+    spec.pos  = prv_to_amount(pos);
+    spec.view = prv_js_to_rect(ctx, argv[1]);
+
+    // Defaults: the view's own size and, for a ui.layout result, its content size
+    if (spec.size < 0) {
+        spec.size = spec.horizontal ? spec.view.width : spec.view.height;
+    }
+    if (spec.content < 0) {
+        extent = spec.size;
+        if (!prv_prop_amount(ctx, argv[1], spec.horizontal ? "contentW" : "contentH", &extent)) {
+            return JS_EXCEPTION;
+        }
+        spec.content = extent;
+    }
+    if (spec.step < 0) {
+        spec.step = spec.size / 8;
+    }
+
+    str = JS_ToCStringLen(ctx, &len, argv[0]);
+    if (str == NULL) {
+        return JS_EXCEPTION;
+    }
+    ident = dtr_ui_pointer_id(str, len) ^ PRV_SCROLL_ID_SALT;
+    JS_FreeCString(ctx, str);
+    if (ident == 0) {
+        ident = 1;
+    }
+
+    con = dtr_api_get_console(ctx);
+    prv_pointer_input(con, &inp);
+    // Inside a group the wheel only works where the group shows the view
+    spec.view = dtr_ui_fit(con->ui, spec.view);
+    res       = dtr_ui_scroll(&con->ui_pointer, &inp, ident, &spec);
+
+    obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "pos", JS_NewInt32(ctx, res.pos));
+    JS_SetPropertyStr(ctx, obj, "max", JS_NewInt32(ctx, res.max));
+    JS_SetPropertyStr(ctx, obj, "thumb", res.has_thumb ? prv_rect_to_js(ctx, res.thumb) : JS_NULL);
+    JS_SetPropertyStr(ctx, obj, "dragging", JS_NewBool(ctx, res.dragging));
+    return obj;
+}
+
 static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("rect", 4, js_ui_rect),
     JS_CFUNC_DEF("inset", 2, js_ui_inset),
@@ -1170,6 +1346,7 @@ static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("withGroup", 3, js_ui_with_group),
     JS_CFUNC_DEF("layout", 2, js_ui_layout),
     JS_CFUNC_DEF("press", 3, js_ui_press),
+    JS_CFUNC_DEF("scroll", 4, js_ui_scroll),
 };
 
 void dtr_ui_api_register(JSContext *ctx, JSValue global)

@@ -934,6 +934,37 @@ interface DithrUiPress {
     clicked: boolean;
 }
 
+/**
+ * Options for `ui.scroll`. `size`, `content`, `step` and the position share
+ * one unit: pixels by default, or rows or cells if you give all of them.
+ */
+interface DithrUiScrollOpts {
+    /** `'col'` (default) scrolls up and down, `'row'` sideways. */
+    dir?: "row" | "col";
+    /** How much shows at once. Default: the height of `view` (width for `'row'`). */
+    size?: number;
+    /** Total amount of content. Default: `view.contentH` (`contentW` for `'row'`). */
+    content?: number;
+    /** Distance per wheel notch. Default: an eighth of `size`, at least 1. */
+    step?: number;
+    /** Scrollbar track. Gives `thumb` in the result and makes it draggable. */
+    bar?: DithrRect;
+    /** Shortest the thumb gets, in pixels. Default 4. */
+    minThumb?: number;
+}
+
+/** Result of `ui.scroll`. */
+interface DithrUiScroll {
+    /** The new position, from 0 to `max`. */
+    pos: number;
+    /** The furthest position; 0 when everything shows. */
+    max: number;
+    /** Where to draw the scrollbar thumb; `null` without `bar` or when everything shows. */
+    thumb: DithrRect | null;
+    /** The thumb is being dragged. */
+    dragging: boolean;
+}
+
 interface DithrUi {
     rect(x: number, y: number, w: number, h: number): DithrRect;
     inset(rect: DithrRect, n: number): DithrRect;
@@ -969,6 +1000,19 @@ interface DithrUi {
      * from one frame to the next; `button` defaults to `mouse.LEFT`.
      */
     press(id: string | number, rect: DithrRect, button?: number): DithrUiPress;
+    /**
+     * Move the scroll position `pos` of the area `view` with the mouse wheel
+     * and, if `opts.bar` is given, a draggable scrollbar, and keep it within
+     * the content. Returns the new position; store it and pass it back next
+     * frame. `view` is usually a `ui.layout` result, whose `contentW` or
+     * `contentH` gives the content size.
+     */
+    scroll(
+        id: string | number,
+        view: DithrRect | DithrUiRect,
+        pos?: number,
+        opts?: DithrUiScrollOpts,
+    ): DithrUiScroll;
 }
 
 // ---------------------------------------------------------------------------
