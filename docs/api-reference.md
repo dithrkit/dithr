@@ -1026,6 +1026,7 @@ boxes. Rects are `{x, y, w, h}` objects.
 | `panel`     | `rect, sx, sy, sw, sh, border` | —                  | Draw a nine-slice-style panel                           |
 | `withGroup` | `rect, fn, opts?`              | —                  | Execute a callback inside a temporary group             |
 | `layout`    | `rect, spec`                   | `{id: {x,y,w,h}}`  | Flexbox-style layout of a node tree (see below)         |
+| `press`     | `id, rect, button?`            | `{hover, held, …}` | What the mouse is doing to a rect (see below)           |
 
 ```js
 // Three-column HUD bar along the bottom of the screen
@@ -1253,6 +1254,48 @@ scrollY = math.clamp(scrollY, 0, maxScroll);
 
 Each call rebuilds the whole layout, so compute it once and keep the result
 while the rect and the spec stay the same, not on every frame.
+
+### Pointer input
+
+`ui.press(id, rect, button?)` reports what the mouse is doing to a rect this
+frame. It draws nothing: use the result to decide what to draw and what to do.
+
+```js
+const SAVE = ui.rect(4, 4, 40, 12);
+
+function _update() {
+    const save = ui.press("save", SAVE);
+    if (save.clicked) saveGame();
+    saveCol = save.held ? 5 : save.hover ? 6 : 13;
+}
+```
+
+| Field      | True when                                               |
+| ---------- | ------------------------------------------------------- |
+| `hover`    | The pointer is over the rect and no other rect is held  |
+| `held`     | The button went down on the rect and is still down      |
+| `pressed`  | The button went down on the rect this frame             |
+| `released` | The button came up this frame after a press on the rect |
+| `clicked`  | `released`, and the pointer was still over the rect     |
+
+- A press belongs to the rect it started on until the button comes up. While
+  dragging, `held` stays true after the pointer leaves the rect, and every
+  other rect reports no `hover` and takes no press. Read `mouse.x()` and
+  `mouse.y()` for the drag position.
+- `id` is a string or a number that names the rect from one frame to the
+  next. The rect itself may move or change size between frames. Give each
+  rect on screen its own id, such as `"row" + i` for the rows of a list.
+- `button` is `mouse.LEFT` (the default), `mouse.MIDDLE` or `mouse.RIGHT`.
+  Each button is tracked on its own, so one rect can take a left drag and a
+  right click.
+- When rects overlap, the first one asked in a frame takes the press, so ask
+  about a dialog before what it covers.
+- Inside `ui.withGroup` or `ui.groupPush`, a rect can only be hit where it
+  overlaps the group, so a list row that runs past the end of its list is not
+  clickable there.
+- Call it once per frame for each rect, from `_update` or `_draw`. A hold
+  ends by itself if its rect is not asked about for a whole frame after the
+  button comes up.
 
 ---
 

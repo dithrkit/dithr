@@ -920,6 +920,20 @@ interface DithrUiNode {
     children?: DithrUiNode[];
 }
 
+/** What the mouse is doing to one rect this frame; see `ui.press`. */
+interface DithrUiPress {
+    /** The pointer is over the rect and no other rect holds a button. */
+    hover: boolean;
+    /** The button went down on the rect and is still down. */
+    held: boolean;
+    /** The button went down on the rect this frame. */
+    pressed: boolean;
+    /** The button came up this frame after a press on the rect. */
+    released: boolean;
+    /** Released while the pointer was still over the rect. */
+    clicked: boolean;
+}
+
 interface DithrUi {
     rect(x: number, y: number, w: number, h: number): DithrRect;
     inset(rect: DithrRect, n: number): DithrRect;
@@ -948,6 +962,13 @@ interface DithrUi {
      * a duplicate id or an unknown option value.
      */
     layout(rect: DithrRect, spec: DithrUiNode): Record<string, DithrUiRect>;
+    /**
+     * Report what the mouse is doing to `rect` this frame. A press belongs to
+     * the rect it started on until the button comes up, so a drag keeps
+     * reporting `held` after the pointer leaves the rect. `id` names the rect
+     * from one frame to the next; `button` defaults to `mouse.LEFT`.
+     */
+    press(id: string | number, rect: DithrRect, button?: number): DithrUiPress;
 }
 
 // ---------------------------------------------------------------------------

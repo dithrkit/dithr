@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ui.press(id, rect, button?)` reports what the mouse is doing to a rect:
+  `hover`, `held`, `pressed`, `released` and `clicked`. A press stays with the
+  rect it started on until the button comes up, so drags keep working when
+  the pointer leaves the rect and other rects ignore it meanwhile.
+
 ## 0.7.0
 
 ### Added
