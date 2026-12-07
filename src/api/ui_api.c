@@ -1336,6 +1336,151 @@ static JSValue js_ui_scroll(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return obj;
 }
 
+// ------------------------------------------------------------------
+// ui.cell(rect, cellW [, cellH] [, opts]) → {col, row, index, x, y, w, h} | null
+// ------------------------------------------------------------------
+
+// A whole number that may be negative; fractions round down
+static bool
+prv_prop_whole(JSContext *ctx, JSValueConst obj, const char *name, int32_t *out, bool *present)
+{
+    JSValue prop;
+    double  num;
+    int     err;
+
+    *present = false;
+    prop     = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+    err = JS_ToFloat64(ctx, &num, prop);
+    JS_FreeValue(ctx, prop);
+    if (err != 0) {
+        return false;
+    }
+    if (SDL_isnan(num)) {
+        num = 0.0;
+    }
+    num = SDL_floor(num);
+    if (num > (double)INT32_MAX) {
+        num = (double)INT32_MAX;
+    }
+    if (num < (double)INT32_MIN) {
+        num = (double)INT32_MIN;
+    }
+    *out     = (int32_t)num;
+    *present = true;
+    return true;
+}
+
+// Reads the options of ui.cell; point is the place to test, has_point which of x and y it has
+static bool prv_cell_opts(JSContext          *ctx,
+                          JSValueConst        opts,
+                          dtr_ui_cell_spec_t *spec,
+                          int32_t            *point,
+                          bool               *has_point)
+{
+    int32_t val;
+    bool    present;
+
+    if (!prv_prop_whole(ctx, opts, "firstCol", &spec->first_col, &present) ||
+        !prv_prop_whole(ctx, opts, "firstRow", &spec->first_row, &present) ||
+        !prv_prop_whole(ctx, opts, "cols", &spec->cols, &present)) {
+        return false;
+    }
+    val = 0;
+    if (!prv_prop_whole(ctx, opts, "count", &val, &present)) {
+        return false;
+    }
+    if (present) {
+        spec->count = val > 0 ? val : 0;
+    }
+    if (!prv_prop_whole(ctx, opts, "x", &val, &present)) {
+        return false;
+    }
+    if (present) {
+        point[0]     = val;
+        has_point[0] = true;
+    }
+    if (!prv_prop_whole(ctx, opts, "y", &val, &present)) {
+        return false;
+    }
+    if (present) {
+        point[1]     = val;
+        has_point[1] = true;
+    }
+    return true;
+}
+
+static JSValue js_ui_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t     *con;
+    dtr_ui_cell_spec_t spec;
+    dtr_ui_cell_t      res;
+    JSValueConst       opts;
+    JSValue            obj;
+    double             num;
+    int32_t            point[2];
+    bool               has_point[2];
+
+    (void)this_val;
+    if (argc < 2 || !JS_IsObject(argv[0])) {
+        return JS_ThrowTypeError(ctx, "ui.cell: expected a rect and a cell size");
+    }
+    con = dtr_api_get_console(ctx);
+    SDL_memset(&spec, 0, sizeof(spec));
+    spec.rect  = prv_js_to_rect(ctx, argv[0]);
+    spec.hit   = dtr_ui_fit(con->ui, spec.rect);
+    spec.count = -1;
+    if (JS_ToFloat64(ctx, &num, argv[1]) != 0) {
+        return JS_EXCEPTION;
+    }
+    spec.cell_w = prv_to_amount(num);
+    spec.cell_h = spec.cell_w;
+
+    // The cell height may be left out, also when options follow
+    opts = JS_UNDEFINED;
+    if (argc > 2 && JS_IsObject(argv[2])) {
+        opts = argv[2];
+    } else if (argc > 2 && !JS_IsUndefined(argv[2]) && !JS_IsNull(argv[2])) {
+        if (JS_ToFloat64(ctx, &num, argv[2]) != 0) {
+            return JS_EXCEPTION;
+        }
+        spec.cell_h = prv_to_amount(num);
+    }
+    if (argc > 3 && JS_IsObject(argv[3])) {
+        opts = argv[3];
+    }
+
+    point[0]     = 0;
+    point[1]     = 0;
+    has_point[0] = con->mouse != NULL;
+    has_point[1] = con->mouse != NULL;
+    if (con->mouse != NULL) {
+        point[0] = (int32_t)con->mouse->x;
+        point[1] = (int32_t)con->mouse->y;
+    }
+    if (JS_IsObject(opts) && !prv_cell_opts(ctx, opts, &spec, point, has_point)) {
+        return JS_EXCEPTION;
+    }
+    if (!has_point[0] || !has_point[1]) {
+        return JS_NULL;
+    }
+
+    res = dtr_ui_cell(&spec, point[0], point[1]);
+    if (!res.hit) {
+        return JS_NULL;
+    }
+    obj = prv_rect_to_js(ctx, res.rect);
+    JS_SetPropertyStr(ctx, obj, "col", JS_NewInt32(ctx, res.col));
+    JS_SetPropertyStr(ctx, obj, "row", JS_NewInt32(ctx, res.row));
+    JS_SetPropertyStr(ctx, obj, "index", JS_NewInt32(ctx, res.index));
+    return obj;
+}
+
 static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("rect", 4, js_ui_rect),
     JS_CFUNC_DEF("inset", 2, js_ui_inset),
@@ -1354,6 +1499,7 @@ static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("layout", 2, js_ui_layout),
     JS_CFUNC_DEF("press", 3, js_ui_press),
     JS_CFUNC_DEF("scroll", 4, js_ui_scroll),
+    JS_CFUNC_DEF("cell", 4, js_ui_cell),
 };
 
 void dtr_ui_api_register(JSContext *ctx, JSValue global)
