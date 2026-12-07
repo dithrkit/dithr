@@ -16,8 +16,9 @@ export function updateBrowser() {
 
     // Mouse click in browser list
     const my = mouse.y();
-    const editY = codeShell().edit.y;
-    if (mouse.btnp(0) && my >= editY && st.brEntries.length) {
+    const { edit } = codeShell();
+    const editY = edit.y;
+    if (ui.press('browser', edit).pressed && st.brEntries.length) {
         const row = (st.brScroll + (my - editY) / LINE_H) | 0;
         if (row >= 0 && row < st.brEntries.length) {
             st.brIdx = row;

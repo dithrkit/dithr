@@ -1031,7 +1031,7 @@ function handleMouse() {
     const my = mouse.y();
 
     // Click on toolbar buttons
-    if (mouse.btnp(0) && inRect(toolbar, mx, my)) {
+    if (ui.press('sfxToolbar', toolbar).pressed) {
         if (mx < 10) {
             // Prev arrow
             st.sfxSel = clamp(st.sfxSel - 1, 0, 63);
@@ -1057,7 +1057,7 @@ function handleMouse() {
     }
 
     // Click in SFX list
-    if (mouse.btnp(0) && inRect(listRows, mx, my)) {
+    if (ui.press('sfxList', listRows).pressed) {
         const row = Math.floor((my - listRows.y) / LIST_ROW_H) + st.sfxListScroll;
         if (row >= 0 && row < 64) {
             st.sfxSel = row;
@@ -1075,11 +1075,12 @@ function handleMouse() {
     // Click/drag in note grid
     const gridContentX = cells.x;
     const gridContentY = cells.y;
-    if (mouse.btn(0) && inRect(cells, mx, my)) {
+    const onCells = ui.press('sfxCells', cells);
+    if (onCells.held && inRect(cells, mx, my)) {
         const col = Math.floor((mx - gridContentX) / NOTE_W) + st.sfxScrollX;
         const row = Math.floor((my - gridContentY) / ROW_H);
         if (col >= 0 && col < 32 && row >= 0 && row < 5) {
-            if (mouse.btnp(0)) clearSelection();
+            if (onCells.pressed) clearSelection();
             st.sfxNote = col;
             st.sfxField = row;
         }
@@ -1090,19 +1091,10 @@ function handleMouse() {
     const previewY = preview.y;
     const previewH = preview.h;
     const previewX = preview.x;
-    const previewW = preview.w;
-    if (
-        previewH >= 16 &&
-        mx >= previewX &&
-        mx < previewX + previewW &&
-        my >= previewY &&
-        my < previewY + previewH
-    ) {
-        if (mouse.btnp(0)) {
-            pushSfxUndo();
-            st.sfxDragging = true;
-        }
-        if (mouse.btn(0) && st.sfxDragging) {
+    const paint = ui.press('sfxPreview', preview);
+    if (previewH >= 16 && inRect(preview, mx, my)) {
+        if (paint.pressed) pushSfxUndo();
+        if (paint.held) {
             const col = Math.floor((mx - previewX) / NOTE_W) + st.sfxScrollX;
             if (col >= 0 && col < 32) {
                 const range = MAX_PITCH - MIN_PITCH;
@@ -1125,7 +1117,6 @@ function handleMouse() {
             }
         }
     }
-    if (!mouse.btn(0)) st.sfxDragging = false;
 
     // Scroll SFX list, from anywhere in its column
     st.sfxListScroll = scrollCells('sfxList', listRows, 'col', LIST_ROW_H, st.sfxListScroll, side);

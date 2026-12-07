@@ -540,13 +540,17 @@ export function updateSpriteEditor(dt: number) {
 
     const mx = mouse.x();
     const my = mouse.y();
-    const mBtn = mouse.btn(0);
-    const mPress = mouse.btnp(0);
     const wheel = mouse.wheel();
 
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     if (sw === 0 || sh === 0) return; // no spritesheet loaded
+
+    // A press belongs to the panel it starts on: a stroke keeps going when the
+    // pointer leaves the canvas, and a drag from another panel does not paint.
+    const draw = ui.press('sprCanvas', canvas);
+    const mBtn = draw.held;
+    const mPress = draw.pressed;
 
     let sheetCols = Math.floor(sw / 8);
     let sprCount = sheetCols * Math.floor(sh / 8);
@@ -612,7 +616,7 @@ export function updateSpriteEditor(dt: number) {
     const { canvasOy } = lay;
 
     // ── Sheet grid interaction (click to select sprite) ──
-    if (mPress && inRect(grid, mx, my)) {
+    if (ui.press('sprGrid', grid).pressed) {
         let gx = Math.floor((mx - grid.x) / SPR_GRID_CELL);
         let gy = Math.floor((my - grid.y) / SPR_GRID_CELL) + st.sprScrollY;
         // Snap to top-left of multi-tile block
@@ -635,10 +639,8 @@ export function updateSpriteEditor(dt: number) {
     const base = selBase(sheetCols);
 
     // ── Middle-click pan ──
-    const midBtn = mouse.btn(1);
-    const inCanvas =
-        mx >= canvas.x && mx < canvas.x + canvas.w && my >= canvas.y && my < canvas.y + canvas.h;
-    if (midBtn && inCanvas) {
+    const inCanvas = inRect(canvas, mx, my);
+    if (ui.press('sprCanvas', canvas, mouse.MIDDLE).held) {
         if (!st.sprPanning) st.sprPanning = true;
         st.sprPanX += mouse.dx();
         st.sprPanY += mouse.dy();
@@ -778,7 +780,7 @@ export function updateSpriteEditor(dt: number) {
     st.sprPalScrollY = clamp(st.sprPalScrollY, 0, palMaxScroll);
 
     // Palette click
-    if (mPress && inRect(pal, mx, my)) {
+    if (ui.press('sprPal', pal).pressed) {
         const pc = Math.floor((mx - pal.x) / SPR_PAL_CELL);
         const pr = Math.floor((my - pal.y) / SPR_PAL_CELL) + st.sprPalScrollY;
         const idx = pr * SPR_PAL_COLS + pc;
@@ -791,7 +793,7 @@ export function updateSpriteEditor(dt: number) {
     // ── Flags toggle (below palette, left panel) ──
     const flagsY = pal.y + pal.h + 2;
     const flagsX = pal.x + 7 * CW; // after "FLAGS:" label
-    if (mPress && my >= flagsY && my < flagsY + CH && mx >= flagsX && mx < flagsX + 8 * (CW + 2)) {
+    if (ui.press('sprFlags', ui.rect(flagsX, flagsY, 8 * (CW + 2), CH)).pressed) {
         const bit = Math.floor((mx - flagsX) / (CW + 2));
         if (bit >= 0 && bit < 8) {
             const f = gfx.fget(st.sprSel);
@@ -862,7 +864,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Pick colour from canvas (right-click)
-    if (mouse.btn(2) && st.sprHoverX >= 0) {
+    if (ui.press('sprCanvas', canvas, mouse.RIGHT).held && st.sprHoverX >= 0) {
         st.sprCol = gfx.sget(base.x + st.sprHoverX, base.y + st.sprHoverY);
         // Scroll palette to show selected color
         const colRow = Math.floor(st.sprCol / SPR_PAL_COLS);

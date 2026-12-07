@@ -177,7 +177,6 @@ export const st = {
     sfxSelStart: -1, // multi-note selection start (-1 = no sel)
     sfxSelEnd: -1, // multi-note selection end
     sfxNoteClip: null as any, // copied note range [{pitch,waveform,volume,effect},...]
-    sfxDragging: false, // mouse drag painting active
     sfxRenaming: false, // SFX rename mode active
     sfxRenameTxt: '', // SFX rename input text
 

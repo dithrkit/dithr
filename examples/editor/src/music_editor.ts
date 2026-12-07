@@ -558,7 +558,7 @@ function handleMusMouse() {
     const my = mouse.y();
 
     const { rows } = musShell();
-    if (mouse.btnp(0) && my >= rows.y && my < rows.y + rows.h) {
+    if (ui.press('musRows', rows).pressed) {
         const row = Math.floor((my - rows.y) / ROW_H) + st.musScrollY;
         const col = Math.floor((mx - LABEL_W) / COL_W);
         if (row >= 0 && row < 64 && col >= 0 && col < NUM_CHANNELS && mx >= LABEL_W) {
