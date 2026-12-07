@@ -22,7 +22,7 @@ import {
     SELBG,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, dialog, inRect, fillRect } from './layout.js';
+import { tabLayout, dialog, inRect, fillRect, cellList, cellSpan } from './layout.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -56,12 +56,18 @@ const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(100);
 //
 // The map viewport (`view`) fills the left; the right panel holds the tile
 // picker (`picker`) above the layer list (`layerPanel`), whose height follows
-// the number of layers. The `minimap` lies over the bottom-left corner of the
+// the number of layers. The picker's `tiles` show whole rows of the sheet and
+// scroll. The `minimap` lies over the bottom-left corner of the
 // viewport and is hidden, so its rect is empty, when it is switched off.
 
 const MINIMAP_MAX_W = 64;
 const MINIMAP_MAX_H = 48;
 const MINIMAP_MARGIN = 4;
+
+/** Number of tiles on the sprite sheet. */
+function sheetTileCount() {
+    return Math.floor(gfx.sheetW() / MAP_TILE_PX) * Math.floor(gfx.sheetH() / MAP_TILE_PX);
+}
 
 function mapShell(layerCount: number) {
     const layerPanelH = layerCount * LAYER_ROW_H + LAYER_ROW_H + 4;
@@ -71,7 +77,8 @@ function mapShell(layerCount: number) {
     const mmW = Math.max(Math.floor(mw * mmScale), 8);
     const mmH = Math.max(Math.floor(mh * mmScale), 6);
     const mmOff = !st.mapMinimap || mw <= 0 || mh <= 0;
-    return tabLayout(`map:${layerPanelH}:${mmW}x${mmH}:${mmOff}`, FOOT_H, () => ({
+    const pickRows = Math.ceil(sheetTileCount() / MAP_PICK_COLS);
+    return tabLayout(`map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${pickRows}`, FOOT_H, () => ({
         dir: 'row',
         children: [
             {
@@ -94,7 +101,18 @@ function mapShell(layerCount: number) {
                 dir: 'col',
                 w: MAP_PICKER_W - 1,
                 children: [
-                    { id: 'picker', grow: 1 },
+                    {
+                        id: 'picker',
+                        dir: 'col',
+                        grow: 1,
+                        children: [
+                            {
+                                ...cellList('tiles', 'col', pickRows, MAP_PICK_CELL),
+                                basis: 0,
+                                grow: 1,
+                            },
+                        ],
+                    },
                     { id: 'layerPanel', h: layerPanelH },
                 ],
             },
@@ -653,7 +671,7 @@ export function updateMapEditor() {
     const sheetCount = sheetCols > 0 ? sheetCols * Math.floor(sh / MAP_TILE_PX) : 0;
     const ts = tileSize();
     const layers = map.layers();
-    const { view, minimap, picker, layerPanel } = mapShell(layers.length);
+    const { view, minimap, picker, tiles, layerPanel } = mapShell(layers.length);
 
     // ── Zoom (Ctrl+wheel or +/-) ──
     if (ctrl && wheel !== 0) {
@@ -818,29 +836,16 @@ export function updateMapEditor() {
     }
 
     // ── Tile picker interaction ──
-    const pickH = picker.h;
-    const visPickRows = Math.floor(pickH / MAP_PICK_CELL);
-    const totalPickRows = sheetCount > 0 ? Math.ceil(sheetCount / MAP_PICK_COLS) : 0;
-    const maxPickScroll = Math.max(0, totalPickRows - visPickRows);
+    const maxPickScroll = cellSpan(tiles, 'col', MAP_PICK_CELL).max;
+    const overTiles = inRect(tiles, mx, my);
 
-    if (
-        mx >= picker.x &&
-        mx < picker.x + MAP_PICK_COLS * MAP_PICK_CELL &&
-        my >= picker.y &&
-        my < picker.y + pickH
-    ) {
-        if (!ctrl) st.mapPickScrollY = clamp(st.mapPickScrollY - wheel, 0, maxPickScroll);
+    if (overTiles && !ctrl) {
+        st.mapPickScrollY = clamp(st.mapPickScrollY - wheel, 0, maxPickScroll);
     }
 
-    if (
-        mPress &&
-        mx >= picker.x &&
-        mx < picker.x + MAP_PICK_COLS * MAP_PICK_CELL &&
-        my >= picker.y &&
-        my < picker.y + pickH
-    ) {
-        const pc = Math.floor((mx - picker.x) / MAP_PICK_CELL);
-        const pr = Math.floor((my - picker.y) / MAP_PICK_CELL) + st.mapPickScrollY;
+    if (mPress && overTiles) {
+        const pc = Math.floor((mx - tiles.x) / MAP_PICK_CELL);
+        const pr = Math.floor((my - tiles.y) / MAP_PICK_CELL) + st.mapPickScrollY;
         const idx = pr * MAP_PICK_COLS + pc;
         if (idx >= 0 && idx < sheetCount) {
             if (shift && sheetCols > 0) {
@@ -856,17 +861,9 @@ export function updateMapEditor() {
     }
 
     // Stamp drag
-    if (
-        mBtn &&
-        st.mapStampAnchor &&
-        sheetCols > 0 &&
-        mx >= picker.x &&
-        mx < picker.x + MAP_PICK_COLS * MAP_PICK_CELL &&
-        my >= picker.y &&
-        my < picker.y + pickH
-    ) {
-        const pc = Math.floor((mx - picker.x) / MAP_PICK_CELL);
-        const pr = Math.floor((my - picker.y) / MAP_PICK_CELL) + st.mapPickScrollY;
+    if (mBtn && st.mapStampAnchor && sheetCols > 0 && overTiles) {
+        const pc = Math.floor((mx - tiles.x) / MAP_PICK_CELL);
+        const pr = Math.floor((my - tiles.y) / MAP_PICK_CELL) + st.mapPickScrollY;
         const idx = pr * MAP_PICK_COLS + pc;
         if (idx >= 0 && idx < sheetCount) {
             const col = idx % sheetCols;
@@ -1517,7 +1514,7 @@ export function drawMapEditor() {
     const sheetCount = sheetCols * sheetRows;
     const ts = tileSize();
     const layers = map.layers();
-    const { view, minimap, picker, layerPanel, footer } = mapShell(layers.length);
+    const { view, minimap, picker, tiles, layerPanel, footer } = mapShell(layers.length);
     const visCols = Math.ceil(view.w / ts) + 1;
     const visRows = Math.ceil(view.h / ts) + 1;
 
@@ -1762,20 +1759,19 @@ export function drawMapEditor() {
     // ── Right panel: tile picker + layer panel ──
     const layerPanelY = layerPanel.y;
     const panelRight = layerPanel.x + layerPanel.w - 1;
-    const pickH = picker.h;
 
     // Tile picker
     fillRect(picker, GUTBG);
 
     if (sheetCols > 0) {
         const pickRows = Math.ceil(sheetCount / MAP_PICK_COLS);
-        const visPickRows = Math.floor(pickH / MAP_PICK_CELL);
+        const visPickRows = cellSpan(tiles, 'col', MAP_PICK_CELL).vis;
         for (let r = 0; r < visPickRows && r + st.mapPickScrollY < pickRows; r++) {
             for (let c = 0; c < MAP_PICK_COLS; c++) {
                 const idx = (r + st.mapPickScrollY) * MAP_PICK_COLS + c;
                 if (idx >= sheetCount) break;
-                const dx = picker.x + c * MAP_PICK_CELL;
-                const dy = picker.y + r * MAP_PICK_CELL;
+                const dx = tiles.x + c * MAP_PICK_CELL;
+                const dy = tiles.y + r * MAP_PICK_CELL;
                 const srcX = (idx % sheetCols) * MAP_TILE_PX;
                 const srcY = Math.floor(idx / sheetCols) * MAP_TILE_PX;
                 gfx.sspr(

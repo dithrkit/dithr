@@ -9,7 +9,7 @@
 import { st } from './state.js';
 import { CW, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, fillRect } from './layout.js';
+import { tabLayout, fillRect, cellList, cellSpan } from './layout.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
@@ -19,9 +19,10 @@ const ROW_H = 12;
 const COL_W = 40;
 const LABEL_W = 36;
 const NUM_CHANNELS = 4;
+const NUM_PATTERNS = 64;
 
 // Toolbar on top, then the pattern grid: a channel header row above the
-// scrolling pattern rows.
+// pattern rows, which show whole rows and scroll.
 function musShell() {
     return tabLayout('music', FOOT_H, () => ({
         dir: 'col',
@@ -33,7 +34,7 @@ function musShell() {
                 grow: 1,
                 children: [
                     { id: 'header', h: ROW_H },
-                    { id: 'rows', grow: 1 },
+                    { ...cellList('rows', 'col', NUM_PATTERNS, ROW_H), basis: 0, grow: 1 },
                 ],
             },
         ],
@@ -556,10 +557,9 @@ function handleMusMouse() {
     const mx = mouse.x();
     const my = mouse.y();
 
-    const { grid, rows } = musShell();
-    const dataY = rows.y; // skip channel header row
-    if (mouse.btnp(0) && my >= dataY && my < rows.y + rows.h) {
-        const row = Math.floor((my - dataY) / ROW_H) + st.musScrollY;
+    const { rows } = musShell();
+    if (mouse.btnp(0) && my >= rows.y && my < rows.y + rows.h) {
+        const row = Math.floor((my - rows.y) / ROW_H) + st.musScrollY;
         const col = Math.floor((mx - LABEL_W) / COL_W);
         if (row >= 0 && row < 64 && col >= 0 && col < NUM_CHANNELS && mx >= LABEL_W) {
             st.musSel = row;
@@ -573,19 +573,18 @@ function handleMusMouse() {
     // Scroll
     const wheel = mouse.wheel();
     if (wheel !== 0) {
-        const maxRows = Math.floor(grid.h / ROW_H);
-        st.musScrollY = clamp(st.musScrollY - wheel, 0, Math.max(0, 64 - maxRows));
+        st.musScrollY = clamp(st.musScrollY - wheel, 0, cellSpan(rows, 'col', ROW_H).max);
     }
 }
 
 function ensureMusVisible() {
-    const visRows = Math.floor(musShell().grid.h / ROW_H);
+    const visRows = cellSpan(musShell().rows, 'col', ROW_H).vis;
     if (st.musSel < st.musScrollY) st.musScrollY = st.musSel;
     if (st.musSel >= st.musScrollY + visRows) st.musScrollY = st.musSel - visRows + 1;
 }
 
 function ensurePlayRowVisible() {
-    const visRows = Math.floor(musShell().rows.h / ROW_H);
+    const visRows = cellSpan(musShell().rows, 'col', ROW_H).vis;
     if (st.musPlayRow < st.musScrollY) st.musScrollY = st.musPlayRow;
     if (st.musPlayRow >= st.musScrollY + visRows) st.musScrollY = st.musPlayRow - visRows + 1;
 }
@@ -643,7 +642,7 @@ export function drawMusicEditor() {
     gfx.print('FLG', LABEL_W + NUM_CHANNELS * COL_W + 4, header.y + 2, GUTFG);
 
     // Pattern rows
-    const visRows = Math.floor(rows.h / ROW_H);
+    const visRows = cellSpan(rows, 'col', ROW_H).vis;
     const dataY = rows.y;
 
     for (let i = 0; i < visRows; i++) {
