@@ -37,6 +37,8 @@
 
 ### Fixed
 
+- Editor example: the help overlay showed the apostrophe as the key that
+  toggles Vim mode. The key is the backtick, and the help now says so.
 - Editor example: holding the mouse button on the map's minimap no longer
   paints the tile underneath it.
 - Editor example: the map tab's mouse buttons now match its help. The middle
