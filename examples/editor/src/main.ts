@@ -9,12 +9,11 @@ import {
     TAB_MUSIC,
     BG,
     AUTO_CLOSE,
-    FB_W,
-    FB_H,
     CH,
     FG,
     GUTFG,
 } from './config.js';
+import { screenRect, fillRect } from './layout.js';
 import { ensureVisible, resetBlink, status, handleTabSwitch, modKey, MOD_NAME } from './helpers.js';
 import {
     deleteSel,
@@ -431,11 +430,12 @@ function drawHelpOverlay() {
     const MOD = MOD_NAME;
     const pad = 4;
     const col1X = pad;
-    const col2X = FB_W / 2 + pad;
+    const scr = screenRect();
+    const col2X = scr.w / 2 + pad;
     const lh = CH + 2;
 
     // Semi-transparent background
-    gfx.rectfill(0, 0, FB_W - 1, FB_H - 1, 0);
+    fillRect(scr, 0);
 
     let y = pad;
     gfx.print('KEYBOARD SHORTCUTS  (F1 to close)', pad, y, FG);
