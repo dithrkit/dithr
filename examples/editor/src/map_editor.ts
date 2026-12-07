@@ -22,7 +22,7 @@ import {
     SELBG,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, centered, inRect, fillRect } from './layout.js';
+import { tabLayout, dialog, inRect, fillRect } from './layout.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -56,14 +56,39 @@ const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(100);
 //
 // The map viewport (`view`) fills the left; the right panel holds the tile
 // picker (`picker`) above the layer list (`layerPanel`), whose height follows
-// the number of layers.
+// the number of layers. The `minimap` lies over the bottom-left corner of the
+// viewport and is hidden, so its rect is empty, when it is switched off.
+
+const MINIMAP_MAX_W = 64;
+const MINIMAP_MAX_H = 48;
+const MINIMAP_MARGIN = 4;
 
 function mapShell(layerCount: number) {
     const layerPanelH = layerCount * LAYER_ROW_H + LAYER_ROW_H + 4;
-    return tabLayout(`map:${layerPanelH}`, FOOT_H, () => ({
+    const mw = map.width();
+    const mh = map.height();
+    const mmScale = Math.min(MINIMAP_MAX_W / mw, MINIMAP_MAX_H / mh, 1);
+    const mmW = Math.max(Math.floor(mw * mmScale), 8);
+    const mmH = Math.max(Math.floor(mh * mmScale), 6);
+    const mmOff = !st.mapMinimap || mw <= 0 || mh <= 0;
+    return tabLayout(`map:${layerPanelH}:${mmW}x${mmH}:${mmOff}`, FOOT_H, () => ({
         dir: 'row',
         children: [
-            { id: 'view', grow: 1 },
+            {
+                id: 'view',
+                grow: 1,
+                children: [
+                    {
+                        id: 'minimap',
+                        position: 'absolute',
+                        left: MINIMAP_MARGIN,
+                        bottom: MINIMAP_MARGIN,
+                        w: mmW,
+                        h: mmH,
+                        hidden: mmOff,
+                    },
+                ],
+            },
             { w: 1 },
             {
                 dir: 'col',
@@ -628,7 +653,7 @@ export function updateMapEditor() {
     const sheetCount = sheetCols > 0 ? sheetCols * Math.floor(sh / MAP_TILE_PX) : 0;
     const ts = tileSize();
     const layers = map.layers();
-    const { view, picker, layerPanel } = mapShell(layers.length);
+    const { view, minimap, picker, layerPanel } = mapShell(layers.length);
 
     // ── Zoom (Ctrl+wheel or +/-) ──
     if (ctrl && wheel !== 0) {
@@ -681,22 +706,13 @@ export function updateMapEditor() {
     st.mapHoverY = hover ? hover.y : -1;
 
     // ── Minimap click-to-navigate ──
-    if (st.mapMinimap && mPress && mw > 0 && mh > 0) {
-        const mmMaxW = 64;
-        const mmMaxH = 48;
-        const mmScale2 = Math.min(mmMaxW / mw, mmMaxH / mh, 1);
-        const mmW = Math.max(Math.floor(mw * mmScale2), 8);
-        const mmH = Math.max(Math.floor(mh * mmScale2), 6);
-        const mmX = view.x + 4;
-        const mmY = view.y + view.h - mmH - 4;
-        if (mx >= mmX && mx < mmX + mmW && my >= mmY && my < mmY + mmH) {
-            const visCols2 = Math.floor(view.w / ts);
-            const visRows2 = Math.floor(view.h / ts);
-            st.mapCamX = Math.floor(((mx - mmX) / mmW) * mw - visCols2 / 2);
-            st.mapCamY = Math.floor(((my - mmY) / mmH) * mh - visRows2 / 2);
-            clampCam();
-            return;
-        }
+    if (mPress && inRect(minimap, mx, my)) {
+        const visCols2 = Math.floor(view.w / ts);
+        const visRows2 = Math.floor(view.h / ts);
+        st.mapCamX = Math.floor(((mx - minimap.x) / minimap.w) * mw - visCols2 / 2);
+        st.mapCamY = Math.floor(((my - minimap.y) / minimap.h) * mh - visRows2 / 2);
+        clampCam();
+        return;
     }
 
     // ── Escape — cancel active operations ──
@@ -1501,7 +1517,7 @@ export function drawMapEditor() {
     const sheetCount = sheetCols * sheetRows;
     const ts = tileSize();
     const layers = map.layers();
-    const { view, picker, layerPanel, footer } = mapShell(layers.length);
+    const { view, minimap, picker, layerPanel, footer } = mapShell(layers.length);
     const visCols = Math.ceil(view.w / ts) + 1;
     const visRows = Math.ceil(view.h / ts) + 1;
 
@@ -1715,14 +1731,11 @@ export function drawMapEditor() {
     gfx.clip(); // reset clip
 
     // ── Minimap overlay ──
-    if (st.mapMinimap && mw > 0 && mh > 0) {
-        const mmMaxW = 64;
-        const mmMaxH = 48;
-        const mmScale = Math.min(mmMaxW / mw, mmMaxH / mh, 1);
-        const mmW = Math.max(Math.floor(mw * mmScale), 8);
-        const mmH = Math.max(Math.floor(mh * mmScale), 6);
-        const mmX = view.x + 4;
-        const mmY = view.y + view.h - mmH - 4;
+    if (minimap.w > 0) {
+        const mmW = minimap.w;
+        const mmH = minimap.h;
+        const mmX = minimap.x;
+        const mmY = minimap.y;
         // Background
         gfx.rectfill(mmX - 1, mmY - 1, mmX + mmW, mmY + mmH, 0);
         // Tiles — sample active layer
@@ -1870,72 +1883,68 @@ export function drawMapEditor() {
     if (st.mapLevelMode) drawLevelPicker();
 }
 
+/** Fill and outline a dialog box. */
+function drawDialogBox(box: DithrRect, title: DithrRect, heading: string) {
+    fillRect(box, PANELBG);
+    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
+    gfx.print(heading, title.x, title.y, FG);
+}
+
 function drawResizeDialog() {
-    const dw = 180;
-    const dh = 60;
-    const { x: dx, y: dy } = centered(dw, dh);
-    gfx.rectfill(dx, dy, dx + dw - 1, dy + dh - 1, PANELBG);
-    gfx.rect(dx, dy, dx + dw - 1, dy + dh - 1, FG);
-    gfx.print('Resize Map', dx + 4, dy + 4, FG);
+    const { box, title, body, hint } = dialog(180, 60);
+    drawDialogBox(box, title, 'Resize Map');
 
     const wVal = parseInt(st.mapResizeW, 10) || 0;
     const hVal = parseInt(st.mapResizeH, 10) || 0;
     const wOk = wVal >= 1 && wVal <= 4096;
     const hOk = hVal >= 1 && hVal <= 4096;
 
-    let fy = dy + 18;
-    gfx.print('W:', dx + 4, fy, st.mapResizeField === 0 ? FG : 6);
+    let fy = body.y;
+    gfx.print('W:', body.x, fy, st.mapResizeField === 0 ? FG : 6);
     gfx.print(
         st.mapResizeW + (st.mapResizeField === 0 ? '_' : ''),
-        dx + 4 + CW * 3,
+        body.x + CW * 3,
         fy,
         wOk ? FG : 8,
     );
     fy += CH + 4;
-    gfx.print('H:', dx + 4, fy, st.mapResizeField === 1 ? FG : 6);
+    gfx.print('H:', body.x, fy, st.mapResizeField === 1 ? FG : 6);
     gfx.print(
         st.mapResizeH + (st.mapResizeField === 1 ? '_' : ''),
-        dx + 4 + CW * 3,
+        body.x + CW * 3,
         fy,
         hOk ? FG : 8,
     );
-    gfx.print('Tab:switch Enter:ok Esc:cancel', dx + 4, dy + dh - CH - 2, 6);
+    gfx.print('Tab:switch Enter:ok Esc:cancel', hint.x, hint.y, 6);
 }
 
 function drawRenameDialog() {
-    const dw = 200;
-    const dh = 40;
-    const { x: dx, y: dy } = centered(dw, dh);
-    gfx.rectfill(dx, dy, dx + dw - 1, dy + dh - 1, PANELBG);
-    gfx.rect(dx, dy, dx + dw - 1, dy + dh - 1, FG);
-    gfx.print('Rename Layer', dx + 4, dy + 4, FG);
-    const fy = dy + 18;
+    const { box, title, body, hint } = dialog(200, 40);
+    drawDialogBox(box, title, 'Rename Layer');
     let txt = st.mapRenameTxt;
-    const maxChars = Math.floor((dw - 12) / CW) - 1;
+    const maxChars = Math.floor((box.w - 12) / CW) - 1;
     if (txt.length > maxChars) txt = txt.slice(txt.length - maxChars);
-    gfx.print(`${txt}_`, dx + 4, fy, FG);
-    gfx.print('Enter:ok Esc:cancel', dx + 4, dy + dh - CH - 2, 6);
+    gfx.print(`${txt}_`, body.x, body.y, FG);
+    gfx.print('Enter:ok Esc:cancel', hint.x, hint.y, 6);
 }
 
 function drawLevelPicker() {
     const levels = map.levels();
     const count = levels.length + 1;
-    const dw = 180;
-    const dh = count * (CH + 2) + 30;
-    const { x: dx, y: dy } = centered(dw, dh);
-    gfx.rectfill(dx, dy, dx + dw - 1, dy + dh - 1, PANELBG);
-    gfx.rect(dx, dy, dx + dw - 1, dy + dh - 1, FG);
-    gfx.print('Levels', dx + 4, dy + 4, FG);
-    let ly = dy + 18;
+    const { box, title, body, hint } = dialog(180, count * (CH + 2) + 30);
+    const rowLeft = box.x + 2;
+    const rowRight = box.x + box.w - 3;
+    drawDialogBox(box, title, 'Levels');
+    let ly = body.y;
     for (let i = 0; i < levels.length; i++) {
         const isCur = levels[i] === map.currentLevel();
         const isSel = i === st.mapLevelIdx;
-        if (isSel) gfx.rectfill(dx + 2, ly, dx + dw - 3, ly + CH + 1, SELBG);
-        gfx.print((isCur ? '> ' : '  ') + levels[i], dx + 4, ly, FG);
+        if (isSel) gfx.rectfill(rowLeft, ly, rowRight, ly + CH + 1, SELBG);
+        gfx.print((isCur ? '> ' : '  ') + levels[i], body.x, ly, FG);
         ly += CH + 2;
     }
     const isSel = st.mapLevelIdx === levels.length;
-    if (isSel) gfx.rectfill(dx + 2, ly, dx + dw - 3, ly + CH + 1, SELBG);
-    gfx.print('  + New level', dx + 4, ly, 11);
-    gfx.print('Enter:select Esc:close', dx + 4, dy + dh - CH - 2, 6);
+    if (isSel) gfx.rectfill(rowLeft, ly, rowRight, ly + CH + 1, SELBG);
+    gfx.print('  + New level', body.x, ly, 11);
+    gfx.print('Enter:select Esc:close', hint.x, hint.y, 6);
 }
