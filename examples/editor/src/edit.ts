@@ -650,8 +650,9 @@ export function updateEdit() {
     const footY = edit.y + edit.h;
     const gutterPx = text.x;
 
+    const sel = ui.press('codeText', text);
     if (my >= editY && my < footY && mx >= gutterPx) {
-        if (mouse.btnp(0)) {
+        if (sel.pressed) {
             // Click to place cursor
             let row = (st.oy + (my - editY) / LINE_H) | 0;
             let col = (st.ox + (mx - gutterPx) / CW) | 0;
@@ -698,7 +699,7 @@ export function updateEdit() {
             }
             ensureVisible();
             resetBlink();
-        } else if (mouse.btn(0)) {
+        } else if (sel.held) {
             // Drag to extend selection
             let row = (st.oy + (my - editY) / LINE_H) | 0;
             let col = (st.ox + (mx - gutterPx) / CW) | 0;
