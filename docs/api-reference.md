@@ -1041,8 +1041,9 @@ gfx.print("LV: 3", cols[2].x, cols[2].y, 10);
 
 `ui.layout(rect, spec)` arranges a tree of nodes the way CSS flexbox does. The
 root node fills `rect`, and each node lays out its `children` in a row or a
-column. The result maps the `id` of every node that has one to its rect; nodes
-without an `id` take up space but are not returned.
+column. The result maps the `id` of every node that has one to its rect
+(`x`, `y`, `w`, `h`) and the size its content needs (`contentW`, `contentH`);
+nodes without an `id` take up space but are not returned.
 
 ```js
 const L = ui.layout(ui.rect(0, 0, 320, 180), {
@@ -1083,6 +1084,9 @@ gfx.print("READY", L.status.x + 2, L.status.y + 2, 7);
 | `justify`                        | `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"`                                         | `"start"`    |
 | `align`                          | `"start"`, `"center"`, `"end"`, `"stretch"`                                                                 | `"stretch"`  |
 | `alignSelf`                      | Same values as `align`; overrides the parent's `align` for one node                                         | parent's     |
+| `scroll`                         | `true` lets children that do not fit keep their size and run past the end                                   | `false`      |
+| `aspect`                         | Width divided by height to keep                                                                             | none         |
+| `snap`                           | Cell size the node's size inside its padding is rounded down to: a number, or `[width, height]`             | none         |
 | `position`                       | `"relative"`, or `"absolute"` to take the node out of the flow                                              | `"relative"` |
 | `left`, `top`, `right`, `bottom` | Insets in pixels or percent; may be negative                                                                | none         |
 | `hidden`                         | `true` removes the node and its children from the layout                                                    | `false`      |
@@ -1198,6 +1202,54 @@ gfx.printWrapped(description, L.blurb.x, L.blurb.y, L.blurb.w, 7);
 - A wrapping column breaks on the heights of its children. If those heights
   themselves depend on the width of the columns, as with wrapping text, the
   result may be a few pixels off; give such children a fixed width.
+
+#### Scroll areas, aspect ratios and cell grids
+
+```js
+const L = ui.layout(ui.rect(0, 0, 320, 180), {
+    children: [
+        {
+            dir: "col",
+            w: 96,
+            children: [
+                // Square, as wide as the column
+                { id: "preview", aspect: 1 },
+                // Rows keep their height; the list scrolls over them
+                { id: "list", dir: "col", grow: 1, scroll: true, children: rows },
+            ],
+        },
+        // A whole number of 8-pixel tiles each way
+        { id: "tiles", grow: 1, snap: 8 },
+    ],
+});
+
+const maxScroll = L.list.contentH - L.list.h;
+scrollY = math.clamp(scrollY, 0, maxScroll);
+// Draw each row at its rect, moved up by scrollY, inside gfx.clip(L.list...)
+```
+
+- Every returned rect has `contentW` and `contentH`: the size of the node's
+  children and gaps, or of its `text`, plus padding. They are never less than
+  `w` and `h`; where they are more, the content overflows by the difference.
+  Absolute children do not count.
+- By default children shrink to fit (`shrink: 1`), so content only overflows
+  if it cannot shrink. `scroll: true` stops the node's children shrinking, and
+  keeps overflow after the start of the node whatever `justify`, `align` or
+  `alignContent` say, so scrolling from 0 to `contentH - h` reaches all of it.
+  The layout does not move the children; subtract your scroll position when
+  you draw and hit-test them.
+- `aspect` is width divided by height. With `w` or `h` set, the other follows.
+  With neither, a node that has a `basis` or grows takes its size across the
+  parent's `dir` from its size along it, which keeps a row of growing cells
+  square. Otherwise a stretched node takes its size along `dir` from the size
+  it is stretched to, which makes a square as wide as its column. `minW`,
+  `maxW`, `minH` and `maxH` still apply and can break the ratio. A parent that
+  sizes to its content measures such a node by its content, as it does a
+  percentage.
+- `snap` rounds a node's size down so that what is inside its padding is a
+  whole number of cells, however the size was decided. `snap: 8` snaps both
+  axes; `snap: [8, 0]` only the width. A minimum size still wins. When a
+  growing node gives up pixels this way, siblings that grow take them.
 
 Each call rebuilds the whole layout, so compute it once and keep the result
 while the rect and the spec stay the same, not on every frame.

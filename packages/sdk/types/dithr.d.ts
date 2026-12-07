@@ -819,6 +819,18 @@ type DithrUiPosition = "relative" | "absolute";
 /** A `ui.layout` length: pixels, or a percentage of the parent such as `"50%"`. */
 type DithrUiLength = number | `${number}%`;
 
+/**
+ * A rect returned by `ui.layout`, with the size the node's content needs.
+ * `contentW - w` and `contentH - h` are how far the content overflows the
+ * node, which is how far a scroll area can scroll.
+ */
+interface DithrUiRect extends DithrRect {
+    /** Width of the children or text plus padding; at least `w`. */
+    contentW: number;
+    /** Height of the children or text plus padding; at least `h`. */
+    contentH: number;
+}
+
 /** One node of a `ui.layout` tree. */
 interface DithrUiNode {
     /** Key under which this node's rect is returned. Must be unique in the tree. */
@@ -858,6 +870,23 @@ interface DithrUiNode {
     wrap?: boolean;
     /** How the lines of a wrapping node are placed across `dir`. Default `"stretch"`. */
     alignContent?: DithrUiAlignContent;
+    /**
+     * Children that do not fit keep their size and run past the end, where
+     * `contentW` and `contentH` of the result say how far. Default `false`.
+     */
+    scroll?: boolean;
+    /**
+     * Width divided by height to keep. One of `w` and `h` gives the other.
+     * With neither, a node with `basis` or `grow` takes its size across the
+     * parent's `dir` from its size along it; a stretched node does the reverse.
+     */
+    aspect?: number;
+    /**
+     * Rounds the node's size inside its padding down to a whole number of
+     * cells: one cell size for both axes, or `[width, height]` with 0 for an
+     * axis to leave alone.
+     */
+    snap?: number | [number, number];
     /** How children share free space along `dir`. Default `"start"`. */
     justify?: DithrUiJustify;
     /** How children are placed across `dir`. Default `"stretch"`. */
@@ -914,11 +943,11 @@ interface DithrUi {
     withGroup(rect: DithrRect, fn: () => void, opts?: { clip?: boolean }): void;
     /**
      * Lay out a flexbox-style tree inside `rect`; the root node fills it.
-     * Returns the rect of every node that has an `id`, keyed by that id.
-     * Throws on more than 256 nodes, more than 16 levels, a duplicate id or
-     * an unknown option value.
+     * Returns the rect and content size of every node that has an `id`,
+     * keyed by that id. Throws on more than 256 nodes, more than 16 levels,
+     * a duplicate id or an unknown option value.
      */
-    layout(rect: DithrRect, spec: DithrUiNode): Record<string, DithrRect>;
+    layout(rect: DithrRect, spec: DithrUiNode): Record<string, DithrUiRect>;
 }
 
 // ---------------------------------------------------------------------------

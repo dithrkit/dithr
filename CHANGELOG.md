@@ -18,6 +18,10 @@
   set the gap on one axis. On a `text` node, `wrap: true` wraps the text to
   the node's width and sizes the node to the wrapped height. A node that
   sizes to its content takes the wrapped size into account.
+- `ui.layout` results carry `contentW` and `contentH`, the size each node's
+  content needs, and nodes take `scroll: true` (children overflow instead of
+  shrinking, for scroll areas), `aspect` (a width-to-height ratio to keep) and
+  `snap` (round the size down to a whole number of cells).
 
 ## 0.6.2
 

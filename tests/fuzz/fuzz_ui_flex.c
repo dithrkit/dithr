@@ -156,6 +156,10 @@ static void prv_fill_node(fuzz_reader_t *reader, dtr_ui_flex_node_t *node, int32
     node->wrap          = prv_u8(reader) > 150;
     node->measure       = prv_u8(reader) > 150;
     node->line_gap      = prv_i32(reader);
+    node->scroll        = prv_u8(reader) > 200;
+    node->snap_w        = prv_i32(reader) % 40;
+    node->snap_h        = prv_i32(reader);
+    node->aspect        = prv_u8(reader) > 200 ? prv_f32(reader) / 2.0f : 0.0f;
 
     node->width      = prv_len(reader);
     node->height     = prv_len(reader);
@@ -220,8 +224,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     /*
      * Wrapped sizes must settle within the pass limit unless a wrapping
-     * column is involved: its widths depend on heights, which can go round in
-     * circles.
+     * column or an aspect ratio is involved: widths then depend on heights,
+     * which can go round in circles.
      */
     settles = true;
     for (idx = 0; idx < count; ++idx) {
@@ -233,6 +237,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             (node->dir == DTR_UI_FLEX_COL || node->dir == DTR_UI_FLEX_COL_REVERSE)) {
             settles = false;
         }
+        if (!fuzz_gone[idx] && node->aspect > 0.0f) {
+            settles = false;
+        }
     }
 
     // Accepted trees must yield bounded, non-negative rects
@@ -240,7 +247,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         const dtr_ui_flex_node_t *node = &fuzz_nodes[idx];
         const dtr_ui_rect_t      *rect = &node->rect;
 
-        if (fuzz_gone[idx] && (rect->width != 0 || rect->height != 0)) {
+        if (fuzz_gone[idx] &&
+            (rect->width != 0 || rect->height != 0 || node->extent_w != 0 || node->extent_h != 0)) {
+            abort();
+        }
+        // The content size is never less than the node, nor out of range
+        if (node->extent_w < rect->width || node->extent_w > DTR_UI_FLEX_MAX_SIZE ||
+            node->extent_h < rect->height || node->extent_h > DTR_UI_FLEX_MAX_SIZE) {
             abort();
         }
         if (settles && !fuzz_gone[idx] && prv_flows(node) && node->flow_cross != node->flow_used) {
