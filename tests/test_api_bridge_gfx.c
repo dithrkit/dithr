@@ -1144,6 +1144,162 @@ static void test_ui_press_errors(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// ui.scroll
+// ------------------------------------------------------------------
+
+static void test_ui_scroll_wheel(void)
+{
+    test_ctx_t        *tc = prv_setup();
+    dtr_mouse_state_t *mouse;
+
+    tc->con.mouse = dtr_mouse_create();
+    DTR_ASSERT(tc->con.mouse != NULL);
+    mouse = tc->con.mouse;
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "var L = ui.layout(ui.rect(0, 0, 16, 20), { id: 'list', dir: 'col',"
+                  "  scroll: true, children: [{ h: 100 }] });"
+                  "var s;");
+
+    // Defaults come from the layout result: 20 of 100 px show, a notch is an eighth of that
+    prv_mouse_frame(tc, 2.0f, 2.0f, false);
+    mouse->wheel = -1.0f;
+    prv_eval_void(tc, "s = ui.scroll('list', L.list, 10)");
+    DTR_ASSERT(prv_eval_bool(tc, "s.pos === 12 && s.max === 80"));
+    DTR_ASSERT(prv_eval_bool(tc, "s.thumb === null && s.dragging === false"));
+
+    // The position is optional and is kept within the content
+    prv_mouse_frame(tc, 2.0f, 2.0f, false);
+    mouse->wheel = 0.0f;
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('list', L.list).pos === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('list', L.list, 999).pos === 80"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('list', L.list, -3).pos === 0"));
+
+    // Any unit works when size, content and step are given in it: 2 of 10 rows show
+    prv_mouse_frame(tc, 2.0f, 2.0f, false);
+    mouse->wheel = -1.0f;
+    prv_eval_void(tc, "s = ui.scroll('list', L.list, 3, { size: 2, content: 10, step: 1 })");
+    DTR_ASSERT(prv_eval_bool(tc, "s.pos === 4 && s.max === 8"));
+
+    // Wheel up goes back, and only one area takes the wheel in a frame
+    prv_mouse_frame(tc, 2.0f, 2.0f, false);
+    mouse->wheel = 1.0f;
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('list', L.list, 10).pos === 8"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('other', L.list, 10).pos === 10"));
+
+    // Not over the view: nothing moves
+    prv_mouse_frame(tc, 2.0f, 25.0f, false);
+    mouse->wheel = -1.0f;
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('list', L.list, 10).pos === 10"));
+
+    // dir: 'row' scrolls sideways and reads contentW
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 16, 20), { id: 'strip', scroll: true,"
+                  "  children: [{ w: 48 }] });");
+    prv_mouse_frame(tc, 2.0f, 2.0f, false);
+    mouse->wheel   = 0.0f;
+    mouse->wheel_x = 1.0f;
+    prv_eval_void(tc, "s = ui.scroll('strip', L.strip, 0, { dir: 'row', step: 8 })");
+    DTR_ASSERT(prv_eval_bool(tc, "s.pos === 8 && s.max === 32"));
+    prv_mouse_frame(tc, 2.0f, 2.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('strip', L.strip, 0, { dir: 'col' }).max === 0"));
+
+    // A plain rect has no content size, so there is nothing to scroll
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('plain', ui.rect(0, 0, 16, 20), 5).max === 0"));
+
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_scroll_bar(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.mouse = dtr_mouse_create();
+    DTR_ASSERT(tc->con.mouse != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "function same(r, x, y, w, h) {"
+                  "  return r.x === x && r.y === y && r.w === w && r.h === h;"
+                  "}"
+                  "var VIEW = ui.rect(0, 0, 16, 20);"
+                  "var BAR = ui.rect(16, 0, 2, 20);"
+                  "function ask(pos, extra) {"
+                  "  var opts = { size: 5, content: 20, bar: BAR };"
+                  "  for (var k in extra) opts[k] = extra[k];"
+                  "  return ui.scroll('list', VIEW, pos, opts);"
+                  "}"
+                  "var s;");
+
+    // 5 of 20 rows show: the thumb is a quarter of the 20 px bar
+    prv_mouse_frame(tc, 30.0f, 30.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "same(ask(0).thumb, 16, 0, 2, 5)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(ask(15).thumb, 16, 15, 2, 5)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(ask(0, { minThumb: 8 }).thumb, 16, 0, 2, 8)"));
+    // The default minimum is 4 px
+    DTR_ASSERT(prv_eval_bool(tc, "ask(0, { content: 2000 }).thumb.h === 4"));
+    // Nothing to scroll: no thumb
+    DTR_ASSERT(prv_eval_bool(tc, "ask(0, { content: 5 }).thumb === null"));
+
+    // Drag the thumb 6 px down: 6 of 15 px of travel is 6 of 15 rows
+    prv_mouse_frame(tc, 17.0f, 2.0f, true);
+    prv_eval_void(tc, "s = ask(0)");
+    DTR_ASSERT(prv_eval_bool(tc, "s.dragging && s.pos === 0"));
+    prv_mouse_frame(tc, 40.0f, 8.0f, true);
+    prv_eval_void(tc, "s = ask(0)");
+    DTR_ASSERT(prv_eval_bool(tc, "s.dragging && s.pos === 6 && s.thumb.y === 6"));
+    // While it is dragged, rects asked with ui.press see nothing
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.press('row', ui.rect(30, 0, 20, 20)).hover"));
+    prv_mouse_frame(tc, 40.0f, 8.0f, false);
+    prv_eval_void(tc, "s = ask(6)");
+    DTR_ASSERT(prv_eval_bool(tc, "!s.dragging && s.pos === 6"));
+
+    // The same id names different things for ui.press and ui.scroll
+    prv_mouse_frame(tc, 17.0f, 2.0f, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('list', BAR).pressed"));
+    DTR_ASSERT(prv_eval_bool(tc, "!ask(0).dragging"));
+
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_scroll_errors(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var R = ui.rect(0, 0, 8, 8);");
+
+    DTR_ASSERT(prv_throws(tc, "ui.scroll()", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.scroll('a')", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.scroll('a', 5)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.scroll('a', R, 0, { dir: 'up' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.scroll(Symbol('a'), R)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.scroll('a', R, Symbol('a'))", "TypeError"));
+    DTR_ASSERT(prv_throws(
+        tc, "ui.scroll('a', R, 0, { get step() { throw new EvalError('x'); } })", "EvalError"));
+    DTR_ASSERT(prv_throws(tc,
+                          "ui.scroll('a', { x: 0, y: 0, w: 8, h: 8,"
+                          "  get contentH() { throw new EvalError('x'); } })",
+                          "EvalError"));
+    // Options that mean nothing are ignored, and it works without a mouse
+    DTR_ASSERT(prv_throws(tc, "ui.scroll('a', R, 0, 5)", "none"));
+    DTR_ASSERT(prv_throws(tc, "ui.scroll('a', R, 0, { bar: 5, step: -1, minThumb: -1 })", "none"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('a', R, 9, { content: 20 }).pos === 9"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('a', R, 99, { content: 20 }).pos === 12"));
+    // Amounts are not held to the layout's size limit, only to what an int32 holds
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('a', R, 5e6, { content: 9e6 }).pos === 5000000"));
+    DTR_ASSERT(
+        prv_eval_bool(tc, "ui.scroll('a', R, 1e300, { content: 1e300 }).max === 2147483639"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.scroll('a', R, NaN, { content: 20, size: NaN }).max === 20"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge_gfx");
@@ -1193,6 +1349,9 @@ int main(void)
     DTR_RUN_TEST(test_ui_press_buttons);
     DTR_RUN_TEST(test_ui_press_group_clip);
     DTR_RUN_TEST(test_ui_press_errors);
+    DTR_RUN_TEST(test_ui_scroll_wheel);
+    DTR_RUN_TEST(test_ui_scroll_bar);
+    DTR_RUN_TEST(test_ui_scroll_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
 

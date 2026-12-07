@@ -1,6 +1,7 @@
 /**
  * \file            ui_pointer.h
  * \brief           Pointer interaction for UI rects — presses with capture
+ *                  and scroll areas
  */
 
 #ifndef DTR_UI_POINTER_H
@@ -25,6 +26,8 @@ typedef struct dtr_ui_pointer_input {
     int32_t  pos_y;
     bool     down[DTR_UI_POINTER_BUTTONS];    /**< Button is down now */
     bool     pressed[DTR_UI_POINTER_BUTTONS]; /**< Button went down this frame */
+    float    wheel_x;                         /**< Wheel notches this frame, right is positive */
+    float    wheel_y;                         /**< Wheel notches this frame, up is positive */
     uint64_t frame;                           /**< Frame number; any value that changes per frame */
 } dtr_ui_pointer_input_t;
 
@@ -36,7 +39,12 @@ typedef struct dtr_ui_pointer {
     uint64_t owner[DTR_UI_POINTER_BUTTONS]; /**< Id holding the button; 0 = none */
     bool     idle[DTR_UI_POINTER_BUTTONS];  /**< Button was up last frame while still held */
     bool     taken[DTR_UI_POINTER_BUTTONS]; /**< This frame's press already went to a rect */
-    uint64_t frame;                         /**< Frame of the last call */
+    bool     wheel_taken[2];                /**< This frame's sideways [0] and ordinary [1] wheel
+                                                 already went to a scroll area */
+    uint64_t wheel_owner[2];                /**< Scroll area that last took each wheel */
+    float    wheel_rem[2];                  /**< Part of a step it has not moved by yet */
+    int32_t  grab;  /**< Pointer offset into the scrollbar thumb being dragged */
+    uint64_t frame; /**< Frame of the last call */
 } dtr_ui_pointer_t;
 
 /**
@@ -79,6 +87,57 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
                             uint64_t                      ident,
                             dtr_ui_rect_t                 rect,
                             int32_t                       button);
+
+/**
+ * \brief           A scroll area along one axis. `pos`, `size`, `content` and
+ *                  `step` share one unit of the caller's choice (pixels, rows…).
+ */
+typedef struct dtr_ui_scroll_spec {
+    dtr_ui_rect_t view;       /**< Where the content shows; the wheel works over it */
+    dtr_ui_rect_t bar;        /**< Scrollbar track; empty for no scrollbar */
+    bool          horizontal; /**< Scrolls sideways; the bar runs along its width */
+    int32_t       pos;        /**< Current position */
+    int32_t       size;       /**< How much of the content shows at once */
+    int32_t       content;    /**< Total amount of content */
+    int32_t       step;       /**< Distance per wheel notch */
+    int32_t       min_thumb;  /**< Shortest thumb, in pixels */
+} dtr_ui_scroll_spec_t;
+
+/**
+ * \brief           Result of dtr_ui_scroll
+ */
+typedef struct dtr_ui_scroll {
+    int32_t       pos;       /**< New position, within 0..max */
+    int32_t       max;       /**< Furthest position; 0 when everything shows */
+    dtr_ui_rect_t thumb;     /**< Scrollbar thumb, valid when has_thumb */
+    bool          has_thumb; /**< There is a bar and something to scroll */
+    bool          dragging;  /**< The thumb is being dragged */
+} dtr_ui_scroll_t;
+
+/**
+ * \brief           Move a scroll position with the wheel and its scrollbar, and
+ *                  keep it within the content.
+ *
+ * The wheel applies when the pointer is over the view or the bar; when scroll
+ * areas overlap, the first one asked in a frame that has something to scroll
+ * takes it. A horizontal area takes the sideways wheel when that moved and the
+ * ordinary wheel otherwise, so a view that scrolls both ways follows a trackpad
+ * on both axes: ask about its vertical area first. Fractions of a step (a slow trackpad) are
+ * carried over to the next frame, so the position only ever moves by whole units. A press on the
+ * bar (button 0) drags the thumb; a press beside the thumb first centres the thumb on the pointer.
+ * Negative sizes count as 0.
+ *
+ * \param[in,out]   ptr: State kept between frames
+ * \param[in]       inp: This frame's pointer state
+ * \param[in]       ident: Id from dtr_ui_pointer_id; the bar is tracked under it
+ * \param[in]       spec: The scroll area
+ * \return          The clamped position alone when an argument is NULL or
+ *                  ident is 0
+ */
+dtr_ui_scroll_t dtr_ui_scroll(dtr_ui_pointer_t             *ptr,
+                              const dtr_ui_pointer_input_t *inp,
+                              uint64_t                      ident,
+                              const dtr_ui_scroll_spec_t   *spec);
 
 #ifdef __cplusplus
 }
