@@ -7,7 +7,7 @@
 import { st } from './state.js';
 import { CW, CH, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, inRect, fillRect } from './layout.js';
+import { tabLayout, inRect, fillRect, cellList, cellSpan } from './layout.js';
 
 // ─── SFX types ───────────────────────────────────────────────────────────────
 
@@ -35,12 +35,16 @@ const ROW_H = 14; // row height for each field
 const HEADER_H = 12; // column header height
 const FIELD_H = ROW_H * 5; // total height of the 5 field rows
 const LABEL_W = 30; // row label width
+const LIST_ROW_H = CH + 2; // height of one SFX list row
+const NUM_SFX = 64;
+const NUM_NOTES = 32;
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
-// Left: the SFX list under its toolbar. Right: the note grid, made of the
-// column header, the five field rows (`cells`, right of the row labels) and
-// the pitch graph (`preview`).
+// Left: the SFX list under its toolbar; its `listRows` show whole rows and
+// scroll. Right: the note grid, made of the column header, the five field rows
+// (`cells`, right of the row labels) and the pitch graph (`preview`). The
+// `notes` inside `cells` show whole note columns and scroll sideways.
 
 function sfxShell() {
     return tabLayout('sfx', FOOT_H, () => ({
@@ -51,7 +55,18 @@ function sfxShell() {
                 w: LIST_W,
                 children: [
                     { id: 'toolbar', h: TOOLBAR_H },
-                    { id: 'list', grow: 1 },
+                    {
+                        id: 'list',
+                        dir: 'col',
+                        grow: 1,
+                        children: [
+                            {
+                                ...cellList('listRows', 'col', NUM_SFX, LIST_ROW_H),
+                                basis: 0,
+                                grow: 1,
+                            },
+                        ],
+                    },
                 ],
             },
             { id: 'divider', w: 1 },
@@ -61,7 +76,23 @@ function sfxShell() {
                 grow: 1,
                 children: [
                     { id: 'header', h: HEADER_H },
-                    { h: FIELD_H, pad: [0, 0, 0, LABEL_W], children: [{ id: 'cells', grow: 1 }] },
+                    {
+                        h: FIELD_H,
+                        pad: [0, 0, 0, LABEL_W],
+                        children: [
+                            {
+                                id: 'cells',
+                                grow: 1,
+                                children: [
+                                    {
+                                        ...cellList('notes', 'row', NUM_NOTES, NOTE_W),
+                                        basis: 0,
+                                        grow: 1,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
                     {
                         grow: 1,
                         pad: [8, 4, 4, LABEL_W],
@@ -75,7 +106,7 @@ function sfxShell() {
 
 /** Number of note columns that fit in the grid. */
 function visibleNotes() {
-    return Math.floor(sfxShell().cells.w / NOTE_W);
+    return cellSpan(sfxShell().notes, 'row', NOTE_W).vis;
 }
 
 // Octave mapping — display octave = internal octave - OCT_OFFSET
@@ -994,11 +1025,9 @@ export function updateSfxEditor(_dt: number) {
 }
 
 function handleMouse() {
-    const { toolbar, list, grid, cells, preview } = sfxShell();
-    const visNotes = visibleNotes();
+    const { toolbar, listRows, grid, cells, notes, preview } = sfxShell();
     const mx = mouse.x();
     const my = mouse.y();
-    const listTop = list.y;
 
     // Click on toolbar buttons
     if (mouse.btnp(0) && inRect(toolbar, mx, my)) {
@@ -1027,8 +1056,8 @@ function handleMouse() {
     }
 
     // Click in SFX list
-    if (mouse.btnp(0) && inRect(list, mx, my)) {
-        const row = Math.floor((my - listTop) / (CH + 2)) + st.sfxListScroll;
+    if (mouse.btnp(0) && inRect(listRows, mx, my)) {
+        const row = Math.floor((my - listRows.y) / LIST_ROW_H) + st.sfxListScroll;
         if (row >= 0 && row < 64) {
             st.sfxSel = row;
             st.sfxUndoStack = [];
@@ -1101,7 +1130,8 @@ function handleMouse() {
     if (mx < toolbar.x + toolbar.w && my >= toolbar.y) {
         const wheel = mouse.wheel();
         if (wheel !== 0) {
-            st.sfxListScroll = clamp(st.sfxListScroll - wheel, 0, Math.max(0, 64 - 20));
+            const maxScroll = cellSpan(listRows, 'col', LIST_ROW_H).max;
+            st.sfxListScroll = clamp(st.sfxListScroll - wheel, 0, maxScroll);
         }
     }
 
@@ -1109,15 +1139,16 @@ function handleMouse() {
     if (inRect(grid, mx, my)) {
         const wheel = mouse.wheel();
         if (wheel !== 0) {
-            st.sfxScrollX = clamp(st.sfxScrollX - wheel, 0, Math.max(0, 32 - visNotes));
+            const maxScroll = cellSpan(notes, 'row', NOTE_W).max;
+            st.sfxScrollX = clamp(st.sfxScrollX - wheel, 0, maxScroll);
         }
     }
 }
 
 function ensureSfxVisible() {
-    const listRows = Math.floor(sfxShell().list.h / (CH + 2));
+    const visRows = cellSpan(sfxShell().listRows, 'col', LIST_ROW_H).vis;
     if (st.sfxSel < st.sfxListScroll) st.sfxListScroll = st.sfxSel;
-    if (st.sfxSel >= st.sfxListScroll + listRows) st.sfxListScroll = st.sfxSel - listRows + 1;
+    if (st.sfxSel >= st.sfxListScroll + visRows) st.sfxListScroll = st.sfxSel - visRows + 1;
 }
 
 function ensureNoteVisible() {
@@ -1137,10 +1168,9 @@ export function drawSfxEditor() {
 }
 
 function drawSfxList() {
-    const { toolbar, list, divider } = sfxShell();
-    const listTop = list.y;
-    const listH = list.h;
-    const listRows = Math.floor(listH / (CH + 2));
+    const { toolbar, list, listRows, divider } = sfxShell();
+    const listTop = listRows.y;
+    const visRows = cellSpan(listRows, 'col', LIST_ROW_H).vis;
 
     // ── Toolbar (prev/next arrows + play button) ──
     const tbY = toolbar.y;
@@ -1173,10 +1203,10 @@ function drawSfxList() {
     // Separator
     gfx.line(divider.x, divider.y, divider.x, divider.y + divider.h - 1, SEPC);
 
-    for (let i = 0; i < listRows; i++) {
+    for (let i = 0; i < visRows; i++) {
         const idx = i + st.sfxListScroll;
-        if (idx >= 64) break;
-        const yy = listTop + i * (CH + 2) + 1;
+        if (idx >= NUM_SFX) break;
+        const yy = listTop + i * LIST_ROW_H + 1;
         const label2 = (idx < 10 ? '0' : '') + idx;
         const isSelected = idx === st.sfxSel;
 
