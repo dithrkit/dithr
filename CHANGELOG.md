@@ -42,6 +42,9 @@
 - Editor example: the map tab's mouse buttons now match its help. The middle
   button drags the view and the right button picks the tile under the
   pointer; they were the other way round.
+- Editor example: dragging the map slowly with the middle button or with
+  Space held now pans it. Movement of less than a tile per frame used to be
+  rounded away, so only fast drags moved the view.
 
 ## 0.7.0
 

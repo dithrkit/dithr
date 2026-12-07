@@ -15,15 +15,12 @@ export function updateBrowser() {
     if (st.brIdx >= st.brScroll + rows) st.brScroll = st.brIdx - rows + 1;
 
     // Mouse click in browser list
-    const my = mouse.y();
     const { edit } = codeShell();
-    const editY = edit.y;
-    if (ui.press('browser', edit).pressed && st.brEntries.length) {
-        const row = (st.brScroll + (my - editY) / LINE_H) | 0;
-        if (row >= 0 && row < st.brEntries.length) {
-            st.brIdx = row;
-        }
-    }
+    const entry = ui.cell(edit, edit.w, LINE_H, {
+        firstRow: st.brScroll,
+        count: st.brEntries.length,
+    });
+    if (ui.press('browser', edit).pressed && entry) st.brIdx = entry.row;
 
     // Mouse wheel scroll
     const scrolled = ui.scroll('browser', screenRect(), st.brScroll, {

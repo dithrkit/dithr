@@ -616,14 +616,16 @@ export function updateSpriteEditor(dt: number) {
     const { canvasOy } = lay;
 
     // ── Sheet grid interaction (click to select sprite) ──
-    if (ui.press('sprGrid', grid).pressed) {
-        let gx = Math.floor((mx - grid.x) / SPR_GRID_CELL);
-        let gy = Math.floor((my - grid.y) / SPR_GRID_CELL) + st.sprScrollY;
+    const sheetCell = ui.cell(grid, SPR_GRID_CELL, {
+        firstRow: st.sprScrollY,
+        cols: SPR_GRID_COLS,
+    });
+    if (ui.press('sprGrid', grid).pressed && sheetCell) {
         // Snap to top-left of multi-tile block
-        gx -= gx % st.sprSizeW;
-        gy -= gy % st.sprSizeH;
+        const gx = sheetCell.col - (sheetCell.col % st.sprSizeW);
+        const gy = sheetCell.row - (sheetCell.row % st.sprSizeH);
         const idx = gy * SPR_GRID_COLS + gx;
-        if (idx >= 0 && idx < sprCount) {
+        if (idx < sprCount) {
             if (idx !== st.sprSel) {
                 st.sprRectAnchor = null;
                 st.sprLineAnchor = null;
@@ -676,14 +678,10 @@ export function updateSpriteEditor(dt: number) {
     const wasHovering = st.sprHoverX >= 0;
     st.sprHoverX = -1;
     st.sprHoverY = -1;
-    if (
-        mx >= canvasOx &&
-        mx < canvasOx + canvasPixW &&
-        my >= canvasOy &&
-        my < canvasOy + canvasPixH
-    ) {
-        st.sprHoverX = Math.floor((mx - canvasOx) / zoom);
-        st.sprHoverY = Math.floor((my - canvasOy) / zoom);
+    const pixel = ui.cell(ui.rect(canvasOx, canvasOy, canvasPixW, canvasPixH), zoom);
+    if (pixel) {
+        st.sprHoverX = pixel.col;
+        st.sprHoverY = pixel.row;
         if (!wasHovering) mouse.hide();
     } else if (wasHovering) {
         mouse.show();
@@ -780,12 +778,12 @@ export function updateSpriteEditor(dt: number) {
     st.sprPalScrollY = clamp(st.sprPalScrollY, 0, palMaxScroll);
 
     // Palette click
-    if (ui.press('sprPal', pal).pressed) {
-        const pc = Math.floor((mx - pal.x) / SPR_PAL_CELL);
-        const pr = Math.floor((my - pal.y) / SPR_PAL_CELL) + st.sprPalScrollY;
-        const idx = pr * SPR_PAL_COLS + pc;
-        if (idx >= 0 && idx < 256) st.sprCol = idx;
-    }
+    const swatch = ui.cell(pal, SPR_PAL_CELL, {
+        firstRow: st.sprPalScrollY,
+        cols: SPR_PAL_COLS,
+        count: 256,
+    });
+    if (ui.press('sprPal', pal).pressed && swatch) st.sprCol = swatch.index;
 
     // Scroll palette with wheel when hovering over it
     st.sprPalScrollY = scrollCells('sprPal', pal, 'col', SPR_PAL_CELL, st.sprPalScrollY);
@@ -793,12 +791,10 @@ export function updateSpriteEditor(dt: number) {
     // ── Flags toggle (below palette, left panel) ──
     const flagsY = pal.y + pal.h + 2;
     const flagsX = pal.x + 7 * CW; // after "FLAGS:" label
-    if (ui.press('sprFlags', ui.rect(flagsX, flagsY, 8 * (CW + 2), CH)).pressed) {
-        const bit = Math.floor((mx - flagsX) / (CW + 2));
-        if (bit >= 0 && bit < 8) {
-            const f = gfx.fget(st.sprSel);
-            gfx.fset(st.sprSel, f ^ (1 << bit));
-        }
+    const flags = ui.rect(flagsX, flagsY, 8 * (CW + 2), CH);
+    const flag = ui.cell(flags, CW + 2, CH);
+    if (ui.press('sprFlags', flags).pressed && flag) {
+        gfx.fset(st.sprSel, gfx.fget(st.sprSel) ^ (1 << flag.col));
     }
 
     // ── Tool switch (keyboard) ──
