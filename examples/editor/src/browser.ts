@@ -3,7 +3,7 @@
 import { st } from './state.js';
 import { CW, CH, LINE_H, LINE_PAD, FG, GUTFG, SELBG, HEADBG, HEADFG } from './config.js';
 import { clamp } from './helpers.js';
-import { tabBar, codeShell, editRows } from './layout.js';
+import { tabBar, codeShell, editRows, screenRect } from './layout.js';
 import { openFile, refreshBrowser } from './buffer.js';
 
 export function updateBrowser() {
@@ -25,9 +25,13 @@ export function updateBrowser() {
     }
 
     // Mouse wheel scroll
-    const wheel = mouse.wheel();
-    if (wheel !== 0) {
-        st.brScroll = clamp(st.brScroll - wheel * 3, 0, Math.max(0, st.brEntries.length - rows));
+    const scrolled = ui.scroll('browser', screenRect(), st.brScroll, {
+        size: rows,
+        content: st.brEntries.length,
+        step: 3,
+    }).pos;
+    if (scrolled !== st.brScroll) {
+        st.brScroll = scrolled;
         st.brIdx = clamp(st.brIdx, st.brScroll, st.brScroll + rows - 1);
     }
 

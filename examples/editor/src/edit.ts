@@ -2,7 +2,7 @@
 
 import { st } from './state.js';
 import { LINE_H, CW, TAB } from './config.js';
-import { codeShell, editRows } from './layout.js';
+import { codeShell, editRows, screenRect } from './layout.js';
 import {
     clamp,
     ensureVisible,
@@ -456,10 +456,11 @@ export function updateEdit() {
     }
 
     // ── Mouse wheel (always active, including Vim normal) ──
-    const wheel = mouse.wheel();
-    if (wheel !== 0) {
-        st.targetOy = clamp(st.targetOy - wheel * 3, 0, Math.max(0, st.buf.length - 1));
-    }
+    st.targetOy = ui.scroll('code', screenRect(), st.targetOy, {
+        size: 1,
+        content: st.buf.length,
+        step: 3,
+    }).pos;
 
     // ── Vim non-insert modes ──
     if (st.vimEnabled && st.vim !== 'insert') {

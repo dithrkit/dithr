@@ -14,6 +14,12 @@
   `ui.layout` result, or works in rows or cells when given `size`, `content`
   and `step`.
 
+### Changed
+
+- Editor example: every list and view scrolls through `ui.scroll`. Small
+  trackpad movements now add up instead of being dropped, and scrolling
+  sideways pans the map and the SFX note columns.
+
 ## 0.7.0
 
 ### Added
