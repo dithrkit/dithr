@@ -1197,6 +1197,81 @@ static void test_ui_press_errors(void)
 // ui.scroll
 // ------------------------------------------------------------------
 
+static void test_ui_cell(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.mouse = dtr_mouse_create();
+    tc->con.ui    = dtr_ui_create(tc->con.graphics);
+    DTR_ASSERT(tc->con.mouse != NULL);
+    DTR_ASSERT(tc->con.ui != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    // Five columns and four rows of 8 x 6 cells
+    prv_eval_void(tc, "var G = ui.rect(10, 20, 40, 24); var c;");
+
+    // The cell under the pointer, with its rect on screen
+    prv_mouse_frame(tc, 18.5f, 26.0f, false);
+    prv_eval_void(tc, "c = ui.cell(G, 8, 6)");
+    DTR_ASSERT(prv_eval_bool(tc, "c.col === 1 && c.row === 1 && c.index === 6"));
+    DTR_ASSERT(prv_eval_bool(tc, "c.x === 18 && c.y === 26 && c.w === 8 && c.h === 6"));
+
+    // Square cells when the height is left out, also with options
+    prv_eval_void(tc, "c = ui.cell(G, 8)");
+    DTR_ASSERT(prv_eval_bool(tc, "c.row === 0 && c.index === 1 && c.y === 20 && c.h === 8"));
+    prv_eval_void(tc, "c = ui.cell(G, 8, { firstRow: 2 })");
+    DTR_ASSERT(prv_eval_bool(tc, "c.row === 2 && c.index === 11 && c.h === 8"));
+    prv_eval_void(tc, "c = ui.cell(G, 8, undefined, { firstRow: 2 })");
+    DTR_ASSERT(prv_eval_bool(tc, "c.row === 2 && c.h === 8"));
+
+    // Scrolled, and limited to a number of cells
+    prv_eval_void(tc, "c = ui.cell(G, 8, 6, { firstRow: 3, count: 22 })");
+    DTR_ASSERT(prv_eval_bool(tc, "c.row === 4 && c.index === 21 && c.y === 26"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { firstRow: 3, count: 21 }) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { count: -5 }) === null"));
+    prv_eval_void(tc, "c = ui.cell(G, 8, 6, { cols: 32, firstCol: 29 })");
+    DTR_ASSERT(prv_eval_bool(tc, "c.col === 30 && c.index === 62 && c.x === 18"));
+
+    // A point of the cart's own instead of the pointer; fractions round down
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { x: 49, y: 43 }).index === 19"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { x: 17.9, y: 25.9 }).index === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(ui.rect(0, 0, 16, 16), 8, { x: -0.5, y: 0 }) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { firstRow: -0.5, x: 10, y: 20 }) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { y: 43 }).index === 16"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { x: 9, y: 20 }) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { x: 50, y: 20 }) === null"));
+
+    // No cells of no size
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 0) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, -1) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, NaN) === null"));
+
+    // Inside a group only the part it shows can be hit
+    prv_eval_void(tc, "var VIEW = ui.rect(0, 27, 64, 10);");
+    prv_eval_void(tc,
+                  "ui.withGroup(VIEW, function () { c = ui.cell(G, 8, 6, { x: 12, y: 26 }); })");
+    DTR_ASSERT(prv_eval_bool(tc, "c === null"));
+    prv_eval_void(tc,
+                  "ui.withGroup(VIEW, function () { c = ui.cell(G, 8, 6, { x: 12, y: 27 }); })");
+    DTR_ASSERT(prv_eval_bool(tc, "c.row === 1 && c.y === 26"));
+
+    DTR_ASSERT(prv_throws(tc, "ui.cell()", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.cell(G)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.cell(5, 8)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.cell(G, Symbol('a'))", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.cell(G, 8, 6, { cols: Symbol('a') })", "TypeError"));
+
+    // Without a mouse there is no pointer to test, but a given point still works
+    dtr_mouse_destroy(tc->con.mouse);
+    tc->con.mouse = NULL;
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { x: 12 }) === null"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.cell(G, 8, 6, { x: 12, y: 21 }).index === 0"));
+
+    dtr_ui_destroy(tc->con.ui);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_scroll_wheel(void)
 {
     test_ctx_t        *tc = prv_setup();
@@ -1399,6 +1474,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_press_group_clip);
     DTR_RUN_TEST(test_ui_press_position);
     DTR_RUN_TEST(test_ui_press_errors);
+    DTR_RUN_TEST(test_ui_cell);
     DTR_RUN_TEST(test_ui_scroll_wheel);
     DTR_RUN_TEST(test_ui_scroll_bar);
     DTR_RUN_TEST(test_ui_scroll_errors);

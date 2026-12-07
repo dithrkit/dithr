@@ -1009,25 +1009,26 @@ if (col.rect(player.x, player.y, 8, 8, coin.x, coin.y, 8, 8)) {
 Rectangle-based layout utilities for building menus, HUDs, and dialogue
 boxes. Rects are `{x, y, w, h}` objects.
 
-| Function    | Parameters                     | Returns            | Description                                             |
-| ----------- | ------------------------------ | ------------------ | ------------------------------------------------------- |
-| `rect`      | `x, y, w, h`                   | `{x, y, w, h}`     | Create a rect from position and size                    |
-| `inset`     | `rect, n`                      | `{x, y, w, h}`     | Shrink a rect on all four sides by `n` pixels           |
-| `anchor`    | `ax, ay, w, h`                 | `{x, y, w, h}`     | Position a rect using normalised 0–1 screen anchors     |
-| `hsplit`    | `rect, t?, gap?`               | `[left, right]`    | Split a rect horizontally at fraction `t` (default 0.5) |
-| `vsplit`    | `rect, t?, gap?`               | `[top, bottom]`    | Split a rect vertically at fraction `t` (default 0.5)   |
-| `hstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]` | Divide a rect into `n` equal columns (max 64)           |
-| `vstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]` | Divide a rect into `n` equal rows (max 64)              |
-| `place`     | `parent, ax, ay, w, h`         | `{x, y, w, h}`     | Place a child rect within a parent using 0–1 anchors    |
-| `groupPush` | `rect, clip?`                  | `bool`             | Push a layout group and optional clipping               |
-| `groupPop`  |                                | —                  | Pop the current layout group                            |
-| `groupRect` |                                | `{x, y, w, h}`     | Return the active group rectangle                       |
-| `fit`       | `child`                        | `{x, y, w, h}`     | Fit a child rect inside the active group                |
-| `panel`     | `rect, sx, sy, sw, sh, border` | —                  | Draw a nine-slice-style panel                           |
-| `withGroup` | `rect, fn, opts?`              | —                  | Execute a callback inside a temporary group             |
-| `layout`    | `rect, spec`                   | `{id: {x,y,w,h}}`  | Flexbox-style layout of a node tree (see below)         |
-| `press`     | `id, rect, button?`            | `{hover, held, …}` | What the mouse is doing to a rect (see below)           |
-| `scroll`    | `id, view, pos?, opts?`        | `{pos, max, …}`    | Scroll a view with the wheel and a scrollbar            |
+| Function    | Parameters                     | Returns                   | Description                                             |
+| ----------- | ------------------------------ | ------------------------- | ------------------------------------------------------- |
+| `rect`      | `x, y, w, h`                   | `{x, y, w, h}`            | Create a rect from position and size                    |
+| `inset`     | `rect, n`                      | `{x, y, w, h}`            | Shrink a rect on all four sides by `n` pixels           |
+| `anchor`    | `ax, ay, w, h`                 | `{x, y, w, h}`            | Position a rect using normalised 0–1 screen anchors     |
+| `hsplit`    | `rect, t?, gap?`               | `[left, right]`           | Split a rect horizontally at fraction `t` (default 0.5) |
+| `vsplit`    | `rect, t?, gap?`               | `[top, bottom]`           | Split a rect vertically at fraction `t` (default 0.5)   |
+| `hstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]`        | Divide a rect into `n` equal columns (max 64)           |
+| `vstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]`        | Divide a rect into `n` equal rows (max 64)              |
+| `place`     | `parent, ax, ay, w, h`         | `{x, y, w, h}`            | Place a child rect within a parent using 0–1 anchors    |
+| `groupPush` | `rect, clip?`                  | `bool`                    | Push a layout group and optional clipping               |
+| `groupPop`  |                                | —                         | Pop the current layout group                            |
+| `groupRect` |                                | `{x, y, w, h}`            | Return the active group rectangle                       |
+| `fit`       | `child`                        | `{x, y, w, h}`            | Fit a child rect inside the active group                |
+| `panel`     | `rect, sx, sy, sw, sh, border` | —                         | Draw a nine-slice-style panel                           |
+| `withGroup` | `rect, fn, opts?`              | —                         | Execute a callback inside a temporary group             |
+| `layout`    | `rect, spec`                   | `{id: {x,y,w,h}}`         | Flexbox-style layout of a node tree (see below)         |
+| `press`     | `id, rect, button?`            | `{hover, held, …}`        | What the mouse is doing to a rect (see below)           |
+| `scroll`    | `id, view, pos?, opts?`        | `{pos, max, …}`           | Scroll a view with the wheel and a scrollbar            |
+| `cell`      | `rect, cellW, cellH?, opts?`   | `{col, row, …}` or `null` | The grid cell under the pointer                         |
 
 ```js
 // Three-column HUD bar along the bottom of the screen
@@ -1376,6 +1377,48 @@ thumb, or `null`) and `dragging`.
   overlaps the group.
 - `id` is separate from the ids given to `ui.press`. Call it once per frame
   for each scroll area.
+
+#### Grid cells
+
+`ui.cell(rect, cellW, cellH?, opts?)` finds the cell of a grid that the
+pointer is over: a palette swatch, a list row, a tile. It returns `null` when
+the pointer is not on a cell. It keeps no state and takes no id.
+
+```js
+const first = ui.scroll("items", LIST, firstRow, {
+    size: ROWS,
+    content: items.length,
+    step: 1,
+}).pos;
+const row = ui.cell(LIST, LIST.w, 10, { firstRow: first, count: items.length });
+
+if (row) gfx.rectfill(row.x, row.y, row.x + row.w - 1, row.y + row.h - 1, 1);
+if (row && ui.press("items", LIST).pressed) selected = row.index;
+```
+
+| Field              | Value                                             |
+| ------------------ | ------------------------------------------------- |
+| `col`, `row`       | The cell's column and row in the grid             |
+| `index`            | `row * columns + col`, the usual index of a cell  |
+| `x`, `y`, `w`, `h` | The cell on screen, to draw a highlight or cursor |
+
+| Option                 | Meaning                                                  | Default            |
+| ---------------------- | -------------------------------------------------------- | ------------------ |
+| `firstCol`, `firstRow` | The column and row showing at the top-left of `rect`     | `0`                |
+| `cols`                 | Number of columns in the grid                            | As many as fit     |
+| `count`                | Number of cells; a cell at this index or later is `null` | No limit           |
+| `x`, `y`               | A point to test instead of the pointer                   | The mouse position |
+
+- Cells count from the top-left corner of `rect`. `cellH` defaults to
+  `cellW`, so `ui.cell(rect, 8)` is a grid of 8 × 8 cells.
+- Without `cols`, the grid has as many whole columns as fit across `rect`,
+  and spare pixels at the right edge belong to no cell. Give `cols` for a
+  grid that scrolls sideways.
+- A column or row before 0 is `null`, which is what a scrolled map needs
+  past its top and left edges.
+- A cell size of 0 or less gives `null`.
+- Inside `ui.withGroup` or `ui.groupPush`, only the part of `rect` that
+  overlaps the group can be hit.
 
 ---
 

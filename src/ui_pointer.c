@@ -65,15 +65,20 @@ static void prv_begin_frame(dtr_ui_pointer_t *ptr, const dtr_ui_pointer_input_t 
     ptr->frame          = inp->frame;
 }
 
-static bool prv_inside(const dtr_ui_pointer_input_t *inp, dtr_ui_rect_t rect)
+static bool prv_point_inside(int32_t pos_x, int32_t pos_y, dtr_ui_rect_t rect)
 {
     int64_t off_x;
     int64_t off_y;
 
     // 64-bit so that rects at the edges of the int32 range cannot overflow
-    off_x = (int64_t)inp->pos_x - (int64_t)rect.pos_x;
-    off_y = (int64_t)inp->pos_y - (int64_t)rect.pos_y;
+    off_x = (int64_t)pos_x - (int64_t)rect.pos_x;
+    off_y = (int64_t)pos_y - (int64_t)rect.pos_y;
     return off_x >= 0 && off_y >= 0 && off_x < (int64_t)rect.width && off_y < (int64_t)rect.height;
+}
+
+static bool prv_inside(const dtr_ui_pointer_input_t *inp, dtr_ui_rect_t rect)
+{
+    return prv_point_inside(inp->pos_x, inp->pos_y, rect);
 }
 
 static bool prv_held_elsewhere(const dtr_ui_pointer_t *ptr, uint64_t ident)
@@ -284,5 +289,60 @@ dtr_ui_scroll_t dtr_ui_scroll(dtr_ui_pointer_t             *ptr,
     }
 
     out.pos = prv_to_i32(pos);
+    return out;
+}
+
+// ---- Grid cells --------------------------------------------------------
+
+dtr_ui_cell_t dtr_ui_cell(const dtr_ui_cell_spec_t *spec, int32_t pos_x, int32_t pos_y)
+{
+    dtr_ui_cell_t out;
+    int64_t       vis_col;
+    int64_t       vis_row;
+    int64_t       col;
+    int64_t       row;
+    int64_t       cols;
+    int64_t       index;
+
+    out.hit         = false;
+    out.col         = 0;
+    out.row         = 0;
+    out.index       = 0;
+    out.rect.pos_x  = 0;
+    out.rect.pos_y  = 0;
+    out.rect.width  = 0;
+    out.rect.height = 0;
+    if (spec == NULL || spec->cell_w <= 0 || spec->cell_h <= 0) {
+        return out;
+    }
+    if (!prv_point_inside(pos_x, pos_y, spec->rect) || !prv_point_inside(pos_x, pos_y, spec->hit)) {
+        return out;
+    }
+
+    // Columns and rows counted from the corner of the rect
+    vis_col = ((int64_t)pos_x - (int64_t)spec->rect.pos_x) / (int64_t)spec->cell_w;
+    vis_row = ((int64_t)pos_y - (int64_t)spec->rect.pos_y) / (int64_t)spec->cell_h;
+    cols    = spec->cols > 0 ? (int64_t)spec->cols : (int64_t)(spec->rect.width / spec->cell_w);
+    if (cols < 1) {
+        cols = 1;
+    }
+    col = (int64_t)spec->first_col + vis_col;
+    row = (int64_t)spec->first_row + vis_row;
+    if (col < 0 || col >= cols || row < 0 || row > (int64_t)INT32_MAX) {
+        return out;
+    }
+    index = row * cols + col;
+    if (index > (int64_t)INT32_MAX || (spec->count >= 0 && index >= (int64_t)spec->count)) {
+        return out;
+    }
+
+    out.hit         = true;
+    out.col         = (int32_t)col;
+    out.row         = (int32_t)row;
+    out.index       = (int32_t)index;
+    out.rect.pos_x  = prv_to_i32((int64_t)spec->rect.pos_x + vis_col * (int64_t)spec->cell_w);
+    out.rect.pos_y  = prv_to_i32((int64_t)spec->rect.pos_y + vis_row * (int64_t)spec->cell_h);
+    out.rect.width  = spec->cell_w;
+    out.rect.height = spec->cell_h;
     return out;
 }
