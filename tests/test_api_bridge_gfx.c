@@ -1122,6 +1122,55 @@ static void test_ui_press_group_clip(void)
     DTR_PASS();
 }
 
+static void test_ui_press_position(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.mouse = dtr_mouse_create();
+    tc->con.ui    = dtr_ui_create(tc->con.graphics);
+    DTR_ASSERT(tc->con.mouse != NULL);
+    DTR_ASSERT(tc->con.ui != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var R = ui.rect(4, 4, 8, 8); var p;");
+
+    // Whole pixels, counted from the rect; no drag without a press
+    prv_mouse_frame(tc, 5.9f, 9.2f, false);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.x === 1 && p.y === 5 && p.dragX === 0 && p.dragY === 0"));
+
+    prv_mouse_frame(tc, 6.0f, 7.0f, true);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.pressed && p.x === 2 && p.y === 3 && p.dragX === 0"));
+
+    // Dragged off the rect, up and to the right
+    prv_mouse_frame(tc, 30.0f, 1.0f, true);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.held && p.x === 26 && p.y === -3"));
+    DTR_ASSERT(prv_eval_bool(tc, "p.dragX === 24 && p.dragY === -6"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('other', ui.rect(28, 0, 8, 8)).dragX === 0"));
+
+    // Kept for the frame the button comes up
+    prv_mouse_frame(tc, 31.0f, 1.0f, false);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.released && p.dragX === 25 && p.dragY === -6"));
+    prv_mouse_frame(tc, 31.0f, 1.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('ok', R).dragX === 0"));
+
+    // In a group that hides the top of the rect, still counted from the rect itself
+    prv_eval_void(tc, "var ROW = ui.rect(0, 8, 16, 8); var VIEW = ui.rect(0, 10, 16, 12);");
+    prv_mouse_frame(tc, 5.0f, 12.0f, true);
+    prv_eval_void(tc, "ui.withGroup(VIEW, function () { p = ui.press('row', ROW); })");
+    DTR_ASSERT(prv_eval_bool(tc, "p.pressed && p.x === 5 && p.y === 4"));
+    prv_mouse_frame(tc, 5.0f, 9.0f, false);
+    prv_eval_void(tc, "ui.withGroup(VIEW, function () { p = ui.press('row', ROW); })");
+    DTR_ASSERT(prv_eval_bool(tc, "p.released && !p.clicked && p.y === 1 && p.dragY === -3"));
+
+    dtr_ui_destroy(tc->con.ui);
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_press_errors(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1348,6 +1397,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_press_click);
     DTR_RUN_TEST(test_ui_press_buttons);
     DTR_RUN_TEST(test_ui_press_group_clip);
+    DTR_RUN_TEST(test_ui_press_position);
     DTR_RUN_TEST(test_ui_press_errors);
     DTR_RUN_TEST(test_ui_scroll_wheel);
     DTR_RUN_TEST(test_ui_scroll_bar);
