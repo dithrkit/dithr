@@ -30,15 +30,39 @@ static int32_t prv_add(int32_t parent)
     return node_count++;
 }
 
-// Append a node with an explicit size (DTR_UI_FLEX_AUTO to leave one unset)
+// Leaves a size unset in prv_add_sized
+#define SIZE_AUTO (-1)
+
+// Append a node with an explicit pixel size (SIZE_AUTO to leave one unset)
 static int32_t prv_add_sized(int32_t parent, int32_t width, int32_t height)
 {
     int32_t idx;
 
-    idx               = prv_add(parent);
-    nodes[idx].width  = width;
-    nodes[idx].height = height;
+    idx = prv_add(parent);
+    if (width != SIZE_AUTO) {
+        nodes[idx].width = dtr_ui_flex_px(width);
+    }
+    if (height != SIZE_AUTO) {
+        nodes[idx].height = dtr_ui_flex_px(height);
+    }
     return idx;
+}
+
+static int32_t prv_add_absolute(int32_t parent, int32_t width, int32_t height)
+{
+    int32_t idx;
+
+    idx                 = prv_add_sized(parent, width, height);
+    nodes[idx].position = DTR_UI_FLEX_POSITION_ABSOLUTE;
+    return idx;
+}
+
+static void prv_pad_all(int32_t idx, int32_t pad)
+{
+    nodes[idx].pad_top    = pad;
+    nodes[idx].pad_right  = pad;
+    nodes[idx].pad_bottom = pad;
+    nodes[idx].pad_left   = pad;
 }
 
 static bool prv_solve(int32_t pos_x, int32_t pos_y, int32_t width, int32_t height)
@@ -79,12 +103,38 @@ static void test_node_init_defaults(void)
     DTR_ASSERT_EQ_INT(node.justify, DTR_UI_FLEX_JUSTIFY_START);
     DTR_ASSERT_EQ_INT(node.align, DTR_UI_FLEX_ALIGN_STRETCH);
     DTR_ASSERT_EQ_INT(node.align_self, DTR_UI_FLEX_ALIGN_AUTO);
-    DTR_ASSERT_EQ_INT(node.width, DTR_UI_FLEX_AUTO);
-    DTR_ASSERT_EQ_INT(node.height, DTR_UI_FLEX_AUTO);
-    DTR_ASSERT_EQ_INT(node.max_w, DTR_UI_FLEX_NONE);
-    DTR_ASSERT_EQ_INT(node.max_h, DTR_UI_FLEX_NONE);
+    DTR_ASSERT_EQ_INT(node.position, DTR_UI_FLEX_POSITION_RELATIVE);
+    DTR_ASSERT(!node.hidden);
+    DTR_ASSERT_EQ_INT(node.width.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.height.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.basis.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.min_w.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.max_w.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.min_h.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.max_h.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.left.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.top.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.right.unit, DTR_UI_FLEX_UNIT_AUTO);
+    DTR_ASSERT_EQ_INT(node.bottom.unit, DTR_UI_FLEX_UNIT_AUTO);
     DTR_ASSERT_NEAR(node.grow, 0.0, 0.0001);
     DTR_ASSERT_NEAR(node.shrink, 1.0, 0.0001);
+    DTR_PASS();
+}
+
+static void test_length_constructors(void)
+{
+    dtr_ui_flex_len_t len;
+
+    len = dtr_ui_flex_px(-12);
+    DTR_ASSERT_EQ_INT(len.unit, DTR_UI_FLEX_UNIT_PX);
+    DTR_ASSERT_NEAR(len.value, -12.0, 0.0001);
+
+    len = dtr_ui_flex_auto();
+    DTR_ASSERT_EQ_INT(len.unit, DTR_UI_FLEX_UNIT_AUTO);
+
+    len = dtr_ui_flex_percent(37.5f);
+    DTR_ASSERT_EQ_INT(len.unit, DTR_UI_FLEX_UNIT_PERCENT);
+    DTR_ASSERT_NEAR(len.value, 37.5, 0.0001);
     DTR_PASS();
 }
 
@@ -100,8 +150,8 @@ static void test_row_fixed_children(void)
 
     prv_reset();
     root  = prv_add(DTR_UI_FLEX_NONE);
-    left  = prv_add_sized(root, 30, DTR_UI_FLEX_AUTO);
-    right = prv_add_sized(root, 50, DTR_UI_FLEX_AUTO);
+    left  = prv_add_sized(root, 30, SIZE_AUTO);
+    right = prv_add_sized(root, 50, SIZE_AUTO);
     DTR_ASSERT(prv_solve(0, 0, 200, 40));
     // Auto height stretches to the row
     ASSERT_RECT(left, 0, 0, 30, 40);
@@ -118,8 +168,8 @@ static void test_col_fixed_children(void)
     prv_reset();
     root            = prv_add(DTR_UI_FLEX_NONE);
     nodes[root].dir = DTR_UI_FLEX_COL;
-    top             = prv_add_sized(root, DTR_UI_FLEX_AUTO, 10);
-    bottom          = prv_add_sized(root, DTR_UI_FLEX_AUTO, 20);
+    top             = prv_add_sized(root, SIZE_AUTO, 10);
+    bottom          = prv_add_sized(root, SIZE_AUTO, 20);
     DTR_ASSERT(prv_solve(5, 5, 60, 100));
     ASSERT_RECT(top, 5, 5, 60, 10);
     ASSERT_RECT(bottom, 5, 15, 60, 20);
@@ -134,7 +184,7 @@ static void test_grow_takes_free_space(void)
 
     prv_reset();
     root             = prv_add(DTR_UI_FLEX_NONE);
-    side             = prv_add_sized(root, 40, DTR_UI_FLEX_AUTO);
+    side             = prv_add_sized(root, 40, SIZE_AUTO);
     body             = prv_add(root);
     nodes[body].grow = 1.0f;
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
@@ -197,7 +247,7 @@ static void test_grow_respects_max(void)
     capped               = prv_add(root);
     free_kid             = prv_add(root);
     nodes[capped].grow   = 1.0f;
-    nodes[capped].max_w  = 20;
+    nodes[capped].max_w  = dtr_ui_flex_px(20);
     nodes[free_kid].grow = 1.0f;
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     // The capped child stops at 20 and the other takes the rest
@@ -218,8 +268,8 @@ static void test_shrink_on_overflow(void)
 
     prv_reset();
     root   = prv_add(DTR_UI_FLEX_NONE);
-    narrow = prv_add_sized(root, 50, DTR_UI_FLEX_AUTO);
-    wide   = prv_add_sized(root, 150, DTR_UI_FLEX_AUTO);
+    narrow = prv_add_sized(root, 50, SIZE_AUTO);
+    wide   = prv_add_sized(root, 150, SIZE_AUTO);
     // 200 wide content in 100: each gives up space in proportion to its size
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     ASSERT_RECT(narrow, 0, 0, 25, 10);
@@ -235,8 +285,8 @@ static void test_shrink_zero_keeps_size(void)
 
     prv_reset();
     root                = prv_add(DTR_UI_FLEX_NONE);
-    fixed               = prv_add_sized(root, 60, DTR_UI_FLEX_AUTO);
-    soft                = prv_add_sized(root, 60, DTR_UI_FLEX_AUTO);
+    fixed               = prv_add_sized(root, 60, SIZE_AUTO);
+    soft                = prv_add_sized(root, 60, SIZE_AUTO);
     nodes[fixed].shrink = 0.0f;
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     ASSERT_RECT(fixed, 0, 0, 60, 10);
@@ -252,9 +302,9 @@ static void test_shrink_respects_min(void)
 
     prv_reset();
     root                   = prv_add(DTR_UI_FLEX_NONE);
-    floor_kid              = prv_add_sized(root, 100, DTR_UI_FLEX_AUTO);
-    other                  = prv_add_sized(root, 100, DTR_UI_FLEX_AUTO);
-    nodes[floor_kid].min_w = 80;
+    floor_kid              = prv_add_sized(root, 100, SIZE_AUTO);
+    other                  = prv_add_sized(root, 100, SIZE_AUTO);
+    nodes[floor_kid].min_w = dtr_ui_flex_px(80);
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     // The first child stops at its minimum; the second absorbs the rest
     ASSERT_RECT(floor_kid, 0, 0, 80, 10);
@@ -270,8 +320,8 @@ static void test_overflow_when_nothing_shrinks(void)
 
     prv_reset();
     root                 = prv_add(DTR_UI_FLEX_NONE);
-    first                = prv_add_sized(root, 80, DTR_UI_FLEX_AUTO);
-    second               = prv_add_sized(root, 80, DTR_UI_FLEX_AUTO);
+    first                = prv_add_sized(root, 80, SIZE_AUTO);
+    second               = prv_add_sized(root, 80, SIZE_AUTO);
     nodes[first].shrink  = 0.0f;
     nodes[second].shrink = 0.0f;
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
@@ -339,8 +389,8 @@ static void prv_justify_case(uint8_t justify, int32_t *first_x, int32_t *second_
     prv_reset();
     root                = prv_add(DTR_UI_FLEX_NONE);
     nodes[root].justify = justify;
-    first               = prv_add_sized(root, 10, DTR_UI_FLEX_AUTO);
-    second              = prv_add_sized(root, 10, DTR_UI_FLEX_AUTO);
+    first               = prv_add_sized(root, 10, SIZE_AUTO);
+    second              = prv_add_sized(root, 10, SIZE_AUTO);
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     *first_x  = nodes[first].rect.pos_x;
     *second_x = nodes[second].rect.pos_x;
@@ -387,7 +437,7 @@ static void test_justify_between_single_child(void)
     prv_reset();
     root                = prv_add(DTR_UI_FLEX_NONE);
     nodes[root].justify = DTR_UI_FLEX_JUSTIFY_BETWEEN;
-    kid                 = prv_add_sized(root, 10, DTR_UI_FLEX_AUTO);
+    kid                 = prv_add_sized(root, 10, SIZE_AUTO);
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     DTR_ASSERT_EQ_INT(nodes[kid].rect.pos_x, 0);
     DTR_PASS();
@@ -401,7 +451,7 @@ static void test_justify_overflow_falls_back_to_start(void)
     prv_reset();
     root                = prv_add(DTR_UI_FLEX_NONE);
     nodes[root].justify = DTR_UI_FLEX_JUSTIFY_EVENLY;
-    kid                 = prv_add_sized(root, 150, DTR_UI_FLEX_AUTO);
+    kid                 = prv_add_sized(root, 150, SIZE_AUTO);
     nodes[kid].shrink   = 0.0f;
     DTR_ASSERT(prv_solve(0, 0, 100, 10));
     DTR_ASSERT_EQ_INT(nodes[kid].rect.pos_x, 0);
@@ -446,7 +496,7 @@ static void test_align_modes(void)
     DTR_ASSERT_EQ_INT(height, 10);
 
     // Stretch fills an auto height but leaves an explicit one alone
-    prv_align_case(DTR_UI_FLEX_ALIGN_STRETCH, DTR_UI_FLEX_AUTO, &pos_y, &height);
+    prv_align_case(DTR_UI_FLEX_ALIGN_STRETCH, SIZE_AUTO, &pos_y, &height);
     DTR_ASSERT_EQ_INT(pos_y, 0);
     DTR_ASSERT_EQ_INT(height, 50);
 
@@ -481,8 +531,8 @@ static void test_stretch_respects_max(void)
 
     prv_reset();
     root             = prv_add(DTR_UI_FLEX_NONE);
-    kid              = prv_add_sized(root, 10, DTR_UI_FLEX_AUTO);
-    nodes[kid].max_h = 30;
+    kid              = prv_add_sized(root, 10, SIZE_AUTO);
+    nodes[kid].max_h = dtr_ui_flex_px(30);
     DTR_ASSERT(prv_solve(0, 0, 100, 50));
     DTR_ASSERT_EQ_INT(nodes[kid].rect.height, 30);
     DTR_PASS();
@@ -553,14 +603,14 @@ static void test_editor_shell(void)
     prv_reset();
     root               = prv_add(DTR_UI_FLEX_NONE);
     nodes[root].dir    = DTR_UI_FLEX_COL;
-    tabs               = prv_add_sized(root, DTR_UI_FLEX_AUTO, 17);
+    tabs               = prv_add_sized(root, SIZE_AUTO, 17);
     body               = prv_add(root);
     nodes[body].grow   = 1.0f;
-    sheet              = prv_add_sized(body, 160, DTR_UI_FLEX_AUTO);
-    divider            = prv_add_sized(body, 2, DTR_UI_FLEX_AUTO);
+    sheet              = prv_add_sized(body, 160, SIZE_AUTO);
+    divider            = prv_add_sized(body, 2, SIZE_AUTO);
     canvas             = prv_add(body);
     nodes[canvas].grow = 1.0f;
-    footer             = prv_add_sized(root, DTR_UI_FLEX_AUTO, 12);
+    footer             = prv_add_sized(root, SIZE_AUTO, 12);
     DTR_ASSERT(prv_solve(0, 0, 640, 360));
     ASSERT_RECT(tabs, 0, 0, 640, 17);
     ASSERT_RECT(body, 0, 17, 640, 331);
@@ -568,6 +618,668 @@ static void test_editor_shell(void)
     ASSERT_RECT(divider, 160, 17, 2, 331);
     ASSERT_RECT(canvas, 162, 17, 478, 331);
     ASSERT_RECT(footer, 0, 348, 640, 12);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Basis
+// ------------------------------------------------------------------
+
+static void test_basis_replaces_main_size(void)
+{
+    int32_t root;
+    int32_t fixed;
+    int32_t rest;
+    int32_t tall;
+
+    prv_reset();
+    root               = prv_add(DTR_UI_FLEX_NONE);
+    fixed              = prv_add_sized(root, 80, SIZE_AUTO);
+    nodes[fixed].basis = dtr_ui_flex_px(20);
+    rest               = prv_add(root);
+    nodes[rest].grow   = 1.0f;
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(fixed, 0, 0, 20, 10);
+    ASSERT_RECT(rest, 20, 0, 80, 10);
+
+    // In a column the basis is a height
+    prv_reset();
+    root              = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir   = DTR_UI_FLEX_COL;
+    tall              = prv_add_sized(root, SIZE_AUTO, 80);
+    nodes[tall].basis = dtr_ui_flex_px(30);
+    DTR_ASSERT(prv_solve(0, 0, 10, 100));
+    ASSERT_RECT(tall, 0, 0, 10, 30);
+    DTR_PASS();
+}
+
+static void test_basis_zero_gives_equal_shares(void)
+{
+    int32_t root;
+    int32_t brief;
+    int32_t wordy;
+
+    prv_reset();
+    root                   = prv_add(DTR_UI_FLEX_NONE);
+    brief                  = prv_add(root);
+    nodes[brief].content_w = 10;
+    nodes[brief].grow      = 1.0f;
+    wordy                  = prv_add(root);
+    nodes[wordy].content_w = 50;
+    nodes[wordy].grow      = 1.0f;
+
+    // Without a basis the free space is shared, not the whole width
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(brief, 0, 0, 30, 10);
+    ASSERT_RECT(wordy, 30, 0, 70, 10);
+
+    nodes[brief].basis = dtr_ui_flex_px(0);
+    nodes[wordy].basis = dtr_ui_flex_px(0);
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(brief, 0, 0, 50, 10);
+    ASSERT_RECT(wordy, 50, 0, 50, 10);
+    DTR_PASS();
+}
+
+static void test_basis_respects_limits(void)
+{
+    int32_t root;
+    int32_t floored;
+    int32_t capped;
+
+    prv_reset();
+    root                 = prv_add(DTR_UI_FLEX_NONE);
+    floored              = prv_add(root);
+    nodes[floored].basis = dtr_ui_flex_px(10);
+    nodes[floored].min_w = dtr_ui_flex_px(30);
+    capped               = prv_add(root);
+    nodes[capped].basis  = dtr_ui_flex_px(90);
+    nodes[capped].max_w  = dtr_ui_flex_px(40);
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(floored, 0, 0, 30, 10);
+    ASSERT_RECT(capped, 30, 0, 40, 10);
+    DTR_PASS();
+}
+
+static void test_basis_sizes_auto_parent(void)
+{
+    int32_t root;
+    int32_t box;
+    int32_t first;
+    int32_t second;
+
+    prv_reset();
+    root               = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].align  = DTR_UI_FLEX_ALIGN_START;
+    box                = prv_add(root);
+    first              = prv_add_sized(box, 80, 6);
+    nodes[first].basis = dtr_ui_flex_px(30);
+    second             = prv_add_sized(box, 20, 4);
+    DTR_ASSERT(prv_solve(0, 0, 200, 20));
+    // The box is as wide as its children's bases, not their widths
+    ASSERT_RECT(box, 0, 0, 50, 6);
+    ASSERT_RECT(first, 0, 0, 30, 6);
+    ASSERT_RECT(second, 30, 0, 20, 4);
+    DTR_PASS();
+}
+
+static void test_basis_percent(void)
+{
+    int32_t root;
+    int32_t quarter;
+    int32_t half;
+
+    prv_reset();
+    root                  = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].pad_left  = 20;
+    nodes[root].pad_right = 20;
+    quarter               = prv_add(root);
+    nodes[quarter].basis  = dtr_ui_flex_percent(25.0f);
+    half                  = prv_add(root);
+    nodes[half].basis     = dtr_ui_flex_percent(50.0f);
+    // Percentages are of the 160 pixels inside the padding
+    DTR_ASSERT(prv_solve(0, 0, 200, 10));
+    ASSERT_RECT(quarter, 20, 0, 40, 10);
+    ASSERT_RECT(half, 60, 0, 80, 10);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Percentages
+// ------------------------------------------------------------------
+
+static void test_percent_size(void)
+{
+    int32_t root;
+    int32_t kid;
+
+    prv_reset();
+    root = prv_add(DTR_UI_FLEX_NONE);
+    prv_pad_all(root, 10);
+    // The root's own size is ignored, percentage or not
+    nodes[root].width = dtr_ui_flex_percent(10.0f);
+    kid               = prv_add(root);
+    nodes[kid].width  = dtr_ui_flex_percent(50.0f);
+    nodes[kid].height = dtr_ui_flex_percent(25.0f);
+    DTR_ASSERT(prv_solve(0, 0, 200, 100));
+    ASSERT_RECT(root, 0, 0, 200, 100);
+    ASSERT_RECT(kid, 10, 10, 90, 20);
+    DTR_PASS();
+}
+
+static void test_percent_limits(void)
+{
+    int32_t root;
+    int32_t capped;
+    int32_t floored;
+    int32_t rest;
+
+    prv_reset();
+    root                  = prv_add(DTR_UI_FLEX_NONE);
+    capped                = prv_add(root);
+    nodes[capped].grow    = 1.0f;
+    nodes[capped].max_w   = dtr_ui_flex_percent(25.0f);
+    floored               = prv_add_sized(root, 10, SIZE_AUTO);
+    nodes[floored].min_w  = dtr_ui_flex_percent(30.0f);
+    nodes[floored].shrink = 0.0f;
+    rest                  = prv_add(root);
+    nodes[rest].grow      = 1.0f;
+    DTR_ASSERT(prv_solve(0, 0, 200, 100));
+    ASSERT_RECT(capped, 0, 0, 50, 100);
+    ASSERT_RECT(floored, 50, 0, 60, 100);
+    ASSERT_RECT(rest, 110, 0, 90, 100);
+    DTR_PASS();
+}
+
+static void test_percent_rounds_to_pixels(void)
+{
+    int32_t root;
+    int32_t first;
+    int32_t second;
+    int32_t third;
+
+    // Two halves of an odd width round up, then shrink back to fit
+    prv_reset();
+    root                = prv_add(DTR_UI_FLEX_NONE);
+    first               = prv_add(root);
+    nodes[first].width  = dtr_ui_flex_percent(50.0f);
+    second              = prv_add(root);
+    nodes[second].width = dtr_ui_flex_percent(50.0f);
+    DTR_ASSERT(prv_solve(0, 0, 101, 10));
+    ASSERT_RECT(first, 0, 0, 51, 10);
+    ASSERT_RECT(second, 51, 0, 50, 10);
+
+    // Fractional percentages
+    prv_reset();
+    root               = prv_add(DTR_UI_FLEX_NONE);
+    third              = prv_add(root);
+    nodes[third].width = dtr_ui_flex_percent(33.3333f);
+    DTR_ASSERT(prv_solve(0, 0, 300, 10));
+    ASSERT_RECT(third, 0, 0, 100, 10);
+    DTR_PASS();
+}
+
+static void test_percent_in_auto_parent(void)
+{
+    int32_t root;
+    int32_t box;
+    int32_t half;
+    int32_t fixed;
+
+    prv_reset();
+    root                  = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].align     = DTR_UI_FLEX_ALIGN_START;
+    box                   = prv_add(root);
+    half                  = prv_add(box);
+    nodes[half].width     = dtr_ui_flex_percent(50.0f);
+    nodes[half].content_w = 40;
+    nodes[half].content_h = 10;
+    fixed                 = prv_add_sized(box, 30, 5);
+    DTR_ASSERT(prv_solve(0, 0, 200, 50));
+    // The box is sized as if `half` were auto, then `half` takes 50% of it
+    ASSERT_RECT(box, 0, 0, 70, 10);
+    ASSERT_RECT(half, 0, 0, 35, 10);
+    ASSERT_RECT(fixed, 35, 0, 30, 5);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Absolute position
+// ------------------------------------------------------------------
+
+static void test_absolute_leaves_the_flow(void)
+{
+    int32_t root;
+    int32_t left;
+    int32_t badge;
+    int32_t right;
+
+    prv_reset();
+    root              = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].gap   = 10;
+    left              = prv_add_sized(root, 20, SIZE_AUTO);
+    badge             = prv_add_absolute(root, 10, 10);
+    nodes[badge].left = dtr_ui_flex_px(5);
+    nodes[badge].top  = dtr_ui_flex_px(6);
+    right             = prv_add_sized(root, 30, SIZE_AUTO);
+    DTR_ASSERT(prv_solve(0, 0, 100, 50));
+    // One gap, not two: the badge is not between its siblings
+    ASSERT_RECT(left, 0, 0, 20, 50);
+    ASSERT_RECT(right, 30, 0, 30, 50);
+    ASSERT_RECT(badge, 5, 6, 10, 10);
+    DTR_PASS();
+}
+
+static void test_absolute_insets(void)
+{
+    int32_t root;
+    int32_t top_left;
+    int32_t bottom_right;
+    int32_t fill;
+    int32_t outside;
+    int32_t both;
+
+    prv_reset();
+    root = prv_add(DTR_UI_FLEX_NONE);
+    prv_pad_all(root, 8);
+
+    top_left             = prv_add_absolute(root, 10, 10);
+    nodes[top_left].left = dtr_ui_flex_px(2);
+    nodes[top_left].top  = dtr_ui_flex_px(3);
+
+    bottom_right               = prv_add_absolute(root, 10, 10);
+    nodes[bottom_right].right  = dtr_ui_flex_px(2);
+    nodes[bottom_right].bottom = dtr_ui_flex_px(3);
+
+    fill               = prv_add_absolute(root, SIZE_AUTO, SIZE_AUTO);
+    nodes[fill].left   = dtr_ui_flex_px(5);
+    nodes[fill].right  = dtr_ui_flex_px(15);
+    nodes[fill].top    = dtr_ui_flex_px(4);
+    nodes[fill].bottom = dtr_ui_flex_px(6);
+
+    outside             = prv_add_absolute(root, 8, 8);
+    nodes[outside].left = dtr_ui_flex_px(-4);
+    nodes[outside].top  = dtr_ui_flex_px(-6);
+
+    both               = prv_add_absolute(root, 20, 10);
+    nodes[both].left   = dtr_ui_flex_px(5);
+    nodes[both].right  = dtr_ui_flex_px(5);
+    nodes[both].top    = dtr_ui_flex_px(1);
+    nodes[both].bottom = dtr_ui_flex_px(1);
+
+    DTR_ASSERT(prv_solve(10, 20, 100, 50));
+    // Insets are measured from the rect, not from the padding
+    ASSERT_RECT(top_left, 12, 23, 10, 10);
+    ASSERT_RECT(bottom_right, 98, 57, 10, 10);
+    // Opposite insets give the size when none is set
+    ASSERT_RECT(fill, 15, 24, 80, 40);
+    ASSERT_RECT(outside, 6, 14, 8, 8);
+    // With a size set, left and top win over right and bottom
+    ASSERT_RECT(both, 15, 21, 20, 10);
+    DTR_PASS();
+}
+
+static void test_absolute_percent(void)
+{
+    int32_t root;
+    int32_t kid;
+
+    prv_reset();
+    root = prv_add(DTR_UI_FLEX_NONE);
+    prv_pad_all(root, 10);
+    kid                 = prv_add(root);
+    nodes[kid].position = DTR_UI_FLEX_POSITION_ABSOLUTE;
+    nodes[kid].left     = dtr_ui_flex_percent(50.0f);
+    nodes[kid].top      = dtr_ui_flex_percent(25.0f);
+    nodes[kid].width    = dtr_ui_flex_percent(25.0f);
+    nodes[kid].height   = dtr_ui_flex_percent(50.0f);
+    // Percentages of the whole 200 by 100 rect, padding included
+    DTR_ASSERT(prv_solve(0, 0, 200, 100));
+    ASSERT_RECT(kid, 100, 25, 50, 50);
+    DTR_PASS();
+}
+
+static void test_absolute_without_insets(void)
+{
+    int32_t root;
+    int32_t kid;
+    int32_t label;
+
+    prv_reset();
+    root = prv_add(DTR_UI_FLEX_NONE);
+    prv_pad_all(root, 10);
+    kid                    = prv_add_absolute(root, 20, 10);
+    label                  = prv_add(root);
+    nodes[label].position  = DTR_UI_FLEX_POSITION_ABSOLUTE;
+    nodes[label].content_w = 12;
+    nodes[label].content_h = 7;
+
+    // Start, and stretch does not apply: the label keeps its content size
+    DTR_ASSERT(prv_solve(0, 0, 100, 60));
+    ASSERT_RECT(kid, 10, 10, 20, 10);
+    ASSERT_RECT(label, 10, 10, 12, 7);
+
+    // Placed like a lone child inside the padding
+    nodes[root].justify     = DTR_UI_FLEX_JUSTIFY_CENTER;
+    nodes[root].align       = DTR_UI_FLEX_ALIGN_END;
+    nodes[label].align_self = DTR_UI_FLEX_ALIGN_CENTER;
+    DTR_ASSERT(prv_solve(0, 0, 100, 60));
+    ASSERT_RECT(kid, 40, 40, 20, 10);
+    ASSERT_RECT(label, 44, 26, 12, 7);
+
+    // One inset leaves the other axis to justify or align
+    nodes[kid].top = dtr_ui_flex_px(0);
+    DTR_ASSERT(prv_solve(0, 0, 100, 60));
+    ASSERT_RECT(kid, 40, 0, 20, 10);
+
+    // In a column, justify runs down and align runs across
+    nodes[root].dir = DTR_UI_FLEX_COL;
+    nodes[kid].top  = dtr_ui_flex_auto();
+    DTR_ASSERT(prv_solve(0, 0, 100, 60));
+    ASSERT_RECT(kid, 70, 25, 20, 10);
+    DTR_PASS();
+}
+
+static void test_absolute_ignored_by_auto_parent(void)
+{
+    int32_t root;
+    int32_t box;
+    int32_t flow;
+    int32_t huge;
+
+    prv_reset();
+    root              = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].align = DTR_UI_FLEX_ALIGN_START;
+    box               = prv_add(root);
+    flow              = prv_add_sized(box, 30, 20);
+    huge              = prv_add_absolute(box, 500, 400);
+    DTR_ASSERT(prv_solve(0, 0, 200, 100));
+    ASSERT_RECT(box, 0, 0, 30, 20);
+    ASSERT_RECT(flow, 0, 0, 30, 20);
+    ASSERT_RECT(huge, 0, 0, 500, 400);
+    DTR_PASS();
+}
+
+static void test_absolute_lays_out_children(void)
+{
+    int32_t root;
+    int32_t panel;
+    int32_t fixed;
+    int32_t rest;
+
+    prv_reset();
+    root              = prv_add(DTR_UI_FLEX_NONE);
+    panel             = prv_add_absolute(root, 50, 20);
+    nodes[panel].left = dtr_ui_flex_px(10);
+    nodes[panel].top  = dtr_ui_flex_px(10);
+    fixed             = prv_add_sized(panel, 15, SIZE_AUTO);
+    rest              = prv_add(panel);
+    nodes[rest].grow  = 1.0f;
+    DTR_ASSERT(prv_solve(0, 0, 100, 100));
+    ASSERT_RECT(fixed, 10, 10, 15, 20);
+    ASSERT_RECT(rest, 25, 10, 35, 20);
+    DTR_PASS();
+}
+
+static void test_absolute_respects_limits(void)
+{
+    int32_t root;
+    int32_t capped;
+    int32_t floored;
+
+    prv_reset();
+    root                  = prv_add(DTR_UI_FLEX_NONE);
+    capped                = prv_add_absolute(root, SIZE_AUTO, 5);
+    nodes[capped].left    = dtr_ui_flex_px(0);
+    nodes[capped].right   = dtr_ui_flex_px(0);
+    nodes[capped].max_w   = dtr_ui_flex_px(40);
+    floored               = prv_add_absolute(root, SIZE_AUTO, 5);
+    nodes[floored].right  = dtr_ui_flex_px(0);
+    nodes[floored].min_w  = dtr_ui_flex_percent(20.0f);
+    nodes[floored].bottom = dtr_ui_flex_px(0);
+    DTR_ASSERT(prv_solve(0, 0, 100, 50));
+    ASSERT_RECT(capped, 0, 0, 40, 5);
+    ASSERT_RECT(floored, 80, 45, 20, 5);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Relative insets
+// ------------------------------------------------------------------
+
+static void test_relative_insets_shift(void)
+{
+    int32_t root;
+    int32_t nudged;
+    int32_t inside;
+    int32_t still;
+    int32_t pulled;
+    int32_t pushed;
+
+    prv_reset();
+    root                 = prv_add(DTR_UI_FLEX_NONE);
+    nudged               = prv_add_sized(root, 20, SIZE_AUTO);
+    nodes[nudged].left   = dtr_ui_flex_px(5);
+    nodes[nudged].top    = dtr_ui_flex_px(3);
+    nodes[nudged].right  = dtr_ui_flex_px(99);
+    inside               = prv_add(nudged);
+    nodes[inside].grow   = 1.0f;
+    still                = prv_add_sized(root, 20, SIZE_AUTO);
+    pulled               = prv_add_sized(root, 20, SIZE_AUTO);
+    nodes[pulled].right  = dtr_ui_flex_px(4);
+    nodes[pulled].bottom = dtr_ui_flex_px(2);
+    pushed               = prv_add_sized(root, 10, SIZE_AUTO);
+    nodes[pushed].left   = dtr_ui_flex_percent(50.0f);
+    nodes[pushed].top    = dtr_ui_flex_percent(-10.0f);
+    DTR_ASSERT(prv_solve(0, 0, 100, 50));
+    // The node moves with its children; its siblings stay where they were
+    ASSERT_RECT(nudged, 5, 3, 20, 50);
+    ASSERT_RECT(inside, 5, 3, 20, 50);
+    ASSERT_RECT(still, 20, 0, 20, 50);
+    ASSERT_RECT(pulled, 36, -2, 20, 50);
+    ASSERT_RECT(pushed, 110, -5, 10, 50);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Hidden
+// ------------------------------------------------------------------
+
+static void test_hidden_takes_no_space(void)
+{
+    int32_t root;
+    int32_t first;
+    int32_t gone;
+    int32_t inside;
+    int32_t overlay;
+    int32_t rest;
+
+    prv_reset();
+    root                  = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].gap       = 10;
+    first                 = prv_add_sized(root, 20, SIZE_AUTO);
+    gone                  = prv_add_sized(root, 30, SIZE_AUTO);
+    nodes[gone].hidden    = true;
+    inside                = prv_add_sized(gone, 15, 15);
+    overlay               = prv_add_absolute(root, 40, 40);
+    nodes[overlay].left   = dtr_ui_flex_px(7);
+    nodes[overlay].hidden = true;
+    rest                  = prv_add(root);
+    nodes[rest].grow      = 1.0f;
+    DTR_ASSERT(prv_solve(5, 6, 100, 10));
+    ASSERT_RECT(first, 5, 6, 20, 10);
+    ASSERT_RECT(rest, 35, 6, 70, 10);
+    // Hidden nodes and everything below them collapse onto the parent's corner
+    ASSERT_RECT(gone, 5, 6, 0, 0);
+    ASSERT_RECT(inside, 5, 6, 0, 0);
+    ASSERT_RECT(overlay, 5, 6, 0, 0);
+
+    // Showing it again restores the layout
+    nodes[gone].hidden = false;
+    DTR_ASSERT(prv_solve(5, 6, 100, 10));
+    ASSERT_RECT(gone, 35, 6, 30, 10);
+    ASSERT_RECT(inside, 35, 6, 15, 15);
+    ASSERT_RECT(rest, 75, 6, 30, 10);
+    DTR_PASS();
+}
+
+static void test_hidden_ignored_by_parent(void)
+{
+    int32_t root;
+    int32_t box;
+    int32_t shown;
+    int32_t gone;
+    int32_t last;
+
+    prv_reset();
+    root               = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir    = DTR_UI_FLEX_COL;
+    nodes[root].align  = DTR_UI_FLEX_ALIGN_START;
+    box                = prv_add(root);
+    nodes[box].justify = DTR_UI_FLEX_JUSTIFY_BETWEEN;
+    nodes[box].min_w   = dtr_ui_flex_px(60);
+    shown              = prv_add_sized(box, 10, 5);
+    gone               = prv_add_sized(box, 50, 50);
+    nodes[gone].hidden = true;
+    last               = prv_add_sized(box, 10, 5);
+    DTR_ASSERT(prv_solve(0, 0, 100, 100));
+    // Neither the box's height nor its spacing counts the hidden child
+    ASSERT_RECT(box, 0, 0, 60, 5);
+    ASSERT_RECT(shown, 0, 0, 10, 5);
+    ASSERT_RECT(last, 50, 0, 10, 5);
+    DTR_PASS();
+}
+
+static void test_hidden_root(void)
+{
+    int32_t root;
+    int32_t kid;
+
+    prv_reset();
+    root               = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].hidden = true;
+    kid                = prv_add_sized(root, 20, 20);
+    DTR_ASSERT(prv_solve(3, 4, 100, 50));
+    ASSERT_RECT(root, 3, 4, 0, 0);
+    ASSERT_RECT(kid, 3, 4, 0, 0);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Reverse directions
+// ------------------------------------------------------------------
+
+static void test_row_reverse(void)
+{
+    int32_t root;
+    int32_t first;
+    int32_t second;
+
+    prv_reset();
+    root            = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir = DTR_UI_FLEX_ROW_REVERSE;
+    first           = prv_add_sized(root, 20, SIZE_AUTO);
+    second          = prv_add_sized(root, 30, SIZE_AUTO);
+    DTR_ASSERT(prv_solve(10, 0, 100, 10));
+    ASSERT_RECT(first, 90, 0, 20, 10);
+    ASSERT_RECT(second, 60, 0, 30, 10);
+    DTR_PASS();
+}
+
+static void test_col_reverse(void)
+{
+    int32_t root;
+    int32_t first;
+    int32_t second;
+
+    prv_reset();
+    root            = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir = DTR_UI_FLEX_COL_REVERSE;
+    first           = prv_add_sized(root, SIZE_AUTO, 20);
+    second          = prv_add_sized(root, 8, 30);
+    DTR_ASSERT(prv_solve(0, 0, 10, 100));
+    ASSERT_RECT(first, 0, 80, 10, 20);
+    ASSERT_RECT(second, 0, 50, 8, 30);
+    DTR_PASS();
+}
+
+static void test_reverse_justify_padding_gap(void)
+{
+    int32_t root;
+    int32_t first;
+    int32_t second;
+
+    prv_reset();
+    root                  = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir       = DTR_UI_FLEX_ROW_REVERSE;
+    nodes[root].pad_left  = 4;
+    nodes[root].pad_right = 6;
+    nodes[root].gap       = 2;
+    first                 = prv_add_sized(root, 20, SIZE_AUTO);
+    second                = prv_add_sized(root, 30, SIZE_AUTO);
+
+    // Start is the right edge
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(first, 74, 0, 20, 10);
+    ASSERT_RECT(second, 42, 0, 30, 10);
+
+    nodes[root].justify = DTR_UI_FLEX_JUSTIFY_END;
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(first, 36, 0, 20, 10);
+    ASSERT_RECT(second, 4, 0, 30, 10);
+
+    nodes[root].justify = DTR_UI_FLEX_JUSTIFY_BETWEEN;
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(first, 74, 0, 20, 10);
+    ASSERT_RECT(second, 4, 0, 30, 10);
+    DTR_PASS();
+}
+
+static void test_reverse_grow_and_overflow(void)
+{
+    int32_t root;
+    int32_t first;
+    int32_t second;
+
+    prv_reset();
+    root              = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir   = DTR_UI_FLEX_ROW_REVERSE;
+    first             = prv_add(root);
+    nodes[first].grow = 1.0f;
+    second            = prv_add_sized(root, 30, SIZE_AUTO);
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(first, 30, 0, 70, 10);
+    ASSERT_RECT(second, 0, 0, 30, 10);
+
+    // Children that do not fit spill past the left edge
+    prv_reset();
+    root                 = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir      = DTR_UI_FLEX_ROW_REVERSE;
+    first                = prv_add_sized(root, 40, SIZE_AUTO);
+    nodes[first].shrink  = 0.0f;
+    second               = prv_add_sized(root, 40, SIZE_AUTO);
+    nodes[second].shrink = 0.0f;
+    DTR_ASSERT(prv_solve(0, 0, 50, 10));
+    ASSERT_RECT(first, 10, 0, 40, 10);
+    ASSERT_RECT(second, -30, 0, 40, 10);
+    DTR_PASS();
+}
+
+static void test_reverse_absolute_without_insets(void)
+{
+    int32_t root;
+    int32_t kid;
+
+    prv_reset();
+    root            = prv_add(DTR_UI_FLEX_NONE);
+    nodes[root].dir = DTR_UI_FLEX_ROW_REVERSE;
+    kid             = prv_add_absolute(root, 20, 5);
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(kid, 80, 0, 20, 5);
+
+    nodes[root].dir = DTR_UI_FLEX_COL_REVERSE;
+    DTR_ASSERT(prv_solve(0, 0, 100, 10));
+    ASSERT_RECT(kid, 0, 5, 20, 5);
     DTR_PASS();
 }
 
@@ -603,7 +1315,7 @@ static void test_out_of_range_inputs_are_clamped(void)
     kid                 = prv_add_sized(root, INT32_MAX, INT32_MIN);
     nodes[kid].grow     = (float)NAN;
     nodes[kid].shrink   = (float)INFINITY;
-    nodes[kid].min_w    = INT32_MIN;
+    nodes[kid].min_w    = dtr_ui_flex_px(INT32_MIN);
     nodes[kid].pad_left = INT32_MAX;
     prv_add_sized(root, INT32_MAX, INT32_MAX);
     DTR_ASSERT(prv_solve(INT32_MIN, INT32_MAX, INT32_MAX, INT32_MIN));
@@ -613,6 +1325,40 @@ static void test_out_of_range_inputs_are_clamped(void)
     DTR_ASSERT_EQ_INT(nodes[root].rect.height, 0);
     DTR_ASSERT(nodes[kid].rect.width >= 0);
     DTR_ASSERT(nodes[kid].rect.width <= DTR_UI_FLEX_MAX_SIZE);
+    DTR_PASS();
+}
+
+static void test_bad_lengths_are_cleaned(void)
+{
+    int32_t root;
+    int32_t kid;
+    int32_t far_off;
+
+    prv_reset();
+    root = prv_add(DTR_UI_FLEX_NONE);
+
+    // NaN is 0, an unknown unit is auto, negative sizes are 0
+    kid                     = prv_add(root);
+    nodes[kid].position     = 77;
+    nodes[kid].width.unit   = DTR_UI_FLEX_UNIT_PX;
+    nodes[kid].width.value  = (float)NAN;
+    nodes[kid].height.unit  = 99;
+    nodes[kid].height.value = 12345.0f;
+    nodes[kid].basis        = dtr_ui_flex_percent(-50.0f);
+    nodes[kid].max_h        = dtr_ui_flex_percent((float)INFINITY);
+    nodes[kid].shrink       = 0.0f;
+
+    // Insets are limited in both directions
+    far_off             = prv_add_absolute(root, 10, 10);
+    nodes[far_off].left = dtr_ui_flex_px(INT32_MIN);
+    nodes[far_off].top  = dtr_ui_flex_percent(1.0e30f);
+
+    DTR_ASSERT(prv_solve(0, 0, 100, 40));
+    ASSERT_RECT(kid, 0, 0, 0, 40);
+    // 10000 percent of the 40 pixel height
+    ASSERT_RECT(far_off, -DTR_UI_FLEX_MAX_SIZE, 4000, 10, 10);
+    DTR_ASSERT_EQ_INT(nodes[kid].position, DTR_UI_FLEX_POSITION_RELATIVE);
+    DTR_ASSERT_EQ_INT(nodes[kid].height.unit, DTR_UI_FLEX_UNIT_AUTO);
     DTR_PASS();
 }
 
@@ -697,6 +1443,7 @@ int main(void)
     // Root and defaults
     DTR_RUN_TEST(test_root_fills_rect);
     DTR_RUN_TEST(test_node_init_defaults);
+    DTR_RUN_TEST(test_length_constructors);
 
     // Fixed sizes and grow
     DTR_RUN_TEST(test_row_fixed_children);
@@ -731,9 +1478,47 @@ int main(void)
     DTR_RUN_TEST(test_auto_container_wraps_children);
     DTR_RUN_TEST(test_editor_shell);
 
+    // Basis
+    DTR_RUN_TEST(test_basis_replaces_main_size);
+    DTR_RUN_TEST(test_basis_zero_gives_equal_shares);
+    DTR_RUN_TEST(test_basis_respects_limits);
+    DTR_RUN_TEST(test_basis_sizes_auto_parent);
+    DTR_RUN_TEST(test_basis_percent);
+
+    // Percentages
+    DTR_RUN_TEST(test_percent_size);
+    DTR_RUN_TEST(test_percent_limits);
+    DTR_RUN_TEST(test_percent_rounds_to_pixels);
+    DTR_RUN_TEST(test_percent_in_auto_parent);
+
+    // Absolute position
+    DTR_RUN_TEST(test_absolute_leaves_the_flow);
+    DTR_RUN_TEST(test_absolute_insets);
+    DTR_RUN_TEST(test_absolute_percent);
+    DTR_RUN_TEST(test_absolute_without_insets);
+    DTR_RUN_TEST(test_absolute_ignored_by_auto_parent);
+    DTR_RUN_TEST(test_absolute_lays_out_children);
+    DTR_RUN_TEST(test_absolute_respects_limits);
+
+    // Relative insets
+    DTR_RUN_TEST(test_relative_insets_shift);
+
+    // Hidden
+    DTR_RUN_TEST(test_hidden_takes_no_space);
+    DTR_RUN_TEST(test_hidden_ignored_by_parent);
+    DTR_RUN_TEST(test_hidden_root);
+
+    // Reverse directions
+    DTR_RUN_TEST(test_row_reverse);
+    DTR_RUN_TEST(test_col_reverse);
+    DTR_RUN_TEST(test_reverse_justify_padding_gap);
+    DTR_RUN_TEST(test_reverse_grow_and_overflow);
+    DTR_RUN_TEST(test_reverse_absolute_without_insets);
+
     // Robustness
     DTR_RUN_TEST(test_zero_size_root);
     DTR_RUN_TEST(test_out_of_range_inputs_are_clamped);
+    DTR_RUN_TEST(test_bad_lengths_are_cleaned);
     DTR_RUN_TEST(test_malformed_trees_rejected);
     DTR_RUN_TEST(test_depth_limit);
     DTR_RUN_TEST(test_max_nodes_accepted);

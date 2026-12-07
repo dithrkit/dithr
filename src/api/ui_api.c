@@ -400,8 +400,10 @@ typedef struct prv_layout_state {
     JSValue             result;
 } prv_layout_state_t;
 
-static const char *const PRV_DIR_NAMES[]     = {"row", "col"};
-static const char *const PRV_JUSTIFY_NAMES[] = {
+// In the order of the DTR_UI_FLEX_ROW... and DTR_UI_FLEX_POSITION_... values
+static const char *const PRV_DIR_NAMES[]      = {"row", "col", "row-reverse", "col-reverse"};
+static const char *const PRV_POSITION_NAMES[] = {"relative", "absolute"};
+static const char *const PRV_JUSTIFY_NAMES[]  = {
     "start",
     "center",
     "end",
@@ -447,6 +449,116 @@ static bool prv_prop_px(JSContext *ctx, JSValueConst obj, const char *name, int3
         return false;
     }
     *out = prv_to_px(num);
+    return true;
+}
+
+// Parse "<number>%" into a percentage. Returns false if the text is anything else.
+static bool prv_parse_percent(const char *str, double *out)
+{
+    char  *end;
+    double num;
+
+    num = SDL_strtod(str, &end);
+    if (end == str || SDL_isnan(num) || SDL_isinf(num)) {
+        return false;
+    }
+    while (SDL_isspace((unsigned char)*end)) {
+        ++end;
+    }
+    if (*end != '%') {
+        return false;
+    }
+    ++end;
+    while (SDL_isspace((unsigned char)*end)) {
+        ++end;
+    }
+    if (*end != '\0') {
+        return false;
+    }
+    *out = num;
+    return true;
+}
+
+// A length: a number of pixels, or a string such as "50%". Insets may be negative.
+static bool prv_prop_len(JSContext         *ctx,
+                         JSValueConst       obj,
+                         const char        *name,
+                         bool               allow_negative,
+                         dtr_ui_flex_len_t *out)
+{
+    JSValue     prop;
+    const char *str;
+    double      num;
+    bool        parsed;
+    int         err;
+
+    prop = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+
+    if (JS_IsString(prop)) {
+        str = JS_ToCString(ctx, prop);
+        JS_FreeValue(ctx, prop);
+        if (str == NULL) {
+            return false;
+        }
+        num    = 0.0;
+        parsed = prv_parse_percent(str, &num);
+        if (!parsed) {
+            JS_ThrowTypeError(
+                ctx,
+                "ui.layout: %s must be a number or a percentage like '50%%', got '%s'",
+                name,
+                str);
+        }
+        JS_FreeCString(ctx, str);
+        if (!parsed) {
+            return false;
+        }
+        if (num > (double)DTR_UI_FLEX_MAX_PERCENT) {
+            num = (double)DTR_UI_FLEX_MAX_PERCENT;
+        } else if (num < -(double)DTR_UI_FLEX_MAX_PERCENT) {
+            num = -(double)DTR_UI_FLEX_MAX_PERCENT;
+        }
+        if (num < 0.0 && !allow_negative) {
+            num = 0.0;
+        }
+        *out = dtr_ui_flex_percent((float)num);
+        return true;
+    }
+
+    err = JS_ToFloat64(ctx, &num, prop);
+    JS_FreeValue(ctx, prop);
+    if (err != 0) {
+        return false;
+    }
+    if (allow_negative && num < 0.0) {
+        *out = dtr_ui_flex_px(-prv_to_px(-num));
+    } else {
+        *out = dtr_ui_flex_px(prv_to_px(num));
+    }
+    return true;
+}
+
+static bool prv_prop_bool(JSContext *ctx, JSValueConst obj, const char *name, bool *out)
+{
+    JSValue prop;
+    int     truthy;
+
+    prop = JS_GetPropertyStr(ctx, obj, name);
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    truthy = JS_ToBool(ctx, prop);
+    JS_FreeValue(ctx, prop);
+    if (truthy < 0) {
+        return false;
+    }
+    *out = truthy != 0;
     return true;
 }
 
@@ -669,6 +781,55 @@ static bool prv_prop_children(prv_layout_state_t *lay, JSValueConst obj, int32_t
     return true;
 }
 
+static bool prv_layout_enums(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *node)
+{
+    return prv_prop_enum(ctx,
+                         obj,
+                         "dir",
+                         PRV_DIR_NAMES,
+                         DTR_UI_FLEX_DIR_COUNT,
+                         DTR_UI_FLEX_ROW,
+                         &node->dir) &&
+           prv_prop_enum(ctx,
+                         obj,
+                         "justify",
+                         PRV_JUSTIFY_NAMES,
+                         DTR_UI_FLEX_JUSTIFY_COUNT,
+                         DTR_UI_FLEX_JUSTIFY_START,
+                         &node->justify) &&
+           prv_prop_enum(
+               ctx, obj, "align", PRV_ALIGN_NAMES, 4, DTR_UI_FLEX_ALIGN_START, &node->align) &&
+           prv_prop_enum(ctx,
+                         obj,
+                         "alignSelf",
+                         PRV_ALIGN_NAMES,
+                         4,
+                         DTR_UI_FLEX_ALIGN_START,
+                         &node->align_self) &&
+           prv_prop_enum(ctx,
+                         obj,
+                         "position",
+                         PRV_POSITION_NAMES,
+                         2,
+                         DTR_UI_FLEX_POSITION_RELATIVE,
+                         &node->position);
+}
+
+static bool prv_layout_lengths(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *node)
+{
+    return prv_prop_len(ctx, obj, "w", false, &node->width) &&
+           prv_prop_len(ctx, obj, "h", false, &node->height) &&
+           prv_prop_len(ctx, obj, "basis", false, &node->basis) &&
+           prv_prop_len(ctx, obj, "minW", false, &node->min_w) &&
+           prv_prop_len(ctx, obj, "maxW", false, &node->max_w) &&
+           prv_prop_len(ctx, obj, "minH", false, &node->min_h) &&
+           prv_prop_len(ctx, obj, "maxH", false, &node->max_h) &&
+           prv_prop_len(ctx, obj, "left", true, &node->left) &&
+           prv_prop_len(ctx, obj, "top", true, &node->top) &&
+           prv_prop_len(ctx, obj, "right", true, &node->right) &&
+           prv_prop_len(ctx, obj, "bottom", true, &node->bottom);
+}
+
 // Append one spec object as a node. Returns false with a JS exception pending.
 static bool prv_layout_node(prv_layout_state_t *lay, JSValueConst obj, int32_t parent)
 {
@@ -690,29 +851,8 @@ static bool prv_layout_node(prv_layout_state_t *lay, JSValueConst obj, int32_t p
     node = &lay->nodes[idx];
     dtr_ui_flex_node_init(node, parent);
 
-    return prv_prop_enum(ctx, obj, "dir", PRV_DIR_NAMES, 2, DTR_UI_FLEX_ROW, &node->dir) &&
-           prv_prop_enum(ctx,
-                         obj,
-                         "justify",
-                         PRV_JUSTIFY_NAMES,
-                         DTR_UI_FLEX_JUSTIFY_COUNT,
-                         DTR_UI_FLEX_JUSTIFY_START,
-                         &node->justify) &&
-           prv_prop_enum(
-               ctx, obj, "align", PRV_ALIGN_NAMES, 4, DTR_UI_FLEX_ALIGN_START, &node->align) &&
-           prv_prop_enum(ctx,
-                         obj,
-                         "alignSelf",
-                         PRV_ALIGN_NAMES,
-                         4,
-                         DTR_UI_FLEX_ALIGN_START,
-                         &node->align_self) &&
-           prv_prop_text(lay, obj, node) && prv_prop_px(ctx, obj, "w", &node->width) &&
-           prv_prop_px(ctx, obj, "h", &node->height) &&
-           prv_prop_px(ctx, obj, "minW", &node->min_w) &&
-           prv_prop_px(ctx, obj, "maxW", &node->max_w) &&
-           prv_prop_px(ctx, obj, "minH", &node->min_h) &&
-           prv_prop_px(ctx, obj, "maxH", &node->max_h) &&
+    return prv_layout_enums(ctx, obj, node) && prv_layout_lengths(ctx, obj, node) &&
+           prv_prop_bool(ctx, obj, "hidden", &node->hidden) && prv_prop_text(lay, obj, node) &&
            prv_prop_px(ctx, obj, "gap", &node->gap) && prv_prop_pad(ctx, obj, node) &&
            prv_prop_factor(ctx, obj, "grow", &node->grow) &&
            prv_prop_factor(ctx, obj, "shrink", &node->shrink) && prv_prop_id(lay, obj, idx) &&

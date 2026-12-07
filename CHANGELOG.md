@@ -8,6 +8,11 @@
   (`dir`, `grow`, `shrink`, `gap`, `pad`, `justify`, `align`, min/max sizes,
   text-sized nodes) and returns a rect for every node with an `id`. See the
   `ui` section of the API reference.
+- `ui.layout` nodes also take `basis`, percentage sizes and limits
+  (`w: "50%"`), `dir: "row-reverse"` and `"col-reverse"`,
+  `position: "absolute"` with `left`, `top`, `right` and `bottom` insets
+  (which shift a node in place when it is not absolute), and `hidden: true` to
+  drop a node and its children from the layout.
 
 ## 0.6.2
 
