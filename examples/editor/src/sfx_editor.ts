@@ -1057,10 +1057,13 @@ function handleMouse() {
     }
 
     // Click in SFX list
+    const listRow = ui.cell(listRows, listRows.w, LIST_ROW_H, {
+        firstRow: st.sfxListScroll,
+        count: 64,
+    });
     if (ui.press('sfxList', listRows).pressed) {
-        const row = Math.floor((my - listRows.y) / LIST_ROW_H) + st.sfxListScroll;
-        if (row >= 0 && row < 64) {
-            st.sfxSel = row;
+        if (listRow) {
+            st.sfxSel = listRow.row;
             st.sfxUndoStack = [];
             st.sfxRedoStack = [];
             clearSelection();
@@ -1073,32 +1076,32 @@ function handleMouse() {
     }
 
     // Click/drag in note grid
-    const gridContentX = cells.x;
-    const gridContentY = cells.y;
     const onCells = ui.press('sfxCells', cells);
+    const noteCell = ui.cell(cells, NOTE_W, ROW_H, {
+        firstCol: st.sfxScrollX,
+        cols: 32,
+        count: 32 * 5,
+    });
     if (onCells.held && inRect(cells, mx, my)) {
-        const col = Math.floor((mx - gridContentX) / NOTE_W) + st.sfxScrollX;
-        const row = Math.floor((my - gridContentY) / ROW_H);
-        if (col >= 0 && col < 32 && row >= 0 && row < 5) {
+        if (noteCell) {
             if (onCells.pressed) clearSelection();
-            st.sfxNote = col;
-            st.sfxField = row;
+            st.sfxNote = noteCell.col;
+            st.sfxField = noteCell.row;
         }
         return;
     }
 
     // Mouse drag painting in pitch graph
-    const previewY = preview.y;
     const previewH = preview.h;
-    const previewX = preview.x;
     const paint = ui.press('sfxPreview', preview);
+    const bar = ui.cell(preview, NOTE_W, previewH, { firstCol: st.sfxScrollX, cols: 32 });
     if (previewH >= 16 && inRect(preview, mx, my)) {
         if (paint.pressed) pushSfxUndo();
         if (paint.held) {
-            const col = Math.floor((mx - previewX) / NOTE_W) + st.sfxScrollX;
-            if (col >= 0 && col < 32) {
+            if (bar) {
+                const { col } = bar;
                 const range = MAX_PITCH - MIN_PITCH;
-                let frac = 1.0 - (my - previewY) / (previewH - 1);
+                let frac = 1.0 - paint.y / (previewH - 1);
                 frac = Math.max(0, Math.min(1, frac));
                 let pitch = Math.round(MIN_PITCH + frac * range);
                 pitch = clamp(pitch, MIN_PITCH, MAX_PITCH);
