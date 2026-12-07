@@ -632,10 +632,6 @@ export function updateMapEditor() {
 
     const mx = mouse.x();
     const my = mouse.y();
-    const mBtn = mouse.btn(0);
-    const mPress = mouse.btnp(0);
-    const mRelease =
-        !mBtn && (st.mapLastPenX >= 0 || mapHist.pending.length > 0 || st.mapSelAnchor !== null);
     const wheel = mouse.wheel();
 
     const mw = map.width();
@@ -673,6 +669,15 @@ export function updateMapEditor() {
     const layers = map.layers();
     const { view, minimap, picker, tiles, layerPanel } = mapShell(layers.length);
 
+    // A press belongs to the panel it starts on. The minimap sits on the view,
+    // so it is asked first and takes presses that land on it.
+    const onMinimap = ui.press('mapMinimap', minimap);
+    const tool = ui.press('mapView', view);
+    const mBtn = tool.held;
+    const mPress = tool.pressed;
+    const mRelease =
+        !mBtn && (st.mapLastPenX >= 0 || mapHist.pending.length > 0 || st.mapSelAnchor !== null);
+
     // ── Zoom (Ctrl+wheel or +/-) ──
     if (ctrl && wheel !== 0) {
         let zi = ZOOM_LEVELS.indexOf(st.mapZoom);
@@ -702,7 +707,7 @@ export function updateMapEditor() {
     clampCam();
 
     // ── Middle-click pan ──
-    if (mouse.btn(2)) {
+    if (ui.press('mapView', view, mouse.MIDDLE).held) {
         st.mapCamX -= Math.round(mouse.dx() / ts);
         st.mapCamY -= Math.round(mouse.dy() / ts);
         clampCam();
@@ -724,7 +729,7 @@ export function updateMapEditor() {
     st.mapHoverY = hover ? hover.y : -1;
 
     // ── Minimap click-to-navigate ──
-    if (mPress && inRect(minimap, mx, my)) {
+    if (onMinimap.pressed) {
         const visCols2 = Math.floor(view.w / ts);
         const visRows2 = Math.floor(view.h / ts);
         st.mapCamX = Math.floor(((mx - minimap.x) / minimap.w) * mw - visCols2 / 2);
@@ -750,7 +755,7 @@ export function updateMapEditor() {
 
     // ── Layer panel click handling ──
     const layerPanelY = layerPanel.y;
-    if (mPress && inRect(layerPanel, mx, my)) {
+    if (ui.press('mapLayers', layerPanel).pressed) {
         const relY = my - layerPanelY;
         const layerIdx = Math.floor(relY / LAYER_ROW_H);
         if (layerIdx >= 0 && layerIdx < layers.length) {
@@ -818,7 +823,7 @@ export function updateMapEditor() {
 
     // Pick tile from map (right-click)
     if (
-        mouse.btnp(1) &&
+        ui.press('mapView', view, mouse.RIGHT).pressed &&
         hover &&
         !isObjectLayer(st.mapLayer) &&
         hover.x >= 0 &&
@@ -842,7 +847,8 @@ export function updateMapEditor() {
         st.mapPickScrollY = scrollCells('mapPick', tiles, 'col', MAP_PICK_CELL, st.mapPickScrollY);
     }
 
-    if (mPress && overTiles) {
+    const pick = ui.press('mapTiles', tiles);
+    if (pick.pressed && overTiles) {
         const pc = Math.floor((mx - tiles.x) / MAP_PICK_CELL);
         const pr = Math.floor((my - tiles.y) / MAP_PICK_CELL) + st.mapPickScrollY;
         const idx = pr * MAP_PICK_COLS + pc;
@@ -860,7 +866,7 @@ export function updateMapEditor() {
     }
 
     // Stamp drag
-    if (mBtn && st.mapStampAnchor && sheetCols > 0 && overTiles) {
+    if (pick.held && st.mapStampAnchor && sheetCols > 0 && overTiles) {
         const pc = Math.floor((mx - tiles.x) / MAP_PICK_CELL);
         const pr = Math.floor((my - tiles.y) / MAP_PICK_CELL) + st.mapPickScrollY;
         const idx = pr * MAP_PICK_COLS + pc;
@@ -875,7 +881,7 @@ export function updateMapEditor() {
             };
         }
     }
-    if (!mBtn && st.mapStampAnchor) {
+    if (!pick.held && st.mapStampAnchor) {
         if (st.mapStampRect && sheetCols > 0) {
             st.mapTile = st.mapStampRect.y0 * sheetCols + st.mapStampRect.x0;
             const stampW = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;

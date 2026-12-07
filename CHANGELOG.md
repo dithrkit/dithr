@@ -19,6 +19,19 @@
 - Editor example: every list and view scrolls through `ui.scroll`. Small
   trackpad movements now add up instead of being dropped, and scrolling
   sideways pans the map and the SFX note columns.
+- Editor example: clicks, drags and the tab bar go through `ui.press`, so a
+  drag belongs to the area it started on. Dragging from the palette, the tile
+  picker or the tab bar onto the sprite canvas, the map, the SFX note cells or
+  the code no longer paints, selects or pans there, and panning the sprite
+  canvas with the middle button carries on when the pointer leaves the canvas.
+
+### Fixed
+
+- Editor example: holding the mouse button on the map's minimap no longer
+  paints the tile underneath it.
+- Editor example: the map tab's mouse buttons now match its help. The middle
+  button drags the view and the right button picks the tile under the
+  pointer; they were the other way round.
 
 ## 0.7.0
 

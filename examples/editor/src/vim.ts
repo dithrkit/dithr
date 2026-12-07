@@ -66,7 +66,7 @@ export function updateVimKeys() {
     const gutterPx = text.x;
 
     if (my >= editY && my < footY && mx >= gutterPx) {
-        if (mouse.btnp(0)) {
+        if (ui.press('codeText', text).pressed) {
             let row = (st.oy + (my - editY) / LINE_H) | 0;
             let col = (st.ox + (mx - gutterPx) / CW) | 0;
             row = clamp(row, 0, st.buf.length - 1);
