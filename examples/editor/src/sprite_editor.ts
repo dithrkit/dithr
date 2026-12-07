@@ -26,6 +26,8 @@ interface SpriteOp {
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const SPR_FOOT_H = CH * 2 - 2; // footer height (14px)
+const KEYS_LINE_H = CH + 2; // height of one shortcut line
+const KEYS_H = KEYS_LINE_H * 2; // the two shortcut lines above the footer
 
 const SPR_GRID_COLS = 16; // sprites per row in sheet overview
 const SPR_GRID_CELL = 10; // pixels per cell in the overview
@@ -199,10 +201,19 @@ function selBase(sheetCols: number) {
 // ─── Shell layout ────────────────────────────────────────────────────────────
 //
 // The fixed panels of the tab: the sheet overview (with the palette below it)
-// on the left, the drawing canvas filling the rest, and the footer.
+// on the left, the drawing canvas filling the rest, and the footer. Over the
+// canvas lie the 2x `preview` of the selection in the top-right corner, the
+// animation preview (`animPreview`) below it while an animation plays, and
+// the two shortcut lines (`keys`) along the bottom.
+
+const SPR_PREVIEW_SCALE = 2;
 
 function shellLayout() {
-    return screenLayout('sprites', () => ({
+    const { tw, th } = canvasTileSize();
+    const prevW = tw * SPR_PREVIEW_SCALE;
+    const prevH = th * SPR_PREVIEW_SCALE;
+    const anim = st.sprAnimPlay && st.sprAnimFrom < st.sprAnimTo;
+    return screenLayout(`sprites:${prevW}x${prevH}:${anim}`, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H + 1 }, // tab bar + 1px separator
@@ -212,7 +223,24 @@ function shellLayout() {
                 children: [
                     { id: 'sheet', w: SPR_GRID_W },
                     { id: 'divider', w: 2 },
-                    { id: 'canvas', grow: 1 },
+                    {
+                        id: 'canvas',
+                        grow: 1,
+                        children: [
+                            {
+                                position: 'absolute',
+                                top: 2,
+                                right: 4,
+                                dir: 'col',
+                                gap: 4,
+                                children: [
+                                    { id: 'preview', w: prevW, h: prevH },
+                                    { id: 'animPreview', w: prevW, h: prevH, hidden: !anim },
+                                ],
+                            },
+                            { id: 'keys', position: 'absolute', left: 0, bottom: 2, h: KEYS_H },
+                        ],
+                    },
                 ],
             },
             { id: 'footer', h: SPR_FOOT_H },
@@ -1368,7 +1396,7 @@ export function drawSpriteEditor() {
         return;
     }
 
-    const { tabs, sheet, divider, canvas, footer } = shellLayout();
+    const { tabs, sheet, divider, canvas, preview, animPreview, keys, footer } = shellLayout();
     const lay = computeLayout();
     const tileW = 8;
     const tileH = 8;
@@ -1597,28 +1625,33 @@ export function drawSpriteEditor() {
     gfx.clip();
 
     // 2× sprite preview (fixed position, top-right of canvas panel)
-    const prevScale = 2;
-    const prevW = cw * prevScale;
-    const prevH = ch * prevScale;
-    const prevX = canvas.x + canvas.w - prevW - 4;
-    const prevY = canvas.y + 2;
-    gfx.rectfill(prevX - 1, prevY - 1, prevX + prevW, prevY + prevH, GRIDC);
-    gfx.sspr(base.x, base.y, cw, ch, prevX, prevY, prevW, prevH);
+    const prevRight = preview.x + preview.w;
+    gfx.rectfill(preview.x - 1, preview.y - 1, prevRight, preview.y + preview.h, GRIDC);
+    gfx.sspr(base.x, base.y, cw, ch, preview.x, preview.y, preview.w, preview.h);
 
     // ── Animation preview ──
-    if (st.sprAnimPlay && st.sprAnimFrom < st.sprAnimTo) {
+    if (animPreview.w > 0) {
         const animIdx = st.sprAnimFrom + st.sprAnimFrame;
         const animSx = (animIdx % sheetCols) * 8;
         const animSy = Math.floor(animIdx / sheetCols) * 8;
-        const animPrevY = prevY + prevH + 4;
-        gfx.rectfill(prevX - 1, animPrevY - 1, prevX + prevW, animPrevY + prevH, GRIDC);
-        gfx.sspr(animSx, animSy, cw, ch, prevX, animPrevY, prevW, prevH);
+        const animBottom = animPreview.y + animPreview.h;
+        gfx.rectfill(animPreview.x - 1, animPreview.y - 1, prevRight, animBottom, GRIDC);
+        gfx.sspr(
+            animSx,
+            animSy,
+            cw,
+            ch,
+            animPreview.x,
+            animPreview.y,
+            animPreview.w,
+            animPreview.h,
+        );
         const animTxt = `#${animIdx} ${st.sprAnimFps}fps`;
-        gfx.print(animTxt, prevX + prevW - gfx.textWidth(animTxt), animPrevY + prevH + 2, GUTFG);
+        gfx.print(animTxt, prevRight - gfx.textWidth(animTxt), animBottom + 2, GUTFG);
     } else if (st.sprAnimFrom !== st.sprAnimTo) {
         // Show configured range even when not playing
         const rangeTxt = `ANIM #${st.sprAnimFrom}-${st.sprAnimTo} ${st.sprAnimFps}fps`;
-        gfx.print(rangeTxt, prevX + prevW - gfx.textWidth(rangeTxt), prevY + prevH + 4, GUTFG);
+        gfx.print(rangeTxt, prevRight - gfx.textWidth(rangeTxt), preview.y + preview.h + 4, GUTFG);
     }
 
     // ── Palette grid (below sprite grid, left panel) ──
@@ -1669,29 +1702,38 @@ export function drawSpriteEditor() {
     }
 
     // ── Shortcuts (right panel, below canvas) ──
-    const shortcutsY = footer.y - (CH + 2) * 2 - 2;
     gfx.print(
         'B:pen E:era F:fill R:rect L:lin O:cir S:sel  G:fill M:size N:goto',
-        canvas.x,
-        shortcutsY,
+        keys.x,
+        keys.y,
         GUTFG,
     );
     gfx.print(
         'P:anim A/Sh+A:range [/]:fps  Sh+X/Y:mir  -/=:col  Home:reset  Esc:cancel',
-        canvas.x,
-        shortcutsY + CH + 2,
+        keys.x,
+        keys.y + KEYS_LINE_H,
         GUTFG,
     );
 
     // ── Goto sprite overlay ──
     if (st.sprGoto) {
         const goTxt = `Go to sprite #: ${st.sprGotoTxt}_`;
-        const goW = gfx.textWidth(goTxt) + CW * 2;
-        const goX = canvas.x + Math.floor((canvas.w - goW) / 2);
-        const goY = canvas.y + Math.floor(canvas.h / 2) - CH;
-        gfx.rectfill(goX - 2, goY - 2, goX + goW + 1, goY + CH + 3, FOOTBG);
-        gfx.rect(goX - 2, goY - 2, goX + goW + 1, goY + CH + 3, FG);
-        gfx.print(goTxt, goX + CW, goY + 1, FG);
+        // A box that fits its text, centred on the canvas and raised 3 pixels
+        const { box, label } = ui.layout(canvas, {
+            justify: 'center',
+            align: 'center',
+            children: [
+                {
+                    id: 'box',
+                    top: -3,
+                    pad: [3, CW + 2, 5, CW + 2],
+                    children: [{ id: 'label', text: goTxt }],
+                },
+            ],
+        });
+        fillRect(box, FOOTBG);
+        gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
+        gfx.print(goTxt, label.x, label.y, FG);
     }
 
     // ── Footer (status bar) ──
