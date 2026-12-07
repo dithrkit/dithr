@@ -1,7 +1,8 @@
 // ─── Edit-mode update ────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { EDIT_Y, FOOT_Y, LINE_H, GUTTER, CW, EROWS, TAB } from './config.js';
+import { LINE_H, CW, TAB } from './config.js';
+import { codeShell, editRows } from './layout.js';
 import {
     clamp,
     ensureVisible,
@@ -255,8 +256,9 @@ export function updateEdit() {
                     st.acItems = items;
                     st.acIdx = 0;
                     st.acPrefix = prefix;
-                    st.acX = GUTTER * CW + (st.cx - st.ox) * CW;
-                    st.acY = EDIT_Y + (st.cy - st.oy) * LINE_H + LINE_H;
+                    const { edit, text } = codeShell();
+                    st.acX = text.x + (st.cx - st.ox) * CW;
+                    st.acY = edit.y + (st.cy - st.oy) * LINE_H + LINE_H;
                 }
             }
             return;
@@ -512,11 +514,11 @@ export function updateEdit() {
     }
     if (key.btnr(key.END)) st.cx = st.buf[st.cy].length;
     if (key.btnr(key.PAGEUP)) {
-        st.cy = Math.max(0, st.cy - EROWS);
+        st.cy = Math.max(0, st.cy - editRows());
         st.cx = clamp(st.cx, 0, st.buf[st.cy].length);
     }
     if (key.btnr(key.PAGEDOWN)) {
-        st.cy = Math.min(st.buf.length - 1, st.cy + EROWS);
+        st.cy = Math.min(st.buf.length - 1, st.cy + editRows());
         st.cx = clamp(st.cx, 0, st.buf[st.cy].length);
     }
 
@@ -642,9 +644,10 @@ export function updateEdit() {
     // ── Mouse ──
     const mx = mouse.x();
     const my = mouse.y();
-    const editY = EDIT_Y;
-    const footY = FOOT_Y;
-    const gutterPx = GUTTER * CW;
+    const { edit, text } = codeShell();
+    const editY = edit.y;
+    const footY = edit.y + edit.h;
+    const gutterPx = text.x;
 
     if (my >= editY && my < footY && mx >= gutterPx) {
         if (mouse.btnp(0)) {

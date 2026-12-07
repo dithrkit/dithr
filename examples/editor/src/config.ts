@@ -1,7 +1,8 @@
 // ─── dithr editor ─────────────────────────────────────────────────────────────
 //
 // A minimal text editor built on the dithr fantasy console engine.
-// Framebuffer: 640×360, built-in 4×6 font (5×7 advance with spacing).
+// Built for a 640×360 framebuffer; uses the built-in 4×6 font (5×7 advance
+// with spacing).
 //
 // Shortcuts (Cmd on macOS, Ctrl elsewhere):
 //   Mod+O   Open file browser       Mod+S   Save file
@@ -34,26 +35,20 @@
 // ──────────────────────────────────────────────────────────────────────────────
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
+//
+// Sizes only. Panel positions come from ui.layout; see layout.ts.
 
 export const CW = 5; // char advance (4px glyph + 1px)
 export const CH = 8; // line advance (6px glyph + 2px spacing)
-export const FB_W = 640;
-export const FB_H = 360;
-export const COLS = (FB_W / CW) | 0; // 128
-export const ROWS = (FB_H / CH) | 0; // 45
 
 export const GUTTER = 5; // chars for line numbers
-export const TAB_H = CH * 2; // tab bar height in pixels
-export const FILE_TAB_H = CH * 2 - 2; // file tab bar height in pixels (12)
-export const FOOT_H = CH * 2 - 2; // footer height in pixels (12)
-export const EDIT_Y = TAB_H + FILE_TAB_H; // first text pixel row
+export const TAB_H = CH * 2; // tab bar height in pixels (16)
+export const FILE_TAB_H = CH * 2 - 2; // file tab bar height in pixels (14)
+export const FOOT_H = CH * 2 - 2; // footer height in pixels (14)
 export const LINE_H = CH + 2; // code editor line height (glyph + 2px spacing)
 export const LINE_PAD = 2; // vertical text offset within LINE_H
-export const FOOT_Y = FB_H - FOOT_H; // footer start pixel row (348)
-export const EROWS = ((FOOT_Y - EDIT_Y) / LINE_H) | 0; // visible text rows
 export const MINIMAP_W = 10; // minimap width in pixels
 export const SCROLLBAR_W = 2; // scrollbar width in pixels
-export const ECOLS = COLS - GUTTER; // 123 (minimap overlays text area)
 
 export const TAB = '  '; // soft tab (2 spaces)
 export const SCROLL_MARGIN = 4; // lines of context kept above/below cursor

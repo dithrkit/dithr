@@ -1006,8 +1006,8 @@ if (col.rect(player.x, player.y, 8, 8, coin.x, coin.y, 8, 8)) {
 
 ## `ui` — UI Layout Helpers
 
-Stateless rectangle-based layout utilities for building menus, HUDs, and
-dialogue boxes. Every function takes and returns `{x, y, w, h}` rect objects.
+Rectangle-based layout utilities for building menus, HUDs, and dialogue
+boxes. Rects are `{x, y, w, h}` objects.
 
 | Function    | Parameters                     | Returns            | Description                                             |
 | ----------- | ------------------------------ | ------------------ | ------------------------------------------------------- |
@@ -1025,6 +1025,7 @@ dialogue boxes. Every function takes and returns `{x, y, w, h}` rect objects.
 | `fit`       | `child`                        | `{x, y, w, h}`     | Fit a child rect inside the active group                |
 | `panel`     | `rect, sx, sy, sw, sh, border` | —                  | Draw a nine-slice-style panel                           |
 | `withGroup` | `rect, fn, opts?`              | —                  | Execute a callback inside a temporary group             |
+| `layout`    | `rect, spec`                   | `{id: {x,y,w,h}}`  | Flexbox-style layout of a node tree (see below)         |
 
 ```js
 // Three-column HUD bar along the bottom of the screen
@@ -1035,6 +1036,68 @@ gfx.print("HP: 100", cols[0].x, cols[0].y, 7);
 gfx.print("MP: 50", cols[1].x, cols[1].y, 12);
 gfx.print("LV: 3", cols[2].x, cols[2].y, 10);
 ```
+
+### Flex layout
+
+`ui.layout(rect, spec)` arranges a tree of nodes the way CSS flexbox does. The
+root node fills `rect`, and each node lays out its `children` in a row or a
+column. The result maps the `id` of every node that has one to its rect; nodes
+without an `id` take up space but are not returned.
+
+```js
+const L = ui.layout(ui.rect(0, 0, 320, 180), {
+    dir: "col",
+    children: [
+        { id: "title", h: 12 },
+        {
+            dir: "row",
+            grow: 1,
+            gap: 2,
+            children: [
+                { id: "sidebar", w: 80 },
+                { id: "main", grow: 1, pad: 4 },
+            ],
+        },
+        { id: "status", h: 10 },
+    ],
+});
+
+gfx.rectfill(L.main.x, L.main.y, L.main.x + L.main.w - 1, L.main.y + L.main.h - 1, 1);
+gfx.print("READY", L.status.x + 2, L.status.y + 2, 7);
+```
+
+| Property                       | Values                                                              | Default     |
+| ------------------------------ | ------------------------------------------------------------------- | ----------- |
+| `id`                           | Key for this node's rect in the result; must be unique              | —           |
+| `dir`                          | `"row"` or `"col"`: the direction children are laid out in          | `"row"`     |
+| `w`, `h`                       | Size in pixels, including padding. Omit to size to the content      | content     |
+| `grow`                         | Share of the parent's free space this node takes                    | `0`         |
+| `shrink`                       | Share of the parent's overflow this node gives up                   | `1`         |
+| `minW`, `maxW`, `minH`, `maxH` | Size limits in pixels                                               | none        |
+| `pad`                          | Inner padding: a number, or `[top, right, bottom, left]`            | `0`         |
+| `gap`                          | Pixels between adjacent children                                    | `0`         |
+| `justify`                      | `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"` | `"start"`   |
+| `align`                        | `"start"`, `"center"`, `"end"`, `"stretch"`                         | `"stretch"` |
+| `alignSelf`                    | Same values as `align`; overrides the parent's `align` for one node | parent's    |
+| `text`                         | Sizes a childless node to this string in the current font           | —           |
+| `children`                     | Array of child nodes                                                | —           |
+
+- `justify` shares out free space along `dir`; `align` places children across
+  it. A stretched child fills the cross axis unless it sets that size itself.
+- The content size of a node is its children plus gaps and padding, or its
+  `text` plus padding.
+- A node with `shrink: 0` keeps its size when the children do not fit, and
+  overflows the parent instead.
+- All results are whole pixels. Children that grow or shrink always add up to
+  exactly the space they share.
+- A tree may hold up to 256 nodes, nested up to 16 levels. Going over either
+  limit throws a `RangeError`. A duplicate `id` or an unknown `dir`,
+  `justify` or `align` value throws a `TypeError`.
+- Wrapping, percentage sizes and margins are not supported. Use `ui.place` or
+  `ui.anchor` to position overlays.
+
+Each call rebuilds the whole layout, so compute it once and keep the result
+while the rect and the spec stay the same, not on every frame.
 
 ---
 

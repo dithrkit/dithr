@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ui.layout(rect, spec)` lays out a tree of nodes with flexbox-style rules
+  (`dir`, `grow`, `shrink`, `gap`, `pad`, `justify`, `align`, min/max sizes,
+  text-sized nodes) and returns a rect for every node with an `id`. See the
+  `ui` section of the API reference.
+
 ## 0.6.2
 
 ### Changed
