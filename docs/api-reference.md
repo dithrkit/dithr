@@ -1027,6 +1027,7 @@ boxes. Rects are `{x, y, w, h}` objects.
 | `withGroup` | `rect, fn, opts?`              | —                  | Execute a callback inside a temporary group             |
 | `layout`    | `rect, spec`                   | `{id: {x,y,w,h}}`  | Flexbox-style layout of a node tree (see below)         |
 | `press`     | `id, rect, button?`            | `{hover, held, …}` | What the mouse is doing to a rect (see below)           |
+| `scroll`    | `id, view, pos?, opts?`        | `{pos, max, …}`    | Scroll a view with the wheel and a scrollbar            |
 
 ```js
 // Three-column HUD bar along the bottom of the screen
@@ -1296,6 +1297,69 @@ function _update() {
 - Call it once per frame for each rect, from `_update` or `_draw`. A hold
   ends by itself if its rect is not asked about for a whole frame after the
   button comes up.
+
+#### Scrolling
+
+`ui.scroll(id, view, pos, opts?)` moves a scroll position with the mouse wheel
+and an optional scrollbar, and keeps it within the content. You own the
+position: pass in the current one and store the one that comes back.
+
+```js
+const L = ui.layout(ui.rect(0, 0, 120, 90), {
+    children: [
+        { id: "list", dir: "col", grow: 1, scroll: true, children: rows },
+        { id: "bar", w: 3 },
+    ],
+});
+
+function _update() {
+    const s = ui.scroll("list", L.list, scrollY, { bar: L.bar });
+    scrollY = s.pos;
+    thumb = s.thumb; // null when everything fits
+}
+
+function _draw() {
+    gfx.clip(L.list.x, L.list.y, L.list.w, L.list.h);
+    // draw each row at its layout y minus scrollY
+    gfx.clip();
+    if (thumb) gfx.rectfill(thumb.x, thumb.y, thumb.x + thumb.w - 1, thumb.y + thumb.h - 1, 6);
+}
+```
+
+| Option     | Default                         | Meaning                                         |
+| ---------- | ------------------------------- | ----------------------------------------------- |
+| `dir`      | `"col"`                         | `"col"` scrolls up and down, `"row"` sideways   |
+| `size`     | `view.h` (`view.w` for `"row"`) | How much shows at once                          |
+| `content`  | `view.contentH` (or `contentW`) | Total amount of content                         |
+| `step`     | an eighth of `size`, at least 1 | Distance per wheel notch                        |
+| `bar`      | none                            | Scrollbar track rect; makes the thumb draggable |
+| `minThumb` | `4`                             | Shortest the thumb gets, in pixels              |
+
+The result has `pos` (the new position, from 0 to `max`), `max` (the furthest
+position, 0 when everything shows), `thumb` (where to draw the scrollbar
+thumb, or `null`) and `dragging`.
+
+- The position, `size`, `content` and `step` share one unit. By default that
+  is pixels, with the sizes taken from a `ui.layout` result. To scroll by
+  rows, give all three in rows: `{ size: 12, content: 64, step: 1 }` with the
+  position as the first visible row. A plain `ui.rect` has no content size,
+  so give `content` with it.
+- The wheel works while the pointer is over `view` or `bar`. When scroll areas
+  overlap, the first one asked in a frame that has something to scroll takes
+  the wheel. A `"row"` area follows a sideways wheel, or the ordinary wheel if
+  there is none. For a view that scrolls both ways, call `ui.scroll` once per
+  direction with the `"col"` one first: a trackpad then moves both, and a
+  plain wheel moves it up and down.
+- The position always comes back as a whole number. Parts of a step from a
+  trackpad are carried over to the next frame, so slow scrolling still moves
+  a list that steps a row at a time.
+- A press on `bar` drags the thumb, with the same hold rules as `ui.press`. A
+  press beside the thumb centres the thumb on the pointer first. The thumb
+  runs along the height of `bar`, or its width for `"row"`.
+- Inside `ui.withGroup` or `ui.groupPush`, the wheel only works where `view`
+  overlaps the group.
+- `id` is separate from the ids given to `ui.press`. Call it once per frame
+  for each scroll area.
 
 ---
 

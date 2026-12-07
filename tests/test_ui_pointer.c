@@ -1,11 +1,12 @@
 /**
  * \file            test_ui_pointer.c
- * \brief           Unit tests for pointer presses on UI rects
+ * \brief           Unit tests for pointer presses and scroll areas on UI rects
  */
 
 #include "test_harness.h"
 #include "ui_pointer.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -36,6 +37,8 @@ static void prv_frame(int32_t x, int32_t y, bool down)
     input.pos_y      = y;
     input.pressed[0] = down && !input.down[0];
     input.down[0]    = down;
+    input.wheel_x    = 0.0f;
+    input.wheel_y    = 0.0f;
 }
 
 static dtr_ui_press_t prv_ask(uint64_t ident, dtr_ui_rect_t rect)
@@ -453,6 +456,427 @@ static void test_bad_arguments(void)
 }
 
 // ------------------------------------------------------------------
+// Scroll areas
+// ------------------------------------------------------------------
+
+#define ID_S UINT64_C(33)
+#define ID_T UINT64_C(44)
+
+// A 100 x 50 view at (0, 0) showing 50 of 200 units, 10 per notch, bar at its right
+static dtr_ui_scroll_spec_t prv_spec(int32_t pos)
+{
+    dtr_ui_scroll_spec_t spec;
+
+    memset(&spec, 0, sizeof(spec));
+    spec.view.width  = 100;
+    spec.view.height = 50;
+    spec.bar.pos_x   = 100;
+    spec.bar.pos_y   = 10;
+    spec.bar.width   = 4;
+    spec.bar.height  = 100;
+    spec.pos         = pos;
+    spec.size        = 50;
+    spec.content     = 200;
+    spec.step        = 10;
+    spec.min_thumb   = 4;
+    return spec;
+}
+
+static dtr_ui_scroll_t prv_scroll(uint64_t ident, dtr_ui_scroll_spec_t spec)
+{
+    return dtr_ui_scroll(&state, &input, ident, &spec);
+}
+
+static void test_scroll_clamps_position(void)
+{
+    dtr_ui_scroll_spec_t spec;
+    dtr_ui_scroll_t      res;
+
+    prv_reset();
+    prv_frame(500, 500, false);
+    res = prv_scroll(ID_S, prv_spec(40));
+    DTR_ASSERT_EQ_INT(res.pos, 40);
+    DTR_ASSERT_EQ_INT(res.max, 150);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(999)).pos, 150);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(-5)).pos, 0);
+
+    // Everything fits: nothing to scroll and no thumb
+    spec         = prv_spec(40);
+    spec.content = 50;
+    res          = prv_scroll(ID_S, spec);
+    DTR_ASSERT_EQ_INT(res.pos, 0);
+    DTR_ASSERT_EQ_INT(res.max, 0);
+    DTR_ASSERT(!res.has_thumb);
+
+    // Negative sizes count as 0
+    spec         = prv_spec(40);
+    spec.size    = -10;
+    spec.content = -10;
+    res          = prv_scroll(ID_S, spec);
+    DTR_ASSERT_EQ_INT(res.pos, 0);
+    DTR_ASSERT_EQ_INT(res.max, 0);
+    spec.content = 30;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).max, 30);
+    DTR_PASS();
+}
+
+static void test_scroll_wheel(void)
+{
+    prv_reset();
+
+    // Wheel down moves on, wheel up moves back
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 50);
+    prv_frame(5, 5, false);
+    input.wheel_y = 2.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 20);
+
+    // Stops at both ends
+    prv_frame(5, 5, false);
+    input.wheel_y = 1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(5)).pos, 0);
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(145)).pos, 150);
+
+    // Only over the view or the bar
+    prv_frame(5, 60, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 40);
+    prv_frame(101, 60, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 50);
+
+    // A step of 0 or less moves one unit
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    {
+        dtr_ui_scroll_spec_t spec = prv_spec(40);
+
+        spec.step = 0;
+        DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).pos, 41);
+    }
+    DTR_PASS();
+}
+
+static void test_scroll_wheel_horizontal(void)
+{
+    dtr_ui_scroll_spec_t spec;
+
+    prv_reset();
+    spec            = prv_spec(40);
+    spec.horizontal = true;
+
+    // Sideways wheel: right moves on
+    prv_frame(5, 5, false);
+    input.wheel_x = 1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).pos, 50);
+    prv_frame(5, 5, false);
+    input.wheel_x = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).pos, 30);
+
+    // An ordinary wheel works too, and the sideways one wins when both move
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).pos, 50);
+    prv_frame(5, 5, false);
+    input.wheel_x = 1.0f;
+    input.wheel_y = 3.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).pos, 50);
+
+    // A vertical area ignores the sideways wheel
+    prv_frame(5, 5, false);
+    input.wheel_x = 1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 40);
+    DTR_PASS();
+}
+
+static void test_scroll_wheel_fractions_carry_over(void)
+{
+    dtr_ui_scroll_spec_t spec;
+    int32_t              pos;
+    int32_t              idx;
+
+    prv_reset();
+    spec      = prv_spec(0);
+    spec.step = 1;
+
+    // 0.4 of a unit per frame: one unit every two or three frames, ten in 25
+    pos = 0;
+    for (idx = 0; idx < 25; ++idx) {
+        prv_frame(5, 5, false);
+        input.wheel_y = -0.4f;
+        spec.pos      = pos;
+        pos           = prv_scroll(ID_S, spec).pos;
+        if (idx == 0 || idx == 1) {
+            DTR_ASSERT_EQ_INT(pos, 0);
+        }
+        if (idx == 2) {
+            DTR_ASSERT_EQ_INT(pos, 1);
+        }
+    }
+    DTR_ASSERT_EQ_INT(pos, 10);
+
+    // Another area starts from nothing
+    prv_frame(5, 5, false);
+    input.wheel_y = -0.9f;
+    spec.pos      = 0;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).pos, 0);
+    prv_frame(5, 5, false);
+    input.wheel_y = -0.9f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, spec).pos, 0);
+
+    // Values that are not numbers move nothing
+    prv_frame(5, 5, false);
+    input.wheel_y = (float)NAN;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 40);
+    prv_frame(5, 5, false);
+    input.wheel_y = -(float)INFINITY;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 150);
+    prv_frame(5, 5, false);
+    input.wheel_y = (float)INFINITY;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 0);
+    DTR_PASS();
+}
+
+static void test_scroll_first_asked_takes_wheel(void)
+{
+    dtr_ui_scroll_spec_t full;
+
+    prv_reset();
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 50);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, prv_spec(40)).pos, 40);
+
+    // An area with nothing to scroll leaves the wheel for the one under it
+    full         = prv_spec(0);
+    full.content = 50;
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, full).pos, 0);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, prv_spec(40)).pos, 50);
+    DTR_PASS();
+}
+
+static void test_scroll_both_axes(void)
+{
+    dtr_ui_scroll_spec_t across;
+
+    prv_reset();
+    across            = prv_spec(40);
+    across.horizontal = true;
+
+    // A trackpad moving both ways scrolls a vertical and a horizontal area over one view
+    prv_frame(5, 5, false);
+    input.wheel_x = 1.0f;
+    input.wheel_y = -2.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 60);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, across).pos, 50);
+
+    // Each keeps its own fractions: half a unit per frame is a unit every other frame
+    across.step = 1;
+    prv_frame(5, 5, false);
+    input.wheel_x = 0.5f;
+    input.wheel_y = -0.05f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 40);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, across).pos, 40);
+    prv_frame(5, 5, false);
+    input.wheel_x = 0.5f;
+    input.wheel_y = -0.05f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 41);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, across).pos, 41);
+    across.step = 10;
+
+    // An ordinary wheel goes to whichever is asked first, and only to that one
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 50);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, across).pos, 40);
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_T, across).pos, 50);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(40)).pos, 40);
+    DTR_PASS();
+}
+
+static void test_scroll_thumb_geometry(void)
+{
+    dtr_ui_scroll_spec_t spec;
+    dtr_ui_scroll_t      res;
+
+    prv_reset();
+    prv_frame(500, 500, false);
+
+    // 50 of 200 shows, so the thumb is a quarter of the 100 px track
+    res = prv_scroll(ID_S, prv_spec(0));
+    DTR_ASSERT(res.has_thumb);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_x, 100);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 10);
+    DTR_ASSERT_EQ_INT(res.thumb.width, 4);
+    DTR_ASSERT_EQ_INT(res.thumb.height, 25);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(150)).thumb.pos_y, 85);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(75)).thumb.pos_y, 47);
+
+    // Never shorter than min_thumb, nor longer than the track
+    spec         = prv_spec(0);
+    spec.content = 100000;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).thumb.height, 4);
+    spec.min_thumb = 0;
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, spec).thumb.height, 1);
+    spec.min_thumb = 500;
+    res            = prv_scroll(ID_S, spec);
+    DTR_ASSERT_EQ_INT(res.thumb.height, 100);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 10);
+
+    // Sideways: the thumb runs along the bar's width
+    spec            = prv_spec(150);
+    spec.horizontal = true;
+    spec.bar.width  = 100;
+    spec.bar.height = 4;
+    res             = prv_scroll(ID_S, spec);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_x, 175);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 10);
+    DTR_ASSERT_EQ_INT(res.thumb.width, 25);
+    DTR_ASSERT_EQ_INT(res.thumb.height, 4);
+
+    // No bar, no thumb
+    spec            = prv_spec(0);
+    spec.bar.height = 0;
+    DTR_ASSERT(!prv_scroll(ID_S, spec).has_thumb);
+    DTR_PASS();
+}
+
+static void test_scroll_thumb_drag(void)
+{
+    dtr_ui_scroll_t res;
+
+    prv_reset();
+
+    // Grab the thumb 5 px from its top; nothing moves yet
+    prv_frame(101, 15, true);
+    res = prv_scroll(ID_S, prv_spec(0));
+    DTR_ASSERT(res.dragging);
+    DTR_ASSERT_EQ_INT(res.pos, 0);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 10);
+
+    // 30 px down the 75 px of travel is 60 of 150
+    prv_frame(101, 45, true);
+    res = prv_scroll(ID_S, prv_spec(0));
+    DTR_ASSERT(res.dragging);
+    DTR_ASSERT_EQ_INT(res.pos, 60);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 40);
+
+    // The pointer may leave the bar, and the ends hold
+    prv_frame(300, 900, true);
+    res = prv_scroll(ID_S, prv_spec(60));
+    DTR_ASSERT_EQ_INT(res.pos, 150);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 85);
+    prv_frame(300, -900, true);
+    DTR_ASSERT_EQ_INT(prv_scroll(ID_S, prv_spec(150)).pos, 0);
+
+    // Other rects see nothing meanwhile
+    DTR_ASSERT(!prv_ask(ID_A, RECT_A).hover);
+
+    prv_frame(101, 45, false);
+    res = prv_scroll(ID_S, prv_spec(60));
+    DTR_ASSERT(!res.dragging);
+    DTR_ASSERT_EQ_INT(res.pos, 60);
+    DTR_PASS();
+}
+
+static void test_scroll_press_beside_thumb(void)
+{
+    dtr_ui_scroll_t res;
+
+    prv_reset();
+
+    // Thumb is at 10..34; a press at 70 centres it there: 58..82
+    prv_frame(101, 70, true);
+    res = prv_scroll(ID_S, prv_spec(0));
+    DTR_ASSERT(res.dragging);
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 58);
+    DTR_ASSERT_EQ_INT(res.pos, 96);
+
+    // And the drag carries on from there
+    prv_frame(101, 71, true);
+    res = prv_scroll(ID_S, prv_spec(96));
+    DTR_ASSERT_EQ_INT(res.thumb.pos_y, 59);
+    DTR_ASSERT_EQ_INT(res.pos, 98);
+    prv_frame(101, 71, false);
+
+    // Down and up within one frame still moves it
+    input.frame++;
+    input.pos_x      = 101;
+    input.pos_y      = 108;
+    input.pressed[0] = true;
+    input.down[0]    = false;
+    res              = prv_scroll(ID_S, prv_spec(0));
+    DTR_ASSERT(!res.dragging);
+    DTR_ASSERT_EQ_INT(res.pos, 150);
+    DTR_PASS();
+}
+
+static void test_scroll_bad_arguments(void)
+{
+    dtr_ui_scroll_spec_t spec;
+    dtr_ui_scroll_t      res;
+
+    prv_reset();
+    prv_frame(5, 5, false);
+    input.wheel_y = -1.0f;
+    spec          = prv_spec(999);
+
+    // The position is still clamped, but the wheel and the bar are left alone
+    res = dtr_ui_scroll(NULL, &input, ID_S, &spec);
+    DTR_ASSERT_EQ_INT(res.pos, 150);
+    DTR_ASSERT(!res.has_thumb);
+    DTR_ASSERT_EQ_INT(dtr_ui_scroll(&state, NULL, ID_S, &spec).pos, 150);
+    DTR_ASSERT_EQ_INT(dtr_ui_scroll(&state, &input, 0, &spec).pos, 150);
+    res = dtr_ui_scroll(&state, &input, ID_S, NULL);
+    DTR_ASSERT_EQ_INT(res.pos, 0);
+    DTR_ASSERT_EQ_INT(res.max, 0);
+    DTR_ASSERT(!state.wheel_taken[0] && !state.wheel_taken[1]);
+    DTR_PASS();
+}
+
+static void test_scroll_extreme_values(void)
+{
+    dtr_ui_scroll_spec_t spec;
+    dtr_ui_scroll_t      res;
+
+    prv_reset();
+    memset(&spec, 0, sizeof(spec));
+    spec.view.width  = INT32_MAX;
+    spec.view.height = INT32_MAX;
+    spec.bar.pos_x   = INT32_MAX - 2;
+    spec.bar.pos_y   = INT32_MIN;
+    spec.bar.width   = INT32_MAX;
+    spec.bar.height  = INT32_MAX;
+    spec.pos         = INT32_MAX;
+    spec.size        = 1;
+    spec.content     = INT32_MAX;
+    spec.step        = INT32_MAX;
+    spec.min_thumb   = INT32_MAX;
+
+    prv_frame(INT32_MAX, INT32_MAX, true);
+    input.wheel_y = -3.0e30f;
+    res           = prv_scroll(ID_S, spec);
+    DTR_ASSERT_EQ_INT(res.max, INT32_MAX - 1);
+    DTR_ASSERT_EQ_INT(res.pos, INT32_MAX - 1);
+    DTR_ASSERT(res.has_thumb);
+
+    spec.horizontal = true;
+    spec.min_thumb  = 0;
+    prv_frame(5, 5, true);
+    input.wheel_x = -3.0e30f;
+    res           = prv_scroll(ID_T, spec);
+    DTR_ASSERT_EQ_INT(res.pos, 0);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
 
@@ -479,6 +903,18 @@ int main(void)
     DTR_RUN_TEST(test_buttons_are_tracked_separately);
     DTR_RUN_TEST(test_hold_on_one_button_blocks_other_rects);
     DTR_RUN_TEST(test_bad_arguments);
+
+    DTR_RUN_TEST(test_scroll_clamps_position);
+    DTR_RUN_TEST(test_scroll_wheel);
+    DTR_RUN_TEST(test_scroll_wheel_horizontal);
+    DTR_RUN_TEST(test_scroll_wheel_fractions_carry_over);
+    DTR_RUN_TEST(test_scroll_first_asked_takes_wheel);
+    DTR_RUN_TEST(test_scroll_both_axes);
+    DTR_RUN_TEST(test_scroll_thumb_geometry);
+    DTR_RUN_TEST(test_scroll_thumb_drag);
+    DTR_RUN_TEST(test_scroll_press_beside_thumb);
+    DTR_RUN_TEST(test_scroll_bad_arguments);
+    DTR_RUN_TEST(test_scroll_extreme_values);
 
     DTR_TEST_END();
 }
