@@ -798,7 +798,7 @@ interface DithrUiGroup {
 
 /** Direction a `ui.layout` node lays its children out in. */
 // prettier-ignore
-type DithrUiDir = "row" | "col";
+type DithrUiDir = "row" | "col" | "row-reverse" | "col-reverse";
 
 /** How a `ui.layout` node shares free space along its direction. */
 // prettier-ignore
@@ -808,24 +808,36 @@ type DithrUiJustify = "start" | "center" | "end" | "between" | "around" | "evenl
 // prettier-ignore
 type DithrUiAlign = "start" | "center" | "end" | "stretch";
 
-/** One node of a `ui.layout` tree. Sizes are in pixels. */
+/** Whether a `ui.layout` node is laid out with its siblings or over them. */
+// prettier-ignore
+type DithrUiPosition = "relative" | "absolute";
+
+/** A `ui.layout` length: pixels, or a percentage of the parent such as `"50%"`. */
+type DithrUiLength = number | `${number}%`;
+
+/** One node of a `ui.layout` tree. */
 interface DithrUiNode {
     /** Key under which this node's rect is returned. Must be unique in the tree. */
     id?: string | number;
     /** Direction the children are laid out in. Default `"row"`. */
     dir?: DithrUiDir;
     /** Width including padding. Omit to size to the content. */
-    w?: number;
+    w?: DithrUiLength;
     /** Height including padding. Omit to size to the content. */
-    h?: number;
+    h?: DithrUiLength;
+    /**
+     * Size along the parent's `dir` before growing or shrinking, used instead
+     * of `w` or `h`. `basis: 0` with `grow: 1` gives equal shares.
+     */
+    basis?: DithrUiLength;
     /** Share of the parent's free space this node takes. Default 0. */
     grow?: number;
     /** Share of the parent's overflow this node gives up. Default 1. */
     shrink?: number;
-    minW?: number;
-    maxW?: number;
-    minH?: number;
-    maxH?: number;
+    minW?: DithrUiLength;
+    maxW?: DithrUiLength;
+    minH?: DithrUiLength;
+    maxH?: DithrUiLength;
     /** Inner padding: one number for all sides, or `[top, right, bottom, left]`. */
     pad?: number | [number, number, number, number];
     /** Space between adjacent children. */
@@ -836,6 +848,25 @@ interface DithrUiNode {
     align?: DithrUiAlign;
     /** Overrides the parent's `align` for this node. */
     alignSelf?: DithrUiAlign;
+    /**
+     * `"absolute"` takes the node out of the flow and places it against the
+     * parent's whole rect with the insets below. Default `"relative"`.
+     */
+    position?: DithrUiPosition;
+    /**
+     * Insets, which may be negative. On an absolute node they are distances
+     * from the parent's edges; on a relative node they shift it from where
+     * the layout put it. `left` wins over `right`, and `top` over `bottom`.
+     */
+    left?: DithrUiLength;
+    top?: DithrUiLength;
+    right?: DithrUiLength;
+    bottom?: DithrUiLength;
+    /**
+     * Removes the node and its children from the layout. They are still
+     * returned, as zero-size rects.
+     */
+    hidden?: boolean;
     /** Sizes a childless node to this string in the current font. */
     text?: string;
     children?: DithrUiNode[];

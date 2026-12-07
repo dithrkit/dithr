@@ -653,6 +653,114 @@ static void test_ui_layout_properties(void)
     DTR_PASS();
 }
 
+static void test_ui_layout_positioning(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "function same(r, x, y, w, h) {"
+                  "  return r.x === x && r.y === y && r.w === w && r.h === h;"
+                  "}");
+
+    // Percentages and basis
+    prv_eval_void(tc,
+                  "var L = ui.layout(ui.rect(0, 0, 200, 100), { children: ["
+                  "    { id: 'a', w: '25%' },"
+                  "    { id: 'b', basis: '50%' },"
+                  "    { id: 'c', basis: 20, w: 90 },"
+                  "    { id: 'd', grow: 1, maxW: '5%' },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 0, 50, 100)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 50, 0, 100, 100)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.c, 150, 0, 20, 100)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.d, 170, 0, 10, 100)"));
+
+    // Spaces, fractions and exponents are accepted; negative sizes are 0
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 200, 100), { align: 'start', children: ["
+                  "    { id: 'a', w: ' 12.5 % ', h: '50%', minH: '60%' },"
+                  "    { id: 'b', w: '1e1%', h: '-50%' },"
+                  "    { id: 'c', w: -5, h: 5 },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 0, 25, 60)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 25, 0, 20, 0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.c, 45, 0, 0, 5)"));
+
+    // Equal columns whatever the text
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 90, 10), { children: ["
+                  "    { id: 'a', text: 'A', basis: 0, grow: 1 },"
+                  "    { id: 'b', text: 'A much longer label', basis: 0, grow: 1 },"
+                  "    { id: 'c', basis: 0, grow: 1 },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "L.a.w === 30 && L.b.w === 30 && L.c.w === 30"));
+
+    // Reverse directions
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 100, 10), { dir: 'row-reverse', children: ["
+                  "    { id: 'a', w: 10 }, { id: 'b', w: 20 } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 90, 0, 10, 10) && same(L.b, 70, 0, 20, 10)"));
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 10, 100), { dir: 'col-reverse', children: ["
+                  "    { id: 'a', h: 10 }, { id: 'b', grow: 1 } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 90, 10, 10) && same(L.b, 0, 0, 10, 90)"));
+
+    // Absolute nodes sit on the parent's rect and leave the flow alone
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(10, 10, 100, 50), { pad: 5, children: ["
+                  "    { id: 'flow', grow: 1 },"
+                  "    { id: 'badge', position: 'absolute', right: 2, top: -3, w: 8, h: 8 },"
+                  "    { id: 'fill', position: 'absolute',"
+                  "      left: '10%', right: '10%', top: 0, bottom: 0,"
+                  "      children: [{ id: 'inner', grow: 1 }] },"
+                  "    { id: 'toast', position: 'absolute', bottom: '10%', w: 20, h: 10,"
+                  "      alignSelf: 'center' },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.flow, 15, 15, 90, 40)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.badge, 100, 7, 8, 8)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.fill, 20, 10, 80, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.inner, 20, 10, 80, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.toast, 15, 45, 20, 10)"));
+
+    // Insets shift a relative node without moving its siblings
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 100, 50), { children: ["
+                  "    { id: 'a', w: 10, left: 3, top: '10%' },"
+                  "    { id: 'b', w: 10, position: 'relative', right: 2, bottom: 1 },"
+                  "    { id: 'c', w: 10 },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 3, 5, 10, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 8, -1, 10, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.c, 20, 0, 10, 50)"));
+
+    // Hidden nodes take no space but are still returned, as empty rects
+    prv_eval_void(tc,
+                  "function panel(open) {"
+                  "  return ui.layout(ui.rect(2, 3, 100, 10), { gap: 4, children: ["
+                  "    { id: 'a', w: 10 },"
+                  "    { id: 'side', w: 30, hidden: !open, children: [{ id: 'list', grow: 1 }] },"
+                  "    { id: 'b', grow: 1 },"
+                  "  ] });"
+                  "}"
+                  "L = panel(false);");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 2, 3, 10, 10) && same(L.b, 16, 3, 86, 10)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.side, 2, 3, 0, 0) && same(L.list, 2, 3, 0, 0)"));
+    prv_eval_void(tc, "L = panel(true);");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.side, 16, 3, 30, 10) && same(L.list, 16, 3, 30, 10)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 50, 3, 52, 10)"));
+    // Any truthy or falsy value works
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "ui.layout(ui.rect(0, 0, 9, 9),"
+                             "  { children: [{ id: 'a', grow: 1, hidden: 0 }] }).a.w === 9"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "ui.layout(ui.rect(0, 0, 9, 9),"
+                             "  { children: [{ id: 'a', grow: 1, hidden: 'yes' }] }).a.w === 0"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_layout_text(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -704,6 +812,18 @@ static void test_ui_layout_errors(void)
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { dir: 'diagonal' })", "TypeError"));
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { justify: 'middle' })", "TypeError"));
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { align: 'auto' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { position: 'fixed' })", "TypeError"));
+    // Strings must be percentages
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { w: '50' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { h: '10px' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { basis: 'half%' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { minW: '%' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { maxH: '50%%' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { left: 'Infinity%' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { top: 'NaN%' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { right: '' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { bottom: '5% 5%' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { w: '50%', left: '-200%', top: -9 })", "none"));
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { id: 'a', children: [{ id: 'a' }] })", "TypeError"));
 
     // Limits: 256 nodes and 16 levels are accepted, one more is not
@@ -762,6 +882,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_vsplit);
     DTR_RUN_TEST(test_ui_layout_editor_shell);
     DTR_RUN_TEST(test_ui_layout_properties);
+    DTR_RUN_TEST(test_ui_layout_positioning);
     DTR_RUN_TEST(test_ui_layout_text);
     DTR_RUN_TEST(test_ui_layout_errors);
 

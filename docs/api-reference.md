@@ -1066,35 +1066,85 @@ gfx.rectfill(L.main.x, L.main.y, L.main.x + L.main.w - 1, L.main.y + L.main.h - 
 gfx.print("READY", L.status.x + 2, L.status.y + 2, 7);
 ```
 
-| Property                       | Values                                                              | Default     |
-| ------------------------------ | ------------------------------------------------------------------- | ----------- |
-| `id`                           | Key for this node's rect in the result; must be unique              | —           |
-| `dir`                          | `"row"` or `"col"`: the direction children are laid out in          | `"row"`     |
-| `w`, `h`                       | Size in pixels, including padding. Omit to size to the content      | content     |
-| `grow`                         | Share of the parent's free space this node takes                    | `0`         |
-| `shrink`                       | Share of the parent's overflow this node gives up                   | `1`         |
-| `minW`, `maxW`, `minH`, `maxH` | Size limits in pixels                                               | none        |
-| `pad`                          | Inner padding: a number, or `[top, right, bottom, left]`            | `0`         |
-| `gap`                          | Pixels between adjacent children                                    | `0`         |
-| `justify`                      | `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"` | `"start"`   |
-| `align`                        | `"start"`, `"center"`, `"end"`, `"stretch"`                         | `"stretch"` |
-| `alignSelf`                    | Same values as `align`; overrides the parent's `align` for one node | parent's    |
-| `text`                         | Sizes a childless node to this string in the current font           | —           |
-| `children`                     | Array of child nodes                                                | —           |
+| Property                         | Values                                                                                                      | Default      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------ |
+| `id`                             | Key for this node's rect in the result; must be unique                                                      | —            |
+| `dir`                            | `"row"`, `"col"`, `"row-reverse"` or `"col-reverse"`: the direction children are laid out in                | `"row"`      |
+| `w`, `h`                         | Size including padding: pixels, or a percentage such as `"50%"`. Omit to size to the content                | content      |
+| `basis`                          | Size along the parent's `dir` before growing or shrinking, in pixels or percent. Used instead of `w` or `h` | `w` or `h`   |
+| `grow`                           | Share of the parent's free space this node takes                                                            | `0`          |
+| `shrink`                         | Share of the parent's overflow this node gives up                                                           | `1`          |
+| `minW`, `maxW`, `minH`, `maxH`   | Size limits in pixels or percent                                                                            | none         |
+| `pad`                            | Inner padding: a number, or `[top, right, bottom, left]`                                                    | `0`          |
+| `gap`                            | Pixels between adjacent children                                                                            | `0`          |
+| `justify`                        | `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"`                                         | `"start"`    |
+| `align`                          | `"start"`, `"center"`, `"end"`, `"stretch"`                                                                 | `"stretch"`  |
+| `alignSelf`                      | Same values as `align`; overrides the parent's `align` for one node                                         | parent's     |
+| `position`                       | `"relative"`, or `"absolute"` to take the node out of the flow                                              | `"relative"` |
+| `left`, `top`, `right`, `bottom` | Insets in pixels or percent; may be negative                                                                | none         |
+| `hidden`                         | `true` removes the node and its children from the layout                                                    | `false`      |
+| `text`                           | Sizes a childless node to this string in the current font                                                   | —            |
+| `children`                       | Array of child nodes                                                                                        | —            |
 
 - `justify` shares out free space along `dir`; `align` places children across
   it. A stretched child fills the cross axis unless it sets that size itself.
+- The reverse directions start from the right or bottom edge: the first child
+  sits there, and `justify: "start"` packs children against it.
 - The content size of a node is its children plus gaps and padding, or its
   `text` plus padding.
 - A node with `shrink: 0` keeps its size when the children do not fit, and
   overflows the parent instead.
+- Give every child `basis: 0` and `grow: 1` for equal shares of the parent
+  whatever the children contain.
 - All results are whole pixels. Children that grow or shrink always add up to
   exactly the space they share.
 - A tree may hold up to 256 nodes, nested up to 16 levels. Going over either
-  limit throws a `RangeError`. A duplicate `id` or an unknown `dir`,
-  `justify` or `align` value throws a `TypeError`.
-- Wrapping, percentage sizes and margins are not supported. Use `ui.place` or
-  `ui.anchor` to position overlays.
+  limit throws a `RangeError`. A duplicate `id`, an unknown `dir`, `justify`,
+  `align` or `position` value, or a string that is not a percentage throws a
+  `TypeError`.
+- Wrapping and margins are not supported.
+
+#### Percentages
+
+A percentage is written as a string, `"50%"`, and is taken of the parent's
+size inside its padding: widths, `left` and `right` of its width, heights,
+`top` and `bottom` of its height, and `basis` of whichever runs along the
+parent's `dir`. Each one is rounded to a whole pixel, so use `grow` where
+children must add up exactly.
+
+A parent that sizes to its content cannot know its size before its children
+are measured. A percentage child counts as its content size for that
+measurement, and takes its percentage once the parent's size is settled.
+
+#### Overlays, offsets and hidden nodes
+
+```js
+const L = ui.layout(ui.rect(0, 0, 320, 180), {
+    pad: 4,
+    children: [
+        { id: "list", w: "40%", hidden: !showList },
+        { id: "view", grow: 1 },
+        // Over the top of both, 8 pixels in from the bottom-right corner
+        { id: "toast", position: "absolute", right: 8, bottom: 8, w: 96, h: 14 },
+    ],
+});
+```
+
+- An absolute node is skipped when its siblings are laid out and when its
+  parent sizes to its content. Its insets and percentages are measured from
+  the parent's whole rect, padding included.
+- Opposite insets (`left` and `right`, or `top` and `bottom`) give an
+  absolute node its size on that axis when it sets none. With a size set,
+  `left` and `top` win. On an axis with no inset, the node goes where the
+  parent's `justify` or `align` would put a lone child.
+- On a relative node, insets move it from where the layout put it without
+  affecting its siblings: `left: 4` moves it 4 pixels right, `right: 4` moves
+  it 4 pixels left. Its children move with it.
+- A hidden node takes up no space and no gap. It and the nodes below it are
+  still returned, as zero-size rects at the parent's position, so code that
+  reads `L.list` keeps working while the list is hidden.
+- The root always fills `rect`: its size, limits, `basis`, `position` and
+  insets are ignored.
 
 Each call rebuilds the whole layout, so compute it once and keep the result
 while the rect and the spec stay the same, not on every frame.
