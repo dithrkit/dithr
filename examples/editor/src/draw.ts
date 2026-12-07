@@ -2,17 +2,11 @@
 
 import { st } from './state.js';
 import {
-    FB_W,
-    FB_H,
     CW,
     CH,
     LINE_H,
     LINE_PAD,
     GUTTER,
-    EDIT_Y,
-    FOOT_Y,
-    EROWS,
-    ECOLS,
     TAB,
     BG,
     FG,
@@ -30,7 +24,6 @@ import {
     BRACKETBG,
     BRACKET_PAIRS,
     BRACKET_COLORS,
-    SCROLLBAR_W,
     SCROLLBG,
     SCROLLFG,
     MINIMAP_W,
@@ -42,12 +35,10 @@ import {
     TABINACT,
     FILETABBG,
     SEPC,
-    TAB_H,
     TAB_NAMES,
-    FILE_TAB_H,
-    FOOT_H,
 } from './config.js';
 import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
+import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, closeFile } from './buffer.js';
 
@@ -75,25 +66,27 @@ function ensureFindCache(text: string) {
 }
 
 export function drawTabBar() {
-    gfx.rectfill(0, 0, FB_W - 1, TAB_H - 1, TABBG);
+    const tabs = tabBar();
+    const tabBottom = tabs.y + tabs.h - 1;
+    fillRect(tabs, TABBG);
     const mx = mouse.x();
     const my = mouse.y();
-    let tx = 0;
-    const textY = Math.floor((TAB_H - CH) / 2); // vertically center text
+    let tx = tabs.x;
+    const textY = tabs.y + Math.floor((tabs.h - CH) / 2); // vertically center text
     for (let i = 0; i < TAB_NAMES.length; i++) {
         const dirtyFlags = [st.dirty, st.sprDirty, st.mapDirty, st.sfxDirty, st.musDirty];
         const dirty = dirtyFlags[i] || false;
         const label = ` ${i + 1}:${TAB_NAMES[i]} `;
         const w = label.length * CW;
-        const hovered = mx >= tx && mx < tx + w && my < TAB_H;
+        const hovered = mx >= tx && mx < tx + w && my < tabs.y + tabs.h;
         if (i === st.activeTab) {
-            gfx.rectfill(tx, 0, tx + w - 1, TAB_H - 1, BG);
+            gfx.rectfill(tx, tabs.y, tx + w - 1, tabBottom, BG);
             gfx.print(label, tx, textY, TABFG);
             // underline
-            gfx.line(tx, TAB_H - 1, tx + w - 1, TAB_H - 1, TABFG);
+            gfx.line(tx, tabBottom, tx + w - 1, tabBottom, TABFG);
         } else {
             if (hovered) {
-                gfx.rectfill(tx, 0, tx + w - 1, TAB_H - 1, TABHOV);
+                gfx.rectfill(tx, tabs.y, tx + w - 1, tabBottom, TABHOV);
             }
             gfx.print(label, tx, textY, hovered ? TABFG : TABINACT);
         }
@@ -104,7 +97,7 @@ export function drawTabBar() {
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
         }
         // Click to switch tabs
-        if (mouse.btnp(0) && my < TAB_H && mx >= tx && mx < tx + w) {
+        if (mouse.btnp(0) && my < tabs.y + tabs.h && mx >= tx && mx < tx + w) {
             st.activeTab = i;
             mouse.show(); // restore cursor when leaving sprite editor
         }
@@ -114,16 +107,16 @@ export function drawTabBar() {
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 export function drawFileTabs() {
-    const y = TAB_H;
-    const h = FILE_TAB_H;
+    const { fileTabs } = codeShell();
+    const { y, h } = fileTabs;
     const textY = y + Math.floor((h - CH) / 2);
-    gfx.rectfill(0, y, FB_W - 1, y + h - 1, FILETABBG);
+    fillRect(fileTabs, FILETABBG);
     // Separator between main tab bar and file tabs
-    gfx.line(0, y, FB_W - 1, y, SEPC);
+    gfx.line(fileTabs.x, y, fileTabs.x + fileTabs.w - 1, y, SEPC);
     if (!st.openFiles.length) return;
     const mx = mouse.x();
     const my = mouse.y();
-    let tx = 0;
+    let tx = fileTabs.x;
     for (let i = 0; i < st.openFiles.length; i++) {
         const f = st.openFiles[i];
         const base = f.path.split('/').pop();
@@ -158,18 +151,23 @@ export function drawFileTabs() {
 // ─── Editor drawing ──────────────────────────────────────────────────────────
 
 export function drawEditor() {
-    const editY = EDIT_Y;
-    const footY = FOOT_Y;
-    const gutterPx = GUTTER * CW;
+    const { edit, gutter, text, minimap, scrollbar, footer } = codeShell();
+    const editY = edit.y;
+    const footY = footer.y;
+    const gutterPx = text.x;
+    const textRight = text.x + text.w - 1;
+    const rows = editRows();
+    const cols = editCols();
 
     // ── Vim indicator (right side of mode tab bar) ──
     if (st.vimEnabled) {
-        const tabTextY = Math.floor((TAB_H - CH) / 2);
-        gfx.print('[vim]', FB_W - 6 * CW, tabTextY, GUTFG);
+        const tabs = tabBar();
+        const tabTextY = tabs.y + Math.floor((tabs.h - CH) / 2);
+        gfx.print('[vim]', tabs.x + tabs.w - 6 * CW, tabTextY, GUTFG);
     }
 
     // ── Gutter background ──
-    gfx.rectfill(0, editY, gutterPx - 2, footY - 1, GUTBG);
+    gfx.rectfill(gutter.x, editY, gutter.x + gutter.w - 2, footY - 1, GUTBG);
 
     // ── Use cached block comment and bracket depth state ──
     ensureCaches();
@@ -193,14 +191,14 @@ export function drawEditor() {
     const sel = selOrdered();
 
     // ── Text area ──
-    for (let r = 0; r < EROWS; r++) {
+    for (let r = 0; r < rows; r++) {
         const li = st.oy + r;
         if (li >= st.buf.length) break;
         const py = editY + r * LINE_H;
 
         // Current-line highlight
         if (li === st.cy) {
-            gfx.rectfill(gutterPx, py, FB_W - 1, py + LINE_H - 1, LINEBG);
+            gfx.rectfill(gutterPx, py, textRight, py + LINE_H - 1, LINEBG);
         }
 
         // Selection highlight
@@ -216,9 +214,9 @@ export function drawEditor() {
                     const idx = hits[hi];
                     let x0 = gutterPx + (idx - st.ox) * CW;
                     let x1 = gutterPx + (idx + highlightText.length - st.ox) * CW - 1;
-                    x0 = clamp(x0, gutterPx, FB_W - 1);
-                    x1 = clamp(x1, gutterPx, FB_W - 1);
-                    if (x1 >= x0 && idx + highlightText.length > st.ox && idx < st.ox + ECOLS) {
+                    x0 = clamp(x0, gutterPx, textRight);
+                    x1 = clamp(x1, gutterPx, textRight);
+                    if (x1 >= x0 && idx + highlightText.length > st.ox && idx < st.ox + cols) {
                         gfx.rectfill(x0, py, x1, py + LINE_H - 1, MATCHBG);
                     }
                 }
@@ -234,8 +232,8 @@ export function drawEditor() {
             if (trimEnd < line.length && trimEnd >= st.ox) {
                 let x0 = gutterPx + Math.max(0, trimEnd - st.ox) * CW;
                 let x1 = gutterPx + (line.length - st.ox) * CW - 1;
-                x0 = clamp(x0, gutterPx, FB_W - 1);
-                x1 = clamp(x1, gutterPx, FB_W - 1);
+                x0 = clamp(x0, gutterPx, textRight);
+                x1 = clamp(x1, gutterPx, textRight);
                 if (x1 >= x0) {
                     gfx.rectfill(x0, py, x1, py + LINE_H - 2, TRAILBG);
                 }
@@ -249,7 +247,7 @@ export function drawEditor() {
         const tabW = TAB.length;
         for (let g = tabW; g < indentLevel; g += tabW) {
             const gx = gutterPx + (g - st.ox) * CW - 1;
-            if (gx > gutterPx && gx < FB_W - MINIMAP_W) {
+            if (gx > gutterPx && gx < textRight + 1 - MINIMAP_W) {
                 for (let dy = 0; dy < LINE_H; dy += 2) {
                     gfx.pset(gx, py + dy, GUIDECOL);
                 }
@@ -309,7 +307,7 @@ export function drawEditor() {
                     ch = '\x1a';
                 }
 
-                if (vc >= 0 && vc < ECOLS) {
+                if (vc >= 0 && vc < cols) {
                     if (charCol !== runCol || isBracket) {
                         // Flush previous run
                         if (runStr) gfx.print(runStr, runX, py + LINE_PAD, runCol);
@@ -337,7 +335,7 @@ export function drawEditor() {
     if (matchBracket) {
         const mr = matchBracket.y - st.oy;
         const mc = matchBracket.x - st.ox;
-        if (mr >= 0 && mr < EROWS && mc >= 0 && mc < ECOLS) {
+        if (mr >= 0 && mr < rows && mc >= 0 && mc < cols) {
             const mx2 = gutterPx + mc * CW;
             const my2 = editY + mr * LINE_H;
             gfx.rectfill(mx2, my2 + LINE_PAD, mx2 + CW - 2, my2 + LINE_PAD + CH - 2, BRACKETBG);
@@ -346,19 +344,19 @@ export function drawEditor() {
     }
 
     // ── Scrollbar ──
-    if (st.buf.length > EROWS) {
-        const trackX = FB_W - SCROLLBAR_W;
+    if (st.buf.length > rows) {
+        const trackX = scrollbar.x;
         const trackH = footY - editY;
-        gfx.rectfill(trackX, editY, FB_W - 1, footY - 1, SCROLLBG);
-        const thumbH = Math.max(8, (EROWS / st.buf.length) * trackH) | 0;
+        gfx.rectfill(trackX, editY, textRight, footY - 1, SCROLLBG);
+        const thumbH = Math.max(8, (rows / st.buf.length) * trackH) | 0;
         const thumbY =
-            (editY + (st.oy / Math.max(1, st.buf.length - EROWS)) * (trackH - thumbH)) | 0;
-        gfx.rectfill(trackX, thumbY, FB_W - 1, thumbY + thumbH - 1, SCROLLFG);
+            (editY + (st.oy / Math.max(1, st.buf.length - rows)) * (trackH - thumbH)) | 0;
+        gfx.rectfill(trackX, thumbY, textRight, thumbY + thumbH - 1, SCROLLFG);
     }
 
     // ── Minimap ──
     {
-        const mmX = FB_W - MINIMAP_W - SCROLLBAR_W - 1;
+        const mmX = minimap.x;
         const mmH = footY - editY;
         const totalLines = st.buf.length;
         if (totalLines > 0) {
@@ -386,7 +384,7 @@ export function drawEditor() {
 
             // Draw visible region overlay
             const vrY = (editY + st.oy * scale) | 0;
-            const vrH = Math.max(1, (EROWS * scale) | 0);
+            const vrH = Math.max(1, (rows * scale) | 0);
             gfx.rectfill(mmX - 1, vrY, mmX - 1, Math.min(vrY + vrH, footY - 1), SCROLLFG);
         }
     }
@@ -395,7 +393,7 @@ export function drawEditor() {
     if (st.curOn) {
         const scrX = gutterPx + (st.cx - st.ox) * CW;
         const scrY = editY + (st.cy - st.oy) * LINE_H;
-        if (st.cx >= st.ox && st.cx <= st.ox + ECOLS && st.cy >= st.oy && st.cy < st.oy + EROWS) {
+        if (st.cx >= st.ox && st.cx <= st.ox + cols && st.cy >= st.oy && st.cy < st.oy + rows) {
             if (st.vimEnabled && st.vim !== 'insert') {
                 // Block cursor
                 gfx.rectfill(scrX, scrY + LINE_PAD, scrX + CW - 2, scrY + LINE_PAD + CH - 2, CURFG);
@@ -410,8 +408,8 @@ export function drawEditor() {
     }
 
     // ── Status bar ──
-    gfx.rectfill(0, footY, FB_W - 1, FB_H - 1, FOOTBG);
-    const footTextY = footY + Math.floor((FOOT_H - CH) / 2);
+    fillRect(footer, FOOTBG);
+    const footTextY = footY + Math.floor((footer.h - CH) / 2);
     if (st.vimEnabled && st.vim === 'command') {
         gfx.print(`:${st.vimCmd}_`, gutterPx, footTextY, FG);
     } else {
@@ -429,7 +427,7 @@ export function drawEditor() {
         if (st.msg) right = st.msg;
         if (right) {
             const rw = gfx.textWidth(right);
-            gfx.print(right, FB_W - rw - CW, footTextY, FOOTFG);
+            gfx.print(right, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
         }
     }
 
@@ -444,7 +442,7 @@ export function drawEditor() {
         const popH = st.acItems.length * CH;
         let px = st.acX;
         let py = st.acY;
-        if (px + popW > FB_W) px = FB_W - popW;
+        if (px + popW > textRight + 1) px = textRight + 1 - popW;
         if (py + popH > footY) py = st.acY - LINE_H - popH;
         gfx.rectfill(px, py, px + popW - 1, py + popH - 1, GUTBG);
         gfx.rect(px, py, px + popW - 1, py + popH - 1, SEPC);
@@ -484,11 +482,13 @@ export function drawSelection(
         ec = st.buf[lineIdx].length;
     }
 
-    const gutterPx = GUTTER * CW;
+    const { text } = codeShell();
+    const gutterPx = text.x;
+    const textRight = text.x + text.w - 1;
     let x0 = gutterPx + (sc - st.ox) * CW;
     let x1 = gutterPx + (ec - st.ox) * CW - 1;
-    x0 = clamp(x0, gutterPx, FB_W - 1);
-    x1 = clamp(x1, gutterPx, FB_W - 1);
+    x0 = clamp(x0, gutterPx, textRight);
+    x1 = clamp(x1, gutterPx, textRight);
     if (x1 >= x0) {
         gfx.rectfill(x0, py, x1, py + LINE_H - 1, SELBG);
     }

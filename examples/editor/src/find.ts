@@ -1,7 +1,8 @@
 // ─── Find & Replace ──────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { FB_W, FB_H, CH, GUTTER, CW, FOOT_Y, FOOT_H, FG, GUTFG, HEADBG } from './config.js';
+import { CH, CW, FG, GUTFG, HEADBG } from './config.js';
+import { codeShell, fillRect } from './layout.js';
 import { clamp, ensureVisible, resetBlink, status, modKey, MOD_NAME } from './helpers.js';
 import { selOrdered, pushUndo } from './buffer.js';
 
@@ -115,12 +116,13 @@ export function replaceAll() {
 }
 
 export function drawFind() {
-    const footY = FOOT_Y;
-    const gutterPx = GUTTER * CW;
+    const { text, footer } = codeShell();
+    const footY = footer.y;
+    const gutterPx = text.x;
 
     // Find field on footer row
-    gfx.rectfill(0, footY, FB_W - 1, FB_H - 1, HEADBG);
-    const footTextY = footY + Math.floor((FOOT_H - CH) / 2);
+    fillRect(footer, HEADBG);
+    const footTextY = footY + Math.floor((footer.h - CH) / 2);
     const fl = 'Find: ';
     gfx.print(fl, gutterPx, footTextY, st.findField === 0 ? FG : GUTFG);
     gfx.print(
@@ -133,13 +135,13 @@ export function drawFind() {
     // Hint on right
     const hint = st.findReplace ? `Tab:switch  ${MOD_NAME}+Ent:all` : 'Enter:next  Shift+Ent:prev';
     const hw = gfx.textWidth(hint);
-    gfx.print(hint, FB_W - hw - CW, footTextY, GUTFG);
+    gfx.print(hint, footer.x + footer.w - hw - CW, footTextY, GUTFG);
 
     // Replace field one row above footer
     if (st.findReplace) {
-        const replY = footY - FOOT_H;
-        gfx.rectfill(0, replY, FB_W - 1, replY + FOOT_H - 1, HEADBG);
-        const replTextY = replY + Math.floor((FOOT_H - CH) / 2);
+        const replY = footY - footer.h;
+        gfx.rectfill(footer.x, replY, footer.x + footer.w - 1, footY - 1, HEADBG);
+        const replTextY = replY + Math.floor((footer.h - CH) / 2);
         const rl = 'Repl: ';
         gfx.print(rl, gutterPx, replTextY, st.findField === 1 ? FG : GUTFG);
         gfx.print(
@@ -177,10 +179,11 @@ export function updateGoto() {
 }
 
 export function drawGoto() {
-    const footY = FOOT_Y;
-    const gutterPx = GUTTER * CW;
-    gfx.rectfill(0, footY, FB_W - 1, FB_H - 1, HEADBG);
-    const footTextY = footY + Math.floor((FOOT_H - CH) / 2);
+    const { text, footer } = codeShell();
+    const footY = footer.y;
+    const gutterPx = text.x;
+    fillRect(footer, HEADBG);
+    const footTextY = footY + Math.floor((footer.h - CH) / 2);
     const gl = 'Go to line: ';
     gfx.print(gl, gutterPx, footTextY, FG);
     gfx.print(`${st.gotoText}_`, gutterPx + gl.length * CW, footTextY, FG);

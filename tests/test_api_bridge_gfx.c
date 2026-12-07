@@ -533,6 +533,196 @@ static void test_gfx_sheet_create_rejects_huge_sizes(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// ui.layout
+// ------------------------------------------------------------------
+
+// Evaluate `expr` and return whether it throws an error named `name`
+static bool prv_throws(test_ctx_t *tc, const char *expr, const char *name)
+{
+    char code[1024];
+
+    snprintf(code,
+             sizeof(code),
+             "(function () { try { %s; return 'none'; } catch (e) { return e.name; } })() === '%s'",
+             expr,
+             name);
+    return prv_eval_bool(tc, code);
+}
+
+// The editor's sprite tab: a 17 px tab row, 160 px sheet, 2 px divider, 14 px footer
+static void test_ui_layout_editor_shell(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "var L = ui.layout(ui.rect(0, 0, 640, 360), { dir: 'col', children: ["
+                  "  { id: 'tabs', h: 17 },"
+                  "  { id: 'body', dir: 'row', grow: 1, children: ["
+                  "    { id: 'sheet', w: 160 },"
+                  "    { id: 'divider', w: 2 },"
+                  "    { id: 'canvas', grow: 1 },"
+                  "  ] },"
+                  "  { id: 'footer', h: 14 },"
+                  "] });"
+                  "function same(r, x, y, w, h) {"
+                  "  return r.x === x && r.y === y && r.w === w && r.h === h;"
+                  "}");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.tabs, 0, 0, 640, 17)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.body, 0, 17, 640, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.sheet, 0, 17, 160, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.divider, 160, 17, 2, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.canvas, 162, 17, 478, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.footer, 0, 346, 640, 14)"));
+    // Nodes are returned in document order
+    DTR_ASSERT(
+        prv_eval_bool(tc, "Object.keys(L).join() === 'tabs,body,sheet,divider,canvas,footer'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_layout_properties(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "function same(r, x, y, w, h) {"
+                  "  return r.x === x && r.y === y && r.w === w && r.h === h;"
+                  "}");
+
+    // pad as [top, right, bottom, left], plus gap
+    prv_eval_void(tc,
+                  "var L = ui.layout({ x: 10, y: 10, w: 100, h: 50 },"
+                  "  { pad: [1, 2, 3, 4], gap: 6, children: ["
+                  "    { id: 'a', grow: 1 }, { id: 'b', grow: 1 } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 14, 11, 44, 46)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 64, 11, 44, 46)"));
+
+    // pad as a single number
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 20, 20),"
+                  "  { pad: 3, children: [{ id: 'a', grow: 1 }] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 3, 3, 14, 14)"));
+    // Nodes without an id take up space but are not returned
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(L).join() === 'a'"));
+
+    // justify and align by name, alignSelf override
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 100, 50),"
+                  "  { justify: 'between', align: 'center', children: ["
+                  "    { id: 'a', w: 10, h: 10 },"
+                  "    { id: 'b', w: 10, h: 10, alignSelf: 'end' } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 20, 10, 10)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 90, 40, 10, 10)"));
+
+    // min/max limits and shrink
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 100, 10), { children: ["
+                  "    { id: 'a', grow: 1, maxW: 20 },"
+                  "    { id: 'b', grow: 1, maxW: Infinity },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "L.a.w === 20 && L.b.w === 80"));
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 100, 10), { children: ["
+                  "    { id: 'a', w: 100, minW: 80 },"
+                  "    { id: 'b', w: 100 },"
+                  "    { id: 'c', w: 0, minH: 30, shrink: 0 },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "L.a.w === 80 && L.b.w === 20 && L.c.h === 30"));
+
+    // Children packed at the end of a growing parent overlay its right edge
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 30, 640, 316), { children: ["
+                  "    { id: 'gutter', w: 25 },"
+                  "    { id: 'text', grow: 1, justify: 'end', children: ["
+                  "      { id: 'minimap', w: 10 }, { w: 1 }, { id: 'scrollbar', w: 2 } ] },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.text, 25, 30, 615, 316)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.minimap, 627, 30, 10, 316)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.scrollbar, 638, 30, 2, 316)"));
+
+    // Ids are plain keys, even ones that exist on Object.prototype
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 0, 10, 10),"
+                  "  { id: 'constructor', children: [{ id: 7, grow: 1 }] });");
+    DTR_ASSERT(prv_eval_bool(tc, "L.constructor.w === 10 && L[7].w === 10"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_layout_text(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "var L = ui.layout(ui.rect(0, 0, 200, 100), { align: 'start', children: ["
+                  "  { id: 'label', text: 'SAVE' },"
+                  "  { id: 'button', text: 'SAVE', pad: [1, 3, 1, 3] },"
+                  "  { id: 'fixed', text: 'SAVE', w: 50 },"
+                  "] });");
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.textWidth('SAVE') > 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.label.w === gfx.textWidth('SAVE')"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.label.h === gfx.textHeight('SAVE')"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.button.w === gfx.textWidth('SAVE') + 6"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.button.h === gfx.textHeight('SAVE') + 2"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.button.x === L.label.w"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.fixed.w === 50"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_layout_errors(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "var R = ui.rect(0, 0, 100, 100);"
+                  "function chain(depth) {"
+                  "  var node = {};"
+                  "  for (var i = 1; i < depth; i++) node = { children: [node] };"
+                  "  return node;"
+                  "}"
+                  "function wide(count) {"
+                  "  var kids = [];"
+                  "  for (var i = 0; i < count; i++) kids.push({});"
+                  "  return { children: kids };"
+                  "}");
+
+    DTR_ASSERT(prv_throws(tc, "ui.layout()", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(5, {})", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, 5)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, [])", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { children: [null] })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { children: {} })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { dir: 'diagonal' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { justify: 'middle' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { align: 'auto' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { id: 'a', children: [{ id: 'a' }] })", "TypeError"));
+
+    // Limits: 256 nodes and 16 levels are accepted, one more is not
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, wide(255))", "none"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, wide(256))", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, chain(16))", "none"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, chain(17))", "RangeError"));
+
+    // An exception thrown while reading the spec propagates unchanged
+    DTR_ASSERT(prv_throws(tc,
+                          "ui.layout(R, { children: [{ get w() { throw new EvalError('x'); } }] })",
+                          "EvalError"));
+
+    // A failed call leaves the API usable
+    DTR_ASSERT(prv_eval_bool(tc, "ui.layout(R, { id: 'ok' }).ok.w === 100"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge_gfx");
@@ -565,11 +755,15 @@ int main(void)
     DTR_RUN_TEST(test_postfx_clear);
     DTR_RUN_TEST(test_postfx_save_restore);
 
-    // UI API — 4 tests
+    // UI API — 8 tests
     DTR_RUN_TEST(test_ui_rect);
     DTR_RUN_TEST(test_ui_inset);
     DTR_RUN_TEST(test_ui_hsplit);
     DTR_RUN_TEST(test_ui_vsplit);
+    DTR_RUN_TEST(test_ui_layout_editor_shell);
+    DTR_RUN_TEST(test_ui_layout_properties);
+    DTR_RUN_TEST(test_ui_layout_text);
+    DTR_RUN_TEST(test_ui_layout_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
 

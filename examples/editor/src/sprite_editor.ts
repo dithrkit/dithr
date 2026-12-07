@@ -8,21 +8,9 @@
 //
 
 import { st } from './state.js';
-import {
-    FB_W,
-    FB_H,
-    CW,
-    CH,
-    TAB_H,
-    FG,
-    GUTFG,
-    FOOTBG,
-    FOOTFG,
-    GRIDC,
-    PANELBG,
-    SEPC,
-} from './config.js';
+import { CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { screenLayout, screenRect, fillRect } from './layout.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -37,19 +25,11 @@ interface SpriteOp {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const SPR_FOOT_H = CH * 2 - 2; // footer height (12px)
+const SPR_FOOT_H = CH * 2 - 2; // footer height (14px)
 
-const SPR_GRID_X = 0;
-const SPR_GRID_Y = TAB_H + 1; // below tab bar + 1px separator gap
 const SPR_GRID_COLS = 16; // sprites per row in sheet overview
 const SPR_GRID_CELL = 10; // pixels per cell in the overview
 const SPR_GRID_W = SPR_GRID_COLS * SPR_GRID_CELL; // 160
-const SPR_GRID_H = FB_H - SPR_GRID_Y - SPR_FOOT_H; // full height minus header gap and footer
-
-const SPR_CANVAS_X = SPR_GRID_W + 2;
-const SPR_CANVAS_Y = TAB_H + 1;
-const SPR_CANVAS_H = FB_H - SPR_CANVAS_Y - SPR_FOOT_H; // full canvas area height
-const SPR_CANVAS_W = FB_W - SPR_GRID_W - 2; // canvas area width
 
 const SPR_PAL_CELL = 10; // palette swatch size
 const SPR_PAL_COLS = 16; // colors per row
@@ -216,9 +196,34 @@ function selBase(sheetCols: number) {
     return { x: selCol * 8, y: selRow * 8 };
 }
 
+// ─── Shell layout ────────────────────────────────────────────────────────────
+//
+// The fixed panels of the tab: the sheet overview (with the palette below it)
+// on the left, the drawing canvas filling the rest, and the footer.
+
+function shellLayout() {
+    return screenLayout('sprites', () => ({
+        dir: 'col',
+        children: [
+            { id: 'tabs', h: TAB_H + 1 }, // tab bar + 1px separator
+            {
+                dir: 'row',
+                grow: 1,
+                children: [
+                    { id: 'sheet', w: SPR_GRID_W },
+                    { id: 'divider', w: 2 },
+                    { id: 'canvas', grow: 1 },
+                ],
+            },
+            { id: 'footer', h: SPR_FOOT_H },
+        ],
+    }));
+}
+
 // ─── Shared layout computation ───────────────────────────────────────────────
 
 function computeLayout() {
+    const { sheet, canvas } = shellLayout();
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     const sheetCols = Math.floor(sw / 8);
@@ -227,21 +232,21 @@ function computeLayout() {
     const { tw: cw, th: ch } = canvasTileSize();
 
     const totalRows = Math.ceil(sprCount / SPR_GRID_COLS);
-    const maxVisRows = Math.floor(SPR_GRID_H / SPR_GRID_CELL);
+    const maxVisRows = Math.floor(sheet.h / SPR_GRID_CELL);
     const visRows = Math.min(maxVisRows, totalRows - st.sprScrollY);
     const gridContentH = visRows * SPR_GRID_CELL;
 
-    const autoZoom = Math.floor(Math.min(SPR_CANVAS_W, SPR_CANVAS_H) / Math.max(cw, ch));
+    const autoZoom = Math.floor(Math.min(canvas.w, canvas.h) / Math.max(cw, ch));
     const zoom = st.sprZoom > 0 ? st.sprZoom : autoZoom;
     const canvasPixW = zoom * cw;
     const canvasPixH = zoom * ch;
-    const canvasOx = SPR_CANVAS_X + Math.floor((SPR_CANVAS_W - canvasPixW) / 2) + st.sprPanX;
-    const canvasOy = SPR_CANVAS_Y + Math.floor((SPR_CANVAS_H - canvasPixH) / 2) + st.sprPanY;
+    const canvasOx = canvas.x + Math.floor((canvas.w - canvasPixW) / 2) + st.sprPanX;
+    const canvasOy = canvas.y + Math.floor((canvas.h - canvasPixH) / 2) + st.sprPanY;
 
-    const palX = SPR_GRID_X;
-    const palY = SPR_GRID_Y + gridContentH + 2;
+    const palX = sheet.x;
+    const palY = sheet.y + gridContentH + 2;
     const palTotalRows = Math.ceil(256 / SPR_PAL_COLS);
-    const palAvailH = FB_H - SPR_FOOT_H - palY;
+    const palAvailH = sheet.y + sheet.h - palY;
     const palVisRows = Math.min(palTotalRows, Math.floor(palAvailH / SPR_PAL_CELL));
     const palMaxScroll = Math.max(0, palTotalRows - palVisRows);
     const palH = palVisRows * SPR_PAL_CELL;
@@ -488,6 +493,7 @@ export function saveSpritesToDisk() {
 // ─── Update ──────────────────────────────────────────────────────────────────
 
 export function updateSpriteEditor(dt: number) {
+    const { sheet, canvas } = shellLayout();
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
@@ -530,7 +536,7 @@ export function updateSpriteEditor(dt: number) {
                 st.sprSel = n;
                 // Scroll grid to show selected sprite
                 const row = Math.floor(n / SPR_GRID_COLS);
-                const maxVis = Math.floor(SPR_GRID_H / SPR_GRID_CELL);
+                const maxVis = Math.floor(sheet.h / SPR_GRID_CELL);
                 if (row < st.sprScrollY || row >= st.sprScrollY + maxVis) {
                     st.sprScrollY = clamp(
                         row,
@@ -570,13 +576,13 @@ export function updateSpriteEditor(dt: number) {
     // ── Sheet grid interaction (click to select sprite) ──
     if (
         mPress &&
-        mx >= SPR_GRID_X &&
-        mx < SPR_GRID_X + SPR_GRID_W &&
-        my >= SPR_GRID_Y &&
-        my < SPR_GRID_Y + gridContentH
+        mx >= sheet.x &&
+        mx < sheet.x + SPR_GRID_W &&
+        my >= sheet.y &&
+        my < sheet.y + gridContentH
     ) {
-        let gx = Math.floor((mx - SPR_GRID_X) / SPR_GRID_CELL);
-        let gy = Math.floor((my - SPR_GRID_Y) / SPR_GRID_CELL) + st.sprScrollY;
+        let gx = Math.floor((mx - sheet.x) / SPR_GRID_CELL);
+        let gy = Math.floor((my - sheet.y) / SPR_GRID_CELL) + st.sprScrollY;
         // Snap to top-left of multi-tile block
         gx -= gx % st.sprSizeW;
         gy -= gy % st.sprSizeH;
@@ -593,18 +599,15 @@ export function updateSpriteEditor(dt: number) {
 
     // Scroll sheet grid
     if (
-        mx >= SPR_GRID_X &&
-        mx < SPR_GRID_X + SPR_GRID_W &&
-        my >= SPR_GRID_Y &&
-        my < SPR_GRID_Y + gridContentH
+        mx >= sheet.x &&
+        mx < sheet.x + SPR_GRID_W &&
+        my >= sheet.y &&
+        my < sheet.y + gridContentH
     ) {
         st.sprScrollY = clamp(
             st.sprScrollY - wheel,
             0,
-            Math.max(
-                0,
-                Math.ceil(sprCount / SPR_GRID_COLS) - Math.floor(SPR_GRID_H / SPR_GRID_CELL),
-            ),
+            Math.max(0, Math.ceil(sprCount / SPR_GRID_COLS) - Math.floor(sheet.h / SPR_GRID_CELL)),
         );
     }
 
@@ -613,10 +616,7 @@ export function updateSpriteEditor(dt: number) {
     // ── Middle-click pan ──
     const midBtn = mouse.btn(1);
     const inCanvas =
-        mx >= SPR_CANVAS_X &&
-        mx < SPR_CANVAS_X + SPR_CANVAS_W &&
-        my >= SPR_CANVAS_Y &&
-        my < SPR_CANVAS_Y + SPR_CANVAS_H;
+        mx >= canvas.x && mx < canvas.x + canvas.w && my >= canvas.y && my < canvas.y + canvas.h;
     if (midBtn && inCanvas) {
         if (!st.sprPanning) st.sprPanning = true;
         st.sprPanX += mouse.dx();
@@ -1364,10 +1364,11 @@ export function drawSpriteEditor() {
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     if (sw === 0 || sh === 0) {
-        gfx.print('No spritesheet loaded', 10, FB_H / 2, FG);
+        gfx.print('No spritesheet loaded', 10, screenRect().h / 2, FG);
         return;
     }
 
+    const { tabs, sheet, divider, canvas, footer } = shellLayout();
     const lay = computeLayout();
     const tileW = 8;
     const tileH = 8;
@@ -1379,27 +1380,22 @@ export function drawSpriteEditor() {
     const { gridContentH } = lay;
 
     // ── Panel backgrounds (distinct from header/footer) ──
-    gfx.rectfill(
-        SPR_GRID_X,
-        SPR_GRID_Y,
-        SPR_GRID_X + SPR_GRID_W - 1,
-        SPR_GRID_Y + gridContentH - 1,
-        PANELBG,
-    );
-    gfx.rectfill(SPR_CANVAS_X, SPR_CANVAS_Y, FB_W - 1, FB_H - SPR_FOOT_H - 1, PANELBG);
+    gfx.rectfill(sheet.x, sheet.y, sheet.x + SPR_GRID_W - 1, sheet.y + gridContentH - 1, PANELBG);
+    fillRect(canvas, PANELBG);
 
     // ── Separator lines ──
-    gfx.line(0, TAB_H, FB_W - 1, TAB_H, SEPC); // below tab bar
-    gfx.line(SPR_GRID_W, SPR_GRID_Y, SPR_GRID_W, FB_H - SPR_FOOT_H - 1, SEPC); // left/right divider
-    gfx.line(0, FB_H - SPR_FOOT_H, FB_W - 1, FB_H - SPR_FOOT_H, SEPC); // above footer
+    const tabsBottom = tabs.y + tabs.h - 1;
+    gfx.line(tabs.x, tabsBottom, tabs.x + tabs.w - 1, tabsBottom, SEPC); // below tab bar
+    gfx.line(divider.x, divider.y, divider.x, divider.y + divider.h - 1, SEPC); // left/right divider
+    gfx.line(footer.x, footer.y, footer.x + footer.w - 1, footer.y, SEPC); // above footer
 
     // Draw sprite thumbnails
     for (let r = 0; r < visRows; r++) {
         for (let c = 0; c < SPR_GRID_COLS; c++) {
             const idx = (r + st.sprScrollY) * SPR_GRID_COLS + c;
             if (idx >= sprCount) break;
-            const dx = SPR_GRID_X + c * SPR_GRID_CELL;
-            const dy = SPR_GRID_Y + r * SPR_GRID_CELL;
+            const dx = sheet.x + c * SPR_GRID_CELL;
+            const dy = sheet.y + r * SPR_GRID_CELL;
             const srcX = (idx % sheetCols) * tileW;
             const srcY = Math.floor(idx / sheetCols) * tileH;
             gfx.sspr(srcX, srcY, tileW, tileH, dx, dy, SPR_GRID_CELL, SPR_GRID_CELL);
@@ -1408,12 +1404,12 @@ export function drawSpriteEditor() {
 
     // Grid lines in sheet selector
     for (let gc = 1; gc < SPR_GRID_COLS; gc++) {
-        const gx = SPR_GRID_X + gc * SPR_GRID_CELL;
-        gfx.line(gx, SPR_GRID_Y, gx, SPR_GRID_Y + visRows * SPR_GRID_CELL - 1, SEPC);
+        const gx = sheet.x + gc * SPR_GRID_CELL;
+        gfx.line(gx, sheet.y, gx, sheet.y + visRows * SPR_GRID_CELL - 1, SEPC);
     }
     for (let gr = 1; gr <= visRows; gr++) {
-        const gy = SPR_GRID_Y + gr * SPR_GRID_CELL;
-        gfx.line(SPR_GRID_X, gy, SPR_GRID_X + SPR_GRID_W - 1, gy, SEPC);
+        const gy = sheet.y + gr * SPR_GRID_CELL;
+        gfx.line(sheet.x, gy, sheet.x + SPR_GRID_W - 1, gy, SEPC);
     }
 
     // Highlight selected multi-tile region (draw if any part visible)
@@ -1421,9 +1417,9 @@ export function drawSpriteEditor() {
     const selRow = Math.floor(st.sprSel / sheetCols);
     const gridSelRow = selRow - st.sprScrollY;
     if (gridSelRow + st.sprSizeH > 0 && gridSelRow < visRows) {
-        gfx.clip(SPR_GRID_X, SPR_GRID_Y, SPR_GRID_W, gridContentH);
-        const hx = SPR_GRID_X + selCol * SPR_GRID_CELL;
-        const hy = SPR_GRID_Y + gridSelRow * SPR_GRID_CELL;
+        gfx.clip(sheet.x, sheet.y, SPR_GRID_W, gridContentH);
+        const hx = sheet.x + selCol * SPR_GRID_CELL;
+        const hy = sheet.y + gridSelRow * SPR_GRID_CELL;
         gfx.rect(
             hx,
             hy,
@@ -1442,7 +1438,7 @@ export function drawSpriteEditor() {
     const { canvasOy } = lay;
 
     // Clip canvas drawing to the canvas panel area
-    gfx.clip(SPR_CANVAS_X, SPR_CANVAS_Y, SPR_CANVAS_W, SPR_CANVAS_H);
+    gfx.clip(canvas.x, canvas.y, canvas.w, canvas.h);
 
     // Background
     gfx.rectfill(canvasOx - 1, canvasOy - 1, canvasOx + canvasPixW, canvasOy + canvasPixH, GRIDC);
@@ -1604,8 +1600,8 @@ export function drawSpriteEditor() {
     const prevScale = 2;
     const prevW = cw * prevScale;
     const prevH = ch * prevScale;
-    const prevX = FB_W - prevW - 4;
-    const prevY = SPR_CANVAS_Y + 2;
+    const prevX = canvas.x + canvas.w - prevW - 4;
+    const prevY = canvas.y + 2;
     gfx.rectfill(prevX - 1, prevY - 1, prevX + prevW, prevY + prevH, GRIDC);
     gfx.sspr(base.x, base.y, cw, ch, prevX, prevY, prevW, prevH);
 
@@ -1633,7 +1629,7 @@ export function drawSpriteEditor() {
     const { palH } = lay;
 
     // Separator line between grid and palette
-    gfx.line(SPR_GRID_X, palY - 1, SPR_GRID_X + SPR_GRID_W - 1, palY - 1, SEPC);
+    gfx.line(sheet.x, palY - 1, sheet.x + SPR_GRID_W - 1, palY - 1, SEPC);
 
     // Clip palette drawing to its area
     gfx.clip(palX, palY, SPR_GRID_W, palH);
@@ -1673,16 +1669,16 @@ export function drawSpriteEditor() {
     }
 
     // ── Shortcuts (right panel, below canvas) ──
-    const shortcutsY = FB_H - SPR_FOOT_H - (CH + 2) * 2 - 2;
+    const shortcutsY = footer.y - (CH + 2) * 2 - 2;
     gfx.print(
         'B:pen E:era F:fill R:rect L:lin O:cir S:sel  G:fill M:size N:goto',
-        SPR_CANVAS_X,
+        canvas.x,
         shortcutsY,
         GUTFG,
     );
     gfx.print(
         'P:anim A/Sh+A:range [/]:fps  Sh+X/Y:mir  -/=:col  Home:reset  Esc:cancel',
-        SPR_CANVAS_X,
+        canvas.x,
         shortcutsY + CH + 2,
         GUTFG,
     );
@@ -1691,17 +1687,17 @@ export function drawSpriteEditor() {
     if (st.sprGoto) {
         const goTxt = `Go to sprite #: ${st.sprGotoTxt}_`;
         const goW = gfx.textWidth(goTxt) + CW * 2;
-        const goX = SPR_CANVAS_X + Math.floor((SPR_CANVAS_W - goW) / 2);
-        const goY = SPR_CANVAS_Y + Math.floor(SPR_CANVAS_H / 2) - CH;
+        const goX = canvas.x + Math.floor((canvas.w - goW) / 2);
+        const goY = canvas.y + Math.floor(canvas.h / 2) - CH;
         gfx.rectfill(goX - 2, goY - 2, goX + goW + 1, goY + CH + 3, FOOTBG);
         gfx.rect(goX - 2, goY - 2, goX + goW + 1, goY + CH + 3, FG);
         gfx.print(goTxt, goX + CW, goY + 1, FG);
     }
 
     // ── Footer (status bar) ──
-    const footY = FB_H - SPR_FOOT_H;
-    gfx.rectfill(0, footY, FB_W - 1, FB_H - 1, FOOTBG);
-    const footTextY = footY + Math.floor((SPR_FOOT_H - CH) / 2);
+    const footY = footer.y;
+    fillRect(footer, FOOTBG);
+    const footTextY = footY + Math.floor((footer.h - CH) / 2);
     gfx.print(`TOOL:${SPR_TOOLS[st.sprTool]}${st.sprFilled ? '*' : ''}`, 1 * CW, footTextY, FOOTFG);
     gfx.print(`COL:${st.sprCol}`, 14 * CW, footTextY, FOOTFG);
     gfx.rectfill(19 * CW, footTextY, 19 * CW + CH - 1, footTextY + CH - 1, st.sprCol);
@@ -1736,6 +1732,6 @@ export function drawSpriteEditor() {
     // Timed status message (right-aligned, like code editor footer)
     if (st.msg) {
         const rw = gfx.textWidth(st.msg);
-        gfx.print(st.msg, FB_W - rw - CW, footTextY, FOOTFG);
+        gfx.print(st.msg, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
     }
 }

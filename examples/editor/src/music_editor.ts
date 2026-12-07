@@ -7,21 +7,9 @@
 // All 4 channels play simultaneously via the C synth voice pool.
 
 import { st } from './state.js';
-import {
-    FB_W,
-    FB_H,
-    CW,
-    TAB_H,
-    FG,
-    BG,
-    PANELBG,
-    SEPC,
-    GUTFG,
-    FOOTBG,
-    FOOTFG,
-    TAB_SFX,
-} from './config.js';
+import { CW, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { tabLayout, fillRect } from './layout.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
@@ -31,8 +19,26 @@ const ROW_H = 12;
 const COL_W = 40;
 const LABEL_W = 36;
 const NUM_CHANNELS = 4;
-const _GRID_X = 0;
-const GRID_Y = TAB_H + TOOLBAR_H;
+
+// Toolbar on top, then the pattern grid: a channel header row above the
+// scrolling pattern rows.
+function musShell() {
+    return tabLayout('music', FOOT_H, () => ({
+        dir: 'col',
+        children: [
+            { id: 'toolbar', h: TOOLBAR_H },
+            {
+                id: 'grid',
+                dir: 'col',
+                grow: 1,
+                children: [
+                    { id: 'header', h: ROW_H },
+                    { id: 'rows', grow: 1 },
+                ],
+            },
+        ],
+    }));
+}
 
 // Flow flag constants
 const FLAG_NONE = 0;
@@ -550,8 +556,9 @@ function handleMusMouse() {
     const mx = mouse.x();
     const my = mouse.y();
 
-    const dataY = GRID_Y + ROW_H; // skip channel header row
-    if (mouse.btnp(0) && my >= dataY && my < FB_H - FOOT_H) {
+    const { grid, rows } = musShell();
+    const dataY = rows.y; // skip channel header row
+    if (mouse.btnp(0) && my >= dataY && my < rows.y + rows.h) {
         const row = Math.floor((my - dataY) / ROW_H) + st.musScrollY;
         const col = Math.floor((mx - LABEL_W) / COL_W);
         if (row >= 0 && row < 64 && col >= 0 && col < NUM_CHANNELS && mx >= LABEL_W) {
@@ -566,19 +573,19 @@ function handleMusMouse() {
     // Scroll
     const wheel = mouse.wheel();
     if (wheel !== 0) {
-        const maxRows = Math.floor((FB_H - GRID_Y - FOOT_H) / ROW_H);
+        const maxRows = Math.floor(grid.h / ROW_H);
         st.musScrollY = clamp(st.musScrollY - wheel, 0, Math.max(0, 64 - maxRows));
     }
 }
 
 function ensureMusVisible() {
-    const visRows = Math.floor((FB_H - GRID_Y - FOOT_H) / ROW_H);
+    const visRows = Math.floor(musShell().grid.h / ROW_H);
     if (st.musSel < st.musScrollY) st.musScrollY = st.musSel;
     if (st.musSel >= st.musScrollY + visRows) st.musScrollY = st.musSel - visRows + 1;
 }
 
 function ensurePlayRowVisible() {
-    const visRows = Math.floor((FB_H - GRID_Y - FOOT_H - ROW_H) / ROW_H);
+    const visRows = Math.floor(musShell().rows.h / ROW_H);
     if (st.musPlayRow < st.musScrollY) st.musScrollY = st.musPlayRow;
     if (st.musPlayRow >= st.musScrollY + visRows) st.musScrollY = st.musPlayRow - visRows + 1;
 }
@@ -589,9 +596,12 @@ export function drawMusicEditor() {
     ensurePatterns();
 
     // Toolbar
-    const tbY = TAB_H;
-    gfx.rectfill(0, tbY, FB_W - 1, tbY + TOOLBAR_H - 1, FOOTBG);
-    gfx.line(0, tbY + TOOLBAR_H - 1, FB_W - 1, tbY + TOOLBAR_H - 1, SEPC);
+    const { toolbar, grid, header, rows, footer } = musShell();
+    const right = grid.x + grid.w - 1;
+    const tbY = toolbar.y;
+    const tbBottom = tbY + toolbar.h - 1;
+    fillRect(toolbar, FOOTBG);
+    gfx.line(toolbar.x, tbBottom, right, tbBottom, SEPC);
     let tbLabel = 'MUSIC PATTERNS';
     if (st.musRenaming) {
         tbLabel = `NAME: ${st.musRenameTxt}_`;
@@ -600,17 +610,17 @@ export function drawMusicEditor() {
     }
     gfx.print(tbLabel, 4, tbY + 3, st.musRenaming ? 11 : FG);
     if (st.musPlaying) {
-        gfx.print('\u25A0 STOP', FB_W - 40, tbY + 3, 8);
+        gfx.print('\u25A0 STOP', right + 1 - 40, tbY + 3, 8);
     } else {
-        gfx.print('\u25B6 PLAY', FB_W - 40, tbY + 3, PLAY_COL);
+        gfx.print('\u25B6 PLAY', right + 1 - 40, tbY + 3, PLAY_COL);
     }
 
     // Background
-    gfx.rectfill(0, GRID_Y, FB_W - 1, FB_H - FOOT_H - 1, BG);
+    fillRect(grid, BG);
 
     // Channel headers
-    gfx.rectfill(0, GRID_Y, FB_W - 1, GRID_Y + ROW_H - 1, PANELBG);
-    gfx.print('PAT', 4, GRID_Y + 2, GUTFG);
+    fillRect(header, PANELBG);
+    gfx.print('PAT', 4, header.y + 2, GUTFG);
     for (let c = 0; c < NUM_CHANNELS; c++) {
         const cx = LABEL_W + c * COL_W;
         const isSelCol = c === st.musCol;
@@ -625,16 +635,16 @@ export function drawMusicEditor() {
                 }
             }
         }
-        gfx.print(`CH${c}`, cx + 8, GRID_Y + 2, muted ? 17 : isSelCol ? FG : CH_COLS[c]);
-        if (soloed) gfx.print('S', cx + COL_W - 12, GRID_Y + 2, 11);
-        else if (muted) gfx.print('M', cx + COL_W - 12, GRID_Y + 2, 8);
+        gfx.print(`CH${c}`, cx + 8, header.y + 2, muted ? 17 : isSelCol ? FG : CH_COLS[c]);
+        if (soloed) gfx.print('S', cx + COL_W - 12, header.y + 2, 11);
+        else if (muted) gfx.print('M', cx + COL_W - 12, header.y + 2, 8);
     }
     // Flag column header
-    gfx.print('FLG', LABEL_W + NUM_CHANNELS * COL_W + 4, GRID_Y + 2, GUTFG);
+    gfx.print('FLG', LABEL_W + NUM_CHANNELS * COL_W + 4, header.y + 2, GUTFG);
 
     // Pattern rows
-    const visRows = Math.floor((FB_H - GRID_Y - FOOT_H - ROW_H) / ROW_H);
-    const dataY = GRID_Y + ROW_H;
+    const visRows = Math.floor(rows.h / ROW_H);
+    const dataY = rows.y;
 
     for (let i = 0; i < visRows; i++) {
         const row = i + st.musScrollY;
@@ -646,16 +656,16 @@ export function drawMusicEditor() {
 
         // Row background
         if (isPlay) {
-            gfx.rectfill(0, yy, FB_W - 1, yy + ROW_H - 2, 1);
+            gfx.rectfill(rows.x, yy, right, yy + ROW_H - 2, 1);
             // Progress bar: filled portion of pattern duration
             const dur = patternDuration(st.musPlayRow);
             if (dur > 0) {
                 const frac = Math.min((sys.time() - st.musPlayStart) / dur, 1);
-                const pw = Math.floor(frac * (FB_W - 1));
+                const pw = Math.floor(frac * (rows.w - 1));
                 gfx.rectfill(0, yy + ROW_H - 2, pw, yy + ROW_H - 2, PLAY_COL);
             }
         } else if (isSel) {
-            gfx.rectfill(0, yy, FB_W - 1, yy + ROW_H - 2, 17);
+            gfx.rectfill(rows.x, yy, right, yy + ROW_H - 2, 17);
         }
 
         // Pattern number + name
@@ -691,7 +701,7 @@ export function drawMusicEditor() {
         }
 
         // Row separator
-        gfx.line(0, yy + ROW_H - 1, FB_W - 1, yy + ROW_H - 1, 17);
+        gfx.line(rows.x, yy + ROW_H - 1, right, yy + ROW_H - 1, 17);
     }
 
     // ── Loop bracket visualization ──
@@ -725,13 +735,13 @@ export function drawMusicEditor() {
     // Column separators
     for (let c = 0; c <= NUM_CHANNELS; c++) {
         const cx = LABEL_W + c * COL_W;
-        gfx.line(cx, GRID_Y, cx, FB_H - FOOT_H - 1, SEPC);
+        gfx.line(cx, grid.y, cx, grid.y + grid.h - 1, SEPC);
     }
 
     // Footer
-    const fy = FB_H - FOOT_H;
-    gfx.rectfill(0, fy, FB_W - 1, FB_H - 1, FOOTBG);
-    gfx.line(0, fy, FB_W - 1, fy, SEPC);
+    const fy = footer.y;
+    fillRect(footer, FOOTBG);
+    gfx.line(footer.x, fy, footer.x + footer.w - 1, fy, SEPC);
     const ty = fy + 3;
     gfx.print(`PAT:${st.musSel < 10 ? '0' : ''}${st.musSel}`, 4, ty, FOOTFG);
     gfx.print(`CH:${st.musCol}`, 56, ty, FOOTFG);
@@ -744,6 +754,6 @@ export function drawMusicEditor() {
     }
     if (st.msg) {
         const msgW = st.msg.length * CW;
-        gfx.print(st.msg, FB_W - msgW - 4, ty, FG);
+        gfx.print(st.msg, footer.x + footer.w - msgW - 4, ty, FG);
     }
 }

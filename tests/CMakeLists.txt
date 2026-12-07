@@ -119,6 +119,7 @@ dtr_add_test(test_cam test_cam.c LINK_LIB dithr_core_test)
 
 # --- UI layout tests ---
 dtr_add_test(test_ui test_ui.c LINK_LIB dithr_core_test)
+dtr_add_test(test_ui_flex test_ui_flex.c LINK_LIB dithr_core_test)
 
 # --- Map tests ---
 dtr_add_test(test_map test_map.c)
