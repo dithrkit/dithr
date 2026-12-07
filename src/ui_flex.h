@@ -37,6 +37,8 @@ extern "C" {
 #define DTR_UI_FLEX_MAX_FACTOR 10000.0f
 /** Largest percentage; larger inputs are clamped. */
 #define DTR_UI_FLEX_MAX_PERCENT 10000.0f
+/** Largest aspect ratio; its inverse is the smallest. Others are clamped. */
+#define DTR_UI_FLEX_MAX_ASPECT 1000.0f
 /** Most layout passes one solve makes while wrapped sizes settle. */
 #define DTR_UI_FLEX_MAX_PASSES (DTR_UI_FLEX_MAX_DEPTH + 1)
 
@@ -136,6 +138,21 @@ typedef struct dtr_ui_flex_len {
  * overflow its parent on the parent's cross axis; on the main axis it shrinks
  * like any other child. An absolute one stays inside its parent's rect.
  *
+ * With \c aspect set, a node keeps its width equal to its height times the
+ * ratio. One explicit size gives the other. With neither, a node that has a
+ * basis or grows, that sits in a wrapping parent or that is not stretched
+ * takes its cross size from its main size; any other takes its main size from
+ * the cross size it is stretched to. An auto-sized parent measures such a
+ * node by its content, as it does a percentage.
+ *
+ * \c snap_w and \c snap_h round the node's content box down to a whole
+ * number of cells, whatever decided its size; a minimum still wins. Space
+ * given up on the main axis goes to siblings that grow.
+ *
+ * With \c scroll set, children keep their size when they do not fit, and no
+ * alignment moves them before the start of the content box, so everything
+ * can be reached by scrolling from the start.
+ *
  * The root always fills the rect given to dtr_ui_flex_solve(): its size,
  * limits, basis, position and insets are ignored.
  */
@@ -151,6 +168,7 @@ typedef struct dtr_ui_flex_node {
     bool    wrap;          /**< Children that do not fit continue on a new line */
     bool    measure;       /**< Leaf: \c content_h is replaced by the measure callback's
                                 answer for the width the leaf ends up with */
+    bool scroll;           /**< Children overflow instead of shrinking */
 
     dtr_ui_flex_len_t width;  /**< Auto sizes to the content */
     dtr_ui_flex_len_t height; /**< Auto sizes to the content */
@@ -174,10 +192,16 @@ typedef struct dtr_ui_flex_node {
     int32_t pad_left;   /**< Padding inside the left edge */
     int32_t gap;        /**< Space between adjacent children on the main axis */
     int32_t line_gap;   /**< Space between the lines of a wrapping node */
+    int32_t snap_w;     /**< Cell width the content box is rounded down to; 0 is off */
+    int32_t snap_h;     /**< Cell height the content box is rounded down to; 0 is off */
     float   grow;       /**< Share of free main-axis space to take */
     float   shrink;     /**< Share of main-axis overflow to give up */
+    float   aspect;     /**< Width divided by height to keep; 0 is off */
 
-    dtr_ui_rect_t rect; /**< Result: set by dtr_ui_flex_solve */
+    dtr_ui_rect_t rect;     /**< Result: set by dtr_ui_flex_solve */
+    int32_t       extent_w; /**< Result: width the content needs, padding included;
+                                 at least the node's own width */
+    int32_t extent_h;       /**< Result: height the content needs, likewise */
 
     // Solver scratch state; callers need not set or read these.
     int32_t first_child;
@@ -210,6 +234,7 @@ typedef struct dtr_ui_flex_node {
     int32_t violation;
     double  factor;
     bool    frozen;
+    bool    ratio_main;
     bool    skipped;
 } dtr_ui_flex_node_t;
 
@@ -246,7 +271,8 @@ dtr_ui_flex_len_t dtr_ui_flex_percent(float percent);
  * \brief           Reset a node to the defaults: auto size and basis, no
  *                  limits or insets, row direction, grow 0, shrink 1, justify
  *                  start, align and content align stretch, relative position,
- *                  not hidden, not wrapping, not measured
+ *                  not hidden, not wrapping, not measured, not scrolling, no
+ *                  aspect ratio and no snapping
  * \param[out]      node: Node to initialise
  * \param[in]       parent: Parent index, or DTR_UI_FLEX_NONE for the root
  */
@@ -259,6 +285,11 @@ void dtr_ui_flex_node_init(dtr_ui_flex_node_t *node, int32_t parent);
  * grown or shrunk children plus gaps add up exactly to the space they share.
  * Out-of-range inputs are clamped in place. With no free space, the between,
  * around and evenly modes of \c justify and \c align_content behave like start.
+ *
+ * \c extent_w and \c extent_h of each node receive the size its content
+ * needs: its in-flow children with their gaps, or a leaf's content, plus
+ * padding. Where that is more than the node's own size, the content overflows
+ * by the difference, which is how far a scroll area can scroll.
  *
  * An absolute node is sized and placed against its parent's whole rect,
  * padding included. On an axis with no inset it goes where the parent's
