@@ -816,6 +816,10 @@ type DithrUiAlignContent = "stretch" | "start" | "center" | "end" | "between" | 
 // prettier-ignore
 type DithrUiPosition = "relative" | "absolute";
 
+/** Way a `ui.scroll` area scrolls: `"col"` up and down, `"row"` sideways. */
+// prettier-ignore
+type DithrUiScrollDir = "row" | "col";
+
 /** A `ui.layout` length: pixels, or a percentage of the parent such as `"50%"`. */
 type DithrUiLength = number | `${number}%`;
 
@@ -940,7 +944,7 @@ interface DithrUiPress {
  */
 interface DithrUiScrollOpts {
     /** `'col'` (default) scrolls up and down, `'row'` sideways. */
-    dir?: "row" | "col";
+    dir?: DithrUiScrollDir;
     /** How much shows at once. Default: the height of `view` (width for `'row'`). */
     size?: number;
     /** Total amount of content. Default: `view.contentH` (`contentW` for `'row'`). */
