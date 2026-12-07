@@ -149,6 +149,46 @@ dtr_ui_scroll_t dtr_ui_scroll(dtr_ui_pointer_t             *ptr,
                               uint64_t                      ident,
                               const dtr_ui_scroll_spec_t   *spec);
 
+/**
+ * \brief           A grid of equal cells laid over a rect
+ */
+typedef struct dtr_ui_cell_spec {
+    dtr_ui_rect_t rect;   /**< Where the grid shows; cells count from its top-left corner */
+    dtr_ui_rect_t hit;    /**< Part of rect that can be hit: rect itself, or less in a group */
+    int32_t       cell_w; /**< Cell size in pixels */
+    int32_t       cell_h;
+    int32_t       first_col; /**< Column showing at the left edge of rect (scroll position) */
+    int32_t       first_row; /**< Row showing at the top edge of rect */
+    int32_t       cols;      /**< Columns in the grid; 0 or less = as many whole cells as fit */
+    int32_t       count;     /**< Number of cells; negative = no limit */
+} dtr_ui_cell_spec_t;
+
+/**
+ * \brief           Result of dtr_ui_cell
+ */
+typedef struct dtr_ui_cell {
+    bool          hit;   /**< The point is on a cell; the other fields are 0 when it is not */
+    int32_t       col;   /**< Column in the grid, first_col included */
+    int32_t       row;   /**< Row in the grid, first_row included */
+    int32_t       index; /**< row * columns + col */
+    dtr_ui_rect_t rect;  /**< The cell on screen, not clipped */
+} dtr_ui_cell_t;
+
+/**
+ * \brief           Find the grid cell under a point.
+ *
+ * There is no cell where the point is outside rect or hit, in a column at or
+ * past the number of columns (which includes a column cut off by the right
+ * edge when cols is not given), before column or row 0, or at an index of
+ * count or more. A row cut off by the bottom edge still counts.
+ *
+ * \param[in]       spec: The grid
+ * \param[in]       pos_x: Point to test, in the same space as the rects
+ * \param[in]       pos_y: Point to test
+ * \return          No hit when spec is NULL or a cell size is 0 or less
+ */
+dtr_ui_cell_t dtr_ui_cell(const dtr_ui_cell_spec_t *spec, int32_t pos_x, int32_t pos_y);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

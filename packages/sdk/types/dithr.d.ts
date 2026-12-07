@@ -983,6 +983,29 @@ interface DithrUiScroll {
     dragging: boolean;
 }
 
+/** Options for `ui.cell`. */
+interface DithrUiCellOpts {
+    /** Column showing at the left edge of the rect. Default 0. */
+    firstCol?: number;
+    /** Row showing at the top edge of the rect. Default 0. */
+    firstRow?: number;
+    /** Number of columns in the grid. Default: as many whole cells as fit across the rect. */
+    cols?: number;
+    /** Number of cells; a cell at this index or later is not reported. Default: no limit. */
+    count?: number;
+    /** Point to test instead of the pointer. Default: the mouse position. */
+    x?: number;
+    y?: number;
+}
+
+/** A grid cell found by `ui.cell`: its place in the grid and its rect on screen. */
+interface DithrUiCell extends DithrRect {
+    col: number;
+    row: number;
+    /** `row * columns + col`. */
+    index: number;
+}
+
 interface DithrUi {
     rect(x: number, y: number, w: number, h: number): DithrRect;
     inset(rect: DithrRect, n: number): DithrRect;
@@ -1031,6 +1054,19 @@ interface DithrUi {
         pos?: number,
         opts?: DithrUiScrollOpts,
     ): DithrUiScroll;
+    /**
+     * Find the cell of a grid laid over `rect` that the pointer is over, or
+     * `null` when it is on none. Cells are `cellW` by `cellH` pixels (square
+     * when `cellH` is left out) and count from the rect's top-left corner.
+     * Keeps no state.
+     */
+    cell(rect: DithrRect, cellW: number, opts?: DithrUiCellOpts): DithrUiCell | null;
+    cell(
+        rect: DithrRect,
+        cellW: number,
+        cellH: number | undefined,
+        opts?: DithrUiCellOpts,
+    ): DithrUiCell | null;
 }
 
 // ---------------------------------------------------------------------------

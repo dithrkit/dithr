@@ -1030,6 +1030,222 @@ static void test_scroll_extreme_values(void)
 // Main
 // ------------------------------------------------------------------
 
+// ------------------------------------------------------------------
+// Grid cells
+// ------------------------------------------------------------------
+
+// A 40 x 24 grid of 8 x 6 cells at (10, 20): five columns, four rows
+static dtr_ui_cell_spec_t prv_grid(void)
+{
+    dtr_ui_cell_spec_t spec;
+
+    memset(&spec, 0, sizeof(spec));
+    spec.rect.pos_x  = 10;
+    spec.rect.pos_y  = 20;
+    spec.rect.width  = 40;
+    spec.rect.height = 24;
+    spec.hit         = spec.rect;
+    spec.cell_w      = 8;
+    spec.cell_h      = 6;
+    spec.count       = -1;
+    return spec;
+}
+
+static void test_cell_basic(void)
+{
+    dtr_ui_cell_spec_t spec = prv_grid();
+    dtr_ui_cell_t      res;
+
+    res = dtr_ui_cell(&spec, 10, 20);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 0);
+    DTR_ASSERT_EQ_INT(res.row, 0);
+    DTR_ASSERT_EQ_INT(res.index, 0);
+    DTR_ASSERT_EQ_INT(res.rect.pos_x, 10);
+    DTR_ASSERT_EQ_INT(res.rect.pos_y, 20);
+    DTR_ASSERT_EQ_INT(res.rect.width, 8);
+    DTR_ASSERT_EQ_INT(res.rect.height, 6);
+
+    // Last pixel of a cell, first pixel of the next
+    res = dtr_ui_cell(&spec, 17, 25);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.index, 0);
+    res = dtr_ui_cell(&spec, 18, 26);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 1);
+    DTR_ASSERT_EQ_INT(res.row, 1);
+    DTR_ASSERT_EQ_INT(res.index, 6);
+    DTR_ASSERT_EQ_INT(res.rect.pos_x, 18);
+    DTR_ASSERT_EQ_INT(res.rect.pos_y, 26);
+
+    // Bottom-right cell
+    res = dtr_ui_cell(&spec, 49, 43);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 4);
+    DTR_ASSERT_EQ_INT(res.row, 3);
+    DTR_ASSERT_EQ_INT(res.index, 19);
+    DTR_PASS();
+}
+
+static void test_cell_outside(void)
+{
+    dtr_ui_cell_spec_t spec = prv_grid();
+    dtr_ui_cell_t      res;
+
+    DTR_ASSERT(!dtr_ui_cell(&spec, 9, 20).hit);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 19).hit);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 50, 20).hit);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 44).hit);
+
+    // A miss reports nothing
+    res = dtr_ui_cell(&spec, 50, 44);
+    DTR_ASSERT_EQ_INT(res.col, 0);
+    DTR_ASSERT_EQ_INT(res.index, 0);
+    DTR_ASSERT_EQ_INT(res.rect.width, 0);
+
+    // Only the part a group shows can be hit; cells still count from the rect
+    spec.hit.pos_y  = 27;
+    spec.hit.height = 10;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 12, 26).hit);
+    res = dtr_ui_cell(&spec, 12, 27);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.row, 1);
+    DTR_ASSERT_EQ_INT(res.rect.pos_y, 26);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 12, 37).hit);
+    DTR_PASS();
+}
+
+static void test_cell_partial_edges(void)
+{
+    dtr_ui_cell_spec_t spec = prv_grid();
+    dtr_ui_cell_t      res;
+
+    // 45 wide: five whole columns and 5 spare pixels that belong to no cell
+    spec.rect.width = 45;
+    spec.hit        = spec.rect;
+    DTR_ASSERT(dtr_ui_cell(&spec, 49, 20).hit);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 50, 20).hit);
+
+    // Unless the grid is said to have that column
+    spec.cols = 6;
+    res       = dtr_ui_cell(&spec, 50, 26);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 5);
+    DTR_ASSERT_EQ_INT(res.index, 11);
+
+    // A row cut off by the bottom edge counts
+    spec             = prv_grid();
+    spec.rect.height = 27;
+    spec.hit         = spec.rect;
+    res              = dtr_ui_cell(&spec, 10, 46);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.row, 4);
+
+    // A rect narrower than one cell still has one column
+    spec            = prv_grid();
+    spec.rect.width = 5;
+    spec.hit        = spec.rect;
+    res             = dtr_ui_cell(&spec, 14, 32);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 0);
+    DTR_ASSERT_EQ_INT(res.index, 2);
+    DTR_PASS();
+}
+
+static void test_cell_scrolled(void)
+{
+    dtr_ui_cell_spec_t spec = prv_grid();
+    dtr_ui_cell_t      res;
+
+    // Scrolled down three rows
+    spec.first_row = 3;
+    res            = dtr_ui_cell(&spec, 26, 27);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 2);
+    DTR_ASSERT_EQ_INT(res.row, 4);
+    DTR_ASSERT_EQ_INT(res.index, 22);
+    DTR_ASSERT_EQ_INT(res.rect.pos_x, 26);
+    DTR_ASSERT_EQ_INT(res.rect.pos_y, 26);
+
+    // Scrolled sideways through a grid 32 columns wide
+    spec           = prv_grid();
+    spec.cols      = 32;
+    spec.first_col = 29;
+    res            = dtr_ui_cell(&spec, 10, 26);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 29);
+    DTR_ASSERT_EQ_INT(res.index, 61);
+    DTR_ASSERT_EQ_INT(res.rect.pos_x, 10);
+    DTR_ASSERT(dtr_ui_cell(&spec, 33, 20).hit);
+    // Past the last column
+    DTR_ASSERT(!dtr_ui_cell(&spec, 34, 20).hit);
+
+    // Before the first column or row
+    spec.first_col = -2;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 25, 20).hit);
+    res = dtr_ui_cell(&spec, 26, 20);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, 0);
+    spec           = prv_grid();
+    spec.first_row = -1;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 25).hit);
+    DTR_ASSERT(dtr_ui_cell(&spec, 10, 26).hit);
+    DTR_PASS();
+}
+
+static void test_cell_count(void)
+{
+    dtr_ui_cell_spec_t spec = prv_grid();
+
+    // 12 cells: two full rows and two cells of the third
+    spec.count = 12;
+    DTR_ASSERT(dtr_ui_cell(&spec, 18, 32).hit);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 26, 32).hit);
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 38).hit);
+    spec.count = 0;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 20).hit);
+    DTR_PASS();
+}
+
+static void test_cell_bad_arguments_and_limits(void)
+{
+    dtr_ui_cell_spec_t spec = prv_grid();
+    dtr_ui_cell_t      res;
+
+    DTR_ASSERT(!dtr_ui_cell(NULL, 10, 20).hit);
+    spec.cell_w = 0;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 20).hit);
+    spec        = prv_grid();
+    spec.cell_h = -6;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 20).hit);
+
+    // A rect and a point at the ends of the int32 range
+    spec             = prv_grid();
+    spec.rect.pos_x  = INT32_MIN;
+    spec.rect.pos_y  = INT32_MIN;
+    spec.rect.width  = INT32_MAX;
+    spec.rect.height = INT32_MAX;
+    spec.hit         = spec.rect;
+    spec.cell_w      = 1;
+    spec.cell_h      = INT32_MAX;
+    res              = dtr_ui_cell(&spec, -3, INT32_MIN);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.col, INT32_MAX - 2);
+    DTR_ASSERT_EQ_INT(res.rect.pos_x, -3);
+
+    // Rows and indexes that do not fit an int32 are not cells
+    spec           = prv_grid();
+    spec.first_row = INT32_MAX;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 26).hit);
+    spec.first_row = INT32_MAX / 5 + 1;
+    DTR_ASSERT(!dtr_ui_cell(&spec, 10, 20).hit);
+    spec.first_row = INT32_MAX / 5;
+    res            = dtr_ui_cell(&spec, 18, 20);
+    DTR_ASSERT(res.hit);
+    DTR_ASSERT_EQ_INT(res.index, INT32_MAX / 5 * 5 + 1);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("UI Pointer");
@@ -1069,6 +1285,13 @@ int main(void)
     DTR_RUN_TEST(test_scroll_press_beside_thumb);
     DTR_RUN_TEST(test_scroll_bad_arguments);
     DTR_RUN_TEST(test_scroll_extreme_values);
+
+    DTR_RUN_TEST(test_cell_basic);
+    DTR_RUN_TEST(test_cell_outside);
+    DTR_RUN_TEST(test_cell_partial_edges);
+    DTR_RUN_TEST(test_cell_scrolled);
+    DTR_RUN_TEST(test_cell_count);
+    DTR_RUN_TEST(test_cell_bad_arguments_and_limits);
 
     DTR_TEST_END();
 }

@@ -15,6 +15,10 @@
   returns where to draw the scrollbar thumb. It reads the content size from a
   `ui.layout` result, or works in rows or cells when given `size`, `content`
   and `step`.
+- `ui.cell(rect, cellW, cellH?, opts?)` finds the cell of a grid that the
+  pointer is over (a palette swatch, a list row, a tile) and returns its
+  column, row, index and rect on screen, or `null`. Options cover scrolled
+  grids, a cell count and testing a point other than the pointer.
 
 ### Changed
 
