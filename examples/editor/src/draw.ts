@@ -69,8 +69,6 @@ export function drawTabBar() {
     const tabs = tabBar();
     const tabBottom = tabs.y + tabs.h - 1;
     fillRect(tabs, TABBG);
-    const mx = mouse.x();
-    const my = mouse.y();
     let tx = tabs.x;
     const textY = tabs.y + Math.floor((tabs.h - CH) / 2); // vertically center text
     for (let i = 0; i < TAB_NAMES.length; i++) {
@@ -78,7 +76,8 @@ export function drawTabBar() {
         const dirty = dirtyFlags[i] || false;
         const label = ` ${i + 1}:${TAB_NAMES[i]} `;
         const w = label.length * CW;
-        const hovered = mx >= tx && mx < tx + w && my < tabs.y + tabs.h;
+        const tab = ui.press(`tab${i}`, ui.rect(tx, tabs.y, w, tabs.h));
+        const hovered = tab.hover;
         if (i === st.activeTab) {
             gfx.rectfill(tx, tabs.y, tx + w - 1, tabBottom, BG);
             gfx.print(label, tx, textY, TABFG);
@@ -97,7 +96,7 @@ export function drawTabBar() {
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
         }
         // Click to switch tabs
-        if (mouse.btnp(0) && my < tabs.y + tabs.h && mx >= tx && mx < tx + w) {
+        if (tab.pressed) {
             st.activeTab = i;
             mouse.show(); // restore cursor when leaving sprite editor
         }
@@ -114,8 +113,6 @@ export function drawFileTabs() {
     // Separator between main tab bar and file tabs
     gfx.line(fileTabs.x, y, fileTabs.x + fileTabs.w - 1, y, SEPC);
     if (!st.openFiles.length) return;
-    const mx = mouse.x();
-    const my = mouse.y();
     let tx = fileTabs.x;
     for (let i = 0; i < st.openFiles.length; i++) {
         const f = st.openFiles[i];
@@ -123,7 +120,9 @@ export function drawFileTabs() {
         const dirty = i === st.fileIdx ? st.dirty : f.dirty;
         const label = ` ${base} `;
         const w = label.length * CW;
-        const hovered = mx >= tx && mx < tx + w && my >= y && my < y + h;
+        const rect = ui.rect(tx, y, w, h);
+        const tab = ui.press(`file${i}`, rect);
+        const hovered = tab.hover;
         if (i === st.fileIdx) {
             gfx.rectfill(tx, y, tx + w - 1, y + h - 1, BG);
             gfx.print(label, tx, textY, FG);
@@ -138,10 +137,10 @@ export function drawFileTabs() {
             const dy = textY + Math.floor(CH / 2) - 1;
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
         }
-        if (mouse.btnp(0) && hovered) {
+        if (tab.pressed) {
             switchToFile(i);
         }
-        if (mouse.btnp(1) && hovered) {
+        if (ui.press(`file${i}`, rect, mouse.MIDDLE).pressed) {
             closeFile(i);
             return;
         }
