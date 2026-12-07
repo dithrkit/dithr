@@ -9,8 +9,8 @@
 #include <stdint.h>
 #include <string.h>
 
-static dtr_ui_pointer_t       ptr;
-static dtr_ui_pointer_input_t inp;
+static dtr_ui_pointer_t       state;
+static dtr_ui_pointer_input_t input;
 
 static const dtr_ui_rect_t RECT_A = {10, 10, 20, 20};
 static const dtr_ui_rect_t RECT_B = {40, 10, 20, 20};
@@ -24,23 +24,23 @@ static const dtr_ui_rect_t RECT_B = {40, 10, 20, 20};
 
 static void prv_reset(void)
 {
-    memset(&ptr, 0, sizeof(ptr));
-    memset(&inp, 0, sizeof(inp));
+    memset(&state, 0, sizeof(state));
+    memset(&input, 0, sizeof(input));
 }
 
 // Start the next frame with the pointer at (x, y) and button 0 up or down
 static void prv_frame(int32_t x, int32_t y, bool down)
 {
-    inp.frame++;
-    inp.pos_x      = x;
-    inp.pos_y      = y;
-    inp.pressed[0] = down && !inp.down[0];
-    inp.down[0]    = down;
+    input.frame++;
+    input.pos_x      = x;
+    input.pos_y      = y;
+    input.pressed[0] = down && !input.down[0];
+    input.down[0]    = down;
 }
 
 static dtr_ui_press_t prv_ask(uint64_t ident, dtr_ui_rect_t rect)
 {
-    return dtr_ui_press(&ptr, &inp, ident, rect, 0);
+    return dtr_ui_press(&state, &input, ident, rect, 0);
 }
 
 // ------------------------------------------------------------------
@@ -210,16 +210,16 @@ static void test_down_and_up_in_one_frame(void)
     dtr_ui_press_t res;
 
     prv_reset();
-    inp.frame++;
-    inp.pos_x      = 15;
-    inp.pos_y      = 15;
-    inp.pressed[0] = true;
-    inp.down[0]    = false;
+    input.frame++;
+    input.pos_x      = 15;
+    input.pos_y      = 15;
+    input.pressed[0] = true;
+    input.down[0]    = false;
 
     res = prv_ask(ID_A, RECT_A);
     DTR_ASSERT(res.pressed && res.released && res.clicked);
     DTR_ASSERT(!res.held);
-    DTR_ASSERT(ptr.owner[0] == 0);
+    DTR_ASSERT(state.owner[0] == 0);
 
     // A rect under the first one does not get the same click
     res = prv_ask(ID_B, RECT_A);
@@ -332,7 +332,7 @@ static void test_hold_dropped_when_owner_stops_asking(void)
     prv_frame(45, 15, false);
     res = prv_ask(ID_B, RECT_B);
     DTR_ASSERT(res.hover);
-    DTR_ASSERT(ptr.owner[0] == 0);
+    DTR_ASSERT(state.owner[0] == 0);
 
     prv_frame(45, 15, true);
     res = prv_ask(ID_B, RECT_B);
@@ -350,11 +350,11 @@ static void test_hold_dropped_by_a_new_press(void)
 
     // Nothing is asked while the button comes up (a frame passes unseen),
     // then it goes down again on the other rect
-    inp.frame += 2;
-    inp.pos_x      = 45;
-    inp.pos_y      = 15;
-    inp.pressed[0] = true;
-    inp.down[0]    = true;
+    input.frame += 2;
+    input.pos_x      = 45;
+    input.pos_y      = 15;
+    input.pressed[0] = true;
+    input.down[0]    = true;
 
     res = prv_ask(ID_B, RECT_B);
     DTR_ASSERT(res.pressed && res.held && res.hover);
@@ -372,9 +372,9 @@ static void test_hold_survives_frames_without_calls(void)
     DTR_ASSERT(prv_ask(ID_A, RECT_A).pressed);
 
     // The button stays down through frames in which nothing is asked
-    inp.frame += 5;
-    inp.pressed[0] = false;
-    res            = prv_ask(ID_A, RECT_A);
+    input.frame += 5;
+    input.pressed[0] = false;
+    res              = prv_ask(ID_A, RECT_A);
     DTR_ASSERT(res.held);
     DTR_ASSERT(!res.pressed);
     DTR_PASS();
@@ -389,26 +389,26 @@ static void test_buttons_are_tracked_separately(void)
     dtr_ui_press_t res;
 
     prv_reset();
-    inp.frame++;
-    inp.pos_x      = 15;
-    inp.pos_y      = 15;
-    inp.pressed[2] = true;
-    inp.down[2]    = true;
+    input.frame++;
+    input.pos_x      = 15;
+    input.pos_y      = 15;
+    input.pressed[2] = true;
+    input.down[2]    = true;
 
-    res = dtr_ui_press(&ptr, &inp, ID_A, RECT_A, 0);
+    res = dtr_ui_press(&state, &input, ID_A, RECT_A, 0);
     DTR_ASSERT(res.hover);
     DTR_ASSERT(!res.pressed && !res.held);
-    res = dtr_ui_press(&ptr, &inp, ID_A, RECT_A, 2);
+    res = dtr_ui_press(&state, &input, ID_A, RECT_A, 2);
     DTR_ASSERT(res.pressed && res.held);
 
     // The same rect can take the other button while it holds this one
-    inp.frame++;
-    inp.pressed[2] = false;
-    inp.pressed[0] = true;
-    inp.down[0]    = true;
-    res            = dtr_ui_press(&ptr, &inp, ID_A, RECT_A, 0);
+    input.frame++;
+    input.pressed[2] = false;
+    input.pressed[0] = true;
+    input.down[0]    = true;
+    res              = dtr_ui_press(&state, &input, ID_A, RECT_A, 0);
     DTR_ASSERT(res.pressed && res.held);
-    DTR_ASSERT(dtr_ui_press(&ptr, &inp, ID_A, RECT_A, 2).held);
+    DTR_ASSERT(dtr_ui_press(&state, &input, ID_A, RECT_A, 2).held);
     DTR_PASS();
 }
 
@@ -421,12 +421,12 @@ static void test_hold_on_one_button_blocks_other_rects(void)
     DTR_ASSERT(prv_ask(ID_A, RECT_A).pressed);
 
     // Right button goes down over the other rect while the left is held
-    inp.frame++;
-    inp.pos_x      = 45;
-    inp.pressed[0] = false;
-    inp.pressed[2] = true;
-    inp.down[2]    = true;
-    res            = dtr_ui_press(&ptr, &inp, ID_B, RECT_B, 2);
+    input.frame++;
+    input.pos_x      = 45;
+    input.pressed[0] = false;
+    input.pressed[2] = true;
+    input.down[2]    = true;
+    res              = dtr_ui_press(&state, &input, ID_B, RECT_B, 2);
     DTR_ASSERT(!res.pressed && !res.held && !res.hover);
     DTR_PASS();
 }
@@ -437,15 +437,15 @@ static void test_bad_arguments(void)
 
     prv_reset();
     prv_frame(15, 15, true);
-    res = dtr_ui_press(&ptr, &inp, ID_A, RECT_A, -1);
+    res = dtr_ui_press(&state, &input, ID_A, RECT_A, -1);
     DTR_ASSERT(!res.hover && !res.pressed);
-    res = dtr_ui_press(&ptr, &inp, ID_A, RECT_A, DTR_UI_POINTER_BUTTONS);
+    res = dtr_ui_press(&state, &input, ID_A, RECT_A, DTR_UI_POINTER_BUTTONS);
     DTR_ASSERT(!res.hover && !res.pressed);
-    res = dtr_ui_press(&ptr, &inp, 0, RECT_A, 0);
+    res = dtr_ui_press(&state, &input, 0, RECT_A, 0);
     DTR_ASSERT(!res.hover && !res.pressed);
-    res = dtr_ui_press(NULL, &inp, ID_A, RECT_A, 0);
+    res = dtr_ui_press(NULL, &input, ID_A, RECT_A, 0);
     DTR_ASSERT(!res.hover && !res.pressed);
-    res = dtr_ui_press(&ptr, NULL, ID_A, RECT_A, 0);
+    res = dtr_ui_press(&state, NULL, ID_A, RECT_A, 0);
     DTR_ASSERT(!res.hover && !res.pressed);
     // None of them took the press
     DTR_ASSERT(prv_ask(ID_A, RECT_A).pressed);
