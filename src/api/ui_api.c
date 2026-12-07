@@ -686,6 +686,52 @@ static bool prv_prop_pad(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *n
     return true;
 }
 
+// snap: a cell size for both axes, or [width, height] where 0 leaves an axis alone
+static bool prv_prop_snap(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *node)
+{
+    JSValue  prop;
+    JSValue  item;
+    double   num;
+    int32_t  cells[2];
+    uint32_t idx;
+    int      err;
+
+    prop = JS_GetPropertyStr(ctx, obj, "snap");
+    if (JS_IsException(prop)) {
+        return false;
+    }
+    if (JS_IsUndefined(prop) || JS_IsNull(prop)) {
+        return true;
+    }
+
+    if (JS_IsArray(prop)) {
+        for (idx = 0; idx < 2; ++idx) {
+            item = JS_GetPropertyUint32(ctx, prop, idx);
+            num  = 0.0;
+            err  = JS_IsUndefined(item) ? 0 : JS_ToFloat64(ctx, &num, item);
+            JS_FreeValue(ctx, item);
+            if (err != 0) {
+                JS_FreeValue(ctx, prop);
+                return false;
+            }
+            cells[idx] = prv_to_px(num);
+        }
+    } else {
+        err = JS_ToFloat64(ctx, &num, prop);
+        if (err != 0) {
+            JS_FreeValue(ctx, prop);
+            return false;
+        }
+        cells[0] = prv_to_px(num);
+        cells[1] = cells[0];
+    }
+    JS_FreeValue(ctx, prop);
+
+    node->snap_w = cells[0];
+    node->snap_h = cells[1];
+    return true;
+}
+
 /*
  * text: the node's content size is the string measured in the current font.
  * With wrap set the string is kept, so its height can be measured again at
@@ -923,11 +969,24 @@ static bool prv_layout_node(prv_layout_state_t *lay, JSValueConst obj, int32_t p
 
     return prv_layout_enums(ctx, obj, node) && prv_layout_lengths(ctx, obj, node) &&
            prv_prop_bool(ctx, obj, "hidden", &node->hidden) &&
-           prv_prop_bool(ctx, obj, "wrap", &node->wrap) && prv_prop_text(lay, obj, idx) &&
+           prv_prop_bool(ctx, obj, "wrap", &node->wrap) &&
+           prv_prop_bool(ctx, obj, "scroll", &node->scroll) && prv_prop_text(lay, obj, idx) &&
            prv_layout_gaps(ctx, obj, node) && prv_prop_pad(ctx, obj, node) &&
+           prv_prop_snap(ctx, obj, node) && prv_prop_factor(ctx, obj, "aspect", &node->aspect) &&
            prv_prop_factor(ctx, obj, "grow", &node->grow) &&
            prv_prop_factor(ctx, obj, "shrink", &node->shrink) && prv_prop_id(lay, obj, idx) &&
            prv_prop_children(lay, obj, idx);
+}
+
+// A node's rect, plus the size its content needs as contentW and contentH
+static JSValue prv_node_to_js(JSContext *ctx, const dtr_ui_flex_node_t *node)
+{
+    JSValue obj;
+
+    obj = prv_rect_to_js(ctx, node->rect);
+    JS_SetPropertyStr(ctx, obj, "contentW", JS_NewInt32(ctx, node->extent_w));
+    JS_SetPropertyStr(ctx, obj, "contentH", JS_NewInt32(ctx, node->extent_h));
+    return obj;
 }
 
 // Read the whole spec tree without recursion, depth-first in document order
@@ -1003,9 +1062,8 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
     }
     for (idx = 0; solved && idx < lay.count; ++idx) {
         if (lay.ids[idx] != JS_ATOM_NULL) {
-            solved =
-                JS_SetProperty(
-                    ctx, lay.result, lay.ids[idx], prv_rect_to_js(ctx, lay.nodes[idx].rect)) >= 0;
+            solved = JS_SetProperty(
+                         ctx, lay.result, lay.ids[idx], prv_node_to_js(ctx, &lay.nodes[idx])) >= 0;
         }
     }
 
