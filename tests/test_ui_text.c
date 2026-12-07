@@ -451,20 +451,20 @@ static void test_buffer_limit(void)
 {
     dtr_ui_text_keys_t   keys;
     dtr_ui_text_result_t res;
-    char                 small[5];
+    char                 tight[5];
 
     // Room for one more byte
-    memcpy(small, "abcd", 4);
+    memcpy(tight, "abcd", 4);
     keys = prv_typed("xy");
-    res  = dtr_ui_text_edit(small, 4, sizeof(small), -1, &keys, NULL);
+    res  = dtr_ui_text_edit(tight, 4, sizeof(tight), -1, &keys, NULL);
     DTR_ASSERT_EQ_INT((int)res.len, 5);
-    DTR_ASSERT(memcmp(small, "abcdx", 5) == 0);
+    DTR_ASSERT(memcmp(tight, "abcdx", 5) == 0);
     DTR_ASSERT_EQ_INT(res.caret, 5);
 
     // A character that does not fit whole does not go in
-    memcpy(small, "abc", 3);
+    memcpy(tight, "abc", 3);
     keys = prv_typed(EURO);
-    res  = dtr_ui_text_edit(small, 3, sizeof(small), -1, &keys, NULL);
+    res  = dtr_ui_text_edit(tight, 3, sizeof(tight), -1, &keys, NULL);
     DTR_ASSERT_EQ_INT((int)res.len, 3);
     DTR_ASSERT(!res.changed);
 
@@ -472,7 +472,7 @@ static void test_buffer_limit(void)
     res = dtr_ui_text_edit(NULL, 0, 8, -1, &keys, NULL);
     DTR_ASSERT_EQ_INT((int)res.len, 0);
     DTR_ASSERT(!res.changed);
-    res = dtr_ui_text_edit(small, 6, sizeof(small), -1, &keys, NULL);
+    res = dtr_ui_text_edit(tight, 6, sizeof(tight), -1, &keys, NULL);
     DTR_ASSERT_EQ_INT((int)res.len, 0);
     DTR_ASSERT(!res.changed);
     DTR_PASS();
