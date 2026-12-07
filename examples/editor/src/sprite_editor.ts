@@ -8,8 +8,9 @@
 //
 
 import { st } from './state.js';
-import { FB_H, CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
+import { CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { screenLayout, screenRect, fillRect } from './layout.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -24,7 +25,7 @@ interface SpriteOp {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const SPR_FOOT_H = CH * 2 - 2; // footer height (12px)
+const SPR_FOOT_H = CH * 2 - 2; // footer height (14px)
 
 const SPR_GRID_COLS = 16; // sprites per row in sheet overview
 const SPR_GRID_CELL = 10; // pixels per cell in the overview
@@ -198,37 +199,25 @@ function selBase(sheetCols: number) {
 // ─── Shell layout ────────────────────────────────────────────────────────────
 //
 // The fixed panels of the tab: the sheet overview (with the palette below it)
-// on the left, the drawing canvas filling the rest, and the footer. Computed
-// by ui.layout and kept until the framebuffer size changes.
-
-let shell: Record<string, DithrRect> | null = null;
-let shellW = 0;
-let shellH = 0;
+// on the left, the drawing canvas filling the rest, and the footer.
 
 function shellLayout() {
-    const fbW = sys.width();
-    const fbH = sys.height();
-    if (!shell || fbW !== shellW || fbH !== shellH) {
-        shellW = fbW;
-        shellH = fbH;
-        shell = ui.layout(ui.rect(0, 0, fbW, fbH), {
-            dir: 'col',
-            children: [
-                { id: 'tabs', h: TAB_H + 1 }, // tab bar + 1px separator
-                {
-                    dir: 'row',
-                    grow: 1,
-                    children: [
-                        { id: 'sheet', w: SPR_GRID_W },
-                        { id: 'divider', w: 2 },
-                        { id: 'canvas', grow: 1 },
-                    ],
-                },
-                { id: 'footer', h: SPR_FOOT_H },
-            ],
-        });
-    }
-    return shell;
+    return screenLayout('sprites', () => ({
+        dir: 'col',
+        children: [
+            { id: 'tabs', h: TAB_H + 1 }, // tab bar + 1px separator
+            {
+                dir: 'row',
+                grow: 1,
+                children: [
+                    { id: 'sheet', w: SPR_GRID_W },
+                    { id: 'divider', w: 2 },
+                    { id: 'canvas', grow: 1 },
+                ],
+            },
+            { id: 'footer', h: SPR_FOOT_H },
+        ],
+    }));
 }
 
 // ─── Shared layout computation ───────────────────────────────────────────────
@@ -1375,7 +1364,7 @@ export function drawSpriteEditor() {
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     if (sw === 0 || sh === 0) {
-        gfx.print('No spritesheet loaded', 10, FB_H / 2, FG);
+        gfx.print('No spritesheet loaded', 10, screenRect().h / 2, FG);
         return;
     }
 
@@ -1392,7 +1381,7 @@ export function drawSpriteEditor() {
 
     // ── Panel backgrounds (distinct from header/footer) ──
     gfx.rectfill(sheet.x, sheet.y, sheet.x + SPR_GRID_W - 1, sheet.y + gridContentH - 1, PANELBG);
-    gfx.rectfill(canvas.x, canvas.y, canvas.x + canvas.w - 1, canvas.y + canvas.h - 1, PANELBG);
+    fillRect(canvas, PANELBG);
 
     // ── Separator lines ──
     const tabsBottom = tabs.y + tabs.h - 1;
@@ -1707,7 +1696,7 @@ export function drawSpriteEditor() {
 
     // ── Footer (status bar) ──
     const footY = footer.y;
-    gfx.rectfill(footer.x, footY, footer.x + footer.w - 1, footY + footer.h - 1, FOOTBG);
+    fillRect(footer, FOOTBG);
     const footTextY = footY + Math.floor((footer.h - CH) / 2);
     gfx.print(`TOOL:${SPR_TOOLS[st.sprTool]}${st.sprFilled ? '*' : ''}`, 1 * CW, footTextY, FOOTFG);
     gfx.print(`COL:${st.sprCol}`, 14 * CW, footTextY, FOOTFG);

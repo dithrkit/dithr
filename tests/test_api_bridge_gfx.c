@@ -550,7 +550,7 @@ static bool prv_throws(test_ctx_t *tc, const char *expr, const char *name)
     return prv_eval_bool(tc, code);
 }
 
-// The sprite editor's shell must land on the positions it used to hard-code
+// The editor's sprite tab: a 17 px tab row, 160 px sheet, 2 px divider, 14 px footer
 static void test_ui_layout_editor_shell(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -564,17 +564,17 @@ static void test_ui_layout_editor_shell(void)
                   "    { id: 'divider', w: 2 },"
                   "    { id: 'canvas', grow: 1 },"
                   "  ] },"
-                  "  { id: 'footer', h: 12 },"
+                  "  { id: 'footer', h: 14 },"
                   "] });"
                   "function same(r, x, y, w, h) {"
                   "  return r.x === x && r.y === y && r.w === w && r.h === h;"
                   "}");
     DTR_ASSERT(prv_eval_bool(tc, "same(L.tabs, 0, 0, 640, 17)"));
-    DTR_ASSERT(prv_eval_bool(tc, "same(L.body, 0, 17, 640, 331)"));
-    DTR_ASSERT(prv_eval_bool(tc, "same(L.sheet, 0, 17, 160, 331)"));
-    DTR_ASSERT(prv_eval_bool(tc, "same(L.divider, 160, 17, 2, 331)"));
-    DTR_ASSERT(prv_eval_bool(tc, "same(L.canvas, 162, 17, 478, 331)"));
-    DTR_ASSERT(prv_eval_bool(tc, "same(L.footer, 0, 348, 640, 12)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.body, 0, 17, 640, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.sheet, 0, 17, 160, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.divider, 160, 17, 2, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.canvas, 162, 17, 478, 329)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.footer, 0, 346, 640, 14)"));
     // Nodes are returned in document order
     DTR_ASSERT(
         prv_eval_bool(tc, "Object.keys(L).join() === 'tabs,body,sheet,divider,canvas,footer'"));
@@ -631,6 +631,17 @@ static void test_ui_layout_properties(void)
                   "    { id: 'c', w: 0, minH: 30, shrink: 0 },"
                   "  ] });");
     DTR_ASSERT(prv_eval_bool(tc, "L.a.w === 80 && L.b.w === 20 && L.c.h === 30"));
+
+    // Children packed at the end of a growing parent overlay its right edge
+    prv_eval_void(tc,
+                  "L = ui.layout(ui.rect(0, 30, 640, 316), { children: ["
+                  "    { id: 'gutter', w: 25 },"
+                  "    { id: 'text', grow: 1, justify: 'end', children: ["
+                  "      { id: 'minimap', w: 10 }, { w: 1 }, { id: 'scrollbar', w: 2 } ] },"
+                  "  ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.text, 25, 30, 615, 316)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.minimap, 627, 30, 10, 316)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.scrollbar, 638, 30, 2, 316)"));
 
     // Ids are plain keys, even ones that exist on Object.prototype
     prv_eval_void(tc,

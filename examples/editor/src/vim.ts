@@ -1,7 +1,8 @@
 // ─── Vim mode ────────────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { EDIT_Y, FOOT_Y, LINE_H, GUTTER, CW } from './config.js';
+import { LINE_H, CW } from './config.js';
+import { codeShell } from './layout.js';
 import {
     clamp,
     ensureVisible,
@@ -59,9 +60,10 @@ export function updateVimKeys() {
 
     const mx = mouse.x();
     const my = mouse.y();
-    const editY = EDIT_Y;
-    const footY = FOOT_Y;
-    const gutterPx = GUTTER * CW;
+    const { edit, text } = codeShell();
+    const editY = edit.y;
+    const footY = edit.y + edit.h;
+    const gutterPx = text.x;
 
     if (my >= editY && my < footY && mx >= gutterPx) {
         if (mouse.btnp(0)) {

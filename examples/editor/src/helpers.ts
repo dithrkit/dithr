@@ -2,8 +2,6 @@
 
 import { st } from './state.js';
 import {
-    EROWS,
-    ECOLS,
     SCROLL_MARGIN,
     BRACKET_PAIRS,
     TAB_CODE,
@@ -12,6 +10,7 @@ import {
     TAB_SFX,
     TAB_MUSIC,
 } from './config.js';
+import { editRows, editCols } from './layout.js';
 
 const IS_MAC = sys.platform() === 'macos';
 export const MOD_NAME = IS_MAC ? 'Cmd' : 'Ctrl';
@@ -63,14 +62,16 @@ export function resetBlink() {
 }
 
 export function ensureVisible() {
+    const rows = editRows();
+    const cols = editCols();
     let newOy = st.oy;
     if (st.cy < newOy + SCROLL_MARGIN) newOy = Math.max(0, st.cy - SCROLL_MARGIN);
-    if (st.cy > newOy + EROWS - 1 - SCROLL_MARGIN) newOy = st.cy - EROWS + 1 + SCROLL_MARGIN;
+    if (st.cy > newOy + rows - 1 - SCROLL_MARGIN) newOy = st.cy - rows + 1 + SCROLL_MARGIN;
     newOy = clamp(newOy, 0, Math.max(0, st.buf.length - 1));
     st.oy = newOy;
     st.targetOy = newOy;
     if (st.cx < st.ox) st.ox = st.cx;
-    if (st.cx >= st.ox + ECOLS) st.ox = st.cx - ECOLS + 1;
+    if (st.cx >= st.ox + cols) st.ox = st.cx - cols + 1;
 }
 
 // ─── Word helpers ────────────────────────────────────────────────────────────
@@ -282,7 +283,7 @@ function rebuildBlockStateCache(upTo: number) {
 }
 
 export function ensureCaches() {
-    const needed = Math.min(st.oy + EROWS + 1, st.buf.length);
+    const needed = Math.min(st.oy + editRows() + 1, st.buf.length);
     if (st._lastCacheVersion !== st._bufVersion || needed > st._blockStateCache.length) {
         rebuildBlockStateCache(needed);
         rebuildBracketDepthCache(needed);
