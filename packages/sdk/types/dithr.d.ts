@@ -808,6 +808,10 @@ type DithrUiJustify = "start" | "center" | "end" | "between" | "around" | "evenl
 // prettier-ignore
 type DithrUiAlign = "start" | "center" | "end" | "stretch";
 
+/** How a wrapping `ui.layout` node places its lines across its direction. */
+// prettier-ignore
+type DithrUiAlignContent = "stretch" | "start" | "center" | "end" | "between" | "around" | "evenly";
+
 /** Whether a `ui.layout` node is laid out with its siblings or over them. */
 // prettier-ignore
 type DithrUiPosition = "relative" | "absolute";
@@ -840,8 +844,20 @@ interface DithrUiNode {
     maxH?: DithrUiLength;
     /** Inner padding: one number for all sides, or `[top, right, bottom, left]`. */
     pad?: number | [number, number, number, number];
-    /** Space between adjacent children. */
+    /** Space between adjacent children, and between lines when wrapping. */
     gap?: number;
+    /** Space between rows, instead of `gap`. */
+    rowGap?: number;
+    /** Space between columns, instead of `gap`. */
+    colGap?: number;
+    /**
+     * Children that do not fit along `dir` continue on a new line. On a
+     * `text` node, wraps the text to the node's width instead, as
+     * `gfx.printWrapped` does. Default `false`.
+     */
+    wrap?: boolean;
+    /** How the lines of a wrapping node are placed across `dir`. Default `"stretch"`. */
+    alignContent?: DithrUiAlignContent;
     /** How children share free space along `dir`. Default `"start"`. */
     justify?: DithrUiJustify;
     /** How children are placed across `dir`. Default `"stretch"`. */
@@ -867,7 +883,10 @@ interface DithrUiNode {
      * returned, as zero-size rects.
      */
     hidden?: boolean;
-    /** Sizes a childless node to this string in the current font. */
+    /**
+     * Sizes a childless node to this string in the current font. With `wrap`
+     * the height is that of the text wrapped to the node's width.
+     */
     text?: string;
     children?: DithrUiNode[];
 }

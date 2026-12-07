@@ -1076,7 +1076,10 @@ gfx.print("READY", L.status.x + 2, L.status.y + 2, 7);
 | `shrink`                         | Share of the parent's overflow this node gives up                                                           | `1`          |
 | `minW`, `maxW`, `minH`, `maxH`   | Size limits in pixels or percent                                                                            | none         |
 | `pad`                            | Inner padding: a number, or `[top, right, bottom, left]`                                                    | `0`          |
-| `gap`                            | Pixels between adjacent children                                                                            | `0`          |
+| `gap`                            | Pixels between adjacent children, and between lines when wrapping                                           | `0`          |
+| `rowGap`, `colGap`               | Pixels between rows and between columns, instead of `gap`                                                   | `gap`        |
+| `wrap`                           | `true` continues children that do not fit on a new line, or wraps a `text` node's text                      | `false`      |
+| `alignContent`                   | `"stretch"`, `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"`: where wrapped lines go    | `"stretch"`  |
 | `justify`                        | `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"`                                         | `"start"`    |
 | `align`                          | `"start"`, `"center"`, `"end"`, `"stretch"`                                                                 | `"stretch"`  |
 | `alignSelf`                      | Same values as `align`; overrides the parent's `align` for one node                                         | parent's     |
@@ -1100,9 +1103,9 @@ gfx.print("READY", L.status.x + 2, L.status.y + 2, 7);
   exactly the space they share.
 - A tree may hold up to 256 nodes, nested up to 16 levels. Going over either
   limit throws a `RangeError`. A duplicate `id`, an unknown `dir`, `justify`,
-  `align` or `position` value, or a string that is not a percentage throws a
-  `TypeError`.
-- Wrapping and margins are not supported.
+  `align`, `alignContent` or `position` value, or a string that is not a
+  percentage throws a `TypeError`.
+- Margins are not supported.
 
 #### Percentages
 
@@ -1145,6 +1148,56 @@ const L = ui.layout(ui.rect(0, 0, 320, 180), {
   reads `L.list` keeps working while the list is hidden.
 - The root always fills `rect`: its size, limits, `basis`, `position` and
   insets are ignored.
+
+#### Wrapping
+
+```js
+const L = ui.layout(ui.rect(0, 0, 160, 120), {
+    dir: "col",
+    pad: 4,
+    gap: 4,
+    children: [
+        // As tall as the description is when wrapped to 152 pixels
+        { id: "blurb", text: description, wrap: true },
+        // Icons flow onto as many rows as they need
+        {
+            id: "bag",
+            wrap: true,
+            gap: 2,
+            children: items.map((item, i) => ({ id: `item${i}`, w: 18, h: 18 })),
+        },
+        { id: "hint", text: "Z: use  X: drop" },
+    ],
+});
+
+gfx.printWrapped(description, L.blurb.x, L.blurb.y, L.blurb.w, 7);
+```
+
+- With `wrap: true`, a child that does not fit along `dir` starts a new line:
+  a row below in a row, a column to the right in a column. Each line grows,
+  shrinks and is justified on its own. A child too big for a line by itself
+  shrinks to fit, like any other.
+- A line is as large across `dir` as its largest child. `align` and
+  `alignSelf` place a child within its line, not within the whole node.
+- `alignContent` places the lines within the node. `"stretch"` shares any
+  free space out among the lines; the other values work as they do for
+  `justify`.
+- `gap` separates children and lines alike. `rowGap` and `colGap` replace it
+  between rows and between columns.
+- On a `text` node, `wrap: true` wraps the text to the node's width the way
+  `gfx.printWrapped` does, and the node becomes as tall as the wrapped text.
+  Draw it with `gfx.printWrapped`, giving it the node's width inside any
+  padding.
+- A node that sizes to its content takes the wrapped size of what is inside
+  it, so a panel grows with the text or the rows it holds.
+- A wrapping node or wrapping text with no size of its own is as large as its
+  content on one line, and narrows when its parent has less room: along the
+  parent's `dir` it shrinks like any child, and across it it stops at the
+  parent's edge. Set `w` or `maxW` on it or on a parent, or let it stretch, to
+  choose where it wraps.
+- A wrapping column breaks on the heights of its children. If those heights
+  themselves depend on the width of the columns, as with wrapping text, the
+  result may be a few pixels off; give such children a fixed width.
 
 Each call rebuilds the whole layout, so compute it once and keep the result
 while the rect and the spec stay the same, not on every frame.

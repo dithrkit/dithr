@@ -13,6 +13,11 @@
   `position: "absolute"` with `left`, `top`, `right` and `bottom` insets
   (which shift a node in place when it is not absolute), and `hidden: true` to
   drop a node and its children from the layout.
+- `ui.layout` nodes can wrap: `wrap: true` continues children that do not fit
+  on a new line, `alignContent` places the lines, and `rowGap` and `colGap`
+  set the gap on one axis. On a `text` node, `wrap: true` wraps the text to
+  the node's width and sizes the node to the wrapped height. A node that
+  sizes to its content takes the wrapped size into account.
 
 ## 0.6.2
 

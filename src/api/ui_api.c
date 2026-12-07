@@ -393,7 +393,8 @@ typedef struct prv_layout_state {
     JSContext          *ctx;
     dtr_graphics_t     *gfx;
     dtr_ui_flex_node_t *nodes;
-    JSAtom             *ids; // JS_ATOM_NULL for nodes without an id
+    JSAtom             *ids;   // JS_ATOM_NULL for nodes without an id
+    const char        **texts; // Text of each wrapping text node, NULL for the rest
     int32_t             count;
     int32_t             depth;
     prv_layout_frame_t  frames[DTR_UI_FLEX_MAX_DEPTH];
@@ -413,6 +414,16 @@ static const char *const PRV_JUSTIFY_NAMES[]  = {
 };
 // Offset by one: index 0 is DTR_UI_FLEX_ALIGN_START
 static const char *const PRV_ALIGN_NAMES[] = {"start", "center", "end", "stretch"};
+// In the order of the DTR_UI_FLEX_CONTENT_... values
+static const char *const PRV_CONTENT_NAMES[] = {
+    "stretch",
+    "start",
+    "center",
+    "end",
+    "between",
+    "around",
+    "evenly",
+};
 
 static int32_t prv_to_px(double num)
 {
@@ -675,11 +686,18 @@ static bool prv_prop_pad(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *n
     return true;
 }
 
-// text: the node's content size is the string measured in the current font
-static bool prv_prop_text(prv_layout_state_t *lay, JSValueConst obj, dtr_ui_flex_node_t *node)
+/*
+ * text: the node's content size is the string measured in the current font.
+ * With wrap set the string is kept, so its height can be measured again at
+ * the width the node is given.
+ */
+static bool prv_prop_text(prv_layout_state_t *lay, JSValueConst obj, int32_t idx)
 {
-    JSValue     prop;
-    const char *str;
+    dtr_ui_flex_node_t *node;
+    JSValue             prop;
+    const char         *str;
+
+    node = &lay->nodes[idx];
 
     prop = JS_GetPropertyStr(lay->ctx, obj, "text");
     if (JS_IsException(prop)) {
@@ -697,7 +715,52 @@ static bool prv_prop_text(prv_layout_state_t *lay, JSValueConst obj, dtr_ui_flex
         node->content_w = dtr_gfx_text_width(lay->gfx, str);
         node->content_h = dtr_gfx_text_height(lay->gfx, str);
     }
+    if (node->wrap) {
+        node->measure   = true;
+        lay->texts[idx] = str;
+        return true;
+    }
     JS_FreeCString(lay->ctx, str);
+    return true;
+}
+
+// Height of a wrapping text node's string when wrapped to `width` pixels
+static int32_t prv_layout_measure(void *user, int32_t index, int32_t width)
+{
+    const prv_layout_state_t *lay;
+
+    lay = user;
+    if (lay->gfx == NULL || lay->texts[index] == NULL) {
+        return lay->nodes[index].content_h;
+    }
+    return dtr_gfx_text_wrap_height(lay->gfx, lay->texts[index], width);
+}
+
+/*
+ * gap, rowGap, colGap: gap sets both axes and the other two override one.
+ * rowGap separates rows and colGap separates columns, whichever of the two
+ * the node's direction makes its lines.
+ */
+static bool prv_layout_gaps(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_t *node)
+{
+    int32_t gap;
+    int32_t row_gap;
+    int32_t col_gap;
+    bool    horizontal;
+
+    gap = 0;
+    if (!prv_prop_px(ctx, obj, "gap", &gap)) {
+        return false;
+    }
+    row_gap = gap;
+    col_gap = gap;
+    if (!prv_prop_px(ctx, obj, "rowGap", &row_gap) || !prv_prop_px(ctx, obj, "colGap", &col_gap)) {
+        return false;
+    }
+
+    horizontal     = node->dir == DTR_UI_FLEX_ROW || node->dir == DTR_UI_FLEX_ROW_REVERSE;
+    node->gap      = horizontal ? col_gap : row_gap;
+    node->line_gap = horizontal ? row_gap : col_gap;
     return true;
 }
 
@@ -808,6 +871,13 @@ static bool prv_layout_enums(JSContext *ctx, JSValueConst obj, dtr_ui_flex_node_
                          &node->align_self) &&
            prv_prop_enum(ctx,
                          obj,
+                         "alignContent",
+                         PRV_CONTENT_NAMES,
+                         DTR_UI_FLEX_CONTENT_COUNT,
+                         DTR_UI_FLEX_CONTENT_STRETCH,
+                         &node->align_content) &&
+           prv_prop_enum(ctx,
+                         obj,
                          "position",
                          PRV_POSITION_NAMES,
                          2,
@@ -852,8 +922,9 @@ static bool prv_layout_node(prv_layout_state_t *lay, JSValueConst obj, int32_t p
     dtr_ui_flex_node_init(node, parent);
 
     return prv_layout_enums(ctx, obj, node) && prv_layout_lengths(ctx, obj, node) &&
-           prv_prop_bool(ctx, obj, "hidden", &node->hidden) && prv_prop_text(lay, obj, node) &&
-           prv_prop_px(ctx, obj, "gap", &node->gap) && prv_prop_pad(ctx, obj, node) &&
+           prv_prop_bool(ctx, obj, "hidden", &node->hidden) &&
+           prv_prop_bool(ctx, obj, "wrap", &node->wrap) && prv_prop_text(lay, obj, idx) &&
+           prv_layout_gaps(ctx, obj, node) && prv_prop_pad(ctx, obj, node) &&
            prv_prop_factor(ctx, obj, "grow", &node->grow) &&
            prv_prop_factor(ctx, obj, "shrink", &node->shrink) && prv_prop_id(lay, obj, idx) &&
            prv_prop_children(lay, obj, idx);
@@ -913,16 +984,20 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
     lay.depth = 0;
     lay.nodes = DTR_CALLOC(DTR_UI_FLEX_MAX_NODES, sizeof(dtr_ui_flex_node_t));
     lay.ids   = DTR_CALLOC(DTR_UI_FLEX_MAX_NODES, sizeof(JSAtom));
-    if (lay.nodes == NULL || lay.ids == NULL) {
+    lay.texts = DTR_CALLOC(DTR_UI_FLEX_MAX_NODES, sizeof(const char *));
+    if (lay.nodes == NULL || lay.ids == NULL || lay.texts == NULL) {
         DTR_FREE(lay.nodes);
         DTR_FREE(lay.ids);
+        DTR_FREE((void *)lay.texts);
         return JS_ThrowOutOfMemory(ctx);
     }
     // No prototype, so ids such as "constructor" are ordinary keys
     lay.result = JS_NewObjectProto(ctx, JS_NULL);
 
     solved = !JS_IsException(lay.result) && prv_layout_read(&lay, argv[1]);
-    if (solved && !dtr_ui_flex_solve(lay.nodes, lay.count, prv_js_to_rect(ctx, argv[0]))) {
+    if (solved &&
+        !dtr_ui_flex_solve_measured(
+            lay.nodes, lay.count, prv_js_to_rect(ctx, argv[0]), prv_layout_measure, &lay)) {
         JS_ThrowRangeError(ctx, "ui.layout: invalid layout tree");
         solved = false;
     }
@@ -941,9 +1016,11 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
     }
     for (idx = 0; idx < lay.count; ++idx) {
         JS_FreeAtom(ctx, lay.ids[idx]);
+        JS_FreeCString(ctx, lay.texts[idx]);
     }
     DTR_FREE(lay.nodes);
     DTR_FREE(lay.ids);
+    DTR_FREE((void *)lay.texts);
 
     out = lay.result;
     if (!solved) {

@@ -784,6 +784,117 @@ static void test_ui_layout_text(void)
     DTR_PASS();
 }
 
+static void test_ui_layout_wrap(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "function same(r, x, y, w, h) {"
+                  "  return r.x === x && r.y === y && r.w === w && r.h === h;"
+                  "}"
+                  "var R = ui.rect(0, 0, 100, 100);"
+                  "function boxes(w, h, w3, h3) {"
+                  "  return [{ id: 'a', w: w, h: h }, { id: 'b', w: w, h: h },"
+                  "          { id: 'c', w: w3, h: h3 }];"
+                  "}");
+
+    // b does not fit beside a, and c fits beside b; gap applies on both axes
+    prv_eval_void(tc,
+                  "var L = ui.layout(R, { wrap: true, gap: 4, alignContent: 'start',"
+                  "  children: boxes(60, 10, 30, 10) });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 0, 60, 10)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 0, 14, 60, 10)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.c, 64, 14, 30, 10)"));
+
+    // rowGap and colGap each override gap on one axis
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { wrap: true, gap: 4, rowGap: 10, colGap: 2,"
+                  "  alignContent: 'start', children: boxes(60, 10, 30, 10) });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 0, 20, 60, 10)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.c, 62, 20, 30, 10)"));
+
+    // In a column rowGap separates the children and colGap the columns
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { dir: 'col', wrap: true, rowGap: 10, colGap: 2,"
+                  "  alignContent: 'start', children: boxes(10, 60, 10, 30) });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 0, 10, 60)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 12, 0, 10, 60)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.c, 12, 70, 10, 30)"));
+
+    // Without wrap, rowGap does nothing in a row
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { rowGap: 10, colGap: 2, children: boxes(20, 10, 20, 10) });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 22, 0, 20, 10)"));
+
+    // alignContent places the lines; by default they stretch
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { wrap: true, alignContent: 'end',"
+                  "  children: [{ id: 'a', w: 60, h: 10 }, { id: 'b', w: 60, h: 10 }] });");
+    DTR_ASSERT(prv_eval_bool(tc, "L.a.y === 80 && L.b.y === 90"));
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { wrap: true,"
+                  "  children: [{ id: 'a', w: 60 }, { id: 'b', w: 60 }] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.a, 0, 0, 60, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.b, 0, 50, 60, 50)"));
+
+    // A wrapping node as tall as its lines pushes its sibling down
+    prv_eval_void(tc,
+                  "L = ui.layout(R, { dir: 'col', children: ["
+                  "  { id: 'grid', wrap: true, children: boxes(60, 10, 30, 10) },"
+                  "  { id: 'below', h: 5 } ] });");
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.grid, 0, 0, 100, 20)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(L.below, 0, 20, 100, 5)"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_layout_text_wrap(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "var T = 'aaaa bbbb cccc dddd';"
+                  "var ONE = gfx.textHeight(T);"
+                  "function col(w, kids) {"
+                  "  return ui.layout(ui.rect(0, 0, w, 100), { dir: 'col', children: kids });"
+                  "}");
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.textWidth(T) > 50"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.textWrapHeight(T, 50) > ONE"));
+
+    // The height follows the width, and the next node follows the text
+    prv_eval_void(tc,
+                  "var L = col(50, [{ id: 'wrapped', text: T, wrap: true },"
+                  "  { id: 'plain', text: T }, { id: 'below', h: 5 }]);");
+    DTR_ASSERT(prv_eval_bool(tc, "L.wrapped.w === 50"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.wrapped.h === gfx.textWrapHeight(T, 50)"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.plain.y === L.wrapped.h && L.plain.h === ONE"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.below.y === L.wrapped.h + ONE"));
+
+    // Measured at the width inside the padding
+    prv_eval_void(tc, "L = col(200, [{ id: 'box', text: T, wrap: true, w: 60, pad: 5 }]);");
+    DTR_ASSERT(prv_eval_bool(tc, "L.box.h === gfx.textWrapHeight(T, 50) + 10"));
+
+    // Text that fits stays on one line
+    prv_eval_void(tc, "L = col(500, [{ id: 'fits', text: T, wrap: true, alignSelf: 'start' }]);");
+    DTR_ASSERT(prv_eval_bool(tc, "L.fits.w === gfx.textWidth(T) && L.fits.h === ONE"));
+
+    // An auto-sized parent takes the wrapped height
+    prv_eval_void(tc,
+                  "L = col(200, [{ id: 'tip', alignSelf: 'start', maxW: 60, pad: 5,"
+                  "  children: [{ id: 'label', text: T, wrap: true }] }]);");
+    DTR_ASSERT(prv_eval_bool(tc, "L.tip.w === 60 && L.label.w === 50"));
+    DTR_ASSERT(prv_eval_bool(tc, "L.tip.h === gfx.textWrapHeight(T, 50) + 10"));
+
+    // Hard line breaks count with and without wrap
+    prv_eval_void(tc, "L = col(500, [{ id: 'two', text: 'ab\\ncd', wrap: true }]);");
+    DTR_ASSERT(prv_eval_bool(tc, "L.two.h === 2 * ONE"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_layout_errors(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -813,6 +924,8 @@ static void test_ui_layout_errors(void)
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { justify: 'middle' })", "TypeError"));
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { align: 'auto' })", "TypeError"));
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { position: 'fixed' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { alignContent: 'middle' })", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.layout(R, { alignContent: 'stretch', wrap: 1 })", "none"));
     // Strings must be percentages
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { w: '50' })", "TypeError"));
     DTR_ASSERT(prv_throws(tc, "ui.layout(R, { h: '10px' })", "TypeError"));
@@ -884,6 +997,8 @@ int main(void)
     DTR_RUN_TEST(test_ui_layout_properties);
     DTR_RUN_TEST(test_ui_layout_positioning);
     DTR_RUN_TEST(test_ui_layout_text);
+    DTR_RUN_TEST(test_ui_layout_wrap);
+    DTR_RUN_TEST(test_ui_layout_text_wrap);
     DTR_RUN_TEST(test_ui_layout_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
