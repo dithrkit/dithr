@@ -4,8 +4,10 @@
  */
 
 #include "../graphics.h"
+#include "../mouse.h"
 #include "../ui.h"
 #include "../ui_flex.h"
+#include "../ui_pointer.h"
 #include "api_common.h"
 
 // ---- Helper: build {x, y, w, h} JS object from rect -------------------
@@ -1088,6 +1090,69 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return out;
 }
 
+// ------------------------------------------------------------------
+// ui.press(id, rect [, button]) → {hover, held, pressed, released, clicked}
+// ------------------------------------------------------------------
+
+static void prv_pointer_input(const dtr_console_t *con, dtr_ui_pointer_input_t *inp)
+{
+    int32_t idx;
+
+    SDL_memset(inp, 0, sizeof(*inp));
+    inp->frame = con->frame_count;
+    if (con->mouse == NULL) {
+        return;
+    }
+    inp->pos_x = (int32_t)con->mouse->x;
+    inp->pos_y = (int32_t)con->mouse->y;
+    for (idx = 0; idx < DTR_UI_POINTER_BUTTONS && idx < (int32_t)DTR_MOUSE_BTN_COUNT; ++idx) {
+        inp->down[idx]    = con->mouse->btn_current[idx];
+        inp->pressed[idx] = con->mouse->btn_pressed[idx];
+    }
+}
+
+static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t         *con;
+    dtr_ui_pointer_input_t inp;
+    dtr_ui_press_t         res;
+    dtr_ui_rect_t          rect;
+    const char            *str;
+    size_t                 len;
+    uint64_t               ident;
+    int32_t                button;
+    JSValue                obj;
+
+    (void)this_val;
+    if (argc < 2 || !JS_IsObject(argv[1])) {
+        return JS_ThrowTypeError(ctx, "ui.press: expected an id and a rect");
+    }
+    button = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    if (button < 0 || button >= DTR_UI_POINTER_BUTTONS) {
+        return JS_ThrowRangeError(ctx, "ui.press: button must be 0, 1 or 2");
+    }
+    str = JS_ToCStringLen(ctx, &len, argv[0]);
+    if (str == NULL) {
+        return JS_EXCEPTION;
+    }
+    ident = dtr_ui_pointer_id(str, len);
+    JS_FreeCString(ctx, str);
+
+    con = dtr_api_get_console(ctx);
+    prv_pointer_input(con, &inp);
+    // A rect inside a group can only be hit where the group shows it
+    rect = dtr_ui_fit(con->ui, prv_js_to_rect(ctx, argv[1]));
+    res  = dtr_ui_press(&con->ui_pointer, &inp, ident, rect, button);
+
+    obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "hover", JS_NewBool(ctx, res.hover));
+    JS_SetPropertyStr(ctx, obj, "held", JS_NewBool(ctx, res.held));
+    JS_SetPropertyStr(ctx, obj, "pressed", JS_NewBool(ctx, res.pressed));
+    JS_SetPropertyStr(ctx, obj, "released", JS_NewBool(ctx, res.released));
+    JS_SetPropertyStr(ctx, obj, "clicked", JS_NewBool(ctx, res.clicked));
+    return obj;
+}
+
 static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("rect", 4, js_ui_rect),
     JS_CFUNC_DEF("inset", 2, js_ui_inset),
@@ -1104,6 +1169,7 @@ static const JSCFunctionListEntry js_ui_funcs[] = {
     JS_CFUNC_DEF("panel", 6, js_ui_panel),
     JS_CFUNC_DEF("withGroup", 3, js_ui_with_group),
     JS_CFUNC_DEF("layout", 2, js_ui_layout),
+    JS_CFUNC_DEF("press", 3, js_ui_press),
 };
 
 void dtr_ui_api_register(JSContext *ctx, JSValue global)

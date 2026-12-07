@@ -9,6 +9,7 @@
 #include "api/api_common.h"
 #include "cart.h"
 #include "graphics.h"
+#include "mouse.h"
 #include "postfx.h"
 #include "runtime.h"
 #include "test_harness.h"
@@ -1010,6 +1011,139 @@ static void test_ui_layout_errors(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// ui.press
+// ------------------------------------------------------------------
+
+// Start the next frame with the mouse at (x, y) and the left button up or down
+static void prv_mouse_frame(test_ctx_t *tc, float x, float y, bool down)
+{
+    dtr_mouse_state_t *mouse = tc->con.mouse;
+
+    tc->con.frame_count++;
+    mouse->x              = x;
+    mouse->y              = y;
+    mouse->btn_pressed[0] = down && !mouse->btn_current[0];
+    mouse->btn_current[0] = down;
+}
+
+static void test_ui_press_click(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.mouse = dtr_mouse_create();
+    DTR_ASSERT(tc->con.mouse != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var R = ui.rect(4, 4, 8, 8); var p;");
+
+    prv_mouse_frame(tc, 5.9f, 5.0f, false);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.hover && !p.held && !p.pressed && !p.released && !p.clicked"));
+
+    prv_mouse_frame(tc, 5.0f, 5.0f, true);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.hover && p.held && p.pressed && !p.released && !p.clicked"));
+
+    // Dragged off the rect: still held, and other rects see nothing
+    prv_mouse_frame(tc, 20.0f, 20.0f, true);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "!p.hover && p.held && !p.pressed"));
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.press('other', ui.rect(16, 16, 8, 8)).hover"));
+
+    prv_mouse_frame(tc, 5.0f, 5.0f, false);
+    prv_eval_void(tc, "p = ui.press('ok', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.hover && !p.held && p.released && p.clicked"));
+
+    // Numbers and strings name the same rect
+    prv_mouse_frame(tc, 5.0f, 5.0f, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press(7, R).pressed"));
+    prv_mouse_frame(tc, 5.0f, 5.0f, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('7', R).held"));
+
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_press_buttons(void)
+{
+    test_ctx_t        *tc = prv_setup();
+    dtr_mouse_state_t *mouse;
+
+    tc->con.mouse = dtr_mouse_create();
+    DTR_ASSERT(tc->con.mouse != NULL);
+    mouse = tc->con.mouse;
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var R = ui.rect(4, 4, 8, 8);");
+
+    tc->con.frame_count++;
+    mouse->x              = 5.0f;
+    mouse->y              = 5.0f;
+    mouse->btn_pressed[2] = true;
+    mouse->btn_current[2] = true;
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.press('tab', R).pressed"));
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.press('tab', R, 1).pressed"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('tab', R, 2).pressed"));
+
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// A rect inside a group is only hit where the group shows it
+static void test_ui_press_group_clip(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.mouse = dtr_mouse_create();
+    tc->con.ui    = dtr_ui_create(tc->con.graphics);
+    DTR_ASSERT(tc->con.mouse != NULL);
+    DTR_ASSERT(tc->con.ui != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var ROW = ui.rect(0, 8, 16, 8); var VIEW = ui.rect(0, 0, 16, 12); var p;");
+
+    // y = 13 is inside the row but below the view
+    prv_mouse_frame(tc, 2.0f, 13.0f, true);
+    prv_eval_void(tc, "ui.withGroup(VIEW, function () { p = ui.press('row', ROW); })");
+    DTR_ASSERT(prv_eval_bool(tc, "!p.hover && !p.pressed"));
+    prv_mouse_frame(tc, 2.0f, 13.0f, false);
+
+    prv_mouse_frame(tc, 2.0f, 11.0f, true);
+    prv_eval_void(tc, "ui.withGroup(VIEW, function () { p = ui.press('row', ROW); })");
+    DTR_ASSERT(prv_eval_bool(tc, "p.hover && p.pressed"));
+
+    // Outside the group the whole rect counts
+    prv_mouse_frame(tc, 2.0f, 13.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('row', ROW).clicked"));
+
+    dtr_ui_destroy(tc->con.ui);
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_press_errors(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var R = ui.rect(0, 0, 8, 8);");
+
+    DTR_ASSERT(prv_throws(tc, "ui.press()", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.press('a')", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.press('a', 5)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.press('a', R, -1)", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.press('a', R, 3)", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "ui.press(Symbol('a'), R)", "TypeError"));
+    // Without a mouse nothing is hit, and nothing throws
+    DTR_ASSERT(prv_throws(tc, "ui.press('a', R)", "none"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('a', R).hover === true"));
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('a', R).pressed === false"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge_gfx");
@@ -1055,6 +1189,10 @@ int main(void)
     DTR_RUN_TEST(test_ui_layout_text_wrap);
     DTR_RUN_TEST(test_ui_layout_scroll_aspect_snap);
     DTR_RUN_TEST(test_ui_layout_errors);
+    DTR_RUN_TEST(test_ui_press_click);
+    DTR_RUN_TEST(test_ui_press_buttons);
+    DTR_RUN_TEST(test_ui_press_group_clip);
+    DTR_RUN_TEST(test_ui_press_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
 
