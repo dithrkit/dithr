@@ -434,6 +434,156 @@ static void test_hold_on_one_button_blocks_other_rects(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Position and drag distance
+// ------------------------------------------------------------------
+
+static void test_position_is_counted_from_the_rect(void)
+{
+    dtr_ui_press_t res;
+    dtr_ui_rect_t  far_rect;
+
+    prv_reset();
+    prv_frame(15, 17, false);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT_EQ_INT(res.pos_x, 5);
+    DTR_ASSERT_EQ_INT(res.pos_y, 7);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+    DTR_ASSERT_EQ_INT(res.drag_y, 0);
+
+    // Reported outside the rect too
+    prv_frame(3, 40, false);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(!res.hover);
+    DTR_ASSERT_EQ_INT(res.pos_x, -7);
+    DTR_ASSERT_EQ_INT(res.pos_y, 30);
+
+    // Distances that do not fit stop at the ends of the int32 range
+    far_rect.pos_x  = INT32_MIN;
+    far_rect.pos_y  = INT32_MAX;
+    far_rect.width  = 4;
+    far_rect.height = 4;
+    prv_frame(INT32_MAX, INT32_MIN, false);
+    res = prv_ask(ID_A, far_rect);
+    DTR_ASSERT_EQ_INT(res.pos_x, INT32_MAX);
+    DTR_ASSERT_EQ_INT(res.pos_y, INT32_MIN);
+    DTR_PASS();
+}
+
+static void test_drag_distance(void)
+{
+    dtr_ui_press_t res;
+    dtr_ui_rect_t  moved;
+
+    prv_reset();
+    prv_frame(15, 15, true);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.pressed);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+    DTR_ASSERT_EQ_INT(res.drag_y, 0);
+
+    prv_frame(40, 5, true);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.held);
+    DTR_ASSERT_EQ_INT(res.drag_x, 25);
+    DTR_ASSERT_EQ_INT(res.drag_y, -10);
+    DTR_ASSERT_EQ_INT(res.pos_x, 30);
+    DTR_ASSERT_EQ_INT(res.pos_y, -5);
+    // Only the rect that holds the button has a drag
+    res = prv_ask(ID_B, RECT_B);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+    DTR_ASSERT_EQ_INT(res.drag_y, 0);
+
+    // The distance is the pointer's, wherever the rect is now
+    moved       = RECT_A;
+    moved.pos_x = 100;
+    prv_frame(41, 5, true);
+    res = prv_ask(ID_A, moved);
+    DTR_ASSERT_EQ_INT(res.drag_x, 26);
+    DTR_ASSERT_EQ_INT(res.pos_x, -59);
+
+    // Still there on the frame the button comes up, gone after it
+    prv_frame(42, 6, false);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.released);
+    DTR_ASSERT_EQ_INT(res.drag_x, 27);
+    DTR_ASSERT_EQ_INT(res.drag_y, -9);
+    prv_frame(50, 50, false);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+    DTR_ASSERT_EQ_INT(res.drag_y, 0);
+
+    // A new press starts from where it went down
+    prv_frame(12, 12, true);
+    (void)prv_ask(ID_A, RECT_A);
+    prv_frame(13, 14, true);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT_EQ_INT(res.drag_x, 1);
+    DTR_ASSERT_EQ_INT(res.drag_y, 2);
+    DTR_PASS();
+}
+
+static void test_drag_distance_per_button(void)
+{
+    dtr_ui_press_t res;
+
+    prv_reset();
+    prv_frame(15, 15, true);
+    (void)prv_ask(ID_A, RECT_A);
+
+    // The right button goes down later, somewhere else on the same rect
+    prv_frame(20, 18, true);
+    input.pressed[2] = true;
+    input.down[2]    = true;
+    (void)prv_ask(ID_A, RECT_A);
+    res = dtr_ui_press(&state, &input, ID_A, RECT_A, 2);
+    DTR_ASSERT(res.pressed);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+
+    prv_frame(30, 25, true);
+    input.pressed[2] = false;
+    res              = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT_EQ_INT(res.drag_x, 15);
+    DTR_ASSERT_EQ_INT(res.drag_y, 10);
+    res = dtr_ui_press(&state, &input, ID_A, RECT_A, 2);
+    DTR_ASSERT_EQ_INT(res.drag_x, 10);
+    DTR_ASSERT_EQ_INT(res.drag_y, 7);
+    DTR_PASS();
+}
+
+static void test_no_drag_without_a_hold(void)
+{
+    dtr_ui_press_t res;
+
+    // Down and up within one frame
+    prv_reset();
+    input.frame++;
+    input.pos_x      = 15;
+    input.pos_y      = 15;
+    input.pressed[0] = true;
+    input.down[0]    = false;
+    res              = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.pressed && res.clicked);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+    DTR_ASSERT_EQ_INT(res.drag_y, 0);
+
+    // A press that began outside the rect
+    prv_reset();
+    prv_frame(0, 0, true);
+    (void)prv_ask(ID_A, RECT_A);
+    prv_frame(15, 15, true);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(!res.held);
+    DTR_ASSERT_EQ_INT(res.drag_x, 0);
+    DTR_ASSERT_EQ_INT(res.pos_x, 5);
+
+    // Bad arguments report nothing at all
+    res = dtr_ui_press(NULL, &input, ID_A, RECT_A, 0);
+    DTR_ASSERT_EQ_INT(res.pos_x, 0);
+    DTR_ASSERT_EQ_INT(res.pos_y, 0);
+    DTR_PASS();
+}
+
 static void test_bad_arguments(void)
 {
     dtr_ui_press_t res;
@@ -902,6 +1052,10 @@ int main(void)
     DTR_RUN_TEST(test_hold_survives_frames_without_calls);
     DTR_RUN_TEST(test_buttons_are_tracked_separately);
     DTR_RUN_TEST(test_hold_on_one_button_blocks_other_rects);
+    DTR_RUN_TEST(test_position_is_counted_from_the_rect);
+    DTR_RUN_TEST(test_drag_distance);
+    DTR_RUN_TEST(test_drag_distance_per_button);
+    DTR_RUN_TEST(test_no_drag_without_a_hold);
     DTR_RUN_TEST(test_bad_arguments);
 
     DTR_RUN_TEST(test_scroll_clamps_position);

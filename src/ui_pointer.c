@@ -30,6 +30,22 @@ uint64_t dtr_ui_pointer_id(const char *str, size_t len)
  * asked about during the whole frame its button was up, or the button has
  * gone down again since.
  */
+static int64_t prv_clamp(int64_t val, int64_t low, int64_t high)
+{
+    if (val > high) {
+        val = high;
+    }
+    if (val < low) {
+        val = low;
+    }
+    return val;
+}
+
+static int32_t prv_to_i32(int64_t val)
+{
+    return (int32_t)prv_clamp(val, INT32_MIN, INT32_MAX);
+}
+
 static void prv_begin_frame(dtr_ui_pointer_t *ptr, const dtr_ui_pointer_input_t *inp)
 {
     int32_t idx;
@@ -87,6 +103,10 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
     out.pressed  = false;
     out.released = false;
     out.clicked  = false;
+    out.pos_x    = 0;
+    out.pos_y    = 0;
+    out.drag_x   = 0;
+    out.drag_y   = 0;
     if (ptr == NULL || inp == NULL || ident == 0 || button < 0 ||
         button >= DTR_UI_POINTER_BUTTONS) {
         return out;
@@ -96,7 +116,12 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
     inside  = prv_inside(inp, rect);
     blocked = prv_held_elsewhere(ptr, ident);
 
+    out.pos_x = prv_to_i32((int64_t)inp->pos_x - (int64_t)rect.pos_x);
+    out.pos_y = prv_to_i32((int64_t)inp->pos_y - (int64_t)rect.pos_y);
+
     if (ptr->owner[button] == ident) {
+        out.drag_x = prv_to_i32((int64_t)inp->pos_x - (int64_t)ptr->start_x[button]);
+        out.drag_y = prv_to_i32((int64_t)inp->pos_y - (int64_t)ptr->start_y[button]);
         if (inp->down[button]) {
             out.held = true;
         } else {
@@ -109,8 +134,10 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
         out.pressed        = true;
         ptr->taken[button] = true;
         if (inp->down[button]) {
-            out.held           = true;
-            ptr->owner[button] = ident;
+            out.held             = true;
+            ptr->owner[button]   = ident;
+            ptr->start_x[button] = inp->pos_x;
+            ptr->start_y[button] = inp->pos_y;
         } else {
             // Down and up within one frame
             out.released = true;
@@ -123,22 +150,6 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
 }
 
 // ---- Scroll areas ------------------------------------------------------
-
-static int64_t prv_clamp(int64_t val, int64_t low, int64_t high)
-{
-    if (val > high) {
-        val = high;
-    }
-    if (val < low) {
-        val = low;
-    }
-    return val;
-}
-
-static int32_t prv_to_i32(int64_t val)
-{
-    return (int32_t)prv_clamp(val, INT32_MIN, INT32_MAX);
-}
 
 // val * num / den rounded to nearest, for non-negative val and num and den > 0
 static int64_t prv_scale(int64_t val, int64_t num, int64_t den)
