@@ -12,7 +12,7 @@
 //   Mod+D   Duplicate line          Mod+Shift+D  Duplicate selection
 //   Mod+Shift+K  Delete line        Mod+/   Toggle line comment
 //   Mod+F   Find                    Mod+H   Find & replace
-//   Mod+G   Go to line              Mod+`   Toggle vim mode
+//   Mod+G   Go to line
 //   Mod+Left/Right  Word navigation
 //   Mod+Shift+Up/Down  Move line    Mod+Shift+Enter  Insert line above
 //   Mod+Backspace  Delete word left Mod+Delete  Delete word right
@@ -25,12 +25,6 @@
 // Features:  Bracket matching & rainbow colorization, indent guides,
 //   minimap, scrollbar, modified line indicators, smooth scrolling,
 //   persistent find highlights, smart auto-indent after {, tab rendering
-//
-// Vim mode (toggle with Mod+`):
-//   Normal:  h/j/k/l  w/b/e  0/$/^  gg/G  x  dd/yy/cc  d/c/y+motion
-//            i/I/a/A/o/O  p/P  u  J  D/C  v/V  :  /pattern  n/N  r
-//   Visual:  motions extend selection, d/c/y/x operate
-//   Command: :w :q :wq :e :<line>
 //
 // ──────────────────────────────────────────────────────────────────────────────
 

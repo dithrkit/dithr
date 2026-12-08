@@ -31,7 +31,6 @@ import {
     loadFileState,
     saveFile,
 } from './buffer.js';
-import { vimCmdTyped, vimNormal } from './vim.js';
 import { updateEdit } from './edit.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
@@ -54,15 +53,6 @@ function onTextInput(ch: string) {
     if (st.brMode) return;
     if (modKey()) return;
     if (st.findMode || st.gotoMode) return;
-
-    if (st.vimEnabled && st.vim !== 'insert') {
-        if (st.vim === 'command') {
-            vimCmdTyped(ch);
-        } else {
-            vimNormal(ch);
-        }
-        return;
-    }
 
     // Skip over matching closing bracket already at cursor
     if ((ch === ')' || ch === ']' || ch === '}') && st.buf[st.cy][st.cx] === ch) {
@@ -94,7 +84,6 @@ function loadEditorPrefs() {
     if (!raw) return;
     try {
         const p = JSON.parse(raw);
-        if (p.vim !== undefined) st.vimEnabled = !!p.vim;
         if (p.tab !== undefined) st.activeTab = p.tab;
     } catch {
         // ignore corrupt prefs
@@ -103,7 +92,6 @@ function loadEditorPrefs() {
 
 function saveEditorPrefs() {
     const prefs = {
-        vim: st.vimEnabled,
         tab: st.activeTab,
     };
     sys.writeFile('editor-prefs.json', JSON.stringify(prefs));
@@ -141,7 +129,6 @@ export function _save() {
         openFiles: st.openFiles,
         fileIdx: st.fileIdx,
         brDir: st.brDir,
-        vimEnabled: st.vimEnabled,
         activeTab: st.activeTab,
         sprSel: st.sprSel,
         sprCol: st.sprCol,
@@ -231,7 +218,6 @@ export function _restore(s: any): void {
         }
     }
     st.brDir = s.brDir || '';
-    st.vimEnabled = s.vimEnabled || false;
     st.activeTab = s.activeTab || TAB_CODE;
     st.sprSel = s.sprSel || 0;
     st.sprCol = s.sprCol || 7;
@@ -284,10 +270,6 @@ export function _restore(s: any): void {
     st.sprAnimTo = Math.min(st.sprAnimTo, sprMax);
     if (st.sprAnimFrom > st.sprAnimTo) st.sprAnimTo = st.sprAnimFrom;
     st.targetOy = st.oy;
-    st.vim = 'normal';
-    st.vimCount = '';
-    st.vimPending = '';
-    st.vimCmd = '';
     st.restored = true;
     st.invalidateCaches();
 }
@@ -453,7 +435,6 @@ function drawHelpOverlay() {
             `${MOD}+W      Close file`,
             `${MOD}+Tab    Next file`,
             `${MOD}+Sh+Tab Prev file`,
-            `${MOD}+\`      Toggle vim mode`,
             `${MOD}+Left   Word left`,
             `${MOD}+Right  Word right`,
             'Home        Smart home',
