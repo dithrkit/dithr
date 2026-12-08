@@ -145,7 +145,6 @@ const pkg = {
         start: useTypescript ? "dithrkit dev" : "dithrkit run",
         build: "dithrkit build",
         serve: "dithrkit serve",
-        watch: "dithrkit watch",
         lint: "eslint src/",
         "lint:fix": "eslint src/ --fix",
         format: "prettier --write .",

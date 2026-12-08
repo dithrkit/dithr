@@ -87,10 +87,11 @@ For TypeScript projects, use `dev` to auto-build and watch for changes:
 npx dithrkit dev
 ```
 
-Or develop in the browser:
+To try it in a browser, export it for the web and serve the export:
 
 ```bash
-npx dithrkit watch
+npx dithrkit export --web
+npx dithrkit serve
 ```
 
 ### Edit your game
@@ -143,7 +144,6 @@ This creates `web/shell.html` and configures it in `cart.json`.
 | `npx dithrkit dev`    | Build TS in watch mode + run (native dev loop)    |
 | `npx dithrkit build`  | Bundle JS/TS source via esbuild                   |
 | `npx dithrkit serve`  | Serve an existing web export in the browser       |
-| `npx dithrkit watch`  | Build, serve, and live-reload on file changes     |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
 
 ## Building from Source

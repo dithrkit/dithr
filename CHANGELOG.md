@@ -22,6 +22,10 @@
   `DTR_PGO_PROFILE_DIR` CMake options. Neither CI nor releases used them;
   `-DCMAKE_BUILD_TYPE=RelWithDebInfo` or `MinSizeRel` still works without a
   preset.
+- **Breaking:** `dithrkit watch`, the browser live-reload server, and the
+  `watch` script that `dithrkit create` added to new projects. The native
+  runtime is the development loop; to check a game in a browser, run
+  `dithrkit export --web` and then `dithrkit serve`.
 
 ## 0.9.0
 

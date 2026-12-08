@@ -309,8 +309,7 @@ at runtime.
 | `dithrkit run`    | `npx dithrkit run [cart-dir]` | Run natively with hot-reload                   |
 | `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Build TS in watch mode + run (native dev loop) |
 | `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild                |
-| `dithrkit serve`  | `npx dithrkit serve [port]`   | Build and serve in the browser                 |
-| `dithrkit watch`  | `npx dithrkit watch [port]`   | Build, serve, and live-reload on file changes  |
+| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser              |
 | `dithrkit export` | `npx dithrkit export --web`   | Export for web or desktop distribution         |
 
 ### Engine development scripts
