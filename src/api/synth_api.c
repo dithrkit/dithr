@@ -9,7 +9,6 @@
 #include "api_common.h"
 
 #include <SDL3/SDL_audio.h>
-#include <SDL3_mixer/SDL_mixer.h>
 
 #define CON(ctx) dtr_api_get_console(ctx)
 #define AUD(ctx) (CON(ctx)->audio)
@@ -28,8 +27,7 @@
  * the next sample naturally uses the new parameters — zero clicks.
  */
 typedef struct dtr_synth_voice {
-    SDL_AudioStream       *stream;
-    MIX_Track             *track;
+    SDL_AudioStream       *stream;    // bound to the synth device while it exists
     const dtr_synth_sfx_t *def;       // live pointer into store->defs[]
     float                  phase;     // oscillator phase accumulator 0..1
     int32_t                note_idx;  // current note index in pattern
@@ -58,8 +56,7 @@ typedef struct dtr_synth_voice {
  * don't happen during note preview, so the old approach is fine).
  */
 typedef struct dtr_synth_note_voice {
-    SDL_AudioStream *stream;
-    MIX_Track       *track;
+    SDL_AudioStream *stream; // bound to the synth device while it exists
     int16_t         *buf;
     size_t           buf_len;
     size_t           pos;
@@ -595,14 +592,41 @@ static void SDLCALL prv_note_get(void *userdata, SDL_AudioStream *stream, int ad
 }
 
 // ------------------------------------------------------------------
-// Stream/track setup helpers
+// Voice stream setup
 // ------------------------------------------------------------------
+
+/*
+ * Create a voice stream and bind it to the synth device, which pulls from
+ * it (through \p get) for as long as it is bound. NULL if there is no device.
+ */
+static SDL_AudioStream *prv_open_stream(dtr_audio_t            *aud,
+                                        const SDL_AudioSpec    *spec,
+                                        SDL_AudioStreamCallback get,
+                                        void                   *userdata)
+{
+    SDL_AudioStream *stream;
+
+    if (aud->synth_device == 0) {
+        return NULL;
+    }
+    stream = SDL_CreateAudioStream(spec, NULL);
+    if (stream == NULL) {
+        return NULL;
+    }
+    SDL_SetAudioStreamGetCallback(stream, get, userdata);
+    if (!SDL_BindAudioStream(aud->synth_device, stream)) {
+        SDL_Log("synth: could not bind a voice to the audio device: %s", SDL_GetError());
+        SDL_DestroyAudioStream(stream);
+        return NULL;
+    }
+    return stream;
+}
 
 static void prv_ensure_voice(dtr_synth_voice_t *v, dtr_audio_t *aud)
 {
     SDL_AudioSpec spec;
 
-    if (v->stream != NULL || aud == NULL || aud->mixer == NULL) {
+    if (v->stream != NULL || aud == NULL) {
         return;
     }
 
@@ -610,24 +634,12 @@ static void prv_ensure_voice(dtr_synth_voice_t *v, dtr_audio_t *aud)
     spec.format   = SDL_AUDIO_S16;
     spec.channels = 1;
 
-    v->stream = SDL_CreateAudioStream(&spec, &spec);
-    if (v->stream == NULL) {
-        return;
-    }
-    SDL_SetAudioStreamGetCallback(v->stream, prv_voice_get, v);
-
-    v->track = MIX_CreateTrack(aud->mixer);
-    if (v->track != NULL) {
-        MIX_SetTrackAudioStream(v->track, v->stream);
-    }
+    v->stream = prv_open_stream(aud, &spec, prv_voice_get, v);
 }
 
-static void prv_release_stream(SDL_AudioStream **stream, MIX_Track **track)
+static void prv_release_stream(SDL_AudioStream **stream)
 {
-    if (*track != NULL) {
-        MIX_DestroyTrack(*track);
-        *track = NULL;
-    }
+    // Destroying a stream also unbinds it from the device
     if (*stream != NULL) {
         SDL_DestroyAudioStream(*stream);
         *stream = NULL;
@@ -641,11 +653,11 @@ void dtr_synth_api_shutdown(void)
     }
 
     for (int32_t idx = 0; idx < (int32_t)countof(g_store.play); ++idx) {
-        prv_release_stream(&g_store.play[idx].stream, &g_store.play[idx].track);
+        prv_release_stream(&g_store.play[idx].stream);
         g_store.play[idx].playing = false;
     }
 
-    prv_release_stream(&g_store.note.stream, &g_store.note.track);
+    prv_release_stream(&g_store.note.stream);
     DTR_FREE(g_store.note.buf);
     g_store.note.buf     = NULL;
     g_store.note.buf_len = 0;
@@ -657,7 +669,7 @@ static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
 {
     SDL_AudioSpec spec;
 
-    if (nv->stream != NULL || aud == NULL || aud->mixer == NULL) {
+    if (nv->stream != NULL || aud == NULL) {
         return;
     }
 
@@ -665,16 +677,7 @@ static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
     spec.format   = SDL_AUDIO_S16;
     spec.channels = 1;
 
-    nv->stream = SDL_CreateAudioStream(&spec, &spec);
-    if (nv->stream == NULL) {
-        return;
-    }
-    SDL_SetAudioStreamGetCallback(nv->stream, prv_note_get, nv);
-
-    nv->track = MIX_CreateTrack(aud->mixer);
-    if (nv->track != NULL) {
-        MIX_SetTrackAudioStream(nv->track, nv->stream);
-    }
+    nv->stream = prv_open_stream(aud, &spec, prv_note_get, nv);
 }
 
 static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def)
@@ -709,17 +712,6 @@ static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def)
     v->xfade_base  = 0.0f;
     v->xfade_rem   = 0;
     SDL_UnlockAudioStream(v->stream);
-
-    if (v->track != NULL && !MIX_TrackPlaying(v->track)) {
-        SDL_PropertiesID props;
-
-        props = SDL_CreateProperties();
-        if (props != 0) {
-            MIX_SetTrackLoops(v->track, -1);
-            MIX_PlayTrack(v->track, props);
-            SDL_DestroyProperties(props);
-        }
-    }
 }
 
 static void prv_voice_stop(dtr_synth_voice_t *v)
@@ -1014,6 +1006,9 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
     }
 
     prv_ensure_voice(&store->play[channel], aud);
+    if (store->play[channel].stream == NULL) {
+        return JS_UNDEFINED; // no synth device: nothing would ever play it
+    }
 
     /*
      * If already playing this def and sample_offset > 0, it's a mid-play
@@ -1112,6 +1107,10 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 
     // Free previous note preview PCM safely under the stream lock
     prv_ensure_note_voice(&store->note, aud);
+    if (store->note.stream == NULL) {
+        DTR_FREE(pcm); // no synth device: nothing would ever play it
+        return JS_UNDEFINED;
+    }
 
     {
         int16_t *old_buf;
@@ -1133,17 +1132,6 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         // Now safe to free — callback can no longer access old_buf
         if (old_buf != NULL && old_buf != pcm) {
             DTR_FREE(old_buf);
-        }
-    }
-
-    if (store->note.track != NULL && !MIX_TrackPlaying(store->note.track)) {
-        SDL_PropertiesID props;
-
-        props = SDL_CreateProperties();
-        if (props != 0) {
-            MIX_SetTrackLoops(store->note.track, -1);
-            MIX_PlayTrack(store->note.track, props);
-            SDL_DestroyProperties(props);
         }
     }
 

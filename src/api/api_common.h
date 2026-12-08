@@ -103,9 +103,10 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global);
 void dtr_tween_api_shutdown(JSContext *ctx);
 
 /**
- * \brief           Release synth playback voices (tracks and streams).
+ * \brief           Release synth playback voices (their audio streams).
  *
- * Call before the audio mixer is destroyed; the tracks belong to it.
+ * Call before the audio subsystem is destroyed: the streams are bound to its
+ * synth device.
  */
 void dtr_synth_api_shutdown(void);
 

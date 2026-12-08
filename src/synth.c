@@ -318,7 +318,6 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
     /*
      * If looping is active, render many cycles of the loop region
      * [loop_start..loop_end] to fill ~60 seconds of audio.
-     * The caller uses MIX_SetTrackLoops(-1) for truly infinite playback.
      */
     if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start && sfx->loop_end < DTR_SYNTH_NOTES) {
         int32_t loop_len;

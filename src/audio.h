@@ -27,6 +27,9 @@ struct dtr_audio {
 
     MIX_Mixer *mixer;
 
+    /** Playback device the synth's voice streams are bound to (0 = none) */
+    SDL_AudioDeviceID synth_device;
+
     MIX_Audio *sfx[DTR_MAX_SFX];
     int32_t    sfx_count;
     MIX_Track *sfx_tracks[CONSOLE_MAX_CHANNELS];

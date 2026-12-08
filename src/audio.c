@@ -1,6 +1,7 @@
 /**
  * \file            audio.c
- * \brief           Audio subsystem — SFX and music via SDL_mixer 3.x
+ * \brief           Audio subsystem — SFX and music via SDL_mixer 3.x, and the
+ *                  playback device the synth plays through
  */
 
 #include "audio.h"
@@ -32,8 +33,15 @@ dtr_audio_t *dtr_audio_create(int32_t channels, int32_t freq, int32_t buffer)
         aud->channel_volume[idx] = 1.0f;
     }
 
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        SDL_Log("SDL_InitSubSystem(AUDIO) failed: %s", SDL_GetError());
+        DTR_FREE(aud);
+        return NULL;
+    }
+
     if (!MIX_Init()) {
         SDL_Log("MIX_Init failed: %s", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
         DTR_FREE(aud);
         return NULL;
     }
@@ -46,8 +54,19 @@ dtr_audio_t *dtr_audio_create(int32_t channels, int32_t freq, int32_t buffer)
     if (aud->mixer == NULL) {
         SDL_Log("MIX_CreateMixerDevice failed: %s", SDL_GetError());
         MIX_Quit();
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
         DTR_FREE(aud);
         return NULL;
+    }
+
+    /*
+     * The synth plays through its own logical device, and SDL mixes every
+     * voice stream bound to it. It is opened after the mixer so that the
+     * mixer's requested format still sets the physical device's format.
+     */
+    aud->synth_device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    if (aud->synth_device == 0) {
+        SDL_Log("Synth audio device failed to open: %s", SDL_GetError());
     }
 
     // Pre-create tracks for SFX channels
@@ -69,6 +88,11 @@ void dtr_audio_destroy(dtr_audio_t *aud)
 {
     if (aud == NULL) {
         return;
+    }
+
+    // Closing the device unbinds any synth voice streams still bound to it
+    if (aud->synth_device != 0) {
+        SDL_CloseAudioDevice(aud->synth_device);
     }
 
     // Destroy SFX tracks
@@ -100,6 +124,7 @@ void dtr_audio_destroy(dtr_audio_t *aud)
     }
 
     MIX_Quit();
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
     DTR_FREE(aud);
 }
 

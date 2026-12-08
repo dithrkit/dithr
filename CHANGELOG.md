@@ -12,6 +12,11 @@
   Tiled or LDtk export. Malformed files are skipped with a log message; see
   `docs/cart-format.md`.
 
+### Changed
+
+- The synth plays through its own SDL audio device instead of SDL3_mixer
+  tracks. It sounds the same; this prepares for removing SDL3_mixer.
+
 ### Removed
 
 - Fourteen example carts, as part of narrowing dithr to its core goal (see

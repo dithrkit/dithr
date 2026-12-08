@@ -163,6 +163,9 @@ Wraps SDL3_mixer 3.2.0:
 - **Sound effects** (`sfx` namespace) — loaded from cart assets, played on
   numbered channels with volume control.
 - **Music** (`mus` namespace) — streamed playback with crossfade support.
+- **Synth** (`synth` namespace) — each voice is an SDL audio stream whose
+  callback generates samples, bound to the synth's own playback device
+  (`synth_device`). SDL mixes the bound streams; SDL3_mixer is not involved.
 
 ## Event Bus (`event.h` / `event.c`)
 
@@ -259,7 +262,7 @@ src/
 ├── console.c/h         Top-level state, create/event/iterate/destroy
 ├── runtime.c/h         QuickJS-NG wrapper
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
-├── audio.c/h           SDL3_mixer wrapper
+├── audio.c/h           SDL3_mixer wrapper and the synth playback device
 ├── input.c/h           Virtual input mapping
 ├── event.c/h           Event bus
 ├── mouse.c/h           Mouse state
