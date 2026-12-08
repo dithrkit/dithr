@@ -58,12 +58,6 @@ export const st = {
     vimSearch: '',
     vimVlineStart: 0,
 
-    // double-click state
-    lastClickTime: 0,
-    lastClickX: 0,
-    lastClickY: 0,
-    clickCount: 0,
-
     // smooth scrolling
     targetOy: 0,
 
