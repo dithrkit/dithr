@@ -514,6 +514,49 @@ static void test_console_display_overrides(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// cart.json maps: the editor's map.json format loads into map slots
+// ------------------------------------------------------------------
+
+static void test_console_loads_map_json(void)
+{
+    const char    *cart_path = "test_console_map_cart.json";
+    const char    *good_path = "test_console_map_good.json";
+    const char    *bad_path  = "test_console_map_bad.json";
+    const char    *cart      = "{\"maps\":[\"test_console_map_good.json\","
+                               "\"test_console_map_bad.json\"]}";
+    const char    *good      = "{\"width\":3,\"height\":2,\"layers\":[{\"name\":\"Base\","
+                               "\"type\":\"tilelayer\",\"data\":[1,2,3,4,5,6]}]}";
+    const char    *bad       = "{\"width\":3,\"height\":2,\"layers\":[{\"type\":\"tilelayer\","
+                               "\"data\":[1]}]}";
+    const char    *expr      = "map.width() === 3 && map.height() === 2 && map.get(1, 1) === 5";
+    dtr_console_t *con;
+    JSValue        val;
+
+    DTR_ASSERT(SDL_SaveFile(cart_path, cart, SDL_strlen(cart)));
+    DTR_ASSERT(SDL_SaveFile(good_path, good, SDL_strlen(good)));
+    DTR_ASSERT(SDL_SaveFile(bad_path, bad, SDL_strlen(bad)));
+
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->cart->map_count, 2);
+    DTR_ASSERT_NOT_NULL(con->cart->maps[0]);
+    DTR_ASSERT_EQ_STR(con->cart->maps[0]->name, "map_0");
+    DTR_ASSERT_EQ_INT(con->cart->maps[0]->tile_w, con->cart->sprites.tile_w);
+    DTR_ASSERT_NULL(con->cart->maps[1]);
+
+    val = JS_Eval(con->runtime->ctx, expr, SDL_strlen(expr), "<test>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(!JS_IsException(val));
+    DTR_ASSERT(JS_ToBool(con->runtime->ctx, val));
+    JS_FreeValue(con->runtime->ctx, val);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath(cart_path);
+    SDL_RemovePath(good_path);
+    SDL_RemovePath(bad_path);
+    DTR_PASS();
+}
+
 static void test_console_cart_window_size(void)
 {
     const char    *cart_path = "test_console_window_cart.json";
@@ -620,6 +663,7 @@ int main(void)
     DTR_RUN_TEST(test_console_event_text_input);
     DTR_RUN_TEST(test_console_iterate_multi_frame);
     DTR_RUN_TEST(test_console_display_overrides);
+    DTR_RUN_TEST(test_console_loads_map_json);
     DTR_RUN_TEST(test_console_cart_window_size);
     DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);
