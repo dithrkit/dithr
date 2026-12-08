@@ -716,6 +716,11 @@ interface DithrSys {
     perfEnd(label: string): number | undefined;
 
     // HUD
+    /**
+     * Draw an FPS counter and graph in the top-right corner. It is drawn over
+     * the frame in the editor's colours, whatever the cart's palette and
+     * camera.
+     */
     drawFps(): void;
 }
 
