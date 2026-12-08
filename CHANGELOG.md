@@ -8,6 +8,14 @@
   taken, 2 for a double click and 3 for a triple click, using the system's
   double-click time and distance.
 
+### Fixed
+
+- Editor: a double click in the code tab selected only from the start of the
+  word to the pointer, and a triple click only part of the line, unless the
+  button came up within one frame. Both now select the whole word or line,
+  dragging afterwards extends the selection by whole words or lines, and the
+  double-click speed is the system's.
+
 ## 0.8.0
 
 ### Added
