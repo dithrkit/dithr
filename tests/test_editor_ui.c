@@ -40,7 +40,7 @@ static const char *const CART_JSON = "{\n"
                                      "  \"code\": \"dist/main.js\"\n"
                                      "}\n";
 
-// The file the editor opens: src/main.js of the cart, ten lines
+// The file the editor opens: src/main.ts of the cart, ten lines
 static const char *const SOURCE = "// score keeper\n"
                                   "let score = 0;\n"
                                   "\n"
@@ -56,7 +56,7 @@ static const char *const SOURCE = "// score keeper\n"
 static const char *const CART_FILES[] = {
     "cart.json",
     "dist/main.js",
-    "src/main.js",
+    "src/main.ts",
     "editor-prefs.json",
     "sprites.hex",
     "flags.hex",
@@ -95,7 +95,7 @@ static dtr_console_t *prv_open(void)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", CART_JSON, strlen(CART_JSON)));
-    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/src/main.js", SOURCE, strlen(SOURCE)));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/src/main.ts", SOURCE, strlen(SOURCE)));
     DTR_ASSERT(SDL_CopyFile(EDITOR_UI_BUNDLE, EDITOR_UI_CART_DIR "/dist/main.js"));
 
     con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");

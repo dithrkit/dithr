@@ -12,18 +12,20 @@ npm create @dithrkit my-game
 
 ```
 --template, -t <name>  Template to use (blank, platformer)
---typescript, --ts     Scaffold a TypeScript project
 ```
 
 ### Examples
 
 ```bash
-# JavaScript project with the blank template
+# The blank template
 npm create @dithrkit my-game
 
-# TypeScript project with the platformer template
-npm create @dithrkit my-game -- --ts --template platformer
+# The platformer template (options go after --)
+npm create @dithrkit my-game -- --template platformer
 ```
+
+Projects are TypeScript: `src/main.ts` is bundled to `dist/main.js`, which the
+runtime loads.
 
 ## What gets created
 
@@ -31,13 +33,14 @@ npm create @dithrkit my-game -- --ts --template platformer
 my-game/
 ├── cart.json
 ├── package.json
+├── tsconfig.json
 ├── eslint.config.js
 ├── .prettierrc
 ├── .editorconfig
 ├── .gitignore
 ├── README.md
 ├── src/
-│   └── main.js (or main.ts)
+│   └── main.ts
 └── assets/
     ├── sprites/
     └── maps/

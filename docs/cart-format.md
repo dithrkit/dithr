@@ -1,7 +1,8 @@
 # Cart Format
 
-A **cart** is a game project consisting of a `cart.json` manifest, a
-JavaScript entry point, and any asset files the game needs.
+A **cart** is a game project consisting of a `cart.json` manifest, TypeScript
+game code bundled to a single JavaScript file, and any asset files the game
+needs.
 
 ## Directory layout
 
@@ -11,7 +12,7 @@ my-game/
 ├── sfx.json                synth sound effects (saved by the editor)
 ├── music.json              synth music patterns (saved by the editor)
 ├── src/
-│   └── main.js             entry-point JS file
+│   └── main.ts             entry point, bundled to dist/main.js
 └── assets/
     └── sprites/
         └── spritesheet.png indexed sprite sheet
@@ -76,8 +77,8 @@ my-game/
         },
     },
 
-    // --- Entry point ---
-    "code": "src/main.js",
+    // --- Entry point (bundled from src/main.ts by dithrkit build) ---
+    "code": "dist/main.js",
 
     // --- Maps (map.json files from the editor) ---
     "maps": [],
@@ -109,7 +110,7 @@ my-game/
 | `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                         |
 | `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                            |
 | `input.default_mappings` | object | `{}`         | Action name → array of binding strings                              |
-| `code`                   | string | —            | Path to the main JS file (relative to cart.json)                    |
+| `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                 |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
 
 ### Scaling and window size
@@ -262,6 +263,5 @@ on native builds.
 npm create @dithrkit my-game
 ```
 
-Templates: `blank`, `platformer` (in JS or TS). The tool creates the
-directory structure, a starter `cart.json`, and a template `src/main.js`
-(or `src/main.ts`).
+Templates: `blank`, `platformer`. The tool creates the directory structure, a
+starter `cart.json`, a `tsconfig.json`, and a template `src/main.ts`.

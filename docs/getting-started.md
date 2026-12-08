@@ -30,30 +30,27 @@ This scaffolds a project with the following structure:
 my-game/
 ├── cart.json           # Game manifest (display, audio, input bindings)
 ├── package.json
+├── tsconfig.json
 ├── eslint.config.js
 ├── .prettierrc
 ├── .editorconfig
 ├── .gitignore
 ├── README.md
 ├── src/
-│   └── main.js         # Game entry point
+│   └── main.ts         # Game entry point
 └── assets/
     ├── sprites/
     └── maps/
 ```
 
-For TypeScript, add `--ts` after `--` (npm keeps options before `--` for
-itself and would silently create a JavaScript project):
+Games are written in TypeScript. `src/main.ts` is bundled to `dist/main.js`,
+which is what the runtime loads.
+
+You can also start from a template. Put options after `--`, because npm keeps
+options before it for itself:
 
 ```bash
-npm create @dithrkit my-game -- --ts
-```
-
-You can also start from a template:
-
-```bash
-npm create @dithrkit my-game -- --template platformer       # JS with movement/gravity
-npm create @dithrkit my-game -- --ts --template platformer  # TypeScript variant
+npm create @dithrkit my-game -- --template platformer  # movement and gravity
 ```
 
 ## 2. Run your game
@@ -62,11 +59,9 @@ npm create @dithrkit my-game -- --ts --template platformer  # TypeScript variant
 npm start
 ```
 
-This opens a window showing `"hello, dithr!"`. The game reloads automatically
-when you save changes to your source files.
-
-For TypeScript projects, `npm start` runs `dithrkit dev` which watches your
-`.ts` files, rebuilds via esbuild, and hot-reloads the running game.
+This opens a window showing `"hello, dithr!"`. `npm start` runs `dithrkit dev`,
+which watches your `.ts` files, rebuilds them with esbuild, and reloads the
+running game when you save.
 
 ### Trying it in a browser
 
@@ -81,26 +76,26 @@ This serves `build/web` at `http://localhost:8080`. Export again after changes.
 
 ## 3. Write your game
 
-Open `src/main.js` (or `src/main.ts`). The engine calls three functions each
-frame:
+Open `src/main.ts`. The engine calls the functions it exports:
 
-```js
-function _init() {
+```ts
+export function _init(): void {
     // Called once when the cart starts
 }
 
-function _update(dt) {
+export function _update(dt: number): void {
     // Called every frame with delta time in seconds
 }
 
-function _draw() {
+export function _draw(): void {
     // Called every frame — draw your game here
     gfx.cls(0);
     gfx.print("hello, dithr!", 4, 4, 7);
 }
 ```
 
-All engine APIs are available as globals — no imports needed:
+All engine APIs are available as globals, with no imports needed. Their types
+come from the SDK, so your editor completes and checks every call:
 
 | Namespace | Purpose                         |
 | --------- | ------------------------------- |
@@ -128,19 +123,19 @@ constant.
 
 ### A minimal example
 
-```js
+```ts
 let x = 160;
 let y = 90;
 const speed = 60;
 
-function _update(dt) {
+export function _update(dt: number): void {
     if (key.btn(key.LEFT)) x -= speed * dt;
     if (key.btn(key.RIGHT)) x += speed * dt;
     if (key.btn(key.UP)) y -= speed * dt;
     if (key.btn(key.DOWN)) y += speed * dt;
 }
 
-function _draw() {
+export function _draw(): void {
     gfx.cls(1);
     gfx.rectfill(math.flr(x), math.flr(y), math.flr(x) + 8, math.flr(y) + 8, 11);
     gfx.print("arrow keys to move", 4, 4, 7);
@@ -156,7 +151,7 @@ Edit `cart.json` to change display settings, audio, and input bindings:
     "title": "my-game",
     "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
     "timing": { "fps": 60 },
-    "audio": { "channels": 8 },
+    "audio": { "channels": 4 },
     "input": {
         "default_mappings": {
             "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
@@ -164,7 +159,7 @@ Edit `cart.json` to change display settings, audio, and input bindings:
             "jump": ["KEY_Z", "KEY_SPACE", "PAD_A"]
         }
     },
-    "code": "src/main.js"
+    "code": "dist/main.js"
 }
 ```
 
@@ -277,22 +272,22 @@ npx dithrkit export --desktop
 
 ## Available scripts
 
-| Script              | Description                              |
-| ------------------- | ---------------------------------------- |
-| `npm start`         | Run the game (JS: `run`, TS: `dev`)      |
-| `npm run build`     | Build if required (no-op for plain JS)   |
-| `npm run lint`      | ESLint check                             |
-| `npm run lint:fix`  | ESLint auto-fix                          |
-| `npm run format`    | Prettier auto-format                     |
-| `npm run typecheck` | TypeScript type check (TS projects only) |
+| Script              | Description                                  |
+| ------------------- | -------------------------------------------- |
+| `npm start`         | Build in watch mode and run (`dithrkit dev`) |
+| `npm run build`     | Bundle `src/main.ts` to `dist/main.js`       |
+| `npm run lint`      | ESLint check                                 |
+| `npm run lint:fix`  | ESLint auto-fix                              |
+| `npm run format`    | Prettier auto-format                         |
+| `npm run typecheck` | TypeScript type check                        |
 
 ### SDK commands
 
 | Command               | Description                                       |
 | --------------------- | ------------------------------------------------- |
 | `npx dithrkit run`    | Run natively with hot-reload on save              |
-| `npx dithrkit dev`    | Build TS in watch mode + run (native dev loop)    |
-| `npx dithrkit build`  | Bundle JS/TS source via esbuild                   |
+| `npx dithrkit dev`    | Build in watch mode + run (native dev loop)       |
+| `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
 | `npx dithrkit serve`  | Build and serve in the browser                    |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
 

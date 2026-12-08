@@ -598,16 +598,9 @@ jobs:
                   PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 120000
               run: npx playwright install --only-shell chromium
 
-            - name: Test published JavaScript web export
+            - name: Test published web export
               if: runner.os == 'Linux'
               working-directory: tests/wasm-browser
               env:
-                  DTR_WASM_SERVE_DIR: ${{ runner.temp }}/published-npm-e2e/consumer-javascript/build/web
-              run: npx playwright test
-
-            - name: Test published TypeScript web export
-              if: runner.os == 'Linux'
-              working-directory: tests/wasm-browser
-              env:
-                  DTR_WASM_SERVE_DIR: ${{ runner.temp }}/published-npm-e2e/consumer-typescript/build/web
+                  DTR_WASM_SERVE_DIR: ${{ runner.temp }}/published-npm-e2e/consumer/build/web
               run: npx playwright test

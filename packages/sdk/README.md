@@ -20,14 +20,14 @@ npm create @dithrkit my-game
 | ----------------- | ---------------------------------------------- |
 | `dithrkit run`    | Run natively with hot-reload                   |
 | `dithrkit dev`    | Build TS in watch mode + run (native dev loop) |
-| `dithrkit build`  | Bundle JS/TS source via esbuild                |
+| `dithrkit build`  | Bundle TypeScript source via esbuild           |
 | `dithrkit serve`  | Serve a web export in the browser              |
 | `dithrkit export` | Export for web or desktop distribution         |
 
 ## TypeScript Support
 
-The SDK ships type definitions for the dithr API. Scaffolded TypeScript
-projects automatically extend the shared tsconfig:
+Carts are written in TypeScript. The SDK ships type definitions for the dithr
+API, and scaffolded projects extend the shared tsconfig:
 
 ```json
 {
@@ -38,14 +38,12 @@ projects automatically extend the shared tsconfig:
 
 ## ESLint Config
 
-A shared ESLint config is available for both JS and TS projects:
+A shared ESLint config for TypeScript projects (it needs `typescript-eslint`):
 
 ```js
 const dithrConfig = require("@dithrkit/sdk/configs/eslint");
 
-module.exports = [
-    ...dithrConfig.ts, // or dithrConfig.js
-];
+module.exports = [...dithrConfig.ts];
 ```
 
 ## Documentation
