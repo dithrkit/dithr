@@ -8,6 +8,7 @@
  */
 
 #include "api/api_common.h"
+#include "audio.h"
 #include "cart.h"
 #include "event.h"
 #include "gamepad.h"
@@ -1366,6 +1367,74 @@ static void test_tween_seq_done_cancel(void)
 // Synth API tests
 // ==================================================================
 
+static void test_synth_plays_on_device(void)
+{
+    test_ctx_t *tc;
+    int32_t     note;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    DTR_ASSERT(tc->con.audio->synth_device != 0);
+    prv_register(tc, dtr_synth_api_register);
+
+    // Looping one-tick notes: the voice only moves on if the device pulls samples
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "synth.set(0, Array.from({length: 32}, () => "
+                             "({pitch: 49, waveform: 0, volume: 7})), 1, 0, 31)"));
+    prv_eval_void(tc, "synth.play(0, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "synth.playing(0)"));
+
+    note = 0;
+    for (int32_t tries = 0; tries < 200 && note == 0; ++tries) {
+        SDL_Delay(10);
+        note = prv_eval_i32(tc, "synth.noteIdx(0)");
+    }
+    DTR_ASSERT(note > 0);
+
+    prv_eval_void(tc, "synth.stop()");
+    dtr_synth_api_shutdown();
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_synth_without_device(void)
+{
+    test_ctx_t *tc;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+
+    // As if the synth device had failed to open: playing must not get stuck on
+    SDL_CloseAudioDevice(tc->con.audio->synth_device);
+    tc->con.audio->synth_device = 0;
+    prv_register(tc, dtr_synth_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(0, [{pitch: 49, waveform: 0, volume: 7}], 4)"));
+    prv_eval_void(tc, "synth.play(0, 0)");
+    prv_eval_void(tc, "synth.playNote(49, 0, 7, 0, 4)");
+    DTR_ASSERT(!prv_eval_bool(tc, "synth.playing(0)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), -1);
+
+    dtr_synth_api_shutdown();
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_synth_env_set_get(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1818,6 +1887,8 @@ int main(void)
     DTR_RUN_TEST(test_tween_seq_done_cancel);
 
     // Synth API — 2 tests
+    DTR_RUN_TEST(test_synth_plays_on_device);
+    DTR_RUN_TEST(test_synth_without_device);
     DTR_RUN_TEST(test_synth_env_set_get);
     DTR_RUN_TEST(test_synth_env_zero_default);
 
