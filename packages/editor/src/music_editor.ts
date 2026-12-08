@@ -150,7 +150,11 @@ function musRedo() {
 
 // ─── Save / Load ─────────────────────────────────────────────────────────────
 
-export function saveMusToDisk() {
+/**
+ * Save the patterns. quiet: say so only if it fails, as autosave does. path:
+ * write a copy there instead.
+ */
+export function saveMusToDisk(quiet = false, path = files.music): boolean {
     ensurePatterns();
     const all = [];
     for (let i = 0; i < 64; i++) {
@@ -161,26 +165,37 @@ export function saveMusToDisk() {
         all.push(entry);
     }
     const json = JSON.stringify(all);
-    const ok = sys.writeFile(files.music, json);
-    if (ok) st.musDirty = false;
-    status(ok ? 'Music saved' : 'Music save failed');
+    const ok = sys.writeFile(path, json);
+    if (ok && path === files.music) st.musDirty = false;
+    if (!quiet || !ok) status(ok ? 'Music saved' : 'Music save failed');
+    return ok;
 }
 
-export function loadMusFromDisk() {
+/**
+ * Load the patterns from disk: during _init, and again when the file changes
+ * on disk, which replaces every pattern (replace).
+ */
+export function loadMusFromDisk(replace = false): boolean {
     const json = sys.readFile(files.music);
-    if (!json) return;
+    if (json === undefined) return false;
     let all;
     try {
         all = JSON.parse(json);
     } catch {
         status(`Bad ${files.music}`);
-        return;
+        return false;
     }
-    if (!all || !all.length) return;
+    if (!Array.isArray(all)) return false;
     ensurePatterns();
+    if (replace) {
+        for (let i = 0; i < NUM_PATTERNS; i++) {
+            st.musPatterns[i] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
+            musNames[i] = '';
+        }
+    }
     for (let si = 0; si < all.length; si++) {
         const e = all[si];
-        if (Number.isInteger(e.i) && e.i >= 0 && e.i < NUM_PATTERNS) {
+        if (e && Number.isInteger(e.i) && e.i >= 0 && e.i < NUM_PATTERNS) {
             const ch = Array.isArray(e.ch) ? e.ch : [];
             st.musPatterns[e.i].ch = [0, 1, 2, 3].map((c) => cleanSlot(ch[c]));
             st.musPatterns[e.i].flags =
@@ -190,6 +205,7 @@ export function loadMusFromDisk() {
             if (e.nm) musNames[e.i] = e.nm;
         }
     }
+    return true;
 }
 
 /** A channel's SFX from music.json: a slot 0..63, or -1 for none. */

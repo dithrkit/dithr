@@ -27,13 +27,14 @@
 // Forward declarations for internal helpers
 // ------------------------------------------------------------------
 
-static void            prv_console_cleanup(dtr_console_t *con);
-static bool            prv_load_cart_assets(dtr_console_t *con);
-static void            prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx);
-static dtr_graphics_t *prv_engine_layer(dtr_console_t *con);
-static void            prv_render_pause_overlay(dtr_console_t *con);
-static void            prv_render_error_overlay(dtr_console_t *con);
-static void            prv_reload_note(dtr_console_t *con, bool failed, const char *fmt, ...)
+static void             prv_console_cleanup(dtr_console_t *con);
+static bool             prv_load_cart_assets(dtr_console_t *con);
+static bool             prv_load_sheet(dtr_console_t *con);
+static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path, int32_t idx);
+static dtr_graphics_t  *prv_engine_layer(dtr_console_t *con);
+static void             prv_render_pause_overlay(dtr_console_t *con);
+static void             prv_render_error_overlay(dtr_console_t *con);
+static void             prv_reload_note(dtr_console_t *con, bool failed, const char *fmt, ...)
     SDL_PRINTF_VARARG_FUNC(3);
 #if DEV_BUILD
 static SDL_EnumerationResult
@@ -272,7 +273,7 @@ static void prv_poll_file_changes(dtr_console_t *con)
             scan.max_asset_mtime = 0;
             SDL_EnumerateDirectory(con->watch_dir, prv_scan_src_cb, &scan);
             code_changed  = (scan.max_code_mtime != con->watch_mtime);
-            asset_changed = (scan.max_asset_mtime != con->watch_asset_mtime);
+            asset_changed = con->watch_assets && scan.max_asset_mtime != con->watch_asset_mtime;
         } else {
             SDL_PathInfo info;
 
@@ -418,6 +419,10 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
 
     // Default PRNG seed (xorshift64 needs non-zero)
     con->rng_state = 1;
+#if DEV_BUILD
+    // Set here, not in boot: the host turns it off before the game boots
+    con->watch_assets = true;
+#endif
 
     // Store cart path for restart support
     SDL_strlcpy(con->cart_path, cart_path, sizeof(con->cart_path));
@@ -1400,7 +1405,11 @@ void dtr_console_destroy(dtr_console_t *con)
 /**
  * \brief           Load a map saved by the editor (map.json) into map slot \p idx
  */
-static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx)
+/**
+ * \brief           Read a map in the editor's map.json format, named for slot \p idx
+ * \return          The level, or NULL if it could not be read or parsed
+ */
+static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path, int32_t idx)
 {
     char            *json;
     size_t           len;
@@ -1409,7 +1418,7 @@ static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx)
     json = (char *)SDL_LoadFile(path, &len);
     if (json == NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read map: %s", path);
-        return;
+        return NULL;
     }
     level = NULL;
     if (!dtr_map_json_parse(con->runtime->ctx,
@@ -1419,13 +1428,12 @@ static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx)
                             con->cart->sprites.tile_h,
                             &level)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map: %s", path);
-    } else {
-        if (level->name[0] == '\0') {
-            SDL_snprintf(level->name, sizeof(level->name), "map_%d", (int)idx);
-        }
-        con->cart->maps[idx] = level;
+        level = NULL;
+    } else if (level->name[0] == '\0') {
+        SDL_snprintf(level->name, sizeof(level->name), "map_%d", (int)idx);
     }
     SDL_free(json);
+    return level;
 }
 
 /**
@@ -1513,6 +1521,68 @@ static void prv_load_palette(dtr_console_t *con)
     SDL_free(text);
 }
 
+/**
+ * \brief           Load the sprite sheet cart.json names, from PNG or hex
+ * \return          false if there is none or it could not be read
+ */
+static bool prv_load_sheet(dtr_console_t *con)
+{
+    dtr_cart_t *cart = con->cart;
+    char        path_buf[1024];
+    size_t      path_len;
+    int32_t     w;
+    int32_t     h;
+
+    if (cart->sprite_sheet_path[0] == '\0') {
+        return false;
+    }
+    if (!prv_validate_asset_path(
+            cart->sprite_sheet_path, cart->base_path, path_buf, sizeof(path_buf))) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Rejected sprite sheet path: %s",
+                     cart->sprite_sheet_path);
+        return false;
+    }
+    path_len = SDL_strlen(cart->sprite_sheet_path);
+
+    if (path_len > 4 && SDL_strcasecmp(cart->sprite_sheet_path + path_len - 4, ".hex") == 0) {
+        // Hex-encoded palette-indexed sheet
+        size_t hex_len = 0;
+        char  *hex     = (char *)SDL_LoadFile(path_buf, &hex_len);
+        bool   loaded;
+
+        if (hex == NULL) {
+            return false;
+        }
+        loaded = dtr_gfx_load_sheet_hex(con->graphics,
+                                        hex,
+                                        hex_len,
+                                        cart->sprites.sheet_w,
+                                        cart->sprites.sheet_h,
+                                        cart->sprites.tile_w,
+                                        cart->sprites.tile_h);
+        SDL_free(hex);
+        return loaded;
+    }
+
+    // PNG → RGBA → quantise to palette sheet
+    w = 0;
+    h = 0;
+    DTR_FREE(cart->sprite_rgba);
+    cart->sprite_rgba   = dtr_import_png(path_buf, &w, &h);
+    cart->sprite_rgba_w = w;
+    cart->sprite_rgba_h = h;
+    if (cart->sprite_rgba == NULL) {
+        return false;
+    }
+    return dtr_gfx_load_sheet(con->graphics,
+                              cart->sprite_rgba,
+                              cart->sprite_rgba_w,
+                              cart->sprite_rgba_h,
+                              cart->sprites.tile_w,
+                              cart->sprites.tile_h);
+}
+
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
     dtr_cart_t *cart;
@@ -1524,57 +1594,7 @@ static bool prv_load_cart_assets(dtr_console_t *con)
     prv_load_palette(con);
 
     // Sprites: load sheet from PNG or hex file
-    if (cart->sprite_sheet_path[0] != '\0') {
-        size_t path_len;
-
-        if (!prv_validate_asset_path(
-                cart->sprite_sheet_path, cart->base_path, path_buf, sizeof(path_buf))) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                         "Rejected sprite sheet path: %s",
-                         cart->sprite_sheet_path);
-            goto skip_sprites;
-        }
-        path_len = SDL_strlen(cart->sprite_sheet_path);
-
-        if (path_len > 4 && SDL_strcmp(cart->sprite_sheet_path + path_len - 4, ".hex") == 0) {
-            // Hex-encoded palette-indexed sheet
-            size_t hex_len = 0;
-            char  *hex     = (char *)SDL_LoadFile(path_buf, &hex_len);
-
-            if (hex != NULL) {
-                dtr_gfx_load_sheet_hex(con->graphics,
-                                       hex,
-                                       hex_len,
-                                       cart->sprites.sheet_w,
-                                       cart->sprites.sheet_h,
-                                       cart->sprites.tile_w,
-                                       cart->sprites.tile_h);
-                SDL_free(hex);
-            }
-        } else {
-            // PNG → RGBA → quantise to palette sheet
-            int32_t w = 0;
-            int32_t h = 0;
-
-            DTR_FREE(cart->sprite_rgba);
-            cart->sprite_rgba = NULL;
-
-            cart->sprite_rgba   = dtr_import_png(path_buf, &w, &h);
-            cart->sprite_rgba_w = w;
-            cart->sprite_rgba_h = h;
-
-            if (cart->sprite_rgba != NULL) {
-                dtr_gfx_load_sheet(con->graphics,
-                                   cart->sprite_rgba,
-                                   cart->sprite_rgba_w,
-                                   cart->sprite_rgba_h,
-                                   cart->sprites.tile_w,
-                                   cart->sprites.tile_h);
-            }
-        }
-    }
-
-skip_sprites:
+    (void)prv_load_sheet(con);
 
     // Sprite flags: load from hex if configured
     if (cart->sprite_flags_path[0] != '\0') {
@@ -1612,7 +1632,7 @@ skip_flags:
         }
 
         if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".json") == 0) {
-            prv_load_map_json(con, path_buf, idx);
+            con->cart->maps[idx] = prv_parse_map_file(con, path_buf, idx);
         } else {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unsupported map format: %s", src);
         }
@@ -1687,6 +1707,35 @@ bool dtr_console_reload_assets(dtr_console_t *con)
         dtr_event_flush(con->events);
     }
 
+    return true;
+}
+
+bool dtr_console_reload_sheet(dtr_console_t *con)
+{
+    return con != NULL && con->cart != NULL && prv_load_sheet(con);
+}
+
+bool dtr_console_reload_map(dtr_console_t *con, const char *path)
+{
+    char             full[1024];
+    dtr_map_level_t *level;
+
+    if (con == NULL || con->cart == NULL || path == NULL ||
+        !prv_validate_asset_path(path, con->cart->base_path, full, sizeof(full))) {
+        return false;
+    }
+    // The map in use stays if the file cannot be read
+    level = prv_parse_map_file(con, full, 0);
+    if (level == NULL) {
+        return false;
+    }
+    if (con->cart->map_count > 0) {
+        dtr_cart_free_map(con->cart, 0);
+    } else {
+        con->cart->map_count   = 1;
+        con->cart->current_map = 0;
+    }
+    con->cart->maps[0] = level;
     return true;
 }
 

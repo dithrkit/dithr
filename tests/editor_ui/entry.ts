@@ -4,9 +4,11 @@
 // `st` is the editor's state. `areas` holds the rect of every area the editor
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout. `consoleEntries` lists the
-// console panel's messages.
+// console panel's messages, and `conflictOpen` tells whether the editor asks
+// about a file changed on disk.
 
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
+import { conflictOpen } from "../../packages/editor/src/save.js";
 import { st } from "../../packages/editor/src/state.js";
 
 export * from "../../packages/editor/src/main.js";
@@ -19,4 +21,4 @@ ui.press = (...args: Parameters<typeof press>) => {
     return press(...args);
 };
 
-Object.assign(globalThis, { st, areas, consoleEntries });
+Object.assign(globalThis, { st, areas, consoleEntries, conflictOpen });

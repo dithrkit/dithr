@@ -5,6 +5,7 @@
 
 #include "../cart.h"
 #include "../graphics.h"
+#include "../host.h"
 #include "api_common.h"
 
 #define GFX(ctx)  (dtr_api_get_console(ctx)->graphics)
@@ -1211,7 +1212,6 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
     SDL_snprintf(full, sizeof(full), "%s/%s", con->cart->base_path, rel);
-    JS_FreeCString(ctx, rel);
 
     w     = gfx->sheet.width;
     h     = gfx->sheet.height;
@@ -1219,6 +1219,7 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     rgba = (uint32_t *)SDL_calloc((size_t)total, sizeof(uint32_t));
     if (rgba == NULL) {
+        JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }
 
@@ -1236,12 +1237,20 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_ABGR8888, rgba, w * (int32_t)sizeof(uint32_t));
     if (surface == NULL) {
         SDL_free(rgba);
+        JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }
 
     ok = SDL_SavePNG(surface, full);
     SDL_DestroySurface(surface);
     SDL_free(rgba);
+#if DEV_BUILD
+    // The editor's own save is not a change on disk to tell it about
+    if (ok) {
+        dtr_host_wrote(con->host, con, rel);
+    }
+#endif
+    JS_FreeCString(ctx, rel);
 
     return ok ? JS_TRUE : JS_FALSE;
 }

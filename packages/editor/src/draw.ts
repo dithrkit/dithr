@@ -72,7 +72,13 @@ export function drawTabBar() {
     let tx = tabs.x;
     const textY = tabs.y + Math.floor((tabs.h - CH) / 2); // vertically center text
     for (let i = 0; i < TAB_NAMES.length; i++) {
-        const dirtyFlags = [st.dirty, st.sprDirty, st.mapDirty, st.sfxDirty, st.musDirty];
+        const dirtyFlags = [
+            st.dirty,
+            st.sprDirty || st.flagsDirty,
+            st.mapDirty,
+            st.sfxDirty,
+            st.musDirty,
+        ];
         const dirty = dirtyFlags[i] || false;
         const label = ` ${i + 1}:${TAB_NAMES[i]} `;
         const w = label.length * CW;
