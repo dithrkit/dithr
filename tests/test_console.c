@@ -528,7 +528,6 @@ static void test_console_loads_palette(void)
     const char    *cart       = "{\"display\":{\"palette\":\"test_console_palette.hex\"},"
                                 "\"sprites\":{\"sheet\":\"test_console_palette_sheet.png\"}}";
     SDL_Surface   *sheet;
-    uint32_t       default_one;
     dtr_console_t *con;
 
     // An 8x8 pure red sheet: its nearest colour in this palette is slot 1
@@ -569,13 +568,12 @@ static void test_console_loads_palette(void)
     DTR_ASSERT_EQ_INT(con->graphics->colors[2], 0xFF004DFFu);
     dtr_console_destroy(con);
 
-    // A malformed palette is skipped and the default palette stays
+    // A malformed palette is skipped and the cart gets black and white
     DTR_ASSERT(SDL_SaveFile(pal_path, "000000\nnot a colour\n", 20));
     con = dtr_console_create(cart_path);
     DTR_ASSERT_NOT_NULL(con);
-    DTR_ASSERT_EQ_INT(con->graphics->palette_count, CONSOLE_PALETTE_SIZE);
-    default_one = con->graphics->colors[1];
-    DTR_ASSERT(default_one != 0xFF004DFFu);
+    DTR_ASSERT_EQ_INT(con->graphics->palette_count, 2);
+    DTR_ASSERT_EQ_INT(con->graphics->colors[1], 0xFFFFFFFFu);
     dtr_console_destroy(con);
 
     (void)SDL_RemovePath(cart_path);
