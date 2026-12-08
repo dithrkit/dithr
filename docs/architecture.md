@@ -166,6 +166,11 @@ Wraps SDL3_mixer 3.2.0:
 - **Synth** (`synth` namespace) — each voice is an SDL audio stream whose
   callback generates samples, bound to the synth's own playback device
   (`synth_device`). SDL mixes the bound streams; SDL3_mixer is not involved.
+- **Synth data and music** — `audio.sfx` and `audio.music` in `cart.json` load
+  the editor's `sfx.json` and `music.json` (`synth_json.c`) into the synth's
+  64 SFX slots and 64 music patterns. The music player in `api/synth_api.c`
+  starts each pattern's SFX on the 4 pattern voices and advances patterns
+  once per frame, from the console's frame time.
 
 ## Event Bus (`event.h` / `event.c`)
 
@@ -270,6 +275,8 @@ src/
 ├── cart.c/h            Cart loading and persistence
 ├── cart_import.c/h     Sprite sheet image loading (PNG / BMP)
 ├── map_json.c/h        map.json map loader
+├── synth_json.c/h      sfx.json and music.json loaders
+├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data
 └── api/
     ├── api_common.h    Shared helper macros for API bindings

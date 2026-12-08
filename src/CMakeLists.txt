@@ -15,6 +15,8 @@ set(DITHR_CORE_SOURCES
     cart.c
     cart_import.c
     map_json.c
+    json_read.c
+    synth_json.c
     api/api_register.c
     api/gfx_api.c
     api/map_api.c

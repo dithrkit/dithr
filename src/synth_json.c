@@ -1,0 +1,245 @@
+/**
+ * \file            synth_json.c
+ * \brief           Sound and music files in the format the editor saves
+ */
+
+#include "synth_json.h"
+
+#include "json_read.h"
+
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
+
+/** Read a required whole-number property within [lo, hi]. */
+static bool prv_req_range(JSContext   *ctx,
+                          JSValueConst obj,
+                          const char  *key,
+                          int32_t      lo,
+                          int32_t      hi,
+                          int32_t     *out)
+{
+    int32_t val;
+
+    val = lo - 1; // stays out of range when the key is absent
+    if (!dtr_json_opt_int(ctx, obj, key, &val) || val < lo || val > hi) {
+        return false;
+    }
+    *out = val;
+    return true;
+}
+
+/** Read an optional whole-number property within [lo, hi]. */
+static bool prv_opt_range(JSContext   *ctx,
+                          JSValueConst obj,
+                          const char  *key,
+                          int32_t      lo,
+                          int32_t      hi,
+                          int32_t     *out)
+{
+    int32_t val;
+
+    val = *out;
+    if (!dtr_json_opt_int(ctx, obj, key, &val) || val < lo || val > hi) {
+        return false;
+    }
+    *out = val;
+    return true;
+}
+
+/**
+ * \brief           Read an array property of exactly \p count elements
+ * \return          The array, or JS_UNDEFINED if it is missing or the wrong length
+ */
+static JSValue prv_get_array(JSContext *ctx, JSValueConst obj, const char *key, int64_t count)
+{
+    JSValue arr;
+    int64_t len;
+
+    arr = dtr_json_get_own(ctx, obj, key);
+    if (!dtr_json_array_length(ctx, arr, &len) || len != count) {
+        JS_FreeValue(ctx, arr);
+        return JS_UNDEFINED;
+    }
+    return arr;
+}
+
+/** Call \p parse_entry for every element of the root array. */
+static bool prv_for_each_entry(JSContext   *ctx,
+                               JSValueConst root,
+                               const char  *what,
+                               bool (*parse_entry)(JSContext *, JSValueConst, void *),
+                               void *out)
+{
+    int64_t count;
+    bool    valid;
+
+    if (!dtr_json_array_length(ctx, root, &count)) {
+        SDL_Log("%s: the top level must be an array", what);
+        return false;
+    }
+
+    valid = true;
+    for (int64_t idx = 0; idx < count && valid; ++idx) {
+        JSValue entry;
+
+        entry = JS_GetPropertyInt64(ctx, root, idx);
+        valid = dtr_json_is_object(entry) && parse_entry(ctx, entry, out);
+        JS_FreeValue(ctx, entry);
+        if (!valid) {
+            SDL_Log("%s: entry %d is malformed", what, (int)idx);
+        }
+    }
+    return valid;
+}
+
+// ------------------------------------------------------------------
+// sfx.json
+// ------------------------------------------------------------------
+
+/** Read one `[pitch, waveform, volume, effect]` note. */
+static bool prv_parse_note(JSContext *ctx, JSValueConst notes, uint32_t idx, dtr_synth_note_t *note)
+{
+    static const int32_t MAX[4] = {96, DTR_WAVE_COUNT - 1, 7, DTR_FX_COUNT - 1};
+    JSValue              src;
+    int64_t              len;
+    int32_t              field[4];
+    bool                 valid;
+
+    src   = JS_GetPropertyUint32(ctx, notes, idx);
+    valid = dtr_json_array_length(ctx, src, &len) && len == 4;
+    for (uint32_t fi = 0; fi < 4 && valid; ++fi) {
+        valid =
+            dtr_json_index_int(ctx, src, fi, &field[fi]) && field[fi] >= 0 && field[fi] <= MAX[fi];
+    }
+    JS_FreeValue(ctx, src);
+    if (valid) {
+        note->pitch    = (uint8_t)field[0];
+        note->waveform = (uint8_t)field[1];
+        note->volume   = (uint8_t)field[2];
+        note->effect   = (uint8_t)field[3];
+    }
+    return valid;
+}
+
+static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
+{
+    dtr_synth_sfx_t *defs;
+    dtr_synth_sfx_t  def;
+    JSValue          notes;
+    int32_t          slot;
+    int32_t          speed;
+    int32_t          loop_start;
+    int32_t          loop_end;
+    bool             valid;
+
+    defs = (dtr_synth_sfx_t *)out;
+    SDL_zero(def);
+    speed      = 8; // synth.set's default
+    loop_start = 0;
+    loop_end   = 0;
+    if (!prv_req_range(ctx, entry, "i", 0, DTR_SYNTH_MAX_SFX - 1, &slot) ||
+        !prv_opt_range(ctx, entry, "s", 1, 255, &speed) ||
+        !prv_opt_range(ctx, entry, "ls", 0, DTR_SYNTH_NOTES - 1, &loop_start) ||
+        !prv_opt_range(ctx, entry, "le", 0, DTR_SYNTH_NOTES - 1, &loop_end)) {
+        return false;
+    }
+
+    notes = prv_get_array(ctx, entry, "n", DTR_SYNTH_NOTES);
+    valid = !JS_IsUndefined(notes);
+    for (uint32_t ni = 0; ni < DTR_SYNTH_NOTES && valid; ++ni) {
+        valid = prv_parse_note(ctx, notes, ni, &def.notes[ni]);
+    }
+    JS_FreeValue(ctx, notes);
+    if (!valid) {
+        return false;
+    }
+
+    def.speed      = (uint8_t)speed;
+    def.loop_start = (uint8_t)loop_start;
+    def.loop_end   = (uint8_t)loop_end;
+    defs[slot]     = def;
+    return true;
+}
+
+bool dtr_synth_json_parse_sfx(JSContext *ctx, const char *json, size_t len, dtr_synth_sfx_t *defs)
+{
+    JSValue root;
+    bool    valid;
+
+    if (defs == NULL) {
+        return false;
+    }
+    SDL_memset(defs, 0, sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
+    if (!dtr_json_parse(ctx, json, len, "sfx.json", &root)) {
+        return false;
+    }
+    valid = prv_for_each_entry(ctx, root, "sfx.json", prv_parse_sfx_entry, defs);
+    JS_FreeValue(ctx, root);
+    return valid;
+}
+
+// ------------------------------------------------------------------
+// music.json
+// ------------------------------------------------------------------
+
+static bool prv_parse_pattern_entry(JSContext *ctx, JSValueConst entry, void *out)
+{
+    dtr_synth_pattern_t *patterns;
+    dtr_synth_pattern_t  pat;
+    JSValue              channels;
+    int32_t              slot;
+    int32_t              flags;
+    bool                 valid;
+
+    patterns = (dtr_synth_pattern_t *)out;
+    flags    = DTR_MUS_FLAG_NONE;
+    if (!prv_req_range(ctx, entry, "i", 0, DTR_SYNTH_MAX_PATTERNS - 1, &slot) ||
+        !prv_opt_range(ctx, entry, "f", 0, DTR_MUS_FLAG_COUNT - 1, &flags)) {
+        return false;
+    }
+
+    channels = prv_get_array(ctx, entry, "ch", DTR_SYNTH_CHANNELS);
+    valid    = !JS_IsUndefined(channels);
+    for (uint32_t ci = 0; ci < DTR_SYNTH_CHANNELS && valid; ++ci) {
+        int32_t sfx;
+
+        valid = dtr_json_index_int(ctx, channels, ci, &sfx) && sfx >= -1 && sfx < DTR_SYNTH_MAX_SFX;
+        if (valid) {
+            pat.sfx[ci] = (int8_t)sfx;
+        }
+    }
+    JS_FreeValue(ctx, channels);
+    if (!valid) {
+        return false;
+    }
+
+    pat.flags      = (uint8_t)flags;
+    patterns[slot] = pat;
+    return true;
+}
+
+bool dtr_synth_json_parse_music(JSContext           *ctx,
+                                const char          *json,
+                                size_t               len,
+                                dtr_synth_pattern_t *patterns)
+{
+    JSValue root;
+    bool    valid;
+
+    if (patterns == NULL) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
+        for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+            patterns[idx].sfx[ci] = -1;
+        }
+        patterns[idx].flags = DTR_MUS_FLAG_NONE;
+    }
+    if (!dtr_json_parse(ctx, json, len, "music.json", &root)) {
+        return false;
+    }
+    valid = prv_for_each_entry(ctx, root, "music.json", prv_parse_pattern_entry, patterns);
+    JS_FreeValue(ctx, root);
+    return valid;
+}

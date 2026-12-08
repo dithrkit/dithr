@@ -8,6 +8,7 @@
 #   ./build/fuzz/tests/fuzz/fuzz_cart_import corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_runtime    corpus/ -max_len=4096
 #   ./build/fuzz/tests/fuzz/fuzz_map_json   corpus/ -max_len=65536
+#   ./build/fuzz/tests/fuzz/fuzz_synth_json corpus/ -max_len=65536
 
 # Require Clang's libFuzzer
 if (NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
@@ -26,6 +27,7 @@ endfunction()
 
 dtr_add_fuzz_target(fuzz_cart_import fuzz_cart_import.c)
 dtr_add_fuzz_target(fuzz_map_json    fuzz_map_json.c)
+dtr_add_fuzz_target(fuzz_synth_json  fuzz_synth_json.c)
 dtr_add_fuzz_target(fuzz_runtime    fuzz_runtime.c)
 dtr_add_fuzz_target(fuzz_graphics   fuzz_graphics.c)
 dtr_add_fuzz_target(fuzz_synth      fuzz_synth.c)

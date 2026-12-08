@@ -1435,6 +1435,153 @@ static void test_synth_without_device(void)
     DTR_PASS();
 }
 
+/** Two one-tick SFX (a pattern of them lasts 32 * 344 / 44100 s, about 0.25 s). */
+static void prv_set_short_sfx(test_ctx_t *tc)
+{
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(0, [{pitch: 49, waveform: 0, volume: 7}], 1)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 52, waveform: 1, volume: 7}], 1)"));
+}
+
+/** Silent patterns, then \p count patterns as `{ch0 sfx, flags}` pairs from 0 up. */
+static void prv_load_patterns(const int8_t (*spec)[2], int32_t count)
+{
+    dtr_synth_pattern_t patterns[DTR_SYNTH_MAX_PATTERNS];
+
+    SDL_memset(patterns, 0, sizeof(patterns));
+    for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
+        SDL_memset(patterns[idx].sfx, -1, sizeof(patterns[idx].sfx));
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        patterns[idx].sfx[0] = spec[idx][0];
+        patterns[idx].flags  = (uint8_t)spec[idx][1];
+    }
+    dtr_synth_api_load_music(patterns);
+}
+
+static void test_synth_load_sfx_bank(void)
+{
+    test_ctx_t      *tc;
+    dtr_synth_sfx_t *defs;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    defs = DTR_CALLOC(DTR_SYNTH_MAX_SFX, sizeof(dtr_synth_sfx_t));
+    DTR_ASSERT(defs != NULL);
+    defs[5].notes[0].pitch = 40;
+    defs[5].speed          = 12;
+    dtr_synth_api_load_sfx(defs);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).notes[0].pitch"), 40);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).speed"), 12);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.count()"), 6);
+
+    // A new bank replaces the whole old one
+    SDL_memset(defs, 0, sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
+    dtr_synth_api_load_sfx(defs);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).notes[0].pitch"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.count()"), 0);
+    DTR_FREE(defs);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_synth_music_sequence(void)
+{
+    static const int8_t LOOP[][2] = {
+        {0, DTR_MUS_FLAG_NONE},       // 0: intro
+        {1, DTR_MUS_FLAG_LOOP_START}, // 1
+        {0, DTR_MUS_FLAG_NONE},       // 2
+        {1, DTR_MUS_FLAG_LOOP_BACK},  // 3: back to 1
+    };
+    static const int8_t STOP[][2]    = {{0, DTR_MUS_FLAG_STOP}};
+    static const int8_t RUN_OUT[][2] = {{0, DTR_MUS_FLAG_NONE}}; // pattern 1 is silent
+    test_ctx_t         *tc;
+    dtr_audio_t         aud;
+
+    // A device-less audio struct: the timing runs without playing anything
+    SDL_memset(&aud, 0, sizeof(aud));
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    prv_set_short_sfx(tc); // speed 1: each pattern lasts 1 / 4 s
+
+    prv_load_patterns(LOOP, 4);
+    DTR_ASSERT(dtr_synth_music_play(&aud, 0));
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 0);
+    dtr_synth_music_update(&aud, 0.2);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 0);
+    dtr_synth_music_update(&aud, 0.1);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 1);
+    dtr_synth_music_update(&aud, 0.2); // the overshoot was dropped: 1 starts afresh
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 1);
+    dtr_synth_music_update(&aud, 0.1);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 2);
+    dtr_synth_music_update(&aud, 0.3);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 3);
+    dtr_synth_music_update(&aud, 0.3); // loop back to the loop start
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 1);
+    dtr_synth_music_update(&aud, 600.0); // a long stall moves on one pattern
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 2);
+    dtr_synth_music_update(&aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), 2);
+
+    // A stop flag ends the music after its pattern
+    prv_load_patterns(STOP, 1);
+    DTR_ASSERT(dtr_synth_music_play(&aud, 0));
+    dtr_synth_music_update(&aud, 0.3);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), -1);
+
+    // So does reaching a pattern with no SFX
+    prv_load_patterns(RUN_OUT, 1);
+    DTR_ASSERT(dtr_synth_music_play(&aud, 0));
+    dtr_synth_music_update(&aud, 0.3);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), -1);
+
+    // Nothing to play
+    DTR_ASSERT(!dtr_synth_music_play(&aud, 1));
+    DTR_ASSERT(!dtr_synth_music_play(&aud, -1));
+    DTR_ASSERT(!dtr_synth_music_play(&aud, DTR_SYNTH_MAX_PATTERNS));
+    DTR_ASSERT(!dtr_synth_music_play(NULL, 0));
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), -1);
+
+    // Stop
+    DTR_ASSERT(dtr_synth_music_play(&aud, 0));
+    dtr_synth_music_stop();
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(), -1);
+
+    prv_load_patterns(LOOP, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_synth_music_plays_voices(void)
+{
+    static const int8_t ONE[][2] = {{1, DTR_MUS_FLAG_STOP}};
+    test_ctx_t         *tc;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    // Speed 32: the voice plays for 8 s, so it is still going when checked
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 52, waveform: 1, volume: 7}], 32)"));
+    prv_load_patterns(ONE, 1);
+
+    DTR_ASSERT(dtr_synth_music_play(tc->con.audio, 0));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.playing(0)"));
+
+    dtr_synth_music_stop();
+    dtr_synth_api_shutdown();
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_load_patterns(ONE, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_synth_env_set_get(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1889,6 +2036,9 @@ int main(void)
     // Synth API — 2 tests
     DTR_RUN_TEST(test_synth_plays_on_device);
     DTR_RUN_TEST(test_synth_without_device);
+    DTR_RUN_TEST(test_synth_load_sfx_bank);
+    DTR_RUN_TEST(test_synth_music_sequence);
+    DTR_RUN_TEST(test_synth_music_plays_voices);
     DTR_RUN_TEST(test_synth_env_set_get);
     DTR_RUN_TEST(test_synth_env_zero_default);
 

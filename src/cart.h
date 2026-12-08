@@ -179,6 +179,8 @@ struct dtr_cart {
     // Asset paths from cart.json
     char    sprite_sheet_path[512];
     char    sprite_flags_path[512];
+    char    synth_sfx_path[512];   /**< audio.sfx: the editor's sfx.json */
+    char    synth_music_path[512]; /**< audio.music: the editor's music.json */
     char    code_path[512];
     char    build_command[512];
     char    map_paths[DTR_CART_MAX_MAPS][512];

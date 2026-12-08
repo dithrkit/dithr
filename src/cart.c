@@ -282,6 +282,8 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         cart->audio.channels    = prv_json_int(ctx, sub, "channels", CONSOLE_AUDIO_CHANNELS);
         cart->audio.frequency   = prv_json_int(ctx, sub, "frequency", CONSOLE_AUDIO_FREQ);
         cart->audio.buffer_size = prv_json_int(ctx, sub, "bufferSize", CONSOLE_AUDIO_BUFFER);
+        prv_json_str(ctx, sub, "sfx", cart->synth_sfx_path, sizeof(cart->synth_sfx_path), "");
+        prv_json_str(ctx, sub, "music", cart->synth_music_path, sizeof(cart->synth_music_path), "");
     }
     JS_FreeValue(ctx, sub);
 

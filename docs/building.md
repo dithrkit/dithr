@@ -275,6 +275,7 @@ cmake --preset debug -DDTR_FB_WIDTH=128 -DDTR_FB_HEIGHT=128 -DDTR_WINDOW_SCALE=4
 | `test_cart`             | Test exe       | Cart loading tests                                             |
 | `test_cart_import`      | Test exe       | Sprite sheet image loading tests                               |
 | `test_map_json`         | Test exe       | map.json map loader tests                                      |
+| `test_synth_json`       | Test exe       | sfx.json and music.json loader tests                           |
 | `test_graphics`         | Test exe       | Graphics primitives tests (links `dithr_core_test`)            |
 | `test_graphics_ext`     | Test exe       | Extended graphics tests                                        |
 | `test_event`            | Test exe       | Event bus tests                                                |

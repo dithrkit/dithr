@@ -8,6 +8,7 @@
 
 #include "../console.h"
 #include "../runtime.h"
+#include "../synth.h"
 #include "quickjs_compat.h"
 
 #ifdef __cplusplus
@@ -103,12 +104,51 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global);
 void dtr_tween_api_shutdown(JSContext *ctx);
 
 /**
- * \brief           Release synth playback voices (their audio streams).
+ * \brief           Release synth playback voices (their audio streams) and
+ *                  empty the SFX bank and music patterns
  *
  * Call before the audio subsystem is destroyed: the streams are bound to its
- * synth device.
+ * synth device. The next console starts with an empty synth.
  */
 void dtr_synth_api_shutdown(void);
+
+/**
+ * \brief           Replace the synth's SFX bank (DTR_SYNTH_MAX_SFX slots)
+ */
+void dtr_synth_api_load_sfx(const dtr_synth_sfx_t *defs);
+
+/**
+ * \brief           Replace the music patterns (DTR_SYNTH_MAX_PATTERNS slots)
+ */
+void dtr_synth_api_load_music(const dtr_synth_pattern_t *patterns);
+
+/**
+ * \brief           Start music at a pattern, on the 4 pattern voices
+ * \return          false, with the music stopped, if the pattern is out of
+ *                  range or has no SFX on any channel
+ */
+bool dtr_synth_music_play(dtr_audio_t *aud, int32_t pattern);
+
+/**
+ * \brief           Stop the music, fading out its voices
+ */
+void dtr_synth_music_stop(void);
+
+/**
+ * \brief           Index of the playing pattern, or -1 when stopped
+ */
+int32_t dtr_synth_music_current(void);
+
+/**
+ * \brief           Advance the music by \p dt seconds; call once per frame
+ *
+ * A pattern lasts speed / 4 seconds of its slowest channel, as in the editor.
+ * When it ends, its flag picks what comes next: the next pattern, the nearest
+ * loop start above it (or pattern 0), or a stop. Music also stops at a
+ * pattern with no SFX or past the last pattern. At most one pattern starts
+ * per call.
+ */
+void dtr_synth_music_update(dtr_audio_t *aud, double dt);
 
 #ifdef __cplusplus
 }

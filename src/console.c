@@ -5,6 +5,7 @@
 
 #include "console.h"
 
+#include "api/api_common.h"
 #include "audio.h"
 #include "cart.h"
 #include "cart_import.h"
@@ -15,6 +16,7 @@
 #include "map_json.h"
 #include "mouse.h"
 #include "runtime.h"
+#include "synth_json.h"
 #include "touch.h"
 
 #include <stdio.h>
@@ -1036,6 +1038,9 @@ void dtr_console_iterate(dtr_console_t *con)
     con->time_prev = now;
     con->time += con->delta;
 
+    // Music timing follows the voices, which play on while paused or on an error
+    dtr_synth_music_update(con->audio, (double)con->delta);
+
     // Mark start of a new frame
     con->new_frame         = true;
     con->perf_marker_count = 0;
@@ -1612,6 +1617,56 @@ static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx)
     SDL_free(json);
 }
 
+/**
+ * \brief           Load the cart's synth SFX bank or music patterns
+ *
+ * A file that cannot be read or parsed is skipped with a log message, and
+ * whatever the synth already holds stays.
+ */
+static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
+{
+    char   path[1024];
+    char  *json;
+    size_t len;
+    void  *out;
+    bool   loaded;
+
+    if (src[0] == '\0') {
+        return;
+    }
+    if (!prv_validate_asset_path(src, con->cart->base_path, path, sizeof(path))) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected audio path: %s", src);
+        return;
+    }
+    json = (char *)SDL_LoadFile(path, &len);
+    if (json == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read %s", path);
+        return;
+    }
+
+    loaded = false;
+    if (music) {
+        out = DTR_MALLOC(sizeof(dtr_synth_pattern_t) * DTR_SYNTH_MAX_PATTERNS);
+        if (out != NULL &&
+            dtr_synth_json_parse_music(con->runtime->ctx, json, len, (dtr_synth_pattern_t *)out)) {
+            dtr_synth_api_load_music((const dtr_synth_pattern_t *)out);
+            loaded = true;
+        }
+    } else {
+        out = DTR_MALLOC(sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
+        if (out != NULL &&
+            dtr_synth_json_parse_sfx(con->runtime->ctx, json, len, (dtr_synth_sfx_t *)out)) {
+            dtr_synth_api_load_sfx((const dtr_synth_sfx_t *)out);
+            loaded = true;
+        }
+    }
+    if (!loaded) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected %s", path);
+    }
+    DTR_FREE(out);
+    SDL_free(json);
+}
+
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
     dtr_cart_t *cart;
@@ -1714,6 +1769,10 @@ skip_flags:
         }
     }
 
+    // Synth SFX bank and music: the editor's sfx.json and music.json
+    prv_load_synth_file(con, cart->synth_sfx_path, false);
+    prv_load_synth_file(con, cart->synth_music_path, true);
+
     // SFX files
     for (int32_t idx = 0; idx < cart->sfx_count; ++idx) {
         if (cart->sfx_paths[idx][0] != '\0') {
@@ -1798,6 +1857,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     // Stop all playback before clearing audio assets (prevents use-after-free)
     if (con->audio != NULL) {
         dtr_sfx_stop(con->audio, -1);
+        dtr_synth_music_stop();
         dtr_mus_stop(con->audio, 0);
         dtr_audio_clear_music(con->audio);
         dtr_audio_clear_sfx(con->audio);
