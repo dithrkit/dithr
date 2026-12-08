@@ -51,6 +51,23 @@ declare const dev: {
     layer(name?: DevLayer): DevLayer;
     /** Colours in the project's palette. */
     paletteSize(): number;
+    /**
+     * Load the project's sprite sheet again from the file its cart.json names,
+     * PNG or hex, as the engine loaded it at the start. false if it could not.
+     */
+    loadSheet(): boolean;
+    /**
+     * Replace the first map with the project file at path, in the editor's
+     * map.json format. false, keeping the map, if it could not be read.
+     */
+    loadMap(path: string): boolean;
+    /**
+     * Project files changed on disk since the last call, relative to the
+     * project folder: not the editor's own writes, nor dist/, node_modules/,
+     * dot names or temporary files. The host looks every 250 ms; now looks at
+     * once, as before a save.
+     */
+    fileChanges(now?: boolean): string[];
     /** Play the project from its files once this frame ends; a game playing restarts. */
     play(): void;
     /** Stop the game once this frame ends, discarding everything it changed. */

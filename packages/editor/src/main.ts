@@ -35,6 +35,16 @@ import {
 import { updateEdit } from './edit.js';
 import { updateGamePanel, drawGamePanel } from './game.js';
 import { takeMessages, drawConsolePanel } from './console_panel.js';
+import {
+    autosave,
+    checkFiles,
+    conflictOpen,
+    drawConflict,
+    loadPrefs,
+    saveAssets,
+    savePrefs,
+    updateConflict,
+} from './save.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { updateBrowser, drawBrowser } from './browser.js';
@@ -81,31 +91,16 @@ function onTextInput(ch: string) {
     resetBlink();
 }
 
-// ─── Editor preference persistence ───────────────────────────────────────────
-
-function loadEditorPrefs() {
-    const raw = sys.readFile('editor-prefs.json');
-    if (!raw) return;
-    try {
-        const p = JSON.parse(raw);
-        if (p.tab !== undefined) st.activeTab = p.tab;
-    } catch {
-        // ignore corrupt prefs
-    }
-}
-
-function saveEditorPrefs() {
-    const prefs = {
-        tab: st.activeTab,
-    };
-    sys.writeFile('editor-prefs.json', JSON.stringify(prefs));
-}
-
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 export function _init(): void {
     sys.textInput(true);
     evt.on('text:input', onTextInput);
+    // The last save, as the window closes
+    evt.on('sys:quit', () => {
+        saveAssets(true);
+        savePrefs();
+    });
 
     // Create a default spritesheet if none was loaded from cart
     if (gfx.sheetW() === 0 || gfx.sheetH() === 0) {
@@ -125,7 +120,7 @@ export function _init(): void {
         loadSfxFromDisk();
         loadMusFromDisk();
         if (map.width() === 0) loadMapFromDisk();
-        loadEditorPrefs();
+        loadPrefs();
         openFile('src/main.ts');
     }
     st.restored = false;
@@ -314,10 +309,19 @@ export function _update(dt: number): void {
     }
 
     // Play and Stop work from every tab, and the console panel lists every message.
-    // The engine's music player gets every pattern edit, whichever tab made it.
+    // The engine's music player gets every pattern edit, whichever tab made it,
+    // and edits are saved a moment after they stop.
     takeMessages();
     syncMusic();
+    checkFiles();
+    autosave();
     updateGamePanel();
+
+    // A question about a file changed on disk takes the keyboard until answered
+    if (conflictOpen()) {
+        updateConflict();
+        return;
+    }
 
     // Tab switching (Ctrl+1/2/3) — handled once here for all tabs
     if (handleTabSwitch()) {
@@ -332,7 +336,7 @@ export function _update(dt: number): void {
         saveMapToDisk();
         saveSfxToDisk();
         saveMusToDisk();
-        saveEditorPrefs();
+        savePrefs();
         status('All saved');
         return;
     }
@@ -393,6 +397,7 @@ export function _draw(): void {
     if (st.helpOverlay) drawHelpOverlay();
     drawGamePanel();
     drawConsolePanel(sideShell().below);
+    if (conflictOpen()) drawConflict();
 }
 
 // ─── Help overlay ────────────────────────────────────────────────────────────

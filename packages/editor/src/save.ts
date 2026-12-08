@@ -1,0 +1,330 @@
+// ─── Saving and files changed on disk ────────────────────────────────────────
+//
+// Asset edits save on their own, AUTOSAVE_DELAY seconds after the last change,
+// and always before Play and on quit. Code is saved with Ctrl+S. The editor's
+// own settings are kept in the project's .dithr folder.
+//
+// The host keeps the paths of project files changed on disk until the editor
+// asks for them (dev.fileChanges), each frame and just before it saves. An
+// asset or open code file with no unsaved edits is loaded again, and pushed
+// into the game. One with unsaved edits brings up a question: keep the
+// editor's version, or load the one on disk.
+
+import { st } from './state.js';
+import { files, sheetIsHex } from './project.js';
+import { CH, CW, FG, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
+import { status } from './helpers.js';
+import { dialog, fillRect } from './layout.js';
+import { lastEditOf, pushAsset } from './live.js';
+import { loadFileState, storeFileState } from './buffer.js';
+import { saveFlagsToDisk, saveSheetToDisk } from './sprite_editor.js';
+import { saveMapToDisk } from './map_editor.js';
+import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
+import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
+import { GAME_SCALES } from './game.js';
+
+/** Seconds after an asset's last edit that it is saved. */
+export const AUTOSAVE_DELAY = 0.5;
+
+/** The editor's settings for this project; .dithr/ is never shared. */
+export const PREFS_FILE = '.dithr/editor.json';
+
+/** The assets the editor saves, one file each. */
+type SaveKind = 'sheet' | 'flags' | 'map' | 'sfx' | 'music';
+
+const KINDS: SaveKind[] = ['sheet', 'flags', 'map', 'sfx', 'music'];
+
+function fileOf(kind: SaveKind): string {
+    return files[kind];
+}
+
+function isDirty(kind: SaveKind): boolean {
+    switch (kind) {
+        case 'sheet':
+            return st.sprDirty;
+        case 'flags':
+            return st.flagsDirty;
+        case 'map':
+            return st.mapDirty;
+        case 'sfx':
+            return st.sfxDirty;
+        case 'music':
+            return st.musDirty;
+    }
+}
+
+function setClean(kind: SaveKind): void {
+    if (kind === 'sheet') st.sprDirty = false;
+    else if (kind === 'flags') st.flagsDirty = false;
+    else if (kind === 'map') st.mapDirty = false;
+    else if (kind === 'sfx') st.sfxDirty = false;
+    else st.musDirty = false;
+}
+
+/** Save an asset to its file, or a copy to \p path. */
+function saveKind(kind: SaveKind, quiet: boolean, path = fileOf(kind)): boolean {
+    if (kind === 'sheet') return saveSheetToDisk(quiet, path);
+    if (kind === 'flags') return saveFlagsToDisk(quiet, path);
+    if (kind === 'map') return saveMapToDisk(quiet, path);
+    if (kind === 'sfx') return saveSfxToDisk(quiet, path);
+    return saveMusToDisk(quiet, path);
+}
+
+/** When autosave first saw each asset with unsaved edits, for edits not pushed. */
+const dirtySince: Record<SaveKind, number | null> = {
+    sheet: null,
+    flags: null,
+    map: null,
+    sfx: null,
+    music: null,
+};
+
+/** Paths changed on disk while the editor had unsaved edits to them, oldest first. */
+const conflicts: string[] = [];
+
+/** Whether an asset waits on a question about a change on disk. */
+function waiting(kind: SaveKind): boolean {
+    return conflicts.some((path) => assetOf(path) === kind);
+}
+
+/** Take in the files changed on disk; now: look at once, as before a save. */
+export function checkFiles(now = false): void {
+    // Outside the dev runtime (the editor's logic tests) nothing is watched
+    if (typeof dev !== 'undefined') onFilesChanged(dev.fileChanges(now));
+}
+
+/** Save each asset whose last edit was AUTOSAVE_DELAY ago or more. Call every frame. */
+export function autosave(): void {
+    const now = sys.time();
+    const due: SaveKind[] = [];
+    for (const kind of KINDS) {
+        if (!isDirty(kind)) {
+            dirtySince[kind] = null;
+            continue;
+        }
+        if (dirtySince[kind] === null) dirtySince[kind] = now;
+        const since = Math.max(lastEditOf(kind), dirtySince[kind] ?? now);
+        if (now - since >= AUTOSAVE_DELAY) due.push(kind);
+    }
+    if (due.length > 0) {
+        // A change on disk since the host last looked is asked about, not overwritten
+        checkFiles(true);
+        for (const kind of due) {
+            if (!isDirty(kind) || waiting(kind)) continue;
+            saveKind(kind, true);
+            // A save that failed is tried again after another delay
+            dirtySince[kind] = isDirty(kind) ? now : null;
+        }
+    }
+    savePrefs();
+}
+
+/** The copy kept in .dithr of an asset's unsaved edits. */
+function keptPath(kind: SaveKind): string {
+    return `.dithr/unsaved-${normalPath(fileOf(kind)).replace(/\//g, '-')}`;
+}
+
+/**
+ * Save every asset with unsaved edits now: before Play, and on quit (quitting).
+ * One waiting on a question is not written over the disk's version; on quit
+ * its edits are kept in .dithr/ instead, as unsaved-<file>.
+ */
+export function saveAssets(quitting = false): void {
+    checkFiles(true);
+    for (const kind of KINDS) {
+        if (!isDirty(kind)) continue;
+        if (!waiting(kind)) saveKind(kind, true);
+        else if (quitting) saveKind(kind, true, keptPath(kind));
+    }
+}
+
+// ─── The editor's settings ───────────────────────────────────────────────────
+
+let prefsSaved = '';
+
+function prefsJson(): string {
+    return JSON.stringify({ tab: st.activeTab, gameScale: st.gameScale });
+}
+
+/** Read the editor's settings for this project. */
+export function loadPrefs(): void {
+    const raw = sys.readFile(PREFS_FILE);
+    if (!raw) return;
+    try {
+        const prefs = JSON.parse(raw);
+        if (Number.isInteger(prefs.tab) && prefs.tab >= 0 && prefs.tab <= TAB_MUSIC) {
+            st.activeTab = prefs.tab;
+        }
+        if (GAME_SCALES.includes(prefs.gameScale)) st.gameScale = prefs.gameScale;
+    } catch {
+        // Settings that cannot be read are replaced at the next save
+    }
+    prefsSaved = prefsJson();
+}
+
+/** Write the editor's settings if they changed. */
+export function savePrefs(): void {
+    const json = prefsJson();
+    if (json === prefsSaved) return;
+    // Tried once per change: a folder that cannot be written is not tried every frame
+    sys.writeFile(PREFS_FILE, json);
+    prefsSaved = json;
+}
+
+// ─── Files changed on disk ───────────────────────────────────────────────────
+
+/** A project path as the host gives it: '/' between names, no "./". */
+function normalPath(path: string): string {
+    return path
+        .replace(/\\/g, '/')
+        .split('/')
+        .filter((name) => name !== '' && name !== '.')
+        .join('/');
+}
+
+/** The asset a project file holds, if it is one. */
+function assetOf(path: string): SaveKind | null {
+    const norm = normalPath(path);
+    return KINDS.find((kind) => normalPath(fileOf(kind)) === norm) ?? null;
+}
+
+/** The open code file at a path, or -1. */
+function openFileIndex(path: string): number {
+    const norm = normalPath(path);
+    return st.openFiles.findIndex((f: any) => normalPath(f.path) === norm);
+}
+
+/** Whether open code file idx has unsaved edits. */
+function codeDirty(idx: number): boolean {
+    return idx === st.fileIdx ? st.dirty : st.openFiles[idx].dirty;
+}
+
+/** Read an asset file into the editor; false if it could not be. */
+function loadKind(kind: SaveKind, text: string): boolean {
+    switch (kind) {
+        case 'sheet':
+            // The engine reads a PNG sheet as it did at the start
+            return sheetIsHex() ? gfx.sheetLoad(text) : dev.loadSheet();
+        case 'flags':
+            return gfx.flagsLoad(text);
+        case 'map':
+            return dev.loadMap(files.map);
+        case 'sfx':
+            return loadSfxFromDisk(true);
+        case 'music':
+            // syncMusic gives the engine and the game the new patterns
+            return loadMusFromDisk(true);
+    }
+}
+
+/** Load an asset file again and push it; false if it is gone or could not be read. */
+function reloadAsset(kind: SaveKind): boolean {
+    const path = normalPath(fileOf(kind));
+    const text = sys.readFile(path);
+    if (text === undefined) {
+        status(`${path} was removed`);
+        return false;
+    }
+    if (!loadKind(kind, text)) {
+        status(`Could not load ${path}`);
+        return false;
+    }
+    if (kind !== 'music') pushAsset(kind);
+    setClean(kind);
+    st.invalidateCaches();
+    status(`Loaded ${path} again: it changed on disk`);
+    return true;
+}
+
+/** Load open code file idx again, as it is on disk. */
+function reloadCode(idx: number): void {
+    const path = st.openFiles[idx].path;
+    const text = sys.readFile(path);
+    if (text === undefined) {
+        status(`${path} was removed`);
+        return;
+    }
+    storeFileState();
+    const f = st.openFiles[idx];
+    let buf = text.replace(/\r\n/g, '\n').split('\n');
+    if (!buf.length) buf = [''];
+    f.buf = buf;
+    f.savedBuf = buf.map((line: string) => line);
+    f.dirty = false;
+    f.anchor = null;
+    f.cy = Math.min(f.cy, buf.length - 1);
+    f.cx = Math.min(f.cx, buf[f.cy].length);
+    if (idx === st.fileIdx) loadFileState(idx);
+    status(`Loaded ${path} again: it changed on disk`);
+}
+
+/** Take in project files changed on disk. */
+function onFilesChanged(paths: string[]): void {
+    for (const path of paths) {
+        if (conflicts.includes(path)) continue;
+        const kind = assetOf(path);
+        if (kind) {
+            if (isDirty(kind)) conflicts.push(path);
+            else reloadAsset(kind);
+            continue;
+        }
+        const idx = openFileIndex(path);
+        if (idx < 0) continue;
+        if (codeDirty(idx)) conflicts.push(path);
+        else reloadCode(idx);
+    }
+}
+
+/** Keep the editor's version of the first path asked about, or load the disk's. */
+function answer(load: boolean): void {
+    const path = conflicts.shift();
+    if (path === undefined) return;
+    const kind = assetOf(path);
+    const idx = kind ? -1 : openFileIndex(path);
+    if (load) {
+        // An asset that could not be loaded keeps the editor's version, which autosave writes
+        if (kind) reloadAsset(kind);
+        else if (idx >= 0) reloadCode(idx);
+        return;
+    }
+    // The editor's version: an asset is written now, code at the next Ctrl+S
+    if (kind) saveKind(kind, false);
+    else status(`Kept your edits to ${path}: Ctrl+S writes them`);
+}
+
+/** Whether a question about a change on disk is open: it takes the keyboard. */
+export function conflictOpen(): boolean {
+    return conflicts.length > 0;
+}
+
+/** Answer the open question: K keeps the editor's version, L loads the disk's. */
+export function updateConflict(): void {
+    if (key.btnp(key.K)) answer(false);
+    else if (key.btnp(key.L)) answer(true);
+}
+
+export function drawConflict(): void {
+    const path = conflicts[0];
+    if (path === undefined) return;
+    const { box, title, body, hint } = dialog(260, 64);
+    fillRect(box, PANELBG);
+    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
+    gfx.print('Changed on disk', title.x, title.y, FG);
+    gfx.print(normalPath(path), body.x, body.y, FG);
+    gfx.print('You have edits to it that are not saved.', body.x, body.y + CH + 2, UI_LIGHT_GREY);
+
+    // Two buttons along the bottom
+    const keepText = ' K: keep mine ';
+    const loadText = ' L: load from disk ';
+    const keepRect = ui.rect(hint.x, hint.y - 2, keepText.length * CW, CH + 2);
+    const loadW = loadText.length * CW;
+    const loadRect = ui.rect(hint.x + hint.w - loadW, hint.y - 2, loadW, CH + 2);
+    const keep = ui.press('conflictKeep', keepRect);
+    const load = ui.press('conflictLoad', loadRect);
+    if (keep.hover) fillRect(keepRect, TABHOV);
+    if (load.hover) fillRect(loadRect, TABHOV);
+    gfx.print(keepText, keepRect.x, hint.y, FG);
+    gfx.print(loadText, loadRect.x, hint.y, FG);
+    if (keep.pressed) answer(false);
+    else if (load.pressed) answer(true);
+}

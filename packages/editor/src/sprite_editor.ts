@@ -545,16 +545,29 @@ function handleSelection(
     if (!mBtn) st.sprSelDrag = null;
 }
 
-/** Save sprite sheet + flags to disk. */
-export function saveSpritesToDisk() {
-    if (!sheetIsHex()) {
-        status(`Saving ${files.sheet} is not supported yet`);
-        return;
-    }
-    const ok1 = sys.writeFile(files.sheet, gfx.sheetData());
-    const ok2 = sys.writeFile(files.flags, gfx.flagsData());
-    if (ok1 && ok2) st.sprDirty = false;
-    status(ok1 && ok2 ? 'Sprites saved' : 'Sprite save failed');
+/**
+ * Save the sprite sheet in its own format, hex or PNG. quiet: say so only if
+ * it fails, as autosave does. path: write a copy there instead.
+ */
+export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
+    const ok = sheetIsHex() ? sys.writeFile(path, gfx.sheetData()) : gfx.exportPNG(path);
+    if (ok && path === files.sheet) st.sprDirty = false;
+    if (!quiet || !ok) status(ok ? 'Sprites saved' : `Could not save ${path}`);
+    return ok;
+}
+
+/** Save the sprite flags; as saveSheetToDisk. */
+export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
+    const ok = sys.writeFile(path, gfx.flagsData());
+    if (ok && path === files.flags) st.flagsDirty = false;
+    if (!quiet || !ok) status(ok ? 'Flags saved' : `Could not save ${path}`);
+    return ok;
+}
+
+/** Save the sprite sheet and its flags. */
+export function saveSpritesToDisk(quiet = false) {
+    const ok = saveSheetToDisk(true) && saveFlagsToDisk(true);
+    if (!quiet || !ok) status(ok ? 'Sprites saved' : 'Sprite save failed');
 }
 
 // ─── Update ──────────────────────────────────────────────────────────────────
@@ -810,7 +823,7 @@ export function updateSpriteEditor(dt: number) {
     const flag = ui.cell(flags, CW + 2, CH);
     if (ui.press('sprFlags', flags).pressed && flag) {
         gfx.fset(st.sprSel, gfx.fget(st.sprSel) ^ (1 << flag.col));
-        st.sprDirty = true;
+        st.flagsDirty = true;
         pushAsset('flags');
     }
 
@@ -1769,7 +1782,7 @@ export function drawSpriteEditor() {
     }
     // Status indicators
     let statusX = 36;
-    if (st.sprDirty) {
+    if (st.sprDirty || st.flagsDirty) {
         gfx.print('*', statusX * CW, footTextY, FG);
         statusX += 2;
     }

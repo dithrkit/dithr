@@ -125,12 +125,13 @@ typedef struct dtr_console {
 
 #if DEV_BUILD
     // Hot-reload: JS source file watching
-    char     watch_dir[1024];     /**< Directory to scan for source changes */
-    char     watch_path[1024];    /**< Resolved path to the JS source file */
-    int64_t  watch_mtime;         /**< Newest modify_time across watched code files */
-    int64_t  watch_asset_mtime;   /**< Newest modify_time across watched asset files */
-    uint64_t watch_last_poll;     /**< SDL_GetPerformanceCounter at last poll */
-    float    reload_toast;        /**< Countdown for "RELOADED" toast overlay */
+    char     watch_dir[1024];   /**< Directory to scan for source changes */
+    char     watch_path[1024];  /**< Resolved path to the JS source file */
+    int64_t  watch_mtime;       /**< Newest modify_time across watched code files */
+    int64_t  watch_asset_mtime; /**< Newest modify_time across watched asset files */
+    bool     watch_assets;      /**< Reload assets that change on disk; off for the editor's game */
+    uint64_t watch_last_poll;   /**< SDL_GetPerformanceCounter at last poll */
+    float    reload_toast;      /**< Countdown for "RELOADED" toast overlay */
     bool     reload_toast_failed; /**< True when toast shows a failure message */
     int32_t  reload_count;        /**< Running count of successful reloads */
     bool     reload_pending;      /**< A change was detected, debounce in progress */
@@ -238,6 +239,20 @@ bool dtr_console_reload(dtr_console_t *con);
  * \return          true on success
  */
 bool dtr_console_reload_assets(dtr_console_t *con);
+
+/**
+ * \brief           Re-read only the sprite sheet cart.json names, from PNG or hex
+ * \return          false if there is none or it could not be read
+ */
+bool dtr_console_reload_sheet(dtr_console_t *con);
+
+/**
+ * \brief           Replace the first map with one read from \p path, in the
+ *                  editor's map.json format; the map stays if it cannot be read
+ * \param[in]       path: Relative to the cart's folder
+ * \return          true if the map was replaced
+ */
+bool dtr_console_reload_map(dtr_console_t *con, const char *path);
 
 /**
  * \brief           Assets one program can push into another (bit flags)

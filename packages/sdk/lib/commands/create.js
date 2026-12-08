@@ -109,7 +109,8 @@ fs.writeFileSync(path.join(dir, "tsconfig.json"), formatJson(tsconfig));
 // .gitignore
 fs.writeFileSync(
     path.join(dir, ".gitignore"),
-    ["node_modules/", "build/", ".DS_Store", "dist/", ""].join("\n"),
+    // .dithr/ holds the editor's personal settings for the project
+    ["node_modules/", "build/", ".DS_Store", "dist/", ".dithr/", ""].join("\n"),
 );
 
 // README.md

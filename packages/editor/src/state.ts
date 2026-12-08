@@ -54,6 +54,7 @@ export const st = {
 
     // tab state
     activeTab: TAB_CODE,
+    gameScale: 0, // the game panel's scale: 0 fits the panel, n is n pixels per game pixel
 
     // sprite editor state
     sprSel: 0,
@@ -67,6 +68,7 @@ export const st = {
     sprCircAnchor: null as { x: number; y: number } | null, // {x,y} for circle tool center
     sprSelAnchor: null as { x: number; y: number } | null, // {x,y} for selection marquee drag start
     sprDirty: false, // sprite sheet has unsaved changes
+    flagsDirty: false, // sprite flags have unsaved changes
     sprSizeW: 1, // multi-tile width in tiles
     sprSizeH: 1, // multi-tile height in tiles
     sprZoom: 0, // canvas zoom override (0 = auto-fit)

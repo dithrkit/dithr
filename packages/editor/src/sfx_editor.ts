@@ -232,7 +232,11 @@ function loadSfx(idx: number): SfxData {
         data.speed = clamp(data.speed || 16, 1, 32);
         return data as SfxData;
     }
-    // Return default empty SFX
+    return emptySfx();
+}
+
+/** An SFX with no notes. */
+function emptySfx(): SfxData {
     const notes = [];
     for (let i = 0; i < 32; i++) notes.push({ pitch: 0, waveform: 0, volume: 0, effect: 0 });
     return { notes, speed: 16, loopStart: 0, loopEnd: 0 };
@@ -244,7 +248,7 @@ function saveSfx(idx: number, data: SfxData) {
 }
 
 /** Save all SFX data to disk as JSON. */
-export function saveSfxToDisk() {
+export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
     const all = [];
     for (let i = 0; i < 64; i++) {
         const data = synth.get(i);
@@ -267,34 +271,48 @@ export function saveSfxToDisk() {
         all.push(entry);
     }
     const json = JSON.stringify(all);
-    const ok = sys.writeFile(files.sfx, json);
-    if (ok) st.sfxDirty = false;
-    status(ok ? 'SFX saved' : 'SFX save failed');
+    const ok = sys.writeFile(path, json);
+    if (ok && path === files.sfx) st.sfxDirty = false;
+    if (!quiet || !ok) status(ok ? 'SFX saved' : 'SFX save failed');
+    return ok;
 }
 
-/** Load SFX data from disk. Called once during _init. */
-export function loadSfxFromDisk() {
+/**
+ * Load SFX data from disk: during _init, and again when the file changes on
+ * disk, which replaces every slot (replace). false if it could not be read.
+ */
+export function loadSfxFromDisk(replace = false): boolean {
     const json = sys.readFile(files.sfx);
-    if (!json) return;
+    if (json === undefined) return false;
     let all;
     try {
         all = JSON.parse(json);
     } catch {
         status(`Bad ${files.sfx}`);
-        return;
+        return false;
     }
-    if (!all || !all.length) return;
+    if (!Array.isArray(all)) return false;
+    if (replace) {
+        for (let i = 0; i < 64; i++) {
+            const empty = emptySfx();
+            synth.set(i, empty.notes, empty.speed, empty.loopStart, empty.loopEnd);
+            sfxNames[i] = '';
+        }
+        sfxHasData = null;
+    }
     for (let si = 0; si < all.length; si++) {
         const entry = all[si];
+        if (!entry || !Array.isArray(entry.n) || !Number.isInteger(entry.i)) continue;
         const notes = [];
         for (let n = 0; n < 32; n++) {
-            const src = entry.n[n];
+            const src = Array.isArray(entry.n[n]) ? entry.n[n] : [0, 0, 0, 0];
             notes.push({ pitch: src[0], waveform: src[1], volume: src[2], effect: src[3] });
         }
         synth.set(entry.i, notes, entry.s, entry.ls, entry.le);
         if (entry.nm) sfxNames[entry.i] = entry.nm;
     }
     sfxHasData = null; // force cache rebuild
+    return true;
 }
 
 /** Get the currently loaded SFX data. */

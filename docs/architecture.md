@@ -298,6 +298,9 @@ reference.
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`; returns which                                        |
 | `dev.paletteSize()`                  | Colours in the project's palette                                                                    |
+| `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
+| `dev.loadMap(path)`                  | Replace the first map with a project file in the editor's `map.json` format                         |
+| `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
@@ -313,10 +316,12 @@ program from the project's `cart.json`, as the player would, records it as the
 game (`host->game`) and gives it the keyboard. The game loads its assets from
 disk, so Play first saves the editor's unsaved assets. Before the game's code
 first runs, the host also copies the editor's palette, sheet, flags, maps,
-sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers a PNG sheet the
-editor cannot save yet. It does so again whenever the game reloads its assets
-from disk: when it restarts, when its file watcher sees a saved asset, or on
-F6.
+sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers an
+asset the editor has not saved because it is asking about a change on disk.
+It does so again whenever the game reloads its assets from disk: when it
+restarts, or on F6. Under the editor the game's file watcher reloads code
+only (`watch_assets` is off): the editor reloads assets changed on disk and
+pushes them, as an asset reload would stop the game's sounds on every save.
 
 - **The panel.** Each frame the editor passes its game panel to
   `dev.gameView`. The host lays the game out in it (`dtr_host_layout_view`:
@@ -362,6 +367,40 @@ frame (`dtr_host_read_channel`). Each build or check first sends a line with
 read when the host is destroyed, so it and the host share the channel by
 reference count, and the last to let go frees it. Type errors never stop the
 build or the game, because esbuild does not check types.
+
+### Saving and files changed on disk
+
+The editor saves asset edits on its own (`packages/editor/src/save.ts`): half
+a second after an asset's last edit, and always before Play and on quit (the
+`sys:quit` event). A PNG sheet is written as PNG (`gfx.exportPNG`), a `.hex`
+sheet as hex. Code is written on Ctrl+S; `dithrkit dev` rebuilds it and the
+game reloads it. Undo stays in memory for the session.
+
+When the main program is the editor, the host creates the project's `.dithr/`
+folder, where the editor keeps its own settings (`.dithr/editor.json`: the
+tab and the game panel's scale), and watches the project folder
+(`dtr_dev_watch_t`, `src/dev_watch.h`). Every 250 ms it lists the files with
+their modification time and size, skipping `dist/`, `node_modules/`, `.git/`,
+`.dithr/`, other names starting with a dot and editor temporary files, and
+keeps the paths that changed until the editor takes them with
+`dev.fileChanges()` at the start of its frame. Before it saves, the editor
+calls `dev.fileChanges(true)`, which looks at once, so an outside change made
+since the host's last look is asked about rather than overwritten. The
+editor's own `sys.writeFile`, `sys.deleteFile` and `gfx.exportPNG` calls are
+recorded as they happen (`dtr_host_wrote`), so its saves are not reported.
+
+For each changed file the editor holds:
+
+- with no unsaved edits, it loads the file again and pushes it into the game;
+- with unsaved edits (an unsaved code buffer, or an asset within its autosave
+  delay), it asks whether to keep its version (an asset is then written) or
+  load the one on disk. Autosave leaves that asset alone until answered. If
+  the editor closes first, the disk's file stays and the editor's edits are
+  written to `.dithr/unsaved-<file>`.
+
+The sheet and its flags are separate files with separate unsaved edits. A
+file that cannot be loaded (bad JSON, a sheet of the wrong size) leaves the
+editor's version in place and says so.
 
 ## Hot Reload (`console.c`)
 
@@ -427,6 +466,7 @@ src/
 ├── console_defs.h      SDL-free constants, forward types, stdlib memory macros
 ├── host.c/h            The window: presentation, window events, restart
 ├── dev_msg.c/h         Console panel messages: parser, log, stdin reader (dev runtime)
+├── dev_watch.c/h       Project files changed on disk, for the editor (dev runtime)
 ├── console.c/h         One running cart: create/event/iterate/destroy
 ├── runtime.c/h         QuickJS-NG wrapper
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)

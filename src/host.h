@@ -17,6 +17,7 @@
 
 #include "console.h"
 #include "dev_msg.h"
+#include "dev_watch.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -96,6 +97,12 @@ typedef struct dtr_host {
 #if DEV_BUILD
     dtr_dev_log_t      messages; /**< For the editor's console panel (dev.messages) */
     dtr_dev_channel_t *channel;  /**< Lines from dithrkit dev (dtr_host_listen), or NULL */
+    dtr_dev_watch_t    watch;    /**< The project's files, when the main program is the editor */
+    bool               watching; /**< watch is set up */
+    uint64_t           watch_due_ns; /**< When to poll the project's files next */
+    char             **changed;      /**< Paths changed on disk the editor has not taken */
+    int32_t            changed_count;
+    int32_t            changed_cap;
 #endif
 } dtr_host_t;
 
@@ -241,6 +248,35 @@ bool dtr_host_listen(dtr_host_t *host, FILE *input);
  * \brief           Parse and add the lines the channel has read (dtr_host_iterate does this)
  */
 void dtr_host_read_channel(dtr_host_t *host);
+
+/** \brief          How often the host looks for files changed in the project, in ms */
+#define DTR_HOST_WATCH_MS 250
+
+/** \brief          Most changed paths kept for the editor; more are dropped */
+#define DTR_HOST_MAX_CHANGED 1024
+
+/**
+ * \brief           Look for project files changed on disk since the last look
+ *
+ * dtr_host_iterate does this every DTR_HOST_WATCH_MS. The paths, relative to
+ * the project folder, are kept until the editor takes them
+ * (dtr_host_take_changes, dev.fileChanges).
+ * \return          The number of files changed
+ */
+int32_t dtr_host_watch_files(dtr_host_t *host);
+
+/**
+ * \brief           Take the changed paths kept for the editor, oldest first
+ * \return          A JS array of strings in \p ctx
+ */
+JSValue dtr_host_take_changes(dtr_host_t *host, JSContext *ctx);
+
+/**
+ * \brief           Record a project file \p con wrote or deleted, so it is not
+ *                  reported as changed on disk. Only the editor's writes are recorded.
+ * \param[in]       path: Relative to the project folder
+ */
+void dtr_host_wrote(dtr_host_t *host, const dtr_console_t *con, const char *path);
 #endif
 
 /**

@@ -414,6 +414,9 @@ static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
         dtr_console_push_assets(con, dtr_host_main(host), DTR_HOST_GAME_ASSETS);
         host->game_assets = con->assets_loaded;
 #if DEV_BUILD
+        // The editor reloads changed assets and pushes them: the game reloading
+        // them as well would stop its sounds on every save
+        con->watch_assets = !dtr_host_main(host)->is_editor;
         // Before its code runs, so the note comes before what _init logs
         dtr_host_note(host, DTR_DEV_INFO, "The game started");
 #endif
@@ -495,6 +498,38 @@ static bool prv_restart(dtr_host_t *host, int32_t index)
     return true;
 }
 
+#if DEV_BUILD
+/**
+ * \brief           Watch the project the editor edits for files changed on
+ *                  disk, and make its .dithr folder for personal state
+ */
+static void prv_watch_project(dtr_host_t *host)
+{
+    const dtr_console_t *editor = dtr_host_main(host);
+    char                 dir[1024];
+
+    if (!editor->is_editor) {
+        return;
+    }
+    (void)SDL_snprintf(dir,
+                       sizeof(dir),
+                       "%s%s.dithr",
+                       editor->cart->base_path,
+                       editor->cart->base_path[0] != '\0' ? "/" : "");
+    if (!SDL_CreateDirectory(dir)) {
+        SDL_Log("Could not create %s: %s", dir, SDL_GetError());
+    }
+    host->watching     = dtr_dev_watch_init(&host->watch, editor->cart->base_path);
+    host->watch_due_ns = SDL_GetTicksNS() + ((uint64_t)DTR_HOST_WATCH_MS * SDL_NS_PER_MS);
+    if (host->watching && host->watch.full) {
+        dtr_host_note(host,
+                      DTR_DEV_WARNING,
+                      "The project has over %d files: changes to the rest are not seen",
+                      DTR_DEV_WATCH_MAX_FILES);
+    }
+}
+#endif
+
 dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *options)
 {
     dtr_host_t         *host;
@@ -571,6 +606,9 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     // The window exists before the cart's code first runs, as it may use it
     con->host = host;
     prv_add_connected_gamepads(con);
+#if DEV_BUILD
+    prv_watch_project(host);
+#endif
     dtr_console_boot(con);
     return host;
 }
@@ -597,6 +635,11 @@ void dtr_host_destroy(dtr_host_t *host)
 #if DEV_BUILD
     dtr_dev_channel_close(host->channel);
     dtr_dev_log_free(&host->messages);
+    dtr_dev_watch_free(&host->watch);
+    for (int32_t idx = 0; idx < host->changed_count; ++idx) {
+        DTR_FREE(host->changed[idx]);
+    }
+    DTR_FREE((void *)host->changed);
 #endif
     DTR_FREE(host);
 }
@@ -1145,6 +1188,9 @@ bool dtr_host_iterate(dtr_host_t *host)
     }
 #if DEV_BUILD
     dtr_host_read_channel(host);
+    if (host->watching && SDL_GetTicksNS() >= host->watch_due_ns) {
+        (void)dtr_host_watch_files(host);
+    }
 #endif
 
     prv_update_rate(host);
@@ -1390,6 +1436,75 @@ void dtr_host_read_channel(dtr_host_t *host)
         start = idx + 1;
     }
     DTR_FREE(lines);
+}
+
+// ------------------------------------------------------------------
+// Files changed on disk (dev runtime)
+// ------------------------------------------------------------------
+
+/** Keep a changed path for the editor, once */
+static void prv_add_changed(void *userdata, const char *path)
+{
+    dtr_host_t *host = (dtr_host_t *)userdata;
+    char       *copy;
+
+    for (int32_t idx = 0; idx < host->changed_count; ++idx) {
+        if (SDL_strcmp(host->changed[idx], path) == 0) {
+            return;
+        }
+    }
+    if (host->changed_count >= DTR_HOST_MAX_CHANGED) {
+        return;
+    }
+    if (host->changed_count == host->changed_cap) {
+        int32_t cap;
+        char  **grown;
+
+        cap   = host->changed_cap > 0 ? host->changed_cap * 2 : 16;
+        grown = DTR_REALLOC((void *)host->changed, (size_t)cap * sizeof(*grown));
+        if (grown == NULL) {
+            return;
+        }
+        host->changed     = grown;
+        host->changed_cap = cap;
+    }
+    copy = SDL_strdup(path);
+    if (copy != NULL) {
+        host->changed[host->changed_count++] = copy;
+    }
+}
+
+int32_t dtr_host_watch_files(dtr_host_t *host)
+{
+    if (host == NULL || !host->watching) {
+        return 0;
+    }
+    host->watch_due_ns = SDL_GetTicksNS() + ((uint64_t)DTR_HOST_WATCH_MS * SDL_NS_PER_MS);
+    return dtr_dev_watch_poll(&host->watch, prv_add_changed, host);
+}
+
+JSValue dtr_host_take_changes(dtr_host_t *host, JSContext *ctx)
+{
+    JSValue paths;
+
+    paths = JS_NewArray(ctx);
+    if (host == NULL) {
+        return paths;
+    }
+    for (int32_t idx = 0; idx < host->changed_count; ++idx) {
+        (void)JS_SetPropertyUint32(
+            ctx, paths, (uint32_t)idx, JS_NewString(ctx, host->changed[idx]));
+        DTR_FREE(host->changed[idx]);
+    }
+    host->changed_count = 0;
+    return paths;
+}
+
+void dtr_host_wrote(dtr_host_t *host, const dtr_console_t *con, const char *path)
+{
+    if (host != NULL && host->watching && con == dtr_host_main(host)) {
+        dtr_dev_watch_wrote(&host->watch, path);
+    }
 }
 
 #endif // DEV_BUILD
