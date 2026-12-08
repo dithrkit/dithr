@@ -8,6 +8,14 @@ const { getBinaryPath } = require("../binary.js");
 const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
 const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
 const { devRuntimeArgs, editorBundle } = require("../editor.js");
+const {
+    createDevChannel,
+    findTsc,
+    formatMessage,
+    messageBatch,
+    onTscCheck,
+    tscWatchArgs,
+} = require("../dev-messages.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -15,6 +23,8 @@ function usage(exitCode = 1) {
     console.log("");
     console.log("Build TypeScript in watch mode and open the project in the dithr editor.");
     console.log("Play runs the game beside the editor; saved changes reload it as it runs.");
+    console.log("The project's TypeScript compiler checks types in the background; build");
+    console.log("results and type errors show in the editor's console panel.");
     console.log("");
     console.log("Options:");
     console.log("  --help, -h            Show help");
@@ -54,13 +64,20 @@ if (!editorDir) {
 }
 
 const buildInfo = detectBuild(resolvedCartDir);
+// Build results and type errors for the editor's console panel
+const channel = createDevChannel();
 let esbuildProc = null;
+let tscProc = null;
 
 function cleanup() {
     if (esbuildProc) {
         // esbuild --watch exits when its stdin closes
         esbuildProc.stdin.end();
         esbuildProc = null;
+    }
+    if (tscProc) {
+        tscProc.kill();
+        tscProc = null;
     }
 }
 
@@ -76,9 +93,11 @@ process.on("SIGTERM", () => {
 function launchRuntime() {
     console.log("[dev] Opening the editor…");
     const child = spawn(binary, devRuntimeArgs(cartJson, editorDir), {
-        stdio: "inherit",
+        // The runtime reads console panel messages on its standard input
+        stdio: ["pipe", "inherit", "inherit"],
         cwd: process.cwd(),
     });
+    channel.attach(child.stdin);
 
     child.on("close", (code, signal) => {
         cleanup();
@@ -115,7 +134,8 @@ if (buildInfo) {
     // Ending stdin after esbuild has exited raises EPIPE; nothing to do then
     esbuildProc.stdin.on("error", () => {});
     esbuildProc.stderr.on("data", (data) => process.stderr.write(data));
-    onEsbuildBuild(esbuildProc.stderr, (ok) => {
+    onEsbuildBuild(esbuildProc.stderr, (ok, messages) => {
+        channel.send("build", messageBatch("build", messages));
         if (launched) return;
         if (!ok) {
             console.error("[dev] Build failed. Fix the errors and save to try again.");
@@ -127,6 +147,8 @@ if (buildInfo) {
 
     esbuildProc.on("error", (err) => {
         console.error(`Failed to start esbuild: ${err.message}`);
+        esbuildProc = null;
+        cleanup();
         process.exit(1);
     });
 
@@ -134,10 +156,58 @@ if (buildInfo) {
         esbuildProc = null;
         if (!launched) {
             console.error("[dev] esbuild exited before a successful build.");
+            cleanup();
             process.exit(childExitCode(code, signal) || 1);
         }
     });
+    startTypeCheck();
 } else {
     // Plain JS project — just launch runtime directly
     launchRuntime();
+}
+
+/**
+ * Check types in the background with the project's own TypeScript compiler.
+ * Type errors never stop the build or the game: esbuild does not check types.
+ */
+function startTypeCheck() {
+    const found = findTsc(resolvedCartDir);
+    if (found.off) {
+        console.log(`[dev] ${found.off}`);
+        channel.send("types", messageBatch("types", [], found.off));
+        return;
+    }
+    tscProc = spawn(process.execPath, tscWatchArgs(found.tsc), {
+        stdio: ["ignore", "pipe", "inherit"],
+        cwd: resolvedCartDir,
+    });
+    let lastCount = 0;
+    onTscCheck(tscProc.stdout, (messages) => {
+        const summary = messages.length === 0 ? "No type errors" : undefined;
+        channel.send("types", messageBatch("types", messages, summary));
+        // The terminal shows the errors too, and when they are gone
+        for (const msg of messages) console.log(`[types] ${formatMessage(msg)}`);
+        if (messages.length > 0 || lastCount > 0) {
+            const count = messages.length;
+            console.log(
+                `[types] ${count === 0 ? "No" : count} type error${count === 1 ? "" : "s"}`,
+            );
+        }
+        lastCount = messages.length;
+    });
+    const proc = tscProc;
+    tscProc.on("error", (err) => {
+        const text = `Type checking is off: ${err.message}`;
+        console.error(`[dev] ${text}`);
+        channel.send("types", messageBatch("types", [], text));
+        if (tscProc === proc) tscProc = null;
+    });
+    // tsc --watch runs until cleanup() stops it: anything else ends type checking
+    tscProc.on("exit", (code, signal) => {
+        if (tscProc !== proc) return;
+        tscProc = null;
+        const text = `Type checking stopped: the TypeScript compiler exited (${signal || `code ${code}`})`;
+        console.error(`[dev] ${text}`);
+        channel.send("types", messageBatch("types", [], text));
+    });
 }

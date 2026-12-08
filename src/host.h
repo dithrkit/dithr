@@ -16,6 +16,7 @@
 #define DTR_HOST_H
 
 #include "console.h"
+#include "dev_msg.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -91,6 +92,11 @@ typedef struct dtr_host {
     bool    fullscreen;
     int32_t win_width; /**< Current window size, in window coordinates */
     int32_t win_height;
+
+#if DEV_BUILD
+    dtr_dev_log_t      messages; /**< For the editor's console panel (dev.messages) */
+    dtr_dev_channel_t *channel;  /**< Lines from dithrkit dev (dtr_host_listen), or NULL */
+#endif
 } dtr_host_t;
 
 /**
@@ -196,6 +202,46 @@ dtr_console_t *dtr_host_game(const dtr_host_t *host);
  * \param[in]       kinds: dtr_asset_kind_t flags
  */
 void dtr_host_push(dtr_host_t *host, uint32_t kinds);
+
+#if DEV_BUILD
+/**
+ * \brief           Add a message for the editor's console panel
+ */
+void dtr_host_message(dtr_host_t *host, const dtr_dev_msg_t *msg);
+
+/**
+ * \brief           Add a note on the game to the console panel (source "dev"),
+ *                  and to the log
+ */
+void dtr_host_note(dtr_host_t                          *host,
+                   dtr_dev_level_t                      level,
+                   SDL_PRINTF_FORMAT_STRING const char *fmt,
+                   ...) SDL_PRINTF_VARARG_FUNC(3);
+
+/**
+ * \brief           Pass on a line a program logged, or an error it did not
+ *                  catch: the game's go to the console panel
+ */
+void dtr_host_log(dtr_host_t          *host,
+                  const dtr_console_t *con,
+                  dtr_dev_level_t      level,
+                  const char          *text);
+
+/**
+ * \brief           Read console panel messages from dithrkit on \p input
+ *
+ * Each line is one message, as dev_msg.h describes, parsed in the main
+ * program's JS context once per frame. Lines that are not valid messages are
+ * logged and skipped.
+ * \return          false if the reader could not start
+ */
+bool dtr_host_listen(dtr_host_t *host, FILE *input);
+
+/**
+ * \brief           Parse and add the lines the channel has read (dtr_host_iterate does this)
+ */
+void dtr_host_read_channel(dtr_host_t *host);
+#endif
 
 /**
  * \brief           Handle one SDL event: window events here, input passed
