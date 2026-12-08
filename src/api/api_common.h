@@ -94,6 +94,10 @@ void dtr_tween_api_register(JSContext *ctx, JSValue global);
 void dtr_synth_api_register(JSContext *ctx, JSValue global);
 void dtr_touch_api_register(JSContext *ctx, JSValue global);
 void dtr_particles_api_register(JSContext *ctx, JSValue global);
+#if DEV_BUILD
+/** \brief The editor's dev namespace (dev runtime only) */
+void dtr_dev_api_register(JSContext *ctx, JSValue global);
+#endif
 
 /**
  * \brief           Release tween Promise callbacks held for \p ctx.

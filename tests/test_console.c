@@ -638,6 +638,7 @@ static void test_console_runs_editor_on_project(void)
     const char *const           editor  = "globalThis.__who = 1;";
     const char *const           game    = "globalThis.__who = 2;";
     dtr_console_t              *con;
+    int32_t                     white;
 
     DTR_ASSERT(SDL_CreateDirectory("test_console_editor/bundle"));
     DTR_ASSERT(SDL_CreateDirectory("test_console_editor/project/dist"));
@@ -663,6 +664,49 @@ static void test_console_runs_editor_on_project(void)
                       (int32_t)SDL_strlen(game));
     // The editor's own code is not hot-reloaded
     DTR_ASSERT_EQ_STR(con->watch_path, "");
+
+    // Shapes and text go to the interface layer, in the editor palette...
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.cls(0), gfx.pset(3, 2, 12), gfx.pget(3, 2)"), 12);
+    DTR_ASSERT_NOT_NULL(con->graphics->overlay);
+    DTR_ASSERT_EQ_INT(con->graphics->overlay->framebuffer[2 * 200 + 3], 12);
+    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 200 + 3], 0);
+    // ...until the editor draws the project's content, in its palette
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('content') === 'content' ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(3, 2, 1), gfx.pget(3, 2)"), 1);
+    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 200 + 3], 1);
+    DTR_ASSERT_EQ_INT(con->graphics->overlay->framebuffer[2 * 200 + 3], 12);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('ui'), gfx.pget(3, 2)"), 12);
+    // Colour 0 in the interface layer shows the content; others cover it
+    dtr_gfx_flip(con->graphics);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xFFA300FFu);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[0], 0x000000FF);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(3, 2, 0), 0"), 0);
+    dtr_gfx_flip(con->graphics);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xFF004DFFu);
+    // Bad layer names throw; the project's palette size is there to read
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('sky')"), -999);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 2);
+    // The engine's screens ignore the camera the editor left on its layer
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
+    con->paused = true;
+    dtr_console_iterate(con);
+    dtr_gfx_flip(con->graphics);
+    white = 0;
+    for (int32_t idx = 0; idx < 200 * 100; ++idx) {
+        white += con->graphics->pixels[idx] == 0xFFF1E8FFu;
+    }
+    DTR_ASSERT(white > 0);
+    con->paused = false;
+    dtr_console_destroy(con);
+
+    // A game has no dev namespace, even in the dev runtime
+    con = dtr_console_create("test_console_editor/project/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "typeof dev === 'undefined' ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(3, 2, 1), 0"), 0);
+    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 64 + 3], 1);
     dtr_console_destroy(con);
 
     // A folder without an editor fails

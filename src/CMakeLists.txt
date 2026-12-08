@@ -35,6 +35,7 @@ set(DITHR_CORE_SOURCES
     api/cam_api.c
     api/ui_api.c
     api/tween_api.c
+    api/dev_api.c
     api/synth_api.c
     synth.c
     touch.c

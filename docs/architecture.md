@@ -187,11 +187,13 @@ palette, then applied in a 4×-unrolled loop for reduced overhead on the
 
 The engine's own screens (the runtime error screen, the pause screen, the
 hot-reload toast and `sys.drawFps`) are drawn into a separate overlay layer
-(`dtr_gfx_overlay`) with its own draw state and a fixed set of the editor's
-colours. The flip draws the overlay's set pixels over the converted frame, so
-these screens look the same whatever the cart's palette. The overlay is
-cleared at the start of each frame and costs nothing on frames that do not
-use it.
+(`dtr_gfx_overlay`) with its own draw state and the editor palette: 16 fixed
+colours (`dtr_overlay_color_t`), where colour 0 is see-through. The flip draws
+the overlay's set pixels over the converted frame, so these screens look the
+same whatever the cart's palette. The overlay is cleared at the start of each
+frame and costs nothing on frames that do not use it. The editor draws its
+interface into the same layer (see below); the engine resets the layer's
+camera, clip and colours before drawing a screen of its own into it.
 
 ## Input
 
@@ -273,6 +275,29 @@ The editor is a cart in `packages/editor`, bundled into `@dithrkit/sdk` under
   saves to the files the project's `cart.json` names.
 - The editor's code is not hot-reloaded, F4/F5/F6 are left to it, and it
   neither loads nor saves the game's save data.
+
+The editor draws on two layers, because a project palette may use all 256
+colours and one 8-bit screen cannot hold that and the interface too:
+
+- **Content:** the console's screen, in the project's palette. The sprite
+  canvas, sprite sheet, map view, previews and colour swatches are drawn here.
+- **Interface:** the overlay, in the editor palette. Panels, text, grids,
+  cursors and selections are drawn here, and colour 0 leaves a window onto the
+  content below.
+
+Shapes and text (`gfx.cls`, `pset`, `pget`, `line`, `rect`, `print` and the
+rest, with their camera, clip, colour, cursor and fill pattern) go to the
+layer the editor chose; sprites, tiles, the sheet, palette mapping and the
+font always belong to the content layer. The editor chooses with the `dev`
+namespace (`src/api/dev_api.c`), which only the editor program has, and only
+in the dev runtime. It is internal: the editor declares its types in
+`packages/editor/src/dev.d.ts`, and it is in neither `dithr.d.ts` nor the API
+reference.
+
+| Call                | Does                                                         |
+| ------------------- | ------------------------------------------------------------ |
+| `dev.layer(name?)`  | Draw into `'ui'` (the default) or `'content'`; returns which |
+| `dev.paletteSize()` | Colours in the project's palette                             |
 
 ## Hot Reload (`console.c`)
 

@@ -124,22 +124,31 @@ typedef struct dtr_tile_cache {
 } dtr_tile_cache_t;
 
 /**
- * \brief           Colours of the overlay the engine draws its own screens in
+ * \brief           The editor palette: colours of the overlay layer
  *
- * The error screen, pause screen, reload toast and FPS widget are drawn in
- * these, the editor's colours, rather than the cart's palette, so they look
- * the same in every cart. Overlay pixels left at DTR_OVERLAY_NONE show the
- * frame beneath.
+ * The engine's own screens (error, pause, reload toast, FPS widget) and the
+ * editor's interface are drawn in these 16 colours rather than the cart's
+ * palette, so they look the same in every cart. Overlay pixels left at
+ * DTR_OVERLAY_NONE show the frame beneath.
  */
 typedef enum {
     DTR_OVERLAY_NONE = 0,
     DTR_OVERLAY_BLACK,
+    DTR_OVERLAY_PANEL,  /**< #111111 */
+    DTR_OVERLAY_SHADE,  /**< #222222 */
+    DTR_OVERLAY_RAISED, /**< #333333 */
+    DTR_OVERLAY_DARK_BLUE,
+    DTR_OVERLAY_DARK_PURPLE,
+    DTR_OVERLAY_DARK_GREEN,
     DTR_OVERLAY_DARK_GREY,
     DTR_OVERLAY_LIGHT_GREY,
     DTR_OVERLAY_WHITE,
     DTR_OVERLAY_RED,
     DTR_OVERLAY_ORANGE,
+    DTR_OVERLAY_YELLOW,
     DTR_OVERLAY_GREEN,
+    DTR_OVERLAY_BLUE,
+    DTR_OVERLAY_PINK,
     DTR_OVERLAY_COLOR_COUNT
 } dtr_overlay_color_t;
 

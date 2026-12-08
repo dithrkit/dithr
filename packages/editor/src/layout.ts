@@ -14,6 +14,7 @@ import {
     CH,
     MINIMAP_W,
     SCROLLBAR_W,
+    UI_NONE,
 } from './config.js';
 
 /** Rects of a layout, keyed by node id. */
@@ -223,4 +224,38 @@ export function inRect(r: DithrRect, x: number, y: number): boolean {
 /** Fill a rect with a colour. */
 export function fillRect(r: DithrRect, col: number): void {
     gfx.rectfill(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, col);
+}
+
+/**
+ * Draw project content in a rect: open a window there in the interface layer,
+ * then switch to the content layer, in the project's palette, cleared to its
+ * colour `bg` and clipped to the rect. End with endContent.
+ */
+export function beginContent(r: DithrRect, bg = 0): void {
+    dev.layer('content');
+    if (r.w <= 0 || r.h <= 0) {
+        // Nothing shows: draw nowhere
+        gfx.clip(r.x, r.y, 0, 0);
+        return;
+    }
+    dev.layer('ui');
+    fillRect(r, UI_NONE);
+    dev.layer('content');
+    gfx.clip(r.x, r.y, r.w, r.h);
+    fillRect(r, bg);
+}
+
+/** The part of rect `a` inside rect `b` (zero size when they do not meet). */
+export function clipRect(a: DithrRect, b: DithrRect): DithrRect {
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x);
+    const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y);
+    return { x, y, w, h };
+}
+
+/** Back to the interface layer after beginContent. */
+export function endContent(): void {
+    gfx.clip();
+    dev.layer('ui');
 }

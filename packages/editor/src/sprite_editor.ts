@@ -9,7 +9,22 @@
 
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
-import { CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
+import {
+    CW,
+    CH,
+    TAB_H,
+    FG,
+    GUTFG,
+    FOOTBG,
+    FOOTFG,
+    GRIDC,
+    PANELBG,
+    SEPC,
+    UI_BLACK,
+    UI_GREEN,
+    UI_ORANGE,
+    UI_RED,
+} from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import {
@@ -17,6 +32,9 @@ import {
     screenRect,
     inRect,
     fillRect,
+    beginContent,
+    endContent,
+    clipRect,
     cellList,
     cellSpan,
     scrollCells,
@@ -1333,11 +1351,11 @@ function drawToolCursor(mx: number, my: number) {
     // Pass 1: black outline (expand each rect by 1px in all directions)
     for (let i = 0; i < rects.length; i++) {
         const r = rects[i];
-        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, 0);
+        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, UI_BLACK);
     }
     for (let i = 0; i < cross.length; i++) {
         const r = cross[i];
-        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, 0);
+        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, UI_BLACK);
     }
 
     // Pass 2: white foreground
@@ -1381,7 +1399,8 @@ export function drawSpriteEditor() {
     gfx.line(divider.x, divider.y, divider.x, divider.y + divider.h - 1, SEPC); // left/right divider
     gfx.line(footer.x, footer.y, footer.x + footer.w - 1, footer.y, SEPC); // above footer
 
-    // Draw sprite thumbnails
+    // Draw sprite thumbnails, in the content layer
+    beginContent(grid);
     for (let r = 0; r < visRows; r++) {
         for (let c = 0; c < SPR_GRID_COLS; c++) {
             const idx = (r + st.sprScrollY) * SPR_GRID_COLS + c;
@@ -1393,6 +1412,19 @@ export function drawSpriteEditor() {
             gfx.sspr(srcX, srcY, tileW, tileH, dx, dy, SPR_GRID_CELL, SPR_GRID_CELL);
         }
     }
+    endContent();
+    // Cells past the last sprite are panel
+    gfx.clip(grid.x, grid.y, grid.w, grid.h);
+    for (let r = 0; r <= visRows; r++) {
+        for (let c = 0; c < SPR_GRID_COLS; c++) {
+            const idx = (r + st.sprScrollY) * SPR_GRID_COLS + c;
+            if (idx < sprCount) continue;
+            const dx = grid.x + c * SPR_GRID_CELL;
+            const dy = grid.y + r * SPR_GRID_CELL;
+            gfx.rectfill(dx, dy, dx + SPR_GRID_CELL - 1, dy + SPR_GRID_CELL - 1, PANELBG);
+        }
+    }
+    gfx.clip();
 
     // Grid lines in sheet selector
     for (let gc = 1; gc < SPR_GRID_COLS; gc++) {
@@ -1435,7 +1467,10 @@ export function drawSpriteEditor() {
     // Background
     gfx.rectfill(canvasOx - 1, canvasOy - 1, canvasOx + canvasPixW, canvasOy + canvasPixH, GRIDC);
 
+    // The sprite's pixels, in the content layer
     const base = selBase(sheetCols);
+    const pixels = { x: canvasOx, y: canvasOy, w: canvasPixW, h: canvasPixH };
+    beginContent(clipRect(pixels, canvas));
     for (let py = 0; py < ch; py++) {
         for (let px = 0; px < cw; px++) {
             const c = gfx.sget(base.x + px, base.y + py);
@@ -1448,6 +1483,27 @@ export function drawSpriteEditor() {
             );
         }
     }
+    if (st.sprTool === TOOL_SEL && st.sprSelFloat) {
+        // The floating selection's pixels
+        const f = st.sprSelFloat;
+        for (let py = 0; py < f.h; py++) {
+            for (let px = 0; px < f.w; px++) {
+                const col = f.pixels[py * f.w + px];
+                const dx = f.x + px;
+                const dy = f.y + py;
+                if (col !== 0 && dx >= 0 && dx < cw && dy >= 0 && dy < ch) {
+                    gfx.rectfill(
+                        canvasOx + dx * zoom,
+                        canvasOy + dy * zoom,
+                        canvasOx + (dx + 1) * zoom - 1,
+                        canvasOy + (dy + 1) * zoom - 1,
+                        col,
+                    );
+                }
+            }
+        }
+    }
+    endContent();
 
     // Grid lines
     for (let px = 0; px <= cw; px++) {
@@ -1544,27 +1600,9 @@ export function drawSpriteEditor() {
                 FG,
             );
         }
-        // Floating selection
+        // Floating selection outline (its pixels are drawn with the canvas)
         if (st.sprSelFloat) {
             const f = st.sprSelFloat;
-            for (let py = 0; py < f.h; py++) {
-                for (let px = 0; px < f.w; px++) {
-                    const col = f.pixels[py * f.w + px];
-                    if (col !== 0) {
-                        const dx = f.x + px;
-                        const dy = f.y + py;
-                        if (dx >= 0 && dx < cw && dy >= 0 && dy < ch) {
-                            gfx.rectfill(
-                                canvasOx + dx * zoom,
-                                canvasOy + dy * zoom,
-                                canvasOx + (dx + 1) * zoom - 1,
-                                canvasOy + (dy + 1) * zoom - 1,
-                                col,
-                            );
-                        }
-                    }
-                }
-            }
             gfx.rect(
                 canvasOx + f.x * zoom,
                 canvasOy + f.y * zoom,
@@ -1578,11 +1616,11 @@ export function drawSpriteEditor() {
     // Symmetry axis lines
     if (st.sprMirrorX) {
         const mx2 = canvasOx + Math.floor(cw / 2) * zoom;
-        gfx.line(mx2, canvasOy, mx2, canvasOy + canvasPixH - 1, 8);
+        gfx.line(mx2, canvasOy, mx2, canvasOy + canvasPixH - 1, UI_RED);
     }
     if (st.sprMirrorY) {
         const my2 = canvasOy + Math.floor(ch / 2) * zoom;
-        gfx.line(canvasOx, my2, canvasOx + canvasPixW - 1, my2, 8);
+        gfx.line(canvasOx, my2, canvasOx + canvasPixW - 1, my2, UI_RED);
     }
 
     // Reset clip after canvas drawing
@@ -1591,7 +1629,9 @@ export function drawSpriteEditor() {
     // 2× sprite preview (fixed position, top-right of canvas panel)
     const prevRight = preview.x + preview.w;
     gfx.rectfill(preview.x - 1, preview.y - 1, prevRight, preview.y + preview.h, GRIDC);
+    beginContent(preview);
     gfx.sspr(base.x, base.y, cw, ch, preview.x, preview.y, preview.w, preview.h);
+    endContent();
 
     // ── Animation preview ──
     if (animPreview.w > 0) {
@@ -1600,6 +1640,7 @@ export function drawSpriteEditor() {
         const animSy = Math.floor(animIdx / sheetCols) * 8;
         const animBottom = animPreview.y + animPreview.h;
         gfx.rectfill(animPreview.x - 1, animPreview.y - 1, prevRight, animBottom, GRIDC);
+        beginContent(animPreview);
         gfx.sspr(
             animSx,
             animSy,
@@ -1610,6 +1651,7 @@ export function drawSpriteEditor() {
             animPreview.w,
             animPreview.h,
         );
+        endContent();
         const animTxt = `#${animIdx} ${st.sprAnimFps}fps`;
         gfx.print(animTxt, prevRight - gfx.textWidth(animTxt), animBottom + 2, GUTFG);
     } else if (st.sprAnimFrom !== st.sprAnimTo) {
@@ -1625,8 +1667,8 @@ export function drawSpriteEditor() {
     // Separator line between grid and palette
     gfx.line(pal.x, pal.y - 1, pal.x + pal.w - 1, pal.y - 1, SEPC);
 
-    // Clip palette drawing to its area
-    gfx.clip(pal.x, pal.y, pal.w, pal.h);
+    // Swatches in the content layer, then the current one's outline
+    beginContent(pal);
     for (let r = 0; r < palVisRows; r++) {
         const row = r + st.sprPalScrollY;
         for (let c = 0; c < SPR_PAL_COLS; c++) {
@@ -1635,10 +1677,15 @@ export function drawSpriteEditor() {
             const px = pal.x + c * SPR_PAL_CELL;
             const py = pal.y + r * SPR_PAL_CELL;
             gfx.rectfill(px, py, px + SPR_PAL_CELL - 1, py + SPR_PAL_CELL - 1, colIdx);
-            if (colIdx === st.sprCol) {
-                gfx.rect(px, py, px + SPR_PAL_CELL - 1, py + SPR_PAL_CELL - 1, FG);
-            }
         }
+    }
+    endContent();
+    gfx.clip(pal.x, pal.y, pal.w, pal.h);
+    const selRowPal = Math.floor(st.sprCol / SPR_PAL_COLS) - st.sprPalScrollY;
+    if (selRowPal >= 0 && selRowPal < palVisRows) {
+        const px = pal.x + (st.sprCol % SPR_PAL_COLS) * SPR_PAL_CELL;
+        const py = pal.y + selRowPal * SPR_PAL_CELL;
+        gfx.rect(px, py, px + SPR_PAL_CELL - 1, py + SPR_PAL_CELL - 1, FG);
     }
     gfx.clip();
 
@@ -1705,7 +1752,8 @@ export function drawSpriteEditor() {
     const footTextY = footY + Math.floor((footer.h - CH) / 2);
     gfx.print(`TOOL:${SPR_TOOLS[st.sprTool]}${st.sprFilled ? '*' : ''}`, 1 * CW, footTextY, FOOTFG);
     gfx.print(`COL:${st.sprCol}`, 14 * CW, footTextY, FOOTFG);
-    gfx.rectfill(19 * CW, footTextY, 19 * CW + CH - 1, footTextY + CH - 1, st.sprCol);
+    beginContent({ x: 19 * CW, y: footTextY, w: CH, h: CH }, st.sprCol);
+    endContent();
     gfx.print(`#${st.sprSel}`, 22 * CW, footTextY, FG);
     gfx.print(`${st.sprSizeW}x${st.sprSizeH}`, 28 * CW, footTextY, FOOTFG);
     if (st.sprZoom > 0) {
@@ -1719,16 +1767,16 @@ export function drawSpriteEditor() {
     }
     if (st.sprMirrorX || st.sprMirrorY) {
         const mirTxt = `MIR:${st.sprMirrorX ? 'X' : ''}${st.sprMirrorY ? 'Y' : ''}`;
-        gfx.print(mirTxt, statusX * CW, footTextY, 8);
+        gfx.print(mirTxt, statusX * CW, footTextY, UI_RED);
         statusX += mirTxt.length + 1;
     }
     if (st.sprDither > 0) {
         const dTxt = `DTH:${DITHER_NAMES[st.sprDither]}`;
-        gfx.print(dTxt, statusX * CW, footTextY, 9);
+        gfx.print(dTxt, statusX * CW, footTextY, UI_ORANGE);
         statusX += dTxt.length + 1;
     }
     if (st.sprAnimPlay) {
-        gfx.print('ANIM', statusX * CW, footTextY, 11);
+        gfx.print('ANIM', statusX * CW, footTextY, UI_GREEN);
         statusX += 5;
     }
     if (st.sprHoverX >= 0) {

@@ -27,6 +27,10 @@
   shows the project's palette, sprite sheet, maps and sounds, and saves to the
   files the project's `cart.json` names. `dithrkit dev` still starts the game
   alone for now. `examples/` keeps six example carts.
+- The editor shows the project's sprites, tiles and colour swatches in the
+  project's own palette, and its interface in a fixed palette of 16 colours, so
+  a project palette can use all 256 colours. The engine's own screens (errors,
+  pause, the reload toast, `sys.drawFps`) use the same 16 colours.
 - The player runs at the cart's target frame rate: `timing.fps` in
   `cart.json` (default 60), or `sys.setTargetFps`. It used to run as fast as it
   could on the desktop, using a whole CPU core, and at the display's refresh

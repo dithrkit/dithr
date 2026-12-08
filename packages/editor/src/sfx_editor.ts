@@ -6,7 +6,29 @@
 
 import { files } from './project.js';
 import { st } from './state.js';
-import { CW, CH, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG } from './config.js';
+import {
+    CW,
+    CH,
+    FG,
+    BG,
+    PANELBG,
+    SEPC,
+    GUTFG,
+    FOOTBG,
+    FOOTFG,
+    UI_BLUE,
+    UI_GREEN,
+    UI_ORANGE,
+    UI_PINK,
+    UI_SHADE,
+    UI_DARK_PURPLE,
+    UI_DARK_GREEN,
+    UI_DARK_BLUE,
+    UI_LIGHT_GREY,
+    UI_RED,
+    UI_WHITE,
+    UI_YELLOW,
+} from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
@@ -121,25 +143,25 @@ const MIN_PITCH = MIN_INT_OCT * 12 + 1; // 37 = C at internal octave 3
 const MAX_PITCH = (MAX_INT_OCT + 1) * 12; // 84 = B at internal octave 6
 
 // Colors
-const NOTE_COL = 12; // cyan for note names
-const WAVE_COL = 11; // green for waveform
-const VOL_COL = 9; // orange for volume
-const FX_COL = 14; // pink for effects
-const REST_COL = 17; // dim for rests
-const SEL_COL = 2; // selection highlight
-const LOOP_COL = 3; // loop marker color
-const PLAY_COL = 11; // playback cursor color
+const NOTE_COL = UI_BLUE; // blue for note names
+const WAVE_COL = UI_GREEN; // green for waveform
+const VOL_COL = UI_ORANGE; // orange for volume
+const FX_COL = UI_PINK; // pink for effects
+const REST_COL = UI_SHADE; // dim for rests
+const SEL_COL = UI_DARK_PURPLE; // selection highlight
+const LOOP_COL = UI_DARK_GREEN; // loop marker color
+const PLAY_COL = UI_GREEN; // playback cursor color
 
 // Waveform colors for pitch graph caps
 const WAVE_COLORS = [
-    9, // triangle = orange
-    15, // tiltsaw = peach
-    8, // saw = red
-    11, // square = green
-    14, // pulse = pink
-    13, // organ = lavender
-    6, // noise = light gray
-    10, // phaser = yellow
+    UI_ORANGE, // triangle
+    UI_WHITE, // tiltsaw
+    UI_RED, // saw
+    UI_GREEN, // square
+    UI_PINK, // pulse
+    UI_BLUE, // organ
+    UI_LIGHT_GREY, // noise
+    UI_YELLOW, // phaser
 ];
 
 // ─── SFX list hasData cache ──────────────────────────────────────────────────
@@ -1197,7 +1219,7 @@ function drawSfxList() {
         // Check if SFX has any notes (cached)
         const hd = sfxHasData ? sfxHasData[idx] : false;
 
-        gfx.print(`#${label2}`, 2, yy, isSelected ? FG : hd ? GUTFG : 17);
+        gfx.print(`#${label2}`, 2, yy, isSelected ? FG : hd ? GUTFG : UI_SHADE);
 
         // SFX name (truncated to fit between index and sparkline)
         if (sfxNames[idx]) {
@@ -1285,7 +1307,7 @@ function drawNoteGrid(playNote: number) {
         // Show loop start marker even before loop end is set
         if (data.loopEnd > 0) {
             if (col >= data.loopStart && col <= data.loopEnd) {
-                gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, 17);
+                gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, UI_SHADE);
             }
             if (col === data.loopStart) {
                 gfx.line(xx, contentY - 1, xx, contentY + FIELD_H - 2, LOOP_COL);
@@ -1308,7 +1330,7 @@ function drawNoteGrid(playNote: number) {
 
         // Playback cursor highlight (full column)
         if (isPlayCol) {
-            gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, 1);
+            gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, UI_DARK_BLUE);
         }
 
         // Multi-note selection highlight
@@ -1376,14 +1398,14 @@ function drawNoteGrid(playNote: number) {
 
         // Column separator
         if (i > 0) {
-            gfx.line(xx - 1, contentY, xx - 1, contentY + FIELD_H - 2, 17);
+            gfx.line(xx - 1, contentY, xx - 1, contentY + FIELD_H - 2, UI_SHADE);
         }
     }
 
     // ── Row separators ──
     for (let r = 1; r < 5; r++) {
         const yy = contentY + r * ROW_H - 1;
-        gfx.line(contentX, yy, cells.x + cells.w - 1, yy, 17);
+        gfx.line(contentX, yy, cells.x + cells.w - 1, yy, UI_SHADE);
     }
 
     // ── Waveform mini-preview ──
@@ -1413,7 +1435,7 @@ function drawWavePreview(data: SfxData, playNote: number) {
     for (let intOct = MIN_INT_OCT; intOct <= MAX_INT_OCT; intOct++) {
         const p = intOct * 12 + 1; // first note of octave
         const py = previewY + previewH - 1 - Math.floor(((p - minP) / range) * (previewH - 4));
-        gfx.line(previewX, py, previewX + previewW - 1, py, 17);
+        gfx.line(previewX, py, previewX + previewW - 1, py, UI_SHADE);
         gfx.print(`${intOct - OCT_OFFSET}`, grid.x + 1, py - 3, GUTFG);
     }
 
@@ -1438,7 +1460,7 @@ function drawWavePreview(data: SfxData, playNote: number) {
         const volFrac = note.volume / 7;
         const volBarH = Math.max(1, Math.floor((barBot - barTop) * volFrac));
         const volTop = barBot - volBarH + 1;
-        gfx.rectfill(bx, volTop, bx + NOTE_W - 2, barBot, 17);
+        gfx.rectfill(bx, volTop, bx + NOTE_W - 2, barBot, UI_SHADE);
 
         // Pitch bar (full height)
         gfx.rectfill(bx, barTop, bx + NOTE_W - 2, barBot, barCol);
@@ -1448,7 +1470,7 @@ function drawWavePreview(data: SfxData, playNote: number) {
             const darkTop = barTop;
             const darkBot = volTop - 1;
             if (darkBot >= darkTop) {
-                gfx.rectfill(bx, darkTop, bx + NOTE_W - 2, darkBot, 1);
+                gfx.rectfill(bx, darkTop, bx + NOTE_W - 2, darkBot, UI_DARK_BLUE);
             }
         }
 
@@ -1483,28 +1505,28 @@ function drawWavePreview(data: SfxData, playNote: number) {
                     (previewH - 1 - capH) -
                     Math.floor(nextFrac * (previewH - 2 - capH));
                 const nextX = previewX + (i + 1) * NOTE_W + Math.floor(NOTE_W / 2) - 1;
-                gfx.line(midX, noteY, nextX, nextY, 13);
+                gfx.line(midX, noteY, nextX, nextY, UI_LIGHT_GREY);
             }
         } else if (note.effect === 2) {
             // Vibrato: wavy dots
             for (let dx = 0; dx < NOTE_W - 2; dx += 2) {
                 const vy = noteY + Math.round(Math.sin(dx * 1.5) * 2);
-                gfx.pset(bx + dx, vy, 13);
+                gfx.pset(bx + dx, vy, UI_LIGHT_GREY);
             }
         } else if (note.effect === 3) {
             // Drop: descending diagonal
-            gfx.line(midX, noteY, midX, previewY + previewH - 3, 8);
+            gfx.line(midX, noteY, midX, previewY + previewH - 3, UI_RED);
         } else if (note.effect === 4) {
             // Fade in: ascending triangle
-            gfx.line(bx, previewY + previewH - 3, bx + NOTE_W - 2, noteY, 11);
+            gfx.line(bx, previewY + previewH - 3, bx + NOTE_W - 2, noteY, UI_GREEN);
         } else if (note.effect === 5) {
             // Fade out: descending triangle
-            gfx.line(bx, noteY, bx + NOTE_W - 2, previewY + previewH - 3, 8);
+            gfx.line(bx, noteY, bx + NOTE_W - 2, previewY + previewH - 3, UI_RED);
         } else if (note.effect === 6 || note.effect === 7) {
             // Arpeggio: horizontal ticks
             for (let t = 0; t < 3; t++) {
                 const ty = noteY - 2 + t * 3;
-                gfx.line(bx + 1, ty, bx + NOTE_W - 3, ty, 14);
+                gfx.line(bx + 1, ty, bx + NOTE_W - 3, ty, UI_PINK);
             }
         }
     }

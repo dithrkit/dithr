@@ -32,6 +32,12 @@ void dtr_api_register_all(dtr_runtime_t *rt)
     dtr_synth_api_register(ctx, global);
     dtr_touch_api_register(ctx, global);
     dtr_particles_api_register(ctx, global);
+#if DEV_BUILD
+    // Only the editor program gets the dev namespace
+    if (dtr_api_get_console(ctx)->is_editor) {
+        dtr_dev_api_register(ctx, global);
+    }
+#endif
 
     JS_FreeValue(ctx, global);
 }
