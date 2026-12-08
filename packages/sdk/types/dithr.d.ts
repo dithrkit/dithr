@@ -209,6 +209,13 @@ interface DithrGfx {
     // Palette
     pal(src?: number, dst?: number, screen?: number): void;
     palt(col?: number, transparent?: boolean): void;
+    /**
+     * Set the colour of palette slot `index` to `rgb`, written as 0xRRGGBB.
+     * Use it to fade or cycle colours. Throws a TypeError unless both
+     * arguments are numbers; an index outside the palette is ignored. The
+     * palette.hex colours come back when the cart's assets reload.
+     */
+    palSet(index: number, rgb: number): void;
 
     // State
     camera(x?: number, y?: number): void;

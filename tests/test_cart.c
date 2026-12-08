@@ -459,6 +459,28 @@ static void test_cart_parse_audio(void)
     DTR_PASS();
 }
 
+static void test_cart_parse_palette(void)
+{
+    dtr_cart_t *cart;
+    const char *json    = "{\"display\": {\"palette\": \"art/palette.hex\"}}";
+    const char *old_num = "{\"display\": {\"palette\": 0}}";
+
+    prv_setup();
+    cart = dtr_cart_create();
+    DTR_ASSERT_EQ_STR(cart->palette_path, "");
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, strlen(json)));
+    DTR_ASSERT_EQ_STR(cart->palette_path, "art/palette.hex");
+    dtr_cart_destroy(cart);
+
+    // The old numeric display.palette was never used: it is ignored
+    cart = dtr_cart_create();
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, old_num, strlen(old_num)));
+    DTR_ASSERT_EQ_STR(cart->palette_path, "");
+    dtr_cart_destroy(cart);
+    prv_teardown();
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Validate — window size defaults, derivation and range
 // ------------------------------------------------------------------
@@ -1208,6 +1230,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_validate_clamp_height);
     DTR_RUN_TEST(test_cart_parse_timing);
     DTR_RUN_TEST(test_cart_parse_audio);
+    DTR_RUN_TEST(test_cart_parse_palette);
     DTR_RUN_TEST(test_cart_validate_window_size);
     DTR_RUN_TEST(test_cart_validate_clamp_fps_upper);
     DTR_RUN_TEST(test_cart_validate_clamp_ups_lower);

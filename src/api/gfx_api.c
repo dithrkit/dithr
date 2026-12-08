@@ -652,6 +652,23 @@ static JSValue js_gfx_pal(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_UNDEFINED;
 }
 
+// gfx.palSet(idx, rgb): set palette slot idx to the colour 0xRRGGBB
+static JSValue js_gfx_pal_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t  idx;
+    uint32_t rgb;
+
+    (void)this_val;
+    if (argc < 2 || !JS_IsNumber(argv[0]) || !JS_IsNumber(argv[1])) {
+        return JS_ThrowTypeError(ctx, "palSet(index, rgb) takes two numbers");
+    }
+    if (JS_ToInt32(ctx, &idx, argv[0]) != 0 || JS_ToUint32(ctx, &rgb, argv[1]) != 0) {
+        return JS_EXCEPTION;
+    }
+    dtr_gfx_pal_set(GFX(ctx), idx, rgb);
+    return JS_UNDEFINED;
+}
+
 static JSValue js_gfx_palt(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
@@ -1234,6 +1251,7 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("fget", 2, js_gfx_fget),
     JS_CFUNC_DEF("fset", 3, js_gfx_fset),
     JS_CFUNC_DEF("pal", 3, js_gfx_pal),
+    JS_CFUNC_DEF("palSet", 2, js_gfx_pal_set),
     JS_CFUNC_DEF("palt", 2, js_gfx_palt),
     JS_CFUNC_DEF("camera", 2, js_gfx_camera),
     JS_CFUNC_DEF("clip", 4, js_gfx_clip),
