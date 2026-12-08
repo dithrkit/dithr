@@ -17,18 +17,16 @@ dithr uses CMake with presets for easy configuration. All library dependencies
 
 ## Build presets
 
-| Preset         | Binary dir           | Description                                                 |
-| -------------- | -------------------- | ----------------------------------------------------------- |
-| `debug`        | `build/debug`        | Debug build, developer mode on                              |
-| `release`      | `build/release`      | Optimised release build                                     |
-| `release-dev`  | `build/release-dev`  | Optimised release build, developer mode on (hot reload)     |
-| `asan`         | `build/asan`         | Debug + AddressSanitizer + UndefinedBehaviorSanitizer       |
-| `coverage`     | `build/coverage`     | Debug + code coverage instrumentation (GCC/Clang only)      |
-| `pgo-generate` | `build/pgo-generate` | Release build that generates profile data (GCC/Clang only)  |
-| `pgo-use`      | `build/pgo-use`      | Release build using collected profile data (GCC/Clang only) |
-| `fuzz`         | `build/fuzz`         | Fuzz targets with libFuzzer (Clang only, Linux/macOS)       |
-| `wasm`         | `build/wasm`         | Emscripten WASM release (Ninja)                             |
-| `wasm-dev`     | `build/wasm-dev`     | Emscripten WASM debug (Ninja)                               |
+| Preset        | Binary dir          | Description                                             |
+| ------------- | ------------------- | ------------------------------------------------------- |
+| `debug`       | `build/debug`       | Debug build, developer mode on                          |
+| `release`     | `build/release`     | Optimised release build                                 |
+| `release-dev` | `build/release-dev` | Optimised release build, developer mode on (hot reload) |
+| `asan`        | `build/asan`        | Debug + AddressSanitizer + UndefinedBehaviorSanitizer   |
+| `coverage`    | `build/coverage`    | Debug + code coverage instrumentation (GCC/Clang only)  |
+| `fuzz`        | `build/fuzz`        | Fuzz targets with libFuzzer (Clang only, Linux/macOS)   |
+| `wasm`        | `build/wasm`        | Emscripten WASM release (Ninja)                         |
+| `wasm-dev`    | `build/wasm-dev`    | Emscripten WASM debug (Ninja)                           |
 
 ## Native build
 
@@ -87,24 +85,6 @@ cmake --build build/fuzz
 
 Fuzz targets live in `tests/fuzz/`. Each target is a standalone executable that
 accepts a corpus directory.
-
-### Profile-guided optimisation (PGO)
-
-PGO is a two-step process (GCC/Clang only, Linux/macOS):
-
-```bash
-# Step 1 — build with instrumentation and run a representative workload
-cmake --preset pgo-generate
-cmake --build build/pgo-generate
-./build/pgo-generate/dithr examples/spritemark/cart.json   # run your workload
-
-# Step 2 — rebuild using the collected profile data
-cmake --preset pgo-use
-cmake --build build/pgo-use
-```
-
-The `pgo-use` preset reads profile data from `build/pgo-generate/` by default
-(configurable via `DTR_PGO_PROFILE_DIR`).
 
 ### Universal macOS binary
 

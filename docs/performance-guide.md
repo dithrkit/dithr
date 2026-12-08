@@ -185,21 +185,6 @@ cmake --build build/release
 
 This option is a no-op on MSVC and Emscripten.
 
-### PGO (Profile-Guided Optimization)
-
-Two-step build that profiles real workloads:
-
-```bash
-# Step 1: generate profiling data
-cmake --preset pgo-generate
-cmake --build --preset pgo-generate
-./build/pgo-generate/dithr path/to/cart   # run representative workload
-
-# Step 2: rebuild using the profile
-cmake --preset pgo-use
-cmake --build --preset pgo-use
-```
-
 ## Testing the Scalar Fallbacks
 
 SIMD code in `src/simd.h` has a scalar fallback for every backend. x86-64 and
