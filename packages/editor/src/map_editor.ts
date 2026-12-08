@@ -21,9 +21,25 @@ import {
     PANELBG,
     SEPC,
     SELBG,
+    UI_DARK_GREY,
+    UI_GREEN,
+    UI_BLACK,
+    UI_BLUE,
+    UI_LIGHT_GREY,
+    UI_RED,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { tabLayout, dialog, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
+import {
+    tabLayout,
+    dialog,
+    inRect,
+    fillRect,
+    beginContent,
+    endContent,
+    cellList,
+    cellSpan,
+    scrollCells,
+} from './layout.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
@@ -50,7 +66,6 @@ const MAP_PICK_COLS = Math.floor(MAP_PICKER_W / MAP_PICK_CELL);
 const LAYER_ROW_H = 10;
 
 const ZOOM_LEVELS = [1, 2, 3, 4];
-const _GHOST_COLOR = 1; // dim palette index for ghost layer tint
 
 const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(100);
 
@@ -1462,62 +1477,14 @@ export function drawMapEditor() {
     const visCols = Math.ceil(view.w / ts) + 1;
     const visRows = Math.ceil(view.h / ts) + 1;
 
-    // ── Map viewport ──
-    gfx.clip(view.x, view.y, view.w, view.h);
-
-    // Draw all visible layers bottom-to-top (proper layer stacking)
-    // Pass 1: non-active layers
-    for (let li = 0; li < layers.length; li++) {
-        if (li === st.mapLayer) continue;
-        if (!isLayerVisible(li)) continue;
-        if (isObjectLayer(li)) {
-            const objs = map.layerObjects(li);
-            const camPx = st.mapCamX * MAP_TILE_PX;
-            const camPy = st.mapCamY * MAP_TILE_PX;
-            const ghostScale = ts / MAP_TILE_PX;
-            for (let oi = 0; oi < objs.length; oi++) {
-                const o = objs[oi];
-                const ox = view.x + (o.x - camPx) * ghostScale;
-                const oy = view.y + (o.y - camPy) * ghostScale;
-                const ow2 = Math.max(o.w * ghostScale, 4);
-                const oh2 = Math.max(o.h * ghostScale, 4);
-                gfx.rect(
-                    Math.floor(ox),
-                    Math.floor(oy),
-                    Math.floor(ox + ow2 - 1),
-                    Math.floor(oy + oh2 - 1),
-                    st.mapGhostLayers ? 5 : 11,
-                );
-            }
-        } else {
-            for (let r = 0; r < visRows; r++) {
-                for (let c = 0; c < visCols; c++) {
-                    const tx = st.mapCamX + c;
-                    const ty = st.mapCamY + r;
-                    if (tx >= mw || ty >= mh) continue;
-                    const tile = map.get(tx, ty, li);
-                    if (tile > 0 && sheetCols > 0) {
-                        const spr = tileToSpr(tile);
-                        const srcX = (spr % sheetCols) * MAP_TILE_PX;
-                        const srcY = Math.floor(spr / sheetCols) * MAP_TILE_PX;
-                        const dx = view.x + c * ts;
-                        const dy = view.y + r * ts;
-                        gfx.sspr(srcX, srcY, MAP_TILE_PX, MAP_TILE_PX, dx, dy, ts, ts);
-                    }
-                }
-            }
-        }
-        // Dim overlay only when ghost mode is on (makes non-active layers translucent)
-        if (st.mapGhostLayers) fillRect(view, 0);
-    }
-    // Pass 2: active layer on top (always full brightness)
-    if (isLayerVisible(st.mapLayer) && !isObjectLayer(st.mapLayer)) {
+    // ── Map viewport: tiles in the content layer ──
+    const drawTiles = (li: number) => {
         for (let r = 0; r < visRows; r++) {
             for (let c = 0; c < visCols; c++) {
                 const tx = st.mapCamX + c;
                 const ty = st.mapCamY + r;
                 if (tx >= mw || ty >= mh) continue;
-                const tile = map.get(tx, ty, st.mapLayer);
+                const tile = map.get(tx, ty, li);
                 if (tile > 0 && sheetCols > 0) {
                     const spr = tileToSpr(tile);
                     const srcX = (spr % sheetCols) * MAP_TILE_PX;
@@ -1528,34 +1495,16 @@ export function drawMapEditor() {
                 }
             }
         }
+    };
+    beginContent(view);
+    // Other layers bottom to top, hidden in ghost mode; then the active layer
+    if (!st.mapGhostLayers) {
+        for (let li = 0; li < layers.length; li++) {
+            if (li === st.mapLayer || !isLayerVisible(li) || isObjectLayer(li)) continue;
+            drawTiles(li);
+        }
     }
-
-    // Rect tool preview
-    if (st.mapRectAnchor !== null && st.mapHoverX >= 0) {
-        const ax = st.mapRectAnchor.x;
-        const ay = st.mapRectAnchor.y;
-        const bx = st.mapHoverX;
-        const by = st.mapHoverY;
-        const x0 = Math.min(ax, bx);
-        const y0 = Math.min(ay, by);
-        const x1 = Math.max(ax, bx);
-        const y1 = Math.max(ay, by);
-        const px0 = view.x + (x0 - st.mapCamX) * ts;
-        const py0 = view.y + (y0 - st.mapCamY) * ts;
-        const px1 = view.x + (x1 - st.mapCamX + 1) * ts - 1;
-        const py1 = view.y + (y1 - st.mapCamY + 1) * ts - 1;
-        gfx.rect(px0, py0, px1, py1, FG);
-    }
-
-    // Selection rectangle
-    if (st.mapSelRect) {
-        const r = st.mapSelRect;
-        const px0 = view.x + (r.x0 - st.mapCamX) * ts;
-        const py0 = view.y + (r.y0 - st.mapCamY) * ts;
-        const px1 = view.x + (r.x1 - st.mapCamX + 1) * ts - 1;
-        const py1 = view.y + (r.y1 - st.mapCamY + 1) * ts - 1;
-        gfx.rect(px0, py0, px1, py1, 12);
-    }
+    if (isLayerVisible(st.mapLayer) && !isObjectLayer(st.mapLayer)) drawTiles(st.mapLayer);
 
     // Floating selection
     if (st.mapSelFloat && sheetCols > 0) {
@@ -1572,21 +1521,6 @@ export function drawMapEditor() {
                     gfx.sspr(srcX, srcY, MAP_TILE_PX, MAP_TILE_PX, px, py, ts, ts);
                 }
             }
-        }
-        const fx0 = view.x + (f.x - st.mapCamX) * ts;
-        const fy0 = view.y + (f.y - st.mapCamY) * ts;
-        gfx.rect(fx0, fy0, fx0 + f.w * ts - 1, fy0 + f.h * ts - 1, 12);
-    }
-
-    // Grid overlay
-    if (st.mapGridOn) {
-        for (let c = 0; c <= visCols; c++) {
-            const x = view.x + c * ts;
-            gfx.line(x, view.y, x, view.y + view.h - 1, GRIDC);
-        }
-        for (let r = 0; r <= visRows; r++) {
-            const y = view.y + r * ts;
-            gfx.line(view.x, y, view.x + view.w - 1, y, GRIDC);
         }
     }
 
@@ -1620,6 +1554,82 @@ export function drawMapEditor() {
             }
         }
     }
+    endContent();
+
+    // ── Map viewport: marks over the tiles ──
+    gfx.clip(view.x, view.y, view.w, view.h);
+
+    // Objects of other layers, unless ghost mode hides those layers
+    if (!st.mapGhostLayers) {
+        for (let li = 0; li < layers.length; li++) {
+            if (li === st.mapLayer || !isLayerVisible(li) || !isObjectLayer(li)) continue;
+            const objs = map.layerObjects(li);
+            const camPx = st.mapCamX * MAP_TILE_PX;
+            const camPy = st.mapCamY * MAP_TILE_PX;
+            const ghostScale = ts / MAP_TILE_PX;
+            for (let oi = 0; oi < objs.length; oi++) {
+                const o = objs[oi];
+                const ox = view.x + (o.x - camPx) * ghostScale;
+                const oy = view.y + (o.y - camPy) * ghostScale;
+                const ow2 = Math.max(o.w * ghostScale, 4);
+                const oh2 = Math.max(o.h * ghostScale, 4);
+                gfx.rect(
+                    Math.floor(ox),
+                    Math.floor(oy),
+                    Math.floor(ox + ow2 - 1),
+                    Math.floor(oy + oh2 - 1),
+                    UI_GREEN,
+                );
+            }
+        }
+    }
+
+    // Rect tool preview
+    if (st.mapRectAnchor !== null && st.mapHoverX >= 0) {
+        const ax = st.mapRectAnchor.x;
+        const ay = st.mapRectAnchor.y;
+        const bx = st.mapHoverX;
+        const by = st.mapHoverY;
+        const x0 = Math.min(ax, bx);
+        const y0 = Math.min(ay, by);
+        const x1 = Math.max(ax, bx);
+        const y1 = Math.max(ay, by);
+        const px0 = view.x + (x0 - st.mapCamX) * ts;
+        const py0 = view.y + (y0 - st.mapCamY) * ts;
+        const px1 = view.x + (x1 - st.mapCamX + 1) * ts - 1;
+        const py1 = view.y + (y1 - st.mapCamY + 1) * ts - 1;
+        gfx.rect(px0, py0, px1, py1, FG);
+    }
+
+    // Selection rectangle
+    if (st.mapSelRect) {
+        const r = st.mapSelRect;
+        const px0 = view.x + (r.x0 - st.mapCamX) * ts;
+        const py0 = view.y + (r.y0 - st.mapCamY) * ts;
+        const px1 = view.x + (r.x1 - st.mapCamX + 1) * ts - 1;
+        const py1 = view.y + (r.y1 - st.mapCamY + 1) * ts - 1;
+        gfx.rect(px0, py0, px1, py1, UI_BLUE);
+    }
+
+    // Floating selection outline
+    if (st.mapSelFloat && sheetCols > 0) {
+        const f = st.mapSelFloat;
+        const fx0 = view.x + (f.x - st.mapCamX) * ts;
+        const fy0 = view.y + (f.y - st.mapCamY) * ts;
+        gfx.rect(fx0, fy0, fx0 + f.w * ts - 1, fy0 + f.h * ts - 1, UI_BLUE);
+    }
+
+    // Grid overlay
+    if (st.mapGridOn) {
+        for (let c = 0; c <= visCols; c++) {
+            const x = view.x + c * ts;
+            gfx.line(x, view.y, x, view.y + view.h - 1, GRIDC);
+        }
+        for (let r = 0; r <= visRows; r++) {
+            const y = view.y + r * ts;
+            gfx.line(view.x, y, view.x + view.w - 1, y, GRIDC);
+        }
+    }
 
     // Hover cursor (outline)
     if (st.mapHoverX >= 0 && st.mapHoverY >= 0) {
@@ -1642,7 +1652,7 @@ export function drawMapEditor() {
             const oy = view.y + (o.y - camPy) * scale;
             const ow = Math.max(o.w * scale, 4);
             const oh = Math.max(o.h * scale, 4);
-            const col = i === st.mapObjSel ? 12 : 11;
+            const col = i === st.mapObjSel ? UI_BLUE : UI_GREEN;
             gfx.rect(
                 Math.floor(ox),
                 Math.floor(oy),
@@ -1665,7 +1675,7 @@ export function drawMapEditor() {
             const soh = Math.max(so.h * scale, 4);
             const hx = Math.floor(sox + sow - 3);
             const hy = Math.floor(soy + soh - 3);
-            gfx.rectfill(hx, hy, hx + 4, hy + 4, 12);
+            gfx.rectfill(hx, hy, hx + 4, hy + 4, UI_BLUE);
         }
     }
 
@@ -1678,7 +1688,7 @@ export function drawMapEditor() {
         const mmX = minimap.x;
         const mmY = minimap.y;
         // Background
-        gfx.rectfill(mmX - 1, mmY - 1, mmX + mmW, mmY + mmH, 0);
+        gfx.rectfill(mmX - 1, mmY - 1, mmX + mmW, mmY + mmH, UI_BLACK);
         // Tiles — sample active layer
         for (let py = 0; py < mmH; py++) {
             for (let px = 0; px < mmW; px++) {
@@ -1686,7 +1696,7 @@ export function drawMapEditor() {
                 const ty = Math.floor((py / mmH) * mh);
                 const tile = map.get(tx, ty, st.mapLayer);
                 if (tile > 0) {
-                    gfx.pset(mmX + px, mmY + py, 6);
+                    gfx.pset(mmX + px, mmY + py, UI_LIGHT_GREY);
                 }
             }
         }
@@ -1718,6 +1728,7 @@ export function drawMapEditor() {
                 const dy = tiles.y + r * MAP_PICK_CELL;
                 const srcX = (idx % sheetCols) * MAP_TILE_PX;
                 const srcY = Math.floor(idx / sheetCols) * MAP_TILE_PX;
+                beginContent({ x: dx, y: dy, w: MAP_PICK_CELL, h: MAP_PICK_CELL });
                 gfx.sspr(
                     srcX,
                     srcY,
@@ -1728,9 +1739,10 @@ export function drawMapEditor() {
                     MAP_PICK_CELL,
                     MAP_PICK_CELL,
                 );
+                endContent();
                 // Auto-tile group indicator
                 if (st.mapAutoTile && getAutoGroup(idx) >= 0) {
-                    gfx.pset(dx + MAP_PICK_CELL - 2, dy + 1, 11);
+                    gfx.pset(dx + MAP_PICK_CELL - 2, dy + 1, UI_GREEN);
                 }
                 // Highlight current tile or stamp selection
                 let inStamp = false;
@@ -1749,7 +1761,7 @@ export function drawMapEditor() {
                         dy,
                         dx + MAP_PICK_CELL - 1,
                         dy + MAP_PICK_CELL - 1,
-                        inStamp ? 12 : FG,
+                        inStamp ? UI_BLUE : FG,
                     );
                 }
             }
@@ -1773,18 +1785,18 @@ export function drawMapEditor() {
         const isActive = i === st.mapLayer;
         if (isActive) gfx.rectfill(layerPanel.x, ly, panelRight, ly + LAYER_ROW_H - 1, SELBG);
         const vis = st.mapLayerVis[i];
-        gfx.print(vis ? '*' : '-', picker.x + 2, ly + 1, vis ? FG : 5);
+        gfx.print(vis ? '*' : '-', picker.x + 2, ly + 1, vis ? FG : UI_DARK_GREY);
         let name = layers[i] || `Layer ${i}`;
         const isObj = isObjectLayer(i);
         if (isObj) name = `\u25A1${name}`;
         if (name.length > 14) name = `${name.slice(0, 13)}\u2026`;
-        gfx.print(name, picker.x + 2 + CW * 2, ly + 1, isActive ? FG : 6);
+        gfx.print(name, picker.x + 2 + CW * 2, ly + 1, isActive ? FG : UI_LIGHT_GREY);
     }
 
     // Add/remove layer buttons
     const btnY = layerPanelY + 1 + layers.length * LAYER_ROW_H + 1;
-    gfx.print('[+]', picker.x + 2, btnY, layers.length < 8 ? FG : 5);
-    gfx.print('[-]', picker.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : 5);
+    gfx.print('[+]', picker.x + 2, btnY, layers.length < 8 ? FG : UI_DARK_GREY);
+    gfx.print('[-]', picker.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : UI_DARK_GREY);
 
     // ── Footer ──
     const footY = footer.y;
@@ -1840,16 +1852,16 @@ function drawResizeDialog() {
     const hOk = hVal >= 1 && hVal <= 4096;
 
     let fy = body.y;
-    gfx.print('W:', body.x, fy, st.mapResizeField === 0 ? FG : 6);
+    gfx.print('W:', body.x, fy, st.mapResizeField === 0 ? FG : UI_LIGHT_GREY);
     if (st.mapResizeField === 0)
-        printPrompt('mapW', st.mapResizeW, body.x + CW * 3, fy, wOk ? FG : 8);
-    else gfx.print(st.mapResizeW, body.x + CW * 3, fy, wOk ? FG : 8);
+        printPrompt('mapW', st.mapResizeW, body.x + CW * 3, fy, wOk ? FG : UI_RED);
+    else gfx.print(st.mapResizeW, body.x + CW * 3, fy, wOk ? FG : UI_RED);
     fy += CH + 4;
-    gfx.print('H:', body.x, fy, st.mapResizeField === 1 ? FG : 6);
+    gfx.print('H:', body.x, fy, st.mapResizeField === 1 ? FG : UI_LIGHT_GREY);
     if (st.mapResizeField === 1)
-        printPrompt('mapH', st.mapResizeH, body.x + CW * 3, fy, hOk ? FG : 8);
-    else gfx.print(st.mapResizeH, body.x + CW * 3, fy, hOk ? FG : 8);
-    gfx.print('Tab:switch Enter:ok Esc:cancel', hint.x, hint.y, 6);
+        printPrompt('mapH', st.mapResizeH, body.x + CW * 3, fy, hOk ? FG : UI_RED);
+    else gfx.print(st.mapResizeH, body.x + CW * 3, fy, hOk ? FG : UI_RED);
+    gfx.print('Tab:switch Enter:ok Esc:cancel', hint.x, hint.y, UI_LIGHT_GREY);
 }
 
 function drawRenameDialog() {
@@ -1857,7 +1869,7 @@ function drawRenameDialog() {
     drawDialogBox(box, title, 'Rename Layer');
     // The longest name, 31 characters, fits the box
     printPrompt('mapLayerName', st.mapRenameTxt, body.x, body.y, FG);
-    gfx.print('Enter:ok Esc:cancel', hint.x, hint.y, 6);
+    gfx.print('Enter:ok Esc:cancel', hint.x, hint.y, UI_LIGHT_GREY);
 }
 
 function drawLevelPicker() {
@@ -1877,6 +1889,6 @@ function drawLevelPicker() {
     }
     const isSel = st.mapLevelIdx === levels.length;
     if (isSel) gfx.rectfill(rowLeft, ly, rowRight, ly + CH + 1, SELBG);
-    gfx.print('  + New level', body.x, ly, 11);
-    gfx.print('Enter:select Esc:close', hint.x, hint.y, 6);
+    gfx.print('  + New level', body.x, ly, UI_GREEN);
+    gfx.print('Enter:select Esc:close', hint.x, hint.y, UI_LIGHT_GREY);
 }

@@ -182,18 +182,37 @@ static void prv_area(dtr_console_t *con, const char *name, int rect[4])
     DTR_ASSERT(rect[2] > 0 && rect[3] > 0);
 }
 
-// How many framebuffer pixels have a palette colour
+// How many pixels of the editor's interface layer have an editor palette colour
 static int prv_count_colour(dtr_console_t *con, int colour)
 {
-    int total;
-    int count;
-    int idx;
+    const dtr_graphics_t *layer;
+    int                   total;
+    int                   count;
+    int                   idx;
 
-    total = con->graphics->width * con->graphics->height;
+    layer = con->graphics->overlay;
+    DTR_ASSERT_NOT_NULL(layer);
+    total = layer->width * layer->height;
     count = 0;
     for (idx = 0; idx < total; ++idx) {
-        if (con->graphics->framebuffer[idx] == (uint8_t)colour) {
+        if (layer->framebuffer[idx] == (uint8_t)colour) {
             ++count;
+        }
+    }
+    return count;
+}
+
+// How many pixels in a rect of a layer have a colour
+static int prv_count_in(const dtr_graphics_t *layer, const int rect[4], int colour)
+{
+    int count;
+
+    count = 0;
+    for (int pos_y = rect[1]; pos_y < rect[1] + rect[3]; ++pos_y) {
+        for (int pos_x = rect[0]; pos_x < rect[0] + rect[2]; ++pos_x) {
+            if (layer->framebuffer[pos_y * layer->width + pos_x] == (uint8_t)colour) {
+                ++count;
+            }
         }
     }
     return count;
@@ -678,7 +697,7 @@ static void test_find(void)
     int            match_colour;
     int            before;
 
-    match_colour = 9; // MATCHBG in the editor's config.ts
+    match_colour = 12; // MATCHBG in the editor's config.ts (UI_ORANGE)
     before       = prv_count_colour(con, match_colour);
 
     prv_ctrl(con, SDL_SCANCODE_F);
@@ -957,6 +976,53 @@ static void test_sprite_palette_and_canvas(void)
     DTR_PASS();
 }
 
+static void test_sprite_content_layer(void)
+{
+    dtr_console_t        *con = prv_open();
+    const dtr_graphics_t *screen;
+    const dtr_graphics_t *layer;
+    int                   pal[4];
+    int                   canvas[4];
+    int                   swatch;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    (void)prv_js(con, "gfx.sset(0, 0, 5), st.sprSel = 0, st.sprCol = 1, 0");
+    prv_frames(con, 1);
+    prv_area(con, "sprPal", pal);
+    prv_area(con, "sprCanvas", canvas);
+    screen = con->graphics;
+    layer  = con->graphics->overlay;
+    DTR_ASSERT_NOT_NULL(layer);
+
+    // A swatch is a window in the interface onto its colour in the content layer
+    swatch = (pal[1] + 5) * screen->width + pal[0] + 3 * 10 + 5;
+    DTR_ASSERT_EQ_INT(layer->framebuffer[swatch], 0);
+    DTR_ASSERT_EQ_INT(screen->framebuffer[swatch], 3);
+
+    // The sprite's pixels are drawn in the project's colours, under the interface
+    DTR_ASSERT(prv_count_in(screen, canvas, 5) > 4);
+    DTR_ASSERT(prv_count_in(layer, canvas, 0) > 0);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_help_covers_the_content(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // Help over the sprite tab: no window onto the sprites below
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_colour(con, 0) > 0);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT(prv_count_colour(con, 0), 0);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_map_slow_drag_pans(void)
 {
     dtr_console_t *con = prv_open();
@@ -1063,6 +1129,8 @@ int main(void)
     DTR_RUN_TEST(test_code_double_and_triple_click);
     DTR_RUN_TEST(test_code_click_when_scrolled);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
+    DTR_RUN_TEST(test_sprite_content_layer);
+    DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
 

@@ -73,6 +73,7 @@ typedef struct dtr_console {
 
     bool running;
     bool is_editor; /**< Runs the editor on a project (--editor): no hot reload or save data */
+    bool draw_ui;   /**< Editor: shapes and text go to the interface layer (dev.layer) */
     bool paused;
     bool frame_ready; /**< A frame was rendered into graphics for the host to present */
     bool restart;
