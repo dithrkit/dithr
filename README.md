@@ -227,32 +227,18 @@ docs/          Documentation
 
 The `examples/` directory contains playable demo carts:
 
-| Example            | Description                                              |
-| ------------------ | -------------------------------------------------------- |
-| `hello_world`      | Minimal starter — prints text on screen                  |
-| `sprite_animation` | Animated sprite with frame cycling                       |
-| `tilemap`          | Multi-layer tilemap with camera scrolling                |
-| `audio_demo`       | Sound effects and music playback                         |
-| `input_demo`       | Keyboard, mouse, gamepad, and virtual action mapping     |
-| `platformer`       | Side-scrolling platformer with tile collision            |
-| `raycaster`        | Wolfenstein-style first-person raycaster                 |
-| `spritemark`       | Bunnymark-style sprite benchmark (SOA data layout)       |
-| `postfx_demo`      | Post-processing effects showcase                         |
-| `persistence`      | Save/load game state with `cart.save()` / `cart.load()`  |
-| `ui_demo`          | Immediate-mode UI widgets (buttons, sliders, text input) |
-| `gauntlet_clone`   | Gauntlet-inspired dungeon crawler with procedural levels |
-| `map_demo`         | Tilemap API with camera, layers, levels & object queries |
-| `event_demo`       | Event bus (on/once/off/emit) and system events           |
-| `transition_demo`  | Screen transitions — fade, wipe, dissolve                |
-| `drawlist_demo`    | Depth-sorted rendering with draw list commands           |
-| `palette_fx`       | Palette remapping, fill patterns & custom fonts          |
-| `synth_demo`       | Procedural sound synthesis with the synth API            |
-| `collision_demo`   | Collision helpers — rect, circle, point & mixed tests    |
-| `sys_explorer`     | System introspection, file I/O & clipboard               |
-| `tween_showcase`   | Easing curves, tween pool, math utils & input remapping  |
-| `particles_demo`   | Particle bursts, fountains, trails & render modes        |
-| `touch_demo`       | Multi-touch input — finger trails and taps               |
-| `editor`           | Built-in sprite, map, music, and SFX editors             |
+| Example           | Description                                        |
+| ----------------- | -------------------------------------------------- |
+| `hello_world`     | Minimal starter — prints text on screen            |
+| `tilemap`         | Multi-layer tilemap with camera scrolling          |
+| `audio_demo`      | Sound effects and music playback                   |
+| `platformer`      | Side-scrolling platformer with tile collision      |
+| `spritemark`      | Bunnymark-style sprite benchmark (SOA data layout) |
+| `postfx_demo`     | Post-processing effects showcase                   |
+| `transition_demo` | Screen transitions — fade, wipe, dissolve          |
+| `synth_demo`      | Procedural sound synthesis with the synth API      |
+| `touch_demo`      | Multi-touch input — finger trails and taps         |
+| `editor`          | Built-in sprite, map, music, and SFX editors       |
 
 Run any example after building:
 

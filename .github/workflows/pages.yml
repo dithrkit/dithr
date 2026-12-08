@@ -26,27 +26,13 @@ jobs:
             matrix:
                 example:
                     - hello_world
-                    - sprite_animation
-                    - input_demo
                     - tilemap
                     - audio_demo
                     - postfx_demo
-                    - persistence
                     - platformer
-                    - raycaster
                     - spritemark
-                    - ui_demo
-                    - gauntlet_clone
-                    - map_demo
-                    - event_demo
                     - transition_demo
-                    - drawlist_demo
-                    - palette_fx
-                    - collision_demo
                     - synth_demo
-                    - sys_explorer
-                    - tween_showcase
-                    - particles_demo
                     - touch_demo
         steps:
             - uses: actions/checkout@v7
