@@ -116,6 +116,7 @@ game.
 The design for all three steps is settled before any code is written, so that
 step 1 is built with steps 2 and 3 in mind. The central design question is how
 the editor and the game run as two separate programs inside one runtime.
+The approved design is in [milestone-2-design.md](milestone-2-design.md).
 
 ### Two runtimes
 
