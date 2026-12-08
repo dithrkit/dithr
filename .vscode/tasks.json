@@ -174,7 +174,6 @@
       "options": [
         "examples/hello_world",
         "examples/tilemap",
-        "examples/audio_demo",
         "examples/platformer",
         "examples/spritemark",
         "examples/editor",

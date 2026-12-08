@@ -40,9 +40,7 @@ my-game/
 │   └── main.js (or main.ts)
 └── assets/
     ├── sprites/
-    ├── maps/
-    ├── sfx/
-    └── music/
+    └── maps/
 ```
 
 ## License

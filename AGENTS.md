@@ -64,7 +64,7 @@ Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
 
 ## Build & run
 
-Requires CMake ≥ 3.22.1 and a C11 compiler. Dependencies (SDL3, SDL3_mixer,
+Requires CMake ≥ 3.22.1 and a C11 compiler. Dependencies (SDL3,
 QuickJS-NG) are fetched by CMake into `build/<preset>/_deps`.
 
 ```bash

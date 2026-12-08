@@ -27,7 +27,6 @@ jobs:
                 example:
                     - hello_world
                     - tilemap
-                    - audio_demo
                     - platformer
                     - spritemark
                     - synth_demo

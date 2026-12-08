@@ -19,7 +19,7 @@
     "tileH": 16
   },
   "audio": {
-    "channels": 8
+    "channels": 4
   },
   "input": {
     "default_mappings": {}

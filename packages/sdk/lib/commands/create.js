@@ -61,8 +61,6 @@ fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(path.join(dir, "src"), { recursive: true });
 fs.mkdirSync(path.join(dir, "assets", "sprites"), { recursive: true });
 fs.mkdirSync(path.join(dir, "assets", "maps"), { recursive: true });
-fs.mkdirSync(path.join(dir, "assets", "sfx"), { recursive: true });
-fs.mkdirSync(path.join(dir, "assets", "music"), { recursive: true });
 
 const srcExt = useTypescript ? "ts" : "js";
 const codeEntry = useTypescript ? "dist/main.js" : "src/main.js";
@@ -76,7 +74,7 @@ const cart = {
     display: { width: 320, height: 180, windowWidth: 960, windowHeight: 540 },
     timing: { fps: 60 },
     sprites: { tileW: 8, tileH: 8 },
-    audio: { channels: 8 },
+    audio: { channels: 4 },
     input: {
         default_mappings: {
             left: ["KEY_LEFT", "KEY_A", "PAD_LEFT"],

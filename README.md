@@ -27,7 +27,7 @@ in the browser via WebAssembly.
 - **256-colour palette** with draw palette, screen palette, and transparency
 - **Sprite sheet** rendering with flip, stretch-blit, and per-sprite flags
 - **Tilemap** support with multiple levels, layers, and object queries
-- **Sound effects & music** via SDL3_mixer (MP3, OGG, WAV)
+- **Synth sound effects & music**, made in the built-in editor and played on 4 channels
 - **Keyboard, mouse, and gamepad** input with a virtual action-mapping layer
 - **Collision helpers** — rect, circle, point-in-shape, circle-vs-rect tests
 - **Camera helpers** — set, get, reset, lerp follow
@@ -159,7 +159,7 @@ For contributors or if you want to build the engine yourself.
 | Node.js    | >= 22.14.0          | Optional — Node.js 26 LTS recommended |
 | Emscripten | >= 3.x              | Optional — WASM builds only           |
 
-All library dependencies (SDL3, SDL3_mixer, QuickJS-NG) are fetched
+All library dependencies (SDL3, QuickJS-NG) are fetched
 automatically by CMake.
 
 ### Build (native)
@@ -230,7 +230,6 @@ The `examples/` directory contains playable demo carts:
 | ------------- | -------------------------------------------------- |
 | `hello_world` | Minimal starter — prints text on screen            |
 | `tilemap`     | Multi-layer tilemap with camera scrolling          |
-| `audio_demo`  | Sound effects and music playback                   |
 | `platformer`  | Side-scrolling platformer with tile collision      |
 | `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout) |
 | `synth_demo`  | Procedural sound synthesis with the synth API      |

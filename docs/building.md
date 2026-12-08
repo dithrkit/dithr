@@ -1,7 +1,7 @@
 # Building
 
 dithr uses CMake with presets for easy configuration. All library dependencies
-(SDL3, SDL3_mixer, QuickJS-NG) are fetched automatically via
+(SDL3, QuickJS-NG) are fetched automatically via
 `FetchContent` — no manual dependency management needed.
 
 ## Prerequisites
@@ -182,12 +182,11 @@ cmake --preset wasm -DDTR_WASM_CART_DIR=/path/to/my-game
 Release WASM builds are tuned for size. Keep these in mind when changing
 dependencies:
 
-- Every target, including SDL and SDL_mixer, is compiled with `-Oz`; QuickJS
+- Every target, including SDL, is compiled with `-Oz`; QuickJS
   uses `-Os`, which runs faster than `-O3` under WebAssembly.
 - SDL is built without libc `iconv` (which adds about 120 KB of codepage
   tables) and with `SDL_LEAN_AND_MEAN`, keeping only its software renderer as
   a fallback for browsers without WebGL.
-- SDL_mixer only enables the documented WAV, MP3, and Ogg Vorbis decoders.
 - Images are loaded with SDL's built-in PNG/BMP support, without SDL_image.
 
 ### Run locally
@@ -244,9 +243,6 @@ All console defaults can be overridden at configure time:
 | `DTR_MAX_MAPS`                | 32                     | Max map slots                                          |
 | `DTR_MAX_MAP_LAYERS`          | 8                      | Max layers per map                                     |
 | `DTR_MAX_MAP_OBJECTS`         | 512                    | Max objects per map                                    |
-| `DTR_MAX_CHANNELS`            | 16                     | Audio mixer channels                                   |
-| `DTR_AUDIO_FREQ`              | 44100                  | Audio sample rate (Hz)                                 |
-| `DTR_AUDIO_BUFFER`            | 2048                   | Audio buffer size                                      |
 | `DTR_TARGET_FPS`              | 60                     | Target framerate                                       |
 | `DTR_JS_HEAP_MB`              | 64                     | QuickJS heap limit (MB)                                |
 | `DTR_JS_STACK_KB`             | 512                    | QuickJS stack limit (KB)                               |
