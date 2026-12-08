@@ -54,7 +54,7 @@ build/release/Release/dithr path/to/cart.json
 
 `examples/hello_world` is the same cart with a `package.json` for
 TypeScript builds. Larger examples in `examples/` show audio
-(`audio_demo`), tilemaps (`tilemap`), input (`input_demo`), and
+(`audio_demo`), tilemaps (`tilemap`), touch input (`touch_demo`), and
 post-processing (`postfx_demo`).
 
 ---
