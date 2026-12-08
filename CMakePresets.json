@@ -41,26 +41,6 @@
       }
     },
     {
-      "name": "relwithdebinfo",
-      "displayName": "Release + Debug Info",
-      "description": "Optimised build with debug info — useful for profiling and crash analysis",
-      "binaryDir": "${sourceDir}/build/relwithdebinfo",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "DTR_ENABLE_LTO": "ON"
-      }
-    },
-    {
-      "name": "minsizerel",
-      "displayName": "Min Size Release",
-      "description": "Size-optimised release build (e.g. for embedded targets)",
-      "binaryDir": "${sourceDir}/build/minsizerel",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "MinSizeRel",
-        "DTR_ENABLE_LTO": "ON"
-      }
-    },
-    {
       "name": "wasm",
       "displayName": "WASM Release",
       "description": "Emscripten WebAssembly release build",
@@ -120,39 +100,6 @@
       }
     },
     {
-      "name": "pgo-generate",
-      "displayName": "PGO Generate",
-      "description": "Release build that generates profile data (GCC/Clang only)",
-      "binaryDir": "${sourceDir}/build/pgo-generate",
-      "condition": {
-        "type": "notEquals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Windows"
-      },
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "DTR_ENABLE_PGO_GENERATE": "ON",
-        "DTR_ENABLE_LTO": "ON"
-      }
-    },
-    {
-      "name": "pgo-use",
-      "displayName": "PGO Use",
-      "description": "Release build that uses previously collected profile data (GCC/Clang only)",
-      "binaryDir": "${sourceDir}/build/pgo-use",
-      "condition": {
-        "type": "notEquals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Windows"
-      },
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "DTR_ENABLE_PGO_USE": "ON",
-        "DTR_PGO_PROFILE_DIR": "${sourceDir}/build/pgo-generate",
-        "DTR_ENABLE_LTO": "ON"
-      }
-    },
-    {
       "name": "fuzz",
       "displayName": "Fuzzing",
       "description": "Build fuzz targets with libFuzzer (Clang only)",
@@ -189,14 +136,6 @@
       "configuration": "Release"
     },
     {
-      "name": "relwithdebinfo",
-      "configurePreset": "relwithdebinfo"
-    },
-    {
-      "name": "minsizerel",
-      "configurePreset": "minsizerel"
-    },
-    {
       "name": "wasm",
       "configurePreset": "wasm"
     },
@@ -211,14 +150,6 @@
     {
       "name": "coverage",
       "configurePreset": "coverage"
-    },
-    {
-      "name": "pgo-generate",
-      "configurePreset": "pgo-generate"
-    },
-    {
-      "name": "pgo-use",
-      "configurePreset": "pgo-use"
     },
     {
       "name": "fuzz",
