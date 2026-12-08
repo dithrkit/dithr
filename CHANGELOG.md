@@ -26,6 +26,9 @@
   `watch` script that `dithrkit create` added to new projects. The native
   runtime is the development loop; to check a game in a browser, run
   `dithrkit export --web` and then `dithrkit serve`.
+- `tools/create-cart.js`, a copy of `dithrkit create` for use inside this
+  repo, and `tools/cart-export.js`, an unfinished exporter whose HTML did not
+  run. Use `dithrkit create` and `dithrkit export --web`.
 
 ## 0.9.0
 
