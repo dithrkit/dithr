@@ -203,6 +203,9 @@ struct dtr_cart {
     // Path for resolving relative asset paths
     char base_path[512];
 
+    // Folder the code path is relative to, when not base_path (the editor bundle)
+    char code_dir[512];
+
     // JS context ref (for object properties in map objects)
     JSContext *ctx;
 };
@@ -261,6 +264,14 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path);
  * \brief           Load code file referenced by cart
  */
 char *dtr_cart_load_code(dtr_cart_t *cart);
+
+/**
+ * \brief           Folder the code path is relative to
+ *
+ * The cart's own folder, except for the editor, whose code comes from its
+ * bundle while its assets come from the project.
+ */
+const char *dtr_cart_code_dir(const dtr_cart_t *cart);
 
 // Persistence (key-value)
 void        dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);

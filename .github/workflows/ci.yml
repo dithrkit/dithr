@@ -39,7 +39,7 @@ jobs:
               run: npx --yes prettier@3.10.2 --check .
 
     # ---------------------------------------------------------------------------
-    #  JavaScript linting — ESLint (example carts)
+    #  JavaScript linting — ESLint (example carts and the editor)
     # ---------------------------------------------------------------------------
     js-lint:
         runs-on: ubuntu-latest
@@ -50,12 +50,14 @@ jobs:
               with:
                   node-version: 26
                   cache: npm
-                  cache-dependency-path: examples/*/package-lock.json
+                  cache-dependency-path: |
+                      examples/*/package-lock.json
+                      packages/editor/package-lock.json
 
-            - name: Lint examples
+            - name: Lint examples and the editor
               run: |
                   failed=0
-                  for dir in examples/*/; do
+                  for dir in examples/*/ packages/editor/; do
                     if [ -f "$dir/package.json" ] && grep -q '"lint"' "$dir/package.json"; then
                       echo "::group::$dir"
                       (cd "$dir" \
@@ -206,15 +208,15 @@ jobs:
                   key: ${{ matrix.cache-key }}-ccache
                   max-size: 500M
 
-            # test_editor_ui runs the editor example, bundled with its esbuild
+            # test_editor_ui runs the editor (packages/editor), bundled with its esbuild
             - uses: actions/setup-node@v7
               with:
                   node-version: 26
                   cache: npm
-                  cache-dependency-path: examples/editor/package-lock.json
+                  cache-dependency-path: packages/editor/package-lock.json
 
             - name: Install the editor's build tools
-              working-directory: examples/editor
+              working-directory: packages/editor
               run: npm ci --ignore-scripts
 
             - name: Configure
@@ -696,6 +698,14 @@ jobs:
                   for tarball in build/npm-tarballs/*.tgz; do
                     if ! tar tzf "$tarball" | grep -qx "package/LICENSE"; then
                       echo "::error::$(basename "$tarball") is missing LICENSE"
+                      failed=1
+                    fi
+                  done
+
+                  # SDK must carry the bundled editor that dithr-dev --editor runs
+                  for file in editor/main.js editor/cart.json; do
+                    if ! tar tzf build/npm-tarballs/dithrkit-sdk-*.tgz | grep -qx "package/$file"; then
+                      echo "::error::SDK package missing $file"
                       failed=1
                     fi
                   done

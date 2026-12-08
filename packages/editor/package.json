@@ -1,6 +1,6 @@
 {
-  "name": "dithr-example-editor",
-  "version": "1.0.0",
+  "name": "@dithrkit/editor",
+  "version": "0.0.0",
   "private": true,
   "scripts": {
     "lint": "eslint src/",
@@ -21,5 +21,6 @@
   },
   "allowScripts": {
     "esbuild": true
-  }
+  },
+  "description": "The dithr editor, bundled into @dithrkit/sdk. Not published on its own."
 }
