@@ -43,7 +43,7 @@ if (!fs.existsSync(cartJson)) {
     process.exit(1);
 }
 
-const binary = getBinaryPath();
+const binary = getBinaryPath(require, { dev: true });
 
 const buildInfo = detectBuild(resolvedCartDir);
 let esbuildProc = null;

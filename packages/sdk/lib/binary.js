@@ -45,12 +45,14 @@ function installHint() {
 }
 
 /**
- * Resolve the path to the native dithr binary for the current platform.
+ * Resolve the path to a native dithr binary for the current platform: the
+ * player runtime, or with `dev` the dev runtime that adds hot reload.
  * Prints what to do and exits if there is no usable binary.
  * @param {(pkg: string) => string} [load]  Loads a runtime package (tests)
+ * @param {{ dev?: boolean }} [options]
  * @returns {string} Absolute path to the binary.
  */
-function getBinaryPath(load = require) {
+function getBinaryPath(load = require, { dev = false } = {}) {
     const key = `${process.platform}-${process.arch}`;
     const pkg = platformPackage();
 
@@ -65,7 +67,7 @@ function getBinaryPath(load = require) {
 
     let binary;
     try {
-        binary = load(pkg);
+        binary = load(dev ? `${pkg}/dev.js` : pkg);
     } catch {
         console.error(`Platform package ${pkg} is not installed.`);
         console.error(`Run: npm install ${pkg}`);
@@ -73,7 +75,7 @@ function getBinaryPath(load = require) {
     }
 
     if (!fs.existsSync(binary)) {
-        console.error(`dithr binary not found at: ${binary}`);
+        console.error(`${dev ? "dithr-dev" : "dithr"} binary not found at: ${binary}`);
         console.error(`The ${pkg} install looks incomplete. Run: npm install --force ${pkg}`);
         process.exit(1);
     }

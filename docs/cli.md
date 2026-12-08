@@ -49,8 +49,11 @@ dithrkit run --no-build   # skip auto-build
 
 ### `dithrkit dev [cart-dir]`
 
-Build TypeScript in watch mode and launch the native runtime. The runtime's
-built-in hot-reload picks up changes automatically (300 ms poll).
+Build TypeScript in watch mode and launch `dithr-dev`, the dev runtime. Each
+save rebuilds the code, and the runtime reloads the rebuilt code or any changed
+asset within about half a second, keeping state through `_save` and
+`_restore`. `dithrkit run` and exports use `dithr`, the player runtime, which
+has no hot reload.
 
 ```bash
 dithrkit dev

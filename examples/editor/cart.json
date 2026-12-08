@@ -29,6 +29,5 @@
   "input": {
     "default_mappings": {}
   },
-  "code": "dist/main.js",
-  "buildCommand": "npx esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js"
+  "code": "dist/main.js"
 }
