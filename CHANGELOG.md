@@ -27,6 +27,13 @@
   shows the project's palette, sprite sheet, maps and sounds, and saves to the
   files the project's `cart.json` names. `dithrkit dev` still starts the game
   alone for now. `examples/` keeps six example carts.
+- **Breaking:** `dithrkit dev` opens the project in the editor instead of
+  running the game alone; press F5 to play it. The game plays in a panel beside
+  the editor, at the largest whole scale that fits or a fixed scale, and takes
+  the keyboard until you click the editor; Esc or Stop ends it. While it plays, edits to sprites, flags, maps and
+  sound effects show in the game at once, saved code reloads it, and
+  everything the game changed is discarded when it stops. The editor's screen
+  is now 800×450.
 - The editor shows the project's sprites, tiles and colour swatches in the
   project's own palette, and its interface in a fixed palette of 16 colours, so
   a project palette can use all 256 colours. The engine's own screens (errors,

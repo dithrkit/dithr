@@ -7,13 +7,14 @@ const { spawn } = require("node:child_process");
 const { getBinaryPath } = require("../binary.js");
 const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
 const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
+const { devRuntimeArgs, editorBundle } = require("../editor.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
     console.log("Usage: dithrkit dev [cart-dir] [options]");
     console.log("");
-    console.log("Build TypeScript in watch mode and launch the native dithr runtime.");
-    console.log("The runtime's built-in hot-reload picks up changes automatically.");
+    console.log("Build TypeScript in watch mode and open the project in the dithr editor.");
+    console.log("Play runs the game beside the editor; saved changes reload it as it runs.");
     console.log("");
     console.log("Options:");
     console.log("  --help, -h            Show help");
@@ -44,6 +45,13 @@ if (!fs.existsSync(cartJson)) {
 }
 
 const binary = getBinaryPath(require, { dev: true });
+const editorDir = editorBundle();
+if (!editorDir) {
+    console.error(
+        "The editor is missing from @dithrkit/sdk. Reinstall it: npm install @dithrkit/sdk",
+    );
+    process.exit(1);
+}
 
 const buildInfo = detectBuild(resolvedCartDir);
 let esbuildProc = null;
@@ -66,8 +74,8 @@ process.on("SIGTERM", () => {
 });
 
 function launchRuntime() {
-    console.log("[dev] Launching dithr runtime…");
-    const child = spawn(binary, [cartJson], {
+    console.log("[dev] Opening the editor…");
+    const child = spawn(binary, devRuntimeArgs(cartJson, editorDir), {
         stdio: "inherit",
         cwd: process.cwd(),
     });

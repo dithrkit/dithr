@@ -235,6 +235,24 @@ void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx);
 void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx);
 
 /**
+ * \brief           Copy a map level, with its objects' props moved to another context
+ * \param[in]       src_ctx: Context that owns src's props, or NULL (props dropped)
+ * \param[in]       dst_ctx: Context the copy's props belong to, or NULL (props dropped)
+ * \return          The copy, or NULL if memory runs out
+ */
+dtr_map_level_t *
+dtr_map_level_clone(const dtr_map_level_t *src, JSContext *src_ctx, JSContext *dst_ctx);
+
+/**
+ * \brief           Replace every map of dst with a copy of src's
+ *
+ * The current map stays the same slot when src has it, else becomes 0.
+ *
+ * \return          false if memory ran out; dst then has the maps copied so far
+ */
+bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src);
+
+/**
  * \brief           Fill cart with compiled defaults
  */
 void dtr_cart_defaults(dtr_cart_t *cart);

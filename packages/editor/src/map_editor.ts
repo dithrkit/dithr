@@ -9,6 +9,7 @@
 
 import { files } from './project.js';
 import { st } from './state.js';
+import { pushAsset } from './live.js';
 import {
     CW,
     CH,
@@ -152,6 +153,7 @@ function tileSize() {
 function mapCommit() {
     commit(mapHist);
     st.mapDirty = true;
+    pushAsset('map');
 }
 
 /** Paint a single tile, recording undo. Tile is a 1-based map ID (0=empty). */
@@ -852,12 +854,14 @@ export function updateMapEditor() {
     if (ctrl && key.btnp(key.Z) && !shift) {
         undo(mapHist, applyMapOp);
         st.mapDirty = true;
+        pushAsset('map');
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
     if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
         redo(mapHist, applyMapOp);
         st.mapDirty = true;
+        pushAsset('map');
     }
 
     // ── Grid toggle ──
@@ -972,6 +976,7 @@ export function updateMapEditor() {
             st.mapLayer = newIdx;
             st.mapTool = TOOL_OBJ;
             st.mapDirty = true;
+            pushAsset('map');
             status('Object layer added');
         }
     }
@@ -1216,6 +1221,7 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
             map.setObject(st.mapLayer, st.mapObjSel, { x: nx, y: ny });
         }
         st.mapDirty = true;
+        pushAsset('map');
         return;
     }
     if (!mBtn && st.mapObjDrag) {
@@ -1311,6 +1317,7 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
                 mapCommit();
                 st.mapObjSel = idx;
                 st.mapDirty = true;
+                pushAsset('map');
                 status(`Added ${name}`);
             }
         } else {
@@ -1333,6 +1340,7 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
         status('Removed object');
         st.mapObjSel = -1;
         st.mapDirty = true;
+        pushAsset('map');
     }
 }
 
@@ -1360,6 +1368,7 @@ function updateResizeDialog() {
         if (w >= 1 && w <= 4096 && h >= 1 && h <= 4096) {
             map.resize(w, h);
             st.mapDirty = true;
+            pushAsset('map');
             status(`Resized to ${w}x${h}`);
         } else {
             status('Invalid size (1-4096)');
@@ -1381,6 +1390,7 @@ function updateRenameDialog() {
         if (name.length > 0) {
             map.renameLayer(st.mapLayer, name);
             st.mapDirty = true;
+            pushAsset('map');
             status('Renamed layer');
         }
         st.mapRenameMode = false;
@@ -1406,6 +1416,7 @@ function updateLevelPicker() {
         }
         st.mapLevelMode = false;
         st.mapDirty = true;
+        pushAsset('map');
     }
 }
 

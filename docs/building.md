@@ -302,13 +302,13 @@ at runtime.
 
 ### SDK CLI (`@dithrkit/sdk`)
 
-| Command           | Usage                         | Description                               |
-| ----------------- | ----------------------------- | ----------------------------------------- |
-| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Build and run natively                    |
-| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Build in watch mode + run with hot reload |
-| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild           |
-| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser         |
-| `dithrkit export` | `npx dithrkit export --web`   | Export for web or desktop distribution    |
+| Command           | Usage                         | Description                            |
+| ----------------- | ----------------------------- | -------------------------------------- |
+| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Build and run natively                 |
+| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Open the editor; play with hot reload  |
+| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild        |
+| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser      |
+| `dithrkit export` | `npx dithrkit export --web`   | Export for web or desktop distribution |
 
 ### Engine development scripts
 
