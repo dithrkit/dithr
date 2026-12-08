@@ -11,6 +11,11 @@
   `map.data()` returns), so maps drawn in the editor work in a cart without a
   Tiled or LDtk export. Malformed files are skipped with a log message; see
   `docs/cart-format.md`.
+- `audio.sfx` and `audio.music` in `cart.json` load the editor's `sfx.json`
+  and `music.json` into the synth when the cart starts, and again when they
+  change during development. A new C music player plays the patterns. It is
+  not yet reachable from JavaScript: `mus.play(n)` switches to it in a later
+  change.
 
 ### Changed
 

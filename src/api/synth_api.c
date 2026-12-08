@@ -79,6 +79,11 @@ typedef struct dtr_synth_store {
     dtr_synth_note_voice_t note;    // single-note preview (pre-rendered)
     int32_t                count;
     bool                   initialized;
+
+    // Music player: patterns drive the 4 pattern voices
+    dtr_synth_pattern_t patterns[DTR_SYNTH_MAX_PATTERNS];
+    int32_t             mus_pattern; // playing pattern, -1 = stopped
+    double              mus_elapsed; // seconds into the playing pattern
 } dtr_synth_store_t;
 
 /**
@@ -92,6 +97,10 @@ static dtr_synth_store_t *prv_get_store(void)
 {
     if (!g_store.initialized) {
         SDL_memset(&g_store, 0, sizeof(g_store));
+        for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
+            SDL_memset(g_store.patterns[idx].sfx, -1, sizeof(g_store.patterns[idx].sfx));
+        }
+        g_store.mus_pattern = -1;
         g_store.initialized = true;
     }
     return &g_store;
@@ -658,6 +667,9 @@ void dtr_synth_api_shutdown(void)
     }
 
     prv_release_stream(&g_store.note.stream);
+
+    // The next console starts with an empty bank, not this cart's sounds
+    g_store.initialized = false;
     DTR_FREE(g_store.note.buf);
     g_store.note.buf     = NULL;
     g_store.note.buf_len = 0;
@@ -1494,6 +1506,190 @@ js_synth_pitch_freq(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_NewFloat64(ctx, 0.0);
     }
     return JS_NewFloat64(ctx, (double)dtr_synth_pitch_freq((uint8_t)pitch));
+}
+
+// ------------------------------------------------------------------
+// Loading sound banks
+// ------------------------------------------------------------------
+
+void dtr_synth_api_load_sfx(const dtr_synth_sfx_t *defs)
+{
+    dtr_synth_store_t *store;
+
+    if (defs == NULL) {
+        return;
+    }
+    store = prv_get_store();
+
+    // Voices read their def from the audio thread: swap the bank under their locks
+    for (int32_t vi = 0; vi < DTR_SYNTH_CHANNELS; ++vi) {
+        if (store->play[vi].stream != NULL) {
+            SDL_LockAudioStream(store->play[vi].stream);
+        }
+    }
+    SDL_memcpy(store->defs, defs, sizeof(store->defs));
+    for (int32_t vi = 0; vi < DTR_SYNTH_CHANNELS; ++vi) {
+        if (store->play[vi].stream != NULL) {
+            SDL_UnlockAudioStream(store->play[vi].stream);
+        }
+    }
+
+    // Slots a bank leaves out have speed 0; synth.set never stores that
+    store->count = 0;
+    for (int32_t idx = 0; idx < DTR_SYNTH_MAX_SFX; ++idx) {
+        if (store->defs[idx].speed > 0) {
+            store->count = idx + 1;
+        }
+    }
+}
+
+void dtr_synth_api_load_music(const dtr_synth_pattern_t *patterns)
+{
+    if (patterns != NULL) {
+        SDL_memcpy(prv_get_store()->patterns, patterns, sizeof(g_store.patterns));
+    }
+}
+
+// ------------------------------------------------------------------
+// Music player
+// ------------------------------------------------------------------
+
+static bool prv_pattern_has_sfx(const dtr_synth_pattern_t *pat)
+{
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        if (pat->sfx[ci] >= 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Seconds a pattern lasts: speed / 4 of its slowest channel, as the editor times it. */
+static double prv_pattern_seconds(const dtr_synth_store_t *store, const dtr_synth_pattern_t *pat)
+{
+    double longest;
+
+    longest = 0.0;
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        uint8_t speed;
+        double  secs;
+
+        if (pat->sfx[ci] < 0) {
+            continue;
+        }
+        speed = store->defs[pat->sfx[ci]].speed;
+        if (speed == 0) {
+            speed = 16; // an empty slot, which the editor times at its default
+        }
+        secs = (double)speed / 4.0;
+        if (secs > longest) {
+            longest = secs;
+        }
+    }
+    return longest;
+}
+
+static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern)
+{
+    const dtr_synth_pattern_t *pat;
+
+    pat = &store->patterns[pattern];
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        dtr_synth_voice_t *voice;
+
+        voice = &store->play[ci];
+        if (pat->sfx[ci] < 0) {
+            prv_voice_stop(voice);
+            continue;
+        }
+        prv_ensure_voice(voice, aud);
+        if (voice->stream != NULL) {
+            prv_voice_start(voice, &store->defs[pat->sfx[ci]]);
+        }
+    }
+    store->mus_pattern = pattern;
+    store->mus_elapsed = 0.0;
+}
+
+bool dtr_synth_music_play(dtr_audio_t *aud, int32_t pattern)
+{
+    dtr_synth_store_t *store;
+
+    store = prv_get_store();
+    dtr_synth_music_stop();
+    if (aud == NULL || pattern < 0 || pattern >= DTR_SYNTH_MAX_PATTERNS ||
+        !prv_pattern_has_sfx(&store->patterns[pattern])) {
+        return false;
+    }
+    prv_pattern_start(store, aud, pattern);
+    return true;
+}
+
+void dtr_synth_music_stop(void)
+{
+    dtr_synth_store_t *store;
+
+    store = prv_get_store();
+    if (store->mus_pattern < 0) {
+        return;
+    }
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        prv_voice_stop(&store->play[ci]);
+    }
+    store->mus_pattern = -1;
+    store->mus_elapsed = 0.0;
+}
+
+int32_t dtr_synth_music_current(void)
+{
+    return prv_get_store()->mus_pattern;
+}
+
+/** The pattern after \p cur, following its flag; -1 to stop. */
+static int32_t prv_next_pattern(const dtr_synth_store_t *store, int32_t cur)
+{
+    uint8_t flags;
+
+    flags = store->patterns[cur].flags;
+    if (flags == DTR_MUS_FLAG_STOP) {
+        return -1;
+    }
+    if (flags == DTR_MUS_FLAG_LOOP_BACK) {
+        for (int32_t idx = cur - 1; idx >= 0; --idx) {
+            if (store->patterns[idx].flags == DTR_MUS_FLAG_LOOP_START) {
+                return idx;
+            }
+        }
+        return 0;
+    }
+    return (cur + 1 < DTR_SYNTH_MAX_PATTERNS) ? cur + 1 : -1;
+}
+
+void dtr_synth_music_update(dtr_audio_t *aud, double dt)
+{
+    dtr_synth_store_t *store;
+    int32_t            next;
+
+    store = prv_get_store();
+    if (store->mus_pattern < 0 || aud == NULL || !(dt > 0.0)) {
+        return;
+    }
+    store->mus_elapsed += dt;
+    if (store->mus_elapsed < prv_pattern_seconds(store, &store->patterns[store->mus_pattern])) {
+        return;
+    }
+
+    /*
+     * Like the editor, move on at most one pattern per frame and start it
+     * fresh: carrying the overshoot would shorten the next pattern and could
+     * cut its voices off before their last note ends
+     */
+    next = prv_next_pattern(store, store->mus_pattern);
+    if (next < 0 || !prv_pattern_has_sfx(&store->patterns[next])) {
+        dtr_synth_music_stop();
+        return;
+    }
+    prv_pattern_start(store, aud, next);
 }
 
 // ------------------------------------------------------------------

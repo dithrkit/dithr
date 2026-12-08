@@ -59,6 +59,8 @@ my-game/
         "channels": 8, // mixer channel count (default 8, max 16)
         "frequency": 44100, // sample rate in Hz (8000–96000)
         "bufferSize": 2048, // samples per audio buffer (256–8192)
+        "sfx": "sfx.json", // synth sound effects saved by the editor
+        "music": "music.json", // synth music patterns saved by the editor
     },
 
     // --- Web export (optional) ---
@@ -89,31 +91,33 @@ my-game/
 
 ### Field reference
 
-| Field                    | Type   | Default      | Description                                              |
-| ------------------------ | ------ | ------------ | -------------------------------------------------------- |
-| `title`                  | string | `"Untitled"` | Window title and `cart.title()` return value             |
-| `author`                 | string | `""`         | `cart.author()` return value                             |
-| `version`                | string | `""`         | `cart.version()` return value                            |
-| `description`            | string | `""`         | Not used at runtime                                      |
-| `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`) |
-| `display.width`          | int    | 320          | Framebuffer width in pixels                              |
-| `display.height`         | int    | 180          | Framebuffer height in pixels                             |
-| `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)         |
-| `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)        |
-| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"` |
-| `timing.fps`             | int    | 60           | Target frames per second                                 |
-| `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)      |
-| `sprites.sheet`          | string | —            | Path to sprite sheet PNG (relative to cart.json)         |
-| `sprites.tileW`          | int    | 8            | Sprite tile width                                        |
-| `sprites.tileH`          | int    | 8            | Sprite tile height                                       |
-| `audio.channels`         | int    | 8            | Mixer channels (max 16)                                  |
-| `audio.frequency`        | int    | 44100        | Sample rate in Hz (8000–96000; out of range → default)   |
-| `audio.bufferSize`       | int    | 2048         | Audio buffer size (256–8192; out of range → default)     |
-| `web.shell`              | string | —            | Custom web export shell (see the CLI guide)              |
-| `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                 |
-| `input.default_mappings` | object | `{}`         | Action name → array of binding strings                   |
-| `code`                   | string | —            | Path to the main JS file (relative to cart.json)         |
-| `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                       |
+| Field                    | Type   | Default      | Description                                                         |
+| ------------------------ | ------ | ------------ | ------------------------------------------------------------------- |
+| `title`                  | string | `"Untitled"` | Window title and `cart.title()` return value                        |
+| `author`                 | string | `""`         | `cart.author()` return value                                        |
+| `version`                | string | `""`         | `cart.version()` return value                                       |
+| `description`            | string | `""`         | Not used at runtime                                                 |
+| `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)            |
+| `display.width`          | int    | 320          | Framebuffer width in pixels                                         |
+| `display.height`         | int    | 180          | Framebuffer height in pixels                                        |
+| `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                    |
+| `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                   |
+| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`            |
+| `timing.fps`             | int    | 60           | Target frames per second                                            |
+| `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                 |
+| `sprites.sheet`          | string | —            | Path to sprite sheet PNG (relative to cart.json)                    |
+| `sprites.tileW`          | int    | 8            | Sprite tile width                                                   |
+| `sprites.tileH`          | int    | 8            | Sprite tile height                                                  |
+| `audio.channels`         | int    | 8            | Mixer channels (max 16)                                             |
+| `audio.frequency`        | int    | 44100        | Sample rate in Hz (8000–96000; out of range → default)              |
+| `audio.bufferSize`       | int    | 2048         | Audio buffer size (256–8192; out of range → default)                |
+| `audio.sfx`              | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))  |
+| `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music)) |
+| `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                         |
+| `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                            |
+| `input.default_mappings` | object | `{}`         | Action name → array of binding strings                              |
+| `code`                   | string | —            | Path to the main JS file (relative to cart.json)                    |
+| `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
 
 ### Scaling and window size
 
@@ -212,6 +216,26 @@ Every object field is optional (a `null` number counts as missing), and `props`
 must be an object. A map has at most 8 layers and an object layer at most 512
 objects. A file that breaks any of these rules is skipped with a log message,
 and its slot stays empty.
+
+### Sound and music
+
+`audio.sfx` and `audio.music` name the files the editor's sound and music
+editors save, `sfx.json` and `music.json`, relative to `cart.json`. They fill
+the synth's 64 sound effect slots and 64 music patterns when the cart starts,
+and again when the files change during development. Slots a file leaves out
+are empty.
+
+- `sfx.json` is an array of `{ "i", "n", "s", "ls", "le" }`: the slot (0–63),
+  32 notes as `[pitch 0–96, waveform 0–7, volume 0–7, effect 0–7]`, the speed
+  (1–255, default 8), and the loop start and end notes (0–31, default 0).
+- `music.json` is an array of `{ "i", "ch", "f" }`: the pattern (0–63), the
+  sound effect each of the 4 channels plays (0–63, or -1 for none), and what
+  happens when the pattern ends (`f`): 0 or absent goes on to the next
+  pattern, 1 does the same and marks a loop start, 2 jumps back to the nearest
+  loop start above (or pattern 0), and 3 stops.
+
+Other keys, such as the editor's `nm` names, are ignored. A file that breaks
+these rules is skipped with a log message.
 
 ### Binding string format
 
