@@ -27,6 +27,7 @@
 #   tween_showcase     - Tweening, easing & runtime input remapping
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   particles_demo     - Fixed-pool particle effects and render modes
+#   touch_demo         - Multi-touch input: finger trails and taps
 
 # Install example carts alongside the executable
 install(DIRECTORY
@@ -53,6 +54,7 @@ install(DIRECTORY
     tween_showcase
     synth_demo
     particles_demo
+    touch_demo
     DESTINATION examples
     PATTERN "node_modules" EXCLUDE
 )

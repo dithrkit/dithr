@@ -251,6 +251,7 @@ The `examples/` directory contains playable demo carts:
 | `sys_explorer`     | System introspection, file I/O & clipboard               |
 | `tween_showcase`   | Easing curves, tween pool, math utils & input remapping  |
 | `particles_demo`   | Particle bursts, fountains, trails & render modes        |
+| `touch_demo`       | Multi-touch input — finger trails and taps               |
 | `editor`           | Built-in sprite, map, music, and SFX editors             |
 
 Run any example after building:

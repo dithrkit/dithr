@@ -63,9 +63,10 @@ lands on a smaller codebase.
 - **Plain JavaScript carts.** TypeScript becomes the only supported language. The
   `.js` templates and JavaScript-specific docs go.
 - **Vim mode** in the editor's code editor.
-- **Most example carts.** Six remain: `hello_world`, `platformer`, `tilemap`,
-  `synth_demo`, `spritemark` (the performance benchmark) and `editor`. The other
-  seventeen are removed: `audio_demo`, `collision_demo`, `drawlist_demo`,
+- **Most example carts.** Seven remain: `hello_world`, `platformer`, `tilemap`,
+  `synth_demo`, `spritemark` (the performance benchmark), `touch_demo` and
+  `editor`. `touch_demo` was added during milestone 1 to replace `postfx_demo`
+  as the cart the browser touch test runs on. The other seventeen are removed: `audio_demo`, `collision_demo`, `drawlist_demo`,
   `event_demo`, `gauntlet_clone`, `input_demo`, `map_demo`, `palette_fx`,
   `particles_demo`, `persistence`, `postfx_demo`, `raycaster`,
   `sprite_animation`, `sys_explorer`, `transition_demo`, `tween_showcase` and

@@ -194,7 +194,8 @@
         "examples/sys_explorer",
         "examples/tween_showcase",
         "examples/particles_demo",
-        "examples/synth_demo"
+        "examples/synth_demo",
+        "examples/touch_demo"
       ],
       "default": "examples/hello_world"
     },
