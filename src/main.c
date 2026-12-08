@@ -77,6 +77,7 @@ typedef struct cli_opts {
     bool        fullscreen;
     bool        mute;
     bool        headless;
+    const char *editor_dir; // dev runtime: run the editor bundle here on the cart
 } cli_opts_t;
 
 static void prv_print_usage(void)
@@ -90,7 +91,11 @@ static void prv_print_usage(void)
             "  --window WxH  Initial window size, e.g. 1280x720\n"
             "  --mute        Start with audio muted\n"
             "  --headless    Use dummy video/audio drivers (no window)\n"
-            "  --frames N    Exit after N frames (requires --headless)\n");
+            "  --frames N    Exit after N frames (requires --headless)\n"
+#if DEV_BUILD
+            "  --editor DIR  Run the editor bundle in DIR on the cart\n"
+#endif
+    );
 }
 
 /**
@@ -136,6 +141,7 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
     opts->fullscreen    = false;
     opts->mute          = false;
     opts->headless      = false;
+    opts->editor_dir    = NULL;
 
     for (int i = 1; i < argc; ++i) {
         if (SDL_strcmp(argv[i], "--help") == 0 || SDL_strcmp(argv[i], "-h") == 0) {
@@ -167,6 +173,12 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
             }
             continue;
         }
+#if DEV_BUILD
+        if (SDL_strcmp(argv[i], "--editor") == 0 && i + 1 < argc) {
+            opts->editor_dir = argv[++i];
+            continue;
+        }
+#endif
         if (SDL_strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
             const char *size_arg = argv[++i];
 
@@ -291,6 +303,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     }
     app->max_frames                          = opts.frames;
     app->console_options.mute                = opts.mute;
+    app->console_options.editor_dir          = opts.editor_dir;
     app->console_options.window_width        = opts.window_width;
     app->console_options.window_height       = opts.window_height;
     app->console_options.fullscreen          = opts.fullscreen;

@@ -8,7 +8,6 @@
 #   tilemap            - Tile map rendering & scrolling
 #   platformer         - Simple side-scrolling platformer
 #   spritemark         - Bunnymark-style sprite benchmark
-#   editor             - Minimal text editor (640×360 framebuffer)
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   touch_demo         - Multi-touch input: finger trails and taps
 
@@ -18,7 +17,6 @@ install(DIRECTORY
     tilemap
     platformer
     spritemark
-    editor
     synth_demo
     touch_demo
     DESTINATION examples

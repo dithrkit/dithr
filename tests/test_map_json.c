@@ -336,7 +336,7 @@ static void test_editor_map_file(void)
     char            *json;
     size_t           len;
 
-    json = (char *)SDL_LoadFile(DTR_SOURCE_DIR "/examples/editor/map.json", &len);
+    json = (char *)SDL_LoadFile(DTR_SOURCE_DIR "/tests/editor_ui/project/map.json", &len);
     DTR_ASSERT_NOT_NULL(json);
 
     prv_setup();

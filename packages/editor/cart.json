@@ -2,9 +2,8 @@
   "title": "dithr Editor",
   "author": "dithr",
   "version": "0.1.0",
-  "description": "A minimal text editor built on the dithr fantasy console",
+  "description": "The dithr editor. dithr-dev runs it on a project with --editor; the project's cart.json supplies the palette and assets.",
   "display": {
-    "palette": "palette.hex",
     "width": 640,
     "height": 360,
     "windowWidth": 1280,
@@ -15,19 +14,8 @@
   "timing": {
     "fps": 60
   },
-  "sprites": {
-    "tileW": 8,
-    "tileH": 8,
-    "sheetW": 128,
-    "sheetH": 128,
-    "sheet": "sprites.hex",
-    "flags": "flags.hex"
-  },
   "audio": {
     "channels": 4
-  },
-  "input": {
-    "default_mappings": {}
   },
   "code": "dist/main.js"
 }

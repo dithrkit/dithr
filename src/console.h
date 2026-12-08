@@ -72,6 +72,7 @@ typedef struct dtr_console {
     uint64_t rng_state;
 
     bool running;
+    bool is_editor; /**< Runs the editor on a project (--editor): no hot reload or save data */
     bool paused;
     bool frame_ready; /**< A frame was rendered into graphics for the host to present */
     bool restart;
@@ -145,6 +146,12 @@ typedef struct dtr_console_options {
     bool    fullscreen;
     bool    fullscreen_override;
     bool    mute; // start with the master volume at 0
+    /*
+     * Dev runtime only: folder of the editor bundle. The console then runs the
+     * editor on the cart: assets and palette from cart.json, code, screen and
+     * timing from the bundle's cart.json. NULL runs the cart itself.
+     */
+    const char *editor_dir;
 } dtr_console_options_t;
 
 // ------------------------------------------------------------------------

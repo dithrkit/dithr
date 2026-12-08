@@ -1,13 +1,13 @@
-// Entry of the editor bundle that test_editor_ui loads: the editor example
+// Entry of the editor bundle that test_editor_ui loads: the editor (packages/editor)
 // itself, with two things added for the test to read.
 //
 // `st` is the editor's state. `areas` holds the rect of every area the editor
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout.
 
-import { st } from "../../examples/editor/src/state.js";
+import { st } from "../../packages/editor/src/state.js";
 
-export * from "../../examples/editor/src/main.js";
+export * from "../../packages/editor/src/main.js";
 
 const areas: Record<string, DithrRect> = {};
 const press = ui.press;

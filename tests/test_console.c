@@ -620,6 +620,68 @@ static void test_console_two_programs_keep_own_state(void)
 }
 
 // ------------------------------------------------------------------
+// --editor: the editor bundle runs on a project
+// ------------------------------------------------------------------
+
+static void test_console_runs_editor_on_project(void)
+{
+#if DEV_BUILD
+    const dtr_console_options_t options = {.editor_dir = "test_console_editor/bundle"};
+    const dtr_console_options_t missing = {.editor_dir = "test_console_editor/none"};
+    const char *const           bundle  = "{\"display\":{\"width\":200,\"height\":100,"
+                                          "\"pauseKey\":false},\"timing\":{\"fps\":50},"
+                                          "\"code\":\"main.js\"}";
+    const char *const           project = "{\"title\":\"Moon\",\"display\":{\"width\":64,"
+                                          "\"height\":64,\"palette\":\"palette.hex\"},"
+                                          "\"input\":{\"default_mappings\":{\"jump\":[\"KEY_Z\"]}},"
+                                          "\"code\":\"dist/main.js\"}";
+    const char *const           editor  = "globalThis.__who = 1;";
+    const char *const           game    = "globalThis.__who = 2;";
+    dtr_console_t              *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_editor/bundle"));
+    DTR_ASSERT(SDL_CreateDirectory("test_console_editor/project/dist"));
+    DTR_ASSERT(SDL_SaveFile("test_console_editor/bundle/cart.json", bundle, SDL_strlen(bundle)));
+    DTR_ASSERT(SDL_SaveFile("test_console_editor/bundle/main.js", editor, SDL_strlen(editor)));
+    DTR_ASSERT(SDL_SaveFile("test_console_editor/project/cart.json", project, SDL_strlen(project)));
+    DTR_ASSERT(SDL_SaveFile("test_console_editor/project/dist/main.js", game, SDL_strlen(game)));
+    DTR_ASSERT(SDL_SaveFile("test_console_editor/project/palette.hex", "000000\nff004d\n", 14));
+
+    con = dtr_console_create_ex("test_console_editor/project/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(con->is_editor);
+    // The editor's code, screen and timing
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__who"), 1);
+    DTR_ASSERT_EQ_INT(con->fb_width, 200);
+    DTR_ASSERT_EQ_INT(con->fb_height, 100);
+    DTR_ASSERT_EQ_INT(con->target_fps, 50);
+    DTR_ASSERT_EQ_STR(con->cart->display.window_title, "Moon - dithr editor");
+    DTR_ASSERT_EQ_INT(con->cart->input.mapping_count, 0);
+    // The project's palette, and files resolve in the project folder
+    DTR_ASSERT_EQ_INT(con->graphics->palette_count, 2);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.readFile('dist/main.js').length"),
+                      (int32_t)SDL_strlen(game));
+    // The editor's own code is not hot-reloaded
+    DTR_ASSERT_EQ_STR(con->watch_path, "");
+    dtr_console_destroy(con);
+
+    // A folder without an editor fails
+    DTR_ASSERT_NULL(dtr_console_create_ex("test_console_editor/project/cart.json", &missing));
+
+    (void)SDL_RemovePath("test_console_editor/bundle/cart.json");
+    (void)SDL_RemovePath("test_console_editor/bundle/main.js");
+    (void)SDL_RemovePath("test_console_editor/bundle");
+    (void)SDL_RemovePath("test_console_editor/project/cart.json");
+    (void)SDL_RemovePath("test_console_editor/project/palette.hex");
+    (void)SDL_RemovePath("test_console_editor/project/dist/main.js");
+    (void)SDL_RemovePath("test_console_editor/project/dist");
+    (void)SDL_RemovePath("test_console_editor/project");
+    (void)SDL_RemovePath("test_console_editor");
+#endif
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Hot reload watches the whole cart folder
 // ------------------------------------------------------------------
 
@@ -1038,6 +1100,7 @@ int main(void)
     DTR_RUN_TEST(test_console_loads_synth_data);
     DTR_RUN_TEST(test_console_watches_cart_folder);
     DTR_RUN_TEST(test_console_two_programs_keep_own_state);
+    DTR_RUN_TEST(test_console_runs_editor_on_project);
     DTR_RUN_TEST(test_console_loads_palette);
     DTR_RUN_TEST(test_console_screens_ignore_cart_palette);
     DTR_RUN_TEST(test_console_cart_window_size);

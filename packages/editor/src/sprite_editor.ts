@@ -7,6 +7,7 @@
 //   Bottom strip : palette picker, flags, tool selector
 //
 
+import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { CW, CH, TAB_H, FG, GUTFG, FOOTBG, FOOTFG, GRIDC, PANELBG, SEPC } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
@@ -526,8 +527,12 @@ function handleSelection(
 
 /** Save sprite sheet + flags to disk. */
 export function saveSpritesToDisk() {
-    const ok1 = sys.writeFile('sprites.hex', gfx.sheetData());
-    const ok2 = sys.writeFile('flags.hex', gfx.flagsData());
+    if (!sheetIsHex()) {
+        status(`Saving ${files.sheet} is not supported yet`);
+        return;
+    }
+    const ok1 = sys.writeFile(files.sheet, gfx.sheetData());
+    const ok2 = sys.writeFile(files.flags, gfx.flagsData());
     if (ok1 && ok2) st.sprDirty = false;
     status(ok1 && ok2 ? 'Sprites saved' : 'Sprite save failed');
 }

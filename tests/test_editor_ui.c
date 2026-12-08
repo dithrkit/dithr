@@ -1,11 +1,12 @@
 /**
  * \file            test_editor_ui.c
- * \brief           The editor example driven through the console with scripted
+ * \brief           The editor (packages/editor) driven through the console with scripted
  *                  keyboard and mouse events
  *
- * Each test starts the editor on a fresh cart, sends SDL events the way a
- * keyboard and mouse would, runs frames, and reads the editor's state back
- * with JavaScript. The bundle comes from tests/editor_ui/entry.ts.
+ * Each test starts the editor on a fresh project, as `dithr-dev --editor`
+ * does, sends SDL events the way a keyboard and mouse would, runs frames, and
+ * reads the editor's state back with JavaScript. The bundle comes from
+ * tests/editor_ui/entry.ts.
  */
 
 #include "console.h"
@@ -18,25 +19,36 @@
 #include <stdio.h>
 #include <string.h>
 
-// Both are defined by CMake: the bundled editor, and a folder to run it in
+// Defined by CMake: the bundled editor, a folder for the editor bundle, and
+// the project folder it edits
 #ifndef EDITOR_UI_BUNDLE
 #error "EDITOR_UI_BUNDLE must be defined at compile time"
+#endif
+#ifndef EDITOR_UI_EDITOR_DIR
+#error "EDITOR_UI_EDITOR_DIR must be defined at compile time"
 #endif
 #ifndef EDITOR_UI_CART_DIR
 #error "EDITOR_UI_CART_DIR must be defined at compile time"
 #endif
 
-// The window is as large as the framebuffer, so one window pixel is one pixel
+// The editor bundle's cart.json. The window is as large as the framebuffer,
+// so one window pixel is one pixel.
+static const char *const EDITOR_JSON = "{\n"
+                                       "  \"title\": \"dithr editor ui test\",\n"
+                                       "  \"display\": {\n"
+                                       "    \"width\": 640,\n"
+                                       "    \"height\": 360,\n"
+                                       "    \"windowWidth\": 640,\n"
+                                       "    \"windowHeight\": 360,\n"
+                                       "    \"pauseKey\": false\n"
+                                       "  },\n"
+                                       "  \"timing\": { \"fps\": 60 },\n"
+                                       "  \"code\": \"main.js\"\n"
+                                       "}\n";
+
+// The project's cart.json: a game whose code is built into dist/main.js
 static const char *const CART_JSON = "{\n"
-                                     "  \"title\": \"dithr editor ui test\",\n"
-                                     "  \"display\": {\n"
-                                     "    \"width\": 640,\n"
-                                     "    \"height\": 360,\n"
-                                     "    \"windowWidth\": 640,\n"
-                                     "    \"windowHeight\": 360,\n"
-                                     "    \"pauseKey\": false\n"
-                                     "  },\n"
-                                     "  \"timing\": { \"fps\": 60 },\n"
+                                     "  \"title\": \"Score keeper\",\n"
                                      "  \"code\": \"dist/main.js\"\n"
                                      "}\n";
 
@@ -82,27 +94,37 @@ static void prv_frames(dtr_console_t *con, int count)
     }
 }
 
-static dtr_console_t *prv_open(void)
+// Start the editor on a project whose cart.json is the text given
+static dtr_console_t *prv_open_project(const char *cart_json)
 {
-    dtr_console_t *con;
-    char           path[1024];
-    size_t         idx;
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR};
+    dtr_console_t              *con;
+    char                        path[1024];
+    size_t                      idx;
 
     for (idx = 0; idx < sizeof(CART_FILES) / sizeof(CART_FILES[0]); ++idx) {
         snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, CART_FILES[idx]);
         (void)SDL_RemovePath(path);
     }
-    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
-    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
-    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", CART_JSON, strlen(CART_JSON)));
-    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/src/main.ts", SOURCE, strlen(SOURCE)));
-    DTR_ASSERT(SDL_CopyFile(EDITOR_UI_BUNDLE, EDITOR_UI_CART_DIR "/dist/main.js"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_EDITOR_DIR));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_EDITOR_DIR "/cart.json", EDITOR_JSON, strlen(EDITOR_JSON)));
+    DTR_ASSERT(SDL_CopyFile(EDITOR_UI_BUNDLE, EDITOR_UI_EDITOR_DIR "/main.js"));
 
-    con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", cart_json, strlen(cart_json)));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/src/main.ts", SOURCE, strlen(SOURCE)));
+
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT(con != NULL);
+    DTR_ASSERT(con->is_editor);
     con->running = true;
     prv_frames(con, 3);
     return con;
+}
+
+static dtr_console_t *prv_open(void)
+{
+    return prv_open_project(CART_JSON);
 }
 
 static void prv_close(dtr_console_t *con)
@@ -332,6 +354,92 @@ static void test_opens_the_cart_source(void)
     prv_type(con, "ab");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "ab// score keeper");
 
+    prv_close(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// The editor saves into the files the project's cart.json names
+// ------------------------------------------------------------------
+
+static bool prv_project_has(const char *rel)
+{
+    char path[1024];
+
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    return SDL_GetPathInfo(path, NULL);
+}
+
+static void prv_remove_project_dir(const char *rel)
+{
+    char path[1024];
+
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    (void)SDL_RemovePath(path);
+}
+
+static void test_saves_to_project_files(void)
+{
+    static const char *const OWN_FILES[] = {
+        "art/sheet.hex",
+        "art/flags.hex",
+        "sound/fx.json",
+        "sound/tunes.json",
+        "levels/one.json",
+    };
+    static const char *const JSON = "{\n"
+                                    "  \"code\": \"dist/main.js\",\n"
+                                    "  \"sprites\": { \"sheet\": \"art/sheet.hex\", \"flags\": "
+                                    "\"art/flags.hex\" },\n"
+                                    "  \"audio\": { \"sfx\": \"sound/fx.json\", \"music\": "
+                                    "\"sound/tunes.json\" },\n"
+                                    "  \"maps\": [\"levels/one.json\"]\n"
+                                    "}\n";
+    dtr_console_t           *con;
+    size_t                   idx;
+
+    for (idx = 0; idx < sizeof(OWN_FILES) / sizeof(OWN_FILES[0]); ++idx) {
+        prv_remove_project_dir(OWN_FILES[idx]);
+    }
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/art"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sound"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/levels"));
+
+    con = prv_open_project(JSON);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "0");
+    // The project has no map yet: make one, as opening the map tab does
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.create(8, 8, 'one'), map.width()"), "8");
+    // Save all: Ctrl+Shift+S
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    for (idx = 0; idx < sizeof(OWN_FILES) / sizeof(OWN_FILES[0]); ++idx) {
+        if (!prv_project_has(OWN_FILES[idx])) {
+            fprintf(stderr, "  not saved: %s\n", OWN_FILES[idx]);
+        }
+        DTR_ASSERT(prv_project_has(OWN_FILES[idx]));
+    }
+    DTR_ASSERT(!prv_project_has("sprites.hex"));
+    DTR_ASSERT(!prv_project_has("sfx.json"));
+    prv_close(con);
+
+    for (idx = 0; idx < sizeof(OWN_FILES) / sizeof(OWN_FILES[0]); ++idx) {
+        prv_remove_project_dir(OWN_FILES[idx]);
+    }
+    prv_remove_project_dir("art");
+    prv_remove_project_dir("sound");
+    prv_remove_project_dir("levels");
+    DTR_PASS();
+}
+
+static void test_png_sheet_is_not_overwritten(void)
+{
+    static const char *const JSON = "{ \"sprites\": { \"sheet\": \"sheet.png\" } }\n";
+    dtr_console_t           *con;
+
+    prv_remove_project_dir("sheet.png");
+    con = prv_open_project(JSON);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(!prv_project_has("sheet.png"));
+    DTR_ASSERT(!prv_project_has("sprites.hex"));
     prv_close(con);
     DTR_PASS();
 }
@@ -938,6 +1046,8 @@ int main(void)
     }
 
     DTR_RUN_TEST(test_opens_the_cart_source);
+    DTR_RUN_TEST(test_saves_to_project_files);
+    DTR_RUN_TEST(test_png_sheet_is_not_overwritten);
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
     DTR_RUN_TEST(test_prompt_caret);

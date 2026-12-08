@@ -21,6 +21,12 @@
   Internally the window, its presentation and window events now belong to a
   host that shows the console, which no longer touches the window.
 
+- The editor is no longer an example cart. It lives in `packages/editor` and
+  ships inside `@dithrkit/sdk` under `editor/`. The dev runtime runs it on a
+  project with `dithr-dev --editor <editor folder> <project>/cart.json`: it
+  shows the project's palette, sprite sheet, maps and sounds, and saves to the
+  files the project's `cart.json` names. `dithrkit dev` still starts the game
+  alone for now. `examples/` keeps six example carts.
 - The player runs at the cart's target frame rate: `timing.fps` in
   `cart.json` (default 60), or `sys.setTargetFps`. It used to run as fast as it
   could on the desktop, using a whole CPU core, and at the display's refresh

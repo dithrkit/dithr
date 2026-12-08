@@ -449,6 +449,10 @@ jobs:
                     sed -i '/_authToken/d' ~/.npmrc
                   fi
 
+            # The SDK's prepack bundles the editor with the SDK's esbuild
+            - name: Install SDK dependencies
+              run: npm ci --ignore-scripts --prefix packages/sdk
+
             - name: Preflight npm versions
               run: |
                   VERSION="${GITHUB_REF_NAME#v}"
