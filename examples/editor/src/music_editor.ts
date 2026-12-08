@@ -10,6 +10,7 @@ import { st } from './state.js';
 import { CW, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
+import { printPrompt, promptField } from './prompt.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
@@ -285,21 +286,16 @@ export function updateMusicEditor(_dt: number) {
 
     // ── Pattern rename mode ──
     if (st.musRenaming) {
-        if (key.btnp(key.ESCAPE)) {
+        const name = promptField('musName', st.musRenameTxt, { max: 8 });
+
+        st.musRenameTxt = name.text;
+        if (name.cancelled) {
             st.musRenaming = false;
-            return;
-        }
-        if (key.btnp(key.ENTER)) {
+        } else if (name.submitted) {
             musNames[st.musSel] = st.musRenameTxt;
             st.musRenaming = false;
             st.musDirty = true;
-            return;
         }
-        if (key.btnp(key.BACKSPACE) && st.musRenameTxt.length > 0) {
-            st.musRenameTxt = st.musRenameTxt.slice(0, -1);
-            return;
-        }
-        // Text input handled by onTextInput in main.js
         return;
     }
 
@@ -600,7 +596,8 @@ export function drawMusicEditor() {
     gfx.line(toolbar.x, tbBottom, right, tbBottom, SEPC);
     let tbLabel = 'MUSIC PATTERNS';
     if (st.musRenaming) {
-        tbLabel = `NAME: ${st.musRenameTxt}_`;
+        tbLabel = 'NAME: ';
+        printPrompt('musName', st.musRenameTxt, 4 + tbLabel.length * CW, tbY + 3, 11);
     } else if (musNames[st.musSel]) {
         tbLabel = `PAT ${st.musSel < 10 ? '0' : ''}${st.musSel}: ${musNames[st.musSel]}`;
     }

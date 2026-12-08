@@ -23,19 +23,13 @@ import {
     loadFileState,
     saveFile,
 } from './buffer.js';
-import { vimNormal } from './vim.js';
+import { vimCmdTyped, vimNormal } from './vim.js';
 import { updateEdit } from './edit.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { updateBrowser, drawBrowser } from './browser.js';
 import { updateSpriteEditor, drawSpriteEditor, saveSpritesToDisk } from './sprite_editor.js';
-import {
-    updateMapEditor,
-    drawMapEditor,
-    mapTextInput,
-    saveMapToDisk,
-    loadMapFromDisk,
-} from './map_editor.js';
+import { updateMapEditor, drawMapEditor, saveMapToDisk, loadMapFromDisk } from './map_editor.js';
 import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import {
     updateMusicEditor,
@@ -47,36 +41,15 @@ import {
 // ─── Text input event handler ────────────────────────────────────────────────
 
 function onTextInput(ch: string) {
-    if (st.activeTab === TAB_MAP && (st.mapResizeMode || st.mapRenameMode)) {
-        mapTextInput(ch);
-        return;
-    }
-    if (st.activeTab === TAB_SFX && st.sfxRenaming) {
-        st.sfxRenameTxt = (st.sfxRenameTxt + ch).slice(0, 8);
-        return;
-    }
-    if (st.activeTab === TAB_MUSIC && st.musRenaming) {
-        st.musRenameTxt = (st.musRenameTxt + ch).slice(0, 8);
-        return;
-    }
+    // The prompts (find, go to, rename, …) read the keyboard with ui.textField
     if (st.activeTab !== TAB_CODE) return;
     if (st.brMode) return;
     if (modKey()) return;
-
-    if (st.findMode) {
-        if (st.findField === 0) st.findText += ch;
-        else st.replaceText += ch;
-        return;
-    }
-
-    if (st.gotoMode) {
-        if (ch >= '0' && ch <= '9') st.gotoText += ch;
-        return;
-    }
+    if (st.findMode || st.gotoMode) return;
 
     if (st.vimEnabled && st.vim !== 'insert') {
         if (st.vim === 'command') {
-            st.vimCmd += ch;
+            vimCmdTyped(ch);
         } else {
             vimNormal(ch);
         }

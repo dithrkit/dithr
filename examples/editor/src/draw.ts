@@ -39,6 +39,7 @@ import {
 } from './config.js';
 import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
+import { printPrompt } from './prompt.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, closeFile } from './buffer.js';
 
@@ -410,7 +411,8 @@ export function drawEditor() {
     fillRect(footer, FOOTBG);
     const footTextY = footY + Math.floor((footer.h - CH) / 2);
     if (st.vimEnabled && st.vim === 'command') {
-        gfx.print(`:${st.vimCmd}_`, gutterPx, footTextY, FG);
+        gfx.print(':', gutterPx, footTextY, FG);
+        printPrompt('vim', st.vimCmd, gutterPx + CW, footTextY, FG);
     } else {
         let modeStr = '';
         if (st.vimEnabled) {

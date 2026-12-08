@@ -8,6 +8,7 @@ import { st } from './state.js';
 import { CW, CH, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
+import { printPrompt, promptField } from './prompt.js';
 
 // ─── SFX types ───────────────────────────────────────────────────────────────
 
@@ -447,21 +448,16 @@ export function updateSfxEditor(_dt: number) {
 
     // ── SFX rename mode ──
     if (st.sfxRenaming) {
-        if (key.btnp(key.ESCAPE)) {
+        const name = promptField('sfxName', st.sfxRenameTxt, { max: 8 });
+
+        st.sfxRenameTxt = name.text;
+        if (name.cancelled) {
             st.sfxRenaming = false;
-            return;
-        }
-        if (key.btnp(key.ENTER)) {
+        } else if (name.submitted) {
             sfxNames[st.sfxSel] = st.sfxRenameTxt;
             st.sfxRenaming = false;
             st.sfxDirty = true;
-            return;
         }
-        if (key.btnp(key.BACKSPACE) && st.sfxRenameTxt.length > 0) {
-            st.sfxRenameTxt = st.sfxRenameTxt.slice(0, -1);
-            return;
-        }
-        // Text input handled by onTextInput in main.js
         return;
     }
 
@@ -1170,7 +1166,7 @@ function drawSfxList() {
     gfx.print('\u25B6', 28, tbY + 3, st.sfxSel < 63 ? FG : GUTFG);
     // SFX name (after nav arrows)
     if (st.sfxRenaming) {
-        gfx.print(`${st.sfxRenameTxt}_`, 40, tbY + 3, NOTE_COL);
+        printPrompt('sfxName', st.sfxRenameTxt, 40, tbY + 3, NOTE_COL);
     } else if (sfxNames[st.sfxSel]) {
         gfx.print(sfxNames[st.sfxSel], 40, tbY + 3, GUTFG);
     }
