@@ -42,6 +42,12 @@
 
 ### Fixed
 
+- Editor example: search matches stay highlighted only while the find prompt
+  is open. They used to stay after Escape, with no way to clear them, and came
+  back the next time the editor started.
+- Editor example: on macOS, Cmd+Option+F opens find and replace. Cmd+H is
+  taken by the system to hide the window; Ctrl+H still works on every
+  platform.
 - Editor example: the help overlay showed the apostrophe as the key that
   toggles Vim mode. The key is the backtick, and the help now says so.
 - Editor example: holding the mouse button on the map's minimap no longer

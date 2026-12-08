@@ -218,8 +218,9 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.F)) {
+            // With Alt it opens replace: on macOS, Cmd+H hides the window instead
             st.findMode = true;
-            st.findReplace = false;
+            st.findReplace = key.btn(key.LALT) || key.btn(key.RALT);
             st.findField = 0;
             return;
         }
