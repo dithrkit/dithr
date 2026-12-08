@@ -27,7 +27,6 @@ in the browser via WebAssembly.
 - **256-colour palette** with draw palette, screen palette, and transparency
 - **Sprite sheet** rendering with flip, stretch-blit, and per-sprite flags
 - **Tilemap** support with multiple levels, layers, and object queries
-- **Post-processing** pipeline: CRT, scanlines, bloom, chromatic aberration
 - **Sound effects & music** via SDL3_mixer (MP3, OGG, WAV)
 - **Keyboard, mouse, and gamepad** input with a virtual action-mapping layer
 - **Collision helpers** — rect, circle, point-in-shape, circle-vs-rect tests
@@ -227,18 +226,16 @@ docs/          Documentation
 
 The `examples/` directory contains playable demo carts:
 
-| Example           | Description                                        |
-| ----------------- | -------------------------------------------------- |
-| `hello_world`     | Minimal starter — prints text on screen            |
-| `tilemap`         | Multi-layer tilemap with camera scrolling          |
-| `audio_demo`      | Sound effects and music playback                   |
-| `platformer`      | Side-scrolling platformer with tile collision      |
-| `spritemark`      | Bunnymark-style sprite benchmark (SOA data layout) |
-| `postfx_demo`     | Post-processing effects showcase                   |
-| `transition_demo` | Screen transitions — fade, wipe, dissolve          |
-| `synth_demo`      | Procedural sound synthesis with the synth API      |
-| `touch_demo`      | Multi-touch input — finger trails and taps         |
-| `editor`          | Built-in sprite, map, music, and SFX editors       |
+| Example       | Description                                        |
+| ------------- | -------------------------------------------------- |
+| `hello_world` | Minimal starter — prints text on screen            |
+| `tilemap`     | Multi-layer tilemap with camera scrolling          |
+| `audio_demo`  | Sound effects and music playback                   |
+| `platformer`  | Side-scrolling platformer with tile collision      |
+| `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout) |
+| `synth_demo`  | Procedural sound synthesis with the synth API      |
+| `touch_demo`  | Multi-touch input — finger trails and taps         |
+| `editor`      | Built-in sprite, map, music, and SFX editors       |
 
 Run any example after building:
 

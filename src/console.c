@@ -13,7 +13,6 @@
 #include "graphics.h"
 #include "input.h"
 #include "mouse.h"
-#include "postfx.h"
 #include "runtime.h"
 #include "touch.h"
 
@@ -27,7 +26,7 @@ static void prv_console_cleanup(dtr_console_t *con);
 static bool prv_load_cart_assets(dtr_console_t *con);
 static void prv_render_pause_overlay(dtr_console_t *con);
 static void prv_render_error_overlay(dtr_console_t *con);
-static void prv_present_frame(dtr_console_t *con, bool effects);
+static void prv_present_frame(dtr_console_t *con);
 #if DEV_BUILD
 static SDL_EnumerationResult
     SDLCALL prv_scan_src_cb(void *userdata, const char *dirname, const char *fname);
@@ -99,7 +98,6 @@ static void prv_console_cleanup(dtr_console_t *con)
     con->prev_code     = NULL;
     con->prev_code_len = 0;
 #endif
-    dtr_postfx_destroy(con->postfx);
     dtr_particles_destroy(con->particles);
     dtr_ui_destroy(con->ui);
     con->ui = NULL;
@@ -576,12 +574,6 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
 
     // --- Event bus ---
     con->events = dtr_event_create(con->runtime->ctx);
-
-    // --- PostFX ---
-    con->postfx = dtr_postfx_create(con->fb_width, con->fb_height);
-    if (con->cart->meta.default_postfx[0] != '\0') {
-        dtr_postfx_use(con->postfx, con->cart->meta.default_postfx);
-    }
 
     // --- Tween pool ---
     dtr_tween_init(&con->tween);
@@ -1171,7 +1163,7 @@ void dtr_console_iterate(dtr_console_t *con)
     }
 #endif
 
-    prv_present_frame(con, true);
+    prv_present_frame(con);
 
     // Drain microtasks
     dtr_runtime_drain_jobs(con->runtime);
@@ -1220,10 +1212,6 @@ bool dtr_console_reload(dtr_console_t *con)
     char           code_full[1024];
     dtr_runtime_t *new_rt = NULL;
     uint64_t       t_start;
-
-    // PostFX snapshot for auto-preservation
-    dtr_postfx_entry_t saved_pfx[DTR_POSTFX_MAX_STACK];
-    int32_t            saved_pfx_count = 0;
 
     // Camera / draw state snapshot
     int32_t  saved_cam_x    = 0;
@@ -1384,17 +1372,10 @@ bool dtr_console_reload(dtr_console_t *con)
         saved_custom_font = con->graphics->custom_font;
     }
 
-    // ---- 2c. Snapshot postfx stack ----
-    if (con->postfx != NULL && con->postfx->count > 0) {
-        saved_pfx_count = con->postfx->count;
-        SDL_memcpy(
-            saved_pfx, con->postfx->stack, (size_t)saved_pfx_count * sizeof(dtr_postfx_entry_t));
-    }
-
-    // ---- 2d. Snapshot fixed-update accumulator ----
+    // ---- 2c. Snapshot fixed-update accumulator ----
     saved_fixed_acc = con->fixed_acc;
 
-    // ---- 2e. Snapshot tween pool ----
+    // ---- 2d. Snapshot tween pool ----
     saved_tween = con->tween;
 
     // ---- 3. Create new runtime in temporary ----
@@ -1500,14 +1481,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_free(saved_json);
     }
 
-    // ---- 6b. Restore postfx stack ----
-    if (saved_pfx_count > 0 && con->postfx != NULL) {
-        con->postfx->count = saved_pfx_count;
-        SDL_memcpy(
-            con->postfx->stack, saved_pfx, (size_t)saved_pfx_count * sizeof(dtr_postfx_entry_t));
-    }
-
-    // ---- 6c. Restore camera / draw state ----
+    // ---- 6b. Restore camera / draw state ----
     if (con->graphics != NULL) {
         con->graphics->camera_x     = saved_cam_x;
         con->graphics->camera_y     = saved_cam_y;
@@ -1524,22 +1498,19 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(con->graphics->transparent, saved_transparent, sizeof(saved_transparent));
         con->graphics->custom_font = saved_custom_font;
 
-        // Reset in-progress transition to avoid stale visuals
-        SDL_memset(&con->graphics->transition, 0, sizeof(con->graphics->transition));
-
         // Reset draw list in case reload hit mid-batch
         con->graphics->draw_list.active = false;
         con->graphics->draw_list.count  = 0;
     }
 
-    // ---- 6d. Restore fixed-update accumulator ----
+    // ---- 6c. Restore fixed-update accumulator ----
     con->fixed_acc = saved_fixed_acc;
 
-    // ---- 6e. Restore tween pool (in-flight tweens survive hot-reload) ----
+    // ---- 6d. Restore tween pool (in-flight tweens survive hot-reload) ----
     con->tween = saved_tween;
 
     /*
-     * ---- 6f. Particle pool already survives — it's heap-allocated and the
+     * ---- 6e. Particle pool already survives — it's heap-allocated and the
      * runtime swap doesn't touch it.  Nothing to do. ----
      */
 
@@ -1831,10 +1802,8 @@ bool dtr_console_reload_assets(dtr_console_t *con)
 
 /**
  * \brief           Convert the framebuffer to the screen texture and present.
- *
- * \param[in]       effects  Apply the active transition and postfx stack.
  */
-static void prv_present_frame(dtr_console_t *con, bool effects)
+static void prv_present_frame(dtr_console_t *con)
 {
     void     *locked;
     int       pitch;
@@ -1849,10 +1818,6 @@ static void prv_present_frame(dtr_console_t *con, bool effects)
         dst = (pitch == row_bytes) ? (uint32_t *)locked : con->graphics->pixels;
 
         dtr_gfx_flip_to(con->graphics, dst);
-        if (effects) {
-            dtr_gfx_transition_update_buf(con->graphics, dst);
-            dtr_postfx_apply(con->postfx, dst, con->fb_width, con->fb_height);
-        }
         dtr_gfx_rgba_to_argb(dst, count);
 
         if (dst != (uint32_t *)locked) {
@@ -1891,7 +1856,7 @@ static void prv_render_pause_overlay(dtr_console_t *con)
     center_y = con->fb_height / 2 - 3;
     dtr_gfx_print(gfx, "PAUSED", center_x, center_y, 7);
 
-    prv_present_frame(con, false);
+    prv_present_frame(con);
 }
 
 // ------------------------------------------------------------------
@@ -1977,5 +1942,5 @@ static void prv_render_error_overlay(dtr_console_t *con)
     dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, 6);
 #endif
 
-    prv_present_frame(con, false);
+    prv_present_frame(con);
 }

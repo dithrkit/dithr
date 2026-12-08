@@ -120,7 +120,6 @@ All engine APIs are available as globals — no imports needed:
 | `evt`     | Event bus                       |
 | `tween`   | Tweening / easing               |
 | `ui`      | Immediate-mode UI               |
-| `postfx`  | Post-processing effects         |
 | `sys`     | System (timing, logging, files) |
 | `math`    | Math utilities                  |
 | `cart`    | Cart metadata                   |

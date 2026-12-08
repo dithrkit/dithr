@@ -124,21 +124,6 @@ The map renderer blits visible tiles row-by-row. Non-patterned tiles
 | `circ` / `circfill` | Midpoint algorithm, scalar   |
 | `print`             | 1 px per glyph pixel, scalar |
 
-### Post-processing — `postfx`
-
-Effects run on the full framebuffer after `_draw()`, touching every
-pixel.
-
-| Effect     | Cost                                  |
-| ---------- | ------------------------------------- |
-| CRT        | 2 passes (vignette + shift per pixel) |
-| SCANLINES  | 1 pass (skip every other row)         |
-| BLOOM      | 1 pass (threshold + brighten)         |
-| ABERRATION | 1 pass (offset R and B channels)      |
-
-Each stacked effect adds a full-screen pass. Limit the stack to 2–3
-effects in practice.
-
 ## SIMD
 
 The engine auto-selects the best SIMD backend at compile time:
@@ -220,12 +205,6 @@ dominant per-frame costs are usually:
 | Sprite blit (`prv_blit_span`)    | `src/graphics.c` — 8-wide unrolled |
 | Palette flip (`dtr_gfx_flip_to`) | `src/graphics.c` — SIMD LUT gather |
 | Tilemap iteration                | `src/graphics.c` `dtr_gfx_tilemap` |
-| Active screen transitions        | `src/graphics.c` transition update |
-| Stacked postfx effects           | `src/postfx.c` per-pixel passes    |
-
-`dtr_gfx_transition_update_buf` and `dtr_postfx_apply` early-out when no
-transition is active and the postfx stack is empty respectively, so
-adding either feature only costs cycles when actually used.
 
 For per-function CPU time, the simplest cross-platform option is the
 `spritemark` example, which prints a steady-state FPS readout in the
@@ -256,9 +235,6 @@ Each benchmark prints `name iters=N ns/iter=X.X` lines so results can
 be diffed across commits. Add new files to `tests/perf/CMakeLists.txt`
 via `dtr_add_perf_test(name source.c)` — they are auto-tagged with the
 `perf` CTest label and stay out of the coverage gate.
-
-For native post-processing, use the dedicated `perf_postfx` benchmark. It measures a full 320×180 identity effect and provides a stable
-baseline for detecting per-pixel callback regressions.
 
 ## General Tips
 

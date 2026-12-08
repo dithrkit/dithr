@@ -61,7 +61,6 @@ typedef struct dtr_console {
     dtr_input_state_t   *input;
     dtr_event_bus_t     *events;
     dtr_cart_t          *cart;
-    dtr_postfx_t        *postfx;
     dtr_tween_t          tween;
     dtr_particles_t     *particles;
     dtr_ui_t            *ui;

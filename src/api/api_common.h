@@ -83,7 +83,6 @@ void dtr_mouse_api_register(JSContext *ctx, JSValue global);
 void dtr_pad_api_register(JSContext *ctx, JSValue global);
 void dtr_input_api_register(JSContext *ctx, JSValue global);
 void dtr_evt_api_register(JSContext *ctx, JSValue global);
-void dtr_postfx_api_register(JSContext *ctx, JSValue global);
 void dtr_math_api_register(JSContext *ctx, JSValue global);
 void dtr_cart_api_register(JSContext *ctx, JSValue global);
 void dtr_sys_api_register(JSContext *ctx, JSValue global);

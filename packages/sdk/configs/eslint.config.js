@@ -16,7 +16,6 @@ const DITHR_GLOBALS = {
     mouse: "readonly",
     mus: "readonly",
     pad: "readonly",
-    postfx: "readonly",
     sfx: "readonly",
     synth: "readonly",
     sys: "readonly",

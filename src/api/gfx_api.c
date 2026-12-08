@@ -732,50 +732,6 @@ static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-// ---- Screen transitions -----------------------------------------------
-
-static JSValue js_gfx_fade(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    dtr_gfx_fade(
-        GFX(ctx), dtr_api_opt_u8(ctx, argc, argv, 0, 0), dtr_api_opt_int(ctx, argc, argv, 1, 30));
-    return JS_UNDEFINED;
-}
-
-static JSValue js_gfx_wipe(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    dtr_gfx_wipe(GFX(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_u8(ctx, argc, argv, 1, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 2, 30));
-    return JS_UNDEFINED;
-}
-
-static JSValue js_gfx_dissolve(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    if (argc >= 3 && JS_ToBool(ctx, argv[2])) {
-        dtr_gfx_dissolve_reverse(GFX(ctx),
-                                 dtr_api_opt_u8(ctx, argc, argv, 0, 0),
-                                 dtr_api_opt_int(ctx, argc, argv, 1, 30));
-    } else {
-        dtr_gfx_dissolve(GFX(ctx),
-                         dtr_api_opt_u8(ctx, argc, argv, 0, 0),
-                         dtr_api_opt_int(ctx, argc, argv, 1, 30));
-    }
-    return JS_UNDEFINED;
-}
-
-static JSValue
-js_gfx_transitioning(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    (void)argc;
-    (void)argv;
-    return JS_NewBool(ctx, dtr_gfx_transitioning(GFX(ctx)));
-}
-
 // ---- Draw list (sprite batch) -----------------------------------------
 
 static JSValue js_gfx_dl_begin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1297,10 +1253,6 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("poke", 2, js_gfx_poke),
     JS_CFUNC_DEF("peek", 1, js_gfx_peek),
     JS_CFUNC_DEF("exportPNG", 1, js_gfx_export_png),
-    JS_CFUNC_DEF("fade", 2, js_gfx_fade),
-    JS_CFUNC_DEF("wipe", 3, js_gfx_wipe),
-    JS_CFUNC_DEF("dissolve", 3, js_gfx_dissolve),
-    JS_CFUNC_DEF("transitioning", 0, js_gfx_transitioning),
     JS_CFUNC_DEF("dlBegin", 0, js_gfx_dl_begin),
     JS_CFUNC_DEF("dlEnd", 0, js_gfx_dl_end),
     JS_CFUNC_DEF("dlSpr", 8, js_gfx_dl_spr),

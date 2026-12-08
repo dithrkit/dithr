@@ -33,4 +33,3 @@ endfunction()
 
 dtr_add_perf_test(perf_blit       perf_blit.c)
 dtr_add_perf_test(perf_primitives perf_primitives.c)
-dtr_add_perf_test(perf_postfx      perf_postfx.c LINK_LIB dithr_core)

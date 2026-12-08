@@ -25,11 +25,11 @@ and uses SDL3 for windowing, rendering, input, and audio.
       │Runtime  │   │  Graphics   │   │   Audio   │
       │(QuickJS)│   │ (Software)  │   │(SDL_mixer)│
       └─────────┘   └─────────────┘   └───────────┘
-           │               │
-      ┌────┴────┐    ┌─────┴──────┐
-      │ JS API  │    │  PostFX    │
-      │ Bindings│    │ (Software) │
-      └─────────┘    └────────────┘
+           │
+      ┌────┴────┐
+      │ JS API  │
+      │ Bindings│
+      └─────────┘
 ```
 
 ## Lifecycle — SDL_MAIN_USE_CALLBACKS
@@ -72,7 +72,6 @@ typedef struct dtr_console {
     dtr_input_state_t *  input;      // virtual action map
     dtr_event_bus_t *    events;     // JS event bus
     dtr_cart_t *         cart;       // loaded cart data
-    dtr_postfx_t *       postfx;    // post-processing
 
     // timing, flags, dimensions...
 } dtr_console_t;
@@ -91,7 +90,6 @@ Each frame proceeds as:
       at a constant step size determined by `timing.ups`.
     - Calls the JS `_update(dt)` callback.
     - Calls the JS `_draw()` callback.
-    - Applies post-processing (if any effects are active).
     - Uploads the framebuffer to an SDL texture and presents it.
     - Flushes the event bus.
 
@@ -176,12 +174,6 @@ A lightweight pub/sub system:
 - `on()` returns a handle for later `off()`. `once()` auto-removes after
   first fire.
 
-## Post-Processing (`postfx.h` / `postfx.c`)
-
-A stack of software post-processing effects applied to the framebuffer after
-`_draw()`. Built-in effects: CRT, scanlines, bloom, chromatic aberration. Each
-effect has configurable intensity. The stack can be saved/restored.
-
 ## Collision Helpers (`api/col_api.c`)
 
 Pure-math collision functions exposed as the `col` JS namespace:
@@ -213,12 +205,12 @@ changes every 200 ms. When a change is detected (or the user presses **F5**),
 
 1. Read new JS source from disk.
 2. Call the JS `_save()` callback (if defined) to capture game state.
-3. Snapshot camera, palette, draw state, custom font, and PostFX stack.
+3. Snapshot camera, palette, draw state and custom font.
 4. Create a fresh QuickJS runtime and register all API namespaces.
 5. Evaluate the new source — on failure, the old runtime stays intact.
 6. Tear down the old runtime; clear and rebind the event bus.
 7. Call `_restore(state)` with the saved state (if `_save` returned a value).
-8. Restore PostFX, camera, draw state, custom font; reset transition and draw list.
+8. Restore camera, draw state and custom font; reset the draw list.
 9. Call `_init()` and emit `sys:cart_load`.
 10. Update file watch timestamps and log elapsed time.
 
@@ -274,7 +266,6 @@ src/
 ├── gamepad.c/h         Gamepad state (up to 4)
 ├── cart.c/h            Cart loading and persistence
 ├── cart_import.c/h     Asset import (sprites, maps, audio)
-├── postfx.c/h          Post-processing pipeline
 ├── font.h              Built-in bitmap font data
 └── api/
     ├── api_common.h    Shared helper macros for API bindings
@@ -288,7 +279,6 @@ src/
     ├── evt_api.c       evt.* namespace
     ├── sfx_api.c       sfx.* namespace
     ├── mus_api.c       mus.* namespace
-    ├── postfx_api.c    postfx.* namespace
     ├── math_api.c      math.* namespace
     ├── cart_api.c      cart.* namespace
     ├── sys_api.c       sys.* namespace

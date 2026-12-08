@@ -6,7 +6,6 @@ set(DITHR_CORE_SOURCES
     graphics.c
     graphics_state.c
     graphics_sprite_meta.c
-    graphics_transitions.c
     graphics_sheet.c
     audio.c
     input.c
@@ -15,7 +14,6 @@ set(DITHR_CORE_SOURCES
     event.c
     cart.c
     cart_import.c
-    postfx.c
     api/api_register.c
     api/gfx_api.c
     api/map_api.c
@@ -26,7 +24,6 @@ set(DITHR_CORE_SOURCES
     api/pad_api.c
     api/input_api.c
     api/evt_api.c
-    api/postfx_api.c
     api/math_api.c
     api/cart_api.c
     api/sys_api.c

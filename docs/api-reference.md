@@ -1,6 +1,6 @@
 # API Reference
 
-dithr exposes **20 namespaces** to cart JavaScript code. All functions are
+dithr exposes **19 namespaces** to cart JavaScript code. All functions are
 available as globals on their namespace object (e.g. `gfx.cls()`).
 
 ## Quick Start
@@ -54,8 +54,7 @@ build/release/Release/dithr path/to/cart.json
 
 `examples/hello_world` is the same cart with a `package.json` for
 TypeScript builds. Larger examples in `examples/` show audio
-(`audio_demo`), tilemaps (`tilemap`), touch input (`touch_demo`), and
-post-processing (`postfx_demo`).
+(`audio_demo`), tilemaps (`tilemap`), and touch input (`touch_demo`).
 
 ---
 
@@ -90,7 +89,7 @@ reloads:
 
 If `_save()` returns `undefined` (or is not defined), `_restore()` is not
 called. The engine also auto-preserves camera, palette, draw state, custom
-font, PostFX stack, and draw list across reloads.
+font, and draw list across reloads.
 
 ```js
 function _save() {
@@ -258,19 +257,6 @@ row-major order.
 | `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)          |
 | `color`  | `col?`           | —       | Set the current draw colour (default 7)                                 |
 | `cursor` | `x?, y?`         | —       | Set the text cursor position                                            |
-
-### Screen transitions
-
-Transitions overlay the framebuffer after flip and run for a fixed number of
-frames. Only one transition is active at a time — starting a new one replaces
-the current.
-
-| Function        | Parameters                | Returns | Description                                                         |
-| --------------- | ------------------------- | ------- | ------------------------------------------------------------------- |
-| `fade`          | `col?, frames?`           | —       | Fade the screen towards palette colour `col` over `frames` (def 30) |
-| `wipe`          | `dir?, col?, frames?`     | —       | Wipe from one edge. Directions: 0=left, 1=right, 2=up, 3=down       |
-| `dissolve`      | `col?, frames?, reverse?` | —       | Random pixel dissolve; `reverse` reveals the new scene              |
-| `transitioning` |                           | `bool`  | Is a transition currently playing?                                  |
 
 ### Draw list (sprite batch)
 
@@ -609,62 +595,6 @@ mus.play(1, 500); // 500 ms fade
 // Fade out
 mus.stop(1000);
 ```
-
----
-
-## `postfx` — Post-Processing
-
-Effects are managed as a stack applied after `_draw()`.
-
-| Function    | Parameters               | Returns      | Description                                                                    |
-| ----------- | ------------------------ | ------------ | ------------------------------------------------------------------------------ |
-| `push`      | `effect_id?, intensity?` | —            | Push an effect. `intensity` defaults to 1.0                                    |
-| `pop`       |                          | —            | Pop the top effect                                                             |
-| `clear`     |                          | —            | Remove all effects                                                             |
-| `set`       | `index, param, value`    | —            | Set a parameter on the effect at stack index                                   |
-| `use`       | `name`                   | chain object | Activate an effect by name. Returns `{ _idx, set(param, value) }` for chaining |
-| `stack`     | `names[]`                | —            | Clear and push an array of effects by name                                     |
-| `available` |                          | `string[]`   | List built-in effect names                                                     |
-| `save`      |                          | —            | Snapshot the current effect stack                                              |
-| `restore`   |                          | —            | Restore a saved snapshot                                                       |
-| `useShader` | `shader`                 | `false`      | Reserved; GPU shader programs are not supported                                |
-
-### Effect constants
-
-`postfx.NONE` `postfx.CRT` `postfx.SCANLINES` `postfx.BLOOM`
-`postfx.ABERRATION` `postfx.TINT` `postfx.INVERT`
-
-### Effect parameters
-
-All effects accept a `strength` parameter (0.0–1.0) controlling intensity.
-
-| Effect       | Behaviour                                                                                           |
-| ------------ | --------------------------------------------------------------------------------------------------- |
-| `CRT`        | Vignette darkening + colour-channel horizontal shift. Higher strength = more shift and darker edges |
-| `SCANLINES`  | Darkens every other row. Factor = 1 − strength × 0.4                                                |
-| `BLOOM`      | Brightens luminant pixels. Threshold = 200 − strength × 100; boost = 1 + strength × 0.3             |
-| `ABERRATION` | Chromatic aberration. Offset = floor(strength × 2 + 0.5) pixels; R shifts left, B shifts right      |
-| `TINT`       | Blend toward RGB parameters 0–2 at the selected strength                                            |
-| `INVERT`     | Invert RGB channels toward their complement                                                         |
-
-```js
-// Apply a CRT + scanline stack
-postfx.stack(["CRT", "SCANLINES"]);
-
-// Fine-tune parameters
-postfx.use("CRT").set(0, 0.6);
-
-// Flash aberration on damage
-postfx.push(postfx.ABERRATION, 1.0);
-// ... after a few frames:
-postfx.pop();
-
-// Native tint; parameters are RGB 0-255
-postfx.use("TINT").set(0, 255).set(1, 64).set(2, 32);
-```
-
-`useShader` currently returns `false`; actual GPU shaders are not part of the
-software/native/WASM pipeline.
 
 ---
 

@@ -65,11 +65,6 @@ interface DithrTweenHandle {
     done: Promise<void>;
 }
 
-interface DithrPostfxChain {
-    _idx: number;
-    set(param: number, value: number): DithrPostfxChain;
-}
-
 interface DithrPerfResult {
     cpu: number;
     update_ms: number;
@@ -221,12 +216,6 @@ interface DithrGfx {
     fillp(pattern?: number): void;
     color(col?: number): void;
     cursor(x?: number, y?: number): void;
-
-    // Screen transitions
-    fade(col?: number, frames?: number): void;
-    wipe(dir?: number, col?: number, frames?: number): void;
-    dissolve(col?: number, frames?: number, reverse?: boolean): void;
-    transitioning(): boolean;
 
     // Draw list (sprite batch)
     dlBegin(): void;
@@ -576,32 +565,6 @@ interface DithrMus {
     getVolume(): number;
     playing(): boolean;
     current(): number;
-}
-
-// ---------------------------------------------------------------------------
-// postfx — Post-Processing
-// ---------------------------------------------------------------------------
-
-interface DithrPostfx {
-    push(effect_id?: number | string, intensity?: number): void;
-    pop(): void;
-    clear(): void;
-    set(index: number, param: number, value: number): void;
-    use(name: string): DithrPostfxChain | undefined;
-    stack(names: string[]): void;
-    available(): string[];
-    save(): void;
-    restore(): void;
-    /** GPU shader programs are not supported by the native/WASM renderer. */
-    useShader(shader: string): false;
-
-    readonly NONE: number;
-    readonly CRT: number;
-    readonly SCANLINES: number;
-    readonly BLOOM: number;
-    readonly ABERRATION: number;
-    readonly TINT: number;
-    readonly INVERT: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1249,7 +1212,6 @@ declare const input: DithrInput;
 declare const evt: DithrEvt;
 declare const sfx: DithrSfx;
 declare const mus: DithrMus;
-declare const postfx: DithrPostfx;
 declare const math: DithrMath;
 declare const cart: DithrCart;
 declare const sys: DithrSys;

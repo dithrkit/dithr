@@ -47,17 +47,17 @@ Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
   `Event` / `Iterate` / `Quit` → `dtr_console_create/event/iterate/destroy`.
   Never add `SDL_Init`, `SDL_Quit`, a `main()` loop, or `SDL_Delay` frame caps.
 - `dtr_console_t` (`console.h`) owns every subsystem: runtime, graphics, audio,
-  input, events, cart, postfx. API bindings reach it via
+  input, events, cart. API bindings reach it via
   `JS_GetContextOpaque(ctx)`.
 - Frame: input snapshot → fixed-step `_fixedUpdate(dt)` 0..N times →
-  `_update(dt)` → `_draw()` → postfx → palette flip to ARGB texture → present →
+  `_update(dt)` → `_draw()` → palette flip to ARGB texture → present →
   flush event bus.
 - **Graphics is SDL-free.** `graphics.c` includes `console_defs.h`, not
   `console.h`, so it can be built/tested without SDL. Keep it that way.
 - **Memory**: always use `DTR_MALLOC` / `DTR_CALLOC` / `DTR_REALLOC` /
   `DTR_FREE`. `console_defs.h` maps them to libc; `console.h` remaps to SDL.
 - Hot paths (see `docs/performance-guide.md`): sprite blit / `sprBatch`, palette
-  flip, tilemap, transitions, postfx. SIMD code must keep all four backends in
+  flip, tilemap. SIMD code must keep all four backends in
   `simd.h` (SSE2, NEON, wasm-simd128, scalar) working and equivalent.
 - `buildCommand` in `cart.json` is only honoured in `DEV_BUILD` (debug /
   `release-dev` presets), which also enables hot reload.
@@ -122,7 +122,7 @@ ctest --test-dir build/debug -R test_graphics   # single suite
   `dithr_core_test` when you need internal engine symbols.
 - On Linux/macOS run the `asan` preset for memory-sensitive changes
   (graphics, cart import, runtime). LSan suppressions: `tests/lsan_suppressions.txt`.
-- Parsers / importers / postfx have fuzz targets in `tests/fuzz/`; extend them
+- Parsers / importers have fuzz targets in `tests/fuzz/`; extend them
   when you add new input-handling surface.
 - JS-side tests:
     - `test_editor_ui` drives the editor example with scripted keys and mouse.

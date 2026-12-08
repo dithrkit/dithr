@@ -155,7 +155,6 @@ typedef struct dtr_cart_meta {
     char version[32];
     char description[256];
     char id[128];
-    char default_postfx[32];
 } dtr_cart_meta_t;
 
 // ------------------------------------------------------------------------
