@@ -6,23 +6,24 @@
 #include "../audio.h"
 #include "api_common.h"
 
-#define AUD(ctx) (dtr_api_get_console(ctx)->audio)
+#define AUD(ctx)   (dtr_api_get_console(ctx)->audio)
+#define SYNTH(ctx) (dtr_api_get_console(ctx)->synth)
 
 // mus.play(n) → bool
 static JSValue js_mus_play(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    return JS_NewBool(ctx, dtr_synth_music_play(AUD(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0)));
+    return JS_NewBool(
+        ctx, dtr_synth_music_play(SYNTH(ctx), AUD(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0)));
 }
 
 // mus.stop()
 static JSValue js_mus_stop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    (void)ctx;
     (void)this_val;
     (void)argc;
     (void)argv;
-    dtr_synth_music_stop();
+    dtr_synth_music_stop(SYNTH(ctx));
     return JS_UNDEFINED;
 }
 
@@ -32,7 +33,7 @@ static JSValue js_mus_playing(JSContext *ctx, JSValueConst this_val, int argc, J
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewBool(ctx, dtr_synth_music_current() >= 0);
+    return JS_NewBool(ctx, dtr_synth_music_current(SYNTH(ctx)) >= 0);
 }
 
 // mus.current() → pattern index, or -1
@@ -41,7 +42,7 @@ static JSValue js_mus_current(JSContext *ctx, JSValueConst this_val, int argc, J
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewInt32(ctx, dtr_synth_music_current());
+    return JS_NewInt32(ctx, dtr_synth_music_current(SYNTH(ctx)));
 }
 
 static const JSCFunctionListEntry js_mus_funcs[] = {

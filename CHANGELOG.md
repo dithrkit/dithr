@@ -14,6 +14,9 @@
 - Hot reload watches the whole cart folder, so assets beside `cart.json` reload
   even when the code is built into `dist/`. A TypeScript file no longer causes
   a reload by itself; the rebuilt `.js` does.
+- Sound effects, music and tween Promises belong to each running cart instead
+  of the whole process, so two carts can run side by side, as the editor and
+  the game will.
 
 ### Fixed
 

@@ -81,8 +81,9 @@ The new **host** owns everything there is only one of per process.
   PRs: every example must produce the same frames before and after the split.
 - The dev runtime is a host with an editor program and, while the game plays, a
   game program.
-- The synth store moves into each program's audio state and the tween promise
-  tables move into its tween pool. SDL3 gives every `SDL_OpenAudioDevice` call
+- The synth store and the tween promise tables become part of each program.
+  The synth store exists even without a sound device, because `synth.set` must
+  work without one. SDL3 gives every `SDL_OpenAudioDevice` call
   its own logical device, so each program has its own volume, and closing the
   game's device silences it at once.
 - A program renders into its own ARGB buffer. The host uploads that buffer to

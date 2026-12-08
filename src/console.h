@@ -51,20 +51,22 @@ typedef struct dtr_console {
     SDL_Renderer *renderer;
     SDL_Texture  *screen_tex;
 
-    dtr_runtime_t       *runtime;
-    dtr_graphics_t      *graphics;
-    dtr_audio_t         *audio;
-    dtr_key_state_t     *keys;
-    dtr_mouse_state_t   *mouse;
-    dtr_gamepad_state_t *gamepads;
-    dtr_touch_state_t   *touch;
-    dtr_input_state_t   *input;
-    dtr_event_bus_t     *events;
-    dtr_cart_t          *cart;
-    dtr_tween_t          tween;
-    dtr_particles_t     *particles;
-    dtr_ui_t            *ui;
-    dtr_ui_pointer_t     ui_pointer;          /**< Which rect holds each mouse button (ui.press) */
+    dtr_runtime_t        *runtime;
+    dtr_graphics_t       *graphics;
+    dtr_audio_t          *audio;
+    dtr_synth_store_t    *synth; // sound effects, music and their voices
+    dtr_key_state_t      *keys;
+    dtr_mouse_state_t    *mouse;
+    dtr_gamepad_state_t  *gamepads;
+    dtr_touch_state_t    *touch;
+    dtr_input_state_t    *input;
+    dtr_event_bus_t      *events;
+    dtr_cart_t           *cart;
+    dtr_tween_t           tween;
+    dtr_tween_promises_t *tween_promises; // Promise callbacks of the tweens (tween_api.c)
+    dtr_particles_t      *particles;
+    dtr_ui_t             *ui;
+    dtr_ui_pointer_t      ui_pointer;         /**< Which rect holds each mouse button (ui.press) */
     char   text_typed[DTR_UI_TEXT_TYPED_MAX]; /**< UTF-8 text typed this frame (ui.textField) */
     size_t text_typed_len;                    /**< Bytes in text_typed */
 
