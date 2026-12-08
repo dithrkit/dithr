@@ -38,34 +38,48 @@ The engine uses SDL's callback-driven architecture instead of a traditional
 `main()` loop. SDL provides the real entry point; the engine implements four
 callbacks:
 
-| Callback         | File     | Engine function         |
-| ---------------- | -------- | ----------------------- |
-| `SDL_AppInit`    | `main.c` | `dtr_console_create()`  |
-| `SDL_AppEvent`   | `main.c` | `dtr_console_event()`   |
-| `SDL_AppIterate` | `main.c` | `dtr_console_iterate()` |
-| `SDL_AppQuit`    | `main.c` | `dtr_console_destroy()` |
+| Callback         | File     | Engine function      |
+| ---------------- | -------- | -------------------- |
+| `SDL_AppInit`    | `main.c` | `dtr_host_create()`  |
+| `SDL_AppEvent`   | `main.c` | `dtr_host_event()`   |
+| `SDL_AppIterate` | `main.c` | `dtr_host_iterate()` |
+| `SDL_AppQuit`    | `main.c` | `dtr_host_destroy()` |
 
 This means:
 
 - There is **no `SDL_Init` / `SDL_Quit`** in engine code — SDL owns the
   process lifecycle.
 - There is **no `SDL_Delay`** framerate cap — SDL manages timing.
-- **Restart** is handled inside `SDL_AppIterate` by destroying and recreating
-  the console.
+- **Restart** (`sys.restart()`) is handled by the host, which replaces the
+  console and keeps the window.
+
+## Host (`host.h` / `host.c`)
+
+`dtr_host_t` owns what there is one of per window: the SDL window, its
+renderer and screen texture, the presentation (`display.scaleMode`),
+fullscreen, and the window size. It creates the console, handles window events
+itself (quit, resize, F11) and passes the rest on with pointer and touch
+positions converted to the console's screen pixels. After each console frame
+it uploads the framebuffer and presents it, then carries out the console's
+requests to hot-reload or restart.
+
+The console never touches the window: `sys.setFullscreen`, `sys.windowSize`
+and `sys.textInput` go through `con->host`, which is NULL for a console created
+without one (as in most tests). This split lets the dev runtime run more than
+one console in a process.
 
 ## Console (`console.h` / `console.c`)
 
-`dtr_console_t` is the top-level struct that owns every subsystem:
+`dtr_console_t` runs one cart and owns every subsystem it uses:
 
 ```c
 typedef struct dtr_console {
-    SDL_Window *  window;
-    SDL_Renderer *renderer;
-    SDL_Texture * screen_tex;
+    struct dtr_host *host;           // the window it is shown in, or NULL
 
     dtr_runtime_t *      runtime;    // JS engine
     dtr_graphics_t *     graphics;   // software framebuffer
     dtr_audio_t *        audio;      // synth playback device
+    dtr_synth_store_t *  synth;      // sound effects, music and their voices
     dtr_key_state_t *    keys;       // keyboard
     dtr_mouse_state_t *  mouse;      // mouse
     dtr_gamepad_state_t *gamepads;   // gamepads (up to 4)
@@ -81,17 +95,19 @@ typedef struct dtr_console {
 
 Each frame proceeds as:
 
-1. **Event phase** — `dtr_console_event()` is called once per SDL event.
-   Keyboard, mouse, and gamepad state is updated. The renderer's coordinate
-   system handles letterbox mapping via `SDL_ConvertEventToRenderCoordinates`.
+1. **Event phase** — `dtr_host_event()` is called once per SDL event. The host
+   maps pointer and touch positions through the letterbox with
+   `SDL_ConvertEventToRenderCoordinates`, then `dtr_console_event()` updates
+   keyboard, mouse, touch and gamepad state.
 2. **Iterate phase** — `dtr_console_iterate()`:
     - Copies current input state to previous (for `btnp` detection).
     - Runs the fixed-update accumulator: calls `_fixedUpdate(dt)` 0–N times
       at a constant step size determined by `timing.ups`.
     - Calls the JS `_update(dt)` callback.
     - Calls the JS `_draw()` callback.
-    - Uploads the framebuffer to an SDL texture and presents it.
     - Flushes the event bus.
+3. **Present phase** — the host converts the framebuffer to its SDL texture
+   and presents it.
 
 ## Runtime (`runtime.h` / `runtime.c`)
 
@@ -276,7 +292,8 @@ and tested without linking SDL.
 src/
 ├── main.c              SDL_MAIN_USE_CALLBACKS entry point
 ├── console_defs.h      SDL-free constants, forward types, stdlib memory macros
-├── console.c/h         Top-level state, create/event/iterate/destroy
+├── host.c/h            The window: presentation, window events, restart
+├── console.c/h         One running cart: create/event/iterate/destroy
 ├── runtime.c/h         QuickJS-NG wrapper
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
 ├── audio.c/h           Synth playback device and master volume

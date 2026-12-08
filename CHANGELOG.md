@@ -17,6 +17,9 @@
 - Sound effects, music and tween Promises belong to each running cart instead
   of the whole process, so two carts can run side by side, as the editor and
   the game will.
+- `sys.restart()` keeps the window open instead of closing and reopening it.
+  Internally the window, its presentation and window events now belong to a
+  host that shows the console, which no longer touches the window.
 
 ### Fixed
 

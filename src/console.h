@@ -47,9 +47,7 @@ typedef enum {
  * \brief           Top-level console state that owns every subsystem
  */
 typedef struct dtr_console {
-    SDL_Window   *window;
-    SDL_Renderer *renderer;
-    SDL_Texture  *screen_tex;
+    struct dtr_host *host; /**< The window it is shown in (host.h), or NULL */
 
     dtr_runtime_t        *runtime;
     dtr_graphics_t       *graphics;
@@ -75,7 +73,7 @@ typedef struct dtr_console {
 
     bool running;
     bool paused;
-    bool fullscreen;
+    bool frame_ready; /**< A frame was rendered into graphics for the host to present */
     bool restart;
     bool reload; /**< Hot-reload: re-eval JS without tearing down subsystems */
 
@@ -114,10 +112,6 @@ typedef struct dtr_console {
     } perf_markers[CONSOLE_MAX_PERF_MARKERS];
     int32_t perf_marker_count;
 
-    // Window dimensions (current native window size, initially display.windowWidth/Height)
-    int32_t win_width;
-    int32_t win_height;
-
     // Framebuffer dimensions from cart or compiled default
     int32_t fb_width;
     int32_t fb_height;
@@ -150,6 +144,7 @@ typedef struct dtr_console_options {
     int32_t window_height; // 0 = use cart default; overrides only when both are set
     bool    fullscreen;
     bool    fullscreen_override;
+    bool    mute; // start with the master volume at 0
 } dtr_console_options_t;
 
 // ------------------------------------------------------------------------
@@ -172,7 +167,28 @@ dtr_console_t *dtr_console_create(const char *cart_path);
 dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_options_t *options);
 
 /**
+ * \brief           Load a cart without running it: dtr_console_create_ex up
+ *                  to, not including, its code
+ *
+ * Lets a host attach a window before the cart's code first runs.
+ * \param[in]       cart_path: Path to cart.json
+ * \param[in]       options: Optional startup overrides
+ * \return          Console pointer on success, NULL on failure
+ */
+dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options_t *options);
+
+/**
+ * \brief           Run an opened cart: evaluate its code, emit sys:cart_load
+ *                  and call _init()
+ * \param[in]       con: Console from dtr_console_open
+ */
+void dtr_console_boot(dtr_console_t *con);
+
+/**
  * \brief           Process a single SDL event
+ *
+ * Pointer and touch coordinates must already be in the console's screen
+ * pixels: the host converts them. Window events only notify the cart.
  * \param[in]       con: Console instance
  * \param[in]       event: SDL event to handle
  */
@@ -180,6 +196,8 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event);
 
 /**
  * \brief           Run one frame (called each iteration by SDL)
+ *
+ * Renders into con->graphics and sets con->frame_ready; the host presents it.
  * \param[in]       con: Console instance
  */
 void dtr_console_iterate(dtr_console_t *con);
@@ -189,15 +207,6 @@ void dtr_console_iterate(dtr_console_t *con);
  * \param[in]       con: Console instance
  */
 void dtr_console_destroy(dtr_console_t *con);
-
-/**
- * \brief           Resize the native window
- * \param[in]       con: Console instance
- * \param[in]       width: Window width in screen coordinates (1 to CONSOLE_MAX_WINDOW_SIZE)
- * \param[in]       height: Window height in screen coordinates (1 to CONSOLE_MAX_WINDOW_SIZE)
- * \return          true if the window was resized, false otherwise (always false on the web)
- */
-bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t height);
 
 /**
  * \brief           Hot-reload JS code without tearing down subsystems.
