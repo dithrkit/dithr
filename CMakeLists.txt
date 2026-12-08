@@ -385,6 +385,7 @@ endif()
 install(FILES
     packages/sdk/templates/blank.ts
     packages/sdk/templates/platformer.ts
+    packages/sdk/templates/palette.hex
     packages/sdk/types/dithr.d.ts
     DESTINATION ${CMAKE_INSTALL_DATADIR}/dithr/templates
 )

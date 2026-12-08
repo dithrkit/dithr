@@ -36,6 +36,16 @@ for (const [label, args] of [
         // Every project is TypeScript
         const cart = JSON.parse(fs.readFileSync(path.join(projectDir, "cart.json"), "utf-8"));
         assert.equal(cart.code, "dist/main.js");
+
+        // A 16-colour starter palette, starting black, ending peach
+        assert.equal(cart.display.palette, "palette.hex");
+        const palette = fs
+            .readFileSync(path.join(projectDir, "palette.hex"), "utf-8")
+            .trim()
+            .split("\n");
+        assert.equal(palette.length, 16);
+        assert.equal(palette[0], "000000");
+        assert.equal(palette[15], "ffccaa");
         assert.match(cart.buildCommand, /src\/main\.ts/);
         assert.ok(fs.existsSync(path.join(projectDir, "src", "main.ts")));
         assert.ok(fs.existsSync(path.join(projectDir, "tsconfig.json")));

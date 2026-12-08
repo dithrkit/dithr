@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Demonstrates multi-touch input: finger positions, movement and taps",
   "display": {
+    "palette": "palette.hex",
     "width": 320,
     "height": 180,
     "windowWidth": 960,

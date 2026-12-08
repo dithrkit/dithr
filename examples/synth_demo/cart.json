@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Demonstrates procedural sound synthesis with the synth API",
   "display": {
+    "palette": "palette.hex",
     "width": 320,
     "height": 180,
     "windowWidth": 960,

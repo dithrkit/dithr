@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "A minimal text editor built on the dithr fantasy console",
   "display": {
+    "palette": "palette.hex",
     "width": 640,
     "height": 360,
     "windowWidth": 1280,
