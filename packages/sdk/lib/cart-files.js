@@ -13,7 +13,7 @@ const DEV_ROOT_FILES = new Set([
 
 // Root-level files with these extensions are treated as runtime data (for
 // example save files or editor output read with sys.readFile)
-const RUNTIME_DATA_EXTENSIONS = new Set([".hex", ".json", ".mp3", ".ogg", ".png", ".txt", ".wav"]);
+const RUNTIME_DATA_EXTENSIONS = new Set([".hex", ".json", ".png", ".txt"]);
 
 // cart.json keys whose values are not runtime file references
 const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "web"]);
@@ -72,7 +72,7 @@ function addReferencedFiles(root, files, value) {
  * List the files a cart needs at runtime, relative to the cart directory.
  *
  * Includes cart.json, the `code` entry point, everything under `assets/`,
- * files referenced from cart.json (sprite sheets, sounds, maps), and
+ * files referenced from cart.json (sprite sheets, sound data, maps), and
  * root-level data files. Source code, tooling config, dotfiles and
  * dependencies are left out.
  *

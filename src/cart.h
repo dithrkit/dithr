@@ -14,8 +14,6 @@ extern "C" {
 #endif // __cplusplus
 
 #define DTR_CART_MAX_MAPS      CONSOLE_MAX_MAPS
-#define DTR_CART_MAX_SFX       256
-#define DTR_CART_MAX_MUSIC     64
 #define DTR_CART_PERSIST_SLOTS 64
 #define DTR_CART_MAX_DSLOTS    DTR_CART_PERSIST_SLOTS
 #define DTR_CART_MAX_KV        64
@@ -122,8 +120,6 @@ typedef struct dtr_cart_runtime {
 
 typedef struct dtr_cart_audio {
     int32_t channels;
-    int32_t frequency;
-    int32_t buffer_size;
 } dtr_cart_audio_t;
 
 // ------------------------------------------------------------------------
@@ -177,17 +173,13 @@ struct dtr_cart {
     size_t code_len;
 
     // Asset paths from cart.json
-    char    sprite_sheet_path[512];
-    char    sprite_flags_path[512];
-    char    synth_sfx_path[512];   /**< audio.sfx: the editor's sfx.json */
-    char    synth_music_path[512]; /**< audio.music: the editor's music.json */
-    char    code_path[512];
-    char    build_command[512];
-    char    map_paths[DTR_CART_MAX_MAPS][512];
-    char    sfx_paths[DTR_CART_MAX_SFX][512];
-    int32_t sfx_count;
-    char    music_paths[DTR_CART_MAX_MUSIC][512];
-    int32_t music_count;
+    char sprite_sheet_path[512];
+    char sprite_flags_path[512];
+    char synth_sfx_path[512];   /**< audio.sfx: the editor's sfx.json */
+    char synth_music_path[512]; /**< audio.music: the editor's music.json */
+    char code_path[512];
+    char build_command[512];
+    char map_paths[DTR_CART_MAX_MAPS][512];
 
     // Map levels
     dtr_map_level_t *maps[DTR_CART_MAX_MAPS];

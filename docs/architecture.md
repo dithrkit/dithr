@@ -23,7 +23,7 @@ and uses SDL3 for windowing, rendering, input, and audio.
            ▼               ▼  ▼               ▼
       ┌─────────┐   ┌─────────────┐   ┌───────────┐
       │Runtime  │   │  Graphics   │   │   Audio   │
-      │(QuickJS)│   │ (Software)  │   │(SDL_mixer)│
+      │(QuickJS)│   │ (Software)  │   │  (synth)  │
       └─────────┘   └─────────────┘   └───────────┘
            │
       ┌────┴────┐
@@ -65,7 +65,7 @@ typedef struct dtr_console {
 
     dtr_runtime_t *      runtime;    // JS engine
     dtr_graphics_t *     graphics;   // software framebuffer
-    dtr_audio_t *        audio;      // SDL3_mixer wrapper
+    dtr_audio_t *        audio;      // synth playback device
     dtr_key_state_t *    keys;       // keyboard
     dtr_mouse_state_t *  mouse;      // mouse
     dtr_gamepad_state_t *gamepads;   // gamepads (up to 4)
@@ -158,14 +158,15 @@ Three layers of input:
 
 ## Audio (`audio.h` / `audio.c`)
 
-Wraps SDL3_mixer 3.2.0:
+All sound comes from the synth. `audio.c` opens one SDL playback device
+(`synth_device`) and sets its gain from the master volume.
 
-- **Sound effects** (`sfx` namespace) — loaded from cart assets, played on
-  numbered channels with volume control.
-- **Music** (`mus` namespace) — streamed playback with crossfade support.
-- **Synth** (`synth` namespace) — each voice is an SDL audio stream whose
-  callback generates samples, bound to the synth's own playback device
-  (`synth_device`). SDL mixes the bound streams; SDL3_mixer is not involved.
+- **Synth** (`synth` namespace) — each of the 4 voices is an SDL audio stream
+  whose callback generates samples, bound to `synth_device`. SDL mixes the
+  bound streams.
+- **Sound effects** (`sfx` namespace) — plays SFX slots on those voices,
+  picking a free channel when asked.
+- **Music** (`mus` namespace) — the music player below.
 - **Synth data and music** — `audio.sfx` and `audio.music` in `cart.json` load
   the editor's `sfx.json` and `music.json` (`synth_json.c`) into the synth's
   64 SFX slots and 64 music patterns. The music player in `api/synth_api.c`
@@ -267,7 +268,7 @@ src/
 ├── console.c/h         Top-level state, create/event/iterate/destroy
 ├── runtime.c/h         QuickJS-NG wrapper
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
-├── audio.c/h           SDL3_mixer wrapper and the synth playback device
+├── audio.c/h           Synth playback device and master volume
 ├── input.c/h           Virtual input mapping
 ├── event.c/h           Event bus
 ├── mouse.c/h           Mouse state

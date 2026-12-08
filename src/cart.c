@@ -61,9 +61,7 @@ void dtr_cart_defaults(dtr_cart_t *cart)
     cart->runtime.stack_limit = CONSOLE_JS_STACK_KB * 1024;
 
     // Audio defaults
-    cart->audio.channels    = CONSOLE_AUDIO_CHANNELS;
-    cart->audio.frequency   = CONSOLE_AUDIO_FREQ;
-    cart->audio.buffer_size = CONSOLE_AUDIO_BUFFER;
+    cart->audio.channels = CONSOLE_AUDIO_CHANNELS;
 
     // Meta defaults
     SDL_strlcpy(cart->meta.title, "Untitled", sizeof(cart->meta.title));
@@ -279,79 +277,11 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     // --- audio ---
     sub = JS_GetPropertyStr(ctx, root, "audio");
     if (JS_IsObject(sub)) {
-        cart->audio.channels    = prv_json_int(ctx, sub, "channels", CONSOLE_AUDIO_CHANNELS);
-        cart->audio.frequency   = prv_json_int(ctx, sub, "frequency", CONSOLE_AUDIO_FREQ);
-        cart->audio.buffer_size = prv_json_int(ctx, sub, "bufferSize", CONSOLE_AUDIO_BUFFER);
+        cart->audio.channels = prv_json_int(ctx, sub, "channels", CONSOLE_AUDIO_CHANNELS);
         prv_json_str(ctx, sub, "sfx", cart->synth_sfx_path, sizeof(cart->synth_sfx_path), "");
         prv_json_str(ctx, sub, "music", cart->synth_music_path, sizeof(cart->synth_music_path), "");
     }
     JS_FreeValue(ctx, sub);
-
-    // --- sfx (array of file paths) ---
-    {
-        JSValue arr;
-
-        arr = JS_GetPropertyStr(ctx, root, "sfx");
-        if (JS_IsArray(arr)) {
-            JSValue len_val;
-            int32_t arr_len;
-
-            len_val = JS_GetPropertyStr(ctx, arr, "length");
-            JS_ToInt32(ctx, &arr_len, len_val);
-            JS_FreeValue(ctx, len_val);
-
-            cart->sfx_count = (arr_len > DTR_CART_MAX_SFX) ? DTR_CART_MAX_SFX : arr_len;
-            for (int32_t idx = 0; idx < cart->sfx_count; ++idx) {
-                JSValue elem;
-
-                elem = JS_GetPropertyUint32(ctx, arr, (uint32_t)idx);
-                if (JS_IsString(elem)) {
-                    const char *str;
-
-                    str = JS_ToCString(ctx, elem);
-                    if (str != NULL) {
-                        SDL_strlcpy(cart->sfx_paths[idx], str, sizeof(cart->sfx_paths[idx]));
-                        JS_FreeCString(ctx, str);
-                    }
-                }
-                JS_FreeValue(ctx, elem);
-            }
-        }
-        JS_FreeValue(ctx, arr);
-    }
-
-    // --- music (array of file paths) ---
-    {
-        JSValue arr;
-
-        arr = JS_GetPropertyStr(ctx, root, "music");
-        if (JS_IsArray(arr)) {
-            JSValue len_val;
-            int32_t arr_len;
-
-            len_val = JS_GetPropertyStr(ctx, arr, "length");
-            JS_ToInt32(ctx, &arr_len, len_val);
-            JS_FreeValue(ctx, len_val);
-
-            cart->music_count = (arr_len > DTR_CART_MAX_MUSIC) ? DTR_CART_MAX_MUSIC : arr_len;
-            for (int32_t idx = 0; idx < cart->music_count; ++idx) {
-                JSValue elem;
-
-                elem = JS_GetPropertyUint32(ctx, arr, (uint32_t)idx);
-                if (JS_IsString(elem)) {
-                    const char *str;
-
-                    str = JS_ToCString(ctx, elem);
-                    if (str != NULL) {
-                        SDL_strlcpy(cart->music_paths[idx], str, sizeof(cart->music_paths[idx]));
-                        JS_FreeCString(ctx, str);
-                    }
-                }
-                JS_FreeValue(ctx, elem);
-            }
-        }
-        JS_FreeValue(ctx, arr);
-    }
 
     // --- code (inline or path) ---
     {
@@ -582,24 +512,10 @@ bool dtr_cart_validate(dtr_cart_t *cart)
     }
 
     // Audio channels
-    if (cart->audio.channels < 0 || cart->audio.channels > CONSOLE_MAX_CHANNELS) {
+    if (cart->audio.channels < 0) {
         SDL_Log("Cart: audio.channels %d out of range, clamped", cart->audio.channels);
         cart->audio.channels = CONSOLE_AUDIO_CHANNELS;
         valid                = false;
-    }
-
-    // Audio frequency
-    if (cart->audio.frequency < 8000 || cart->audio.frequency > 96000) {
-        SDL_Log("Cart: audio.frequency %d out of range, clamped", cart->audio.frequency);
-        cart->audio.frequency = CONSOLE_AUDIO_FREQ;
-        valid                 = false;
-    }
-
-    // Audio buffer size
-    if (cart->audio.buffer_size < 256 || cart->audio.buffer_size > 8192) {
-        SDL_Log("Cart: audio.buffer_size %d out of range, clamped", cart->audio.buffer_size);
-        cart->audio.buffer_size = CONSOLE_AUDIO_BUFFER;
-        valid                   = false;
     }
 
     // Clamp memory limits

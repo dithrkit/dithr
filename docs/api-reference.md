@@ -53,8 +53,8 @@ build/release/Release/dithr path/to/cart.json
 ```
 
 `examples/hello_world` is the same cart with a `package.json` for
-TypeScript builds. Larger examples in `examples/` show audio
-(`audio_demo`), tilemaps (`tilemap`), and touch input (`touch_demo`).
+TypeScript builds. Larger examples in `examples/` show synth sound
+(`synth_demo`), tilemaps (`tilemap`), and touch input (`touch_demo`).
 
 ---
 
@@ -551,49 +551,48 @@ evt.emit("coin_collected", { value: 10 });
 
 ## `sfx` — Sound Effects
 
-| Function    | Parameters              | Returns | Description                                                                                                                                                                                                                                                                                                        |
-| ----------- | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `play`      | `id?, channel?, loops?` | `int`   | Play a sound and return the channel used (−1 if nothing played). `channel` −1 (default) = first free channel; when all are busy, one not looping forever is reused (−1 is returned if every channel loops forever). `loops` = extra repeats: 0 (default) plays once, 2 plays three times, −1 repeats until stopped |
-| `stop`      | `channel?`              | —       | Stop a channel (−1 = all)                                                                                                                                                                                                                                                                                          |
-| `volume`    | `vol?, channel?`        | —       | Set volume 0.0 – 1.0. `channel` −1 (default) = all                                                                                                                                                                                                                                                                 |
-| `getVolume` | `channel?`              | `float` | Get channel volume                                                                                                                                                                                                                                                                                                 |
-| `playing`   | `channel?`              | `bool`  | Is the channel playing? (−1, the default, = any)                                                                                                                                                                                                                                                                   |
+Plays the synth sound effects a cart loads from `audio.sfx` in `cart.json`
+(see [Cart Format](cart-format.md#sound-and-music)), or defines with
+`synth.set`. There are four channels, shared with `mus` and `synth`.
+
+| Function  | Parameters     | Returns | Description                                                                                                                                                                                                                                  |
+| --------- | -------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play`    | `n?, channel?` | `int`   | Play sound effect `n` (0–63) and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
+| `stop`    | `channel?`     | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                      |
+| `playing` | `channel?`     | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                              |
 
 ```js
 // Play a jump sound on any free channel
 sfx.play(0);
 
-// Loop an engine hum on channel 3, half volume
-sfx.volume(0.5, 3);
-sfx.play(2, 3, -1);
-
-// Stop all channels
-sfx.stop(-1);
+// Keep an engine hum on channel 3 (a sound effect with a loop plays until stopped)
+sfx.play(2, 3);
+sfx.stop(3);
 ```
 
 ---
 
 ## `mus` — Music
 
-| Function    | Parameters                     | Returns | Description                                                                                              |
-| ----------- | ------------------------------ | ------- | -------------------------------------------------------------------------------------------------------- |
-| `play`      | `id?, fade_ms?, channel_mask?` | —       | Play a music track, looping until stopped. `fade_ms` fades it in. `channel_mask` is reserved and ignored |
-| `stop`      | `fade_ms?`                     | —       | Stop music with optional fade-out (default 0 = immediate)                                                |
-| `volume`    | `vol?`                         | —       | Set music volume 0.0 – 1.0                                                                               |
-| `getVolume` |                                | `float` | Get current music volume                                                                                 |
-| `playing`   |                                | `bool`  | Is music playing?                                                                                        |
-| `current`   |                                | `int`   | Current music index, or -1 when none is active                                                           |
+Plays the music patterns a cart loads from `audio.music` in `cart.json`.
+Each pattern plays up to four sound effects at once, one per channel, and
+moves on to the next pattern when its slowest sound effect ends. A pattern
+flagged loop-back jumps back to the nearest earlier loop-start pattern (or
+pattern 0), and one flagged stop ends the music.
+
+| Function  | Parameters | Returns | Description                                                                                                             |
+| --------- | ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `play`    | `n?`       | `bool`  | Play from pattern `n` (0–63), stopping any music already playing. `false` if that pattern is empty or there is no audio |
+| `stop`    |            | —       | Stop the music and the channels it was using                                                                            |
+| `playing` |            | `bool`  | Is music playing?                                                                                                       |
+| `current` |            | `int`   | The pattern playing, or −1                                                                                              |
 
 ```js
-// Start looping the title theme, then crossfade to gameplay music
-mus.play(0); // play track 0
-mus.volume(0.8);
+// Title theme from pattern 0, then the level music from pattern 8
+mus.play(0);
+mus.play(8);
 
-// Later, crossfade to track 1
-mus.play(1, 500); // 500 ms fade
-
-// Fade out
-mus.stop(1000);
+mus.stop();
 ```
 
 ---
@@ -751,9 +750,9 @@ if (score > hi) {
 
 ### Audio
 
-| Function | Parameters | Returns | Description                                                       |
-| -------- | ---------- | ------- | ----------------------------------------------------------------- |
-| `volume` | `vol?`     | `float` | Get or set master volume (0.0–1.0). Scales all sfx and music gain |
+| Function | Parameters | Returns | Description                                              |
+| -------- | ---------- | ------- | -------------------------------------------------------- |
+| `volume` | `vol?`     | `float` | Get or set master volume (0.0–1.0). Scales every channel |
 
 ### Display
 
@@ -1510,7 +1509,7 @@ function _update(dt) {
 Create, edit and play back procedural sound effects at runtime. Each SFX
 slot holds a 32-note pattern with per-note waveform, volume and effect
 settings. Up to 64 SFX slots and 4 simultaneous playback channels are
-supported.
+supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Definitions
 

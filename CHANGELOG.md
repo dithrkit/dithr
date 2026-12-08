@@ -13,12 +13,21 @@
   `docs/cart-format.md`.
 - `audio.sfx` and `audio.music` in `cart.json` load the editor's `sfx.json`
   and `music.json` into the synth when the cart starts, and again when they
-  change during development. A new C music player plays the patterns. It is
-  not yet reachable from JavaScript: `mus.play(n)` switches to it in a later
-  change.
+  change during development. `mus.play(n)` plays the patterns.
 
 ### Changed
 
+- **Breaking:** `sfx` and `mus` play the synth's sound effects and music
+  patterns instead of audio files, on the synth's 4 channels.
+  `sfx.play(n, channel?)` plays sound effect `n` and returns the channel used;
+  its `loops` argument is gone (a sound effect with a loop plays until
+  stopped). `mus.play(n)` plays from pattern `n` and returns whether it
+  started; `fade_ms` and `channel_mask` are gone, and `mus.stop()` takes no
+  fade. `sfx.volume`, `sfx.getVolume`, `mus.volume` and `mus.getVolume` are
+  removed; use `sys.volume` for the master volume. With no channel given,
+  `sfx.stop()` and `sfx.playing()` leave out the channels the music is using.
+- `sys.limit("max_channels")` is now 4, the synth's channel count.
+  `audio.channels` in `cart.json` only turns sound off (0) or on.
 - The synth plays through its own SDL audio device instead of SDL3_mixer
   tracks. It sounds the same; this prepares for removing SDL3_mixer.
 
@@ -53,6 +62,19 @@
   Aseprite sprite importer. `cart.json` `maps` now reads only the editor's
   `map.json` format, and skips any other file with a log message. The editor's
   "Export .tmj" command is gone too. PNG sprite sheets still load.
+- **Breaking:** audio file playback and the SDL3_mixer dependency. The
+  `sfx` and `music` file lists in `cart.json` are no longer read, `.wav`,
+  `.ogg` and `.mp3` files are no longer hot-reloaded or packaged as runtime
+  data, and the `DTR_MAX_CHANNELS` CMake option is gone. Make sounds in the
+  editor and load them with `audio.sfx` and `audio.music`. The `audio_demo`
+  example is removed; `synth_demo` shows the synth. New projects from
+  `dithrkit create` no longer get `assets/sfx` and `assets/music` folders.
+- **Breaking:** `audio.frequency` and `audio.bufferSize` in `cart.json`, and
+  `audio.frequency` and `audio.buffer` in `sys.config()`, are removed, along
+  with the `DTR_AUDIO_FREQ` and `DTR_AUDIO_BUFFER` CMake options. The buffer
+  size was never applied, and the synth always renders at 44100 Hz; the audio
+  device now opens in the output's own format. Carts that still set the keys
+  load as before.
 
 ## 0.9.0
 

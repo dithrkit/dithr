@@ -534,19 +534,15 @@ interface DithrEvt {
 
 interface DithrSfx {
     /**
-     * Play sound `id`. `channel` -1 (default) picks the first free channel;
-     * when all are busy it reuses one that is not looping forever (and plays
-     * nothing if every channel loops forever). `loops` is the number of extra
-     * repeats: 0 (default) plays once, -1 repeats until stopped.
+     * Play synth sound effect `n` (0-63) on `channel` (0-3). The default, -1,
+     * picks a channel the music is not using, a silent one if it can. On a
+     * channel the music is using, the next pattern or `mus.stop()` cuts it off.
      * @returns The channel used, or -1 if nothing was played.
      */
-    play(id?: number, channel?: number, loops?: number): number;
-    /** Stop `channel`, or every channel when -1 (default). */
+    play(n?: number, channel?: number): number;
+    /** Stop `channel`; -1 (default) stops every channel the music is not using. */
     stop(channel?: number): void;
-    /** Set the volume (0-1) of `channel`, or of every channel when -1 (default). */
-    volume(vol?: number, channel?: number): void;
-    getVolume(channel?: number): number;
-    /** Whether `channel` is playing; -1 (default) checks every channel. */
+    /** Whether `channel` is playing; -1 (default) checks the channels the music is not using. */
     playing(channel?: number): boolean;
 }
 
@@ -556,14 +552,15 @@ interface DithrSfx {
 
 interface DithrMus {
     /**
-     * Play music track `id`, looping until stopped, fading in over `fade_ms`.
-     * `channel_mask` is reserved and ignored.
+     * Play the cart's music from pattern `n` (0-63), following each pattern's
+     * loop and stop flags. Any music already playing stops first.
+     * @returns false if pattern `n` has no sound effects or there is no audio.
      */
-    play(id?: number, fade_ms?: number, channel_mask?: number): void;
-    stop(fade_ms?: number): void;
-    volume(vol?: number): void;
-    getVolume(): number;
+    play(n?: number): boolean;
+    /** Stop the music, and the channels it was using. */
+    stop(): void;
     playing(): boolean;
+    /** The pattern playing, or -1. */
     current(): number;
 }
 

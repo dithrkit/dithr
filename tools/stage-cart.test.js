@@ -16,12 +16,12 @@ test("stageCart excludes development files and preserves runtime files", (t) => 
 
     fs.mkdirSync(path.join(sourceDir, "dist"), { recursive: true });
     fs.mkdirSync(path.join(sourceDir, "src"), { recursive: true });
-    fs.mkdirSync(path.join(sourceDir, "assets", "sfx"), { recursive: true });
+    fs.mkdirSync(path.join(sourceDir, "assets", "sound"), { recursive: true });
     fs.mkdirSync(path.join(sourceDir, "node_modules", "package"), { recursive: true });
     fs.writeFileSync(path.join(sourceDir, "cart.json"), JSON.stringify({ code: "dist/main.js" }));
     fs.writeFileSync(path.join(sourceDir, "dist", "main.js"), "game");
     fs.writeFileSync(path.join(sourceDir, "src", "main.ts"), "source");
-    fs.writeFileSync(path.join(sourceDir, "assets", "sfx", "jump.wav"), "sound");
+    fs.writeFileSync(path.join(sourceDir, "assets", "sound", "sfx.json"), "{}");
     fs.writeFileSync(path.join(sourceDir, "node_modules", "package", "index.js"), "dependency");
     fs.writeFileSync(path.join(sourceDir, "map.json"), "{}");
     fs.writeFileSync(path.join(sourceDir, "package.json"), "{}");
@@ -32,8 +32,8 @@ test("stageCart excludes development files and preserves runtime files", (t) => 
 
     assert.equal(fs.readFileSync(path.join(outputDir, "dist", "main.js"), "utf-8"), "game");
     assert.equal(
-        fs.readFileSync(path.join(outputDir, "assets", "sfx", "jump.wav"), "utf-8"),
-        "sound",
+        fs.readFileSync(path.join(outputDir, "assets", "sound", "sfx.json"), "utf-8"),
+        "{}",
     );
     assert.equal(fs.readFileSync(path.join(outputDir, "map.json"), "utf-8"), "{}");
     assert.equal(fs.existsSync(path.join(outputDir, "src")), false);

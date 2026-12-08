@@ -6,7 +6,6 @@
         "${workspaceFolder}/src",
         "${workspaceFolder}/build/debug/_deps/sdl3-src/include",
         "${workspaceFolder}/build/debug/_deps/sdl3_image-src/include",
-        "${workspaceFolder}/build/debug/_deps/sdl3_mixer-src/include",
         "${workspaceFolder}/build/debug/_deps/quickjs-src"
       ],
       "defines": [],
@@ -24,7 +23,6 @@
         "${workspaceFolder}/src",
         "${workspaceFolder}/build/debug/_deps/sdl3-src/include",
         "${workspaceFolder}/build/debug/_deps/sdl3_image-src/include",
-        "${workspaceFolder}/build/debug/_deps/sdl3_mixer-src/include",
         "${workspaceFolder}/build/debug/_deps/quickjs-src"
       ],
       "defines": [],
@@ -39,7 +37,6 @@
         "${workspaceFolder}/src",
         "${workspaceFolder}/build/debug/_deps/sdl3-src/include",
         "${workspaceFolder}/build/debug/_deps/sdl3_image-src/include",
-        "${workspaceFolder}/build/debug/_deps/sdl3_mixer-src/include",
         "${workspaceFolder}/build/debug/_deps/quickjs-src"
       ],
       "defines": [],

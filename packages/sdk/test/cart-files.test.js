@@ -29,7 +29,7 @@ test("runtimeFiles keeps runtime files and drops source and tooling", (t) => {
         {
             "dist/main.js": "game",
             "src/main.ts": "source",
-            "assets/sfx/jump.wav": "sound",
+            "assets/sound/sfx.json": "{}",
             "assets/sprites/sheet.png": "image",
             "node_modules/pkg/index.js": "dependency",
             "build/web/index.html": "generated",
@@ -47,7 +47,7 @@ test("runtimeFiles keeps runtime files and drops source and tooling", (t) => {
     );
 
     assert.deepEqual(runtimeFiles(dir), [
-        "assets/sfx/jump.wav",
+        "assets/sound/sfx.json",
         "assets/sprites/sheet.png",
         "cart.json",
         "dist/main.js",
@@ -62,8 +62,7 @@ test("runtimeFiles includes files referenced from cart.json outside assets/", (t
         {
             code: "main.js",
             sprites: { sheet: "gfx/sheet.png", flags: "gfx/flags.hex" },
-            sfx: ["sounds/jump.wav"],
-            music: ["sounds/theme.ogg"],
+            audio: { sfx: "sounds/sfx.json", music: "sounds/music.json" },
             maps: ["levels/one.json"],
             web: { shell: "web/shell.html" },
             title: "main.js-like title",
@@ -72,8 +71,8 @@ test("runtimeFiles includes files referenced from cart.json outside assets/", (t
             "main.js": "game",
             "gfx/sheet.png": "image",
             "gfx/flags.hex": "00",
-            "sounds/jump.wav": "sound",
-            "sounds/theme.ogg": "music",
+            "sounds/sfx.json": "{}",
+            "sounds/music.json": "{}",
             "levels/one.json": "{}",
             "web/shell.html": "<html>",
         },
@@ -85,8 +84,8 @@ test("runtimeFiles includes files referenced from cart.json outside assets/", (t
         "gfx/sheet.png",
         "levels/one.json",
         "main.js",
-        "sounds/jump.wav",
-        "sounds/theme.ogg",
+        "sounds/music.json",
+        "sounds/sfx.json",
     ]);
 });
 

@@ -1063,7 +1063,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     aud     = AUD(ctx);
     channel = dtr_api_opt_int(ctx, argc, argv, 5, 0);
 
-    if (aud == NULL || channel < 0 || channel >= aud->num_channels) {
+    if (aud == NULL || channel < 0 || channel >= DTR_SYNTH_CHANNELS) {
         return JS_UNDEFINED;
     }
 
@@ -1589,6 +1589,12 @@ static double prv_pattern_seconds(const dtr_synth_store_t *store, const dtr_synt
     return longest;
 }
 
+/** True if the playing music pattern has an SFX on \p channel. */
+static bool prv_music_uses(const dtr_synth_store_t *store, int32_t channel)
+{
+    return store->mus_pattern >= 0 && store->patterns[store->mus_pattern].sfx[channel] >= 0;
+}
+
 static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern)
 {
     const dtr_synth_pattern_t *pat;
@@ -1599,7 +1605,10 @@ static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_
 
         voice = &store->play[ci];
         if (pat->sfx[ci] < 0) {
-            prv_voice_stop(voice);
+            // Free the channel if the last pattern had it; leave a sound effect alone
+            if (prv_music_uses(store, ci)) {
+                prv_voice_stop(voice);
+            }
             continue;
         }
         prv_ensure_voice(voice, aud);
@@ -1634,7 +1643,9 @@ void dtr_synth_music_stop(void)
         return;
     }
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
-        prv_voice_stop(&store->play[ci]);
+        if (prv_music_uses(store, ci)) {
+            prv_voice_stop(&store->play[ci]);
+        }
     }
     store->mus_pattern = -1;
     store->mus_elapsed = 0.0;
@@ -1690,6 +1701,95 @@ void dtr_synth_music_update(dtr_audio_t *aud, double dt)
         return;
     }
     prv_pattern_start(store, aud, next);
+}
+
+// ------------------------------------------------------------------
+// Sound effects (the sfx namespace)
+// ------------------------------------------------------------------
+
+static bool prv_voice_playing(dtr_synth_voice_t *voice)
+{
+    bool playing;
+
+    if (voice->stream == NULL) {
+        return false;
+    }
+    SDL_LockAudioStream(voice->stream);
+    playing = voice->playing;
+    SDL_UnlockAudioStream(voice->stream);
+    return playing;
+}
+
+int32_t dtr_synth_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel)
+{
+    dtr_synth_store_t *store;
+
+    store = prv_get_store();
+    if (aud == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX || channel >= DTR_SYNTH_CHANNELS) {
+        return -1;
+    }
+
+    /*
+     * Any channel: a silent one the music is not using, else any the music is
+     * not using. A music channel can fall silent before its pattern ends, but
+     * the next pattern would cut the sound effect off
+     */
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS && channel < 0; ++ci) {
+        if (!prv_music_uses(store, ci) && !prv_voice_playing(&store->play[ci])) {
+            channel = ci;
+        }
+    }
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS && channel < 0; ++ci) {
+        if (!prv_music_uses(store, ci)) {
+            channel = ci;
+        }
+    }
+    if (channel < 0) {
+        return -1;
+    }
+
+    prv_ensure_voice(&store->play[channel], aud);
+    if (store->play[channel].stream == NULL) {
+        return -1;
+    }
+    prv_voice_start(&store->play[channel], &store->defs[idx]);
+    return channel;
+}
+
+void dtr_synth_sfx_stop(int32_t channel)
+{
+    dtr_synth_store_t *store;
+
+    store = prv_get_store();
+    if (channel >= 0 && channel < DTR_SYNTH_CHANNELS) {
+        prv_voice_stop(&store->play[channel]);
+        return;
+    }
+    if (channel < 0) {
+        for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+            if (!prv_music_uses(store, ci)) {
+                prv_voice_stop(&store->play[ci]);
+            }
+        }
+    }
+}
+
+bool dtr_synth_sfx_playing(int32_t channel)
+{
+    dtr_synth_store_t *store;
+
+    store = prv_get_store();
+    if (channel >= 0 && channel < DTR_SYNTH_CHANNELS) {
+        return prv_voice_playing(&store->play[channel]);
+    }
+    if (channel < 0) {
+        for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+            if (!prv_music_uses(store, ci) && prv_voice_playing(&store->play[ci])) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // ------------------------------------------------------------------

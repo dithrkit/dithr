@@ -8,16 +8,13 @@ JavaScript entry point, and any asset files the game needs.
 ```
 my-game/
 ├── cart.json               manifest
+├── sfx.json                synth sound effects (saved by the editor)
+├── music.json              synth music patterns (saved by the editor)
 ├── src/
 │   └── main.js             entry-point JS file
 └── assets/
-    ├── sprites/
-    │   └── spritesheet.png indexed sprite sheet
-    ├── sfx/
-    │   ├── jump.wav
-    │   └── coin.ogg
-    └── music/
-        └── theme.mp3
+    └── sprites/
+        └── spritesheet.png indexed sprite sheet
 ```
 
 ## `cart.json` schema
@@ -56,9 +53,7 @@ my-game/
 
     // --- Audio ---
     "audio": {
-        "channels": 8, // mixer channel count (default 8, max 16)
-        "frequency": 44100, // sample rate in Hz (8000–96000)
-        "bufferSize": 2048, // samples per audio buffer (256–8192)
+        "channels": 4, // 0 turns sound off; any other value leaves it on
         "sfx": "sfx.json", // synth sound effects saved by the editor
         "music": "music.json", // synth music patterns saved by the editor
     },
@@ -108,9 +103,7 @@ my-game/
 | `sprites.sheet`          | string | —            | Path to sprite sheet PNG (relative to cart.json)                    |
 | `sprites.tileW`          | int    | 8            | Sprite tile width                                                   |
 | `sprites.tileH`          | int    | 8            | Sprite tile height                                                  |
-| `audio.channels`         | int    | 8            | Mixer channels (max 16)                                             |
-| `audio.frequency`        | int    | 44100        | Sample rate in Hz (8000–96000; out of range → default)              |
-| `audio.bufferSize`       | int    | 2048         | Audio buffer size (256–8192; out of range → default)                |
+| `audio.channels`         | int    | 4            | 0 turns sound off. The synth always has 4 channels                  |
 | `audio.sfx`              | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))  |
 | `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music)) |
 | `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                         |

@@ -383,8 +383,6 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
                 result = JS_NewInt32(ctx, con->cart->sprites.tile_h);
             } else if (SDL_strcmp(path, "audio.channels") == 0) {
                 result = JS_NewInt32(ctx, con->cart->audio.channels);
-            } else if (SDL_strcmp(path, "audio.frequency") == 0) {
-                result = JS_NewInt32(ctx, con->cart->audio.frequency);
             }
             JS_FreeCString(ctx, path);
         }
@@ -420,8 +418,6 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
 
         aud = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, aud, "channels", JS_NewInt32(ctx, con->cart->audio.channels));
-        JS_SetPropertyStr(ctx, aud, "frequency", JS_NewInt32(ctx, con->cart->audio.frequency));
-        JS_SetPropertyStr(ctx, aud, "buffer", JS_NewInt32(ctx, con->cart->audio.buffer_size));
         JS_SetPropertyStr(ctx, obj, "audio", aud);
 
         return obj;
@@ -457,7 +453,7 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
         } else if (SDL_strcmp(key, "max_map_objects") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_OBJECTS);
         } else if (SDL_strcmp(key, "max_channels") == 0) {
-            result = JS_NewInt32(ctx, CONSOLE_MAX_CHANNELS);
+            result = JS_NewInt32(ctx, DTR_SYNTH_CHANNELS);
         } else if (SDL_strcmp(key, "js_heap_mb") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_JS_HEAP_MB);
         } else if (SDL_strcmp(key, "js_stack_kb") == 0) {

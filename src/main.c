@@ -351,7 +351,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
 
 #ifndef DTR_WASM_CART_PATH
     if (app->mute && app->con->audio != NULL) {
-        app->con->audio->master_volume = 0.0f;
+        dtr_audio_set_master_volume(app->con->audio, 0.0f);
     }
 #endif
 
@@ -456,7 +456,7 @@ SDL_AppResult SDL_AppIterate(void *appstate)
         }
 #ifndef __EMSCRIPTEN__
         if (app->mute && app->con->audio != NULL) {
-            app->con->audio->master_volume = 0.0f;
+            dtr_audio_set_master_volume(app->con->audio, 0.0f);
         }
 #endif
     }
