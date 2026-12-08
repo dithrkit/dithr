@@ -219,14 +219,21 @@ function floodFill(sx: number, sy: number, replacement: number) {
     }
 }
 
-/** Convert mouse screen coords to tile coords. Returns null if outside viewport. */
-function screenToTile(mx: number, my: number) {
+/**
+ * The tile under the pointer, or null outside the viewport. It can be a tile
+ * past the edge of the map.
+ */
+function tileUnderPointer() {
     const ts = tileSize();
     const view = mapView();
-    if (!inRect(view, mx, my)) return null;
-    const tx = Math.floor((mx - view.x) / ts) + st.mapCamX;
-    const ty = Math.floor((my - view.y) / ts) + st.mapCamY;
-    return { x: tx, y: ty };
+    const at = ui.cell(view, ts, ts, {
+        firstCol: st.mapCamX,
+        firstRow: st.mapCamY,
+        // every column that shows, the one cut off by the right edge included
+        cols: st.mapCamX + Math.ceil(view.w / ts),
+    });
+
+    return at ? { x: at.col, y: at.row } : null;
 }
 
 /** Paint stamp pattern at tile position (tx,ty). Uses mapStampRect for multi-tile. */
@@ -709,7 +716,7 @@ export function updateMapEditor() {
     if (st.mapSpacePan && !key.btn(key.SPACE)) st.mapSpacePan = false;
 
     // ── Hover tracking ──
-    const hover = screenToTile(mx, my);
+    const hover = tileUnderPointer();
     st.mapHoverX = hover ? hover.x : -1;
     st.mapHoverY = hover ? hover.y : -1;
 
@@ -1083,7 +1090,7 @@ export function updateMapEditor() {
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
 function handlePenEraser(mBtn: boolean, _mPress: boolean, _mRelease: boolean, _ts: number) {
-    const hover = screenToTile(mouse.x(), mouse.y());
+    const hover = tileUnderPointer();
     if (!hover) return;
 
     if (mBtn) {
@@ -1148,7 +1155,7 @@ function handlePenEraser(mBtn: boolean, _mPress: boolean, _mRelease: boolean, _t
 
 function handleFill(mPress: boolean) {
     if (!mPress) return;
-    const hover = screenToTile(mouse.x(), mouse.y());
+    const hover = tileUnderPointer();
     if (!hover) return;
     const mw = map.width();
     const mh = map.height();
@@ -1158,7 +1165,7 @@ function handleFill(mPress: boolean) {
 }
 
 function handleRect(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
-    const hover = screenToTile(mouse.x(), mouse.y());
+    const hover = tileUnderPointer();
     if (!hover) return;
 
     if (mPress && st.mapRectAnchor === null) {
@@ -1187,7 +1194,7 @@ function handleRect(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
 }
 
 function handleSelection(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
-    const hover = screenToTile(mouse.x(), mouse.y());
+    const hover = tileUnderPointer();
     if (!hover) return;
 
     // Click while float exists — move or drop
