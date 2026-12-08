@@ -825,7 +825,7 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
             continue;
         }
 
-        // Layers carry their own size: an LDtk level's size is in pixels
+        // Layers carry their own size, which can differ from the level's
         old_w = layer->width;
         old_h = layer->height;
         if (old_w == new_w && old_h == new_h) {

@@ -8,8 +8,8 @@
 
 #include "api/api_common.h"
 #include "cart.h"
-#include "cart_import.h"
 #include "graphics.h"
+#include "map_json.h"
 #include "runtime.h"
 #include "test_harness.h"
 
@@ -358,32 +358,26 @@ static void test_map_resize_layer_smaller_than_level(void)
     DTR_PASS();
 }
 
-static bool prv_write_text(const char *path, const char *text)
-{
-    FILE *file = fopen(path, "wb");
-    bool  ok;
-
-    if (file == NULL) {
-        return false;
-    }
-    ok = fputs(text, file) >= 0;
-    return (fclose(file) == 0) && ok;
-}
-
-/** Import a map file into slot 0 and check the size is in cells before and after resize. */
-static void prv_check_imported_resize(const char *path, const char *json, bool ldtk)
+static void test_map_resize_loaded_level_keeps_cell_units(void)
 {
     test_ctx_t      *tc;
     dtr_map_level_t *level = NULL;
-    bool             ok;
+    char             json[1024];
+
+    // A map.json level of 16x8 cells on a 16 px grid, with tile 3 at (1, 0)
+    SDL_strlcpy(json,
+                "{\"width\":16,\"height\":8,\"tileW\":16,\"tileH\":16,"
+                "\"layers\":[{\"name\":\"g\",\"type\":\"tilelayer\",\"data\":[0,3",
+                sizeof(json));
+    for (int32_t cell = 2; cell < 16 * 8; ++cell) {
+        SDL_strlcat(json, ",0", sizeof(json));
+    }
+    SDL_strlcat(json, "]}]}", sizeof(json));
 
     tc = prv_setup();
     prv_register(tc, dtr_map_api_register);
-    DTR_ASSERT(prv_write_text(path, json));
-    ok = ldtk ? dtr_import_ldtk(path, &level, tc->rt->ctx) :
-                dtr_import_tiled(path, &level, tc->rt->ctx);
-    (void)remove(path);
-    DTR_ASSERT(ok && level != NULL);
+    DTR_ASSERT(dtr_map_json_parse(tc->rt->ctx, json, SDL_strlen(json), 8, 8, &level));
+    DTR_ASSERT(level != NULL);
     tc->con.cart->maps[0]     = level;
     tc->con.cart->map_count   = 1;
     tc->con.cart->current_map = 0;
@@ -401,23 +395,6 @@ static void prv_check_imported_resize(const char *path, const char *json, bool l
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(19, 9)"), 0);
 
     prv_teardown(tc);
-}
-
-static void test_map_resize_imported_levels_keep_cell_units(void)
-{
-    // 256x128 px at a 16 px grid: 16x8 cells
-    prv_check_imported_resize("_test_resize.ldtk",
-                              "{\"levels\":[{\"pxWid\":256,\"pxHid\":128,"
-                              "\"layerInstances\":[{\"__type\":\"Tiles\",\"__gridSize\":16,"
-                              "\"gridTiles\":[{\"px\":[16,0],\"t\":3}]}]}]}",
-                              true);
-
-    // The same level from Tiled, which gives cells directly
-    prv_check_imported_resize("_test_resize.tmj",
-                              "{\"width\":16,\"height\":8,\"tilewidth\":16,\"tileheight\":16,"
-                              "\"layers\":[{\"name\":\"g\",\"type\":\"tilelayer\","
-                              "\"width\":16,\"height\":8,\"data\":[0,3]}]}",
-                              false);
     DTR_PASS();
 }
 
@@ -870,7 +847,7 @@ static void test_map_objects_with_props_getter_removes_layer(void)
                   "var _props = { get hp() { map.removeLayer(1); return 5; } };"
                   "var _props2 = { hp: 5 };");
 
-    // Give both objects props, as an imported Tiled map would
+    // Give both objects props, as a loaded map.json would
     global     = JS_GetGlobalObject(ctx);
     obj        = &tc->con.cart->maps[0]->layers[1].objects[0];
     obj->props = JS_GetPropertyStr(ctx, global, "_props");
@@ -1018,7 +995,7 @@ int main(void)
 
     // map.resize — 1 test
     DTR_RUN_TEST(test_map_resize);
-    DTR_RUN_TEST(test_map_resize_imported_levels_keep_cell_units);
+    DTR_RUN_TEST(test_map_resize_loaded_level_keeps_cell_units);
     DTR_RUN_TEST(test_map_resize_layer_smaller_than_level);
 
     // map.addLayer / removeLayer / renameLayer — 3 tests

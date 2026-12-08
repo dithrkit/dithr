@@ -112,7 +112,7 @@ if (useTypescript) {
 }
 
 // .gitignore
-const gitignoreLines = ["node_modules/", "build/", "*.baked.json", ".DS_Store"];
+const gitignoreLines = ["node_modules/", "build/", ".DS_Store"];
 if (useTypescript) gitignoreLines.push("dist/");
 gitignoreLines.push("");
 fs.writeFileSync(path.join(dir, ".gitignore"), gitignoreLines.join("\n"));

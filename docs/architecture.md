@@ -230,7 +230,7 @@ A cart is a `cart.json` file that describes the game:
 - **Sprites** — path to spritesheet PNG, tile dimensions.
 - **Audio** — channel count.
 - **Input** — default action-to-binding mappings.
-- **Maps** — map files: the editor's `map.json`, or Tiled / LDtk exports.
+- **Maps** — `map.json` files from the editor.
 - **Code** — path to the main JS file.
 
 See [cart-format.md](cart-format.md) for the full schema.
@@ -265,7 +265,7 @@ src/
 ├── mouse.c/h           Mouse state
 ├── gamepad.c/h         Gamepad state (up to 4)
 ├── cart.c/h            Cart loading and persistence
-├── cart_import.c/h     Asset import (sprites, maps, audio)
+├── cart_import.c/h     Sprite sheet image loading (PNG / BMP)
 ├── map_json.c/h        map.json map loader
 ├── font.h              Built-in bitmap font data
 └── api/

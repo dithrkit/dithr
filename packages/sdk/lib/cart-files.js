@@ -13,16 +13,7 @@ const DEV_ROOT_FILES = new Set([
 
 // Root-level files with these extensions are treated as runtime data (for
 // example save files or editor output read with sys.readFile)
-const RUNTIME_DATA_EXTENSIONS = new Set([
-    ".hex",
-    ".json",
-    ".mp3",
-    ".ogg",
-    ".png",
-    ".tmx",
-    ".txt",
-    ".wav",
-]);
+const RUNTIME_DATA_EXTENSIONS = new Set([".hex", ".json", ".mp3", ".ogg", ".png", ".txt", ".wav"]);
 
 // cart.json keys whose values are not runtime file references
 const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "web"]);

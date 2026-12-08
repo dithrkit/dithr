@@ -394,89 +394,6 @@ function isObjectLayer(idx: number) {
     return map.layerType(idx) === 'objectgroup';
 }
 
-/** Generate Tiled .tmj JSON string from current map data. */
-function exportTiledJSON() {
-    const d = map.data();
-    if (!d) return null;
-    const tw = d.tileW || 8;
-    const th = d.tileH || 8;
-    const imgW = gfx.sheetW();
-    const imgH = gfx.sheetH();
-    const cols = Math.floor(imgW / tw);
-    const count = cols * Math.floor(imgH / th);
-    const tmj = {
-        compressionlevel: -1,
-        height: d.height,
-        infinite: false,
-        layers: [] as Record<string, any>[],
-        nextlayerid: d.layers.length + 1,
-        nextobjectid: 1,
-        orientation: 'orthogonal',
-        renderorder: 'right-down',
-        tiledversion: '1.11',
-        tileheight: th,
-        tilesets: [
-            {
-                columns: cols,
-                firstgid: 1,
-                image: 'spritesheet.png',
-                imageheight: imgH,
-                imagewidth: imgW,
-                margin: 0,
-                name: 'spritesheet',
-                spacing: 0,
-                tilecount: count,
-                tileheight: th,
-                tilewidth: tw,
-            },
-        ],
-        tilewidth: tw,
-        type: 'map',
-        version: '1.11',
-        width: d.width,
-    };
-    for (let i = 0; i < d.layers.length; i++) {
-        const l = d.layers[i];
-        if (l.type === 'objectgroup') {
-            const objs = (l.objects || []).map((o, oi) => ({
-                id: oi + 1,
-                name: o.name || '',
-                type: o.type || '',
-                x: o.x,
-                y: o.y,
-                width: o.w,
-                height: o.h,
-                gid: o.gid || 0,
-                visible: true,
-            }));
-            tmj.layers.push({
-                id: i + 1,
-                name: l.name || `Objects ${i}`,
-                type: 'objectgroup',
-                objects: objs,
-                opacity: 1,
-                visible: true,
-                x: 0,
-                y: 0,
-            });
-        } else {
-            tmj.layers.push({
-                data: l.data,
-                height: l.height,
-                id: i + 1,
-                name: l.name || `Layer ${i}`,
-                opacity: 1,
-                type: 'tilelayer',
-                visible: true,
-                width: l.width,
-                x: 0,
-                y: 0,
-            });
-        }
-    }
-    return JSON.stringify(tmj);
-}
-
 /** Ensure mapLayerVis array has enough slots. */
 function ensureLayerVis(count: number) {
     while (st.mapLayerVis.length < count) st.mapLayerVis.push(true);
@@ -1062,15 +979,6 @@ export function updateMapEditor() {
     if (ctrl && key.btnp(key.L)) {
         st.mapLevelMode = true;
         st.mapLevelIdx = 0;
-    }
-
-    // ── Export Tiled JSON (Ctrl+Shift+E) ──
-    if (ctrl && shift && key.btnp(key.E)) {
-        const tmj = exportTiledJSON();
-        if (tmj) {
-            const ok = sys.writeFile('map.tmj', tmj);
-            status(ok ? 'Exported map.tmj' : 'Export failed');
-        }
     }
 
     // ── Home — reset view ──
