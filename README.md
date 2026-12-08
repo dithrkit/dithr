@@ -80,6 +80,8 @@ npx dithrkit dev
 
 Press F5 to play the game beside the editor. Edits to sprites, maps and sounds
 show in the running game at once, and saved code reloads it, keeping its state.
+The console panel below the game lists its logs and errors, build errors and
+type errors.
 
 To try it in a browser, export it for the web and serve the export:
 

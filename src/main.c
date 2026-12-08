@@ -12,6 +12,11 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -93,7 +98,8 @@ static void prv_print_usage(void)
             "  --headless    Use dummy video/audio drivers (no window)\n"
             "  --frames N    Exit after N frames (requires --headless)\n"
 #if DEV_BUILD
-            "  --editor DIR  Run the editor bundle in DIR on the cart\n"
+            "  --editor DIR  Run the editor bundle in DIR on the cart, reading\n"
+            "                console messages from dithrkit on standard input\n"
 #endif
     );
 }
@@ -227,6 +233,20 @@ static char *prv_find_bundled_cart(void)
 }
 #endif // DTR_WASM_CART_PATH
 
+#if DEV_BUILD
+/**
+ * \brief           Whether standard input is a terminal rather than a pipe or file
+ */
+static bool prv_stdin_is_terminal(void)
+{
+#ifdef _WIN32
+    return _isatty(0) != 0;
+#else
+    return isatty(STDIN_FILENO) != 0;
+#endif
+}
+#endif
+
 // ------------------------------------------------------------------
 // SDL_AppInit
 // ------------------------------------------------------------------
@@ -357,6 +377,17 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
         SDL_free(app);
         return SDL_APP_FAILURE;
     }
+#if DEV_BUILD
+    /*
+     * dithrkit dev sends build and type-check results for the console panel
+     * through a pipe. A terminal is left alone: reading it from the
+     * background would stop the process (SIGTTIN).
+     */
+    if (app->console_options.editor_dir != NULL && !prv_stdin_is_terminal() &&
+        !dtr_host_listen(app->host, stdin)) {
+        SDL_Log("Warning: cannot read messages on standard input");
+    }
+#endif
 
     *appstate = app;
     return SDL_APP_CONTINUE;

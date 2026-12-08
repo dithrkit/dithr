@@ -12,6 +12,7 @@
 #include "event.h"
 #include "gamepad.h"
 #include "graphics.h"
+#include "host.h"
 #include "input.h"
 #include "map_json.h"
 #include "mouse.h"
@@ -19,6 +20,7 @@
 #include "synth_json.h"
 #include "touch.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 
 // ------------------------------------------------------------------
@@ -31,6 +33,8 @@ static void            prv_load_map_json(dtr_console_t *con, const char *path, i
 static dtr_graphics_t *prv_engine_layer(dtr_console_t *con);
 static void            prv_render_pause_overlay(dtr_console_t *con);
 static void            prv_render_error_overlay(dtr_console_t *con);
+static void            prv_reload_note(dtr_console_t *con, bool failed, const char *fmt, ...)
+    SDL_PRINTF_VARARG_FUNC(3);
 #if DEV_BUILD
 static SDL_EnumerationResult
     SDLCALL prv_scan_src_cb(void *userdata, const char *dirname, const char *fname);
@@ -1114,7 +1118,7 @@ bool dtr_console_reload(dtr_console_t *con)
         code_full, sizeof(code_full), "%s/%s", dtr_cart_code_dir(con->cart), con->cart->code_path);
     new_code = (char *)SDL_LoadFile(code_full, &new_len);
     if (new_code == NULL) {
-        SDL_Log("hot-reload: failed to read %s", code_full);
+        prv_reload_note(con, true, "Code reload failed: cannot read %s", code_full);
 #if DEV_BUILD
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
@@ -1194,7 +1198,7 @@ bool dtr_console_reload(dtr_console_t *con)
                                 (int32_t)(con->cart->runtime.mem_limit / (1024u * 1024u)),
                                 (int32_t)(con->cart->runtime.stack_limit / 1024u));
     if (new_rt == NULL) {
-        SDL_Log("hot-reload: failed to create runtime");
+        prv_reload_note(con, true, "Code reload failed: no memory for a new runtime");
         SDL_free(new_code);
         SDL_free(saved_json);
 #if DEV_BUILD
@@ -1208,7 +1212,7 @@ bool dtr_console_reload(dtr_console_t *con)
     dtr_api_register_all(new_rt);
 
     if (!dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path)) {
-        SDL_Log("hot-reload: eval failed — keeping old code");
+        prv_reload_note(con, true, "Code reload failed: the game keeps running its old code");
         dtr_api_release_runtime(new_rt);
         dtr_runtime_destroy(new_rt);
         SDL_free(new_code);
@@ -1347,7 +1351,7 @@ bool dtr_console_reload(dtr_console_t *con)
 
         t_end      = SDL_GetPerformanceCounter();
         elapsed_ms = (double)(t_end - t_start) / (double)SDL_GetPerformanceFrequency() * 1000.0;
-        SDL_Log("hot-reload: success (%.1f ms)", elapsed_ms);
+        prv_reload_note(con, false, "Code reloaded in %.0f ms", elapsed_ms);
     }
 
 #if DEV_BUILD
@@ -1755,6 +1759,34 @@ static void prv_render_pause_overlay(dtr_console_t *con)
     }
 
     con->frame_ready = true;
+}
+
+// ------------------------------------------------------------------
+// Internal: hot reload notes
+// ------------------------------------------------------------------
+
+/**
+ * \brief           Log how a code reload went; the game's also go to the
+ *                  editor's console panel
+ */
+static void prv_reload_note(dtr_console_t *con, bool failed, const char *fmt, ...)
+{
+    char    text[256];
+    va_list args;
+
+    va_start(args, fmt);
+    (void)SDL_vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+#if DEV_BUILD
+    if (con->host != NULL && con == dtr_host_game(con->host)) {
+        dtr_host_note(con->host, failed ? DTR_DEV_WARNING : DTR_DEV_INFO, "%s", text);
+        return;
+    }
+#else
+    (void)con;
+    (void)failed;
+#endif
+    SDL_Log("hot-reload: %s", text);
 }
 
 // ------------------------------------------------------------------

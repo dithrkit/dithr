@@ -302,6 +302,7 @@ reference.
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
 | `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`) into the game |
+| `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
 
 ### Playing the game beside the editor
 
@@ -330,11 +331,37 @@ F6.
 - **Code.** The game is an ordinary program of the dev runtime, so its file
   watcher hot-reloads it when `dithrkit dev` rebuilds the code.
 - **Stopping.** Esc while the game has the keys, Shift+F5 in the editor or the
-  Stop button
-  destroys the game program. Only its copies changed, so nothing it did
-  survives. `sys.quit()` in the game stops it too, and `sys.restart()` plays it
-  again from the start. Its fullscreen and window-size calls are ignored with a
-  note in the log, as only the editor owns the window.
+  Stop button destroys the game program. Only its copies changed, so nothing
+  it did survives. `sys.quit()` in the game stops it too, and `sys.restart()`
+  plays it again from the start. Its fullscreen and window-size calls are
+  ignored with a note in the console panel, as only the editor owns the window.
+
+### The console panel
+
+Below the game panel, the editor lists messages from four sources in one
+scrolling list (`packages/editor/src/console_panel.ts`):
+
+| Source  | What                                                                                    | From                                                   |
+| ------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `game`  | The game's `sys.log`, `sys.warn`, `sys.error` and uncaught errors                       | `sys_api.c`, `dtr_runtime_capture_exception`           |
+| `dev`   | Notes on the game: started, stopped, code reloaded or not, a window call ignored        | `host.c`, `console.c` (`dtr_host_note`)                |
+| `build` | esbuild's errors and warnings                                                           | `dithrkit dev`, from esbuild's log                     |
+| `types` | Type errors from the project's TypeScript compiler (`tsc --noEmit --watch`), or why off | `dithrkit dev`, which runs the compiler in the project |
+
+The host keeps the messages in a log (`dtr_dev_log_t`, `src/dev_msg.h`) of
+256, dropping the oldest with a note when the editor falls behind, and the
+editor takes them each frame with `dev.messages()`. Only the game's own logs go
+there, and only when the main program is the editor.
+
+`dithrkit dev` sends build and type-check results on the runtime's standard
+input, one JSON object per line (the format is in `src/dev_msg.h`). With
+`--editor`, a reader thread (`dtr_dev_channel_t`) collects whole lines, and
+the host parses them in the editor's JavaScript context at the start of each
+frame (`dtr_host_read_channel`). Each build or check first sends a line with
+`clear`, so its results replace the last one's. The thread may be blocked in a
+read when the host is destroyed, so it and the host share the channel by
+reference count, and the last to let go frees it. Type errors never stop the
+build or the game, because esbuild does not check types.
 
 ## Hot Reload (`console.c`)
 
@@ -399,6 +426,7 @@ src/
 ├── main.c              SDL_MAIN_USE_CALLBACKS entry point
 ├── console_defs.h      SDL-free constants, forward types, stdlib memory macros
 ├── host.c/h            The window: presentation, window events, restart
+├── dev_msg.c/h         Console panel messages: parser, log, stdin reader (dev runtime)
 ├── console.c/h         One running cart: create/event/iterate/destroy
 ├── runtime.c/h         QuickJS-NG wrapper
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)

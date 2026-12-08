@@ -3,6 +3,7 @@
  * \brief           Unit tests for the host: views, pacing, input routing, several programs
  */
 
+#include "api/api_common.h"
 #include "console.h"
 #include "gamepad.h"
 #include "graphics.h"
@@ -594,6 +595,127 @@ static void test_host_game_keeps_main_assets(void)
 }
 
 // ------------------------------------------------------------------
+// Console panel messages (dev runtime)
+// ------------------------------------------------------------------
+
+#if DEV_BUILD
+/** Evaluate \p code in \p con and say whether it is true */
+static bool prv_true(dtr_console_t *con, const char *code)
+{
+    return prv_eval(con, code) == 1;
+}
+
+/** Wait, up to two seconds, for the reader thread to reach the end of its input */
+static bool prv_wait_channel(dtr_host_t *host)
+{
+    for (int32_t idx = 0; idx < 200 && !dtr_dev_channel_ended(host->channel); ++idx) {
+        SDL_Delay(10);
+    }
+    return dtr_dev_channel_ended(host->channel);
+}
+
+static void test_host_console_messages(void)
+{
+    static const char json[]  = "{\"display\":{\"width\":160,\"height\":90},"
+                                "\"audio\":{\"channels\":0},\"code\":\"" TEST_CODE_JS "\"}";
+    static const char code[]  = "export function _init() { sys.log('hello from init'); }\n"
+                                "export function _update() {\n"
+                                "    if (globalThis.boom) { globalThis.boom = false; "
+                                "throw new Error('boom'); }\n"
+                                "}\n";
+    static const char lines[] = "{\"source\":\"types\",\"level\":\"error\",\"text\":\"Bad type\","
+                                "\"file\":\"src/main.ts\",\"line\":3,\"col\":5}\n"
+                                "not a message\n"
+                                "{\"source\":\"build\",\"clear\":true}\n";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+    FILE                       *input;
+    JSValue                     global;
+    char                       *cwd;
+    char                        cart_path[1024];
+
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_CART, json, sizeof(json) - 1));
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_JS, code, sizeof(code) - 1));
+    // An absolute path, as dithrkit gives: a code reload needs the cart's folder
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_snprintf(cart_path, sizeof(cart_path), "%s%s", cwd, TEST_CODE_CART);
+    SDL_free(cwd);
+    host = dtr_host_create(cart_path, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+
+    // A cart run alone has no console panel: nothing is kept for one
+    dtr_host_note(host, DTR_DEV_INFO, "unseen");
+    DTR_ASSERT_EQ_INT(host->messages.count, 0);
+
+    // The editor takes them with dev.messages()
+    main_con->is_editor = true;
+    global              = JS_GetGlobalObject(main_con->runtime->ctx);
+    dtr_dev_api_register(main_con->runtime->ctx, global);
+    JS_FreeValue(main_con->runtime->ctx, global);
+    DTR_ASSERT(prv_true(main_con, "dev.messages().length === 0"));
+
+    // The game's notes and logs, in order; the main program's own logs are not the game's
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "sys.warn('careful'), 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "sys.log('the editor'), 0"), 0);
+    DTR_ASSERT(prv_true(main_con,
+                        "globalThis.m = dev.messages(), JSON.stringify(m) === JSON.stringify(["
+                        "{source: 'dev', level: 'info', text: 'The game started'},"
+                        "{source: 'game', level: 'info', text: 'hello from init'},"
+                        "{source: 'game', level: 'warning', text: 'careful'}])"));
+    DTR_ASSERT(prv_true(main_con, "dev.messages().length === 0"));
+
+    // An uncaught error, an ignored window call, and a code reload, which runs _init again
+    DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis.boom = true, 0"), 0);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_host_set_fullscreen(host, game, true));
+    game->reload = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "globalThis.m = dev.messages(), m.length === 4 && "
+                 "m[0].source === 'game' && m[0].level === 'error' && "
+                 "m[0].text.includes('boom') && "
+                 "m[1].source === 'dev' && m[1].text.startsWith('A fullscreen change ignored') && "
+                 "m[2].text === 'hello from init' && "
+                 "m[3].source === 'dev' && m[3].text.startsWith('Code reloaded in ')"));
+
+    // Lines from dithrkit: messages are kept, anything else is skipped
+    input = fopen("test_host_input.txt", "w+b");
+    DTR_ASSERT_NOT_NULL(input);
+    DTR_ASSERT_EQ_INT(fputs(lines, input) >= 0, 1);
+    rewind(input);
+    DTR_ASSERT(dtr_host_listen(host, input));
+    DTR_ASSERT(!dtr_host_listen(host, input));
+    DTR_ASSERT(prv_wait_channel(host));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(prv_true(main_con,
+                        "globalThis.m = dev.messages(), JSON.stringify(m) === JSON.stringify(["
+                        "{source: 'types', level: 'error', text: 'Bad type', file: 'src/main.ts', "
+                        "line: 3, col: 5},"
+                        "{source: 'build', level: 'info', text: '', clear: true}])"));
+
+    // Stopping is noted too
+    dtr_host_stop_game(host);
+    DTR_ASSERT(prv_true(main_con,
+                        "globalThis.m = dev.messages(), m.length === 1 && "
+                        "m[0].text === 'The game stopped'"));
+
+    dtr_host_destroy(host);
+    (void)fclose(input);
+    (void)SDL_RemovePath("test_host_input.txt");
+    (void)SDL_RemovePath(TEST_CODE_CART);
+    (void)SDL_RemovePath(TEST_CODE_JS);
+    DTR_PASS();
+}
+#endif // DEV_BUILD
+
+// ------------------------------------------------------------------
 // Gamepads handed to a new program are not added twice
 // ------------------------------------------------------------------
 
@@ -662,6 +784,9 @@ int main(void)
     DTR_RUN_TEST(test_host_new_program_takes_gamepads);
     DTR_RUN_TEST(test_host_play_push_and_stop);
     DTR_RUN_TEST(test_host_game_keeps_main_assets);
+#if DEV_BUILD
+    DTR_RUN_TEST(test_host_console_messages);
+#endif
 
     SDL_RemovePath(TEST_GAME_CART);
     SDL_Quit();

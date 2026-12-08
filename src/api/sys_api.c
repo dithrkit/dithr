@@ -183,6 +183,9 @@ static JSValue js_sys_log(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     msg = JS_ToCString(ctx, argv[0]);
     if (msg != NULL) {
         SDL_Log("[cart] %s", msg);
+#if DEV_BUILD
+        dtr_host_log(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), DTR_DEV_INFO, msg);
+#endif
         JS_FreeCString(ctx, msg);
     }
     return JS_UNDEFINED;
@@ -200,6 +203,10 @@ static JSValue js_sys_warn(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     msg = JS_ToCString(ctx, argv[0]);
     if (msg != NULL) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[cart] %s", msg);
+#if DEV_BUILD
+        dtr_host_log(
+            dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), DTR_DEV_WARNING, msg);
+#endif
         JS_FreeCString(ctx, msg);
     }
     return JS_UNDEFINED;
@@ -217,6 +224,9 @@ static JSValue js_sys_error(JSContext *ctx, JSValueConst this_val, int argc, JSV
     msg = JS_ToCString(ctx, argv[0]);
     if (msg != NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[cart] %s", msg);
+#if DEV_BUILD
+        dtr_host_log(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), DTR_DEV_ERROR, msg);
+#endif
         JS_FreeCString(ctx, msg);
     }
     return JS_UNDEFINED;

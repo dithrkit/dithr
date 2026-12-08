@@ -14,7 +14,7 @@ import {
     FG,
     GUTFG,
 } from './config.js';
-import { screenLayout, screenRect, fillRect } from './layout.js';
+import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
 import {
     ensureVisible,
     resetBlink,
@@ -34,6 +34,7 @@ import {
 } from './buffer.js';
 import { updateEdit } from './edit.js';
 import { updateGamePanel, drawGamePanel } from './game.js';
+import { takeMessages, drawConsolePanel } from './console_panel.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { updateBrowser, drawBrowser } from './browser.js';
@@ -311,7 +312,8 @@ export function _update(dt: number): void {
         }
     }
 
-    // Play and Stop work from every tab
+    // Play and Stop work from every tab, and the console panel lists every message
+    takeMessages();
     updateGamePanel();
 
     // Tab switching (Ctrl+1/2/3) — handled once here for all tabs
@@ -387,6 +389,7 @@ export function _draw(): void {
     }
     if (st.helpOverlay) drawHelpOverlay();
     drawGamePanel();
+    drawConsolePanel(sideShell().below);
 }
 
 // ─── Help overlay ────────────────────────────────────────────────────────────

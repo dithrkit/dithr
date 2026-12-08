@@ -201,6 +201,54 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
+// ------------------------------------------------------------------
+// dev.messages() — new console panel messages
+// ------------------------------------------------------------------
+
+/*
+ * Every message since the last call, oldest first, as
+ * { source, level, text, file?, line?, col?, clear? }. source is "game",
+ * "dev", "build" or "types"; level "info", "warning" or "error". clear asks
+ * to drop the source's earlier messages first.
+ */
+static JSValue js_dev_messages(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t   *host = prv_host(ctx);
+    dtr_dev_msg_t msg;
+    JSValue       out;
+    JSValue       item;
+    uint32_t      count;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    out = JS_NewArray(ctx);
+    if (host == NULL) {
+        return out;
+    }
+    count = 0;
+    while (dtr_dev_log_take(&host->messages, &msg)) {
+        item = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, item, "source", JS_NewString(ctx, dtr_dev_source_name(msg.source)));
+        JS_SetPropertyStr(ctx, item, "level", JS_NewString(ctx, dtr_dev_level_name(msg.level)));
+        JS_SetPropertyStr(ctx, item, "text", JS_NewString(ctx, msg.text));
+        if (msg.file[0] != '\0') {
+            JS_SetPropertyStr(ctx, item, "file", JS_NewString(ctx, msg.file));
+        }
+        if (msg.line > 0) {
+            JS_SetPropertyStr(ctx, item, "line", JS_NewInt32(ctx, msg.line));
+        }
+        if (msg.col > 0) {
+            JS_SetPropertyStr(ctx, item, "col", JS_NewInt32(ctx, msg.col));
+        }
+        if (msg.clear) {
+            JS_SetPropertyStr(ctx, item, "clear", JS_TRUE);
+        }
+        JS_SetPropertyUint32(ctx, out, count++, item);
+    }
+    return out;
+}
+
 // ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_dev_funcs[] = {
@@ -212,6 +260,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameFocused", 0, js_dev_game_focused),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("push", 1, js_dev_push),
+    JS_CFUNC_DEF("messages", 0, js_dev_messages),
 };
 
 void dtr_dev_api_register(JSContext *ctx, JSValue global)

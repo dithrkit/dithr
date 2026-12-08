@@ -3,6 +3,7 @@
 set(DITHR_CORE_SOURCES
     console.c
     host.c
+    dev_msg.c
     runtime.c
     graphics.c
     graphics_state.c

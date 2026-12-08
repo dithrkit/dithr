@@ -10,6 +10,9 @@
 #include "gamepad.h"
 #include "graphics.h"
 #include "input.h"
+#include "runtime.h"
+
+#include <stdarg.h>
 
 // ------------------------------------------------------------------
 // Layout and pacing (pure)
@@ -410,6 +413,10 @@ static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
     if (index == host->game) {
         dtr_console_push_assets(con, dtr_host_main(host), DTR_HOST_GAME_ASSETS);
         host->game_assets = con->assets_loaded;
+#if DEV_BUILD
+        // Before its code runs, so the note comes before what _init logs
+        dtr_host_note(host, DTR_DEV_INFO, "The game started");
+#endif
     }
     dtr_console_boot(con);
     return true;
@@ -444,6 +451,9 @@ static void prv_stop(dtr_host_t *host, int32_t index)
     if (host->game == index) {
         host->game   = -1;
         host->pushes = 0;
+#if DEV_BUILD
+        dtr_host_note(host, DTR_DEV_INFO, "The game stopped");
+#endif
     }
     prv_sync_text_input(host);
 }
@@ -469,6 +479,13 @@ static bool prv_restart(dtr_host_t *host, int32_t index)
         host->game = index;
     }
     if (!prv_start(host, index, cart_path)) {
+        // No game is left playing, nor anything to note as stopped again
+        if (game) {
+            host->game = -1;
+#if DEV_BUILD
+            dtr_host_note(host, DTR_DEV_ERROR, "The game could not restart");
+#endif
+        }
         return false;
     }
     // Restarting is playing again: a game that had the keyboard keeps it
@@ -577,6 +594,10 @@ void dtr_host_destroy(dtr_host_t *host)
     if (host->window != NULL) {
         SDL_DestroyWindow(host->window);
     }
+#if DEV_BUILD
+    dtr_dev_channel_close(host->channel);
+    dtr_dev_log_free(&host->messages);
+#endif
     DTR_FREE(host);
 }
 
@@ -612,6 +633,10 @@ static int32_t prv_add_program(dtr_host_t                  *host,
             host->pushes = 0;
         }
         if (!prv_start(host, idx, cart_path)) {
+            // A game that never started has nothing to note as stopped
+            if (game) {
+                host->game = -1;
+            }
             if (prog->con != NULL) {
                 prv_stop(host, idx);
             }
@@ -1118,6 +1143,9 @@ bool dtr_host_iterate(dtr_host_t *host)
     if (dtr_host_main(host) == NULL) {
         return false;
     }
+#if DEV_BUILD
+    dtr_host_read_channel(host);
+#endif
 
     prv_update_rate(host);
     now_ns = SDL_GetTicksNS();
@@ -1184,7 +1212,11 @@ bool dtr_host_iterate(dtr_host_t *host)
         host->game_request = 0;
         if (request > 0) {
             if (dtr_host_play(host) < 0) {
+#if DEV_BUILD
+                dtr_host_note(host, DTR_DEV_ERROR, "The game could not start");
+#else
                 SDL_Log("The game could not start");
+#endif
             }
         } else {
             dtr_host_stop_game(host);
@@ -1201,10 +1233,15 @@ bool dtr_host_iterate(dtr_host_t *host)
 /**
  * \brief           Note a window call from a program that does not own the window
  */
-static void prv_note_ignored(const dtr_host_t *host, const dtr_console_t *con, const char *call)
+static void prv_note_ignored(dtr_host_t *host, const dtr_console_t *con, const char *call)
 {
     if (host != NULL && con != NULL && con != dtr_host_main(host)) {
+#if DEV_BUILD
+        dtr_host_note(
+            host, DTR_DEV_INFO, "%s ignored: the game is shown in the editor's panel", call);
+#else
         SDL_Log("%s ignored: the game is shown in the editor's panel", call);
+#endif
     }
 }
 
@@ -1269,3 +1306,90 @@ void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable
     host->programs[index].wants_text = enable;
     prv_sync_text_input(host);
 }
+
+// ------------------------------------------------------------------
+// Console panel messages (dev runtime)
+// ------------------------------------------------------------------
+
+#if DEV_BUILD
+
+void dtr_host_message(dtr_host_t *host, const dtr_dev_msg_t *msg)
+{
+    // Only the editor shows them; a cart run alone has no console panel
+    if (host == NULL || msg == NULL || dtr_host_main(host) == NULL ||
+        !dtr_host_main(host)->is_editor) {
+        return;
+    }
+    dtr_dev_log_add(&host->messages, msg);
+}
+
+void dtr_host_note(dtr_host_t *host, dtr_dev_level_t level, const char *fmt, ...)
+{
+    dtr_dev_msg_t msg;
+    char          text[DTR_DEV_MSG_TEXT_LEN];
+    va_list       args;
+
+    va_start(args, fmt);
+    (void)SDL_vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+    SDL_Log("%s", text);
+    dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_DEV, level, text);
+    dtr_host_message(host, &msg);
+}
+
+void dtr_host_log(dtr_host_t          *host,
+                  const dtr_console_t *con,
+                  dtr_dev_level_t      level,
+                  const char          *text)
+{
+    dtr_dev_msg_t msg;
+
+    if (con == NULL || con != dtr_host_game(host)) {
+        return;
+    }
+    dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_GAME, level, text);
+    dtr_host_message(host, &msg);
+}
+
+bool dtr_host_listen(dtr_host_t *host, FILE *input)
+{
+    if (host == NULL || host->channel != NULL) {
+        return false;
+    }
+    host->channel = dtr_dev_channel_open(input);
+    return host->channel != NULL;
+}
+
+void dtr_host_read_channel(dtr_host_t *host)
+{
+    dtr_console_t *main_con;
+    dtr_dev_msg_t  msg;
+    char          *lines;
+    size_t         len;
+    size_t         start;
+
+    if (host == NULL || host->channel == NULL) {
+        return;
+    }
+    lines = dtr_dev_channel_take(host->channel, &len);
+    if (lines == NULL) {
+        return;
+    }
+    main_con = dtr_host_main(host);
+    start    = 0;
+    for (size_t idx = 0; idx < len; ++idx) {
+        if (lines[idx] != '\n') {
+            continue;
+        }
+        if (main_con != NULL && main_con->runtime != NULL &&
+            dtr_dev_msg_parse(main_con->runtime->ctx, lines + start, idx - start, &msg)) {
+            dtr_host_message(host, &msg);
+        } else {
+            SDL_Log("dev channel: skipped a line that is not a message");
+        }
+        start = idx + 1;
+    }
+    DTR_FREE(lines);
+}
+
+#endif // DEV_BUILD

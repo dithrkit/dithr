@@ -1,7 +1,7 @@
 // ─── Game panel ──────────────────────────────────────────────────────────────
 //
 // The side column's top: Play and Stop, the game's scale, and the panel the
-// host draws the game in. The game is a separate program; the editor only
+// host draws the game in. The console panel (console_panel.ts) is below it. The game is a separate program; the editor only
 // reserves its panel and frames the rectangle the host reports back.
 
 import { st } from './state.js';
@@ -11,7 +11,6 @@ import {
     FG,
     GUTFG,
     HEADBG,
-    PANELBG,
     SEPC,
     TABHOV,
     UI_BLACK,
@@ -68,7 +67,7 @@ function scaleLabel(): string {
 }
 
 export function drawGamePanel(): void {
-    const { head, game, below } = sideShell();
+    const { head, game } = sideShell();
     const playing = dev.playing();
     const textY = head.y + Math.floor((head.h - CH) / 2);
 
@@ -116,28 +115,22 @@ export function drawGamePanel(): void {
             }
         }
     } else {
-        const hint = 'F5 or PLAY to play';
-        gfx.print(
-            hint,
-            game.x + Math.floor((game.w - gfx.textWidth(hint)) / 2),
-            game.y + Math.floor((game.h - CH) / 2),
-            GUTFG,
-        );
-    }
-
-    // ── Below: how to drive the game (the console panel goes here) ──
-    fillRect(below, PANELBG);
-    gfx.line(below.x, below.y, below.x + below.w - 1, below.y, SEPC);
-    const lines = [
-        'The game has the keys once it plays:',
-        'Esc       Stop',
-        'F5        Reload its code',
-        '',
-        'Click the editor to take the keys back:',
-        'F5        Play, or play again',
-        'Shift+F5  Stop',
-    ];
-    for (let i = 0; i < lines.length; i++) {
-        gfx.print(lines[i], below.x + CW, below.y + CH + i * (CH + 2), UI_DARK_GREY);
+        // How to play, and how the keys move between the game and the editor
+        const lines = [
+            'F5 or PLAY to play',
+            '',
+            'The game has the keys once it plays:',
+            'Esc stops it, F5 reloads its code.',
+            'Click the editor to take the keys back:',
+            'F5 plays again, Shift+F5 stops.',
+        ];
+        const lh = CH + 2;
+        let y = game.y + Math.floor((game.h - lines.length * lh) / 2);
+        for (let i = 0; i < lines.length; i++) {
+            const text = lines[i];
+            const x = game.x + Math.floor((game.w - gfx.textWidth(text)) / 2);
+            gfx.print(text, x, y, i === 0 ? FG : UI_DARK_GREY);
+            y += lh;
+        }
     }
 }

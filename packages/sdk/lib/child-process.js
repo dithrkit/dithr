@@ -1,6 +1,7 @@
 "use strict";
 
 const os = require("node:os");
+const { esbuildLogParser } = require("./dev-messages.js");
 
 /**
  * Exit code to pass on when a child process ends.
@@ -45,11 +46,13 @@ function esbuildWatchArgs(buildInfo) {
  * Watch esbuild's log output (it logs to stderr) for the end of a build.
  *
  * @param {import("node:stream").Readable} stream  esbuild's stderr
- * @param {(ok: boolean) => void} onBuild  Called after each build; `ok` is
- *   false when the build reported errors
+ * @param {(ok: boolean, messages: import("./dev-messages.js").DevMessage[]) => void} onBuild
+ *   Called after each build; `ok` is false when the build reported errors,
+ *   and `messages` holds its errors and warnings
  * @returns {void}
  */
 function onEsbuildBuild(stream, onBuild) {
+    const log = esbuildLogParser();
     let pending = "";
     let failed = false;
 
@@ -59,9 +62,10 @@ function onEsbuildBuild(stream, onBuild) {
         const lines = pending.split(/\r?\n/);
         pending = lines.pop();
         for (const line of lines) {
+            log.line(line);
             if (/\[ERROR\]|build failed/i.test(line)) failed = true;
             if (/build finished/i.test(line)) {
-                onBuild(!failed);
+                onBuild(!failed, log.take());
                 failed = false;
             }
         }

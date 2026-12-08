@@ -153,6 +153,7 @@ endif()
 if (NOT EMSCRIPTEN)
     dtr_add_test(test_console test_console.c)
     dtr_add_test(test_host test_host.c)
+    dtr_add_test(test_dev_msg test_dev_msg.c)
 endif()
 
 # --- Editor JS tests (require QuickJS + host file paths) ---
@@ -232,7 +233,7 @@ set(DTR_TEST_TARGETS
 )
 if (NOT EMSCRIPTEN)
     list(APPEND DTR_TEST_TARGETS
-        test_cart test_event test_runtime test_cart_import test_console test_host
+        test_cart test_event test_runtime test_cart_import test_console test_host test_dev_msg
         test_api_bridge test_api_bridge_gfx test_api_bridge_map test_editor_js
     )
 endif()

@@ -63,7 +63,9 @@ npm start
 This opens the editor on your project. Press F5 to play: the game shows
 `"hello, dithr!"` in the panel on the right. `npm start` runs `dithrkit dev`,
 which watches your `.ts` files, rebuilds them with esbuild, and reloads the
-running game when you save. Esc stops the game.
+running game when you save. Esc stops the game. The console panel below the
+game lists what the game logs with `sys.log`, its errors, build errors, and
+type errors, which TypeScript checks in the background.
 
 ### Trying it in a browser
 

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- A console panel in the editor, below the game panel. It lists, in one
+  scrolling list, the game's `sys.log`, `sys.warn` and `sys.error` output and
+  uncaught errors; notes on the game, such as when it starts or stops, how long
+  a code reload took, or a reload that failed; esbuild's errors and warnings;
+  and type errors. `dithrkit dev` now checks types in the background with the
+  project's own TypeScript compiler (`tsc --noEmit --watch`), which new
+  projects already have. Type errors show in the panel and the terminal but
+  never stop the build or the game. Without a `tsconfig.json` or TypeScript in
+  the project, the panel says type checking is off.
+
 ### Changed
 
 - **Breaking:** carts no longer have a build command. `buildCommand` in
