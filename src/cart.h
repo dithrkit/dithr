@@ -210,9 +210,6 @@ struct dtr_cart {
     // Path for resolving relative asset paths
     char base_path[512];
 
-    // Is this a baked cart?
-    bool baked;
-
     // JS context ref (for object properties in map objects)
     JSContext *ctx;
 };
@@ -247,7 +244,7 @@ void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx);
 void dtr_cart_defaults(dtr_cart_t *cart);
 
 /**
- * \brief           Parse and validate a cart.json or cart.baked.json
+ * \brief           Parse and validate a cart.json
  * \param[in]       cart: Cart state
  * \param[in]       ctx: JS context for JSON parsing
  * \param[in]       json: Raw JSON string

@@ -582,7 +582,6 @@ function drawHelpOverlay() {
             '── Dialogs ──',
             `${MOD}+Sh+R   Resize map`,
             `${MOD}+L      Level picker`,
-            `${MOD}+Sh+E   Export .tmj`,
             '',
             '── Layers ──',
             'Click eye   Toggle visibility',

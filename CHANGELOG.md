@@ -39,6 +39,10 @@
   along with the `postfx_demo` and `transition_demo` examples. Carts that
   called them must remove those calls; fading the palette (`gfx.pal`) is the
   replacement for fades.
+- **Breaking:** the Tiled (`.tmj`) and LDtk (`.ldtk`) map importers and the
+  Aseprite sprite importer. `cart.json` `maps` now reads only the editor's
+  `map.json` format, and skips any other file with a log message. The editor's
+  "Export .tmj" command is gone too. PNG sprite sheets still load.
 
 ## 0.9.0
 

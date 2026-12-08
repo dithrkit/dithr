@@ -150,8 +150,7 @@ static bool prv_is_code_ext(const char *ext)
 static bool prv_is_asset_ext(const char *ext)
 {
     return ext != NULL && (SDL_strcasecmp(ext, ".hex") == 0 || SDL_strcasecmp(ext, ".png") == 0 ||
-                           SDL_strcasecmp(ext, ".json") == 0 || SDL_strcasecmp(ext, ".tmj") == 0 ||
-                           SDL_strcasecmp(ext, ".ldtk") == 0 || SDL_strcasecmp(ext, ".wav") == 0 ||
+                           SDL_strcasecmp(ext, ".json") == 0 || SDL_strcasecmp(ext, ".wav") == 0 ||
                            SDL_strcasecmp(ext, ".ogg") == 0 || SDL_strcasecmp(ext, ".mp3") == 0);
 }
 
@@ -1694,30 +1693,24 @@ skip_sprites:
 
 skip_flags:
 
-    // Maps: already parsed during cart_parse for baked carts
-    // For dev carts, import from source files
-    if (!cart->baked) {
-        for (int32_t idx = 0; idx < cart->map_count; ++idx) {
-            const char *src;
-            size_t      src_len;
+    // Maps: the editor's map.json format
+    for (int32_t idx = 0; idx < cart->map_count; ++idx) {
+        const char *src;
+        size_t      src_len;
 
-            src     = cart->map_paths[idx];
-            src_len = SDL_strlen(src);
+        src     = cart->map_paths[idx];
+        src_len = SDL_strlen(src);
 
-            // Validate and build full path
-            if (!prv_validate_asset_path(src, cart->base_path, path_buf, sizeof(path_buf))) {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map path: %s", src);
-                continue;
-            }
+        // Validate and build full path
+        if (!prv_validate_asset_path(src, cart->base_path, path_buf, sizeof(path_buf))) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map path: %s", src);
+            continue;
+        }
 
-            // Detect format by extension
-            if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".json") == 0) {
-                prv_load_map_json(con, path_buf, idx);
-            } else if (src_len > 4 && SDL_strcmp(src + src_len - 4, ".tmj") == 0) {
-                dtr_import_tiled(path_buf, &cart->maps[idx], con->runtime->ctx);
-            } else if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".ldtk") == 0) {
-                dtr_import_ldtk(path_buf, &cart->maps[idx], con->runtime->ctx);
-            }
+        if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".json") == 0) {
+            prv_load_map_json(con, path_buf, idx);
+        } else {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unsupported map format: %s", src);
         }
     }
 
@@ -1811,10 +1804,8 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     }
 
     // Free existing map data to avoid leaks
-    if (!con->cart->baked) {
-        for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {
-            dtr_cart_free_map(con->cart, idx);
-        }
+    for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {
+        dtr_cart_free_map(con->cart, idx);
     }
 
     prv_load_cart_assets(con);
