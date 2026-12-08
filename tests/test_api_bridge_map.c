@@ -10,7 +10,6 @@
 #include "cart.h"
 #include "cart_import.h"
 #include "graphics.h"
-#include "postfx.h"
 #include "runtime.h"
 #include "test_harness.h"
 
@@ -40,11 +39,9 @@ static test_ctx_t *prv_setup(void)
     tc->con.fb_height = TH;
 
     tc->con.graphics = dtr_gfx_create(TW, TH);
-    tc->con.postfx   = dtr_postfx_create(TW, TH);
     tc->con.cart     = dtr_cart_create();
 
     DTR_ASSERT(tc->con.graphics != NULL);
-    DTR_ASSERT(tc->con.postfx != NULL);
     DTR_ASSERT(tc->con.cart != NULL);
 
     tc->rt = dtr_runtime_create(&tc->con, 8, 2048); // ASan inflates C frames
@@ -103,7 +100,6 @@ static void prv_teardown(test_ctx_t *tc)
 {
     dtr_runtime_destroy(tc->rt);
     dtr_cart_destroy(tc->con.cart);
-    dtr_postfx_destroy(tc->con.postfx);
     dtr_gfx_destroy(tc->con.graphics);
     DTR_FREE(tc);
 }

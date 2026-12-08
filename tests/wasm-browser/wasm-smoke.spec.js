@@ -244,14 +244,6 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         )
         .toBe(1);
 
-    if (process.env.DTR_TEST_CUSTOM_POSTFX === "1") {
-        const before = await canvas.screenshot();
-        await page.keyboard.press("KeyI");
-        await page.waitForTimeout(500);
-        const after = await canvas.screenshot();
-        expect(after.equals(before)).toBe(false);
-    }
-
     await page.keyboard.press("Space");
     await page.keyboard.press("ArrowRight");
     await canvas.click();

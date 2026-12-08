@@ -103,9 +103,6 @@ dtr_add_test(test_module_normalize test_module_normalize.c)
 # --- Audio tests ---
 dtr_add_test(test_audio test_audio.c)
 
-# --- PostFX tests ---
-dtr_add_test(test_postfx test_postfx.c)
-
 # --- Cart import tests (require host file I/O) ---
 if (NOT EMSCRIPTEN)
     dtr_add_test(test_cart_import test_cart_import.c)
@@ -211,7 +208,7 @@ endif()
 # --- CTest properties ---
 set(DTR_TEST_TARGETS
     test_input test_graphics test_graphics_ext test_graphics_extreme
-    test_mouse_gamepad test_touch test_module_normalize test_audio test_postfx
+    test_mouse_gamepad test_touch test_module_normalize test_audio
     test_col test_cam test_ui test_map test_synth test_tween test_particles
 )
 if (NOT EMSCRIPTEN)

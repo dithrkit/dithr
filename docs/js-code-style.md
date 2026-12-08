@@ -100,12 +100,12 @@ QuickJS-NG runtime.
 
 ### Engine globals
 
-All 19 dithr API namespaces are declared as `"readonly"` globals so ESLint
+All 18 dithr API namespaces are declared as `"readonly"` globals so ESLint
 does not flag them as undefined:
 
 ```
 cam  cart  col  evt  gfx  input  key  map  math  mouse
-mus  pad  postfx  sfx  synth  sys  touch  tween  ui
+mus  pad  sfx  synth  sys  touch  tween  ui
 ```
 
 ### Rule overrides
