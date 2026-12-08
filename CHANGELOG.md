@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `touch_demo` example: each finger draws a coloured trail, and taps are
+  logged with their position. The browser smoke test now checks touch
+  positions on this cart.
+
 ## 0.9.0
 
 ### Added

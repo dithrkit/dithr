@@ -47,6 +47,7 @@ jobs:
                     - sys_explorer
                     - tween_showcase
                     - particles_demo
+                    - touch_demo
         steps:
             - uses: actions/checkout@v7
 
