@@ -27,7 +27,6 @@ import {
     switchToFile,
     closeFile,
 } from './buffer.js';
-import { updateVimKeys } from './vim.js';
 
 // ─── Autocomplete word cache ─────────────────────────────────────────────────
 let acWordCacheVersion = -1;
@@ -126,19 +125,6 @@ export function updateEdit() {
         }
         if (key.btnp(key.W)) {
             closeFile(st.fileIdx);
-            return;
-        }
-        if (key.btnp(key.GRAVE)) {
-            st.vimEnabled = !st.vimEnabled;
-            if (st.vimEnabled) {
-                st.vim = 'normal';
-                st.vimCount = '';
-                st.vimPending = '';
-                st.anchor = null;
-                status('Vim ON');
-            } else {
-                status('Vim OFF');
-            }
             return;
         }
         if (key.btnp(key.S)) {
@@ -476,28 +462,12 @@ export function updateEdit() {
         return;
     }
 
-    // ── Mouse wheel (always active, including Vim normal) ──
+    // ── Mouse wheel ──
     st.targetOy = ui.scroll('code', screenRect(), st.targetOy, {
         size: 1,
         content: st.buf.length,
         step: 3,
     }).pos;
-
-    // ── Vim non-insert modes ──
-    if (st.vimEnabled && st.vim !== 'insert') {
-        updateVimKeys();
-        return;
-    }
-
-    // ── Vim insert: Escape returns to normal ──
-    if (st.vimEnabled && key.btnp(key.ESCAPE)) {
-        st.vim = 'normal';
-        st.cx = Math.max(0, st.cx - 1);
-        st.anchor = null;
-        ensureVisible();
-        resetBlink();
-        return;
-    }
 
     // ── Navigation (with key repeat) ──
     const pcx = st.cx;

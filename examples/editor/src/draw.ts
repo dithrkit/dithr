@@ -39,7 +39,6 @@ import {
 } from './config.js';
 import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
-import { printPrompt } from './prompt.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, closeFile } from './buffer.js';
 
@@ -158,13 +157,6 @@ export function drawEditor() {
     const textRight = text.x + text.w - 1;
     const rows = editRows();
     const cols = editCols();
-
-    // ── Vim indicator (right side of mode tab bar) ──
-    if (st.vimEnabled) {
-        const tabs = tabBar();
-        const tabTextY = tabs.y + Math.floor((tabs.h - CH) / 2);
-        gfx.print('[vim]', tabs.x + tabs.w - 6 * CW, tabTextY, GUTFG);
-    }
 
     // ── Gutter background ──
     gfx.rectfill(gutter.x, editY, gutter.x + gutter.w - 2, footY - 1, GUTBG);
@@ -394,42 +386,18 @@ export function drawEditor() {
         const scrX = gutterPx + (st.cx - st.ox) * CW;
         const scrY = editY + (st.cy - st.oy) * LINE_H;
         if (st.cx >= st.ox && st.cx <= st.ox + cols && st.cy >= st.oy && st.cy < st.oy + rows) {
-            if (st.vimEnabled && st.vim !== 'insert') {
-                // Block cursor
-                gfx.rectfill(scrX, scrY + LINE_PAD, scrX + CW - 2, scrY + LINE_PAD + CH - 2, CURFG);
-                if (st.cx < st.buf[st.cy].length) {
-                    gfx.print(st.buf[st.cy][st.cx], scrX, scrY + LINE_PAD, BG);
-                }
-            } else {
-                // Line cursor
-                gfx.rectfill(scrX, scrY + LINE_PAD, scrX, scrY + LINE_PAD + CH - 2, CURFG);
-            }
+            gfx.rectfill(scrX, scrY + LINE_PAD, scrX, scrY + LINE_PAD + CH - 2, CURFG);
         }
     }
 
     // ── Status bar ──
     fillRect(footer, FOOTBG);
     const footTextY = footY + Math.floor((footer.h - CH) / 2);
-    if (st.vimEnabled && st.vim === 'command') {
-        gfx.print(':', gutterPx, footTextY, FG);
-        printPrompt('vim', st.vimCmd, gutterPx + CW, footTextY, FG);
-    } else {
-        let modeStr = '';
-        if (st.vimEnabled) {
-            if (st.vim === 'insert') modeStr = '-- INSERT --  ';
-            else if (st.vim === 'visual') modeStr = '-- VISUAL --  ';
-            else if (st.vim === 'vline') modeStr = '-- V-LINE --  ';
-        }
-        const pos = `${modeStr}Ln ${st.cy + 1}, Col ${st.cx + 1}  (${st.buf.length} lines)`;
-        gfx.print(pos, gutterPx, footTextY, FOOTFG);
-        // Pending operator / count feedback
-        let right = '';
-        if (st.vimEnabled && (st.vimCount || st.vimPending)) right = st.vimCount + st.vimPending;
-        if (st.msg) right = st.msg;
-        if (right) {
-            const rw = gfx.textWidth(right);
-            gfx.print(right, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
-        }
+    const pos = `Ln ${st.cy + 1}, Col ${st.cx + 1}  (${st.buf.length} lines)`;
+    gfx.print(pos, gutterPx, footTextY, FOOTFG);
+    if (st.msg) {
+        const rw = gfx.textWidth(st.msg);
+        gfx.print(st.msg, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
     }
 
     // ── Autocomplete popup ──

@@ -89,6 +89,8 @@
       that is what TypeScript compiles to.
     - `docs/js-code-style.md` is replaced by `docs/ts-code-style.md`, and the
       other docs show TypeScript.
+- **Breaking:** the editor's Vim mode (Ctrl+` or Cmd+`) and its saved `vim`
+  preference. The code editor always edits as it does with Vim mode off.
 
 ## 0.9.0
 

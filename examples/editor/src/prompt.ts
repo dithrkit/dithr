@@ -1,8 +1,8 @@
 // ─── Text prompts ────────────────────────────────────────────────────────────
 //
-// The one-line fields of the editor: find, go to, rename, resize and the Vim
-// command line. ui.textField edits the text; the caret is kept here, because
-// a cart has to hold it between frames.
+// The one-line fields of the editor: find, go to, rename and resize.
+// ui.textField edits the text; the caret is kept here, because a cart has to
+// hold it between frames.
 
 import { CW, CH } from './config.js';
 
@@ -42,7 +42,7 @@ function promptCaret(id: string, text: string) {
 
 /**
  * Print a prompt's text with its caret: a block on the character that typing
- * goes in front of, like the Vim cursor in the code. The character shows
+ * goes in front of. The character shows
  * through in the colour the prompt is drawn on.
  */
 export function printPrompt(id: string, text: string, x: number, y: number, col: number) {

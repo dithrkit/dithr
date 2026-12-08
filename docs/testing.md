@@ -99,7 +99,7 @@ prints a summary and returns 0.
 the real console. Each test starts the editor on a fresh cart in the build
 folder, sends SDL keyboard and mouse events, runs frames, and reads the
 editor's state back with JavaScript. It covers the text prompts, find and
-replace, the Vim command line, tab switching, and clicks and drags in the
+replace, tab switching, and clicks and drags in the
 code, the sprite palette and canvas, and the map.
 
 The suite needs the editor bundled, so it is built only when esbuild is
