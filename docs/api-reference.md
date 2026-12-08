@@ -264,13 +264,13 @@ gfx.palSet(7, (level << 16) | (level << 8) | level);
 
 ### State
 
-| Function | Parameters       | Returns | Description                                                             |
-| -------- | ---------------- | ------- | ----------------------------------------------------------------------- |
-| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                   |
-| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer |
-| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)          |
-| `color`  | `col?`           | —       | Set the current draw colour (default 7)                                 |
-| `cursor` | `x?, y?`         | —       | Set the text cursor position                                            |
+| Function | Parameters       | Returns | Description                                                                                          |
+| -------- | ---------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                                |
+| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                              |
+| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                       |
+| `color`  | `col?`           | —       | Set the current draw colour (default: the palette's lightest colour, or 7 with the built-in palette) |
+| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                         |
 
 ### Draw list (sprite batch)
 
@@ -797,15 +797,15 @@ which changes when the player resizes it.
 
 ### Lifecycle
 
-| Function        | Parameters | Returns | Description                                  |
-| --------------- | ---------- | ------- | -------------------------------------------- |
-| `pause`         |            | —       | Pause the game loop                          |
-| `resume`        |            | —       | Resume from pause                            |
-| `quit`          |            | —       | Exit the engine                              |
-| `restart`       |            | —       | Restart the cart                             |
-| `paused`        |            | `bool`  | Is the game paused?                          |
-| `fullscreen`    | `enabled?` | `bool`  | Get or set fullscreen. Returns current state |
-| `setFullscreen` | `enabled`  | —       | Set fullscreen mode                          |
+| Function        | Parameters | Returns | Description                                   |
+| --------------- | ---------- | ------- | --------------------------------------------- |
+| `pause`         |            | —       | Pause the game loop and show the pause screen |
+| `resume`        |            | —       | Resume from pause                             |
+| `quit`          |            | —       | Exit the engine                               |
+| `restart`       |            | —       | Restart the cart                              |
+| `paused`        |            | `bool`  | Is the game paused?                           |
+| `fullscreen`    | `enabled?` | `bool`  | Get or set fullscreen. Returns current state  |
+| `setFullscreen` | `enabled`  | —       | Set fullscreen mode                           |
 
 Web exports expose a separate browser-shell helper:
 
@@ -859,12 +859,12 @@ traversal are rejected with a `RangeError`.
 
 ### Profiling
 
-| Function    | Parameters | Returns                | Description                                                                                                 |
-| ----------- | ---------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `perf`      |            | `object`               | Returns `{cpu, update_ms, draw_ms, fps, frame, markers}`. `markers` is a label→ms map of user perf markers  |
-| `perfBegin` | `label`    | —                      | Start timing a named section (up to 16 markers per frame)                                                   |
-| `perfEnd`   | `label`    | `float` or `undefined` | Stop timing, returns elapsed ms. Appears in `perf().markers`                                                |
-| `drawFps`   |            | —                      | Draw a colour-coded FPS counter with graph in the top-right corner. Green ≥ 90 %, yellow ≥ 50 %, red < 50 % |
+| Function    | Parameters | Returns                | Description                                                                                                                                                                                     |
+| ----------- | ---------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `perf`      |            | `object`               | Returns `{cpu, update_ms, draw_ms, fps, frame, markers}`. `markers` is a label→ms map of user perf markers                                                                                      |
+| `perfBegin` | `label`    | —                      | Start timing a named section (up to 16 markers per frame)                                                                                                                                       |
+| `perfEnd`   | `label`    | `float` or `undefined` | Stop timing, returns elapsed ms. Appears in `perf().markers`                                                                                                                                    |
+| `drawFps`   |            | —                      | Draw a colour-coded FPS counter with graph in the top-right corner, on top of the frame in the editor's colours whatever the cart's palette and camera. Green ≥ 90 %, orange ≥ 50 %, red < 50 % |
 
 ```js
 // Show FPS and frame budget

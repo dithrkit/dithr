@@ -142,6 +142,14 @@ texture upload. A 256-entry LUT is built once per frame from the screen
 palette, then applied in a 4×-unrolled loop for reduced overhead on the
 320×180 (57 600 pixel) default framebuffer.
 
+The engine's own screens (the runtime error screen, the pause screen, the
+hot-reload toast and `sys.drawFps`) are drawn into a separate overlay layer
+(`dtr_gfx_overlay`) with its own draw state and a fixed set of the editor's
+colours. The flip draws the overlay's set pixels over the converted frame, so
+these screens look the same whatever the cart's palette. The overlay is
+cleared at the start of each frame and costs nothing on frames that do not
+use it.
+
 ## Input
 
 Three layers of input:
@@ -224,8 +232,8 @@ changes every 200 ms. When a change is detected (or the user presses **F5**),
 10. Update file watch timestamps and log elapsed time.
 
 Graphics state (palette, camera, clip, framebuffer) is **not** reset during
-reload, so the screen does not flash. A green "RELOADED" toast renders for
-one second after a successful reload.
+reload, so the screen does not flash. A green "RELOADED" toast renders on
+the overlay for one second after a successful reload.
 
 For WASM builds, `dtr_wasm_reload()` is exported and called from JavaScript
 via the dev server's SSE-based hot-reload system.

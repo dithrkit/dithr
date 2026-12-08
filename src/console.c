@@ -1039,6 +1039,9 @@ void dtr_console_iterate(dtr_console_t *con)
     // Music timing follows the voices, which play on while paused or on an error
     dtr_synth_music_update(con->audio, (double)con->delta);
 
+    // The engine's screens are drawn afresh each frame
+    dtr_gfx_overlay_clear(con->graphics);
+
     // Mark start of a new frame
     con->new_frame         = true;
     con->perf_marker_count = 0;
@@ -1130,39 +1133,24 @@ void dtr_console_iterate(dtr_console_t *con)
 #if DEV_BUILD
     // Reload toast overlay
     if (con->reload_toast > 0.0f) {
+        dtr_graphics_t *layer = dtr_gfx_overlay(con->graphics);
+
         con->reload_toast -= con->delta;
-        {
-            dtr_graphics_t *gfx;
-            int32_t         save_cx;
-            int32_t         save_cy;
+        if (layer != NULL) {
+            char    toast_buf[32];
+            int32_t toast_w;
+            uint8_t toast_bg;
 
-            gfx           = con->graphics;
-            save_cx       = gfx->camera_x;
-            save_cy       = gfx->camera_y;
-            gfx->camera_x = 0;
-            gfx->camera_y = 0;
-            dtr_gfx_clip_reset(gfx);
-
-            {
-                char    toast_buf[32];
-                int32_t toast_w;
-                uint8_t toast_bg;
-
-                if (con->reload_toast_failed) {
-                    SDL_snprintf(toast_buf, sizeof(toast_buf), "RELOAD FAILED");
-                    toast_bg = 8; // red
-                } else {
-                    SDL_snprintf(
-                        toast_buf, sizeof(toast_buf), "RELOADED (%d)", (int)con->reload_count);
-                    toast_bg = 11; // green
-                }
-                toast_w = (int32_t)SDL_strlen(toast_buf) * 5 + 3;
-                dtr_gfx_rectfill(gfx, 0, 0, toast_w, 8, toast_bg);
-                dtr_gfx_print(gfx, toast_buf, 2, 1, 0);
+            if (con->reload_toast_failed) {
+                SDL_snprintf(toast_buf, sizeof(toast_buf), "RELOAD FAILED");
+                toast_bg = DTR_OVERLAY_RED;
+            } else {
+                SDL_snprintf(toast_buf, sizeof(toast_buf), "RELOADED (%d)", (int)con->reload_count);
+                toast_bg = DTR_OVERLAY_GREEN;
             }
-
-            gfx->camera_x = save_cx;
-            gfx->camera_y = save_cy;
+            toast_w = (int32_t)SDL_strlen(toast_buf) * 5 + 3;
+            dtr_gfx_rectfill(layer, 0, 0, toast_w, 8, toast_bg);
+            dtr_gfx_print(layer, toast_buf, 2, 1, DTR_OVERLAY_BLACK);
         }
     }
 #endif
@@ -1838,6 +1826,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     uint64_t t_start;
     uint64_t t_end;
     double   elapsed_ms;
+    uint8_t  color;
 
     if (con == NULL || con->cart == NULL) {
         return false;
@@ -1854,7 +1843,10 @@ bool dtr_console_reload_assets(dtr_console_t *con)
         dtr_cart_free_map(con->cart, idx);
     }
 
+    // A reloaded palette must not change the colour the cart is drawing with
+    color = con->graphics->color;
     prv_load_cart_assets(con);
+    con->graphics->color = color;
 
 #if DEV_BUILD
     prv_refresh_watch_mtimes(con);
@@ -1913,20 +1905,14 @@ static void prv_present_frame(dtr_console_t *con)
 
 static void prv_render_pause_overlay(dtr_console_t *con)
 {
-    dtr_graphics_t *gfx;
-    int32_t         center_x;
-    int32_t         center_y;
+    dtr_graphics_t *layer;
 
-    gfx = con->graphics;
-
-    // Dim the existing framebuffer
-    for (int32_t idx = 0; idx < con->fb_width * con->fb_height; ++idx) {
-        gfx->framebuffer[idx] = 0; // Black fill
+    layer = dtr_gfx_overlay(con->graphics);
+    if (layer != NULL) {
+        dtr_gfx_cls(layer, DTR_OVERLAY_BLACK);
+        dtr_gfx_print(
+            layer, "PAUSED", con->fb_width / 2 - 16, con->fb_height / 2 - 3, DTR_OVERLAY_WHITE);
     }
-
-    center_x = con->fb_width / 2 - 16;
-    center_y = con->fb_height / 2 - 3;
-    dtr_gfx_print(gfx, "PAUSED", center_x, center_y, 7);
 
     prv_present_frame(con);
 }
@@ -1943,14 +1929,18 @@ static void prv_render_error_overlay(dtr_console_t *con)
     int32_t         y_pos;
     int32_t         max_chars;
 
-    gfx = con->graphics;
+    gfx = dtr_gfx_overlay(con->graphics);
+    if (gfx == NULL) {
+        prv_present_frame(con);
+        return;
+    }
 
     // Black background
-    SDL_memset(gfx->framebuffer, 0, (size_t)con->fb_width * (size_t)con->fb_height);
+    dtr_gfx_cls(gfx, DTR_OVERLAY_BLACK);
 
     // Red header bar
-    dtr_gfx_rectfill(gfx, 0, 0, con->fb_width - 1, 10, 8);
-    dtr_gfx_print(gfx, "RUNTIME ERROR", 2, 2, 7);
+    dtr_gfx_rectfill(gfx, 0, 0, con->fb_width - 1, 10, DTR_OVERLAY_RED);
+    dtr_gfx_print(gfx, "RUNTIME ERROR", 2, 2, DTR_OVERLAY_WHITE);
 
     // Line number (right-aligned in header)
     if (con->runtime->error_line > 0) {
@@ -1958,7 +1948,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
 
         SDL_snprintf(line_buf, sizeof(line_buf), "line %d", con->runtime->error_line);
         tw = dtr_gfx_text_width(gfx, line_buf);
-        dtr_gfx_print(gfx, line_buf, con->fb_width - tw - 2, 2, 7);
+        dtr_gfx_print(gfx, line_buf, con->fb_width - tw - 2, 2, DTR_OVERLAY_WHITE);
     }
 
     // Word-wrapped error message
@@ -1996,7 +1986,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
         SDL_memcpy(wrap_buf, msg, (size_t)chunk);
         wrap_buf[chunk] = '\0';
 
-        dtr_gfx_print(gfx, wrap_buf, 2, y_pos, 7);
+        dtr_gfx_print(gfx, wrap_buf, 2, y_pos, DTR_OVERLAY_WHITE);
         y_pos += 7;
 
         msg += chunk;
@@ -2007,11 +1997,11 @@ static void prv_render_error_overlay(dtr_console_t *con)
 
     // Hint at bottom
 #ifdef __EMSCRIPTEN__
-    dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, 6);
+    dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, DTR_OVERLAY_LIGHT_GREY);
 #elif DEV_BUILD
-    dtr_gfx_print(gfx, "Ctrl+C copy  F5 retry", 2, con->fb_height - 8, 6);
+    dtr_gfx_print(gfx, "Ctrl+C copy  F5 retry", 2, con->fb_height - 8, DTR_OVERLAY_LIGHT_GREY);
 #else
-    dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, 6);
+    dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, DTR_OVERLAY_LIGHT_GREY);
 #endif
 
     prv_present_frame(con);
