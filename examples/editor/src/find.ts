@@ -20,7 +20,6 @@ export function updateFind() {
     else st.replaceText = field.text;
 
     if (field.cancelled) {
-        if (st.findText) st.lastFindText = st.findText;
         st.findMode = false;
         return;
     }
