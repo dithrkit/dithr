@@ -55,18 +55,42 @@ This means:
 
 ## Host (`host.h` / `host.c`)
 
-`dtr_host_t` owns what there is one of per window: the SDL window, its
-renderer and screen texture, the presentation (`display.scaleMode`),
-fullscreen, and the window size. It creates the console, handles window events
-itself (quit, resize, F11) and passes the rest on with pointer and touch
-positions converted to the console's screen pixels. After each console frame
-it uploads the framebuffer and presents it, then carries out the console's
-requests to hot-reload or restart.
+`dtr_host_t` owns what there is one of per window: the SDL window and its
+renderer, the presentation (`display.scaleMode`), fullscreen, the window size,
+frame pacing and the routing of input. It runs one or more **programs**, each
+a console with its own texture.
+
+- **Program 0, the main program,** fills the window using its cart's display
+  settings. It is the cart in the player and will be the editor in the dev
+  runtime. A main program that quits ends the process.
+- **Other programs** (`dtr_host_add_program`), such as the game the editor
+  plays, are drawn over the main one in a panel it reserves
+  (`dtr_host_set_view`), in the main program's pixels. **Fit** uses the largest
+  whole number of physical pixels per game pixel that fits, centred, and below
+  1× shrinks with smooth filtering. A **fixed** scale is centred and cropped to
+  the panel. One that quits is stopped; one that restarts is replaced in its
+  slot.
+- **Input:** keys and text go to the focused program. Clicking in a program's
+  view gives it focus, and clicking anywhere else gives it back to the main
+  program. The mouse goes to the program under the pointer, or to the one a
+  held button went to, in that program's pixels. A touch point stays with the
+  program it went down in. Key releases and window focus go to every program.
+  Gamepad input goes to the newest program, which is the game while it runs,
+  and each new program is handed the pads already connected.
+- **Pacing:** each program steps when its frame is due, by its own
+  `timing.fps` (`sys.setTargetFps`). On the desktop the host runs at the
+  fastest program's rate through `SDL_HINT_MAIN_CALLBACK_RATE`, so a 30 FPS
+  game steps every other frame of a 60 FPS editor. On the web frames follow the
+  display (`requestAnimationFrame`) and programs step when due.
+
+The host handles window events itself (quit, resize, F11). After the programs
+step it uploads each new frame to its texture and presents, then carries out
+their requests to hot-reload or restart.
 
 The console never touches the window: `sys.setFullscreen`, `sys.windowSize`
 and `sys.textInput` go through `con->host`, which is NULL for a console created
-without one (as in most tests). This split lets the dev runtime run more than
-one console in a process.
+without one (as in most tests). Only the main program may change the window;
+the window has text input while the focused program asks for it.
 
 ## Console (`console.h` / `console.c`)
 
@@ -97,17 +121,20 @@ Each frame proceeds as:
 
 1. **Event phase** — `dtr_host_event()` is called once per SDL event. The host
    maps pointer and touch positions through the letterbox with
-   `SDL_ConvertEventToRenderCoordinates`, then `dtr_console_event()` updates
-   keyboard, mouse, touch and gamepad state.
-2. **Iterate phase** — `dtr_console_iterate()`:
+   `SDL_ConvertEventToRenderCoordinates`, picks the program the event belongs
+   to (see Host), and `dtr_console_event()` updates that program's keyboard,
+   mouse, touch and gamepad state.
+2. **Iterate phase** — `dtr_console_iterate()`, for each program whose frame
+   is due:
     - Copies current input state to previous (for `btnp` detection).
     - Runs the fixed-update accumulator: calls `_fixedUpdate(dt)` 0–N times
       at a constant step size determined by `timing.ups`.
     - Calls the JS `_update(dt)` callback.
     - Calls the JS `_draw()` callback.
     - Flushes the event bus.
-3. **Present phase** — the host converts the framebuffer to its SDL texture
-   and presents it.
+3. **Present phase** — the host converts each new framebuffer to its
+   program's texture, draws the main program and then the others in their
+   panels, and presents.
 
 ## Runtime (`runtime.h` / `runtime.c`)
 
