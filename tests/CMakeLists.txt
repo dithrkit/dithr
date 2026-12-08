@@ -159,6 +159,55 @@ if (NOT EMSCRIPTEN)
     )
 endif()
 
+# --- Editor UI tests: the editor example driven by scripted keys and mouse ---
+# They load the editor bundled by esbuild, which `npm ci` in examples/editor
+# installs. Under ASan the editor also needs a larger JS stack than the default,
+# because the sanitizer inflates every stack frame. When either is missing the
+# suite is left out, unless DTR_REQUIRE_EDITOR_UI_TESTS makes that an error
+# (CI sets it).
+option(DTR_REQUIRE_EDITOR_UI_TESTS "Fail the configure step when test_editor_ui cannot be built" OFF)
+set(DTR_EDITOR_UI_TESTS OFF)
+if (NOT EMSCRIPTEN)
+    find_program(DTR_ESBUILD esbuild
+        PATHS "${PROJECT_SOURCE_DIR}/examples/editor/node_modules/.bin"
+        NO_DEFAULT_PATH
+    )
+    set(_editor_ui_missing "")
+    if (NOT DTR_ESBUILD)
+        set(_editor_ui_missing "it needs esbuild: run `npm ci` in examples/editor")
+    elseif (DTR_ENABLE_ASAN AND DTR_JS_STACK_KB LESS 2048)
+        set(_editor_ui_missing "under ASan it needs a larger JS stack: add -DDTR_JS_STACK_KB=4096")
+    endif()
+
+    if (NOT _editor_ui_missing)
+        set(DTR_EDITOR_UI_TESTS ON)
+        set(_editor_ui_dir "${CMAKE_CURRENT_BINARY_DIR}/editor_ui")
+        file(GLOB _editor_ui_sources CONFIGURE_DEPENDS
+            "${PROJECT_SOURCE_DIR}/examples/editor/src/*.ts"
+        )
+        add_custom_command(
+            OUTPUT "${_editor_ui_dir}/main.js"
+            COMMAND "${DTR_ESBUILD}" "${CMAKE_CURRENT_SOURCE_DIR}/editor_ui/entry.ts"
+                    --bundle --format=esm --target=es2020 --log-level=warning
+                    "--outfile=${_editor_ui_dir}/main.js"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/editor_ui/entry.ts" ${_editor_ui_sources}
+            COMMENT "Bundling the editor for test_editor_ui"
+            VERBATIM
+        )
+        add_custom_target(editor_ui_bundle DEPENDS "${_editor_ui_dir}/main.js")
+        dtr_add_test(test_editor_ui test_editor_ui.c)
+        add_dependencies(test_editor_ui editor_ui_bundle)
+        target_compile_definitions(test_editor_ui PRIVATE
+            EDITOR_UI_BUNDLE="${_editor_ui_dir}/main.js"
+            EDITOR_UI_CART_DIR="${_editor_ui_dir}/cart"
+        )
+    elseif (DTR_REQUIRE_EDITOR_UI_TESTS)
+        message(FATAL_ERROR "test_editor_ui cannot be built: ${_editor_ui_missing}")
+    else()
+        message(STATUS "test_editor_ui left out: ${_editor_ui_missing}")
+    endif()
+endif()
+
 # --- CTest properties ---
 set(DTR_TEST_TARGETS
     test_input test_graphics test_graphics_ext test_graphics_extreme
@@ -170,6 +219,9 @@ if (NOT EMSCRIPTEN)
         test_cart test_event test_runtime test_cart_import test_console
         test_api_bridge test_api_bridge_gfx test_api_bridge_map test_editor_js
     )
+endif()
+if (DTR_EDITOR_UI_TESTS)
+    list(APPEND DTR_TEST_TARGETS test_editor_ui)
 endif()
 set_tests_properties(${DTR_TEST_TARGETS}
     PROPERTIES

@@ -93,6 +93,40 @@ LSAN_OPTIONS=suppressions=tests/lsan_suppressions.txt ctest --output-on-failure
 Tests abort on the first failure. If every assertion passes, `DTR_TEST_END()`
 prints a summary and returns 0.
 
+## Editor UI Tests
+
+`tests/test_editor_ui.c` runs the editor example (`examples/editor`) through
+the real console. Each test starts the editor on a fresh cart in the build
+folder, sends SDL keyboard and mouse events, runs frames, and reads the
+editor's state back with JavaScript. It covers the text prompts, find and
+replace, the Vim command line, tab switching, and clicks and drags in the
+code, the sprite palette and canvas, and the map.
+
+The suite needs the editor bundled, so it is built only when esbuild is
+installed for the editor:
+
+```bash
+npm ci --ignore-scripts --prefix examples/editor
+cmake --preset debug
+cmake --build build/debug
+ctest --test-dir build/debug -R test_editor_ui --output-on-failure
+```
+
+Without that, CMake prints `test_editor_ui left out` with the reason and
+builds everything else. Pass `-DDTR_REQUIRE_EDITOR_UI_TESTS=ON` to make a
+missing suite an error; the Linux CI jobs do.
+
+Under the `asan` preset the suite also needs
+`-DDTR_JS_STACK_KB=4096`: the sanitizer inflates the interpreter's stack
+frames, and the editor runs out of the default JS stack.
+
+The bundle is built from `tests/editor_ui/entry.ts`, which adds two globals
+to the editor for the tests: `st`, the editor's state, and `areas`, the rect
+of every area the editor passed to `ui.press`, by id. A test aims the pointer
+with `prv_area(con, "sprPal", rect)` and reads results with
+`prv_js(con, "st.sprCol")`. When you change how the editor handles input,
+add or update a test here.
+
 ## Coverage
 
 CI enforces a minimum line-coverage threshold of **65 %**. The threshold

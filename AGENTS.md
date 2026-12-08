@@ -23,6 +23,7 @@ packages (SDK/CLI, per-platform runtime binaries, wasm, `create`).
 | `tests/perf/`         | Opt-in micro-benchmarks (`-DDTR_BUILD_PERF=ON`, CTest label `perf`) |
 | `tests/fuzz/`         | libFuzzer harnesses (`fuzz` preset, Clang only)                     |
 | `tests/js/`           | Editor-cart JS logic tests, driven by `test_editor_js.c`            |
+| `tests/editor_ui/`    | Bundle entry for `test_editor_ui.c`, which drives the real editor   |
 | `tests/wasm-browser/` | Playwright smoke tests for the WASM build                           |
 | `examples/<name>/`    | Example carts (TS in `src/`, bundled to `dist/main.js`)             |
 | `packages/sdk/`       | `dithrkit` CLI, templates, `types/dithr.d.ts`, node tests           |
@@ -120,6 +121,9 @@ ctest --test-dir build/debug -R test_graphics   # single suite
 - Parsers / importers / postfx have fuzz targets in `tests/fuzz/`; extend them
   when you add new input-handling surface.
 - JS-side tests:
+    - `test_editor_ui` drives the editor example with scripted keys and mouse.
+      It is built only after `npm ci --ignore-scripts --prefix examples/editor`
+      (see `docs/testing.md`). Extend it when you change editor input handling.
     - `npm test --prefix packages/sdk` (needs `npm install --prefix packages/sdk`).
     - `node --test tools/*.test.js` for tooling scripts.
     - `packages/sdk/test/api-parity.test.js` checks that every
