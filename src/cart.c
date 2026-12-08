@@ -1094,14 +1094,8 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
 // Cleanup
 // ------------------------------------------------------------------
 
-void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
+void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx)
 {
-    dtr_map_level_t *level;
-
-    if (cart == NULL || idx < 0 || idx >= cart->map_count) {
-        return;
-    }
-    level = cart->maps[idx];
     if (level == NULL) {
         return;
     }
@@ -1109,14 +1103,22 @@ void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
         DTR_FREE(level->layers[li].tiles);
         for (int32_t oi = 0; oi < level->layers[li].object_count; ++oi) {
             dtr_map_object_t *obj = &level->layers[li].objects[oi];
-            if (cart->ctx != NULL && !JS_IsUndefined(obj->props)) {
-                JS_FreeValue(cart->ctx, obj->props);
+            if (ctx != NULL && !JS_IsUndefined(obj->props)) {
+                JS_FreeValue(ctx, obj->props);
             }
         }
         DTR_FREE(level->layers[li].objects);
     }
     DTR_FREE(level->layers);
     DTR_FREE(level);
+}
+
+void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
+{
+    if (cart == NULL || idx < 0 || idx >= cart->map_count) {
+        return;
+    }
+    dtr_map_level_destroy(cart->maps[idx], cart->ctx);
     cart->maps[idx] = NULL;
 }
 

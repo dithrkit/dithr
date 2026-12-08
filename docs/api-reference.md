@@ -331,7 +331,7 @@ map.draw(cam.get().x, cam.get().y, 0, 0);
 const id = map.get(10, 5); // tile at column 10, row 5
 map.set(10, 5, 0); // clear it
 
-// Query objects placed in Tiled
+// Query objects placed on an object layer
 const spawn = map.object("player_spawn");
 if (spawn) {
     player.x = spawn.x;
