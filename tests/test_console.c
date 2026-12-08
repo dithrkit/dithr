@@ -688,6 +688,13 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('sky')"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 2);
+    // Without a host there is no game to play or push into
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.play(), dev.playing() ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameView(0, 0, 100, 100) === null ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.push('sheet'), dev.stop(), 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.push('sprites')"), -999);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameView(NaN, 0, 100, 100), 0"), -999);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameFocused() ? 1 : 0"), 0);
     // The engine's screens ignore the camera the editor left on its layer
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
     con->paused = true;

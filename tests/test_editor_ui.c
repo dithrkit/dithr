@@ -11,6 +11,7 @@
 
 #include "console.h"
 #include "graphics.h"
+#include "host.h"
 #include "mouse.h"
 #include "runtime.h"
 #include "test_harness.h"
@@ -36,10 +37,10 @@
 static const char *const EDITOR_JSON = "{\n"
                                        "  \"title\": \"dithr editor ui test\",\n"
                                        "  \"display\": {\n"
-                                       "    \"width\": 640,\n"
-                                       "    \"height\": 360,\n"
-                                       "    \"windowWidth\": 640,\n"
-                                       "    \"windowHeight\": 360,\n"
+                                       "    \"width\": 800,\n"
+                                       "    \"height\": 450,\n"
+                                       "    \"windowWidth\": 800,\n"
+                                       "    \"windowHeight\": 450,\n"
                                        "    \"pauseKey\": false\n"
                                        "  },\n"
                                        "  \"timing\": { \"fps\": 60 },\n"
@@ -94,13 +95,11 @@ static void prv_frames(dtr_console_t *con, int count)
     }
 }
 
-// Start the editor on a project whose cart.json is the text given
-static dtr_console_t *prv_open_project(const char *cart_json)
+// Write the editor bundle and a project whose cart.json is the text given
+static void prv_write_project(const char *cart_json)
 {
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR};
-    dtr_console_t              *con;
-    char                        path[1024];
-    size_t                      idx;
+    char   path[1024];
+    size_t idx;
 
     for (idx = 0; idx < sizeof(CART_FILES) / sizeof(CART_FILES[0]); ++idx) {
         snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, CART_FILES[idx]);
@@ -113,7 +112,15 @@ static dtr_console_t *prv_open_project(const char *cart_json)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", cart_json, strlen(cart_json)));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/src/main.ts", SOURCE, strlen(SOURCE)));
+}
 
+// Start the editor on a project whose cart.json is the text given
+static dtr_console_t *prv_open_project(const char *cart_json)
+{
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR};
+    dtr_console_t              *con;
+
+    prv_write_project(cart_json);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT(con != NULL);
     DTR_ASSERT(con->is_editor);
@@ -932,7 +939,7 @@ static void test_code_click_when_scrolled(void)
     (void)prv_js(con, "st.ox = 40; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "16,40");
-    prv_click(con, text[0] + 100 * 5, text[1] + 8 * 10 + 3);
+    prv_click(con, text[0] + text[2] - 20, text[1] + 8 * 10 + 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.buf[24]].join()"), "24,14,line number 14");
 
     prv_close(con);
@@ -1020,6 +1027,132 @@ static void test_help_covers_the_content(void)
     DTR_ASSERT_EQ_INT(prv_count_colour(con, 0), 0);
 
     prv_close(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Playing the game beside the editor (the dev runtime's host)
+// ------------------------------------------------------------------
+
+// Run host frames, every program stepping each one
+static void prv_host_frames(dtr_host_t *host, int count)
+{
+    for (int idx = 0; idx < count; ++idx) {
+        for (int prog = 0; prog < DTR_HOST_MAX_PROGRAMS; ++prog) {
+            host->programs[prog].next_due_ns = 0;
+        }
+        DTR_ASSERT(dtr_host_iterate(host));
+        for (int prog = 0; prog < DTR_HOST_MAX_PROGRAMS; ++prog) {
+            const dtr_console_t *con = host->programs[prog].con;
+
+            if (con != NULL && con->runtime->error_active) {
+                fprintf(stderr, "  JS error in program %d: %s\n", prog, con->runtime->error_msg);
+            }
+            DTR_ASSERT(con == NULL || !con->runtime->error_active);
+        }
+    }
+}
+
+// An input event through the host, which routes it; then a frame
+static void prv_host_send(dtr_host_t *host, SDL_EventType type, int code_or_x, int pos_y)
+{
+    SDL_Event evt;
+
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type = type;
+    if (type == SDL_EVENT_KEY_DOWN || type == SDL_EVENT_KEY_UP) {
+        evt.key.scancode = (SDL_Scancode)code_or_x;
+    } else if (type == SDL_EVENT_MOUSE_MOTION) {
+        evt.motion.x = (float)code_or_x;
+        evt.motion.y = (float)pos_y;
+    } else {
+        evt.button.button = SDL_BUTTON_LEFT;
+        evt.button.clicks = 1;
+        evt.button.x      = (float)code_or_x;
+        evt.button.y      = (float)pos_y;
+    }
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 1);
+}
+
+static void test_play_edit_and_stop(void)
+{
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+    dtr_console_t              *game;
+    int                         canvas[4];
+    int                         game_view[4];
+    size_t                      size;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    DTR_ASSERT(editor->is_editor);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.create(8, 8, 'one'), map.set(2, 2, 3), 0"), "0");
+
+    // F5 plays the project beside the editor, and the game takes the keyboard
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_EQ_INT(host->focus, host->game);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing() && dev.gameFocused()"), "true");
+
+    // The game panel is in the side column, and the game starts with the editor's assets
+    prv_host_frames(host, 2);
+    prv_area(editor, "gamePlay", game_view);
+    DTR_ASSERT(game_view[0] >= 480);
+    DTR_ASSERT(host->programs[host->game].view.rect.x >= 480.0f);
+    DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
+    DTR_ASSERT_EQ_INT(game->graphics->sheet.width, editor->graphics->sheet.width);
+    DTR_ASSERT_EQ_STR(prv_js(game, "map.get(2, 2)"), "3");
+
+    // A click on the sprite canvas gives the editor the keys back and paints; the game sees it
+    (void)prv_js(editor, "st.activeTab = 1; st.sprSel = 0; st.sprCol = 9; 0");
+    prv_host_frames(host, 1);
+    prv_area(editor, "sprCanvas", canvas);
+    prv_host_send(
+        host, SDL_EVENT_MOUSE_MOTION, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    prv_host_send(
+        host, SDL_EVENT_MOUSE_BUTTON_DOWN, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    prv_host_send(
+        host, SDL_EVENT_MOUSE_BUTTON_UP, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sprDirty"), "true");
+    prv_host_frames(host, 1);
+    size = (size_t)editor->graphics->sheet.width * (size_t)editor->graphics->sheet.height;
+    DTR_ASSERT(size > 0);
+    DTR_ASSERT(memchr(editor->graphics->sheet.pixels, 9, size) != NULL);
+    DTR_ASSERT(memcmp(game->graphics->sheet.pixels, editor->graphics->sheet.pixels, size) == 0);
+
+    // The game changes its map; Esc, while the game has the keys, stops it
+    DTR_ASSERT_EQ_STR(prv_js(game, "map.set(2, 2, 7), map.get(2, 2)"), "7");
+    dtr_host_set_focus(host, host->game);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE, 0);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing()"), "false");
+
+    // What the game changed is gone: the editor's map is as it was, and so is the next game's
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.get(2, 2)"), "3");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "map.get(2, 2)"), "3");
+
+    // Shift+F5 stops it
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, 0);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    dtr_host_destroy(host);
     DTR_PASS();
 }
 
@@ -1131,6 +1264,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_sprite_content_layer);
     DTR_RUN_TEST(test_help_covers_the_content);
+    DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
 

@@ -403,3 +403,9 @@ Jake settled the open questions on 2026-12-08:
    and at the display's rate on the web, so `timing.fps` and
    `sys.setTargetFps` did nothing. The host now paces every program, the
    player's included, by its target FPS.
+7. **The game panel is a right column, always shown.** Settled while building
+   PR 6, as section 4 does not place the panels. On the 800×450 screen the
+   tabs take the left 480 pixels. A right column of 320 pixels holds the game
+   panel on top, with Play and Stop, and the console panel below it from PR 7.
+   When nothing plays, the game panel shows how to start. The dividers of PR 12
+   make the split adjustable.

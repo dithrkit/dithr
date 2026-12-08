@@ -31,6 +31,15 @@ extern "C" {
 #define DTR_HOST_MAIN 0
 
 /**
+ * \brief          Assets the game always has from the main program: whenever it
+ *                 loads its assets from disk (starting, restarting, reloading),
+ *                 the main program's are pushed over them. Music is the main
+ *                 program's own until the editor keeps its patterns in the engine.
+ */
+#define DTR_HOST_GAME_ASSETS                                                                       \
+    (DTR_ASSET_PALETTE | DTR_ASSET_SHEET | DTR_ASSET_FLAGS | DTR_ASSET_MAP | DTR_ASSET_SFX)
+
+/**
  * \brief           Where and how a program other than the main one is shown
  *
  * Rectangles are in the main program's screen pixels.
@@ -40,6 +49,7 @@ typedef struct dtr_host_view {
     SDL_FRect rect;   /**< Where the program's screen is drawn (may exceed the panel) */
     int32_t   scale;  /**< 0 = fit; n > 0 = exactly n physical pixels per program pixel */
     bool      shrunk; /**< Fit scale below 1x: drawn smaller, with smooth filtering */
+    float     zoom;   /**< Physical pixels per program pixel across (0 when not shown) */
 } dtr_host_view_t;
 
 /**
@@ -68,6 +78,11 @@ typedef struct dtr_host {
     int64_t            finger_ids[DTR_HOST_MAX_FINGERS];      /**< Touch points down */
     int32_t            finger_programs[DTR_HOST_MAX_FINGERS]; /**< ...the program each went to */
     int32_t            finger_count;
+
+    int32_t  game;         /**< The game program the main one plays (dtr_host_play), or -1 */
+    uint32_t pushes;       /**< dtr_asset_kind_t flags to copy into the game next frame */
+    int32_t  game_request; /**< 1 = play, -1 = stop, after this frame (dtr_host_request_game) */
+    uint32_t game_assets;  /**< The game's assets_loaded when it last got the main program's */
 
     int32_t  rate;          /**< Host frames per second: the fastest program's target */
     uint64_t last_frame_ns; /**< When the last host frame ran */
@@ -142,6 +157,47 @@ SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, in
 void dtr_host_set_focus(dtr_host_t *host, int32_t index);
 
 /**
+ * \brief           Play the main program's cart as the game: a fresh program
+ *                  from the same cart.json, shown in the game's view
+ *
+ * A game already playing is stopped first. The game gets the main program's
+ * assets (DTR_HOST_GAME_ASSETS) before its code first runs, and again
+ * whenever it reloads them from disk. The game takes the keyboard. While it
+ * has the keyboard, Esc stops it, and the game never sees that key press.
+ *
+ * \return          The game's index, or -1 if it could not start
+ */
+int32_t dtr_host_play(dtr_host_t *host);
+
+/**
+ * \brief           Stop the game, discarding everything it changed
+ */
+void dtr_host_stop_game(dtr_host_t *host);
+
+/**
+ * \brief           Play (true) or stop (false) the game once this frame's programs have run
+ *
+ * For calls from a program's own code, which must not start or stop programs
+ * while it runs. The last request in a frame wins.
+ */
+void dtr_host_request_game(dtr_host_t *host, bool play);
+
+/**
+ * \brief           The game program, or NULL when none is playing
+ */
+dtr_console_t *dtr_host_game(const dtr_host_t *host);
+
+/**
+ * \brief           Copy assets from the main program into the game
+ *
+ * Requests add up and are carried out once, before the game's next frame.
+ * Nothing happens when no game is playing.
+ *
+ * \param[in]       kinds: dtr_asset_kind_t flags
+ */
+void dtr_host_push(dtr_host_t *host, uint32_t kinds);
+
+/**
  * \brief           Handle one SDL event: window events here, input passed
  *                  to the program it belongs to in that program's pixels
  */
@@ -184,7 +240,7 @@ void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable
  * that fits, centred; below 1x it shrinks to fit and sets out->shrunk. A
  * fixed scale is centred and may exceed the panel, which crops it.
  *
- * \param[in]       view: panel and scale; rect and shrunk are written
+ * \param[in]       view: panel and scale; rect, shrunk and zoom are written
  * \param[in]       width: Program screen width, in its pixels
  * \param[in]       height: Program screen height
  * \param[in]       px_x: Physical pixels per main-program pixel, across

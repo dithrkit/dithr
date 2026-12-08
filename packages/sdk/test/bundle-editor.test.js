@@ -16,7 +16,8 @@ test("bundleEditor writes the editor and a cart.json that runs it", () => {
 
         const cart = JSON.parse(fs.readFileSync(path.join(outDir, "cart.json"), "utf8"));
         assert.equal(cart.code, "main.js");
-        assert.equal(cart.display.width, 640);
+        assert.equal(cart.display.width, 800);
+        assert.equal(cart.display.height, 450);
         // The project's cart.json supplies the palette and assets
         assert.equal(cart.display.palette, undefined);
         assert.equal(cart.sprites, undefined);

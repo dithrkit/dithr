@@ -1103,6 +1103,112 @@ void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx)
     cart->ctx = new_ctx;
 }
 
+/**
+ * \brief           Copy one layer's tiles and objects into a zeroed layer
+ * \return          false if memory runs out (the layer may be partly filled)
+ */
+static bool prv_clone_layer(dtr_map_layer_t       *dst,
+                            const dtr_map_layer_t *src,
+                            JSContext             *src_ctx,
+                            JSContext             *dst_ctx)
+{
+    *dst                 = *src;
+    dst->tiles           = NULL;
+    dst->objects         = NULL;
+    dst->object_count    = 0;
+    dst->object_capacity = 0;
+
+    if (src->tiles != NULL) {
+        size_t size = (size_t)src->width * (size_t)src->height * sizeof(int32_t);
+
+        dst->tiles = DTR_MALLOC(size);
+        if (dst->tiles == NULL) {
+            return false;
+        }
+        SDL_memcpy(dst->tiles, src->tiles, size);
+    }
+    if (src->object_count > 0) {
+        dst->objects = DTR_CALLOC((size_t)src->object_count, sizeof(dtr_map_object_t));
+        if (dst->objects == NULL) {
+            return false;
+        }
+        dst->object_capacity = src->object_count;
+        for (int32_t oi = 0; oi < src->object_count; ++oi) {
+            dtr_map_object_t *obj = &dst->objects[oi];
+
+            *obj       = src->objects[oi];
+            obj->props = JS_UNDEFINED;
+            if (src_ctx != NULL && dst_ctx != NULL && !JS_IsUndefined(src->objects[oi].props)) {
+                obj->props = prv_copy_json_value(src_ctx, dst_ctx, src->objects[oi].props);
+            }
+            dst->object_count = oi + 1;
+        }
+    }
+    return true;
+}
+
+dtr_map_level_t *
+dtr_map_level_clone(const dtr_map_level_t *src, JSContext *src_ctx, JSContext *dst_ctx)
+{
+    dtr_map_level_t *level;
+
+    if (src == NULL) {
+        return NULL;
+    }
+    level = DTR_CALLOC(1, sizeof(dtr_map_level_t));
+    if (level == NULL) {
+        return NULL;
+    }
+    *level             = *src;
+    level->layers      = NULL;
+    level->layer_count = 0;
+    if (src->layer_count > 0) {
+        level->layers = DTR_CALLOC((size_t)src->layer_count, sizeof(dtr_map_layer_t));
+        if (level->layers == NULL) {
+            DTR_FREE(level);
+            return NULL;
+        }
+        for (int32_t li = 0; li < src->layer_count; ++li) {
+            bool cloned = prv_clone_layer(&level->layers[li], &src->layers[li], src_ctx, dst_ctx);
+
+            level->layer_count = li + 1;
+            if (!cloned) {
+                dtr_map_level_destroy(level, dst_ctx);
+                return NULL;
+            }
+        }
+    }
+    return level;
+}
+
+bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src)
+{
+    if (dst == NULL || src == NULL || dst == src) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < dst->map_count; ++idx) {
+        dtr_cart_free_map(dst, idx);
+    }
+    dst->map_count = 0;
+    for (int32_t idx = 0; idx < src->map_count; ++idx) {
+        dst->maps[idx] = NULL;
+        if (src->maps[idx] != NULL) {
+            dst->maps[idx] = dtr_map_level_clone(src->maps[idx], src->ctx, dst->ctx);
+            if (dst->maps[idx] == NULL) {
+                dst->map_count   = idx;
+                dst->current_map = 0;
+                return false;
+            }
+        }
+        dst->map_count = idx + 1;
+    }
+    if (dst->current_map < 0 || dst->current_map >= dst->map_count ||
+        dst->maps[dst->current_map] == NULL) {
+        dst->current_map = 0;
+    }
+    return true;
+}
+
 void dtr_cart_destroy(dtr_cart_t *cart)
 {
     if (cart == NULL) {

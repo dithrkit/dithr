@@ -83,6 +83,8 @@ typedef struct dtr_console {
     int mac_cmd_close_frames; /**< >0 while suppressing Cmd+W menu-close key-up */
 #endif
     bool reload_assets; /**< Deferred asset-only reload (set from WASM SSE handler) */
+    uint32_t
+         assets_loaded; /**< Counts reloads of the assets from disk (dtr_console_reload_assets) */
     bool new_frame;     /**< Set true at start of each iterate, cleared after resets */
 
     uint64_t frame_count;
@@ -236,6 +238,29 @@ bool dtr_console_reload(dtr_console_t *con);
  * \return          true on success
  */
 bool dtr_console_reload_assets(dtr_console_t *con);
+
+/**
+ * \brief           Assets one program can push into another (bit flags)
+ */
+typedef enum dtr_asset_kind {
+    DTR_ASSET_SHEET   = 1 << 0, /**< Sprite sheet pixels */
+    DTR_ASSET_FLAGS   = 1 << 1, /**< Sprite flags */
+    DTR_ASSET_MAP     = 1 << 2, /**< Every map level */
+    DTR_ASSET_SFX     = 1 << 3, /**< Synth SFX bank */
+    DTR_ASSET_MUSIC   = 1 << 4, /**< Music patterns */
+    DTR_ASSET_PALETTE = 1 << 5, /**< Palette colours */
+    DTR_ASSET_ALL     = (1 << 6) - 1
+} dtr_asset_kind_t;
+
+/**
+ * \brief           Replace assets of one console with copies of another's
+ *
+ * The editor's live edits: each kind in \p kinds is copied from \p src into
+ * \p dst, replacing whatever dst had, including changes its own code made.
+ *
+ * \param[in]       kinds: dtr_asset_kind_t flags
+ */
+void dtr_console_push_assets(dtr_console_t *dst, const dtr_console_t *src, uint32_t kinds);
 
 /**
  * \brief           Return sizeof(dtr_console_t) as seen by the library
