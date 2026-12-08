@@ -594,12 +594,29 @@ moves on to the next pattern when its slowest sound effect ends. A pattern
 flagged loop-back jumps back to the nearest earlier loop-start pattern (or
 pattern 0), and one flagged stop ends the music.
 
-| Function  | Parameters | Returns | Description                                                                                                             |
-| --------- | ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `n?`       | `bool`  | Play from pattern `n` (0–63), stopping any music already playing. `false` if that pattern is empty or there is no audio |
-| `stop`    |            | —       | Stop the music and the channels it was using                                                                            |
-| `playing` |            | `bool`  | Is music playing?                                                                                                       |
-| `current` |            | `int`   | The pattern playing, or −1                                                                                              |
+| Function  | Parameters        | Returns  | Description                                                                                                             |
+| --------- | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `play`    | `n?`              | `bool`   | Play from pattern `n` (0–63), stopping any music already playing. `false` if that pattern is empty or there is no audio |
+| `stop`    |                   | —        | Stop the music and the channels it was using                                                                            |
+| `playing` |                   | `bool`   | Is music playing?                                                                                                       |
+| `current` |                   | `int`    | The pattern playing, or −1                                                                                              |
+| `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–63) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                     |
+| `get`     | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                         |
+| `mute`    | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                  |
+
+A pattern is `{ sfx, flags }`:
+
+- `sfx`: up to four SFX numbers (0–63), one per channel, or −1 for a silent
+  channel. Channels left out are silent.
+- `flags`: what happens after the pattern. 0 (the default) goes on to the next
+  pattern, 1 does too and marks a loop start, 2 jumps back to the nearest loop
+  start above (or pattern 0), and 3 stops the music.
+
+`mus.set` changes the cart's copy only, not `music.json`. A pattern that is
+playing is heard with the change the next time it starts. A muted channel
+plays on silently, so it is back in time when restored. Muting lasts until it
+is changed, across patterns and calls to `mus.play`, and does not silence
+sound effects on a channel the music is not using.
 
 ```js
 // Title theme from pattern 0, then the level music from pattern 8
@@ -607,6 +624,15 @@ mus.play(0);
 mus.play(8);
 
 mus.stop();
+
+// Build a two-pattern loop: SFX 3 and 4 together, then SFX 5, then back again
+mus.set(10, { sfx: [3, 4], flags: 1 });
+mus.set(11, { sfx: [5, -1], flags: 2 });
+mus.play(10);
+
+// Drop the drums (channel 1) during a quiet part, then bring them back
+mus.mute(1);
+mus.mute(1, false);
 ```
 
 ---

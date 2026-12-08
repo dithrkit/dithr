@@ -557,6 +557,20 @@ interface DithrSfx {
 // mus — Music
 // ---------------------------------------------------------------------------
 
+/**
+ * One music pattern: the sound effect each of the four channels plays, and
+ * what happens when the pattern ends.
+ */
+interface DithrMusPattern {
+    /** The SFX (0-63) for each channel, or -1 for a silent one. Up to four. */
+    sfx: number[];
+    /**
+     * After the pattern: 0 goes on to the next, 1 does too and marks a loop
+     * start, 2 jumps back to the nearest loop start above (or pattern 0), 3 stops.
+     */
+    flags: number;
+}
+
 interface DithrMus {
     /**
      * Play the cart's music from pattern `n` (0-63), following each pattern's
@@ -569,6 +583,23 @@ interface DithrMus {
     playing(): boolean;
     /** The pattern playing, or -1. */
     current(): number;
+    /**
+     * Set pattern `n` (0-63). Channels left out are silent, and `flags`
+     * defaults to 0. A pattern playing is heard with the change when it next
+     * starts.
+     * @returns false, changing nothing, for a bad index, an SFX number other
+     *   than -1 to 63, or a flag other than 0 to 3.
+     */
+    set(n: number, pattern: Partial<DithrMusPattern>): boolean;
+    /** Pattern `n` (0-63), or undefined for a bad index. */
+    get(n: number): DithrMusPattern | undefined;
+    /**
+     * Silence one of the four channels of the music, or with `muted` false,
+     * restore it. A muted channel plays on silently, so it is back in time
+     * when restored. The setting lasts until changed. Sound effects on a
+     * channel the music is not using are not muted.
+     */
+    mute(channel: number, muted?: boolean): void;
 }
 
 // ---------------------------------------------------------------------------

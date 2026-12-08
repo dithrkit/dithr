@@ -34,11 +34,11 @@ extern "C" {
 /**
  * \brief          Assets the game always has from the main program: whenever it
  *                 loads its assets from disk (starting, restarting, reloading),
- *                 the main program's are pushed over them. Music is the main
- *                 program's own until the editor keeps its patterns in the engine.
+ *                 the main program's are pushed over them
  */
 #define DTR_HOST_GAME_ASSETS                                                                       \
-    (DTR_ASSET_PALETTE | DTR_ASSET_SHEET | DTR_ASSET_FLAGS | DTR_ASSET_MAP | DTR_ASSET_SFX)
+    (DTR_ASSET_PALETTE | DTR_ASSET_SHEET | DTR_ASSET_FLAGS | DTR_ASSET_MAP | DTR_ASSET_SFX |       \
+     DTR_ASSET_MUSIC)
 
 /**
  * \brief           Where and how a program other than the main one is shown

@@ -175,6 +175,35 @@ void dtr_synth_music_stop(dtr_synth_store_t *store);
 int32_t dtr_synth_music_current(const dtr_synth_store_t *store);
 
 /**
+ * \brief           Replace music pattern \p idx
+ *
+ * Takes effect when the pattern next starts; a pattern playing keeps its voices.
+ * \return          false, changing nothing, for an index out of range, an SFX
+ *                  number other than -1 to DTR_SYNTH_MAX_SFX - 1, or an unknown flag
+ */
+bool dtr_synth_music_set(dtr_synth_store_t *store, int32_t idx, const dtr_synth_pattern_t *pat);
+
+/**
+ * \brief           Read music pattern \p idx
+ * \return          false for an index out of range
+ */
+bool dtr_synth_music_get(const dtr_synth_store_t *store, int32_t idx, dtr_synth_pattern_t *out);
+
+/**
+ * \brief           Silence or restore one of the four channels of the music
+ *
+ * A muted channel plays on silently, so it is back in time when restored.
+ * The setting lasts until changed, across patterns and plays. Sound effects
+ * on a channel the music is not using are not muted.
+ */
+void dtr_synth_music_mute(dtr_synth_store_t *store, int32_t channel, bool muted);
+
+/**
+ * \brief           Whether a music channel is muted
+ */
+bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel);
+
+/**
  * \brief           Advance the music by \p dt seconds; call once per frame
  *
  * A pattern lasts speed / 4 seconds of its slowest channel, as in the editor.

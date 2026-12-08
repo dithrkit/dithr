@@ -312,8 +312,8 @@ game once the frame ends (`dtr_host_request_game`). The host makes a fresh
 program from the project's `cart.json`, as the player would, records it as the
 game (`host->game`) and gives it the keyboard. The game loads its assets from
 disk, so Play first saves the editor's unsaved assets. Before the game's code
-first runs, the host also copies the editor's palette, sheet, flags, maps and
-sound effects over them (`DTR_HOST_GAME_ASSETS`), which covers a PNG sheet the
+first runs, the host also copies the editor's palette, sheet, flags, maps,
+sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers a PNG sheet the
 editor cannot save yet. It does so again whenever the game reloads its assets
 from disk: when it restarts, when its file watcher sees a saved asset, or on
 F6.
