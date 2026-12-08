@@ -49,6 +49,9 @@ typedef struct dtr_synth_voice {
     float   xfade_base;  // output at start of crossfade
     int32_t xfade_rem;   // remaining crossfade samples
     int32_t xfade_len;   // initial crossfade length
+    // Muted music channel (mus.mute): it plays on silently, to stay in time
+    bool  muted;
+    float mute_gain; // 1 = heard, 0 = silent; ramps to the muted state
 } dtr_synth_voice_t;
 
 /**
@@ -81,8 +84,10 @@ struct dtr_synth_store {
 
     // Music player: patterns drive the 4 pattern voices
     dtr_synth_pattern_t patterns[DTR_SYNTH_MAX_PATTERNS];
-    int32_t             mus_pattern; // playing pattern, -1 = stopped
-    double              mus_elapsed; // seconds into the playing pattern
+    int32_t             mus_pattern;                  // playing pattern, -1 = stopped
+    dtr_synth_pattern_t mus_started;                  // the playing pattern as it started
+    double              mus_elapsed;                  // seconds into the playing pattern
+    bool                mus_mute[DTR_SYNTH_CHANNELS]; // music channels muted (mus.mute)
 };
 
 dtr_synth_store_t *dtr_synth_store_create(void)
@@ -447,6 +452,20 @@ static void SDLCALL prv_voice_get(void            *userdata,
 
             s = prv_voice_sample(v);
 
+            // A muted music channel ramps to silence and back, without a click
+            if (v->muted && v->mute_gain > 0.0f) {
+                v->mute_gain -= 1.0f / (float)FADE_SAMPLES;
+                if (v->mute_gain < 0.0f) {
+                    v->mute_gain = 0.0f;
+                }
+            } else if (!v->muted && v->mute_gain < 1.0f) {
+                v->mute_gain += 1.0f / (float)FADE_SAMPLES;
+                if (v->mute_gain > 1.0f) {
+                    v->mute_gain = 1.0f;
+                }
+            }
+            s = (int16_t)((float)s * v->mute_gain);
+
             // Apply fade-out if requested
             if (v->fade_out && v->fade_rem > 0) {
                 float t;
@@ -683,7 +702,8 @@ static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
     nv->stream = prv_open_stream(aud, &spec, prv_note_get, nv);
 }
 
-static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def)
+/** Start \p def on a voice, muted (at once, for music) or not */
+static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
 {
     int32_t start;
 
@@ -714,6 +734,19 @@ static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def)
     v->last_out    = 0.0f;
     v->xfade_base  = 0.0f;
     v->xfade_rem   = 0;
+    v->muted       = muted;
+    v->mute_gain   = muted ? 0.0f : 1.0f;
+    SDL_UnlockAudioStream(v->stream);
+}
+
+/** Mute or unmute a playing voice, ramping its gain */
+static void prv_voice_mute(dtr_synth_voice_t *v, bool muted)
+{
+    if (v->stream == NULL) {
+        return;
+    }
+    SDL_LockAudioStream(v->stream);
+    v->muted = muted;
     SDL_UnlockAudioStream(v->stream);
 }
 
@@ -1024,7 +1057,7 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
     }
 
     // Fresh start
-    prv_voice_start(&store->play[channel], &store->defs[idx]);
+    prv_voice_start(&store->play[channel], &store->defs[idx], false);
 
     return JS_UNDEFINED;
 }
@@ -1590,10 +1623,14 @@ static double prv_pattern_seconds(const dtr_synth_store_t *store, const dtr_synt
     return longest;
 }
 
-/** True if the playing music pattern has an SFX on \p channel. */
+/**
+ * True if the playing music pattern started an SFX on \p channel. It goes by
+ * the pattern as it started, so a mus.set on it changes nothing until it
+ * next starts.
+ */
 static bool prv_music_uses(const dtr_synth_store_t *store, int32_t channel)
 {
-    return store->mus_pattern >= 0 && store->patterns[store->mus_pattern].sfx[channel] >= 0;
+    return store->mus_pattern >= 0 && store->mus_started.sfx[channel] >= 0;
 }
 
 static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern)
@@ -1614,9 +1651,10 @@ static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_
         }
         prv_ensure_voice(voice, aud);
         if (voice->stream != NULL) {
-            prv_voice_start(voice, &store->defs[pat->sfx[ci]]);
+            prv_voice_start(voice, &store->defs[pat->sfx[ci]], store->mus_mute[ci]);
         }
     }
+    store->mus_started = *pat;
     store->mus_pattern = pattern;
     store->mus_elapsed = 0.0;
 }
@@ -1654,12 +1692,56 @@ int32_t dtr_synth_music_current(const dtr_synth_store_t *store)
     return store != NULL ? store->mus_pattern : -1;
 }
 
-/** The pattern after \p cur, following its flag; -1 to stop. */
+bool dtr_synth_music_set(dtr_synth_store_t *store, int32_t idx, const dtr_synth_pattern_t *pat)
+{
+    if (store == NULL || pat == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_PATTERNS ||
+        pat->flags >= DTR_MUS_FLAG_COUNT) {
+        return false;
+    }
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        if (pat->sfx[ci] < -1 || pat->sfx[ci] >= DTR_SYNTH_MAX_SFX) {
+            return false;
+        }
+    }
+    // The music player reads patterns on this thread only. A playing pattern
+    // goes on as it started (mus_started): the change is heard when it next starts
+    store->patterns[idx] = *pat;
+    return true;
+}
+
+bool dtr_synth_music_get(const dtr_synth_store_t *store, int32_t idx, dtr_synth_pattern_t *out)
+{
+    if (store == NULL || out == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_PATTERNS) {
+        return false;
+    }
+    *out = store->patterns[idx];
+    return true;
+}
+
+void dtr_synth_music_mute(dtr_synth_store_t *store, int32_t channel, bool muted)
+{
+    if (store == NULL || channel < 0 || channel >= DTR_SYNTH_CHANNELS) {
+        return;
+    }
+    store->mus_mute[channel] = muted;
+    // A sound effect on a channel the music is not using is not the music's to mute
+    if (prv_music_uses(store, channel)) {
+        prv_voice_mute(&store->play[channel], muted);
+    }
+}
+
+bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel)
+{
+    return store != NULL && channel >= 0 && channel < DTR_SYNTH_CHANNELS &&
+           store->mus_mute[channel];
+}
+
+/** The pattern after the playing one \p cur, following its flag; -1 to stop. */
 static int32_t prv_next_pattern(const dtr_synth_store_t *store, int32_t cur)
 {
     uint8_t flags;
 
-    flags = store->patterns[cur].flags;
+    flags = store->mus_started.flags;
     if (flags == DTR_MUS_FLAG_STOP) {
         return -1;
     }
@@ -1682,7 +1764,7 @@ void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double d
         return;
     }
     store->mus_elapsed += dt;
-    if (store->mus_elapsed < prv_pattern_seconds(store, &store->patterns[store->mus_pattern])) {
+    if (store->mus_elapsed < prv_pattern_seconds(store, &store->mus_started)) {
         return;
     }
 
@@ -1746,7 +1828,7 @@ int32_t dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t i
     if (store->play[channel].stream == NULL) {
         return -1;
     }
-    prv_voice_start(&store->play[channel], &store->defs[idx]);
+    prv_voice_start(&store->play[channel], &store->defs[idx], false);
     return channel;
 }
 

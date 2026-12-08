@@ -4,7 +4,8 @@
 // that reference SFX indices (0-63). Patterns play sequentially and can
 // have flow flags: loop-start, loop-back, stop.
 //
-// All 4 channels play simultaneously via the C synth voice pool.
+// The patterns are kept in the engine's music player too (mus.set), which
+// plays them with mus.play, exactly as the game will.
 
 import { files } from './project.js';
 import { st } from './state.js';
@@ -33,6 +34,7 @@ import {
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
+import { pushAsset } from './live.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
@@ -68,7 +70,6 @@ function musShell() {
 const FLAG_NONE = 0;
 const FLAG_LOOP_START = 1;
 const FLAG_LOOP_BACK = 2;
-const FLAG_STOP = 3;
 const FLAG_NAMES = ['', '\u25B6', '\u25C0', '\u25A0']; // ▶ ◀ ■
 const FLAG_COLORS = [UI_BLACK, UI_GREEN, UI_ORANGE, UI_RED]; // none, loop start/end, stop
 
@@ -179,47 +180,92 @@ export function loadMusFromDisk() {
     ensurePatterns();
     for (let si = 0; si < all.length; si++) {
         const e = all[si];
-        if (e.i >= 0 && e.i < 64) {
-            st.musPatterns[e.i].ch = [e.ch[0], e.ch[1], e.ch[2], e.ch[3]];
-            st.musPatterns[e.i].flags = e.f || 0;
+        if (Number.isInteger(e.i) && e.i >= 0 && e.i < NUM_PATTERNS) {
+            const ch = Array.isArray(e.ch) ? e.ch : [];
+            st.musPatterns[e.i].ch = [0, 1, 2, 3].map((c) => cleanSlot(ch[c]));
+            st.musPatterns[e.i].flags =
+                Number.isInteger(e.f) && e.f >= FLAG_NONE && e.f < FLAG_NAMES.length
+                    ? e.f
+                    : FLAG_NONE;
             if (e.nm) musNames[e.i] = e.nm;
         }
     }
 }
 
-// ─── Playback ────────────────────────────────────────────────────────────────
+/** A channel's SFX from music.json: a slot 0..63, or -1 for none. */
+function cleanSlot(v: unknown): number {
+    return Number.isInteger(v) && (v as number) >= -1 && (v as number) < 64 ? (v as number) : -1;
+}
+
+// ─── The engine's music player ───────────────────────────────────────────────
+
+/** Each pattern as last given to the engine, to send only what changed. */
+let synced: string[] | null = null;
+
+/**
+ * Give the engine's music player the patterns that changed since the last
+ * call, and push them into the game. Call every frame: every edit, undo and
+ * load changes st.musPatterns, and this catches them all.
+ */
+export function syncMusic() {
+    ensurePatterns();
+    const first = synced === null;
+    const done = synced ?? [];
+    let changed = false;
+    for (let i = 0; i < NUM_PATTERNS; i++) {
+        const p = st.musPatterns[i];
+        const key = `${p.ch.join(',')}/${p.flags}`;
+        if (done[i] === key) continue;
+        done[i] = key;
+        if (!mus.set(i, { sfx: p.ch.slice(0, NUM_CHANNELS), flags: p.flags })) {
+            status(`Pattern ${i} could not be played`);
+            continue;
+        }
+        changed = true;
+    }
+    synced = done;
+    // The game starts with the editor's music: only later edits are pushed
+    if (changed && !first) pushAsset('music');
+}
+
+/** Give the engine the channels' mute settings. */
+function applyMute() {
+    for (let c = 0; c < NUM_CHANNELS; c++) mus.mute(c, st.musMute[c]);
+}
+
+/** Follow the engine's player: which pattern plays, and since when. */
+function followPlayer() {
+    const cur = mus.current();
+    // A pattern that loops onto itself starts again once its time is up
+    const dur = cur >= 0 ? patternDuration(cur) : 0;
+    const again = cur === st.musPlayRow && dur > 0 && sys.time() - st.musPlayStart >= dur;
+    if (cur >= 0 && (!st.musPlaying || cur !== st.musPlayRow || again)) {
+        st.musPlayRow = cur;
+        st.musPlayStart = sys.time();
+        ensurePlayRowVisible();
+    }
+    st.musPlaying = cur >= 0;
+}
 
 function startMusic() {
-    ensurePatterns();
-    const pat = st.musPatterns[st.musSel];
-    let anyPlaying = false;
-    for (let c = 0; c < NUM_CHANNELS; c++) {
-        synth.stop(c);
-        if (pat.ch[c] >= 0 && !st.musMute[c]) {
-            if (safeSynthPlay(pat.ch[c], c)) anyPlaying = true;
-        }
-    }
-    if (!anyPlaying) {
+    syncMusic();
+    applyMute();
+    if (!mus.play(st.musSel)) {
         status('Pattern empty');
         return;
     }
-    st.musPlaying = true;
-    st.musPlayRow = st.musSel;
-    st.musPlayStart = sys.time();
+    followPlayer();
     status(`Playing pattern ${st.musSel}`);
 }
 
 function stopMusic() {
-    for (let c = 0; c < NUM_CHANNELS; c++) {
-        synth.stop(c);
-    }
+    mus.stop();
     st.musPlaying = false;
     status('Stopped');
 }
 
+/** How long a pattern plays: speed / 4 seconds of its slowest SFX, as the engine times it. */
 function patternDuration(row: number) {
-    // Longest SFX duration across all channels: speed / 4 seconds
-    // (32 notes × speed × (44100/128) samples/note / 44100 Hz)
     const pat = st.musPatterns[row];
     let maxDur = 0;
     for (let c = 0; c < NUM_CHANNELS; c++) {
@@ -234,56 +280,6 @@ function patternDuration(row: number) {
     return maxDur;
 }
 
-function playPattern(row: number) {
-    // Start playing a pattern's channels and update play state
-    const pat = st.musPatterns[row];
-    if (!patternHasData(pat)) {
-        stopMusic();
-        return;
-    }
-    for (let c = 0; c < NUM_CHANNELS; c++) {
-        synth.stop(c);
-        if (pat.ch[c] >= 0 && !st.musMute[c]) {
-            safeSynthPlay(pat.ch[c], c);
-        }
-    }
-    st.musPlayRow = row;
-    st.musPlayStart = sys.time();
-    ensurePlayRowVisible();
-}
-
-function advancePattern() {
-    // Check the CURRENT pattern's flags (what to do after it finishes)
-    const cur = st.musPlayRow;
-    const curPat = st.musPatterns[cur];
-
-    if (curPat.flags === FLAG_STOP) {
-        stopMusic();
-        return;
-    }
-
-    let next;
-    if (curPat.flags === FLAG_LOOP_BACK) {
-        // Find the nearest loop-start above
-        next = 0; // default to top if no loop-start found
-        for (let i = cur - 1; i >= 0; i--) {
-            if (st.musPatterns[i].flags === FLAG_LOOP_START) {
-                next = i;
-                break;
-            }
-        }
-    } else {
-        next = cur + 1;
-    }
-
-    if (next >= 64) {
-        stopMusic();
-        return;
-    }
-
-    playPattern(next);
-}
-
 // ─── Update ──────────────────────────────────────────────────────────────────
 
 export function updateMusicEditor(_dt: number) {
@@ -291,13 +287,7 @@ export function updateMusicEditor(_dt: number) {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
-    // Track playback advancement (time-based)
-    if (st.musPlaying) {
-        const dur = patternDuration(st.musPlayRow);
-        if (dur > 0 && sys.time() - st.musPlayStart >= dur) {
-            advancePattern();
-        }
-    }
+    followPlayer();
 
     // Space: play/stop
     if (key.btnp(key.SPACE)) {
@@ -456,7 +446,8 @@ export function updateMusicEditor(_dt: number) {
     if (key.btnp(key.ENTER)) {
         const sfxIdx = st.musPatterns[st.musSel].ch[st.musCol];
         if (sfxIdx >= 0) {
-            // Stop all voices, then play just this SFX on channel 0
+            // Stop the music and every voice, then play just this SFX on channel 0
+            if (st.musPlaying) stopMusic();
             for (let c = 0; c < NUM_CHANNELS; c++) synth.stop(c);
             safeSynthPlay(sfxIdx, 0);
             status(`Preview SFX ${sfxIdx < 10 ? '0' : ''}${sfxIdx}`);
@@ -467,14 +458,7 @@ export function updateMusicEditor(_dt: number) {
     // M key: toggle mute on current channel
     if (key.btnp(key.M)) {
         st.musMute[st.musCol] = !st.musMute[st.musCol];
-        if (st.musPlaying) {
-            if (st.musMute[st.musCol]) {
-                synth.stop(st.musCol);
-            } else {
-                const pat = st.musPatterns[st.musPlayRow];
-                if (pat.ch[st.musCol] >= 0) safeSynthPlay(pat.ch[st.musCol], st.musCol);
-            }
-        }
+        applyMute();
         status(`CH${st.musCol}${st.musMute[st.musCol] ? ' muted' : ' unmuted'}`);
         return;
     }
@@ -490,28 +474,13 @@ export function updateMusicEditor(_dt: number) {
         }
         if (allOthersMuted && !st.musMute[st.musCol]) {
             // Unsolo: unmute all
-            for (let c = 0; c < NUM_CHANNELS; c++) {
-                st.musMute[c] = false;
-                if (st.musPlaying) {
-                    const pat = st.musPatterns[st.musPlayRow];
-                    if (pat.ch[c] >= 0) safeSynthPlay(pat.ch[c], c);
-                }
-            }
+            for (let c = 0; c < NUM_CHANNELS; c++) st.musMute[c] = false;
+            applyMute();
             status('All channels unmuted');
         } else {
             // Solo: mute all others, unmute this
-            for (let c = 0; c < NUM_CHANNELS; c++) {
-                if (c === st.musCol) {
-                    st.musMute[c] = false;
-                    if (st.musPlaying) {
-                        const pat = st.musPatterns[st.musPlayRow];
-                        if (pat.ch[c] >= 0) safeSynthPlay(pat.ch[c], c);
-                    }
-                } else {
-                    st.musMute[c] = true;
-                    if (st.musPlaying) synth.stop(c);
-                }
-            }
+            for (let c = 0; c < NUM_CHANNELS; c++) st.musMute[c] = c !== st.musCol;
+            applyMute();
             status(`Solo CH${st.musCol}`);
         }
         return;

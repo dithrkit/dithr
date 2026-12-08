@@ -46,6 +46,7 @@ import {
     drawMusicEditor,
     loadMusFromDisk,
     saveMusToDisk,
+    syncMusic,
 } from './music_editor.js';
 
 // ─── Text input event handler ────────────────────────────────────────────────
@@ -312,8 +313,10 @@ export function _update(dt: number): void {
         }
     }
 
-    // Play and Stop work from every tab, and the console panel lists every message
+    // Play and Stop work from every tab, and the console panel lists every message.
+    // The engine's music player gets every pattern edit, whichever tab made it.
     takeMessages();
+    syncMusic();
     updateGamePanel();
 
     // Tab switching (Ctrl+1/2/3) — handled once here for all tabs

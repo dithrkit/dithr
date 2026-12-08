@@ -9,6 +9,7 @@
  * tests/editor_ui/entry.ts.
  */
 
+#include "api/api_common.h"
 #include "console.h"
 #include "graphics.h"
 #include "host.h"
@@ -1156,6 +1157,69 @@ static void test_play_edit_and_stop(void)
     DTR_PASS();
 }
 
+static void test_music_through_engine(void)
+{
+    static const char MUSIC[]           = "[{\"i\": 0, \"ch\": [5, 99, 1.5], \"f\": 7},"
+                                          " {\"i\": \"x\", \"ch\": [2]}, {\"i\": 1, \"ch\": \"no\"}]";
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+    dtr_console_t              *game;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/music.json", MUSIC, strlen(MUSIC)));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+
+    // What the engine could not play is left out of a music.json the editor loads
+    DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(st.musPatterns.slice(0, 2))"),
+                      "[{\"ch\":[5,-1,-1,-1],\"flags\":0},{\"ch\":[-1,-1,-1,-1],\"flags\":0}]");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "mus.get(0).sfx.join()"), "5,-1,-1,-1");
+
+    // A pattern edit reaches the editor's own music player
+    DTR_ASSERT_EQ_STR(prv_js(editor, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"),
+                      "true");
+    (void)prv_js(editor, "st.musPatterns[0].ch[0] = 1; st.musPatterns[0].flags = 2; 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "mus.get(0).sfx[0] + ',' + mus.get(0).flags"), "1,2");
+
+    // The game starts with it, and later edits reach the game as it plays
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_EQ_STR(prv_js(game, "mus.get(0).sfx[0]"), "1");
+    (void)prv_js(editor, "st.musPatterns[0].ch[1] = 1; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(game, "mus.get(0).sfx.join()"), "1,1,-1,-1");
+    dtr_host_stop_game(host);
+
+    // Space plays the pattern with mus.play; M mutes the channel in the engine
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    (void)prv_js(editor, "st.activeTab = 4; st.musSel = 0; st.musCol = 0; 0");
+    prv_host_frames(host, 1);
+    if (editor->audio != NULL) {
+        prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE, 0);
+        prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_SPACE, 0);
+        DTR_ASSERT_EQ_STR(prv_js(editor, "mus.current() + ',' + st.musPlaying"), "0,true");
+        // Pattern 0 loops onto itself: each pass starts the progress bar again
+        (void)prv_js(editor, "st.musPlayStart = sys.time() - 60; 0");
+        prv_host_frames(host, 1);
+        DTR_ASSERT_EQ_STR(prv_js(editor, "sys.time() - st.musPlayStart < 1"), "true");
+    }
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_M, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_M, 0);
+    DTR_ASSERT(dtr_synth_music_muted(editor->synth, 0));
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_SPACE, 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "mus.playing() + ',' + st.musPlaying"), "false,false");
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 // The console panel's messages, as source:level:text, joined by '|'
 static const char *prv_console(dtr_console_t *editor)
 {
@@ -1360,6 +1424,7 @@ int main(void)
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_console_panel);
+    DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
 

@@ -13,6 +13,10 @@
   projects already have. Type errors show in the panel and the terminal but
   never stop the build or the game. Without a `tsconfig.json` or TypeScript in
   the project, the panel says type checking is off.
+- `mus.set(n, pattern)`, `mus.get(n)` and `mus.mute(channel, muted)`: read
+  and change the cart's music patterns, as `synth.set` and `synth.get` do for
+  sound effects, and silence one of the four channels while the music plays.
+  A muted channel plays on silently, so it is back in time when restored.
 
 ### Changed
 
@@ -46,6 +50,10 @@
   sound effects show in the game at once, saved code reloads it, and
   everything the game changed is discarded when it stops. The editor's screen
   is now 800×450.
+- The editor's music tab plays patterns through the engine's music player
+  (`mus.play`), so they sound exactly as they do in the game, instead of with
+  its own JavaScript player. Music edits now reach a game that is playing, as
+  other asset edits do.
 - The editor shows the project's sprites, tiles and colour swatches in the
   project's own palette, and its interface in a fixed palette of 16 colours, so
   a project palette can use all 256 colours. The engine's own screens (errors,

@@ -1565,6 +1565,192 @@ static void test_synth_music_sequence(void)
     DTR_PASS();
 }
 
+static void test_mus_set_get(void)
+{
+    static const char *const bad[] = {
+        "mus.set(64, {sfx: [1]})",
+        "mus.set(-1, {sfx: [1]})",
+        "mus.set(0)",
+        "mus.set(0, 5)",
+        "mus.set(0, null)",
+        "mus.set(0, {sfx: 3})",
+        "mus.set(0, {sfx: [1, 2, 3, 4, 5]})",
+        "mus.set(0, {sfx: [64]})",
+        "mus.set(0, {sfx: [-2]})",
+        "mus.set(0, {sfx: [1.5]})",
+        "mus.set(0, {sfx: ['3']})",
+        "mus.set(0, {sfx: [NaN]})",
+        "mus.set(0, {sfx: [1, , 2]})",
+        "mus.set(0, {flags: 4})",
+        "mus.set(0, {flags: -1})",
+        "mus.set(0, {flags: true})",
+    };
+    test_ctx_t *tc;
+    dtr_audio_t aud;
+
+    SDL_memset(&aud, 0, sizeof(aud));
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_mus_api_register);
+
+    // Patterns start empty
+    DTR_ASSERT(prv_eval_bool(
+        tc, "JSON.stringify(mus.get(7)) === JSON.stringify({sfx: [-1, -1, -1, -1], flags: 0})"));
+
+    // Set and read back; channels and the flag left out are empty and 0
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(7, {sfx: [3, -1, 63, 0], flags: 2})"));
+    DTR_ASSERT(prv_eval_bool(
+        tc, "JSON.stringify(mus.get(7)) === JSON.stringify({sfx: [3, -1, 63, 0], flags: 2})"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(8, {sfx: [5]})"));
+    DTR_ASSERT(prv_eval_bool(
+        tc, "JSON.stringify(mus.get(8)) === JSON.stringify({sfx: [5, -1, -1, -1], flags: 0})"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(8, {})"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.get(8).sfx[0] === -1"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.get(64) === undefined && mus.get(-1) === undefined"));
+
+    // What get returns, set takes
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(9, mus.get(7)) && mus.get(9).sfx[2] === 63"));
+
+    // Anything else is refused and changes nothing
+    for (size_t idx = 0; idx < countof(bad); ++idx) {
+        if (prv_eval_bool(tc, bad[idx])) {
+            fprintf(stderr, "  accepted: %s\n", bad[idx]);
+            DTR_ASSERT(false);
+        }
+    }
+    DTR_ASSERT(prv_eval_bool(tc, "mus.get(0).sfx[0] === -1 && mus.get(0).flags === 0"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(() => { try { mus.set(0, {get sfx() { throw 1; }}); } catch (e) { "
+                             "return e === 1; } })()"));
+
+    // The music player plays what mus.set gave it
+    prv_set_short_sfx(tc); // speed 1: a pattern lasts 1 / 4 s
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(0, {sfx: [0]}) && mus.set(1, {sfx: [1], flags: 3})"));
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, &aud, 0));
+    dtr_synth_music_update(tc->con.synth, &aud, 0.3);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 1);
+    dtr_synth_music_update(tc->con.synth, &aud, 0.3);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
+
+    // C side
+    DTR_ASSERT(!dtr_synth_music_set(NULL, 0, NULL));
+    DTR_ASSERT(!dtr_synth_music_get(tc->con.synth, 0, NULL));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_mus_mute(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_mus_api_register);
+
+    // Muted by default when the second argument is left out; out of range does nothing
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        DTR_ASSERT(!dtr_synth_music_muted(tc->con.synth, ci));
+    }
+    prv_eval_void(tc, "mus.mute(1)");
+    prv_eval_void(tc, "mus.mute(2, true)");
+    prv_eval_void(tc, "mus.mute(4, true)");
+    prv_eval_void(tc, "mus.mute(-1, true)");
+    DTR_ASSERT(!dtr_synth_music_muted(tc->con.synth, 0));
+    DTR_ASSERT(dtr_synth_music_muted(tc->con.synth, 1));
+    DTR_ASSERT(dtr_synth_music_muted(tc->con.synth, 2));
+    DTR_ASSERT(!dtr_synth_music_muted(tc->con.synth, 3));
+    prv_eval_void(tc, "mus.mute(1, false)");
+    DTR_ASSERT(!dtr_synth_music_muted(tc->con.synth, 1));
+    DTR_ASSERT(!dtr_synth_music_muted(tc->con.synth, 4));
+    DTR_ASSERT(!dtr_synth_music_muted(NULL, 0));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_mus_mute_keeps_time(void)
+{
+    static const int8_t SONG[][2] = {{1, DTR_MUS_FLAG_LOOP_BACK}};
+    test_ctx_t         *tc;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    prv_load_patterns(tc, SONG, 1);
+
+    // A muted channel plays on silently, so it is in time when restored
+    DTR_ASSERT(prv_eval_bool(tc, "mus.play(0)"));
+    prv_eval_void(tc, "mus.mute(0)");
+    SDL_Delay(20);
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(0) && mus.current() === 0"));
+    prv_eval_void(tc, "mus.mute(0, false)");
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(0)"));
+
+    // The setting lasts across plays; a sound effect is not the music's to mute
+    prv_eval_void(tc, "mus.mute(0)");
+    prv_eval_void(tc, "mus.stop()");
+    DTR_ASSERT(prv_eval_bool(tc, "mus.play(0) && sfx.playing(0)"));
+    DTR_ASSERT(dtr_synth_music_muted(tc->con.synth, 0));
+    prv_eval_void(tc, "mus.stop()");
+    prv_eval_void(tc, "mus.mute(3)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 3)"), 3);
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_load_patterns(tc, SONG, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_mus_set_while_playing(void)
+{
+    test_ctx_t *tc;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+    // Speed 32: each voice plays for 8 s, so it is still going when checked
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+
+    // A channel taken out of the playing pattern is still the music's to stop
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(0, {sfx: [1, 1], flags: 2}) && mus.play(0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(0, {sfx: [1], flags: 2})"));
+    prv_eval_void(tc, "mus.stop()");
+    SDL_Delay(100);
+    DTR_ASSERT(prv_eval_bool(tc, "!sfx.playing(0) && !sfx.playing(1)"));
+
+    // A channel added to it does not take over a sound effect there
+    DTR_ASSERT(prv_eval_bool(tc, "mus.play(0)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 2)"), 2);
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(0, {sfx: [1, -1, 1], flags: 2})"));
+    prv_eval_void(tc, "mus.stop()");
+    SDL_Delay(100);
+    DTR_ASSERT(prv_eval_bool(tc, "!sfx.playing(0) && sfx.playing(2)"));
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_synth_music_plays_voices(void)
 {
     static const int8_t ONE[][2] = {{1, DTR_MUS_FLAG_STOP}};
@@ -2211,6 +2397,8 @@ int main(void)
     DTR_RUN_TEST(test_synth_without_device);
     DTR_RUN_TEST(test_synth_load_sfx_bank);
     DTR_RUN_TEST(test_synth_music_sequence);
+    DTR_RUN_TEST(test_mus_set_get);
+    DTR_RUN_TEST(test_mus_mute);
     DTR_RUN_TEST(test_synth_music_plays_voices);
     DTR_RUN_TEST(test_synth_env_set_get);
     DTR_RUN_TEST(test_synth_env_zero_default);
@@ -2240,6 +2428,8 @@ int main(void)
     DTR_RUN_TEST(test_sfx_mus_without_device);
     DTR_RUN_TEST(test_sfx_mus_play_synth);
     DTR_RUN_TEST(test_sfx_skips_silent_music_channel);
+    DTR_RUN_TEST(test_mus_mute_keeps_time);
+    DTR_RUN_TEST(test_mus_set_while_playing);
 
     DTR_TEST_END();
 }
