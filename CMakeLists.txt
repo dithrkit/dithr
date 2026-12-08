@@ -65,25 +65,6 @@ if (DTR_ENABLE_LTO)
     endif()
 endif()
 
-# Profile-guided optimisation (PGO) — GCC / Clang only
-option(DTR_ENABLE_PGO_GENERATE "Instrument build for PGO profile collection" OFF)
-option(DTR_ENABLE_PGO_USE      "Use collected PGO profile data"              OFF)
-set(DTR_PGO_PROFILE_DIR "" CACHE PATH "Directory containing PGO profile data")
-
-if (DTR_ENABLE_PGO_GENERATE AND NOT MSVC)
-    add_compile_options(-fprofile-generate)
-    add_link_options(-fprofile-generate)
-endif()
-if (DTR_ENABLE_PGO_USE AND NOT MSVC)
-    if (DTR_PGO_PROFILE_DIR)
-        add_compile_options(-fprofile-use=${DTR_PGO_PROFILE_DIR} -fprofile-correction)
-        add_link_options(-fprofile-use=${DTR_PGO_PROFILE_DIR})
-    else()
-        add_compile_options(-fprofile-use -fprofile-correction)
-        add_link_options(-fprofile-use)
-    endif()
-endif()
-
 # Fuzzing — libFuzzer (Clang only)
 option(DTR_BUILD_FUZZ "Build fuzz harnesses" OFF)
 

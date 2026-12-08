@@ -17,6 +17,11 @@
   `tween_showcase` and `ui_demo`. The APIs they showed are unchanged and still
   documented in `docs/api-reference.md`. The demo site lists the remaining
   examples.
+- Build presets `relwithdebinfo`, `minsizerel`, `pgo-generate` and `pgo-use`,
+  and the `DTR_ENABLE_PGO_GENERATE`, `DTR_ENABLE_PGO_USE` and
+  `DTR_PGO_PROFILE_DIR` CMake options. Neither CI nor releases used them;
+  `-DCMAKE_BUILD_TYPE=RelWithDebInfo` or `MinSizeRel` still works without a
+  preset.
 
 ## 0.9.0
 

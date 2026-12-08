@@ -333,13 +333,7 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - name: Debug
-                      cmake-args: >-
-                          -B build/debug -G Ninja
-                          -DCMAKE_BUILD_TYPE=Debug
-                          -DBUILD_SHARED_LIBS=OFF
-                      build-dir: build/debug
-                      cache-key: macos-deps
+                    # Also the macOS Debug build: the asan preset is Debug
                     - name: ASan/UBSan
                       cmake-args: --preset asan -G Ninja
                       build-dir: build/asan
