@@ -9,72 +9,99 @@
 #define TWN(ctx) (&dtr_api_get_console(ctx)->tween)
 
 // ------------------------------------------------------------------
-// Promise storage — one resolve/reject pair per tween slot
+// Promise storage — one resolve/reject pair per tween slot, per console
 // ------------------------------------------------------------------
 
 /**
- * Per-slot Promise resolve functions.  Stored as duped JSValues so they
- * survive across frames.  Index matches the tween pool index.
+ * Per-slot Promise callbacks of a console's tweens. Stored as duped JSValues
+ * so they survive across frames. Index matches the tween pool index.
+ * Allocated with the first Promise; freed when a runtime is released and no
+ * other runtime of the console still has callbacks in it.
  */
-static JSValue prv_resolve[CONSOLE_MAX_TWEENS];
-static JSValue prv_reject[CONSOLE_MAX_TWEENS];
-static bool    prv_has_promise[CONSOLE_MAX_TWEENS];
-static bool    prv_inited;
+struct dtr_tween_promises {
+    JSValue resolve[CONSOLE_MAX_TWEENS];
+    JSValue reject[CONSOLE_MAX_TWEENS];
+    // Context that owns each slot's callbacks, NULL if none; freed with it
+    JSContext *owner[CONSOLE_MAX_TWEENS];
+};
 
-// Context that owns each slot's callbacks; they must be freed with it
-static JSContext *prv_owner[CONSOLE_MAX_TWEENS];
-
-static void prv_init_promises(void)
+static dtr_tween_promises_t *prv_promises(JSContext *ctx)
 {
-    int32_t idx;
+    return dtr_api_get_console(ctx)->tween_promises;
+}
 
-    if (prv_inited) {
-        return;
-    }
-    for (idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
-        prv_resolve[idx]     = JS_UNDEFINED;
-        prv_reject[idx]      = JS_UNDEFINED;
-        prv_has_promise[idx] = false;
-        prv_owner[idx]       = NULL;
-    }
-    prv_inited = true;
+static bool prv_has(JSContext *ctx, int32_t idx)
+{
+    dtr_tween_promises_t *prm;
+
+    prm = prv_promises(ctx);
+    return prm != NULL && idx >= 0 && idx < CONSOLE_MAX_TWEENS && prm->owner[idx] != NULL;
 }
 
 static void prv_clear_promise(JSContext *ctx, int32_t idx)
 {
-    (void)ctx;
-    if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has_promise[idx]) {
-        JS_FreeValue(prv_owner[idx], prv_resolve[idx]);
-        JS_FreeValue(prv_owner[idx], prv_reject[idx]);
-        prv_resolve[idx]     = JS_UNDEFINED;
-        prv_reject[idx]      = JS_UNDEFINED;
-        prv_has_promise[idx] = false;
-        prv_owner[idx]       = NULL;
+    dtr_tween_promises_t *prm;
+
+    if (!prv_has(ctx, idx)) {
+        return;
     }
+    prm = prv_promises(ctx);
+    JS_FreeValue(prm->owner[idx], prm->resolve[idx]);
+    JS_FreeValue(prm->owner[idx], prm->reject[idx]);
+    prm->resolve[idx] = JS_UNDEFINED;
+    prm->reject[idx]  = JS_UNDEFINED;
+    prm->owner[idx]   = NULL;
 }
 
 /** Store a tween's Promise callbacks, replacing any left from an earlier use of the slot. */
 static void prv_set_promise(JSContext *ctx, int32_t idx, const JSValue resolve_funcs[2])
 {
+    dtr_console_t        *con;
+    dtr_tween_promises_t *prm;
+
     if (idx < 0 || idx >= CONSOLE_MAX_TWEENS) {
         return;
     }
+    con = dtr_api_get_console(ctx);
+    if (con->tween_promises == NULL) {
+        con->tween_promises = DTR_CALLOC(1, sizeof(dtr_tween_promises_t));
+        if (con->tween_promises == NULL) {
+            return; // out of memory: the Promise never settles
+        }
+        for (int32_t slot = 0; slot < CONSOLE_MAX_TWEENS; ++slot) {
+            con->tween_promises->resolve[slot] = JS_UNDEFINED;
+            con->tween_promises->reject[slot]  = JS_UNDEFINED;
+        }
+    }
     prv_clear_promise(ctx, idx);
-    prv_resolve[idx]     = JS_DupValue(ctx, resolve_funcs[0]);
-    prv_reject[idx]      = JS_DupValue(ctx, resolve_funcs[1]);
-    prv_has_promise[idx] = true;
-    prv_owner[idx]       = ctx;
+    prm               = con->tween_promises;
+    prm->resolve[idx] = JS_DupValue(ctx, resolve_funcs[0]);
+    prm->reject[idx]  = JS_DupValue(ctx, resolve_funcs[1]);
+    prm->owner[idx]   = ctx;
 }
 
 void dtr_tween_api_shutdown(JSContext *ctx)
 {
-    if (!prv_inited) {
+    dtr_console_t        *con;
+    dtr_tween_promises_t *prm;
+    bool                  left;
+
+    con = dtr_api_get_console(ctx);
+    if (con == NULL || con->tween_promises == NULL) {
         return;
     }
+    prm  = con->tween_promises;
+    left = false;
     for (int32_t idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
-        if (prv_owner[idx] == ctx) {
+        if (prm->owner[idx] == ctx) {
             prv_clear_promise(ctx, idx);
         }
+        left = left || prm->owner[idx] != NULL;
+    }
+    // During a hot reload the new runtime's callbacks stay
+    if (!left) {
+        DTR_FREE(prm);
+        con->tween_promises = NULL;
     }
 }
 
@@ -158,7 +185,6 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
     JSValue    result;
 
     (void)this_val;
-    prv_init_promises();
 
     from  = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
     too   = dtr_api_opt_float(ctx, argc, argv, 1, 1.0);
@@ -211,12 +237,12 @@ static JSValue js_tween_tick(JSContext *ctx, JSValueConst this_val, int argc, JS
         }
         if (ent->elapsed >= ent->duration) {
             ent->resolved = true;
-            if (prv_has_promise[idx]) {
+            if (prv_has(ctx, idx)) {
                 JSValue id_val;
                 JSValue ret;
 
                 id_val = JS_NewInt32(ctx, idx);
-                ret    = JS_Call(ctx, prv_resolve[idx], JS_UNDEFINED, 1, &id_val);
+                ret    = JS_Call(ctx, prv_promises(ctx)->resolve[idx], JS_UNDEFINED, 1, &id_val);
                 if (JS_IsException(ret)) {
                     JS_FreeValue(ctx, JS_GetException(ctx));
                 }
@@ -270,12 +296,12 @@ static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, 
     idx = prv_get_id(ctx, argc, argv, 0);
 
     // Reject the Promise if any
-    if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has_promise[idx]) {
+    if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has(ctx, idx)) {
         JSValue reason;
         JSValue ret;
 
         reason = JS_NewString(ctx, "tween cancelled");
-        ret    = JS_Call(ctx, prv_reject[idx], JS_UNDEFINED, 1, &reason);
+        ret    = JS_Call(ctx, prv_promises(ctx)->reject[idx], JS_UNDEFINED, 1, &reason);
         if (JS_IsException(ret)) {
             JS_FreeValue(ctx, JS_GetException(ctx));
         }
@@ -304,12 +330,12 @@ js_tween_cancel_all(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 
     // Reject all pending Promises
     for (idx = 0; idx < twn->count; ++idx) {
-        if (prv_has_promise[idx]) {
+        if (prv_has(ctx, idx)) {
             JSValue reason;
             JSValue ret;
 
             reason = JS_NewString(ctx, "tween cancelled");
-            ret    = JS_Call(ctx, prv_reject[idx], JS_UNDEFINED, 1, &reason);
+            ret    = JS_Call(ctx, prv_promises(ctx)->reject[idx], JS_UNDEFINED, 1, &reason);
             if (JS_IsException(ret)) {
                 JS_FreeValue(ctx, JS_GetException(ctx));
             }
@@ -403,7 +429,6 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     JSValue    result;
 
     (void)this_val;
-    prv_init_promises();
 
     if (argc < 1 || !JS_IsObject(argv[0])) {
         result = JS_NewObject(ctx);
@@ -452,7 +477,6 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     JSValue    result;
 
     (void)this_val;
-    prv_init_promises();
 
     if (argc < 1 || !JS_IsObject(argv[0])) {
         result = JS_NewObject(ctx);
@@ -558,12 +582,12 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_UNDEFINED;
     }
     if (raw_id >= 0) {
-        if (prv_has_promise[raw_id]) {
+        if (prv_has(ctx, raw_id)) {
             JSValue reason;
             JSValue ret;
 
             reason = JS_NewString(ctx, "tween cancelled");
-            ret    = JS_Call(ctx, prv_reject[raw_id], JS_UNDEFINED, 1, &reason);
+            ret    = JS_Call(ctx, prv_promises(ctx)->reject[raw_id], JS_UNDEFINED, 1, &reason);
             if (JS_IsException(ret)) {
                 JS_FreeValue(ctx, JS_GetException(ctx));
             }
@@ -581,12 +605,12 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
             int32_t ti;
 
             ti = TWN(ctx)->seqs[seq_idx].steps[step];
-            if (prv_has_promise[ti]) {
+            if (prv_has(ctx, ti)) {
                 JSValue reason;
                 JSValue ret;
 
                 reason = JS_NewString(ctx, "tween cancelled");
-                ret    = JS_Call(ctx, prv_reject[ti], JS_UNDEFINED, 1, &reason);
+                ret    = JS_Call(ctx, prv_promises(ctx)->reject[ti], JS_UNDEFINED, 1, &reason);
                 if (JS_IsException(ret)) {
                     JS_FreeValue(ctx, JS_GetException(ctx));
                 }
@@ -621,7 +645,6 @@ void dtr_tween_api_register(JSContext *ctx, JSValue global)
 {
     JSValue ns;
 
-    prv_init_promises();
     ns = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, ns, js_tween_funcs, countof(js_tween_funcs));
     JS_SetPropertyStr(ctx, global, "tween", ns);

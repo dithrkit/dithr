@@ -43,8 +43,3 @@ void dtr_api_release_runtime(dtr_runtime_t *rt)
     }
     dtr_tween_api_shutdown(rt->ctx);
 }
-
-void dtr_api_release_audio(void)
-{
-    dtr_synth_api_shutdown();
-}

@@ -147,14 +147,6 @@ void dtr_api_register_all(dtr_runtime_t *rt);
  */
 void dtr_api_release_runtime(dtr_runtime_t *rt);
 
-/**
- * \brief           Release audio objects the API modules hold
- *
- * Call before the audio subsystem is destroyed: the synth's voice streams are
- * bound to its device.
- */
-void dtr_api_release_audio(void);
-
 #ifdef __cplusplus
 }
 #endif // __cplusplus
