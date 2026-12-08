@@ -19,43 +19,6 @@
 // ------------------------------------------------------------------
 
 // RGBA packed as 0xRRGGBBAA
-static const uint32_t DEFAULT_PALETTE[CONSOLE_PALETTE_SIZE] = {
-    0x000000FF,
-    0x1D2B53FF,
-    0x7E2553FF,
-    0x008751FF, // 0- 3
-    0xAB5236FF,
-    0x5F574FFF,
-    0xC2C3C7FF,
-    0xFFF1E8FF, // 4- 7
-    0xFF004DFF,
-    0xFFA300FF,
-    0xFFEC27FF,
-    0x00E436FF, // 8-11
-    0x29ADFFFF,
-    0x83769CFF,
-    0xFF77A8FF,
-    0xFFCCAAFF, // 12-15
-    // 16-255: greyscale + colour ramps
-    0x111111FF,
-    0x222222FF,
-    0x333333FF,
-    0x444444FF, // 16-19
-    0x555555FF,
-    0x666666FF,
-    0x777777FF,
-    0x888888FF, // 20-23
-    0x999999FF,
-    0xAAAAAAFF,
-    0xBBBBBBFF,
-    0xCCCCCCFF, // 24-27
-    0xDDDDDDFF,
-    0xEEEEEEFF,
-    0xFEFEFEFF,
-    0xF0F0F0FF, // 28-31
-    // Fill remaining 224 entries with incremental hues
-};
-
 // The editor's colours, which the engine's own screens are drawn in
 static const uint32_t OVERLAY_COLORS[DTR_OVERLAY_COLOR_COUNT] = {
     0x00000000, // none
@@ -128,7 +91,7 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
 
 void dtr_gfx_reset(dtr_graphics_t *gfx)
 {
-    gfx->color        = 7;
+    gfx->color        = 1; // white in the default palette
     gfx->cursor_x     = 0;
     gfx->cursor_y     = 0;
     gfx->fill_pattern = 0;
@@ -151,82 +114,12 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
 
 void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
 {
-    int32_t idx;
-
-    gfx->palette_count = CONSOLE_PALETTE_SIZE;
-
-    // Copy known entries
-    for (idx = 0; idx < 32 && idx < CONSOLE_PALETTE_SIZE; ++idx) {
-        gfx->colors[idx] = DEFAULT_PALETTE[idx];
+    // A cart without a palette.hex gets black and white
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        gfx->colors[idx] = 0x000000FFu;
     }
-
-    // Generate remaining as HSV ramps
-    for (; idx < CONSOLE_PALETTE_SIZE; ++idx) {
-        float   hue;
-        float   sat;
-        float   val;
-        int32_t rval;
-        int32_t gval;
-        int32_t bval;
-        float   frac;
-        float   sector;
-
-        hue = (float)(idx - 32) / (float)(CONSOLE_PALETTE_SIZE - 32) * 360.0f;
-        sat = 0.7f;
-        val = 0.8f;
-
-        // HSV → RGB
-        sector = hue / 60.0f;
-        frac   = sector - floorf(sector);
-
-        {
-            float   pval;
-            float   qval;
-            float   tval;
-            int32_t sect;
-
-            pval = val * (1.0f - sat);
-            qval = val * (1.0f - sat * frac);
-            tval = val * (1.0f - sat * (1.0f - frac));
-            sect = (int32_t)sector % 6;
-
-            switch (sect) {
-                case 0:
-                    rval = (int32_t)(val * 255.0f);
-                    gval = (int32_t)(tval * 255.0f);
-                    bval = (int32_t)(pval * 255.0f);
-                    break;
-                case 1:
-                    rval = (int32_t)(qval * 255.0f);
-                    gval = (int32_t)(val * 255.0f);
-                    bval = (int32_t)(pval * 255.0f);
-                    break;
-                case 2:
-                    rval = (int32_t)(pval * 255.0f);
-                    gval = (int32_t)(val * 255.0f);
-                    bval = (int32_t)(tval * 255.0f);
-                    break;
-                case 3:
-                    rval = (int32_t)(pval * 255.0f);
-                    gval = (int32_t)(qval * 255.0f);
-                    bval = (int32_t)(val * 255.0f);
-                    break;
-                case 4:
-                    rval = (int32_t)(tval * 255.0f);
-                    gval = (int32_t)(pval * 255.0f);
-                    bval = (int32_t)(val * 255.0f);
-                    break;
-                default:
-                    rval = (int32_t)(val * 255.0f);
-                    gval = (int32_t)(pval * 255.0f);
-                    bval = (int32_t)(qval * 255.0f);
-                    break;
-            }
-        }
-
-        gfx->colors[idx] =
-            ((uint32_t)rval << 24) | ((uint32_t)gval << 16) | ((uint32_t)bval << 8) | 0xFF;
-    }
+    gfx->colors[1]     = 0xFFFFFFFFu;
+    gfx->palette_count = 2;
 }
 
 /** The value of a hex digit, or -1 if \p chr is not one. */

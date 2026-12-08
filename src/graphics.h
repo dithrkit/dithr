@@ -553,6 +553,13 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx);
 // Default palette initialisation
 // ------------------------------------------------------------------------
 
+/**
+ * \brief           Set the palette a cart gets without a palette.hex
+ *
+ * Black in slot 0 and white in slot 1; every other slot is black.
+ *
+ * \param[in]       gfx: Graphics state
+ */
 void dtr_gfx_init_default_palette(dtr_graphics_t *gfx);
 
 /**

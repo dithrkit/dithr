@@ -1176,7 +1176,7 @@ interface DithrParticleSpawn {
     drag?: number;
     /** Lifetime in seconds (default 1). */
     life?: number;
-    /** Palette index at birth (default 7). */
+    /** Palette index at birth (default: the current drawing colour). */
     color?: number;
     /** Optional palette index at death (interpolates from `color`). */
     color1?: number;

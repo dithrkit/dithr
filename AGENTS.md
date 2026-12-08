@@ -8,7 +8,7 @@ the linked docs for depth.
 **dithr** is a fantasy console: a C11 engine (SDL3 + QuickJS-NG) that runs
 "carts" — a `cart.json` plus TypeScript game code (bundled to JavaScript) and assets.
 Rendering is fully **software** into an 8-bit indexed framebuffer (default
-320×180, 256-colour palette). It targets Windows (MSVC), Linux (GCC/Clang),
+320×180, up to 256 colours from the cart's `palette.hex`). It targets Windows (MSVC), Linux (GCC/Clang),
 macOS (Clang), and the web (Emscripten/WASM). It ships to npm as `@dithrkit/*`
 packages (SDK/CLI, per-platform runtime binaries, wasm, `create`).
 
