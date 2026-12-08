@@ -79,7 +79,7 @@ to prevent a spiral of death after long pauses. Input state is **not**
 updated between fixed ticks; read input in `_update` and apply forces
 in `_fixedUpdate`.
 
-### Hot-reload callbacks (DEV_BUILD only)
+### Hot-reload callbacks (dev runtime only)
 
 Two additional optional callbacks support state preservation across hot
 reloads:
@@ -1620,9 +1620,10 @@ The engine emits the following events on the `evt` bus. Subscribe with
 
 ---
 
-## Dev Keybindings (DEV_BUILD only)
+## Dev Keybindings (dev runtime only)
 
-These keybindings are available in development builds:
+These keybindings are available in the dev runtime (`dithrkit dev`) and in
+development builds:
 
 | Key | Action                                                    |
 | --- | --------------------------------------------------------- |

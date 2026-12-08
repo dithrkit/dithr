@@ -87,3 +87,31 @@ test("a missing runtime package says which one to install", (t) => {
     assert.equal(result.status, 1, result.stdout);
     assert.match(result.stderr, new RegExp(`Run: npm install ${pkg}`));
 });
+
+test("each runtime package carries the player and the dev runtime", () => {
+    for (const pkg of new Set(Object.values(PLATFORMS))) {
+        const dir = path.join(packagesDir, pkg.replace("@dithrkit/", ""));
+        const exe = pkg === "@dithrkit/win32-x64" ? ".exe" : "";
+        assert.equal(require(dir), path.join(dir, "bin", `dithr${exe}`), pkg);
+        assert.equal(require(path.join(dir, "dev.js")), path.join(dir, "bin", `dithr-dev${exe}`));
+        assert.ok(manifest(pkg).files.includes("dev.js"), `${pkg} must publish dev.js`);
+    }
+});
+
+test("the dev runtime is looked up through the package's dev.js", (t) => {
+    const { spawnSync } = require("node:child_process");
+    const pkg = platformPackage();
+    if (!pkg) {
+        t.skip("no runtime package for this platform");
+        return;
+    }
+
+    const script = `
+        const { getBinaryPath } = require(${JSON.stringify(require.resolve("../lib/binary.js"))});
+        getBinaryPath((name) => { console.log(name); return "/nonexistent/dev"; }, { dev: true });
+    `;
+    const result = spawnSync(process.execPath, ["-e", script], { encoding: "utf-8" });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.trim(), `${pkg}/dev.js`);
+    assert.match(result.stderr, /dithr-dev binary not found at: \/nonexistent\/dev/);
+});

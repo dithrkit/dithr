@@ -72,10 +72,10 @@ behavior. Use `@latest` (the default) for normal development.
 
 ### Develop
 
-Run your game natively with hot-reload (reloads on save):
+Run your game natively, rebuilding and hot-reloading on save:
 
 ```bash
-npx dithrkit run
+npx dithrkit dev
 ```
 
 For TypeScript projects, use `dev` to auto-build and watch for changes:
@@ -137,8 +137,8 @@ This creates `web/shell.html` and configures it in `cart.json`.
 
 | Command               | Description                                       |
 | --------------------- | ------------------------------------------------- |
-| `npx dithrkit run`    | Run natively with hot-reload                      |
-| `npx dithrkit dev`    | Build TS in watch mode + run (native dev loop)    |
+| `npx dithrkit run`    | Build and run natively                            |
+| `npx dithrkit dev`    | Build in watch mode + run with hot reload         |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
 | `npx dithrkit serve`  | Serve an existing web export in the browser       |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |

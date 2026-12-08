@@ -59,8 +59,10 @@ Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
 - Hot paths (see `docs/performance-guide.md`): sprite blit / `sprBatch`, palette
   flip, tilemap. SIMD code must keep all four backends in
   `simd.h` (SSE2, NEON, wasm-simd128, scalar) working and equivalent.
-- `buildCommand` in `cart.json` is only honoured in `DEV_BUILD` (debug /
-  `release-dev` presets), which also enables hot reload.
+- Hot reload exists only with `DEV_BUILD`: the `debug` / `release-dev`
+  presets, and `dithr-dev`, the dev runtime that non-dev builds produce beside
+  the `dithr` player (`DTR_BUILD_DEV_RUNTIME`). `dithrkit dev` uses `dithr-dev`.
+  Carts have no build command: `dithrkit` builds the TypeScript.
 
 ## Build & run
 

@@ -520,6 +520,70 @@ static void test_console_display_overrides(void)
 // cart.json maps: the editor's map.json format loads into map slots
 // ------------------------------------------------------------------
 
+// ------------------------------------------------------------------
+// Hot reload watches the whole cart folder
+// ------------------------------------------------------------------
+
+#if DEV_BUILD
+static void prv_watch_save(const char *path, const char *text)
+{
+    // Leave the file system clock time to tick between writes
+    SDL_Delay(20);
+    DTR_ASSERT(SDL_SaveFile(path, text, SDL_strlen(text)));
+}
+
+static void prv_watch_poll(dtr_console_t *con)
+{
+    con->watch_last_poll = 0;
+    dtr_console_iterate(con);
+}
+#endif
+
+static void test_console_watches_cart_folder(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_watch/dist"));
+    DTR_ASSERT(SDL_CreateDirectory("test_console_watch/src"));
+    prv_watch_save("test_console_watch/cart.json", "{\"code\":\"dist/main.js\"}");
+    prv_watch_save("test_console_watch/dist/main.js", "globalThis.__w = 1;");
+    prv_watch_save("test_console_watch/src/main.ts", "export {};");
+    prv_watch_save("test_console_watch/extra.hex", "00");
+
+    con = dtr_console_create("test_console_watch/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_STR(con->watch_dir, "test_console_watch/");
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    // TypeScript is not reloaded directly: dithrkit dev rebuilds it into dist/
+    prv_watch_save("test_console_watch/src/main.ts", "export const changed = 1;");
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    // An asset beside cart.json, though the code lives in dist/
+    prv_watch_save("test_console_watch/extra.hex", "01");
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_ASSET);
+
+    // The built code in dist/
+    prv_watch_save("test_console_watch/dist/main.js", "globalThis.__w = 2;");
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_CODE);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath("test_console_watch/extra.hex");
+    SDL_RemovePath("test_console_watch/cart.json");
+    SDL_RemovePath("test_console_watch/src/main.ts");
+    SDL_RemovePath("test_console_watch/dist/main.js");
+    SDL_RemovePath("test_console_watch/src");
+    SDL_RemovePath("test_console_watch/dist");
+    SDL_RemovePath("test_console_watch");
+#endif
+    DTR_PASS();
+}
+
 static void test_console_loads_palette(void)
 {
     const char    *cart_path  = "test_console_palette_cart.json";
@@ -870,6 +934,7 @@ int main(void)
     DTR_RUN_TEST(test_console_display_overrides);
     DTR_RUN_TEST(test_console_loads_map_json);
     DTR_RUN_TEST(test_console_loads_synth_data);
+    DTR_RUN_TEST(test_console_watches_cart_folder);
     DTR_RUN_TEST(test_console_loads_palette);
     DTR_RUN_TEST(test_console_screens_ignore_cart_palette);
     DTR_RUN_TEST(test_console_cart_window_size);

@@ -14,12 +14,15 @@ sdk_tarball=$(find "$tarball_dir" -name 'dithrkit-sdk-*.tgz' -print -quit)
 create_tarball=$(find "$tarball_dir" -name 'dithrkit-create-*.tgz' -print -quit)
 wasm_tarball=$(find "$tarball_dir" -name 'dithrkit-wasm-*.tgz' -print -quit)
 runtime_tarball=
+runtime_name=
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64)
         runtime_tarball=$(find "$tarball_dir" -name 'dithrkit-linux-x64-*.tgz' -print -quit)
+        runtime_name=linux-x64
         ;;
     Darwin-arm64)
         runtime_tarball=$(find "$tarball_dir" -name 'dithrkit-darwin-arm64-*.tgz' -print -quit)
+        runtime_name=darwin-arm64
         ;;
     *)
         echo "Unsupported E2E platform: $(uname -s)-$(uname -m)" >&2
@@ -70,6 +73,15 @@ test -s build/desktop/cart/cart.json
     --headless \
     --frames 2 \
     build/desktop/cart/cart.json
+
+# The dev runtime ships beside the player but never in an export
+dev_binary=$(node -p "require('@dithrkit/$runtime_name/dev.js')")
+test -x "$dev_binary"
+"$dev_binary" --headless --frames 2 cart.json
+if ls build/desktop | grep -q dev; then
+    echo "Desktop export includes the dev runtime" >&2
+    exit 1
+fi
 
 cd ..
 

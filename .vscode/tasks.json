@@ -58,6 +58,25 @@
       "problemMatcher": []
     },
     {
+      "label": "Watch Example TS",
+      "type": "shell",
+      "command": "{ [ -x node_modules/.bin/esbuild ] || npm install; } && npm run build -- --watch=forever",
+      "windows": {
+        "command": "if (-not (Test-Path node_modules/.bin/esbuild.cmd)) { npm install }; npm run build -- --watch=forever"
+      },
+      "options": { "cwd": "${workspaceFolder}/${input:Example}" },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "esbuild",
+        "pattern": { "regexp": "^✘ \\[ERROR\\] (.*)$", "message": 1 },
+        "background": {
+          "activeBegin": true,
+          "beginsPattern": "\\[watch\\] build started",
+          "endsPattern": "\\[watch\\] build finished"
+        }
+      }
+    },
+    {
       "label": "Configure (Native)",
       "type": "shell",
       "command": "cmake --preset ${input:NativeBuild}",
@@ -100,7 +119,7 @@
       "windows": {
         "command": "& \"build/${input:NativeDevBuild}/$(if ('${input:NativeDevBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" \"${workspaceFolder}/${input:Example}/cart.json\""
       },
-      "dependsOn": ["Build (Native Dev)", "Build Example TS"],
+      "dependsOn": ["Build (Native Dev)", "Watch Example TS"],
       "problemMatcher": []
     },
     {

@@ -221,6 +221,16 @@ async function main() {
         projectDir,
     );
 
+    // The dev runtime ships beside the player but never in an export
+    const devBinary = require(
+        path.join(projectDir, "node_modules", "@dithrkit", currentPlatformPackage(), "dev.js"),
+    );
+    assertFile(devBinary);
+    run(devBinary, ["--headless", "--frames", "2", "cart.json"], projectDir);
+    if (fs.readdirSync(path.join(projectDir, "build/desktop")).some((f) => f.includes("dev"))) {
+        throw new Error("Desktop export includes the dev runtime");
+    }
+
     console.log(`Published @dithrkit packages ${version} passed consumer E2E in ${workDir}`);
 }
 

@@ -216,8 +216,11 @@ namespace:
 
 ## Hot Reload (`console.c`)
 
-During development (`DEV_BUILD`), the engine polls the JS source file for
-changes every 200 ms. When a change is detected (or the user presses **F5**),
+In the dev runtime (`dithr-dev`, or any `DEV_BUILD`), the engine polls the cart
+folder for changes every 200 ms, skipping `node_modules`. A changed `.js` file
+reloads the code; a changed `.hex`, `.png` or `.json` file reloads the assets.
+TypeScript is not watched: `dithrkit dev` rebuilds it into the `.js` the cart
+runs. When a code change is detected (or the user presses **F5**),
 `dtr_console_reload()` executes a 10-step process:
 
 1. Read new JS source from disk.

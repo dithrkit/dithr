@@ -236,7 +236,9 @@ jobs:
               if: matrix.name == 'GCC Debug'
               run: |
                   mkdir -p packages/linux-x64/bin
+                  # A debug build is itself a dev runtime, so it stands in for both
                   cp build/debug/dithr packages/linux-x64/bin/
+                  cp build/debug/dithr packages/linux-x64/bin/dithr-dev
 
             - name: Upload Linux x64 npm package
               if: matrix.name == 'GCC Debug'
@@ -655,8 +657,8 @@ jobs:
               run: |
                   mkdir -p packages/wasm/bin packages/linux-x64/bin
                   cp packages/wasm/dithr.js packages/wasm/dithr.wasm packages/wasm/bin/
-                  cp bin/dithr packages/linux-x64/bin/
-                  chmod 0755 packages/linux-x64/bin/dithr
+                  cp bin/dithr bin/dithr-dev packages/linux-x64/bin/
+                  chmod 0755 packages/linux-x64/bin/dithr packages/linux-x64/bin/dithr-dev
 
             - name: Test SDK package
               run: npm test --prefix packages/sdk

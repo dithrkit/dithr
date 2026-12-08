@@ -15,7 +15,8 @@ const DEV_ROOT_FILES = new Set([
 // example save files or editor output read with sys.readFile)
 const RUNTIME_DATA_EXTENSIONS = new Set([".hex", ".json", ".png", ".txt"]);
 
-// cart.json keys whose values are not runtime file references
+// cart.json keys whose values are not runtime file references. Carts made
+// before 0.10 may still carry a buildCommand, which nothing runs any more.
 const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "web"]);
 
 function isWithin(parent, child) {

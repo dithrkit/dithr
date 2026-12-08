@@ -20,7 +20,7 @@ dithr uses CMake with presets for easy configuration. All library dependencies
 | Preset        | Binary dir          | Description                                             |
 | ------------- | ------------------- | ------------------------------------------------------- |
 | `debug`       | `build/debug`       | Debug build, developer mode on                          |
-| `release`     | `build/release`     | Optimised release build                                 |
+| `release`     | `build/release`     | Optimised release build: `dithr` and `dithr-dev`        |
 | `release-dev` | `build/release-dev` | Optimised release build, developer mode on (hot reload) |
 | `asan`        | `build/asan`        | Debug + AddressSanitizer + UndefinedBehaviorSanitizer   |
 | `coverage`    | `build/coverage`    | Debug + code coverage instrumentation (GCC/Clang only)  |
@@ -248,6 +248,7 @@ All console defaults can be overridden at configure time:
 | `DTR_JS_STACK_KB`             | 512                    | QuickJS stack limit (KB)                               |
 | `DTR_VERSION_STR`             | `""` (project version) | Engine version override                                |
 | `DTR_DEV_BUILD`               | OFF                    | Enable developer features                              |
+| `DTR_BUILD_DEV_RUNTIME`       | ON                     | Also build `dithr-dev` when `DTR_DEV_BUILD` is OFF     |
 | `DTR_BUILD_EXAMPLES`          | ON                     | Build example projects                                 |
 | `DTR_BUILD_TESTS`             | ON                     | Build test suite                                       |
 | `DTR_WASM_CART_DIR`           | `examples/hello_world` | Cart to bundle in WASM builds                          |
@@ -301,13 +302,13 @@ at runtime.
 
 ### SDK CLI (`@dithrkit/sdk`)
 
-| Command           | Usage                         | Description                                    |
-| ----------------- | ----------------------------- | ---------------------------------------------- |
-| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Run natively with hot-reload                   |
-| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Build TS in watch mode + run (native dev loop) |
-| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild                |
-| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser              |
-| `dithrkit export` | `npx dithrkit export --web`   | Export for web or desktop distribution         |
+| Command           | Usage                         | Description                               |
+| ----------------- | ----------------------------- | ----------------------------------------- |
+| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Build and run natively                    |
+| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Build in watch mode + run with hot reload |
+| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild           |
+| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser         |
+| `dithrkit export` | `npx dithrkit export --web`   | Export for web or desktop distribution    |
 
 ### Engine development scripts
 
@@ -323,12 +324,12 @@ at runtime.
 
 Each task asks for an example cart and a Release or Debug build:
 
-| Task                    | Runs                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| **Run Example**         | Native build (`release` or `debug` preset)                                     |
-| **Run Dev Example**     | Native build with hot reload (`release-dev` or `debug` preset)                 |
-| **Run Web Example**     | WASM build (`wasm` or `wasm-dev` preset) served by `serve-wasm.js`             |
-| **Run Web Dev Example** | WASM build rebuilt and live-reloaded by `watch-wasm.js` (`wasm` or `wasm-dev`) |
+| Task                    | Runs                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| **Run Example**         | Native build (`release` or `debug` preset)                                       |
+| **Run Dev Example**     | Native build with hot reload (`release-dev` or `debug` preset) and esbuild watch |
+| **Run Web Example**     | WASM build (`wasm` or `wasm-dev` preset) served by `serve-wasm.js`               |
+| **Run Web Dev Example** | WASM build rebuilt and live-reloaded by `watch-wasm.js` (`wasm` or `wasm-dev`)   |
 
 Use Release to judge performance; native Debug builds are unoptimized and
 several times slower. The `debug` preset always enables developer mode, so
