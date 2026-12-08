@@ -950,6 +950,12 @@ interface DithrUiPress {
      */
     dragX: number;
     dragY: number;
+    /**
+     * Presses in a row on the rect: 1 for a single press, 2 for a double
+     * click, 3 for a triple click. Set while `held` and on the frame of
+     * `released`; 0 otherwise.
+     */
+    clicks: number;
 }
 
 /**

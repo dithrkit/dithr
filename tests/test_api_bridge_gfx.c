@@ -1173,6 +1173,45 @@ static void test_ui_press_position(void)
     DTR_PASS();
 }
 
+static void test_ui_press_clicks(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.mouse = dtr_mouse_create();
+    DTR_ASSERT(tc->con.mouse != NULL);
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc, "var R = ui.rect(4, 4, 8, 8); var p;");
+
+    prv_mouse_frame(tc, 6.0f, 6.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('word', R).clicks === 0"));
+
+    // The mouse's count for the press comes through, and stays to the release
+    tc->con.mouse->btn_clicks[0] = 1;
+    prv_mouse_frame(tc, 6.0f, 6.0f, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('word', R).clicks === 1"));
+    prv_mouse_frame(tc, 6.0f, 6.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('word', R).clicks === 1"));
+
+    tc->con.mouse->btn_clicks[0] = 2;
+    prv_mouse_frame(tc, 6.0f, 6.0f, true);
+    prv_eval_void(tc, "p = ui.press('word', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.pressed && p.clicks === 2"));
+    prv_mouse_frame(tc, 7.0f, 6.0f, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('word', R).clicks === 2"));
+    prv_mouse_frame(tc, 7.0f, 6.0f, false);
+    prv_eval_void(tc, "p = ui.press('word', R)");
+    DTR_ASSERT(prv_eval_bool(tc, "p.clicked && p.clicks === 2"));
+
+    // A quick press on another rect starts again at 1
+    tc->con.mouse->btn_clicks[0] = 3;
+    prv_mouse_frame(tc, 30.0f, 6.0f, true);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('next', ui.rect(28, 4, 8, 8)).clicks === 1"));
+
+    dtr_mouse_destroy(tc->con.mouse);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_press_errors(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1607,6 +1646,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_press_buttons);
     DTR_RUN_TEST(test_ui_press_group_clip);
     DTR_RUN_TEST(test_ui_press_position);
+    DTR_RUN_TEST(test_ui_press_clicks);
     DTR_RUN_TEST(test_ui_press_errors);
     DTR_RUN_TEST(test_ui_cell);
     DTR_RUN_TEST(test_ui_text_field);

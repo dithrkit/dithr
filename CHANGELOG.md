@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ui.press` results have `clicks`: how many presses in a row the rect has
+  taken, 2 for a double click and 3 for a triple click, using the system's
+  double-click time and distance.
+
 ## 0.8.0
 
 ### Added

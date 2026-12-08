@@ -1287,6 +1287,7 @@ The result also says where the pointer is, in whole pixels:
 | ---------------- | --------------------------------------------------------------- |
 | `x`, `y`         | Pointer position counted from the rect's top-left corner        |
 | `dragX`, `dragY` | How far the pointer has moved since the press began on the rect |
+| `clicks`         | Presses in a row on the rect: 2 for a double click, 3 for three |
 
 ```js
 const pan = ui.press("map", VIEW, mouse.MIDDLE);
@@ -1301,6 +1302,18 @@ if (pan.held) camX = camAtPress - Math.floor(pan.dragX / TILE);
   they can be negative or past its size. `dragX` and `dragY` are set while
   `held` and on the frame of `released`, and are 0 otherwise. Working from
   the whole distance, as above, keeps slow drags from being rounded away.
+- `clicks` is 1 for a single press, 2 for a double click, 3 for a triple
+  click, and so on. It is set with `pressed`, so a double click can act as
+  soon as the button goes down, and stays until the frame of `released`; it
+  is 0 otherwise. The system decides how quick and how close together
+  presses must be, with the player's own double-click setting. The count
+  starts again at 1 when the press before went to another rect or to none.
+
+    ```js
+    const text = ui.press("text", TEXT);
+    if (text.pressed && text.clicks === 2) selectWordAt(text.x, text.y);
+    ```
+
 - `id` is a string or a number that names the rect from one frame to the
   next. The rect itself may move or change size between frames. Give each
   rect on screen its own id, such as `"row" + i` for the rows of a list.
