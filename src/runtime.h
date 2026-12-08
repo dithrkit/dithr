@@ -150,7 +150,8 @@ void dtr_api_release_runtime(dtr_runtime_t *rt);
 /**
  * \brief           Release audio objects the API modules hold
  *
- * Call before the audio mixer is destroyed; the tracks belong to it.
+ * Call before the audio subsystem is destroyed: the synth's voice streams are
+ * bound to its device.
  */
 void dtr_api_release_audio(void);
 
