@@ -29,6 +29,7 @@ This scaffolds a project with the following structure:
 ```
 my-game/
 ├── cart.json           # Game manifest (display, audio, input bindings)
+├── palette.hex         # 16-colour starter palette (Pico-8's colours)
 ├── package.json
 ├── tsconfig.json
 ├── eslint.config.js

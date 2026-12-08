@@ -67,7 +67,13 @@ const cart = {
     author: "",
     version: "1.0.0",
     description: "",
-    display: { width: 320, height: 180, windowWidth: 960, windowHeight: 540 },
+    display: {
+        width: 320,
+        height: 180,
+        windowWidth: 960,
+        windowHeight: 540,
+        palette: "palette.hex",
+    },
     timing: { fps: 60 },
     sprites: { tileW: 8, tileH: 8 },
     audio: { channels: 4 },
@@ -87,6 +93,9 @@ const cart = {
         "npx esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js",
 };
 fs.writeFileSync(path.join(dir, "cart.json"), formatJson(cart));
+
+// palette.hex — a 16-colour starter palette, the same colours as Pico-8's
+fs.copyFileSync(path.join(TEMPLATES_DIR, "palette.hex"), path.join(dir, "palette.hex"));
 
 // src/main.ts from template
 const tplSrc = fs.readFileSync(path.join(TEMPLATES_DIR, TEMPLATES[template]), "utf-8");

@@ -32,6 +32,7 @@ runtime loads.
 ```
 my-game/
 ├── cart.json
+├── palette.hex
 ├── package.json
 ├── tsconfig.json
 ├── eslint.config.js

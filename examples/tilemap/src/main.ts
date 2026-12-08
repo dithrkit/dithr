@@ -58,7 +58,7 @@ function generateMap() {
 }
 
 // Tile colours for placeholder rendering
-const tileColors = [1, 5, 3]; // floor=dark blue, wall=dark grey, deco=green
+const tileColors = [1, 3, 2]; // floor=dark blue, wall=dark grey, deco=green
 
 // --- Callbacks -------------------------------------------------------
 
@@ -128,14 +128,14 @@ export function _draw(): void {
             if (t === 1) {
                 const px = tx * TILE;
                 const py = ty * TILE;
-                gfx.rect(px, py, px + TILE - 1, py + TILE - 1, 6);
+                gfx.rect(px, py, px + TILE - 1, py + TILE - 1, 4);
             } else if (t === 2) {
                 const px = tx * TILE;
                 const py = ty * TILE;
-                gfx.pset(px + 3, py + 3, 11);
-                gfx.pset(px + 4, py + 3, 11);
-                gfx.pset(px + 3, py + 4, 11);
-                gfx.pset(px + 4, py + 4, 11);
+                gfx.pset(px + 3, py + 3, 7);
+                gfx.pset(px + 4, py + 3, 7);
+                gfx.pset(px + 3, py + 4, 7);
+                gfx.pset(px + 4, py + 4, 7);
             }
         }
     }
@@ -143,7 +143,7 @@ export function _draw(): void {
     // Draw cursor
     const cxPx = curCx * TILE;
     const cyPx = curCy * TILE;
-    gfx.rect(cxPx - 1, cyPx - 1, cxPx + TILE, cyPx + TILE, 8);
+    gfx.rect(cxPx - 1, cyPx - 1, cxPx + TILE, cyPx + TILE, 6);
 
     // Reset camera for HUD
     gfx.camera(0, 0);
@@ -154,7 +154,7 @@ export function _draw(): void {
         `tilemap demo  cursor:${curCx},${curCy}  tile:${tileAt(curCx, curCy)}  Z=toggle`,
         2,
         2,
-        7,
+        5,
     );
 
     // FPS widget

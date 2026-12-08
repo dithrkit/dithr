@@ -10,7 +10,7 @@ interface TrailPoint {
 }
 
 const TRAIL_LIFE = 0.6; // seconds a trail point stays visible
-const FINGER_COLORS = [8, 9, 10, 11, 12, 13, 14, 15, 6, 7];
+const FINGER_COLORS = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3];
 
 const trails: TrailPoint[][] = [];
 let taps = 0;
@@ -36,7 +36,7 @@ export function _update(dt: number): void {
 }
 
 export function _draw(): void {
-    gfx.cls(1);
+    gfx.cls(0);
 
     for (let i = 0; i < touch.MAX_FINGERS; i++) {
         const color = FINGER_COLORS[i];
@@ -48,13 +48,13 @@ export function _draw(): void {
             const x = math.flr(touch.x(i));
             const y = math.flr(touch.y(i));
             gfx.circ(x, y, 10, color);
-            gfx.print(`${i}`, x + 12, y - 3, 7);
+            gfx.print(`${i}`, x + 12, y - 3, 3);
         }
     }
 
-    gfx.print('TOUCH DEMO', 4, 4, 7);
-    gfx.print(`fingers: ${touch.count()}  taps: ${taps}`, 4, 12, 6);
+    gfx.print('TOUCH DEMO', 4, 4, 3);
+    gfx.print(`fingers: ${touch.count()}  taps: ${taps}`, 4, 12, 2);
     if (touch.count() === 0) {
-        gfx.print('touch the screen with one or more fingers', 4, 170, 5);
+        gfx.print('touch the screen with one or more fingers', 4, 170, 1);
     }
 }

@@ -8,7 +8,7 @@ export function _update(_dt: number): void {}
 
 export function _draw(): void {
     gfx.cls(0);
-    gfx.print('Hello World', 133, 87, 7);
+    gfx.print('Hello World', 133, 87, 1);
 
     // FPS widget
     sys.drawFps();

@@ -18,9 +18,9 @@ const SCREEN_H = 180;
 const TILE_SIZE = 16;
 const NUM_FRAMES = 3; // sprite tiles 0..2 in the first sheet row
 
-// Palette index used by the sprite foreground.  White (0xFFFFFF) from the
-// 1-bit PNG quantises to index 30 (0xFEFEFEFF) in the default palette.
-const REMAP_FROM = 30;
+// Palette index used by the sprite foreground. White (0xFFFFFF) from the
+// 1-bit PNG quantises to the palette's nearest colour, 7 (0xFFF1E8).
+const REMAP_FROM = 7;
 const NUM_COLORS = 15; // tint colours 1..15
 
 // Positions and velocities are 24.8 fixed-point integers. Integer maths
