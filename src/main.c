@@ -8,6 +8,7 @@
 #include "audio.h"
 #include "cart.h"
 #include "console.h"
+#include "host.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -22,11 +23,10 @@
 // ------------------------------------------------------------------
 
 typedef struct app_state {
-    dtr_console_t        *con;
+    dtr_host_t           *host;
     const char           *cart_path;
     char                 *owned_cart_path; // set when cart_path was built here
     int32_t               max_frames;      // 0 = unlimited
-    bool                  mute;
     dtr_console_options_t console_options;
 #ifdef __EMSCRIPTEN__
     bool idbfs_ready; // true once IDBFS initial sync completes
@@ -48,16 +48,16 @@ EMSCRIPTEN_KEEPALIVE void dtr_idbfs_ready(void)
 // Called from JS live-reload client to trigger a JS-only hot reload
 EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload(void)
 {
-    if (s_wasm_app != NULL && s_wasm_app->con != NULL) {
-        s_wasm_app->con->reload = true;
+    if (s_wasm_app != NULL && s_wasm_app->host != NULL) {
+        s_wasm_app->host->con->reload = true;
     }
 }
 
 // Called from JS live-reload client to reload cart assets without rebuild
 EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload_assets(void)
 {
-    if (s_wasm_app != NULL && s_wasm_app->con != NULL) {
-        s_wasm_app->con->reload_assets = true;
+    if (s_wasm_app != NULL && s_wasm_app->host != NULL) {
+        s_wasm_app->host->con->reload_assets = true;
     }
 }
 #endif
@@ -290,7 +290,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
         }
     }
     app->max_frames                          = opts.frames;
-    app->mute                                = opts.mute;
+    app->console_options.mute                = opts.mute;
     app->console_options.window_width        = opts.window_width;
     app->console_options.window_height       = opts.window_height;
     app->console_options.fullscreen          = opts.fullscreen;
@@ -337,23 +337,13 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     return SDL_APP_CONTINUE;
 #endif
 
-#ifdef __EMSCRIPTEN__
-    app->con = dtr_console_create(app->cart_path);
-#else
-    app->con = dtr_console_create_ex(app->cart_path, &app->console_options);
-#endif
-    if (app->con == NULL) {
+    app->host = dtr_host_create(app->cart_path, &app->console_options);
+    if (app->host == NULL) {
         SDL_Log("Failed to create console");
         SDL_free(app->owned_cart_path);
         SDL_free(app);
         return SDL_APP_FAILURE;
     }
-
-#ifndef DTR_WASM_CART_PATH
-    if (app->mute && app->con->audio != NULL) {
-        dtr_audio_set_master_volume(app->con->audio, 0.0f);
-    }
-#endif
 
     *appstate = app;
     return SDL_APP_CONTINUE;
@@ -369,13 +359,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 {
     app_state_t *app = (app_state_t *)appstate;
 
-    if (app->con == NULL) {
+    if (app->host == NULL) {
         return SDL_APP_CONTINUE;
     }
 
-    dtr_console_event(app->con, event);
+    dtr_host_event(app->host, event);
 
-    if (!app->con->running) {
+    if (!app->host->con->running) {
         return SDL_APP_SUCCESS;
     }
 
@@ -394,12 +384,12 @@ SDL_AppResult SDL_AppIterate(void *appstate)
 
 #ifdef __EMSCRIPTEN__
     // Deferred console creation: wait for IDBFS sync to finish
-    if (app->con == NULL) {
+    if (app->host == NULL) {
         if (!app->idbfs_ready) {
             return SDL_APP_CONTINUE; // still waiting
         }
-        app->con = dtr_console_create(app->cart_path);
-        if (app->con == NULL) {
+        app->host = dtr_host_create(app->cart_path, NULL);
+        if (app->host == NULL) {
             SDL_Log("Failed to create console");
             return SDL_APP_FAILURE;
         }
@@ -418,55 +408,24 @@ SDL_AppResult SDL_AppIterate(void *appstate)
                     "integer letterbox stretch overscan".split(" ")[$5] || "integer";
                 window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
-            app->con->audio != NULL,
-            app->con->fb_width,
-            app->con->fb_height,
-            app->con->cart->display.window_width,
-            app->con->cart->display.window_height,
-            app->con->cart->display.scale_mode);
+            app->host->con->audio != NULL,
+            app->host->con->fb_width,
+            app->host->con->fb_height,
+            app->host->con->cart->display.window_width,
+            app->host->con->cart->display.window_height,
+            app->host->con->cart->display.scale_mode);
 #pragma clang diagnostic pop
     }
 #endif
 
-    dtr_console_iterate(app->con);
-
-    // Handle hot-reload (JS only, preserves engine state)
-    if (app->con->reload) {
-        app->con->reload = false;
-        dtr_console_reload(app->con);
-    }
-
-    // Handle deferred asset-only reload
-    if (app->con->reload_assets) {
-        app->con->reload_assets = false;
-        dtr_console_reload_assets(app->con);
-    }
-
-    // Handle restart request from sys.restart()
-    if (app->con->restart) {
-        dtr_console_destroy(app->con);
-#ifdef __EMSCRIPTEN__
-        app->con = dtr_console_create(app->cart_path);
-#else
-        app->con = dtr_console_create_ex(app->cart_path, &app->console_options);
-#endif
-        if (app->con == NULL) {
-            SDL_Log("Failed to recreate console on restart");
-            return SDL_APP_FAILURE;
-        }
-#ifndef __EMSCRIPTEN__
-        if (app->mute && app->con->audio != NULL) {
-            dtr_audio_set_master_volume(app->con->audio, 0.0f);
-        }
-#endif
-    }
-
-    if (!app->con->running) {
-        return SDL_APP_SUCCESS;
+    // Runs a frame, presents it, and handles reload and restart requests
+    if (!dtr_host_iterate(app->host)) {
+        // No console left means sys.restart() could not recreate it
+        return app->host->con != NULL ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
 
     // --frames N: exit after N frames (headless smoke testing)
-    if (app->max_frames > 0 && app->con->frame_count >= (uint64_t)app->max_frames) {
+    if (app->max_frames > 0 && app->host->con->frame_count >= (uint64_t)app->max_frames) {
         SDL_Log("Reached frame limit (%d), exiting", app->max_frames);
         return SDL_APP_SUCCESS;
     }
@@ -487,7 +446,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
     (void)result;
 
     if (app != NULL) {
-        dtr_console_destroy(app->con);
+        dtr_host_destroy(app->host);
         SDL_free(app->owned_cart_path);
         SDL_free(app);
     }

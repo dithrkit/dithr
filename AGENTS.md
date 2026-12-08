@@ -44,10 +44,12 @@ Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
 ## Architecture essentials
 
 - **Entry point** uses `SDL_MAIN_USE_CALLBACKS` (`src/main.c`): `SDL_AppInit` /
-  `Event` / `Iterate` / `Quit` → `dtr_console_create/event/iterate/destroy`.
+  `Event` / `Iterate` / `Quit` → `dtr_host_create/event/iterate/destroy`. The
+  host (`host.c`) owns the window, renderer and presentation; the console runs
+  the cart into its framebuffer and never touches the window.
   Never add `SDL_Init`, `SDL_Quit`, a `main()` loop, or `SDL_Delay` frame caps.
-- `dtr_console_t` (`console.h`) owns every subsystem: runtime, graphics, audio,
-  input, events, cart. API bindings reach it via
+- `dtr_console_t` (`console.h`) owns every subsystem of one cart: runtime,
+  graphics, audio, synth, input, events, cart. API bindings reach it via
   `JS_GetContextOpaque(ctx)`.
 - Frame: input snapshot → fixed-step `_fixedUpdate(dt)` 0..N times →
   `_update(dt)` → `_draw()` → palette flip to ARGB texture → present →

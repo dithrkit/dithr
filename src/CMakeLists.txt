@@ -2,6 +2,7 @@
 # Shared source list and compile definitions for engine libraries.
 set(DITHR_CORE_SOURCES
     console.c
+    host.c
     runtime.c
     graphics.c
     graphics_state.c

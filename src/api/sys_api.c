@@ -6,6 +6,7 @@
 #include "../audio.h"
 #include "../cart.h"
 #include "../graphics.h"
+#include "../host.h"
 #include "../mouse.h"
 #include "api_common.h"
 
@@ -290,14 +291,12 @@ js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 #else
     if (argc >= 1) {
         fs = JS_ToBool(ctx, argv[0]);
-        if (SDL_SetWindowFullscreen(con->window, fs)) {
-            con->fullscreen = fs;
-        } else {
+        if (!dtr_host_set_fullscreen(con->host, fs)) {
             SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
         }
     }
 #endif
-    return JS_NewBool(ctx, con->fullscreen);
+    return JS_NewBool(ctx, con->host != NULL && con->host->fullscreen);
 }
 
 static JSValue
@@ -311,9 +310,7 @@ js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     (void)argc;
     con = dtr_api_get_console(ctx);
     fs  = JS_ToBool(ctx, argv[0]);
-    if (SDL_SetWindowFullscreen(con->window, fs)) {
-        con->fullscreen = fs;
-    } else {
+    if (!dtr_host_set_fullscreen(con->host, fs)) {
         SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
     }
 #else
@@ -336,16 +333,27 @@ js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     if (argc == 0) {
         JSValue size;
 
+        // Without a window, the size cart.json asks for
         size = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, size, "width", JS_NewInt32(ctx, con->win_width));
-        JS_SetPropertyStr(ctx, size, "height", JS_NewInt32(ctx, con->win_height));
+        JS_SetPropertyStr(ctx,
+                          size,
+                          "width",
+                          JS_NewInt32(ctx,
+                                      con->host != NULL ? con->host->win_width :
+                                                          con->cart->display.window_width));
+        JS_SetPropertyStr(ctx,
+                          size,
+                          "height",
+                          JS_NewInt32(ctx,
+                                      con->host != NULL ? con->host->win_height :
+                                                          con->cart->display.window_height));
         return size;
     }
 
     return JS_NewBool(ctx,
-                      dtr_console_set_window_size(con,
-                                                  dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                                                  dtr_api_opt_int(ctx, argc, argv, 1, 0)));
+                      dtr_host_set_window_size(con->host,
+                                               dtr_api_opt_int(ctx, argc, argv, 0, 0),
+                                               dtr_api_opt_int(ctx, argc, argv, 1, 0)));
 }
 
 // ------------------------------------------------------------------
@@ -666,11 +674,7 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     con     = dtr_api_get_console(ctx);
     enabled = (argc >= 1) ? JS_ToBool(ctx, argv[0]) : true;
 
-    if (enabled) {
-        SDL_StartTextInput(con->window);
-    } else {
-        SDL_StopTextInput(con->window);
-    }
+    dtr_host_text_input(con->host, enabled);
     return JS_UNDEFINED;
 }
 
