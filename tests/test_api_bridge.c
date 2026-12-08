@@ -12,6 +12,7 @@
 #include "cart.h"
 #include "event.h"
 #include "gamepad.h"
+#include "graphics.h"
 #include "input.h"
 #include "mouse.h"
 #include "particles.h"
@@ -1819,6 +1820,19 @@ static void test_particles_emit_update(void)
     // Update beyond all lifetimes — every particle should retire
     prv_eval_void(tc, "particles.update(2.0)");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "particles.count()"), 0);
+
+    // Without graphics a missing colour is white, slot 1; with it, the current colour
+    prv_eval_void(tc, "particles.emit({life:1})");
+    DTR_ASSERT_EQ_INT(tc->con.particles->pool[0].color0, 1);
+    DTR_ASSERT_EQ_INT(tc->con.particles->pool[0].color1, 1);
+    prv_eval_void(tc, "particles.clear()");
+    tc->con.graphics = dtr_gfx_create(8, 8);
+    DTR_ASSERT_NOT_NULL(tc->con.graphics);
+    dtr_gfx_color(tc->con.graphics, 9);
+    prv_eval_void(tc, "particles.emit({life:1})");
+    DTR_ASSERT_EQ_INT(tc->con.particles->pool[0].color0, 9);
+    dtr_gfx_destroy(tc->con.graphics);
+    tc->con.graphics = NULL;
 
     // clear() resets state
     prv_eval_void(tc, "particles.emit({life:1})");

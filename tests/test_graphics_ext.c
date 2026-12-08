@@ -359,15 +359,15 @@ static void test_gfx_init_default_palette(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    // First palette entry should be black
+    // Without a palette.hex: black and white, drawing in white
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
     DTR_ASSERT_EQ_INT(gfx->colors[0], 0x000000FF);
-    // Palette entry 7 should be 0xFFF1E8FF
-    DTR_ASSERT_EQ_INT(gfx->colors[7], 0xFFF1E8FF);
-    // Entry 16 should be greyscale 0x111111FF
-    DTR_ASSERT_EQ_INT(gfx->colors[16], 0x111111FF);
-    // HSV-generated entries (32+) should have full alpha
-    DTR_ASSERT_EQ_INT(gfx->colors[32] & 0xFF, 0xFF);
-    DTR_ASSERT_EQ_INT(gfx->colors[255] & 0xFF, 0xFF);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0xFFFFFFFF);
+    DTR_ASSERT_EQ_INT(gfx->color, 1);
+    // Every other slot is black
+    for (int32_t idx = 2; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->colors[idx], 0x000000FF);
+    }
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();

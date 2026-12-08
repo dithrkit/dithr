@@ -180,7 +180,7 @@ static void test_gfx_palette_hex(void)
     static const char TEXT[] = "#000000\n1d2b53\r\n\n  7E2553  \nffffff";
     dtr_graphics_t   *gfx    = dtr_gfx_create(TW, TH);
 
-    DTR_ASSERT_EQ_INT(gfx->palette_count, CONSOLE_PALETTE_SIZE);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
     DTR_ASSERT(dtr_gfx_load_palette_hex(gfx, TEXT, sizeof(TEXT) - 1));
     DTR_ASSERT_EQ_INT(gfx->palette_count, 4);
     DTR_ASSERT_EQ_INT(gfx->colors[0], 0x000000FF);
@@ -227,7 +227,7 @@ static void test_gfx_palette_hex_rejects(void)
     DTR_ASSERT(!dtr_gfx_load_palette_hex(gfx, NULL, 0));
     DTR_ASSERT(!dtr_gfx_load_palette_hex(NULL, "123456", 6));
     DTR_ASSERT_EQ_INT(gfx->colors[1], before);
-    DTR_ASSERT_EQ_INT(gfx->palette_count, CONSOLE_PALETTE_SIZE);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
 
     // Exactly CONSOLE_PALETTE_SIZE colours load; one more does not
     len = 0;
@@ -391,7 +391,7 @@ static void test_gfx_color(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
-    DTR_ASSERT_EQ_INT(gfx->color, 7); // default
+    DTR_ASSERT_EQ_INT(gfx->color, 1); // default: white
     dtr_gfx_color(gfx, 12);
     DTR_ASSERT_EQ_INT(gfx->color, 12);
 
@@ -851,7 +851,7 @@ static void test_gfx_reset(void)
 
     dtr_gfx_reset(gfx);
 
-    DTR_ASSERT_EQ_INT(gfx->color, 7);
+    DTR_ASSERT_EQ_INT(gfx->color, 1);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 0);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 0);
     DTR_ASSERT_EQ_INT(gfx->clip_x, 0);

@@ -89,15 +89,19 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         return JS_NewInt32(ctx, 0);
     }
 
-    spawn.x      = (float)prv_obj_float(ctx, argv[0], "x", 0.0);
-    spawn.y      = (float)prv_obj_float(ctx, argv[0], "y", 0.0);
-    base_vx      = prv_obj_float(ctx, argv[0], "vx", 0.0);
-    base_vy      = prv_obj_float(ctx, argv[0], "vy", 0.0);
-    spawn.ax     = (float)prv_obj_float(ctx, argv[0], "ax", 0.0);
-    spawn.ay     = (float)prv_obj_float(ctx, argv[0], "ay", 0.0);
-    spawn.drag   = (float)prv_obj_float(ctx, argv[0], "drag", 0.0);
-    spawn.life   = (float)prv_obj_float(ctx, argv[0], "life", 1.0);
-    spawn.color0 = (uint8_t)(prv_obj_int(ctx, argv[0], "color", 7) & 0xFF);
+    spawn.x    = (float)prv_obj_float(ctx, argv[0], "x", 0.0);
+    spawn.y    = (float)prv_obj_float(ctx, argv[0], "y", 0.0);
+    base_vx    = prv_obj_float(ctx, argv[0], "vx", 0.0);
+    base_vy    = prv_obj_float(ctx, argv[0], "vy", 0.0);
+    spawn.ax   = (float)prv_obj_float(ctx, argv[0], "ax", 0.0);
+    spawn.ay   = (float)prv_obj_float(ctx, argv[0], "ay", 0.0);
+    spawn.drag = (float)prv_obj_float(ctx, argv[0], "drag", 0.0);
+    spawn.life = (float)prv_obj_float(ctx, argv[0], "life", 1.0);
+    // Like the drawing functions, a missing colour means the current one
+    spawn.color0 =
+        (uint8_t)(prv_obj_int(
+                      ctx, argv[0], "color", con->graphics != NULL ? con->graphics->color : 1) &
+                  0xFF);
     spawn.color1 = (uint8_t)(prv_obj_int(ctx, argv[0], "color1", spawn.color0) & 0xFF);
     spawn.size   = (uint8_t)(prv_obj_int(ctx, argv[0], "size", 1) & 0xFF);
     spawn.kind   = (uint8_t)(prv_obj_int(ctx, argv[0], "kind", DTR_PARTICLE_PIXEL) & 0xFF);

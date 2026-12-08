@@ -245,8 +245,8 @@ downloaded in: one colour per line as six hex digits, `rrggbb`.
 - `gfx.palSet(index, rgb)` changes a colour while the game runs. The file's
   colours come back when the cart's assets reload during development.
 
-A cart without `display.palette` uses the engine's built-in 256-colour
-palette.
+A cart without `display.palette` gets black (colour 0) and white (colour 1);
+every other slot is black.
 
 The engine's own screens, such as the runtime error screen, the pause screen
 and `sys.drawFps`, are drawn in the editor's colours, not the cart's palette.

@@ -19,7 +19,7 @@
   Its colours replace the built-in ones, the slots after them are black, and
   PNG sprite sheets are matched to its colours only. A malformed file is
   skipped with a log message. Colour 0 is still transparent in sprites by
-  default. Carts without one keep the built-in palette for now.
+  default.
 - `gfx.palSet(index, rgb)` sets a palette slot's colour while the game runs,
   for fades and colour cycling. It throws a `TypeError` unless both arguments
   are numbers.
@@ -31,7 +31,14 @@
 
 - Each example cart has its own `palette.hex` holding only the colours it
   uses, and its code uses the new colour numbers. The editor's `palette.hex`
-  holds the 256 built-in colours.
+  holds the 256 colours of the former built-in palette.
+- **Breaking:** the built-in 256-colour palette is removed. A cart without
+  `display.palette` gets black (colour 0) and white (colour 1), every other
+  slot is black, it draws in white by default, and its PNG sprite sheets are
+  matched to those two colours. Add a `palette.hex` to use more colours: the
+  16-colour starter palette new projects get has the old colours 0 to 15.
+- `particles.emit` without a `color` uses the current drawing colour, as the
+  drawing functions do, instead of colour 7.
 - The runtime error screen, the pause screen, the hot-reload toast and
   `sys.drawFps` are drawn in the editor's colours on top of the frame, so a
   cart's palette no longer changes them. `sys.drawFps` is no longer cut by

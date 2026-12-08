@@ -22,7 +22,7 @@ in the browser via WebAssembly.
 ## Features
 
 - **320 x 180** default framebuffer (configurable at build time)
-- **256-colour palette** with draw palette, screen palette, and transparency
+- **Up to 256 colours** from the cart's `palette.hex`, with draw palette, screen palette, and transparency
 - **Sprite sheet** rendering with flip, stretch-blit, and per-sprite flags
 - **Tilemap** support with multiple levels, layers, and object queries
 - **Synth sound effects & music**, made in the built-in editor and played on 4 channels

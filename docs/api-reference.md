@@ -264,13 +264,13 @@ gfx.palSet(7, (level << 16) | (level << 8) | level);
 
 ### State
 
-| Function | Parameters       | Returns | Description                                                                                          |
-| -------- | ---------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                                |
-| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                              |
-| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                       |
-| `color`  | `col?`           | —       | Set the current draw colour (default: the palette's lightest colour, or 7 with the built-in palette) |
-| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                         |
+| Function | Parameters       | Returns | Description                                                                                         |
+| -------- | ---------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                               |
+| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                             |
+| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                      |
+| `color`  | `col?`           | —       | Set the current draw colour (default: the palette's lightest colour, white without a `palette.hex`) |
+| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                        |
 
 ### Draw list (sprite batch)
 
