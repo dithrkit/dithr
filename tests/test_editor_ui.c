@@ -660,61 +660,19 @@ static void test_goto_line(void)
     DTR_PASS();
 }
 
-static void test_vim_command_line(void)
+static void test_no_vim_mode(void)
 {
     dtr_console_t *con = prv_open();
 
+    // Vim mode is gone: Ctrl+` toggles nothing and typed letters go into the code
     prv_ctrl(con, SDL_SCANCODE_GRAVE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vimEnabled, st.vim].join()"), "true,normal");
-
-    // The character that opens the line is not typed into it
-    prv_type(con, ":");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.vimCmd].join()"), "command,");
-    prv_type(con, "8");
-    prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.cy].join()"), "normal,7");
-
-    // A search starts with its slash
-    prv_type(con, "/");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.vimCmd].join()"), "command,/");
-    prv_type(con, "score");
-    prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.vimSearch, st.cy].join()"), "normal,score,8");
-
-    // Text typed in the same frame as the opening character still arrives
-    prv_text(con, ":");
-    prv_text(con, "1");
-    prv_text(con, "0");
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.vimCmd].join()"), "command,10");
-    // and the caret works on the line afterwards
-    prv_tap(con, SDL_SCANCODE_LEFT);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.cy].join()"), "normal,0");
-
-    // Backspace in an empty line closes it, and so does Escape
-    prv_type(con, ":4");
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.vimCmd].join()"), "command,");
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.vim"), "normal");
-    prv_type(con, ":4");
-    prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vim, st.vimCmd, st.cy].join()"), "normal,,0");
-
-    // Normal mode still gets its keys, and none of this changed the code
     prv_type(con, "jj");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy"), "2");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('').length"), "122");
+    DTR_ASSERT_EQ_STR(prv_js(con, "typeof st.vimEnabled"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.buf[0].slice(0, 2)].join()"), "0,2,jj");
 
     prv_close(con);
     DTR_PASS();
 }
-
-// ------------------------------------------------------------------
-// Mouse
-// ------------------------------------------------------------------
 
 static void test_code_click_places_cursor(void)
 {
@@ -849,27 +807,6 @@ static void test_code_click_when_scrolled(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "16,40");
     prv_click(con, text[0] + 100 * 5, text[1] + 8 * 10 + 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.buf[24]].join()"), "24,14,line number 14");
-
-    prv_close(con);
-    DTR_PASS();
-}
-
-static void test_vim_click_places_cursor(void)
-{
-    dtr_console_t *con = prv_open();
-    int            text[4];
-
-    prv_ctrl(con, SDL_SCANCODE_GRAVE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vimEnabled, st.vim].join()"), "true,normal");
-    prv_area(con, "codeText", text);
-    prv_click(con, text[0] + 9 * 5 + 2, text[1] + 3 * 10 + 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,9");
-    // Past the end of "let score = 0;", the cursor sits on its last character
-    prv_click(con, text[0] + 40 * 5, text[1] + 1 * 10 + 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "1,13");
-    // and stays there for a click in the line numbers
-    prv_click(con, text[0] - 1, text[1] + 5 * 10 + 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "1,13");
 
     prv_close(con);
     DTR_PASS();
@@ -1011,11 +948,10 @@ int main(void)
     DTR_RUN_TEST(test_find);
     DTR_RUN_TEST(test_replace);
     DTR_RUN_TEST(test_goto_line);
-    DTR_RUN_TEST(test_vim_command_line);
+    DTR_RUN_TEST(test_no_vim_mode);
     DTR_RUN_TEST(test_code_click_places_cursor);
     DTR_RUN_TEST(test_code_double_and_triple_click);
     DTR_RUN_TEST(test_code_click_when_scrolled);
-    DTR_RUN_TEST(test_vim_click_places_cursor);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);

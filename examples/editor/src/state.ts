@@ -46,18 +46,6 @@ export const st = {
     gotoMode: false,
     gotoText: '',
 
-    // vim mode
-    vimEnabled: false,
-    vim: 'normal', // "normal", "insert", "visual", "vline", "command"
-    vimCount: '',
-    vimPending: '',
-    vimOpCount: 1,
-    vimCmd: '',
-    vimReg: '',
-    vimLinewise: false,
-    vimSearch: '',
-    vimVlineStart: 0,
-
     // smooth scrolling
     targetOy: 0,
 
