@@ -9,8 +9,10 @@ import {
     TAB_MAP,
     TAB_SFX,
     TAB_MUSIC,
+    CW,
+    LINE_H,
 } from './config.js';
-import { editRows, editCols } from './layout.js';
+import { codeShell, editRows, editCols } from './layout.js';
 
 export const IS_MAC = sys.platform() === 'macos';
 export const MOD_NAME = IS_MAC ? 'Cmd' : 'Ctrl';
@@ -72,6 +74,23 @@ export function ensureVisible() {
     st.targetOy = newOy;
     if (st.cx < st.ox) st.ox = st.cx;
     if (st.cx >= st.ox + cols) st.ox = st.cx - cols + 1;
+}
+
+/**
+ * The line and column of the code that the pointer is over, or null when it
+ * is outside the text. The line is one of the buffer's; the column can be
+ * past the end of it.
+ */
+export function codeCellUnderPointer() {
+    const { text } = codeShell();
+    const at = ui.cell(text, CW, LINE_H, {
+        firstCol: st.ox,
+        firstRow: st.oy,
+        // every column that shows, the one cut off by the right edge included
+        cols: st.ox + Math.ceil(text.w / CW),
+    });
+
+    return at ? { row: clamp(at.row, 0, st.buf.length - 1), col: at.col } : null;
 }
 
 // ─── Word helpers ────────────────────────────────────────────────────────────

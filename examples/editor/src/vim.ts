@@ -1,11 +1,11 @@
 // ─── Vim mode ────────────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { LINE_H, CW } from './config.js';
 import { codeShell } from './layout.js';
 import { promptField } from './prompt.js';
 import {
     clamp,
+    codeCellUnderPointer,
     ensureVisible,
     resetBlink,
     status,
@@ -77,25 +77,14 @@ export function updateVimKeys() {
         return;
     }
 
-    const mx = mouse.x();
-    const my = mouse.y();
-    const { edit, text } = codeShell();
-    const editY = edit.y;
-    const footY = edit.y + edit.h;
-    const gutterPx = text.x;
-
-    if (my >= editY && my < footY && mx >= gutterPx) {
-        if (ui.press('codeText', text).pressed) {
-            let row = (st.oy + (my - editY) / LINE_H) | 0;
-            let col = (st.ox + (mx - gutterPx) / CW) | 0;
-            row = clamp(row, 0, st.buf.length - 1);
-            col = clamp(col, 0, Math.max(0, st.buf[row].length - 1));
-            st.cx = col;
-            st.cy = row;
-            if (st.vim !== 'visual' && st.vim !== 'vline') st.anchor = null;
-            ensureVisible();
-            resetBlink();
-        }
+    const press = ui.press('codeText', codeShell().text);
+    const at = codeCellUnderPointer();
+    if (at && press.pressed) {
+        st.cx = clamp(at.col, 0, Math.max(0, st.buf[at.row].length - 1));
+        st.cy = at.row;
+        if (st.vim !== 'visual' && st.vim !== 'vline') st.anchor = null;
+        ensureVisible();
+        resetBlink();
     }
 }
 
