@@ -333,12 +333,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    # Also the macOS Debug build: the asan preset is Debug
-                    - name: ASan/UBSan
-                      cmake-args: --preset asan -G Ninja
-                      build-dir: build/asan
-                      cache-key: macos-asan-deps
-                    # The release runtime: arm64 + x86_64, Intel half tested under Rosetta
+                    # The release runtime: arm64 + x86_64, Intel half tested under Rosetta.
+                    # Sanitizers run on Linux only: the engine's C is portable,
+                    # and ASan cannot check for leaks on macOS.
                     - name: Universal
                       cmake-args: >-
                           -B build/universal -G Ninja
