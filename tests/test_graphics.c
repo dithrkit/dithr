@@ -187,6 +187,8 @@ static void test_gfx_palette_hex(void)
     DTR_ASSERT_EQ_INT(gfx->colors[1], 0x1D2B53FF);
     DTR_ASSERT_EQ_INT(gfx->colors[2], 0x7E2553FF);
     DTR_ASSERT_EQ_INT(gfx->colors[3], 0xFFFFFFFF);
+    // The drawing colour becomes the lightest
+    DTR_ASSERT_EQ_INT(gfx->color, 3);
     // The slots after the palette turn black
     DTR_ASSERT_EQ_INT(gfx->colors[4], 0x000000FF);
     DTR_ASSERT_EQ_INT(gfx->colors[CONSOLE_PALETTE_SIZE - 1], 0x000000FF);
@@ -268,6 +270,65 @@ static void test_gfx_pal_set(void)
     dtr_gfx_flip(gfx);
     DTR_ASSERT_EQ_INT(gfx->pixels[0], 0xFF004DFF);
 
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_overlay(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    dtr_graphics_t *layer;
+    const int32_t   last = TW * TH - 1;
+
+    DTR_ASSERT(dtr_gfx_overlay(NULL) == NULL);
+    dtr_gfx_overlay_clear(NULL);
+
+    // The cart's palette has no black: the overlay's colours do not come from it
+    DTR_ASSERT(dtr_gfx_load_palette_hex(gfx, "123456\n29adff", 13));
+    dtr_gfx_cls(gfx, 1);
+    dtr_gfx_camera(gfx, 5, 5);
+    dtr_gfx_pal(gfx, DTR_OVERLAY_RED, 0, false);
+
+    layer = dtr_gfx_overlay(gfx);
+    DTR_ASSERT_NOT_NULL(layer);
+    DTR_ASSERT_EQ_INT(layer->width, TW);
+    DTR_ASSERT_EQ_INT(layer->height, TH);
+    // Its own state: no camera, no remapping, white by default
+    dtr_gfx_pset(layer, 0, 0, DTR_OVERLAY_RED);
+    DTR_ASSERT_EQ_INT(layer->color, DTR_OVERLAY_WHITE);
+    dtr_gfx_pset(layer, TW - 1, TH - 1, layer->color);
+    dtr_gfx_pset(layer, 3, 0, 200); // not an overlay colour: shows the frame
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT(gfx->pixels[0], 0xFF004DFF);
+    DTR_ASSERT_EQ_INT(gfx->pixels[last], 0xFFF1E8FF);
+    DTR_ASSERT_EQ_INT(gfx->pixels[1], 0x29ADFFFF);
+    DTR_ASSERT_EQ_INT(gfx->pixels[3], 0x29ADFFFF);
+    // The frame's own pixels are untouched
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 1);
+
+    // Asking again keeps what was drawn
+    DTR_ASSERT(dtr_gfx_overlay(gfx) == layer);
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT(gfx->pixels[0], 0xFF004DFF);
+
+    // After a clear the overlay is not drawn, and the next use starts empty
+    dtr_gfx_overlay_clear(gfx);
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT(gfx->pixels[0], 0x29ADFFFF);
+    DTR_ASSERT(dtr_gfx_overlay(gfx) == layer);
+    DTR_ASSERT_EQ_INT(layer->framebuffer[0], DTR_OVERLAY_NONE);
+    DTR_ASSERT_EQ_INT(layer->framebuffer[last], DTR_OVERLAY_NONE);
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT(gfx->pixels[last], 0x29ADFFFF);
+    dtr_gfx_destroy(gfx);
+
+    // A frame whose size is not a multiple of eight: the last pixels still draw
+    gfx   = dtr_gfx_create(3, 3);
+    layer = dtr_gfx_overlay(gfx);
+    DTR_ASSERT_NOT_NULL(layer);
+    dtr_gfx_pset(layer, 2, 2, DTR_OVERLAY_GREEN);
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT(gfx->pixels[8], 0x00E436FF);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -3428,6 +3489,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_palette_hex);
     DTR_RUN_TEST(test_gfx_palette_hex_rejects);
     DTR_RUN_TEST(test_gfx_pal_set);
+    DTR_RUN_TEST(test_gfx_overlay);
     DTR_RUN_TEST(test_gfx_png_quantises_to_palette);
     DTR_RUN_TEST(test_gfx_transparency);
     DTR_RUN_TEST(test_gfx_color);

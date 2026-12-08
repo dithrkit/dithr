@@ -234,6 +234,9 @@ downloaded in: one colour per line as six hex digits, `rrggbb`.
 - Slots after the file's last colour are black.
 - A PNG sprite sheet is matched to the file's colours only. Its transparent
   pixels become colour 0.
+- The drawing colour starts as the lightest colour in the file, the first
+  if several tie. Reloading the file during development keeps the colour the
+  cart is drawing with.
 - Colour 0 is transparent when sprites are drawn, until `gfx.palt(0, false)`
   says otherwise. Many downloaded palettes start with a colour you will want
   to draw, so put the colour you use for transparency, often black, on the
@@ -243,6 +246,9 @@ downloaded in: one colour per line as six hex digits, `rrggbb`.
 
 A cart without `display.palette` uses the engine's built-in 256-colour
 palette.
+
+The engine's own screens, such as the runtime error screen, the pause screen
+and `sys.drawFps`, are drawn in the editor's colours, not the cart's palette.
 
 ### Sound and music
 

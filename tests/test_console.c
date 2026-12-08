@@ -543,14 +543,19 @@ static void test_console_loads_palette(void)
     con = dtr_console_create(cart_path);
     DTR_ASSERT_NOT_NULL(con);
     DTR_ASSERT_EQ_INT(con->graphics->palette_count, 2);
+    // The lightest colour is the one drawn with by default
+    DTR_ASSERT_EQ_INT(con->graphics->color, 1);
     DTR_ASSERT_EQ_INT(con->graphics->colors[1], 0xFF004DFF);
     // The palette loads before the sheet, so the sheet is quantised to it
     DTR_ASSERT_EQ_INT(con->graphics->sheet.pixels[0], 1);
 
-    // Reloading the assets brings back the file's colours after gfx.palSet
+    // Reloading the assets brings back the file's colours after gfx.palSet,
+    // but keeps the colour the cart chose to draw with
     dtr_gfx_pal_set(con->graphics, 1, 0x00E436);
+    dtr_gfx_color(con->graphics, 0);
     DTR_ASSERT(dtr_console_reload_assets(con));
     DTR_ASSERT_EQ_INT(con->graphics->colors[1], 0xFF004DFF);
+    DTR_ASSERT_EQ_INT(con->graphics->color, 0);
 
     // An edited file is picked up; a malformed one keeps the palette in use
     DTR_ASSERT(SDL_SaveFile(pal_path, "000000\n00e436\nff004d\n", 21));
@@ -576,6 +581,95 @@ static void test_console_loads_palette(void)
     (void)SDL_RemovePath(cart_path);
     (void)SDL_RemovePath(pal_path);
     (void)SDL_RemovePath(sheet_path);
+    DTR_PASS();
+}
+
+// The pixel at (x, y) of the frame as the screen shows it
+static uint32_t prv_screen_px(dtr_console_t *con, int32_t pos_x, int32_t pos_y)
+{
+    dtr_gfx_flip(con->graphics);
+    return con->graphics->pixels[pos_y * con->fb_width + pos_x];
+}
+
+static void test_console_screens_ignore_cart_palette(void)
+{
+    const char    *cart_path = "test_console_screens_cart.json";
+    const char    *pal_path  = "test_console_screens.hex";
+    const char    *code_path = "test_console_screens.js";
+    const char    *cart      = "{\"display\":{\"palette\":\"test_console_screens.hex\"},"
+                               "\"code\":\"test_console_screens.js\"}";
+    const char    *code      = "export function _draw() {\n"
+                               "    gfx.cls(1);\n"
+                               "    gfx.camera(-40, -40);\n"
+                               "    sys.drawFps();\n"
+                               "    if (globalThis.boom) throw new Error('boom');\n"
+                               "}\n";
+    const int32_t  fps_x     = 320 - 54; // the FPS widget's black left edge
+    dtr_console_t *con;
+    JSValue        val;
+    int32_t        white;
+    int32_t        other;
+
+    // A palette with neither black, white nor the overlay's red
+    DTR_ASSERT(SDL_SaveFile(pal_path, "123456\n29adff\n", 14));
+    DTR_ASSERT(SDL_SaveFile(cart_path, cart, SDL_strlen(cart)));
+    DTR_ASSERT(SDL_SaveFile(code_path, code, SDL_strlen(code)));
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+
+    // The FPS widget is drawn in the editor's colours, ignoring the cart's camera
+    dtr_console_iterate(con);
+    DTR_ASSERT(!con->runtime->error_active);
+    DTR_ASSERT_EQ_INT(prv_screen_px(con, 0, 100), 0x29ADFFFF);
+    DTR_ASSERT_EQ_INT(prv_screen_px(con, fps_x, 24), 0x000000FF);
+    // The cart's own pixels under it are unchanged
+    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[24 * 320 + fps_x], 1);
+
+#if DEV_BUILD
+    // The reload toast too
+    con->reload_toast        = 1.0f;
+    con->reload_toast_failed = false;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_screen_px(con, 0, 0), 0x00E436FF);
+    con->reload_toast = 0.0f;
+#endif
+
+    // A frame that does not draw them does not show them
+    val = JS_Eval(con->runtime->ctx, "sys.drawFps = () => {}", 22, "<test>", JS_EVAL_TYPE_GLOBAL);
+    JS_FreeValue(con->runtime->ctx, val);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_screen_px(con, fps_x, 24), 0x29ADFFFF);
+
+    // The pause screen: white text on black, nothing else
+    con->paused = true;
+    dtr_console_iterate(con);
+    dtr_gfx_flip(con->graphics);
+    white = 0;
+    other = 0;
+    for (int32_t idx = 0; idx < con->fb_width * con->fb_height; ++idx) {
+        uint32_t px = con->graphics->pixels[idx];
+
+        white += px == 0xFFF1E8FFu;
+        other += px != 0xFFF1E8FFu && px != 0x000000FFu;
+    }
+    DTR_ASSERT(white > 0);
+    DTR_ASSERT_EQ_INT(other, 0);
+    con->paused = false;
+
+    // The error screen: a red bar, white text, black background
+    val = JS_Eval(con->runtime->ctx, "globalThis.boom = true", 22, "<test>", JS_EVAL_TYPE_GLOBAL);
+    JS_FreeValue(con->runtime->ctx, val);
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->runtime->error_active);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_screen_px(con, 0, 0), 0xFF004DFF);
+    DTR_ASSERT_EQ_INT(prv_screen_px(con, 0, 100), 0x000000FF);
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath(cart_path);
+    (void)SDL_RemovePath(pal_path);
+    (void)SDL_RemovePath(code_path);
     DTR_PASS();
 }
 
@@ -779,6 +873,7 @@ int main(void)
     DTR_RUN_TEST(test_console_loads_map_json);
     DTR_RUN_TEST(test_console_loads_synth_data);
     DTR_RUN_TEST(test_console_loads_palette);
+    DTR_RUN_TEST(test_console_screens_ignore_cart_palette);
     DTR_RUN_TEST(test_console_cart_window_size);
     DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);

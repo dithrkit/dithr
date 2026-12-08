@@ -56,6 +56,18 @@ static const uint32_t DEFAULT_PALETTE[CONSOLE_PALETTE_SIZE] = {
     // Fill remaining 224 entries with incremental hues
 };
 
+// The editor's colours, which the engine's own screens are drawn in
+static const uint32_t OVERLAY_COLORS[DTR_OVERLAY_COLOR_COUNT] = {
+    0x00000000, // none
+    0x000000FF, // black
+    0x5F574FFF, // dark grey
+    0xC2C3C7FF, // light grey
+    0xFFF1E8FF, // white
+    0xFF004DFF, // red
+    0xFFA300FF, // orange
+    0x00E436FF, // green
+};
+
 // ------------------------------------------------------------------
 // Lifecycle
 // ------------------------------------------------------------------
@@ -104,6 +116,11 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
         DTR_FREE(gfx->pal_lut);
     }
     prv_tile_cache_free(&gfx->tile_cache);
+    // The overlay only ever owns its framebuffer: nothing loads sheets into it
+    if (gfx->overlay != NULL) {
+        DTR_FREE(gfx->overlay->framebuffer);
+        DTR_FREE(gfx->overlay);
+    }
     DTR_FREE(gfx->framebuffer);
     DTR_FREE(gfx->pixels);
     DTR_FREE(gfx);
@@ -237,6 +254,8 @@ bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
     uint32_t parsed[CONSOLE_PALETTE_SIZE];
     int32_t  count;
     size_t   pos;
+    int32_t  lightest;
+    uint32_t best;
 
     if (gfx == NULL || text == NULL) {
         return false;
@@ -293,10 +312,23 @@ bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
         return false;
     }
 
+    lightest = 0;
+    best     = 0;
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
         gfx->colors[idx] = (idx < count) ? ((parsed[idx] << 8) | 0xFFu) : 0x000000FFu;
+        if (idx < count) {
+            // Perceived brightness, weighted as in Rec. 601
+            uint32_t luma = (((parsed[idx] >> 16) & 0xFFu) * 299u) +
+                            (((parsed[idx] >> 8) & 0xFFu) * 587u) + ((parsed[idx] & 0xFFu) * 114u);
+
+            if (idx == 0 || luma > best) {
+                best     = luma;
+                lightest = idx;
+            }
+        }
     }
     gfx->palette_count = count;
+    gfx->color         = (uint8_t)lightest;
     return true;
 }
 
@@ -3272,6 +3304,33 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
 // Flip — palette framebuffer → RGBA
 // ------------------------------------------------------------------
 
+// Draw the overlay's set pixels over dst, skipping empty runs eight at a time
+static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst)
+{
+    const uint8_t *src;
+    size_t         total;
+    size_t         idx;
+
+    src   = overlay->framebuffer;
+    total = (size_t)overlay->width * (size_t)overlay->height;
+    idx   = 0;
+    while (idx < total) {
+        uint64_t word;
+
+        if (idx + sizeof(word) <= total) {
+            memcpy(&word, src + idx, sizeof(word));
+            if (word == 0) {
+                idx += sizeof(word);
+                continue;
+            }
+        }
+        if (src[idx] != DTR_OVERLAY_NONE && src[idx] < DTR_OVERLAY_COLOR_COUNT) {
+            dst[idx] = OVERLAY_COLORS[src[idx]];
+        }
+        ++idx;
+    }
+}
+
 void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
 {
     int32_t        total;
@@ -3322,11 +3381,58 @@ void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
         }
     }
 #endif
+
+    if (gfx->overlay_used) {
+        prv_overlay_draw(gfx->overlay, dst);
+    }
 }
 
 void dtr_gfx_flip(dtr_graphics_t *gfx)
 {
     dtr_gfx_flip_to(gfx, gfx->pixels);
+}
+
+dtr_graphics_t *dtr_gfx_overlay(dtr_graphics_t *gfx)
+{
+    dtr_graphics_t *overlay;
+
+    if (gfx == NULL) {
+        return NULL;
+    }
+    overlay = gfx->overlay;
+    if (overlay == NULL) {
+        // No RGBA buffer: the overlay is only ever drawn over the frame's
+        overlay = DTR_CALLOC(1, sizeof(dtr_graphics_t));
+        if (overlay == NULL) {
+            return NULL;
+        }
+        overlay->width       = gfx->width;
+        overlay->height      = gfx->height;
+        overlay->framebuffer = DTR_CALLOC((size_t)gfx->width * (size_t)gfx->height, 1);
+        if (overlay->framebuffer == NULL) {
+            DTR_FREE(overlay);
+            return NULL;
+        }
+        for (int32_t idx = 0; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
+            overlay->colors[idx] = OVERLAY_COLORS[idx];
+        }
+        overlay->palette_count = DTR_OVERLAY_COLOR_COUNT;
+        dtr_gfx_reset(overlay);
+        overlay->color = DTR_OVERLAY_WHITE;
+        gfx->overlay   = overlay;
+    }
+    if (!gfx->overlay_used) {
+        memset(overlay->framebuffer, 0, (size_t)overlay->width * (size_t)overlay->height);
+        gfx->overlay_used = true;
+    }
+    return overlay;
+}
+
+void dtr_gfx_overlay_clear(dtr_graphics_t *gfx)
+{
+    if (gfx != NULL) {
+        gfx->overlay_used = false;
+    }
 }
 
 void dtr_gfx_rgba_to_argb(uint32_t *pixels, size_t count)

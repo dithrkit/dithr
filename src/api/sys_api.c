@@ -989,15 +989,12 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     int32_t         wy;
     int32_t         ww;
     int32_t         gh;
-    int32_t         save_cam_x;
-    int32_t         save_cam_y;
     char            buf[16];
 
     (void)this_val;
     (void)argc;
     (void)argv;
     con = dtr_api_get_console(ctx);
-    g   = con->graphics;
 
     // Update smoothed FPS
     cur_fps = con->delta > 0.0f ? 1.0f / con->delta : 60.0f;
@@ -1005,11 +1002,11 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     con->fps_history[con->fps_hist_idx] = con->fps_smooth;
     con->fps_hist_idx                   = (con->fps_hist_idx + 1) % FPS_HIST_LEN;
 
-    // Save and reset camera for screen-space drawing
-    save_cam_x  = g->camera_x;
-    save_cam_y  = g->camera_y;
-    g->camera_x = 0;
-    g->camera_y = 0;
+    // Drawn on the engine's overlay, in screen space and its own colours
+    g = dtr_gfx_overlay(con->graphics);
+    if (g == NULL) {
+        return JS_UNDEFINED;
+    }
 
     target = (float)con->target_fps;
     wx     = con->fb_width - FPS_HIST_LEN - 4;
@@ -1018,14 +1015,14 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     gh     = 16;
 
     // Background
-    dtr_gfx_rectfill(g, wx, wy, wx + ww - 1, wy + 8 + gh + 1, 0);
+    dtr_gfx_rectfill(g, wx, wy, wx + ww - 1, wy + 8 + gh + 1, DTR_OVERLAY_BLACK);
 
     // FPS label
     SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)con->fps_smooth);
-    dtr_gfx_print(g, buf, wx + 2, wy + 1, 7);
+    dtr_gfx_print(g, buf, wx + 2, wy + 1, DTR_OVERLAY_WHITE);
 
     // Graph border
-    dtr_gfx_rect(g, wx + 1, wy + 8, wx + ww - 2, wy + 8 + gh, 5);
+    dtr_gfx_rect(g, wx + 1, wy + 8, wx + ww - 2, wy + 8 + gh, DTR_OVERLAY_DARK_GREY);
 
     // Graph lines
     for (int32_t idx = 1; idx < FPS_HIST_LEN; ++idx) {
@@ -1057,13 +1054,9 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
 
         y0  = wy + 8 + gh - 1 - (int32_t)(v0 * (float)(gh - 2));
         y1  = wy + 8 + gh - 1 - (int32_t)(v1 * (float)(gh - 2));
-        clr = v1 > 0.9f ? 11 : v1 > 0.5f ? 9 : 8;
+        clr = v1 > 0.9f ? DTR_OVERLAY_GREEN : v1 > 0.5f ? DTR_OVERLAY_ORANGE : DTR_OVERLAY_RED;
         dtr_gfx_line(g, wx + 2 + idx - 1, y0, wx + 2 + idx, y1, clr);
     }
-
-    // Restore camera
-    g->camera_x = save_cam_x;
-    g->camera_y = save_cam_y;
 
     return JS_UNDEFINED;
 }

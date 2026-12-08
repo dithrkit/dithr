@@ -26,6 +26,14 @@
 
 ### Changed
 
+- The runtime error screen, the pause screen, the hot-reload toast and
+  `sys.drawFps` are drawn in the editor's colours on top of the frame, so a
+  cart's palette no longer changes them. `sys.drawFps` is no longer cut by
+  `gfx.clip` or remapped by `gfx.pal`, and leaves the cart's pixels underneath
+  untouched.
+- When a `palette.hex` loads, the drawing colour (`gfx.color`) starts as its
+  lightest colour instead of 7.
+
 - **Breaking:** `sfx` and `mus` play the synth's sound effects and music
   patterns instead of audio files, on the synth's 4 channels.
   `sfx.play(n, channel?)` plays sound effect `n` and returns the channel used;

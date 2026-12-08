@@ -32,6 +32,11 @@ int main(void)
 
     DTR_BENCH("flip_to (320x180 palette->RGBA)", 5000, 50, { dtr_gfx_flip_to(gfx, out); });
 
+    // The engine's FPS widget drawn on the overlay, as sys.drawFps does
+    dtr_gfx_rectfill(dtr_gfx_overlay(gfx), 266, 0, 319, 25, DTR_OVERLAY_BLACK);
+    DTR_BENCH("flip_to + FPS widget overlay", 5000, 50, { dtr_gfx_flip_to(gfx, out); });
+    dtr_gfx_overlay_clear(gfx);
+
     free(out);
     dtr_gfx_destroy(gfx);
     DTR_PERF_END();

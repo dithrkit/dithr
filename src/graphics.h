@@ -123,6 +123,26 @@ typedef struct dtr_tile_cache {
     uint32_t  gen;     /**< Current generation */
 } dtr_tile_cache_t;
 
+/**
+ * \brief           Colours of the overlay the engine draws its own screens in
+ *
+ * The error screen, pause screen, reload toast and FPS widget are drawn in
+ * these, the editor's colours, rather than the cart's palette, so they look
+ * the same in every cart. Overlay pixels left at DTR_OVERLAY_NONE show the
+ * frame beneath.
+ */
+typedef enum {
+    DTR_OVERLAY_NONE = 0,
+    DTR_OVERLAY_BLACK,
+    DTR_OVERLAY_DARK_GREY,
+    DTR_OVERLAY_LIGHT_GREY,
+    DTR_OVERLAY_WHITE,
+    DTR_OVERLAY_RED,
+    DTR_OVERLAY_ORANGE,
+    DTR_OVERLAY_GREEN,
+    DTR_OVERLAY_COLOR_COUNT
+} dtr_overlay_color_t;
+
 // ------------------------------------------------------------------------
 // Graphics state
 // ------------------------------------------------------------------------
@@ -190,6 +210,11 @@ struct dtr_graphics {
     // Framebuffer dimensions (may be overridden by cart)
     int32_t width;
     int32_t height;
+
+    // Layer for the engine's own screens, drawn over the frame at the flip
+    // (created on first use; see dtr_gfx_overlay)
+    dtr_graphics_t *overlay;
+    bool            overlay_used;
 };
 
 // ------------------------------------------------------------------------
@@ -443,6 +468,27 @@ void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst);
 void dtr_gfx_flip(dtr_graphics_t *gfx);
 
 /**
+ * \brief           Get the overlay layer to draw an engine screen into
+ *
+ * The overlay is a graphics state of the same size with its own drawing
+ * state and the built-in font. Draw into it with dtr_overlay_color_t colours.
+ * The flip draws its pixels over the frame in fixed colours, whatever the
+ * cart's palette, until dtr_gfx_overlay_clear. The first call after a clear
+ * empties it.
+ *
+ * \param[in]       gfx: Graphics state
+ * \return          The overlay, or NULL if it could not be allocated
+ */
+dtr_graphics_t *dtr_gfx_overlay(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Stop drawing the overlay, until dtr_gfx_overlay is called again
+ *
+ * \param[in]       gfx: Graphics state
+ */
+void dtr_gfx_overlay_clear(dtr_graphics_t *gfx);
+
+/**
  * \brief           Convert pixels in place from 0xRRGGBBAA to 0xAARRGGBB
  *                  (SDL_PIXELFORMAT_ARGB8888, natively supported by every
  *                  SDL renderer, so SDL uploads it without conversion).
@@ -515,7 +561,8 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx);
  * One colour per line as six hex digits, `rrggbb`, with an optional leading
  * `#`. Blank lines and spaces around a colour are ignored. The colours fill
  * slots from 0, the remaining slots turn black, and PNG sprite sheets loaded
- * afterwards are quantised to the file's colours only.
+ * afterwards are quantised to the file's colours only. The drawing colour
+ * becomes the lightest colour, the first if several tie.
  *
  * \param[in]       gfx: Graphics state
  * \param[in]       text: File contents (need not be NUL-terminated)
