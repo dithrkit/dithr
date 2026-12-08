@@ -1,0 +1,20 @@
+// Entry of the editor bundle that test_editor_ui loads: the editor example
+// itself, with two things added for the test to read.
+//
+// `st` is the editor's state. `areas` holds the rect of every area the editor
+// asked ui.press about, by id, so that the test can aim the pointer at the
+// palette or the map without knowing the layout.
+
+import { st } from "../../examples/editor/src/state.js";
+
+export * from "../../examples/editor/src/main.js";
+
+const areas: Record<string, DithrRect> = {};
+const press = ui.press;
+
+ui.press = (...args: Parameters<typeof press>) => {
+    areas[args[0]] = args[1];
+    return press(...args);
+};
+
+Object.assign(globalThis, { st, areas });
