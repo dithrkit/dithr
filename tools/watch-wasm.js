@@ -341,7 +341,7 @@ function onCartChange(eventType, filename) {
         const isEntryChange =
             jsOnly && ENTRY_JS != null && known.length === 1 && known[0] === ENTRY_JS;
 
-        const ASSET_EXTS = [".png", ".tmj", ".ldtk", ".wav", ".ogg", ".mp3"];
+        const ASSET_EXTS = [".png", ".wav", ".ogg", ".mp3"];
         const assetOnly =
             !jsOnly &&
             known.every((f) => {

@@ -61,7 +61,6 @@ static const char *const CART_FILES[] = {
     "sprites.hex",
     "flags.hex",
     "map.json",
-    "map.tmj",
     "sfx.json",
     "music.json",
 };

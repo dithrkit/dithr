@@ -6,8 +6,8 @@
 //   - Query tiles with map.get() / map.set()
 //   - Use map.flag() for collision detection
 //
-// This demo generates a procedural tile grid in _init() since no Tiled
-// JSON is loaded.  Replace with a real Tiled export for production use.
+// This demo generates a procedural tile grid in _init() since no map file
+// is loaded. Draw a real map in the editor (it saves map.json) for a game.
 //
 // When a real map is loaded via cart.json "maps", map.draw() renders
 // tiles from the spritesheet automatically.
@@ -26,7 +26,7 @@ let camY = 0;
 let curCx = 5;
 let curCy = 5;
 
-// Fake tile data (since we have no Tiled map loaded)
+// Fake tile data (since we have no map loaded)
 // We'll draw our own grid using pset/rectfill as a placeholder.
 const tiles: number[] = [];
 
@@ -103,7 +103,7 @@ export function _draw(): void {
     const oy = -math.flr(camY);
     gfx.camera(-ox, -oy);
 
-    // NOTE: With a real Tiled map, you would call:
+    // NOTE: With a map loaded from cart.json "maps", you would call:
     //   map.draw(0, 0, 0, 0);
     // and the engine draws the tilemap from the spritesheet automatically.
     // Since we have no map loaded, we draw placeholder tiles manually:

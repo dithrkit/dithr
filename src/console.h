@@ -156,14 +156,14 @@ typedef struct dtr_console_options {
 
 /**
  * \brief           Create and initialise a console instance
- * \param[in]       cart_path: Path to cart.json or cart.baked.json
+ * \param[in]       cart_path: Path to cart.json
  * \return          Console pointer on success, NULL on failure
  */
 dtr_console_t *dtr_console_create(const char *cart_path);
 
 /**
  * \brief           Create a console with startup display overrides
- * \param[in]       cart_path: Path to cart.json or cart.baked.json
+ * \param[in]       cart_path: Path to cart.json
  * \param[in]       options: Optional startup display overrides
  * \return          Console pointer on success, NULL on failure
  */
