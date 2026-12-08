@@ -498,22 +498,30 @@ function clearSel() {
     st.mapSelAnchor = null;
 }
 
-/** Save map data to disk as JSON. */
-export function saveMapToDisk() {
+/**
+ * Save map data to disk as JSON. quiet: say so only if it fails, as autosave
+ * does. path: write a copy there instead.
+ */
+export function saveMapToDisk(quiet = false, path = files.map): boolean {
     const data = map.data();
-    if (data) {
-        const json = JSON.stringify(data);
-        const ok = sys.writeFile(files.map, json);
-        status(ok ? 'Map saved' : 'Map save failed');
-        if (ok) st.mapDirty = false;
-    }
+    if (!data) return false;
+    const ok = sys.writeFile(path, JSON.stringify(data));
+    if (!quiet || !ok) status(ok ? 'Map saved' : 'Map save failed');
+    if (ok && path === files.map) st.mapDirty = false;
+    return ok;
 }
 
 /** Load map data from disk JSON saved by saveMapToDisk(). */
 export function loadMapFromDisk() {
     const json = sys.readFile(files.map);
     if (!json) return;
-    const data = JSON.parse(json);
+    let data;
+    try {
+        data = JSON.parse(json);
+    } catch {
+        status(`Bad ${files.map}`);
+        return;
+    }
     if (!data || !data.width || !data.height) return;
 
     // Create the level (includes one default tile layer)

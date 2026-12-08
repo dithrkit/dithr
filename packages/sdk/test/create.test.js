@@ -50,6 +50,9 @@ for (const [label, args] of [
         assert.equal(cart.buildCommand, undefined);
         assert.ok(fs.existsSync(path.join(projectDir, "src", "main.ts")));
         assert.ok(fs.existsSync(path.join(projectDir, "tsconfig.json")));
+        // The editor's personal settings are not shared
+        const ignored = fs.readFileSync(path.join(projectDir, ".gitignore"), "utf-8").split("\n");
+        assert.ok(ignored.includes(".dithr/"));
         assert.equal(fs.readdirSync(path.join(projectDir, "src")).length, 1);
         assert.match(
             fs.readFileSync(path.join(projectDir, "eslint.config.js"), "utf-8"),

@@ -849,19 +849,25 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "writeFile: path outside cart directory");
     }
-    JS_FreeCString(ctx, rel);
 
     content = JS_ToCStringLen(ctx, &content_len, argv[1]);
     if (content == NULL) {
+        JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }
 
     if (!SDL_SaveFile(full, content, content_len)) {
         JS_FreeCString(ctx, content);
+        JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }
+#if DEV_BUILD
+    // The editor's own save is not a change on disk to tell it about
+    dtr_host_wrote(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), rel);
+#endif
 
     JS_FreeCString(ctx, content);
+    JS_FreeCString(ctx, rel);
     return JS_TRUE;
 }
 
@@ -870,6 +876,7 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 {
     const char *rel;
     char        full[1024];
+    bool        removed;
 
     (void)this_val;
     if (argc < 1) {
@@ -884,9 +891,15 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "deleteFile: path outside cart directory");
     }
+    removed = SDL_RemovePath(full);
+#if DEV_BUILD
+    if (removed) {
+        dtr_host_wrote(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), rel);
+    }
+#endif
     JS_FreeCString(ctx, rel);
 
-    return SDL_RemovePath(full) ? JS_TRUE : JS_FALSE;
+    return removed ? JS_TRUE : JS_FALSE;
 }
 
 static JSValue

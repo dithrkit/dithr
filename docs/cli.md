@@ -54,7 +54,11 @@ Build TypeScript in watch mode and open the project in the editor, run by
 editor and takes the keyboard; Esc or the Stop button stops it. While it
 plays, edits to sprites, flags, maps and sound effects reach it at once, and
 each save rebuilds the code, which the runtime reloads within about half a
-second, keeping state through `_save` and `_restore`. `dithrkit run` and
+second, keeping state through `_save` and `_restore`. The editor saves asset
+edits half a second after you stop, and code on Ctrl+S. It reloads project
+files changed by other programs, asking first when it has unsaved edits to
+one, and keeps its own settings in the project's `.dithr/` folder, which
+`dithrkit create` adds to `.gitignore`. `dithrkit run` and
 exports use `dithr`, the player runtime, which has no editor or hot reload.
 
 The project's own TypeScript compiler checks types in the background

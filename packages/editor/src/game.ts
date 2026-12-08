@@ -21,26 +21,17 @@ import {
 } from './config.js';
 import { status } from './helpers.js';
 import { fillRect, sideShell } from './layout.js';
-import { sheetIsHex } from './project.js';
-import { saveSpritesToDisk } from './sprite_editor.js';
-import { saveMapToDisk } from './map_editor.js';
-import { saveSfxToDisk } from './sfx_editor.js';
-import { saveMusToDisk } from './music_editor.js';
+import { saveAssets } from './save.js';
 
 /** Scales the panel offers: 0 fits the panel, n shows n physical pixels per game pixel. */
-const SCALES = [0, 1, 2, 3, 4];
-
-let scaleIdx = 0;
+export const GAME_SCALES = [0, 1, 2, 3, 4];
 
 /** Play the project from its files, restarting a game already playing. */
 export function play(): void {
-    // The game loads its assets from disk: write unsaved ones first
-    if (st.sprDirty && sheetIsHex()) saveSpritesToDisk();
-    if (st.mapDirty) saveMapToDisk();
-    if (st.sfxDirty) saveSfxToDisk();
-    if (st.musDirty) saveMusToDisk();
-    // The host also gives the game the editor's assets before its code runs,
-    // which covers what cannot be saved yet, such as a PNG sheet's edits
+    // The game loads its assets from disk: write unsaved ones first. The host
+    // also gives the game the editor's assets before its code runs, which
+    // covers one waiting on a question about a change on disk.
+    saveAssets();
     dev.play();
     status('Playing: Esc stops');
 }
@@ -62,8 +53,13 @@ export function updateGamePanel(): void {
 
 /** The scale label: FIT, or the fixed scale. */
 function scaleLabel(): string {
-    const scale = SCALES[scaleIdx];
-    return scale === 0 ? 'FIT' : `${scale}X`;
+    return st.gameScale === 0 ? 'FIT' : `${st.gameScale}X`;
+}
+
+/** The next scale the scale button offers. */
+function nextScale(): number {
+    const idx = GAME_SCALES.indexOf(st.gameScale);
+    return GAME_SCALES[(idx + 1) % GAME_SCALES.length];
 }
 
 export function drawGamePanel(): void {
@@ -95,12 +91,12 @@ export function drawGamePanel(): void {
     const scaleBtn = ui.press('gameScale', scaleRect);
     if (scaleBtn.hover) fillRect(scaleRect, TABHOV);
     gfx.print(scaleText, scaleRect.x, textY, FG);
-    if (scaleBtn.pressed) scaleIdx = (scaleIdx + 1) % SCALES.length;
+    if (scaleBtn.pressed) st.gameScale = nextScale();
 
     // ── The game: the host draws it over this panel ──
     fillRect(game, UI_BLACK);
     if (playing) {
-        const view = dev.gameView(game.x, game.y, game.w, game.h, SCALES[scaleIdx]);
+        const view = dev.gameView(game.x, game.y, game.w, game.h, st.gameScale);
         if (view && view.w > 0) {
             // Framed when it lies inside the panel; white while it has the keyboard
             const frame = dev.gameFocused() ? UI_WHITE : UI_DARK_GREY;

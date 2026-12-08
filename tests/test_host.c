@@ -716,6 +716,123 @@ static void test_host_console_messages(void)
     (void)SDL_RemovePath(TEST_CODE_JS);
     DTR_PASS();
 }
+
+// ------------------------------------------------------------------
+// The editor is told of project files changed on disk (dev runtime)
+// ------------------------------------------------------------------
+
+#define WATCH_PROJECT "test_host_project"
+#define WATCH_EDITOR  "test_host_editor"
+
+static const char *const WATCH_FILES[] = {
+    WATCH_PROJECT "/cart.json",
+    WATCH_PROJECT "/main.js",
+    WATCH_PROJECT "/sprites.hex",
+    WATCH_PROJECT "/map.json",
+    WATCH_PROJECT "/.dithr/editor.json",
+    WATCH_PROJECT "/.dithr",
+    WATCH_PROJECT,
+    WATCH_EDITOR "/cart.json",
+    WATCH_EDITOR "/editor.js",
+    WATCH_EDITOR,
+};
+
+static void prv_remove_watch_files(void)
+{
+    for (size_t idx = 0; idx < SDL_arraysize(WATCH_FILES); ++idx) {
+        (void)SDL_RemovePath(WATCH_FILES[idx]);
+    }
+}
+
+static void test_host_watch_project(void)
+{
+    static const char     project[] = "{\"display\":{\"width\":160,\"height\":90},"
+                                      "\"audio\":{\"channels\":0},\"code\":\"main.js\"}";
+    static const char     game[]    = "export function _update() {}\n";
+    static const char     editor[]  = "{\"audio\":{\"channels\":0},\"code\":\"editor.js\"}";
+    static const char     code[]    = "export function _update() {}\n";
+    dtr_console_options_t options   = {.mute = true};
+    dtr_host_t           *host;
+    dtr_console_t        *main_con;
+    char                 *cwd;
+    char                  path[1024];
+    char                  editor_dir[1024];
+    SDL_PathInfo          info;
+
+    prv_remove_watch_files();
+    DTR_ASSERT(SDL_CreateDirectory(WATCH_PROJECT));
+    DTR_ASSERT(SDL_CreateDirectory(WATCH_EDITOR));
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/cart.json", project, sizeof(project) - 1));
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/main.js", game, sizeof(game) - 1));
+    DTR_ASSERT(SDL_SaveFile(WATCH_EDITOR "/cart.json", editor, sizeof(editor) - 1));
+    DTR_ASSERT(SDL_SaveFile(WATCH_EDITOR "/editor.js", code, sizeof(code) - 1));
+
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_snprintf(path, sizeof(path), "%s%s/cart.json", cwd, WATCH_PROJECT);
+    SDL_snprintf(editor_dir, sizeof(editor_dir), "%s%s", cwd, WATCH_EDITOR);
+    SDL_free(cwd);
+    options.editor_dir = editor_dir;
+    host               = dtr_host_create(path, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+    DTR_ASSERT(main_con->is_editor);
+
+    // The project gets a .dithr folder for the editor's personal state
+    DTR_ASSERT(host->watching);
+    DTR_ASSERT(SDL_GetPathInfo(WATCH_PROJECT "/.dithr", &info));
+    DTR_ASSERT_EQ_INT(info.type, SDL_PATHTYPE_DIRECTORY);
+
+    // A file changed by something else is kept for the editor until it asks
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/sprites.hex", "00", 2));
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 1);
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/sprites.hex", "0000", 4));
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 1);
+    DTR_ASSERT(prv_true(main_con, "dev.fileChanges().join() === 'sprites.hex'"));
+    DTR_ASSERT(prv_true(main_con, "dev.fileChanges().length === 0"));
+    // fileChanges(true) looks at once
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/sprites.hex", "00", 2));
+    DTR_ASSERT(prv_true(main_con, "dev.fileChanges(true).join() === 'sprites.hex'"));
+
+    // The editor's own writes and deletes are not changes to tell it about
+    DTR_ASSERT(prv_true(main_con, "sys.writeFile('map.json', '{}')"));
+    DTR_ASSERT(prv_true(main_con, "sys.writeFile('sprites.hex', '000000')"));
+    DTR_ASSERT(prv_true(main_con, "sys.writeFile('.dithr/editor.json', '{}')"));
+    DTR_ASSERT(prv_true(main_con, "sys.deleteFile('map.json')"));
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+
+    // The game's writes are; nor does the game reload assets from disk itself:
+    // the editor reloads them and pushes them into it
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    DTR_ASSERT(!dtr_host_game(host)->watch_assets);
+    DTR_ASSERT(prv_true(dtr_host_game(host), "sys.writeFile('map.json', '[]')"));
+    DTR_ASSERT(prv_true(main_con, "dev.fileChanges(true).join() === 'map.json'"));
+
+    // The host looks on its own every DTR_HOST_WATCH_MS
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/sprites.hex", "00000000", 8));
+    SDL_Delay(DTR_HOST_WATCH_MS + 50);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+    DTR_ASSERT(prv_true(main_con, "dev.fileChanges().join() === 'sprites.hex'"));
+
+    // dev.loadMap replaces the first map, and keeps it when the file is bad
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('map.json', JSON.stringify({width: 3, height: 2, "
+                        "layers: [{name: 'a', type: 'tilelayer', data: [0, 0, 0, 0, 0, 0]}]}))"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.width() === 3"));
+    DTR_ASSERT(prv_true(main_con, "map.create(5, 5), map.levels().length === 2"));
+    DTR_ASSERT(prv_true(main_con, "sys.writeFile('map.json', '{bad')"));
+    DTR_ASSERT(prv_true(main_con, "!dev.loadMap('map.json') && !dev.loadMap('../x.json')"));
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('map.json', JSON.stringify({width: 4, height: 1, "
+                        "layers: [{name: 'b', type: 'tilelayer', data: [0, 0, 0, 0]}]}))"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.levels().length === 2"));
+    DTR_ASSERT(prv_true(main_con, "map.load(map.levels()[0]) && map.width() === 4"));
+
+    dtr_host_destroy(host);
+    prv_remove_watch_files();
+    DTR_PASS();
+}
 #endif // DEV_BUILD
 
 // ------------------------------------------------------------------
@@ -789,6 +906,7 @@ int main(void)
     DTR_RUN_TEST(test_host_game_keeps_main_assets);
 #if DEV_BUILD
     DTR_RUN_TEST(test_host_console_messages);
+    DTR_RUN_TEST(test_host_watch_project);
 #endif
 
     SDL_RemovePath(TEST_GAME_CART);

@@ -17,6 +17,15 @@
   and change the cart's music patterns, as `synth.set` and `synth.get` do for
   sound effects, and silence one of the four channels while the music plays.
   A muted channel plays on silently, so it is back in time when restored.
+- The editor saves sprite, flag, map, sound effect and music edits on its own,
+  half a second after the last one, and always before Play and as it closes.
+  Code is still saved with Ctrl+S. A PNG sprite sheet is now saved as PNG; it
+  used to be left unsaved.
+- The editor notices project files changed by other programs. One it has no
+  unsaved edits to is loaded again, and pushed into a game that is playing;
+  for one it has, it asks whether to keep its version or load the one on disk.
+  If the editor is closed while it asks, its edits are kept in
+  `.dithr/unsaved-<file>`.
 
 ### Changed
 
@@ -50,6 +59,10 @@
   sound effects show in the game at once, saved code reloads it, and
   everything the game changed is discarded when it stops. The editor's screen
   is now 800×450.
+- The editor keeps its settings for a project, now including the game panel's
+  scale, in `.dithr/editor.json` instead of `editor-prefs.json` in the project
+  folder. `dithrkit create` adds `.dithr/` to `.gitignore`; an old
+  `editor-prefs.json` can be deleted.
 - The editor's music tab plays patterns through the engine's music player
   (`mus.play`), so they sound exactly as they do in the game, instead of with
   its own JavaScript player. Music edits now reach a game that is playing, as

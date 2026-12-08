@@ -28,6 +28,9 @@ packages/wasm/bin/
 # npm
 node_modules/
 
+# The editor's personal settings in example projects
+.dithr/
+
 # Playwright output
 test-results/
 playwright-report/

@@ -71,7 +71,9 @@ static const char *const CART_FILES[] = {
     "cart.json",
     "dist/main.js",
     "src/main.ts",
-    "editor-prefs.json",
+    ".dithr/editor.json",
+    ".dithr/unsaved-sfx.json",
+    ".dithr",
     "sprites.hex",
     "flags.hex",
     "map.json",
@@ -457,17 +459,27 @@ static void test_saves_to_project_files(void)
     DTR_PASS();
 }
 
-static void test_png_sheet_is_not_overwritten(void)
+static void test_png_sheet_saves_as_png(void)
 {
-    static const char *const JSON = "{ \"sprites\": { \"sheet\": \"sheet.png\" } }\n";
+    static const char *const JSON            = "{ \"sprites\": { \"sheet\": \"sheet.png\" } }\n";
+    static const uint8_t     PNG_SIGNATURE[] = {0x89, 'P', 'N', 'G'};
     dtr_console_t           *con;
+    char                     path[1024];
+    uint8_t                 *data;
+    size_t                   len;
 
     prv_remove_project_dir("sheet.png");
     con = prv_open_project(JSON);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
-    DTR_ASSERT(!prv_project_has("sheet.png"));
     DTR_ASSERT(!prv_project_has("sprites.hex"));
+    snprintf(path, sizeof(path), "%s/sheet.png", EDITOR_UI_CART_DIR);
+    data = (uint8_t *)SDL_LoadFile(path, &len);
+    DTR_ASSERT_NOT_NULL(data);
+    DTR_ASSERT(len > sizeof(PNG_SIGNATURE));
+    DTR_ASSERT(memcmp(data, PNG_SIGNATURE, sizeof(PNG_SIGNATURE)) == 0);
+    SDL_free(data);
     prv_close(con);
+    prv_remove_project_dir("sheet.png");
     DTR_PASS();
 }
 
@@ -1157,6 +1169,235 @@ static void test_play_edit_and_stop(void)
     DTR_PASS();
 }
 
+// A project file's text, or "" if there is none
+static const char *prv_file(const char *rel)
+{
+    static char text[4096];
+    char        path[1024];
+    char       *data;
+    size_t      len;
+
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    data = (char *)SDL_LoadFile(path, &len);
+    if (data == NULL) {
+        return "";
+    }
+    SDL_strlcpy(text, data, sizeof(text));
+    SDL_free(data);
+    return text;
+}
+
+// Write a project file, as another program would
+static void prv_save(const char *rel, const char *text)
+{
+    char path[1024];
+
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    DTR_ASSERT(SDL_SaveFile(path, text, strlen(text)));
+}
+
+// Look for files changed on disk now, then run a frame for the editor to see them
+static void prv_host_watch(dtr_host_t *host)
+{
+    (void)dtr_host_watch_files(host);
+    prv_host_frames(host, 1);
+}
+
+static void test_saving(void)
+{
+    static const char           SFX[]   = "[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]";
+    static const char           MUSIC[] = "[{\"i\": 2, \"ch\": [5, -1, -1, -1], \"f\": 0}]";
+    static const char           CODE[]  = "// changed elsewhere\nlet score = 1;\n";
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+    dtr_console_t              *game;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+
+    // An asset edit is saved half a second after it, and not before
+    (void)prv_js(editor,
+                 "synth.set(3, [{pitch: 50, waveform: 1, volume: 6}], 12); "
+                 "st.sfxDirty = true; 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), "");
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":3") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty"), "false");
+    // Its own save is not news to it
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+
+    // The editor's settings go in .dithr: the game panel's scale too
+    (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"), "{\"tab\":3,\"gameScale\":2}");
+
+    // A file changed elsewhere with no edits waiting is loaded again, and the
+    // game playing gets it
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    prv_save("sfx.json", SFX);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(5).notes[0].pitch + ',' + !!synth.get(3)"),
+                      "40,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(3).notes[0].pitch"), "0");
+    DTR_ASSERT_EQ_STR(prv_js(game, "synth.get(5).notes[0].pitch"), "40");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty || conflictOpen()"), "false");
+
+    // Changed while the editor has edits waiting: it asks. L loads the disk's
+    (void)prv_js(editor, "st.musPatterns[0].ch[0] = 1; st.musDirty = true; 0");
+    prv_save("music.json", MUSIC);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    // Nothing is saved over the disk's version while it asks, however long
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_file("music.json"), MUSIC);
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_L, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_L, 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.musDirty"), "false,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musPatterns[0].ch[0] + ',' + st.musPatterns[2].ch[0]"),
+                      "-1,5");
+    // The engine's player gets the patterns on the next frame, then the game
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(game, "mus.get(2).sfx[0]"), "5");
+
+    // K keeps the editor's version, and writes it
+    (void)prv_js(editor, "st.musPatterns[1].ch[0] = 7; st.musDirty = true; 0");
+    prv_save("music.json", "[]");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_K, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_K, 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.musDirty"), "false,false");
+    DTR_ASSERT(strstr(prv_file("music.json"), "\"ch\":[7,") != NULL);
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+
+    // An open code file is loaded again; with unsaved edits, K keeps them
+    prv_save("src/main.ts", CODE);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.buf[1] + ',' + st.dirty"), "let score = 1;,false");
+    (void)prv_js(editor, "st.buf[1] = 'let score = 2;'; st.dirty = true; 0");
+    prv_save("src/main.ts", SOURCE);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_K, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_K, 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.buf[1] + ',' + st.dirty"), "let score = 2;,true");
+    DTR_ASSERT_EQ_STR(prv_file("src/main.ts"), SOURCE);
+
+    // Edits not yet saved are saved as the editor closes
+    (void)prv_js(editor,
+                 "synth.set(9, [{pitch: 33, waveform: 2, volume: 5}], 10); "
+                 "st.sfxDirty = true; 0");
+    dtr_host_destroy(host);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":9") != NULL);
+
+    // The settings are read back
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,3");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+static void test_saving_edge_cases(void)
+{
+    static const char MAP[]   = "{\"width\": 3, \"height\": 2, \"layers\": [{\"name\": \"ground\", "
+                                "\"type\": \"tilelayer\", \"data\": [1, 0, 0, 0, 0, 2]}]}";
+    static const char SFX[]   = "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]";
+    static const char OTHER[] = "[{\"i\": 6, \"n\": [[20, 0, 5, 0]], \"s\": 9}]";
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+    dtr_console_t              *game;
+    char                       *hex;
+    size_t                      hex_len;
+
+    // A project as dithrkit create makes it: cart.json names no sheet or map
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+
+    // The map is replaced, not added to, each time it changes on disk
+    prv_save("map.json", MAP);
+    prv_host_watch(host);
+    prv_save("map.json", MAP);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "map.levels().length + ',' + map.width() + ',' + map.get(0, 0)"), "1,3,1");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "map.width() + ',' + map.get(2, 1)"), "3,2");
+
+    // The .hex sheet the editor saves by default is loaded again too
+    // (a sheet of zeroes, as long as the editor's, starting with colour 15)
+    hex_len = (size_t)SDL_atoi(prv_js(editor, "gfx.sheetData().length"));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sheetData().slice(0, 2)"), "00");
+    hex = (char *)SDL_malloc(hex_len + 1);
+    DTR_ASSERT_NOT_NULL(hex);
+    SDL_memset(hex, '0', hex_len);
+    hex[hex_len] = '\0';
+    hex[0]       = '0';
+    hex[1]       = 'f';
+    prv_save("sprites.hex", hex);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sget(0, 0) + ',' + st.sprDirty"), "15,false");
+
+    // A flag edit waiting to be saved: the sheet still loads without a
+    // question, and the flags are saved as before
+    (void)prv_js(editor, "gfx.fset(1, 5); st.flagsDirty = true; 0");
+    hex[1] = '7';
+    prv_save("sprites.hex", hex);
+    SDL_free(hex);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + gfx.sget(0, 0)"), "false,7");
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.flagsDirty"), "false");
+    DTR_ASSERT(strncmp(prv_file("flags.hex"), "0005", 4) == 0);
+
+    // A file that cannot be read is not taken as loaded
+    prv_save("sfx.json", "{not json");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Could not load sfx.json");
+
+    // Changed on disk just before an autosave, before the host's next look:
+    // asked about, not overwritten
+    (void)prv_js(editor,
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); "
+                 "st.sfxDirty = true; 0");
+    SDL_Delay(600);
+    prv_save("sfx.json", SFX);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), SFX);
+
+    // Closing while it asks keeps both: the disk's file, and the editor's
+    // edits in .dithr
+    prv_save("sfx.json", OTHER);
+    dtr_host_destroy(host);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), OTHER);
+    DTR_ASSERT(strstr(prv_file(".dithr/unsaved-sfx.json"), "\"i\":2") != NULL);
+    prv_remove_project_dir(".dithr/unsaved-sfx.json");
+    DTR_PASS();
+}
+
 static void test_music_through_engine(void)
 {
     static const char MUSIC[]           = "[{\"i\": 0, \"ch\": [5, 99, 1.5], \"f\": 7},"
@@ -1404,7 +1645,7 @@ int main(void)
 
     DTR_RUN_TEST(test_opens_the_cart_source);
     DTR_RUN_TEST(test_saves_to_project_files);
-    DTR_RUN_TEST(test_png_sheet_is_not_overwritten);
+    DTR_RUN_TEST(test_png_sheet_saves_as_png);
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
     DTR_RUN_TEST(test_prompt_caret);
@@ -1425,6 +1666,8 @@ int main(void)
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_music_through_engine);
+    DTR_RUN_TEST(test_saving);
+    DTR_RUN_TEST(test_saving_edge_cases);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
 

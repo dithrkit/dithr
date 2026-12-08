@@ -65,6 +65,52 @@ js_dev_palette_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 }
 
 // ------------------------------------------------------------------
+// dev.loadSheet() — read the project's sprite sheet again, as it changed on disk
+// ------------------------------------------------------------------
+
+static JSValue
+js_dev_load_sheet(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    return JS_NewBool(ctx, dtr_console_reload_sheet(dtr_api_get_console(ctx)));
+}
+
+// dev.loadMap(path) — replace the first map with the project file, as it changed on disk
+static JSValue js_dev_load_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *path;
+    bool        loaded;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_FALSE;
+    }
+    path = JS_ToCString(ctx, argv[0]);
+    if (path == NULL) {
+        return JS_EXCEPTION;
+    }
+    loaded = dtr_console_reload_map(dtr_api_get_console(ctx), path);
+    JS_FreeCString(ctx, path);
+    return JS_NewBool(ctx, loaded);
+}
+
+// dev.fileChanges(now) — project files changed on disk since the last call;
+// now looks at once instead of using the host's last look
+static JSValue
+js_dev_file_changes(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = dtr_api_get_console(ctx)->host;
+
+    (void)this_val;
+    if (argc >= 1 && JS_ToBool(ctx, argv[0]) > 0) {
+        (void)dtr_host_watch_files(host);
+    }
+    return dtr_host_take_changes(host, ctx);
+}
+
+// ------------------------------------------------------------------
 // The game: dev.play(), dev.stop(), dev.playing(), dev.gameFocused()
 // ------------------------------------------------------------------
 
@@ -254,6 +300,9 @@ static JSValue js_dev_messages(JSContext *ctx, JSValueConst this_val, int argc, 
 static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("layer", 1, js_dev_layer),
     JS_CFUNC_DEF("paletteSize", 0, js_dev_palette_size),
+    JS_CFUNC_DEF("loadSheet", 0, js_dev_load_sheet),
+    JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
+    JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
     JS_CFUNC_DEF("play", 0, js_dev_play),
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),
