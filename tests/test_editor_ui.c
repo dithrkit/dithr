@@ -822,6 +822,60 @@ static void test_code_double_and_triple_click(void)
     DTR_PASS();
 }
 
+static void test_code_click_when_scrolled(void)
+{
+    dtr_console_t *con = prv_open();
+    int            text[4];
+
+    // Sixty more lines, shown from line 20 and column 3
+    prv_area(con, "codeText", text);
+    (void)prv_js(con,
+                 "for (let i = 0; i < 60; i++) st.buf.push('line number ' + i);"
+                 "st.oy = st.targetOy = 20; st.ox = 3; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "20,3");
+    prv_click(con, text[0] + 4 * 5 + 2, text[1] + 6 * 10 + 9);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "26,7");
+    // The first pixel of the text is its first cell
+    prv_click(con, text[0], text[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "20,3");
+
+    // A click in the line numbers leaves the cursor alone
+    prv_click(con, text[0] - 1, text[1] + 8 * 10 + 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "20,3");
+
+    // Scrolled far to the right, a click goes to the end of its line
+    (void)prv_js(con, "st.ox = 40; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "16,40");
+    prv_click(con, text[0] + 100 * 5, text[1] + 8 * 10 + 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.buf[24]].join()"), "24,14,line number 14");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_vim_click_places_cursor(void)
+{
+    dtr_console_t *con = prv_open();
+    int            text[4];
+
+    prv_ctrl(con, SDL_SCANCODE_GRAVE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.vimEnabled, st.vim].join()"), "true,normal");
+    prv_area(con, "codeText", text);
+    prv_click(con, text[0] + 9 * 5 + 2, text[1] + 3 * 10 + 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,9");
+    // Past the end of "let score = 0;", the cursor sits on its last character
+    prv_click(con, text[0] + 40 * 5, text[1] + 1 * 10 + 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "1,13");
+    // and stays there for a click in the line numbers
+    prv_click(con, text[0] - 1, text[1] + 5 * 10 + 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "1,13");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_sprite_palette_and_canvas(void)
 {
     dtr_console_t *con = prv_open();
@@ -892,6 +946,50 @@ static void test_map_slow_drag_pans(void)
     DTR_PASS();
 }
 
+static void test_map_hover_tile(void)
+{
+    dtr_console_t *con = prv_open();
+    int            view[4];
+    char           want[32];
+    const char    *hover = "[st.mapHoverX, st.mapHoverY].join()";
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+
+    // Tiles are 8 pixels at zoom 1
+    prv_move(con, view[0] + 3 * 8 + 2, view[1] + 2 * 8 + 7);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "3,2");
+    prv_move(con, view[0], view[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "0,0");
+
+    // The last pixel column and row of the view still belong to a tile
+    prv_move(con, view[0] + view[2] - 1, view[1] + view[3] - 1);
+    prv_frames(con, 1);
+    DTR_ASSERT(snprintf(want, sizeof(want), "%d,%d", (view[2] - 1) / 8, (view[3] - 1) / 8) > 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), want);
+
+    // Outside the view there is none
+    prv_move(con, view[0] + 3 * 8 + 2, view[1] - 1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "-1,-1");
+    prv_move(con, view[0] + 3 * 8 + 2, view[1] + view[3]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "-1,-1");
+
+    // The camera position and the zoom count
+    (void)prv_js(con, "st.mapCamY = 5; st.mapZoom = 2; 0");
+    prv_move(con, view[0] + 3 * 8 + 2, view[1] + 2 * 8 + 7);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX, st.mapCamY, st.mapZoom].join()"), "0,5,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "1,6");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 
 int main(void)
@@ -917,8 +1015,11 @@ int main(void)
     DTR_RUN_TEST(test_vim_command_line);
     DTR_RUN_TEST(test_code_click_places_cursor);
     DTR_RUN_TEST(test_code_double_and_triple_click);
+    DTR_RUN_TEST(test_code_click_when_scrolled);
+    DTR_RUN_TEST(test_vim_click_places_cursor);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_map_slow_drag_pans);
+    DTR_RUN_TEST(test_map_hover_tile);
 
     SDL_Quit();
     DTR_TEST_END();

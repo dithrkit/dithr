@@ -5,6 +5,7 @@ import { LINE_H, CW, TAB } from './config.js';
 import { codeShell, editRows, screenRect } from './layout.js';
 import {
     clamp,
+    codeCellUnderPointer,
     ensureVisible,
     resetBlink,
     status,
@@ -663,19 +664,11 @@ export function updateEdit() {
     }
 
     // ── Mouse ──
-    const mx = mouse.x();
-    const my = mouse.y();
-    const { edit, text } = codeShell();
-    const editY = edit.y;
-    const footY = edit.y + edit.h;
-    const gutterPx = text.x;
-
-    const sel = ui.press('codeText', text);
-    if (my >= editY && my < footY && mx >= gutterPx) {
-        let row = (st.oy + (my - editY) / LINE_H) | 0;
-        let col = (st.ox + (mx - gutterPx) / CW) | 0;
-        row = clamp(row, 0, st.buf.length - 1);
-        col = clamp(col, 0, st.buf[row].length);
+    const sel = ui.press('codeText', codeShell().text);
+    const at = codeCellUnderPointer();
+    if (at) {
+        const row = at.row;
+        const col = Math.min(at.col, st.buf[row].length);
         if (sel.pressed) {
             if (sel.clicks >= 2) {
                 // Double click selects the word, triple click the line
