@@ -6,6 +6,7 @@
 #include "api/api_common.h"
 #include "cart.h"
 #include "console.h"
+#include "graphics.h"
 #include "input.h"
 #include "mouse.h"
 #include "runtime.h"
@@ -519,6 +520,65 @@ static void test_console_display_overrides(void)
 // cart.json maps: the editor's map.json format loads into map slots
 // ------------------------------------------------------------------
 
+static void test_console_loads_palette(void)
+{
+    const char    *cart_path  = "test_console_palette_cart.json";
+    const char    *pal_path   = "test_console_palette.hex";
+    const char    *sheet_path = "test_console_palette_sheet.png";
+    const char    *cart       = "{\"display\":{\"palette\":\"test_console_palette.hex\"},"
+                                "\"sprites\":{\"sheet\":\"test_console_palette_sheet.png\"}}";
+    SDL_Surface   *sheet;
+    uint32_t       default_one;
+    dtr_console_t *con;
+
+    // An 8x8 pure red sheet: its nearest colour in this palette is slot 1
+    sheet = SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_RGBA32);
+    DTR_ASSERT_NOT_NULL(sheet);
+    DTR_ASSERT(SDL_FillSurfaceRect(sheet, NULL, SDL_MapSurfaceRGBA(sheet, 255, 0, 0, 255)));
+    DTR_ASSERT(SDL_SavePNG(sheet, sheet_path));
+    SDL_DestroySurface(sheet);
+    DTR_ASSERT(SDL_SaveFile(cart_path, cart, SDL_strlen(cart)));
+    DTR_ASSERT(SDL_SaveFile(pal_path, "000000\nff004d\n", 14));
+
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->graphics->palette_count, 2);
+    DTR_ASSERT_EQ_INT(con->graphics->colors[1], 0xFF004DFF);
+    // The palette loads before the sheet, so the sheet is quantised to it
+    DTR_ASSERT_EQ_INT(con->graphics->sheet.pixels[0], 1);
+
+    // Reloading the assets brings back the file's colours after gfx.palSet
+    dtr_gfx_pal_set(con->graphics, 1, 0x00E436);
+    DTR_ASSERT(dtr_console_reload_assets(con));
+    DTR_ASSERT_EQ_INT(con->graphics->colors[1], 0xFF004DFF);
+
+    // An edited file is picked up; a malformed one keeps the palette in use
+    DTR_ASSERT(SDL_SaveFile(pal_path, "000000\n00e436\nff004d\n", 21));
+    DTR_ASSERT(dtr_console_reload_assets(con));
+    DTR_ASSERT_EQ_INT(con->graphics->palette_count, 3);
+    DTR_ASSERT_EQ_INT(con->graphics->colors[2], 0xFF004DFFu);
+    DTR_ASSERT_EQ_INT(con->graphics->sheet.pixels[0], 2);
+    DTR_ASSERT(SDL_SaveFile(pal_path, "000000\nnot a colour\n", 20));
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT_EQ_INT(con->graphics->palette_count, 3);
+    DTR_ASSERT_EQ_INT(con->graphics->colors[2], 0xFF004DFFu);
+    dtr_console_destroy(con);
+
+    // A malformed palette is skipped and the default palette stays
+    DTR_ASSERT(SDL_SaveFile(pal_path, "000000\nnot a colour\n", 20));
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->graphics->palette_count, CONSOLE_PALETTE_SIZE);
+    default_one = con->graphics->colors[1];
+    DTR_ASSERT(default_one != 0xFF004DFFu);
+    dtr_console_destroy(con);
+
+    (void)SDL_RemovePath(cart_path);
+    (void)SDL_RemovePath(pal_path);
+    (void)SDL_RemovePath(sheet_path);
+    DTR_PASS();
+}
+
 static void test_console_loads_synth_data(void)
 {
     const char    *cart_path  = "test_console_synth_cart.json";
@@ -718,6 +778,7 @@ int main(void)
     DTR_RUN_TEST(test_console_display_overrides);
     DTR_RUN_TEST(test_console_loads_map_json);
     DTR_RUN_TEST(test_console_loads_synth_data);
+    DTR_RUN_TEST(test_console_loads_palette);
     DTR_RUN_TEST(test_console_cart_window_size);
     DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);

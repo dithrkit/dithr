@@ -72,7 +72,7 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
                         int32_t ldist = 0x7FFFFFFF;
                         int32_t lidx  = (ri << 10) | (gi << 5) | bi;
 
-                        for (int32_t pal = 0; pal < CONSOLE_PALETTE_SIZE; ++pal) {
+                        for (int32_t pal = 0; pal < gfx->palette_count; ++pal) {
                             int32_t pr  = (int32_t)((gfx->colors[pal] >> 24) & 0xFF);
                             int32_t pg  = (int32_t)((gfx->colors[pal] >> 16) & 0xFF);
                             int32_t pb  = (int32_t)((gfx->colors[pal] >> 8) & 0xFF);
@@ -131,7 +131,7 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
                 best      = 0;
                 best_dist = 0x7FFFFFFF;
 
-                for (int32_t pal = 0; pal < CONSOLE_PALETTE_SIZE; ++pal) {
+                for (int32_t pal = 0; pal < gfx->palette_count; ++pal) {
                     int32_t pal_r;
                     int32_t pal_g;
                     int32_t pal_b;
