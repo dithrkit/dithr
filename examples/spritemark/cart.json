@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Bunnymark-style sprite benchmark using Kenney 1-bit platformer characters",
   "display": {
+    "palette": "palette.hex",
     "width": 320,
     "height": 180,
     "windowWidth": 960,

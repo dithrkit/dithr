@@ -9,6 +9,7 @@ needs.
 ```
 my-game/
 ├── cart.json               manifest
+├── palette.hex             the cart's colours
 ├── sfx.json                synth sound effects (saved by the editor)
 ├── music.json              synth music patterns (saved by the editor)
 ├── src/

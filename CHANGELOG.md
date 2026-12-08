@@ -23,9 +23,15 @@
 - `gfx.palSet(index, rgb)` sets a palette slot's colour while the game runs,
   for fades and colour cycling. It throws a `TypeError` unless both arguments
   are numbers.
+- Projects made with `npm create @dithrkit` (or `dithrkit create`) get a
+  `palette.hex` with a 16-colour starter palette, Pico-8's colours, named in
+  their `cart.json`.
 
 ### Changed
 
+- Each example cart has its own `palette.hex` holding only the colours it
+  uses, and its code uses the new colour numbers. The editor's `palette.hex`
+  holds the 256 built-in colours.
 - The runtime error screen, the pause screen, the hot-reload toast and
   `sys.drawFps` are drawn in the editor's colours on top of the frame, so a
   cart's palette no longer changes them. `sys.drawFps` is no longer cut by

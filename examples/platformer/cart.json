@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "A simple platformer with gravity, collision, coins, and enemies",
   "display": {
+    "palette": "palette.hex",
     "width": 320,
     "height": 180,
     "windowWidth": 960,
