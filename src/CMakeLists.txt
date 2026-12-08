@@ -98,3 +98,23 @@ if (DTR_DEV_BUILD)
     target_compile_definitions(dithr_core PUBLIC DEV_BUILD=1)
     target_compile_definitions(dithr_core_test PUBLIC DEV_BUILD=1)
 endif()
+
+# --- Dev runtime library: the same engine with DEV_BUILD=1, for dithr-dev ---
+# A build with DTR_DEV_BUILD=ON already gives dithr the development features,
+# and the web build only ever runs the player.
+if (DTR_BUILD_DEV_RUNTIME AND NOT DTR_DEV_BUILD AND NOT EMSCRIPTEN)
+    add_library(dithr_core_dev STATIC ${DITHR_CORE_SOURCES})
+    target_include_directories(dithr_core_dev PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(dithr_core_dev PRIVATE ${DTR_WARN_FLAGS})
+    if (DTR_ENABLE_SIMD AND DTR_SIMD_FLAGS)
+        target_compile_options(dithr_core_dev PRIVATE ${DTR_SIMD_FLAGS})
+    endif()
+    target_link_libraries(dithr_core_dev PUBLIC
+        SDL3::SDL3
+        quickjs
+    )
+    if (NOT MSVC)
+        target_link_libraries(dithr_core_dev PUBLIC m)
+    endif()
+    target_compile_definitions(dithr_core_dev PUBLIC ${DITHR_COMPILE_DEFS} DEV_BUILD=1)
+endif()

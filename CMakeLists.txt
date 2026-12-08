@@ -250,6 +250,11 @@ if (NOT DTR_ENABLE_SIMD)
     list(APPEND DITHR_COMPILE_DEFS DTR_NO_SIMD=1)
 endif()
 
+# The player runtime (dithr) and the dev runtime (dithr-dev, with hot reload)
+# are built from the same sources. Ignored when DTR_DEV_BUILD is ON, because
+# dithr itself then has the development features.
+option(DTR_BUILD_DEV_RUNTIME "Also build dithr-dev, the runtime with development features" ON)
+
 add_subdirectory(src)
 
 # --- Executable ---
@@ -257,6 +262,13 @@ add_executable(dithr src/main.c)
 target_compile_definitions(dithr PRIVATE SDL_MAIN_USE_CALLBACKS=1)
 target_compile_options(dithr PRIVATE ${DTR_WARN_FLAGS})
 target_link_libraries(dithr PRIVATE dithr_core)
+
+if (TARGET dithr_core_dev)
+    add_executable(dithr-dev src/main.c)
+    target_compile_definitions(dithr-dev PRIVATE SDL_MAIN_USE_CALLBACKS=1)
+    target_compile_options(dithr-dev PRIVATE ${DTR_WARN_FLAGS})
+    target_link_libraries(dithr-dev PRIVATE dithr_core_dev)
+endif()
 
 # --- Emscripten / WASM ---
 if (EMSCRIPTEN)
@@ -375,6 +387,11 @@ include(GNUInstallDirs)
 install(TARGETS dithr
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+if (TARGET dithr-dev)
+    install(TARGETS dithr-dev
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
 
 # Install runtime DLLs (SDL3)
 if (TARGET SDL3-shared)

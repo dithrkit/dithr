@@ -76,6 +76,7 @@ jobs:
               run: |
                   New-Item -ItemType Directory -Force packages/win32-x64/bin | Out-Null
                   Copy-Item build/release/Release/dithr.exe packages/win32-x64/bin/
+                  Copy-Item build/release/Release/dithr-dev.exe packages/win32-x64/bin/
 
             - name: Upload artifact
               uses: actions/upload-artifact@v7
@@ -142,7 +143,7 @@ jobs:
             - name: Stage npm package
               run: |
                   mkdir -p packages/linux-x64/bin
-                  cp build/release/dithr packages/linux-x64/bin/
+                  cp build/release/dithr build/release/dithr-dev packages/linux-x64/bin/
 
             - name: Upload artifact
               uses: actions/upload-artifact@v7
@@ -190,9 +191,11 @@ jobs:
 
             - name: Check universal binary
               run: |
-                  lipo build/release/dithr -verify_arch arm64 x86_64
-                  vtool -show-build build/release/dithr
-                  test "$(vtool -show-build build/release/dithr | grep -c 'minos 11.0')" -eq 2
+                  for bin in dithr dithr-dev; do
+                    lipo "build/release/$bin" -verify_arch arm64 x86_64
+                    vtool -show-build "build/release/$bin"
+                    test "$(vtool -show-build "build/release/$bin" | grep -c 'minos 11.0')" -eq 2
+                  done
 
             - name: Test x86_64 under Rosetta
               run: |
@@ -216,7 +219,7 @@ jobs:
             - name: Stage npm package
               run: |
                   mkdir -p packages/darwin-arm64/bin
-                  cp build/release/dithr packages/darwin-arm64/bin/
+                  cp build/release/dithr build/release/dithr-dev packages/darwin-arm64/bin/
 
             - name: Upload artifact
               uses: actions/upload-artifact@v7
@@ -283,7 +286,7 @@ jobs:
             - name: Stage npm package
               run: |
                   mkdir -p packages/linux-arm64/bin
-                  cp build/release/dithr packages/linux-arm64/bin/
+                  cp build/release/dithr build/release/dithr-dev packages/linux-arm64/bin/
 
             - name: Upload artifact
               uses: actions/upload-artifact@v7
@@ -476,17 +479,19 @@ jobs:
                     cp LICENSE "packages/$pkg/LICENSE"
                   done
                   chmod 0755 \
-                      packages/linux-x64/bin/dithr \
-                      packages/linux-arm64/bin/dithr \
-                      packages/darwin-arm64/bin/dithr
+                      packages/linux-x64/bin/dithr packages/linux-x64/bin/dithr-dev \
+                      packages/linux-arm64/bin/dithr packages/linux-arm64/bin/dithr-dev \
+                      packages/darwin-arm64/bin/dithr packages/darwin-arm64/bin/dithr-dev
 
             - name: Verify platform package contents
               run: |
                   find packages/{win32-x64,linux-x64,linux-arm64,darwin-arm64,wasm}/bin -maxdepth 2 -type f -printf '%m %p\n'
                   test -s packages/win32-x64/bin/dithr.exe
-                  test -x packages/linux-x64/bin/dithr
-                  test -x packages/linux-arm64/bin/dithr
-                  test -x packages/darwin-arm64/bin/dithr
+                  test -s packages/win32-x64/bin/dithr-dev.exe
+                  for pkg in linux-x64 linux-arm64 darwin-arm64; do
+                    test -x "packages/$pkg/bin/dithr"
+                    test -x "packages/$pkg/bin/dithr-dev"
+                  done
                   test -s packages/wasm/bin/dithr.js
                   test -s packages/wasm/bin/dithr.wasm
                   for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do

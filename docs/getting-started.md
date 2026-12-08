@@ -286,8 +286,8 @@ npx dithrkit export --desktop
 
 | Command               | Description                                       |
 | --------------------- | ------------------------------------------------- |
-| `npx dithrkit run`    | Run natively with hot-reload on save              |
-| `npx dithrkit dev`    | Build in watch mode + run (native dev loop)       |
+| `npx dithrkit run`    | Build and run natively                            |
+| `npx dithrkit dev`    | Build in watch mode + run with hot reload on save |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
 | `npx dithrkit serve`  | Build and serve in the browser                    |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |

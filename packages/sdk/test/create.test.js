@@ -46,7 +46,8 @@ for (const [label, args] of [
         assert.equal(palette.length, 16);
         assert.equal(palette[0], "000000");
         assert.equal(palette[15], "ffccaa");
-        assert.match(cart.buildCommand, /src\/main\.ts/);
+        // dithrkit builds the code: a cart never carries a build command
+        assert.equal(cart.buildCommand, undefined);
         assert.ok(fs.existsSync(path.join(projectDir, "src", "main.ts")));
         assert.ok(fs.existsSync(path.join(projectDir, "tsconfig.json")));
         assert.equal(fs.readdirSync(path.join(projectDir, "src")).length, 1);

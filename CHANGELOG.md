@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Breaking:** carts no longer have a build command. `buildCommand` in
+  `cart.json` is ignored; `dithrkit dev` builds the TypeScript in watch mode
+  and the runtime reloads the result. Remove the field from existing carts.
+- Each runtime package (`@dithrkit/darwin-arm64` and the others) carries two
+  binaries: `dithr`, the player used by `dithrkit run` and by exports, and
+  `dithr-dev`, the dev runtime with hot reload used by `dithrkit dev`. Exports
+  never include `dithr-dev`.
+- Hot reload watches the whole cart folder, so assets beside `cart.json` reload
+  even when the code is built into `dist/`. A TypeScript file no longer causes
+  a reload by itself; the rebuilt `.js` does.
+
+### Fixed
+
+- `dithrkit dev` hot-reloads. It used to launch the player runtime, which is
+  built without hot reload, while saying that changes would be picked up.
+
 ## 0.10.0
 
 ### Added

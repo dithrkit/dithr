@@ -36,6 +36,7 @@
   "main": "index.js",
   "files": [
     "bin/",
+    "dev.js",
     "index.js"
   ]
 }

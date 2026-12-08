@@ -146,7 +146,7 @@ typedef struct {
 
 static bool prv_is_code_ext(const char *ext)
 {
-    return ext != NULL && (SDL_strcasecmp(ext, ".js") == 0 || SDL_strcasecmp(ext, ".ts") == 0);
+    return ext != NULL && SDL_strcasecmp(ext, ".js") == 0;
 }
 
 static bool prv_is_asset_ext(const char *ext)
@@ -209,11 +209,11 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
 
     SDL_snprintf(full, sizeof(full), "%s/%s", dirname, fname);
 
-    // Recurse into subdirectories (skip node_modules and dist)
+    // Recurse into subdirectories (skip node_modules)
     if (SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
         char subdir[1024];
 
-        if (SDL_strcmp(fname, "node_modules") == 0 || SDL_strcmp(fname, "dist") == 0) {
+        if (SDL_strcmp(fname, "node_modules") == 0) {
             return SDL_ENUM_CONTINUE;
         }
         SDL_snprintf(subdir, sizeof(subdir), "%s/", full);
@@ -672,29 +672,14 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         if (SDL_GetPathInfo(con->watch_path, &info)) {
             con->watch_mtime = info.modify_time;
 
-            if (con->cart->build_command[0] != '\0') {
-                /*
-                 * When a build command is set, watch the entire cart root
-                 * so that .ts source changes are detected alongside .js.
-                 */
-                SDL_strlcpy(con->watch_dir, con->cart->base_path, sizeof(con->watch_dir));
-            } else {
-                // Extract directory from the full code path
-                SDL_strlcpy(con->watch_dir, con->watch_path, sizeof(con->watch_dir));
-                {
-                    char *last_sep;
-
-                    last_sep = SDL_strrchr(con->watch_dir, '/');
-                    if (last_sep == NULL) {
-                        last_sep = SDL_strrchr(con->watch_dir, '\\');
-                    }
-                    if (last_sep != NULL) {
-                        *(last_sep + 1) = '\0';
-                    } else {
-                        con->watch_dir[0] = '\0';
-                    }
-                }
-            }
+            /*
+             * Watch the whole cart folder: built code lands in dist/ and the
+             * assets sit beside cart.json. TypeScript sources are not code
+             * here; `dithrkit dev` rebuilds them into the .js the cart runs.
+             */
+            SDL_strlcpy(con->watch_dir,
+                        con->cart->base_path[0] != '\0' ? con->cart->base_path : "./",
+                        sizeof(con->watch_dir));
 
             /*
              * Scan all source files so watch_mtime covers the whole directory,
@@ -1236,60 +1221,6 @@ bool dtr_console_reload(dtr_console_t *con)
     }
 
     t_start = SDL_GetPerformanceCounter();
-
-#if DEV_BUILD
-    // ---- 0. Run build command if configured (e.g. esbuild for TS) ----
-    if (con->cart->build_command[0] != '\0') {
-        SDL_PropertiesID props;
-        SDL_Process     *proc;
-        const char      *args[4];
-        int              exit_code;
-
-#ifdef _WIN32
-        args[0] = "cmd.exe";
-        args[1] = "/C";
-        args[2] = con->cart->build_command;
-        args[3] = NULL;
-#else
-        args[0] = "/bin/sh";
-        args[1] = "-c";
-        args[2] = con->cart->build_command;
-        args[3] = NULL;
-#endif
-
-        props = SDL_CreateProperties();
-        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
-        SDL_SetStringProperty(
-            props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, con->cart->base_path);
-
-        proc = SDL_CreateProcessWithProperties(props);
-        SDL_DestroyProperties(props);
-
-        if (proc != NULL) {
-            exit_code = -1;
-            SDL_WaitProcess(proc, true, &exit_code);
-            if (exit_code != 0) {
-                SDL_Log("hot-reload: build command failed (exit %d): %s",
-                        exit_code,
-                        con->cart->build_command);
-                con->reload_toast        = 1.5f;
-                con->reload_toast_failed = true;
-            } else {
-                SDL_Log("hot-reload: build command succeeded");
-            }
-            SDL_DestroyProcess(proc);
-
-            if (exit_code != 0) {
-                return false;
-            }
-        } else {
-            SDL_Log("hot-reload: failed to start build command: %s", SDL_GetError());
-            con->reload_toast        = 1.5f;
-            con->reload_toast_failed = true;
-            return false;
-        }
-    }
-#endif
 
     // ---- 1. Read new JS source from disk (before destroying anything) ----
     SDL_snprintf(code_full, sizeof(code_full), "%s/%s", con->cart->base_path, con->cart->code_path);
