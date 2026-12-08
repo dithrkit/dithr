@@ -162,6 +162,31 @@ When adding or changing a function in a namespace (or a new namespace):
 - Don't touch release/version fields across `packages/*/package.json` unless
   asked; releases follow the RC process in `CONTRIBUTING.md`.
 
+## Model routing and escalation
+
+Applies to Claude Code sessions with the `explore-haiku`, `implementer`,
+`architect` and `reviewer` subagents installed. Skip this section if they are
+not available.
+
+- Searches across more than a few files and full test-suite runs: delegate to
+  `explore-haiku`.
+- Work confined to one module with a test that proves it: delegate to
+  `implementer`. The brief names the files and the acceptance command.
+- Everything else, and anything under about five tool calls: do it in the main
+  session.
+- Escalation, in order:
+    1. Re-run the acceptance command yourself after `implementer` reports. If it
+       fails, send it back once with the failing output. If it fails again, take
+       the task over in the main session.
+    2. After two failed attempts of your own at the same problem (same test or
+       build error still failing), delegate to `architect` with a brief covering
+       the goal, what was tried, the failing output and file paths. Implement
+       its plan in the main session.
+    3. If the architect's plan also fails, stop and tell the user, recommending
+       a switch to Fable with `/model`.
+- Before finishing a change to `src/simd.h`, a hot path or the JS API: run
+  `reviewer` on the diff.
+
 ## Pre-finish checklist
 
 - [ ] `clang-format -i` on changed C files
