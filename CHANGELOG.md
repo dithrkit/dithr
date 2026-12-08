@@ -8,6 +8,16 @@
   logged with their position. The browser smoke test now checks touch
   positions on this cart.
 
+### Removed
+
+- Fourteen example carts, as part of narrowing dithr to its core goal (see
+  `docs/roadmap.md`): `collision_demo`, `drawlist_demo`, `event_demo`,
+  `gauntlet_clone`, `input_demo`, `map_demo`, `palette_fx`, `particles_demo`,
+  `persistence`, `raycaster`, `sprite_animation`, `sys_explorer`,
+  `tween_showcase` and `ui_demo`. The APIs they showed are unchanged and still
+  documented in `docs/api-reference.md`. The demo site lists the remaining
+  examples.
+
 ## 0.9.0
 
 ### Added
