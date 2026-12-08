@@ -58,6 +58,25 @@ function rebuildWordCache() {
     acWordCache = words;
 }
 
+// The word or line that a double or triple click selected; a drag grows the
+// selection from it.
+let clickPivot: { y: number; from: number; to: number } | null = null;
+
+/**
+ * The columns that the `clicks`th press in a row selects on a line: the word
+ * at `col` for a double click, the whole line from the third on.
+ */
+function clickSpan(row: number, col: number, clicks: number) {
+    const line = st.buf[row];
+    let from = col;
+    let to = col;
+
+    if (clicks >= 3) return [0, line.length];
+    while (from > 0 && isWordChar(line[from - 1])) from--;
+    while (to < line.length && isWordChar(line[to])) to++;
+    return [from, to];
+}
+
 export function updateEdit() {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
@@ -653,61 +672,41 @@ export function updateEdit() {
 
     const sel = ui.press('codeText', text);
     if (my >= editY && my < footY && mx >= gutterPx) {
+        let row = (st.oy + (my - editY) / LINE_H) | 0;
+        let col = (st.ox + (mx - gutterPx) / CW) | 0;
+        row = clamp(row, 0, st.buf.length - 1);
+        col = clamp(col, 0, st.buf[row].length);
         if (sel.pressed) {
-            // Click to place cursor
-            let row = (st.oy + (my - editY) / LINE_H) | 0;
-            let col = (st.ox + (mx - gutterPx) / CW) | 0;
-            row = clamp(row, 0, st.buf.length - 1);
-            col = clamp(col, 0, st.buf[row].length);
-            // Detect double/triple click
-            const now = Date.now();
-            if (
-                now - st.lastClickTime < 400 &&
-                Math.abs(mx - st.lastClickX) < 4 &&
-                Math.abs(my - st.lastClickY) < 4
-            ) {
-                st.clickCount++;
+            if (sel.clicks >= 2) {
+                // Double click selects the word, triple click the line
+                const [from, to] = clickSpan(row, col, sel.clicks);
+                clickPivot = { y: row, from, to };
+                st.anchor = { x: from, y: row };
+                st.cx = to;
             } else {
-                st.clickCount = 1;
-            }
-            st.lastClickTime = now;
-            st.lastClickX = mx;
-            st.lastClickY = my;
-            if (st.clickCount === 2) {
-                // Double-click: select word
-                st.cy = row;
-                const line = st.buf[st.cy];
-                let wl = col;
-                let wr = col;
-                while (wl > 0 && isWordChar(line[wl - 1])) wl--;
-                while (wr < line.length && isWordChar(line[wr])) wr++;
-                st.anchor = { x: wl, y: st.cy };
-                st.cx = wr;
-            } else if (st.clickCount >= 3) {
-                // Triple-click: select line
-                st.cy = row;
-                st.anchor = { x: 0, y: st.cy };
-                st.cx = st.buf[st.cy].length;
-                st.clickCount = 3;
-            } else {
+                // Click to place cursor
                 if (shift) {
                     if (!st.anchor) st.anchor = { x: st.cx, y: st.cy };
                 } else {
                     st.anchor = null;
                 }
                 st.cx = col;
-                st.cy = row;
             }
+            st.cy = row;
             ensureVisible();
             resetBlink();
         } else if (sel.held) {
-            // Drag to extend selection
-            let row = (st.oy + (my - editY) / LINE_H) | 0;
-            let col = (st.ox + (mx - gutterPx) / CW) | 0;
-            row = clamp(row, 0, st.buf.length - 1);
-            col = clamp(col, 0, st.buf[row].length);
-            if (!st.anchor) st.anchor = { x: st.cx, y: st.cy };
-            st.cx = col;
+            if (sel.clicks >= 2 && clickPivot) {
+                // Drag to extend the selection by whole words or lines
+                const [from, to] = clickSpan(row, col, sel.clicks);
+                const back = row < clickPivot.y || (row === clickPivot.y && from < clickPivot.from);
+                st.anchor = { x: back ? clickPivot.to : clickPivot.from, y: clickPivot.y };
+                st.cx = back ? from : to;
+            } else {
+                // Drag to extend selection
+                if (!st.anchor) st.anchor = { x: st.cx, y: st.cy };
+                st.cx = col;
+            }
             st.cy = row;
             ensureVisible();
             resetBlink();

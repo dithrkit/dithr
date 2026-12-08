@@ -286,15 +286,24 @@ static void prv_move(dtr_console_t *con, int pos_x, int pos_y)
     DTR_ASSERT_EQ_INT((int)con->mouse->y, pos_y);
 }
 
-static void prv_button(dtr_console_t *con, int button, bool down)
+/*
+ * `clicks` is the system's count of presses in a row: 2 makes the press the
+ * second of a double click.
+ */
+static void prv_button_nth(dtr_console_t *con, int button, bool down, int clicks)
 {
     SDL_Event evt;
 
     SDL_memset(&evt, 0, sizeof(evt));
     evt.type          = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
     evt.button.button = (Uint8)button;
-    evt.button.clicks = 1;
+    evt.button.clicks = (Uint8)clicks;
     dtr_console_event(con, &evt);
+}
+
+static void prv_button(dtr_console_t *con, int button, bool down)
+{
+    prv_button_nth(con, button, down, 1);
 }
 
 static void prv_click(dtr_console_t *con, int pos_x, int pos_y)
@@ -736,6 +745,83 @@ static void test_code_click_places_cursor(void)
     DTR_PASS();
 }
 
+/*
+ * Press the left button where the pointer is as the `clicks`th press in a row,
+ * hold it for a few frames as a hand does, and let go.
+ */
+static void prv_press_nth(dtr_console_t *con, int clicks)
+{
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, clicks);
+    prv_frames(con, 4);
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, clicks);
+    prv_frames(con, 1);
+}
+
+static void test_code_double_and_triple_click(void)
+{
+    dtr_console_t *con = prv_open();
+    int            text[4];
+    const char    *sel = "st.anchor ? [st.anchor.y, st.anchor.x, st.cy, st.cx].join() : 'none'";
+
+    // Line 3 is "function addScore(points) {": point at the S of addScore
+    prv_area(con, "codeText", text);
+    prv_move(con, text[0] + 12 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_frames(con, 1);
+
+    // Holding still selects nothing: the selection starts and ends at the cursor
+    prv_press_nth(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,12,3,12");
+
+    // The second press selects the word, the third the line
+    prv_press_nth(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,9,3,17");
+    prv_press_nth(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,0,3,27");
+    // and further presses keep the line
+    prv_press_nth(con, 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,0,3,27");
+
+    // A press the system counts as a new one places the cursor again
+    prv_press_nth(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,12,3,12");
+
+    // Dragging after a double click selects by whole words: on to "points"
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(con, 1);
+    prv_move(con, text[0] + 20 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,9,3,24");
+    // back to "function", which turns the selection round
+    prv_move(con, text[0] + 2 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,17,3,0");
+    // and to a line above, "let score = 0;"
+    prv_move(con, text[0] + 5 * 5 + 2, text[1] + 1 * 10 + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,17,1,4");
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,17,1,4");
+
+    // Dragging after a triple click selects by whole lines
+    prv_move(con, text[0] + 12 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, 3);
+    prv_frames(con, 1);
+    prv_move(con, text[0] + 2 * 5 + 2, text[1] + 4 * 10 + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor.y, st.anchor.x, st.cy].join()"), "3,0,4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cx === st.buf[4].length"), "true");
+    prv_move(con, text[0] + 2 * 5 + 2, text[1] + 2 * 10 + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,27,2,0");
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, 3);
+    prv_frames(con, 1);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_sprite_palette_and_canvas(void)
 {
     dtr_console_t *con = prv_open();
@@ -830,6 +916,7 @@ int main(void)
     DTR_RUN_TEST(test_goto_line);
     DTR_RUN_TEST(test_vim_command_line);
     DTR_RUN_TEST(test_code_click_places_cursor);
+    DTR_RUN_TEST(test_code_double_and_triple_click);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_map_slow_drag_pans);
 
