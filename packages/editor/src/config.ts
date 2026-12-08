@@ -47,40 +47,63 @@ export const SCROLLBAR_W = 2; // scrollbar width in pixels
 export const TAB = '  '; // soft tab (2 spaces)
 export const SCROLL_MARGIN = 4; // lines of context kept above/below cursor
 
-// ─── Palette indices ─────────────────────────────────────────────────────────
+// ─── Editor palette ──────────────────────────────────────────────────────────
+//
+// The interface layer's fixed 16 colours (the engine's overlay palette).
+// Colour 0 is see-through: the project content on the layer below shows.
 
-export const BG = 0; // black
-export const FG = 7; // white (near-white #FFF1E8)
-export const GUTBG = 1; // dark blue
-export const GUTFG = 6; // light gray
-export const HEADBG = 1;
-export const HEADFG = 7;
-export const FOOTBG = 1;
-export const FOOTFG = 6;
-export const CURFG = 7; // cursor colour
-export const LINEBG = 17; // #222222 — subtle current-line highlight
-export const SELBG = 2; // dark purple — selection
-export const KWCOL = 12; // cyan — keywords
-export const STRCOL = 11; // green — strings
-export const COMCOL = 5; // dark gray — comments
-export const NUMCOL = 9; // orange — numbers
-export const DIRTCOL = 8; // red — unsaved indicator
-export const TRAILBG = 20; // dark brown — trailing whitespace
-export const MATCHBG = 9; // orange — find match highlight
-export const BRACKETBG = 18; // #3A3A3A — matching bracket highlight
-export const GUIDECOL = 17; // #222222 — indent guide
-export const SCROLLBG = 17; // scrollbar track
-export const SCROLLFG = 6; // scrollbar thumb
-export const ADDCOL = 11; // green — added line indicator
-export const MODCOL = 12; // cyan — modified line indicator
-export const TABBG = 1; // tab bar background
-export const FILETABBG = 1; // file sub-header background (dark blue, same family as main tab)
-export const TABFG = 7; // active tab text
-export const TABINACT = 5; // inactive tab text
-export const TABHOV = 17; // tab hover background
-export const GRIDC = 17; // sprite/map grid lines
-export const PANELBG = 16; // panel background (distinct from header/footer)
-export const SEPC = 18; // separator / panel grid lines
+export const UI_NONE = 0;
+export const UI_BLACK = 1;
+export const UI_PANEL = 2; // #111111
+export const UI_SHADE = 3; // #222222
+export const UI_RAISED = 4; // #333333
+export const UI_DARK_BLUE = 5;
+export const UI_DARK_PURPLE = 6;
+export const UI_DARK_GREEN = 7;
+export const UI_DARK_GREY = 8;
+export const UI_LIGHT_GREY = 9;
+export const UI_WHITE = 10;
+export const UI_RED = 11;
+export const UI_ORANGE = 12;
+export const UI_YELLOW = 13;
+export const UI_GREEN = 14;
+export const UI_BLUE = 15;
+export const UI_PINK = 16;
+
+// ─── Interface colours ───────────────────────────────────────────────────────
+
+export const BG = UI_BLACK;
+export const FG = UI_WHITE;
+export const GUTBG = UI_DARK_BLUE;
+export const GUTFG = UI_LIGHT_GREY;
+export const HEADBG = UI_DARK_BLUE;
+export const HEADFG = UI_WHITE;
+export const FOOTBG = UI_DARK_BLUE;
+export const FOOTFG = UI_LIGHT_GREY;
+export const CURFG = UI_WHITE; // cursor colour
+export const LINEBG = UI_SHADE; // subtle current-line highlight
+export const SELBG = UI_DARK_PURPLE; // selection
+export const KWCOL = UI_BLUE; // keywords
+export const STRCOL = UI_GREEN; // strings
+export const COMCOL = UI_DARK_GREY; // comments
+export const NUMCOL = UI_ORANGE; // numbers
+export const DIRTCOL = UI_RED; // unsaved indicator
+export const TRAILBG = UI_DARK_GREY; // trailing whitespace
+export const MATCHBG = UI_ORANGE; // find match highlight
+export const BRACKETBG = UI_RAISED; // matching bracket highlight
+export const GUIDECOL = UI_SHADE; // indent guide
+export const SCROLLBG = UI_SHADE; // scrollbar track
+export const SCROLLFG = UI_LIGHT_GREY; // scrollbar thumb
+export const ADDCOL = UI_GREEN; // added line indicator
+export const MODCOL = UI_BLUE; // modified line indicator
+export const TABBG = UI_DARK_BLUE; // tab bar background
+export const FILETABBG = UI_DARK_BLUE; // file sub-header background (same family as main tab)
+export const TABFG = UI_WHITE; // active tab text
+export const TABINACT = UI_DARK_GREY; // inactive tab text
+export const TABHOV = UI_SHADE; // tab hover background
+export const GRIDC = UI_SHADE; // sprite/map grid lines
+export const PANELBG = UI_PANEL; // panel background (distinct from header/footer)
+export const SEPC = UI_RAISED; // separator / panel grid lines
 
 // ─── Tab names ───────────────────────────────────────────────────────────────
 
@@ -102,7 +125,7 @@ export const BRACKET_PAIRS: Record<string, string> = {
     '{': '}',
     '}': '{',
 };
-export const BRACKET_COLORS = [8, 9, 12, 11, 13, 14]; // rainbow bracket colors
+export const BRACKET_COLORS = [UI_RED, UI_ORANGE, UI_BLUE, UI_GREEN, UI_YELLOW, UI_PINK]; // rainbow brackets
 
 // ─── JS keywords for syntax highlighting ─────────────────────────────────────
 

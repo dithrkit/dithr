@@ -25,11 +25,12 @@
 // Forward declarations for internal helpers
 // ------------------------------------------------------------------
 
-static void prv_console_cleanup(dtr_console_t *con);
-static bool prv_load_cart_assets(dtr_console_t *con);
-static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx);
-static void prv_render_pause_overlay(dtr_console_t *con);
-static void prv_render_error_overlay(dtr_console_t *con);
+static void            prv_console_cleanup(dtr_console_t *con);
+static bool            prv_load_cart_assets(dtr_console_t *con);
+static void            prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx);
+static dtr_graphics_t *prv_engine_layer(dtr_console_t *con);
+static void            prv_render_pause_overlay(dtr_console_t *con);
+static void            prv_render_error_overlay(dtr_console_t *con);
 #if DEV_BUILD
 static SDL_EnumerationResult
     SDLCALL prv_scan_src_cb(void *userdata, const char *dirname, const char *fname);
@@ -393,7 +394,9 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
     SDL_snprintf(cart->code_dir, sizeof(cart->code_dir), "%s/", editor_dir);
     dtr_cart_destroy(bundle);
 
+    // The editor draws its interface unless it chooses the content layer
     con->is_editor = true;
+    con->draw_ui   = true;
     return true;
 }
 #endif
@@ -1002,7 +1005,7 @@ void dtr_console_iterate(dtr_console_t *con)
 #if DEV_BUILD
     // Reload toast overlay
     if (con->reload_toast > 0.0f) {
-        dtr_graphics_t *layer = dtr_gfx_overlay(con->graphics);
+        dtr_graphics_t *layer = prv_engine_layer(con);
 
         con->reload_toast -= con->delta;
         if (layer != NULL) {
@@ -1683,6 +1686,27 @@ bool dtr_console_reload_assets(dtr_console_t *con)
 }
 
 // ------------------------------------------------------------------
+// Internal: the layer the engine's screens are drawn into
+// ------------------------------------------------------------------
+
+/*
+ * The overlay, with its camera, clip and colours reset. The editor draws its
+ * interface into the same layer (dev.layer), so an engine screen must not
+ * inherit what the editor left set there.
+ */
+static dtr_graphics_t *prv_engine_layer(dtr_console_t *con)
+{
+    dtr_graphics_t *layer;
+
+    layer = dtr_gfx_overlay(con->graphics);
+    if (layer != NULL) {
+        dtr_gfx_reset(layer);
+        layer->color = DTR_OVERLAY_WHITE;
+    }
+    return layer;
+}
+
+// ------------------------------------------------------------------
 // Internal: pause overlay
 // ------------------------------------------------------------------
 
@@ -1690,7 +1714,7 @@ static void prv_render_pause_overlay(dtr_console_t *con)
 {
     dtr_graphics_t *layer;
 
-    layer = dtr_gfx_overlay(con->graphics);
+    layer = prv_engine_layer(con);
     if (layer != NULL) {
         dtr_gfx_cls(layer, DTR_OVERLAY_BLACK);
         dtr_gfx_print(
@@ -1712,7 +1736,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
     int32_t         y_pos;
     int32_t         max_chars;
 
-    gfx = dtr_gfx_overlay(con->graphics);
+    gfx = prv_engine_layer(con);
     if (gfx == NULL) {
         con->frame_ready = true;
         return;

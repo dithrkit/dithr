@@ -401,7 +401,7 @@ function drawHelpOverlay() {
     const lh = CH + 2;
 
     // Semi-transparent background
-    fillRect(screenRect(), 0);
+    fillRect(screenRect(), BG);
 
     let y = cols.left.y;
     gfx.print('KEYBOARD SHORTCUTS  (F1 to close)', col1X, y, FG);

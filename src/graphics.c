@@ -23,12 +23,21 @@
 static const uint32_t OVERLAY_COLORS[DTR_OVERLAY_COLOR_COUNT] = {
     0x00000000, // none
     0x000000FF, // black
+    0x111111FF, // panel
+    0x222222FF, // shade
+    0x333333FF, // raised
+    0x1D2B53FF, // dark blue
+    0x7E2553FF, // dark purple
+    0x008751FF, // dark green
     0x5F574FFF, // dark grey
     0xC2C3C7FF, // light grey
     0xFFF1E8FF, // white
     0xFF004DFF, // red
     0xFFA300FF, // orange
+    0xFFEC27FF, // yellow
     0x00E436FF, // green
+    0x29ADFFFF, // blue
+    0xFF77A8FF, // pink
 };
 
 // ------------------------------------------------------------------
