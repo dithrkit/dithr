@@ -88,22 +88,6 @@ dithrkit serve 3000
 | `--dir <path>`  | Directory to serve (default: `build/web`)                     |
 | `--host <addr>` | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
 
-### `dithrkit watch [port]`
-
-Watch cart source directory, auto-rebuild, and serve with live reload. Supports
-hot-reload for JS entry changes, asset-reload for sprite/map/audio changes, and
-full rebuild for structural changes.
-
-```bash
-dithrkit watch
-dithrkit watch 3000
-```
-
-| Option          | Description                                                   |
-| --------------- | ------------------------------------------------------------- |
-| `--port, -p`    | Port to serve on (default: 8080)                              |
-| `--host <addr>` | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
-
 ### `dithrkit export`
 
 Export the cart for distribution.
@@ -162,10 +146,10 @@ cd my-game && npm install
 npx dithrkit dev          # builds TS in watch mode + runs
 ```
 
-### Browser development
+### Browser check
 
 ```bash
-npx dithrkit watch        # auto-rebuild + live-reload in browser
+npx dithrkit export --web && npx dithrkit serve
 ```
 
 ### Export for distribution
