@@ -1207,6 +1207,7 @@ static void test_ui_press_clicks(void)
     prv_mouse_frame(tc, 30.0f, 6.0f, true);
     DTR_ASSERT(prv_eval_bool(tc, "ui.press('next', ui.rect(28, 4, 8, 8)).clicks === 1"));
 
+    dtr_mouse_destroy(tc->con.mouse);
     prv_teardown(tc);
     DTR_PASS();
 }
