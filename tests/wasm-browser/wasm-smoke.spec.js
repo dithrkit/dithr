@@ -260,14 +260,15 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         canvasBox.x + canvasBox.width / 2,
         canvasBox.y + canvasBox.height / 2,
     );
-    if (process.env.DTR_TEST_CUSTOM_POSTFX === "1") {
+    // touch_demo logs each tap; the centre of the canvas is (160, 90)
+    if (process.env.DTR_TEST_TOUCH === "1") {
         await expect
             .poll(
                 () => {
-                    const touchLog = consoleLogs.find((line) => line.includes("postfx touch:"));
-                    const match = touchLog?.match(/postfx touch: (\d+),(\d+)/);
+                    const touchLog = consoleLogs.find((line) => /\btap: \d+,\d+/.test(line));
+                    const match = touchLog?.match(/\btap: (\d+),(\d+)/);
                     return (
-                        match !== undefined &&
+                        Boolean(match) &&
                         Math.abs(Number(match[1]) - 160) <= 2 &&
                         Math.abs(Number(match[2]) - 90) <= 2
                     );

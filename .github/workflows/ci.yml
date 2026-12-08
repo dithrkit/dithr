@@ -418,6 +418,7 @@ jobs:
                   cache-dependency-path: |
                       examples/hello_world/package-lock.json
                       examples/postfx_demo/package-lock.json
+                      examples/touch_demo/package-lock.json
 
             - name: Build smoke-test cart
               working-directory: examples/hello_world
@@ -550,6 +551,36 @@ jobs:
                       build/wasm/dithr.html
                   retention-days: 1
 
+            - name: Build touch browser cart
+              working-directory: examples/touch_demo
+              run: |
+                  npm ci --ignore-scripts
+                  npm run build
+
+            - name: Stage touch browser cart
+              run: node tools/stage-cart.js examples/touch_demo "$RUNNER_TEMP/dithr-touch-cart"
+
+            - name: Relink touch browser build
+              run: >
+                  cmake --preset wasm
+                  -DDTR_WASM_CART_DIR=$RUNNER_TEMP/dithr-touch-cart
+                  -DCMAKE_C_COMPILER_LAUNCHER=ccache
+              shell: bash
+
+            - name: Build touch browser output
+              run: cmake --build build/wasm --target dithr
+
+            - name: Upload touch browser build
+              uses: actions/upload-artifact@v7
+              with:
+                  name: wasm-touch-build
+                  path: |
+                      build/wasm/dithr.data
+                      build/wasm/dithr.js
+                      build/wasm/dithr.wasm
+                      build/wasm/dithr.html
+                  retention-days: 1
+
             - name: Configure tests
               run: >
                   cmake -B build/wasm-test -G Ninja
@@ -629,6 +660,19 @@ jobs:
               env:
                   DTR_WASM_SERVE_DIR: ${{ github.workspace }}/build/wasm-postfx
                   DTR_TEST_CUSTOM_POSTFX: "1"
+              run: npx playwright test
+
+            - name: Download touch browser build
+              uses: actions/download-artifact@v8
+              with:
+                  name: wasm-touch-build
+                  path: build/wasm-touch
+
+            - name: Test touch input in the browser
+              working-directory: tests/wasm-browser
+              env:
+                  DTR_WASM_SERVE_DIR: ${{ github.workspace }}/build/wasm-touch
+                  DTR_TEST_TOUCH: "1"
               run: npx playwright test
 
     # ---------------------------------------------------------------------------
