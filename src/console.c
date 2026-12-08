@@ -30,7 +30,6 @@ static bool prv_load_cart_assets(dtr_console_t *con);
 static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx);
 static void prv_render_pause_overlay(dtr_console_t *con);
 static void prv_render_error_overlay(dtr_console_t *con);
-static void prv_present_frame(dtr_console_t *con);
 #if DEV_BUILD
 static SDL_EnumerationResult
     SDLCALL prv_scan_src_cb(void *userdata, const char *dirname, const char *fname);
@@ -119,16 +118,6 @@ static void prv_console_cleanup(dtr_console_t *con)
     dtr_api_release_runtime(con->runtime);
     dtr_runtime_destroy(con->runtime);
     dtr_runtime_bc_cache_clear();
-
-    if (con->screen_tex != NULL) {
-        SDL_DestroyTexture(con->screen_tex);
-    }
-    if (con->renderer != NULL) {
-        SDL_DestroyRenderer(con->renderer);
-    }
-    if (con->window != NULL) {
-        SDL_DestroyWindow(con->window);
-    }
 
     DTR_FREE(con);
 }
@@ -325,56 +314,6 @@ static void prv_poll_file_changes(dtr_console_t *con)
 #endif // DEV_BUILD
 
 // ------------------------------------------------------------------
-// Presentation
-// ------------------------------------------------------------------
-
-/**
- * \brief           Apply the cart scale mode to the renderer's logical presentation.
- *
- * Integer scaling cannot fit an output smaller than the framebuffer (SDL clamps it to 1x and
- * crops), so integer mode falls back to letterbox below 1x. On the web the page already sizes
- * the canvas to the chosen scale, so integer mode letterboxes to fill the canvas exactly even
- * when the device pixel ratio makes the backing buffer a non-integer multiple.
- */
-static void prv_apply_presentation(dtr_console_t *con)
-{
-    SDL_RendererLogicalPresentation lp;
-
-    if (con->renderer == NULL) {
-        return;
-    }
-
-    switch (con->cart->display.scale_mode) {
-        case 1:
-            lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
-            break;
-        case 2:
-            lp = SDL_LOGICAL_PRESENTATION_STRETCH;
-            break;
-        case 3:
-            lp = SDL_LOGICAL_PRESENTATION_OVERSCAN;
-            break;
-        default:
-#ifdef __EMSCRIPTEN__
-            lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
-#else
-        {
-            int out_w;
-            int out_h;
-
-            lp = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
-            if (con->window != NULL && SDL_GetWindowSizeInPixels(con->window, &out_w, &out_h) &&
-                (out_w < con->fb_width || out_h < con->fb_height)) {
-                lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
-            }
-        }
-#endif
-            break;
-    }
-    SDL_SetRenderLogicalPresentation(con->renderer, con->fb_width, con->fb_height, lp);
-}
-
-// ------------------------------------------------------------------
 // Create
 // ------------------------------------------------------------------
 
@@ -389,6 +328,17 @@ dtr_console_t *dtr_console_create(const char *cart_path)
 }
 
 dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_options_t *options)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_open(cart_path, options);
+    if (con != NULL) {
+        dtr_console_boot(con);
+    }
+    return con;
+}
+
+dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options_t *options)
 {
     dtr_console_t *con;
     char          *json_data;
@@ -480,68 +430,9 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     // --- Apply framebuffer dimensions ---
     con->fb_width   = con->cart->display.width;
     con->fb_height  = con->cart->display.height;
-    con->win_width  = con->cart->display.window_width;
-    con->win_height = con->cart->display.window_height;
     con->target_fps = con->cart->timing.fps;
     con->fixed_dt   = 1.0f / (float)con->cart->timing.ups;
     con->fixed_acc  = 0.0f;
-
-    // --- Window + renderer ---
-    con->window = SDL_CreateWindow(con->cart->display.window_title[0] != '\0' ?
-                                       con->cart->display.window_title :
-                                       con->cart->meta.title,
-                                   con->win_width,
-                                   con->win_height,
-                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    if (con->window == NULL) {
-        SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
-        prv_console_cleanup(con);
-        return NULL;
-    }
-
-    con->renderer = SDL_CreateRenderer(con->window, NULL);
-    if (con->renderer == NULL) {
-        SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
-        prv_console_cleanup(con);
-        return NULL;
-    }
-
-#ifndef __EMSCRIPTEN__
-    if (con->cart->display.fullscreen) {
-        if (SDL_SetWindowFullscreen(con->window, true)) {
-            con->fullscreen = true;
-        } else {
-            SDL_Log("Failed to enter fullscreen: %s", SDL_GetError());
-        }
-    }
-#endif
-
-#ifdef __EMSCRIPTEN__
-    /*
-     * Pace frames with requestAnimationFrame. Vsync off would switch the
-     * Emscripten main loop to setTimeout and render frames never shown.
-     */
-    SDL_SetRenderVSync(con->renderer, 1);
-#else
-    SDL_SetRenderVSync(con->renderer, 0);
-#endif
-
-    prv_apply_presentation(con);
-
-    // Screen texture: streaming, nearest-neighbor for pixel-perfect
-    con->screen_tex = SDL_CreateTexture(con->renderer,
-                                        SDL_PIXELFORMAT_ARGB8888,
-                                        SDL_TEXTUREACCESS_STREAMING,
-                                        con->fb_width,
-                                        con->fb_height);
-    if (con->screen_tex == NULL) {
-        SDL_Log("SDL_CreateTexture failed: %s", SDL_GetError());
-        prv_console_cleanup(con);
-        return NULL;
-    }
-    SDL_SetTextureScaleMode(con->screen_tex, SDL_SCALEMODE_NEAREST);
-    // The framebuffer is always opaque; skip per-pixel alpha blending
-    SDL_SetTextureBlendMode(con->screen_tex, SDL_BLENDMODE_NONE);
 
     // --- Graphics subsystem ---
     con->graphics = dtr_gfx_create(con->fb_width, con->fb_height);
@@ -555,6 +446,8 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         con->audio = dtr_audio_create();
         if (con->audio == NULL) {
             SDL_Log("Warning: audio subsystem failed to initialise — audio disabled");
+        } else if (options != NULL && options->mute) {
+            dtr_audio_set_master_volume(con->audio, 0.0f);
         }
     }
 
@@ -627,6 +520,11 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         }
     }
 
+    return con;
+}
+
+void dtr_console_boot(dtr_console_t *con)
+{
     // --- Evaluate cart JS source ---
     if (con->cart->code != NULL && con->cart->code_len > 0) {
         dtr_runtime_eval(con->runtime, con->cart->code, con->cart->code_len, con->cart->code_path);
@@ -706,36 +604,6 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         }
     }
 #endif
-
-    return con;
-}
-
-bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t height)
-{
-#ifdef __EMSCRIPTEN__
-    (void)con;
-    (void)width;
-    (void)height;
-    return false;
-#else
-    if (con == NULL || con->window == NULL || con->cart == NULL || width < 1 || height < 1 ||
-        width > CONSOLE_MAX_WINDOW_SIZE || height > CONSOLE_MAX_WINDOW_SIZE) {
-        return false;
-    }
-
-    if (!SDL_SetWindowSize(con->window, width, height)) {
-        return false;
-    }
-    // Window resizes are asynchronous on some platforms; wait so the presentation sees it
-    SDL_SyncWindow(con->window);
-
-    con->cart->display.window_width  = width;
-    con->cart->display.window_height = height;
-    con->win_width                   = width;
-    con->win_height                  = height;
-    prv_apply_presentation(con);
-    return true;
-#endif
 }
 
 // ------------------------------------------------------------------
@@ -744,41 +612,7 @@ bool dtr_console_set_window_size(dtr_console_t *con, int32_t width, int32_t heig
 
 void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 {
-    // Let SDL handle logical-presentation coordinate conversion (letterbox, etc.)
-    SDL_ConvertEventToRenderCoordinates(con->renderer, event);
-
     switch (event->type) {
-        case SDL_EVENT_QUIT:
-#ifdef __APPLE__
-            /*
-             * Suppress the QUIT only when it was generated by the
-             * macOS Cmd+W menu shortcut (WINDOW_CLOSE_REQUESTED
-             * already set the flag).  Cmd+Q and the close-button
-             * path leave the flag at 0, so they still quit.
-             */
-            if (con->mac_cmd_close_frames > 0) {
-                break;
-            }
-#endif
-            con->running = false;
-            break;
-
-        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-#ifdef __APPLE__
-            /*
-             * On macOS, Cmd+W fires the menu-bar Close action which
-             * sends WINDOW_CLOSE_REQUESTED.  The W key-down was
-             * already delivered by SDL but a key-up arriving in the
-             * same frame clears it before JS sees the press.  Set a
-             * flag so we can re-inject the press before JS _update.
-             */
-            if (SDL_GetModState() & SDL_KMOD_GUI) {
-                con->mac_cmd_close_frames = 2;
-                break;
-            }
-#endif
-            break;
-
         case SDL_EVENT_KEY_DOWN: {
             dtr_key_t key;
 
@@ -856,20 +690,6 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                     SDL_Log("hot-reload: undo — reverting to previous code");
                 } else {
                     SDL_Log("hot-reload: undo — no previous code available");
-                }
-                break;
-            }
-#endif
-#ifndef __EMSCRIPTEN__
-            // Fullscreen toggle: F11
-            if (event->key.scancode == SDL_SCANCODE_F11) {
-                bool fullscreen = !con->fullscreen;
-
-                if (SDL_SetWindowFullscreen(con->window, fullscreen)) {
-                    con->fullscreen = fullscreen;
-                    dtr_event_emit(con->events, "sys:fullscreen", JS_UNDEFINED);
-                } else {
-                    SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
                 }
                 break;
             }
@@ -974,20 +794,6 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 
         case SDL_EVENT_WINDOW_RESIZED:
             dtr_event_emit(con->events, "sys:resize", JS_UNDEFINED);
-            // Update cached window size
-            {
-                int32_t win_w;
-                int32_t win_h;
-
-                SDL_GetWindowSize(con->window, &win_w, &win_h);
-                con->win_width  = win_w;
-                con->win_height = win_h;
-            }
-            prv_apply_presentation(con);
-            break;
-
-        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            prv_apply_presentation(con);
             break;
 
         case SDL_EVENT_TEXT_INPUT:
@@ -1148,7 +954,7 @@ void dtr_console_iterate(dtr_console_t *con)
     }
 #endif
 
-    prv_present_frame(con);
+    con->frame_ready = true;
 
     // Drain microtasks
     dtr_runtime_drain_jobs(con->runtime);
@@ -1803,41 +1609,6 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     return true;
 }
 
-/**
- * \brief           Convert the framebuffer to the screen texture and present.
- */
-static void prv_present_frame(dtr_console_t *con)
-{
-    void     *locked;
-    int       pitch;
-    int32_t   row_bytes;
-    size_t    count;
-    uint32_t *dst;
-
-    row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
-    count     = (size_t)con->fb_width * (size_t)con->fb_height;
-    if (SDL_LockTexture(con->screen_tex, NULL, &locked, &pitch)) {
-        // Render straight into the texture when its rows are contiguous
-        dst = (pitch == row_bytes) ? (uint32_t *)locked : con->graphics->pixels;
-
-        dtr_gfx_flip_to(con->graphics, dst);
-        dtr_gfx_rgba_to_argb(dst, count);
-
-        if (dst != (uint32_t *)locked) {
-            for (int32_t y = 0; y < con->fb_height; ++y) {
-                SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
-                           dst + (ptrdiff_t)y * con->fb_width,
-                           (size_t)row_bytes);
-            }
-        }
-        SDL_UnlockTexture(con->screen_tex);
-    }
-
-    SDL_RenderClear(con->renderer);
-    SDL_RenderTexture(con->renderer, con->screen_tex, NULL, NULL);
-    SDL_RenderPresent(con->renderer);
-}
-
 // ------------------------------------------------------------------
 // Internal: pause overlay
 // ------------------------------------------------------------------
@@ -1853,7 +1624,7 @@ static void prv_render_pause_overlay(dtr_console_t *con)
             layer, "PAUSED", con->fb_width / 2 - 16, con->fb_height / 2 - 3, DTR_OVERLAY_WHITE);
     }
 
-    prv_present_frame(con);
+    con->frame_ready = true;
 }
 
 // ------------------------------------------------------------------
@@ -1870,7 +1641,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
 
     gfx = dtr_gfx_overlay(con->graphics);
     if (gfx == NULL) {
-        prv_present_frame(con);
+        con->frame_ready = true;
         return;
     }
 
@@ -1943,5 +1714,5 @@ static void prv_render_error_overlay(dtr_console_t *con)
     dtr_gfx_print(gfx, "Ctrl+C copy", 2, con->fb_height - 8, DTR_OVERLAY_LIGHT_GREY);
 #endif
 
-    prv_present_frame(con);
+    con->frame_ready = true;
 }

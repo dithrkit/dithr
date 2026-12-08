@@ -4,9 +4,11 @@
  */
 
 #include "api/api_common.h"
+#include "audio.h"
 #include "cart.h"
 #include "console.h"
 #include "graphics.h"
+#include "host.h"
 #include "input.h"
 #include "mouse.h"
 #include "runtime.h"
@@ -75,14 +77,11 @@ static void test_console_create_no_cart(void)
     DTR_ASSERT(con->fb_width > 0);
     DTR_ASSERT(con->fb_height > 0);
 
-    // Window and renderer should exist
-    DTR_ASSERT(con->window != NULL);
-    DTR_ASSERT(con->renderer != NULL);
-    DTR_ASSERT(con->screen_tex != NULL);
+    // A console alone has no window: a host shows it
+    DTR_ASSERT_NULL(con->host);
 
     // State flags
     DTR_ASSERT(!con->paused);
-    DTR_ASSERT(!con->fullscreen);
 
 #if DEV_BUILD
     DTR_ASSERT_EQ_INT(con->watch_asset_mtime, 0);
@@ -120,21 +119,61 @@ static void test_console_iterate_once(void)
 
 static void test_console_event_quit(void)
 {
-    dtr_console_t *con;
-    SDL_Event      ev;
+    dtr_host_t *host;
+    SDL_Event   ev;
 
-    con = dtr_console_create("__nonexistent_cart__.json");
-    DTR_ASSERT(con != NULL);
-
-    con->running = true;
+    host = dtr_host_create("__nonexistent_cart__.json", NULL);
+    DTR_ASSERT(host != NULL);
+    DTR_ASSERT(host->con->running);
 
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type = SDL_EVENT_QUIT;
-    dtr_console_event(con, &ev);
+    dtr_host_event(host, &ev);
 
-    DTR_ASSERT(!con->running);
+    DTR_ASSERT(!host->con->running);
+    DTR_ASSERT(!dtr_host_iterate(host));
 
-    dtr_console_destroy(con);
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// host: shows its console, and keeps its window when the cart restarts
+// ------------------------------------------------------------------
+
+static void test_host_presents_and_restarts(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    SDL_Window                 *window;
+
+    host = dtr_host_create("__nonexistent_cart__.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT_NOT_NULL(host->window);
+    DTR_ASSERT_NOT_NULL(host->renderer);
+    DTR_ASSERT_NOT_NULL(host->screen_tex);
+    DTR_ASSERT(host->con->host == host);
+    if (host->con->audio != NULL) {
+        DTR_ASSERT(dtr_audio_get_master_volume(host->con->audio) == 0.0f);
+    }
+
+    // The console renders a frame and the host presents it
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->con->frame_ready);
+
+    // sys.restart(): a new console, the same window, still muted
+    DTR_ASSERT(host->con->frame_count > 0);
+    window             = host->window;
+    host->con->restart = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT((int32_t)host->con->frame_count, 0);
+    DTR_ASSERT(host->con->host == host);
+    DTR_ASSERT(host->window == window);
+    if (host->con->audio != NULL) {
+        DTR_ASSERT(dtr_audio_get_master_volume(host->con->audio) == 0.0f);
+    }
+
+    dtr_host_destroy(host);
     DTR_PASS();
 }
 
@@ -489,29 +528,31 @@ static void test_console_display_overrides(void)
         .fullscreen          = false,
         .fullscreen_override = true,
     };
+    dtr_host_t    *host;
     dtr_console_t *con;
 
     DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
 
-    con = dtr_console_create_ex(cart_path, &options);
-    DTR_ASSERT_NOT_NULL(con);
+    host = dtr_host_create(cart_path, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    con = host->con;
     DTR_ASSERT_EQ_INT(con->cart->display.window_width, 1000);
     DTR_ASSERT_EQ_INT(con->cart->display.window_height, 700);
     DTR_ASSERT(!con->cart->display.fullscreen);
-    DTR_ASSERT(!con->fullscreen);
-    DTR_ASSERT_EQ_INT(con->win_width, 1000);
-    DTR_ASSERT_EQ_INT(con->win_height, 700);
+    DTR_ASSERT(!host->fullscreen);
+    DTR_ASSERT_EQ_INT(host->win_width, 1000);
+    DTR_ASSERT_EQ_INT(host->win_height, 700);
 
-    DTR_ASSERT(dtr_console_set_window_size(con, 640, 480));
+    DTR_ASSERT(dtr_host_set_window_size(host, 640, 480));
     DTR_ASSERT_EQ_INT(con->cart->display.window_width, 640);
     DTR_ASSERT_EQ_INT(con->cart->display.window_height, 480);
-    DTR_ASSERT_EQ_INT(con->win_width, 640);
-    DTR_ASSERT_EQ_INT(con->win_height, 480);
-    DTR_ASSERT(!dtr_console_set_window_size(con, 0, 480));
-    DTR_ASSERT(!dtr_console_set_window_size(con, 640, CONSOLE_MAX_WINDOW_SIZE + 1));
-    DTR_ASSERT_EQ_INT(con->win_width, 640);
+    DTR_ASSERT_EQ_INT(host->win_width, 640);
+    DTR_ASSERT_EQ_INT(host->win_height, 480);
+    DTR_ASSERT(!dtr_host_set_window_size(host, 0, 480));
+    DTR_ASSERT(!dtr_host_set_window_size(host, 640, CONSOLE_MAX_WINDOW_SIZE + 1));
+    DTR_ASSERT_EQ_INT(host->win_width, 640);
 
-    dtr_console_destroy(con);
+    dtr_host_destroy(host);
     SDL_RemovePath(cart_path);
     DTR_PASS();
 }
@@ -886,19 +927,19 @@ static void test_console_loads_map_json(void)
 
 static void test_console_cart_window_size(void)
 {
-    const char    *cart_path = "test_console_window_cart.json";
-    const char    *json      = "{\"display\":{\"windowWidth\":1000,\"windowHeight\":800}}";
-    dtr_console_t *con;
+    const char *cart_path = "test_console_window_cart.json";
+    const char *json      = "{\"display\":{\"windowWidth\":1000,\"windowHeight\":800}}";
+    dtr_host_t *host;
 
     DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
 
     // Without options the cart window size is used as-is, even when not an integer multiple
-    con = dtr_console_create(cart_path);
-    DTR_ASSERT_NOT_NULL(con);
-    DTR_ASSERT_EQ_INT(con->win_width, 1000);
-    DTR_ASSERT_EQ_INT(con->win_height, 800);
+    host = dtr_host_create(cart_path, NULL);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT_EQ_INT(host->win_width, 1000);
+    DTR_ASSERT_EQ_INT(host->win_height, 800);
 
-    dtr_console_destroy(con);
+    dtr_host_destroy(host);
     SDL_RemovePath(cart_path);
     DTR_PASS();
 }
@@ -907,6 +948,7 @@ static void test_console_integer_presentation_fallback(void)
 {
     const char                     *cart_path = "test_console_present_cart.json";
     const char                     *json      = "{\"display\":{\"scaleMode\":\"integer\"}}";
+    dtr_host_t                     *host;
     dtr_console_t                  *con;
     SDL_RendererLogicalPresentation mode;
     int                             log_w;
@@ -914,9 +956,10 @@ static void test_console_integer_presentation_fallback(void)
 
     DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
 
-    con = dtr_console_create(cart_path);
-    DTR_ASSERT_NOT_NULL(con);
-    DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
+    host = dtr_host_create(cart_path, NULL);
+    DTR_ASSERT_NOT_NULL(host);
+    con = host->con;
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT(log_w, con->fb_width);
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
@@ -924,16 +967,16 @@ static void test_console_integer_presentation_fallback(void)
      * Smaller than the framebuffer (in pixels, even on high-density displays): integer scaling
      * would crop, so it letterboxes instead
      */
-    DTR_ASSERT(dtr_console_set_window_size(con, con->fb_width / 4, con->fb_height / 4));
-    DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
+    DTR_ASSERT(dtr_host_set_window_size(host, con->fb_width / 4, con->fb_height / 4));
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     // Back at or above 1x: integer scaling again
-    DTR_ASSERT(dtr_console_set_window_size(con, con->fb_width * 2, con->fb_height * 2));
-    DTR_ASSERT(SDL_GetRenderLogicalPresentation(con->renderer, &log_w, &log_h, &mode));
+    DTR_ASSERT(dtr_host_set_window_size(host, con->fb_width * 2, con->fb_height * 2));
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
-    dtr_console_destroy(con);
+    dtr_host_destroy(host);
     SDL_RemovePath(cart_path);
     DTR_PASS();
 }
@@ -946,12 +989,12 @@ static void test_console_cart_fullscreen(void)
     DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
 
     {
-        dtr_console_t *con = dtr_console_create(cart_path);
+        dtr_host_t *host = dtr_host_create(cart_path, NULL);
 
-        DTR_ASSERT_NOT_NULL(con);
-        DTR_ASSERT(con->cart->display.fullscreen);
-        DTR_ASSERT(con->fullscreen);
-        dtr_console_destroy(con);
+        DTR_ASSERT_NOT_NULL(host);
+        DTR_ASSERT(host->con->cart->display.fullscreen);
+        DTR_ASSERT(host->fullscreen);
+        dtr_host_destroy(host);
     }
 
     SDL_RemovePath(cart_path);
@@ -980,6 +1023,7 @@ int main(void)
     DTR_RUN_TEST(test_console_create_no_cart);
     DTR_RUN_TEST(test_console_iterate_once);
     DTR_RUN_TEST(test_console_event_quit);
+    DTR_RUN_TEST(test_host_presents_and_restarts);
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_reload_rebinds_js_values);

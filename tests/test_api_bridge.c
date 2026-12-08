@@ -13,6 +13,7 @@
 #include "event.h"
 #include "gamepad.h"
 #include "graphics.h"
+#include "host.h"
 #include "input.h"
 #include "mouse.h"
 #include "particles.h"
@@ -1642,19 +1643,29 @@ static void test_sys_dimensions(void)
 static void test_sys_window_size(void)
 {
     test_ctx_t *tc = prv_setup();
+    dtr_host_t  host;
 
     prv_register(tc, dtr_sys_api_register);
-    tc->con.win_width                   = 1280;
-    tc->con.win_height                  = 720;
     tc->con.cart->display.window_width  = 960;
     tc->con.cart->display.window_height = 540;
+    // Without a window, the size cart.json asks for
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().width"), 960);
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.fullscreen()"));
+
+    // With one (a host without SDL objects), its current size
+    SDL_memset(&host, 0, sizeof(host));
+    host.win_width  = 1280;
+    host.win_height = 720;
+    host.con        = &tc->con;
+    tc->con.host    = &host;
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().width"), 1280);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().height"), 720);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.windowWidth')"), 960);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config().display.windowHeight"), 540);
-    // No native window in the test console, so resizing reports failure
+    // No native window, so resizing reports failure
     DTR_ASSERT(!prv_eval_bool(tc, "sys.windowSize(640, 360)"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.scale === undefined"));
+    tc->con.host = NULL;
     prv_teardown(tc);
     DTR_PASS();
 }
