@@ -569,9 +569,12 @@ static void test_host_game_keeps_main_assets(void)
     // The game's code first runs on the main program's sheet, not the one on disk
     DTR_ASSERT(dtr_gfx_create_sheet(main_con->graphics, 16, 16, 8, 8));
     dtr_gfx_sset(main_con->graphics, 3, 2, 1);
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "mus.set(4, {sfx: [9, -1, -1, 2], flags: 1}) ? 1 : 0"), 1);
     DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
     game = dtr_host_game(host);
     DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis.seen"), 1);
+    // Its music too
+    DTR_ASSERT_EQ_INT(prv_eval(game, "mus.get(4).sfx[0] * 10 + mus.get(4).flags"), 91);
 
     // Reloading its assets from disk (its file watcher, F6) gets the main program's back
     dtr_gfx_sset(game->graphics, 3, 2, 0);
