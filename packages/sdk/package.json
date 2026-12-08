@@ -26,6 +26,7 @@
     "dithrkit": "bin/dithrkit.js"
   },
   "scripts": {
+    "prepack": "node scripts/bundle-editor.js",
     "test": "node --test test/*.test.js"
   },
   "exports": {
@@ -40,6 +41,7 @@
     "lib/",
     "templates/",
     "types/",
+    "editor/",
     "configs/"
   ],
   "engines": {

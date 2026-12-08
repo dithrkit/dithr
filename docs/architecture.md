@@ -257,6 +257,23 @@ namespace:
 - **`cam.reset()`** — reset camera to (0, 0).
 - **`cam.follow(tx, ty, speed)`** — lerp camera toward a target position.
 
+## The editor (`--editor`)
+
+The editor is a cart in `packages/editor`, bundled into `@dithrkit/sdk` under
+`editor/`. The dev runtime runs it on a project with
+`dithr-dev --editor <bundle> <project>/cart.json`:
+
+- The console loads the project's `cart.json` as for the game, so the
+  project's palette, sprite sheet (PNG or hex), flags, maps and sounds are
+  loaded into the editor's own copies.
+- The bundle's `cart.json` supplies the screen size, window, timing and sound
+  settings, and the code, which is loaded from the bundle's folder
+  (`cart->code_dir`).
+- `sys.readFile` and `sys.writeFile` work in the project folder. The editor
+  saves to the files the project's `cart.json` names.
+- The editor's code is not hot-reloaded, F4/F5/F6 are left to it, and it
+  neither loads nor saves the game's save data.
+
 ## Hot Reload (`console.c`)
 
 In the dev runtime (`dithr-dev`, or any `DEV_BUILD`), the engine polls the cart

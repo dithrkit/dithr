@@ -195,7 +195,6 @@
         "examples/tilemap",
         "examples/platformer",
         "examples/spritemark",
-        "examples/editor",
         "examples/synth_demo",
         "examples/touch_demo"
       ],

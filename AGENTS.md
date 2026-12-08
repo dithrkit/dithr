@@ -30,6 +30,7 @@ lists as removed or deferred.
 | `tests/editor_ui/`    | Bundle entry for `test_editor_ui.c`, which drives the real editor   |
 | `tests/wasm-browser/` | Playwright smoke tests for the WASM build                           |
 | `examples/<name>/`    | Example carts (TS in `src/`, bundled to `dist/main.js`)             |
+| `packages/editor/`    | The editor (TS), bundled into the SDK; `dithr-dev --editor` runs it |
 | `packages/sdk/`       | `dithrkit` CLI, templates, `types/dithr.d.ts`, node tests           |
 | `packages/*`          | npm wrapper packages for runtimes / wasm / `create`                 |
 | `tools/`              | Node scripts: cart staging, WASM dev server, Pages index, etc.      |
@@ -130,8 +131,8 @@ ctest --test-dir build/debug -R test_graphics   # single suite
 - Parsers / importers have fuzz targets in `tests/fuzz/`; extend them
   when you add new input-handling surface.
 - JS-side tests:
-    - `test_editor_ui` drives the editor example with scripted keys and mouse.
-      It is built only after `npm ci --ignore-scripts --prefix examples/editor`
+    - `test_editor_ui` drives the editor on a project with scripted keys and
+      mouse. It is built only after `npm ci --ignore-scripts --prefix packages/editor`
       (see `docs/testing.md`). Extend it when you change editor input handling.
     - `npm test --prefix packages/sdk` (needs `npm install --prefix packages/sdk`).
     - `node --test tools/*.test.js` for tooling scripts.

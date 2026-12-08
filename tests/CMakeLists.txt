@@ -163,31 +163,42 @@ if (NOT EMSCRIPTEN)
     )
 endif()
 
-# --- Editor UI tests: the editor example driven by scripted keys and mouse ---
-# They load the editor bundled by esbuild, which `npm ci` in examples/editor
+# --- Editor UI tests: the editor driven by scripted keys and mouse ---
+# They load the editor bundled by esbuild, which `npm ci` in packages/editor
 # installs. Under ASan the editor also needs a larger JS stack than the default,
-# because the sanitizer inflates every stack frame. When either is missing the
+# because the sanitizer inflates every stack frame. The editor runs on a project
+# (--editor), which only the dev runtime has, so a build without DTR_DEV_BUILD
+# links the dev core library. When any of these is missing the
 # suite is left out, unless DTR_REQUIRE_EDITOR_UI_TESTS makes that an error
 # (CI sets it).
 option(DTR_REQUIRE_EDITOR_UI_TESTS "Fail the configure step when test_editor_ui cannot be built" OFF)
 set(DTR_EDITOR_UI_TESTS OFF)
 if (NOT EMSCRIPTEN)
     find_program(DTR_ESBUILD esbuild
-        PATHS "${PROJECT_SOURCE_DIR}/examples/editor/node_modules/.bin"
+        PATHS "${PROJECT_SOURCE_DIR}/packages/editor/node_modules/.bin"
         NO_DEFAULT_PATH
     )
     set(_editor_ui_missing "")
+    if (DTR_DEV_BUILD)
+        set(_editor_ui_lib dithr_core)
+    elseif (TARGET dithr_core_dev)
+        set(_editor_ui_lib dithr_core_dev)
+    else()
+        set(_editor_ui_lib "")
+    endif()
     if (NOT DTR_ESBUILD)
-        set(_editor_ui_missing "it needs esbuild: run `npm ci` in examples/editor")
+        set(_editor_ui_missing "it needs esbuild: run `npm ci` in packages/editor")
     elseif (DTR_ENABLE_ASAN AND DTR_JS_STACK_KB LESS 2048)
         set(_editor_ui_missing "under ASan it needs a larger JS stack: add -DDTR_JS_STACK_KB=4096")
+    elseif (NOT _editor_ui_lib)
+        set(_editor_ui_missing "it needs the dev runtime: DTR_DEV_BUILD or DTR_BUILD_DEV_RUNTIME")
     endif()
 
     if (NOT _editor_ui_missing)
         set(DTR_EDITOR_UI_TESTS ON)
         set(_editor_ui_dir "${CMAKE_CURRENT_BINARY_DIR}/editor_ui")
         file(GLOB _editor_ui_sources CONFIGURE_DEPENDS
-            "${PROJECT_SOURCE_DIR}/examples/editor/src/*.ts"
+            "${PROJECT_SOURCE_DIR}/packages/editor/src/*.ts"
         )
         add_custom_command(
             OUTPUT "${_editor_ui_dir}/main.js"
@@ -199,10 +210,11 @@ if (NOT EMSCRIPTEN)
             VERBATIM
         )
         add_custom_target(editor_ui_bundle DEPENDS "${_editor_ui_dir}/main.js")
-        dtr_add_test(test_editor_ui test_editor_ui.c)
+        dtr_add_test(test_editor_ui test_editor_ui.c LINK_LIB ${_editor_ui_lib})
         add_dependencies(test_editor_ui editor_ui_bundle)
         target_compile_definitions(test_editor_ui PRIVATE
             EDITOR_UI_BUNDLE="${_editor_ui_dir}/main.js"
+            EDITOR_UI_EDITOR_DIR="${_editor_ui_dir}/editor"
             EDITOR_UI_CART_DIR="${_editor_ui_dir}/cart"
         )
     elseif (DTR_REQUIRE_EDITOR_UI_TESTS)

@@ -1,0 +1,59 @@
+// The project the editor edits. dithr-dev runs the editor with --editor, so
+// sys.readFile and sys.writeFile work in the project's folder, and the engine
+// has already loaded the project's palette, sprite sheet, maps and sounds.
+// The editor saves back to the files the project's cart.json names.
+
+/** Project files the editor loads and saves, relative to the project folder. */
+export interface ProjectFiles {
+    sheet: string;
+    flags: string;
+    map: string;
+    sfx: string;
+    music: string;
+}
+
+// Used when cart.json names no file of that kind
+const DEFAULT_FILES: ProjectFiles = {
+    sheet: 'sprites.hex',
+    flags: 'flags.hex',
+    map: 'map.json',
+    sfx: 'sfx.json',
+    music: 'music.json',
+};
+
+/** The project's files; read from cart.json by loadProjectFiles(). */
+export const files: ProjectFiles = { ...DEFAULT_FILES };
+
+function stringOr(value: unknown, fallback: string): string {
+    return typeof value === 'string' && value !== '' ? value : fallback;
+}
+
+/** Work out the project's files from a cart.json text. */
+export function projectFilesFrom(cartJson: string | null): ProjectFiles {
+    let cart: any = null;
+
+    if (cartJson) {
+        try {
+            cart = JSON.parse(cartJson);
+        } catch {
+            cart = null;
+        }
+    }
+    return {
+        sheet: stringOr(cart?.sprites?.sheet, DEFAULT_FILES.sheet),
+        flags: stringOr(cart?.sprites?.flags, DEFAULT_FILES.flags),
+        map: stringOr(Array.isArray(cart?.maps) ? cart.maps[0] : undefined, DEFAULT_FILES.map),
+        sfx: stringOr(cart?.audio?.sfx, DEFAULT_FILES.sfx),
+        music: stringOr(cart?.audio?.music, DEFAULT_FILES.music),
+    };
+}
+
+/** Read the project's cart.json into `files`. */
+export function loadProjectFiles(): void {
+    Object.assign(files, projectFilesFrom(sys.readFile('cart.json')));
+}
+
+/** Whether the sprite sheet is a .hex file, the only kind the editor can save yet. */
+export function sheetIsHex(): boolean {
+    return files.sheet.toLowerCase().endsWith('.hex');
+}

@@ -257,14 +257,14 @@ static void test_editor_files(void)
 
     // The editor's own saved sounds and music load
     prv_setup();
-    json = prv_read_file(DTR_SOURCE_DIR "/examples/editor/sfx.json", &len);
+    json = prv_read_file(DTR_SOURCE_DIR "/tests/editor_ui/project/sfx.json", &len);
     DTR_ASSERT_NOT_NULL(json);
     DTR_ASSERT(dtr_synth_json_parse_sfx(s_ctx, json, len, s_defs));
     DTR_ASSERT_EQ_INT(s_defs[0].notes[0].pitch, 41);
     DTR_ASSERT_EQ_INT(s_defs[0].speed, 16);
     free(json);
 
-    json = prv_read_file(DTR_SOURCE_DIR "/examples/editor/music.json", &len);
+    json = prv_read_file(DTR_SOURCE_DIR "/tests/editor_ui/project/music.json", &len);
     DTR_ASSERT_NOT_NULL(json);
     DTR_ASSERT(dtr_synth_json_parse_music(s_ctx, json, len, s_patterns));
     DTR_ASSERT_EQ_INT(s_patterns[0].sfx[0], 0);

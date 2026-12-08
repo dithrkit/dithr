@@ -7,6 +7,7 @@
 //   Bottom strip  : layer selector, info, grid toggle
 //
 
+import { files } from './project.js';
 import { st } from './state.js';
 import {
     CW,
@@ -485,7 +486,7 @@ export function saveMapToDisk() {
     const data = map.data();
     if (data) {
         const json = JSON.stringify(data);
-        const ok = sys.writeFile('map.json', json);
+        const ok = sys.writeFile(files.map, json);
         status(ok ? 'Map saved' : 'Map save failed');
         if (ok) st.mapDirty = false;
     }
@@ -493,7 +494,7 @@ export function saveMapToDisk() {
 
 /** Load map data from disk JSON saved by saveMapToDisk(). */
 export function loadMapFromDisk() {
-    const json = sys.readFile('map.json');
+    const json = sys.readFile(files.map);
     if (!json) return;
     const data = JSON.parse(json);
     if (!data || !data.width || !data.height) return;

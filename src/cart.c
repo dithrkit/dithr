@@ -589,6 +589,11 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path)
 // Code loading
 // ------------------------------------------------------------------
 
+const char *dtr_cart_code_dir(const dtr_cart_t *cart)
+{
+    return (cart->code_dir[0] != '\0') ? cart->code_dir : cart->base_path;
+}
+
 char *dtr_cart_load_code(dtr_cart_t *cart)
 {
     char   full_path[1024];
@@ -600,8 +605,8 @@ char *dtr_cart_load_code(dtr_cart_t *cart)
         return NULL;
     }
 
-    // Build full path relative to cart base
-    SDL_snprintf(full_path, sizeof(full_path), "%s/%s", cart->base_path, cart->code_path);
+    // Build full path relative to the code's folder
+    SDL_snprintf(full_path, sizeof(full_path), "%s/%s", dtr_cart_code_dir(cart), cart->code_path);
 
     code = (char *)SDL_LoadFile(full_path, &len);
     if (code == NULL) {

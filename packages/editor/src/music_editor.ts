@@ -6,6 +6,7 @@
 //
 // All 4 channels play simultaneously via the C synth voice pool.
 
+import { files } from './project.js';
 import { st } from './state.js';
 import { CW, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
@@ -138,19 +139,19 @@ export function saveMusToDisk() {
         all.push(entry);
     }
     const json = JSON.stringify(all);
-    const ok = sys.writeFile('music.json', json);
+    const ok = sys.writeFile(files.music, json);
     if (ok) st.musDirty = false;
     status(ok ? 'Music saved' : 'Music save failed');
 }
 
 export function loadMusFromDisk() {
-    const json = sys.readFile('music.json');
+    const json = sys.readFile(files.music);
     if (!json) return;
     let all;
     try {
         all = JSON.parse(json);
     } catch {
-        status('Bad music.json');
+        status(`Bad ${files.music}`);
         return;
     }
     if (!all || !all.length) return;

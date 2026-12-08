@@ -338,6 +338,66 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
     return con;
 }
 
+#if DEV_BUILD
+/**
+ * \brief           Run the editor bundle on this cart instead of the cart's code
+ *
+ * The cart keeps its assets and palette, which the editor edits. The screen,
+ * timing, sound and code come from the bundle's cart.json, and the code is
+ * loaded from the bundle's folder.
+ *
+ * \return          false if the bundle has no cart.json
+ */
+static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
+{
+    dtr_cart_t *cart;
+    dtr_cart_t *bundle;
+    char        path[1024];
+    char       *json;
+    size_t      len;
+
+    SDL_snprintf(path, sizeof(path), "%s/cart.json", editor_dir);
+    json = (char *)SDL_LoadFile(path, &len);
+    if (json == NULL) {
+        SDL_Log("No editor at '%s'", path);
+        return false;
+    }
+    bundle = dtr_cart_create();
+    if (bundle == NULL) {
+        SDL_free(json);
+        return false;
+    }
+    dtr_cart_defaults(bundle);
+    if (!dtr_cart_parse(bundle, con->runtime->ctx, json, len)) {
+        SDL_Log("Warning: editor cart.json parse failed, using defaults");
+    }
+    SDL_free(json);
+
+    cart                        = con->cart;
+    cart->display.width         = bundle->display.width;
+    cart->display.height        = bundle->display.height;
+    cart->display.window_width  = bundle->display.window_width;
+    cart->display.window_height = bundle->display.window_height;
+    cart->display.scale_mode    = bundle->display.scale_mode;
+    cart->display.fullscreen    = bundle->display.fullscreen;
+    cart->display.pause_key     = bundle->display.pause_key;
+    SDL_snprintf(cart->display.window_title,
+                 sizeof(cart->display.window_title),
+                 "%s - dithr editor",
+                 cart->meta.title[0] != '\0' ? cart->meta.title : "Untitled");
+    cart->timing              = bundle->timing;
+    cart->runtime             = bundle->runtime;
+    cart->audio.channels      = bundle->audio.channels;
+    cart->input.mapping_count = 0;
+    SDL_strlcpy(cart->code_path, bundle->code_path, sizeof(cart->code_path));
+    SDL_snprintf(cart->code_dir, sizeof(cart->code_dir), "%s/", editor_dir);
+    dtr_cart_destroy(bundle);
+
+    con->is_editor = true;
+    return true;
+}
+#endif
+
 dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options_t *options)
 {
     dtr_console_t *con;
@@ -404,6 +464,13 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
         SDL_Log("No cart file at '%s', using defaults", cart_path);
     }
 
+#if DEV_BUILD
+    if (options != NULL && options->editor_dir != NULL &&
+        !prv_apply_editor(con, options->editor_dir)) {
+        prv_console_cleanup(con);
+        return NULL;
+    }
+#endif
     if (options != NULL) {
         if (options->window_width > 0 && options->window_height > 0) {
             con->cart->display.window_width  = options->window_width;
@@ -492,8 +559,10 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     // --- Load assets (sprites, maps, sfx, music) ---
     prv_load_cart_assets(con);
 
-    // --- Load persisted save data (dslots + kv) ---
-    dtr_cart_persist_load(con->cart);
+    // --- Load persisted save data (dslots + kv); the editor leaves the game's alone ---
+    if (!con->is_editor) {
+        dtr_cart_persist_load(con->cart);
+    }
 
     // --- Register all JS APIs ---
     dtr_api_register_all(con->runtime);
@@ -567,7 +636,8 @@ void dtr_console_boot(dtr_console_t *con)
     con->reload_count        = 0;
     con->prev_code           = NULL;
     con->prev_code_len       = 0;
-    if (con->cart->code_path[0] != '\0') {
+    // The editor's own code is not reloaded; the project's is the game's
+    if (con->cart->code_path[0] != '\0' && !con->is_editor) {
         SDL_PathInfo info;
 
         SDL_snprintf(con->watch_path,
@@ -644,19 +714,19 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 break;
             }
 #if DEV_BUILD
-            // Manual hot-reload: F5
-            if (event->key.scancode == SDL_SCANCODE_F5) {
+            // Manual hot-reload: F5 (the editor's keys are its own)
+            if (event->key.scancode == SDL_SCANCODE_F5 && !con->is_editor) {
                 con->reload = true;
                 break;
             }
             // Manual asset-reload: F6
-            if (event->key.scancode == SDL_SCANCODE_F6) {
+            if (event->key.scancode == SDL_SCANCODE_F6 && !con->is_editor) {
                 SDL_Log("asset-reload: F6 pressed");
                 dtr_console_reload_assets(con);
                 break;
             }
             // Undo last reload: F4
-            if (event->key.scancode == SDL_SCANCODE_F4) {
+            if (event->key.scancode == SDL_SCANCODE_F4 && !con->is_editor) {
                 if (con->prev_code != NULL) {
                     // Swap current and previous code, then force a reload
                     char  *tmp_code;
@@ -678,7 +748,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                         SDL_snprintf(full,
                                      sizeof(full),
                                      "%s/%s",
-                                     con->cart->base_path,
+                                     dtr_cart_code_dir(con->cart),
                                      con->cart->code_path);
                         if (!SDL_SaveFile(full, con->cart->code, con->cart->code_len)) {
                             SDL_Log(
@@ -1037,7 +1107,8 @@ bool dtr_console_reload(dtr_console_t *con)
     t_start = SDL_GetPerformanceCounter();
 
     // ---- 1. Read new JS source from disk (before destroying anything) ----
-    SDL_snprintf(code_full, sizeof(code_full), "%s/%s", con->cart->base_path, con->cart->code_path);
+    SDL_snprintf(
+        code_full, sizeof(code_full), "%s/%s", dtr_cart_code_dir(con->cart), con->cart->code_path);
     new_code = (char *)SDL_LoadFile(code_full, &new_len);
     if (new_code == NULL) {
         SDL_Log("hot-reload: failed to read %s", code_full);
@@ -1308,7 +1379,9 @@ void dtr_console_destroy(dtr_console_t *con)
     }
 
     // Persist before teardown
-    dtr_cart_persist_save(con->cart);
+    if (!con->is_editor) {
+        dtr_cart_persist_save(con->cart);
+    }
 
     prv_console_cleanup(con);
 }
@@ -1547,7 +1620,7 @@ skip_flags:
         size_t len;
 
         if (!prv_validate_asset_path(
-                cart->code_path, cart->base_path, path_buf, sizeof(path_buf))) {
+                cart->code_path, dtr_cart_code_dir(cart), path_buf, sizeof(path_buf))) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected code path: %s", cart->code_path);
             return true;
         }

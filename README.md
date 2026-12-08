@@ -232,7 +232,6 @@ The `examples/` directory contains playable demo carts:
 | `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout) |
 | `synth_demo`  | Procedural sound synthesis with the synth API      |
 | `touch_demo`  | Multi-touch input — finger trails and taps         |
-| `editor`      | Built-in sprite, map, music, and SFX editors       |
 
 Run any example after building:
 

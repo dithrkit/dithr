@@ -4,6 +4,7 @@
 // volume, and effect per note. Uses the C-side synth engine for PCM rendering
 // and preview playback via the synth.* JS API.
 
+import { files } from './project.js';
 import { st } from './state.js';
 import { CW, CH, FG, BG, PANELBG, SEPC, GUTFG, FOOTBG, FOOTFG } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
@@ -243,20 +244,20 @@ export function saveSfxToDisk() {
         all.push(entry);
     }
     const json = JSON.stringify(all);
-    const ok = sys.writeFile('sfx.json', json);
+    const ok = sys.writeFile(files.sfx, json);
     if (ok) st.sfxDirty = false;
     status(ok ? 'SFX saved' : 'SFX save failed');
 }
 
 /** Load SFX data from disk. Called once during _init. */
 export function loadSfxFromDisk() {
-    const json = sys.readFile('sfx.json');
+    const json = sys.readFile(files.sfx);
     if (!json) return;
     let all;
     try {
         all = JSON.parse(json);
     } catch {
-        status('Bad sfx.json');
+        status(`Bad ${files.sfx}`);
         return;
     }
     if (!all || !all.length) return;

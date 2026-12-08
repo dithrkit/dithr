@@ -95,10 +95,10 @@ prints a summary and returns 0.
 
 ## Editor UI Tests
 
-`tests/test_editor_ui.c` runs the editor example (`examples/editor`) through
-the real console. Each test starts the editor on a fresh cart in the build
-folder, sends SDL keyboard and mouse events, runs frames, and reads the
-editor's state back with JavaScript. It covers the text prompts, find and
+`tests/test_editor_ui.c` runs the editor (`packages/editor`) through the real
+console, on a project the way `dithr-dev --editor` does. Each test starts the
+editor on a fresh project in the build folder, sends SDL keyboard and mouse
+events, runs frames, and reads the editor's state back with JavaScript. It covers the text prompts, find and
 replace, tab switching, and clicks and drags in the
 code, the sprite palette and canvas, and the map.
 
@@ -106,7 +106,7 @@ The suite needs the editor bundled, so it is built only when esbuild is
 installed for the editor:
 
 ```bash
-npm ci --ignore-scripts --prefix examples/editor
+npm ci --ignore-scripts --prefix packages/editor
 cmake --preset debug
 cmake --build build/debug
 ctest --test-dir build/debug -R test_editor_ui --output-on-failure
@@ -114,7 +114,9 @@ ctest --test-dir build/debug -R test_editor_ui --output-on-failure
 
 Without that, CMake prints `test_editor_ui left out` with the reason and
 builds everything else. Pass `-DDTR_REQUIRE_EDITOR_UI_TESTS=ON` to make a
-missing suite an error; the Linux CI jobs do.
+missing suite an error; the Linux CI jobs do. A build without `DEV_BUILD`
+links the suite to the dev runtime's library, since only it can run the
+editor.
 
 Under the `asan` preset the suite also needs
 `-DDTR_JS_STACK_KB=4096`: the sanitizer inflates the interpreter's stack

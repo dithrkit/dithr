@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noImplicitAny": true
   },
-  "include": ["src/**/*.ts", "../../packages/sdk/types/**/*.d.ts"]
+  "include": ["src/**/*.ts", "../sdk/types/**/*.d.ts"]
 }

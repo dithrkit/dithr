@@ -4,6 +4,6 @@ node_modules/
 coverage/
 test-results/
 package-lock.json
-examples/editor/map.json
-examples/editor/music.json
-examples/editor/sfx.json
+tests/editor_ui/project/map.json
+tests/editor_ui/project/music.json
+tests/editor_ui/project/sfx.json

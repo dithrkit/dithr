@@ -1,0 +1,7 @@
+{
+  "title": "Editor fixture",
+  "display": { "palette": "palette.hex" },
+  "sprites": { "sheet": "sprites.hex", "flags": "flags.hex" },
+  "audio": { "sfx": "sfx.json", "music": "music.json" },
+  "maps": ["map.json"]
+}

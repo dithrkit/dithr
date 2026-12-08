@@ -1,5 +1,6 @@
 // ─── Editor entry point (ES module) ──────────────────────────────────────────
 
+import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import {
     TAB_CODE,
@@ -108,15 +109,19 @@ export function _init(): void {
         gfx.sheetCreate(128, 128, 8, 8);
     }
 
-    // Load saved data from disk (between-run persistence)
+    // Load the project. The engine loaded what its cart.json names; files it
+    // does not name are read from the default names the editor saves to.
     if (!st.restored) {
-        const hex = sys.readFile('sprites.hex');
-        if (hex) gfx.sheetLoad(hex);
-        const flags = sys.readFile('flags.hex');
+        loadProjectFiles();
+        if (sheetIsHex()) {
+            const hex = sys.readFile(files.sheet);
+            if (hex) gfx.sheetLoad(hex);
+        }
+        const flags = sys.readFile(files.flags);
         if (flags) gfx.flagsLoad(flags);
         loadSfxFromDisk();
         loadMusFromDisk();
-        loadMapFromDisk();
+        if (map.width() === 0) loadMapFromDisk();
         loadEditorPrefs();
         openFile('src/main.ts');
     }
