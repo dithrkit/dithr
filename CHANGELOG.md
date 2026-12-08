@@ -34,6 +34,11 @@
   picker or the tab bar onto the sprite canvas, the map, the SFX note cells or
   the code no longer paints, selects or pans there, and panning the sprite
   canvas with the middle button carries on when the pointer leaves the canvas.
+- Editor example: the find, replace, go to line, rename, map resize and go to
+  sprite prompts and the Vim command line are edited through `ui.textField`.
+  Left, Right, Home and End move a caret, Delete works, and Backspace repeats
+  when held in every prompt. The caret is a block, like the Vim cursor in
+  the code, instead of an underscore after the text.
 
 ### Fixed
 
