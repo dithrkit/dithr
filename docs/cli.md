@@ -49,11 +49,13 @@ dithrkit run --no-build   # skip auto-build
 
 ### `dithrkit dev [cart-dir]`
 
-Build TypeScript in watch mode and launch `dithr-dev`, the dev runtime. Each
-save rebuilds the code, and the runtime reloads the rebuilt code or any changed
-asset within about half a second, keeping state through `_save` and
+Build TypeScript in watch mode and open the project in the editor, run by
+`dithr-dev`, the dev runtime. F5 or the Play button plays the game beside the
+editor and takes the keyboard; Esc or the Stop button stops it. While it plays, edits to sprites, flags, maps
+and sound effects reach it at once, and each save rebuilds the code, which the
+runtime reloads within about half a second, keeping state through `_save` and
 `_restore`. `dithrkit run` and exports use `dithr`, the player runtime, which
-has no hot reload.
+has no editor or hot reload.
 
 ```bash
 dithrkit dev
@@ -138,7 +140,7 @@ is:
 ```bash
 npm create @dithrkit my-game
 cd my-game && npm install
-npx dithrkit dev          # builds TS in watch mode + runs; save → hot-reload
+npx dithrkit dev          # opens the editor; F5 plays; save → hot-reload
 ```
 
 ### Browser check

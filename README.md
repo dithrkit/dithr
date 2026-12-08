@@ -72,17 +72,14 @@ behavior. Use `@latest` (the default) for normal development.
 
 ### Develop
 
-Run your game natively, rebuilding and hot-reloading on save:
+Open your project in the editor, which rebuilds the code on save:
 
 ```bash
 npx dithrkit dev
 ```
 
-For TypeScript projects, use `dev` to auto-build and watch for changes:
-
-```bash
-npx dithrkit dev
-```
+Press F5 to play the game beside the editor. Edits to sprites, maps and sounds
+show in the running game at once, and saved code reloads it, keeping its state.
 
 To try it in a browser, export it for the web and serve the export:
 
@@ -138,7 +135,7 @@ This creates `web/shell.html` and configures it in `cart.json`.
 | Command               | Description                                       |
 | --------------------- | ------------------------------------------------- |
 | `npx dithrkit run`    | Build and run natively                            |
-| `npx dithrkit dev`    | Build in watch mode + run with hot reload         |
+| `npx dithrkit dev`    | Open the editor; play beside it with hot reload   |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
 | `npx dithrkit serve`  | Serve an existing web export in the browser       |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |

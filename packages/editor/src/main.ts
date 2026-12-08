@@ -33,6 +33,7 @@ import {
     saveFile,
 } from './buffer.js';
 import { updateEdit } from './edit.js';
+import { updateGamePanel, drawGamePanel } from './game.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { updateBrowser, drawBrowser } from './browser.js';
@@ -310,6 +311,9 @@ export function _update(dt: number): void {
         }
     }
 
+    // Play and Stop work from every tab
+    updateGamePanel();
+
     // Tab switching (Ctrl+1/2/3) — handled once here for all tabs
     if (handleTabSwitch()) {
         mouse.show(); // restore cursor when leaving sprite editor
@@ -382,6 +386,7 @@ export function _draw(): void {
         }
     }
     if (st.helpOverlay) drawHelpOverlay();
+    drawGamePanel();
 }
 
 // ─── Help overlay ────────────────────────────────────────────────────────────

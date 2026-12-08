@@ -1538,6 +1538,19 @@ void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_
     }
 }
 
+void dtr_synth_api_copy(dtr_synth_store_t *dst, const dtr_synth_store_t *src, bool sfx, bool music)
+{
+    if (dst == NULL || src == NULL || dst == src) {
+        return;
+    }
+    if (sfx) {
+        dtr_synth_api_load_sfx(dst, src->defs);
+    }
+    if (music) {
+        dtr_synth_api_load_music(dst, src->patterns);
+    }
+}
+
 // ------------------------------------------------------------------
 // Music player
 // ------------------------------------------------------------------

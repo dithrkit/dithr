@@ -43,6 +43,8 @@ export const LINE_H = CH + 2; // code editor line height (glyph + 2px spacing)
 export const LINE_PAD = 2; // vertical text offset within LINE_H
 export const MINIMAP_W = 10; // minimap width in pixels
 export const SCROLLBAR_W = 2; // scrollbar width in pixels
+export const SIDE_W = 320; // right column: the game panel, then the console
+export const GAME_H = 200; // game panel height (a 320×180 game fits at 2× in a 1600×900 window)
 
 export const TAB = '  '; // soft tab (2 spaces)
 export const SCROLL_MARGIN = 4; // lines of context kept above/below cursor

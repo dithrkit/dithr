@@ -60,9 +60,10 @@ npm create @dithrkit my-game -- --template platformer  # movement and gravity
 npm start
 ```
 
-This opens a window showing `"hello, dithr!"`. `npm start` runs `dithrkit dev`,
+This opens the editor on your project. Press F5 to play: the game shows
+`"hello, dithr!"` in the panel on the right. `npm start` runs `dithrkit dev`,
 which watches your `.ts` files, rebuilds them with esbuild, and reloads the
-running game when you save.
+running game when you save. Esc stops the game.
 
 ### Trying it in a browser
 
@@ -273,21 +274,21 @@ npx dithrkit export --desktop
 
 ## Available scripts
 
-| Script              | Description                                  |
-| ------------------- | -------------------------------------------- |
-| `npm start`         | Build in watch mode and run (`dithrkit dev`) |
-| `npm run build`     | Bundle `src/main.ts` to `dist/main.js`       |
-| `npm run lint`      | ESLint check                                 |
-| `npm run lint:fix`  | ESLint auto-fix                              |
-| `npm run format`    | Prettier auto-format                         |
-| `npm run typecheck` | TypeScript type check                        |
+| Script              | Description                            |
+| ------------------- | -------------------------------------- |
+| `npm start`         | Open the editor (`dithrkit dev`)       |
+| `npm run build`     | Bundle `src/main.ts` to `dist/main.js` |
+| `npm run lint`      | ESLint check                           |
+| `npm run lint:fix`  | ESLint auto-fix                        |
+| `npm run format`    | Prettier auto-format                   |
+| `npm run typecheck` | TypeScript type check                  |
 
 ### SDK commands
 
 | Command               | Description                                       |
 | --------------------- | ------------------------------------------------- |
 | `npx dithrkit run`    | Build and run natively                            |
-| `npx dithrkit dev`    | Build in watch mode + run with hot reload on save |
+| `npx dithrkit dev`    | Open the editor; play with hot reload on save     |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
 | `npx dithrkit serve`  | Build and serve in the browser                    |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |

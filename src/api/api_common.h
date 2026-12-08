@@ -133,6 +133,11 @@ void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *def
 void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_t *patterns);
 
 /**
+ * \brief           Copy the SFX bank and/or the music patterns from src to dst
+ */
+void dtr_synth_api_copy(dtr_synth_store_t *dst, const dtr_synth_store_t *src, bool sfx, bool music);
+
+/**
  * \brief           Play SFX \p idx on a pattern voice
  * \param[in]       channel: Voice 0-3, or -1 for a silent one, else one the
  *                  music is not using

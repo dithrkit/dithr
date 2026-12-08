@@ -8,6 +8,7 @@
  */
 
 #include "../graphics.h"
+#include "../host.h"
 #include "api_common.h"
 
 #if DEV_BUILD
@@ -63,11 +64,154 @@ js_dev_palette_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     return JS_NewInt32(ctx, dtr_api_get_console(ctx)->graphics->palette_count);
 }
 
+// ------------------------------------------------------------------
+// The game: dev.play(), dev.stop(), dev.playing(), dev.gameFocused()
+// ------------------------------------------------------------------
+
+/** The host the editor runs in, or NULL (a console made without one) */
+static dtr_host_t *prv_host(JSContext *ctx)
+{
+    return dtr_api_get_console(ctx)->host;
+}
+
+// Play the project from its saved files, after this frame (a game playing restarts)
+static JSValue js_dev_play(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    dtr_host_request_game(prv_host(ctx), true);
+    return JS_UNDEFINED;
+}
+
+// Stop the game after this frame, discarding what it changed
+static JSValue js_dev_stop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    dtr_host_request_game(prv_host(ctx), false);
+    return JS_UNDEFINED;
+}
+
+static JSValue js_dev_playing(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    return JS_NewBool(ctx, dtr_host_game(prv_host(ctx)) != NULL);
+}
+
+// Whether the game has the keyboard
+static JSValue
+js_dev_game_focused(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    return JS_NewBool(ctx, dtr_host_game(host) != NULL && host->focus == host->game);
+}
+
+// ------------------------------------------------------------------
+// dev.gameView(x, y, w, h, scale?) — the game's panel
+// ------------------------------------------------------------------
+
+/*
+ * Reserve a panel for the game, in editor pixels, at scale 0 (fit) or n
+ * (exactly n physical pixels per game pixel). Returns where the game is drawn,
+ * { x, y, w, h, zoom } with zoom in physical pixels per game pixel, or null
+ * when no game is playing.
+ */
+static JSValue js_dev_game_view(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+    double      nums[4];
+    int32_t     scale;
+    SDL_FRect   rect;
+    JSValue     out;
+
+    (void)this_val;
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        nums[idx] = 0.0;
+        if (idx < argc && JS_ToFloat64(ctx, &nums[idx], argv[idx]) != 0) {
+            return JS_EXCEPTION;
+        }
+        // Editor pixels: anything else (NaN, infinities) is a mistake
+        if (!(nums[idx] >= -1.0e6 && nums[idx] <= 1.0e6)) {
+            return JS_ThrowRangeError(ctx, "dev.gameView: expected a rectangle in editor pixels");
+        }
+    }
+    if (dtr_host_game(host) == NULL) {
+        return JS_NULL;
+    }
+    scale = dtr_api_opt_int(ctx, argc, argv, 4, 0);
+    rect  = dtr_host_set_view(
+        host,
+        host->game,
+        (SDL_FRect){(float)nums[0], (float)nums[1], (float)nums[2], (float)nums[3]},
+        scale);
+    out = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, out, "x", JS_NewFloat64(ctx, rect.x));
+    JS_SetPropertyStr(ctx, out, "y", JS_NewFloat64(ctx, rect.y));
+    JS_SetPropertyStr(ctx, out, "w", JS_NewFloat64(ctx, rect.w));
+    JS_SetPropertyStr(ctx, out, "h", JS_NewFloat64(ctx, rect.h));
+    JS_SetPropertyStr(ctx, out, "zoom", JS_NewFloat64(ctx, host->programs[host->game].view.zoom));
+    return out;
+}
+
+// ------------------------------------------------------------------
+// dev.push(kind) — copy an edited asset into the game
+// ------------------------------------------------------------------
+
+static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    static const struct {
+        const char *name;
+        uint32_t    kind;
+    } kinds[] = {
+        {"sheet", DTR_ASSET_SHEET},
+        {"flags", DTR_ASSET_FLAGS},
+        {"map", DTR_ASSET_MAP},
+        {"sfx", DTR_ASSET_SFX},
+        {"music", DTR_ASSET_MUSIC},
+        {"palette", DTR_ASSET_PALETTE},
+    };
+    const char *name;
+    uint32_t    kind;
+
+    (void)this_val;
+    name = (argc >= 1) ? JS_ToCString(ctx, argv[0]) : NULL;
+    if (name == NULL) {
+        return JS_ThrowTypeError(ctx, "dev.push: expected an asset name");
+    }
+    kind = 0;
+    for (size_t idx = 0; idx < countof(kinds); ++idx) {
+        if (SDL_strcmp(name, kinds[idx].name) == 0) {
+            kind = kinds[idx].kind;
+        }
+    }
+    JS_FreeCString(ctx, name);
+    if (kind == 0) {
+        return JS_ThrowTypeError(
+            ctx, "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music' or 'palette'");
+    }
+    dtr_host_push(prv_host(ctx), kind);
+    return JS_UNDEFINED;
+}
+
 // ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("layer", 1, js_dev_layer),
     JS_CFUNC_DEF("paletteSize", 0, js_dev_palette_size),
+    JS_CFUNC_DEF("play", 0, js_dev_play),
+    JS_CFUNC_DEF("stop", 0, js_dev_stop),
+    JS_CFUNC_DEF("playing", 0, js_dev_playing),
+    JS_CFUNC_DEF("gameFocused", 0, js_dev_game_focused),
+    JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
+    JS_CFUNC_DEF("push", 1, js_dev_push),
 };
 
 void dtr_dev_api_register(JSContext *ctx, JSValue global)

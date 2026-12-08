@@ -1668,6 +1668,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     color = con->graphics->color;
     prv_load_cart_assets(con);
     con->graphics->color = color;
+    ++con->assets_loaded;
 
 #if DEV_BUILD
     prv_refresh_watch_mtimes(con);
@@ -1683,6 +1684,38 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     }
 
     return true;
+}
+
+// ------------------------------------------------------------------
+// Assets pushed from another program (the editor's live edits)
+// ------------------------------------------------------------------
+
+void dtr_console_push_assets(dtr_console_t *dst, const dtr_console_t *src, uint32_t kinds)
+{
+    if (dst == NULL || src == NULL || dst == src || kinds == 0) {
+        return;
+    }
+    // Palette first, as for loading: the sheet's pixels are palette indices
+    if ((kinds & DTR_ASSET_PALETTE) != 0u) {
+        dtr_gfx_copy_palette(dst->graphics, src->graphics);
+    }
+    if ((kinds & DTR_ASSET_SHEET) != 0u && !dtr_gfx_copy_sheet(dst->graphics, src->graphics)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "push: out of memory copying the sheet");
+    }
+    if ((kinds & DTR_ASSET_FLAGS) != 0u) {
+        dtr_gfx_copy_flags(dst->graphics, src->graphics);
+    }
+    if ((kinds & DTR_ASSET_MAP) != 0u && !dtr_cart_copy_maps(dst->cart, src->cart)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "push: out of memory copying the maps");
+    }
+    // New patterns must not leave voices of the old ones playing
+    if ((kinds & DTR_ASSET_MUSIC) != 0u) {
+        dtr_synth_music_stop(dst->synth);
+    }
+    if ((kinds & (DTR_ASSET_SFX | DTR_ASSET_MUSIC)) != 0u) {
+        dtr_synth_api_copy(
+            dst->synth, src->synth, (kinds & DTR_ASSET_SFX) != 0u, (kinds & DTR_ASSET_MUSIC) != 0u);
+    }
 }
 
 // ------------------------------------------------------------------

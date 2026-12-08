@@ -5,15 +5,19 @@
 
 #include "console.h"
 #include "gamepad.h"
+#include "graphics.h"
 #include "host.h"
 #include "input.h"
 #include "mouse.h"
+#include "runtime.h"
 #include "test_harness.h"
 #include "touch.h"
 
 #include <SDL3/SDL.h>
 
 #define TEST_GAME_CART "test_host_game.json"
+#define TEST_CODE_CART "test_host_code.json"
+#define TEST_CODE_JS   "test_host_code.js"
 
 // ------------------------------------------------------------------
 // View layout (pure)
@@ -423,6 +427,173 @@ static void test_host_game_window_calls_and_lifecycle(void)
 }
 
 // ------------------------------------------------------------------
+// Playing the main program's cart as the game (the editor's Play)
+// ------------------------------------------------------------------
+
+/** Evaluate \p code in \p con and return it as an integer (-999 on an exception) */
+static int32_t prv_eval(dtr_console_t *con, const char *code)
+{
+    JSContext *ctx;
+    JSValue    val;
+    int32_t    out;
+
+    ctx = con->runtime->ctx;
+    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    out = -999;
+    if (!JS_IsException(val)) {
+        JS_ToInt32(ctx, &out, val);
+    } else {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    JS_FreeValue(ctx, val);
+    return out;
+}
+
+static void test_host_play_push_and_stop(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+    int32_t                     index;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    // Play starts a fresh program from the same cart, which takes the keyboard
+    index = dtr_host_play(host);
+    DTR_ASSERT(index > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT(game != main_con);
+    DTR_ASSERT_EQ_STR(game->cart_path, main_con->cart_path);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+
+    // Edits in the main program reach the game before its next frame
+    DTR_ASSERT(dtr_gfx_create_sheet(main_con->graphics, 16, 16, 8, 8));
+    dtr_gfx_sset(main_con->graphics, 3, 2, 1);
+    main_con->graphics->sheet.flags[1] = 0x81;
+    main_con->graphics->colors[1]      = 0x123456FFu;
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "map.create(6, 4, 'level'), map.set(1, 1, 7), 0"), 0);
+    DTR_ASSERT_EQ_INT(
+        prv_eval(main_con, "synth.set(5, [{pitch: 40, waveform: 1, volume: 5}], 8), 0"), 0);
+    dtr_host_push(host, DTR_ASSET_ALL);
+    DTR_ASSERT_EQ_INT(game->graphics->sheet.width, 0);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(host->pushes, 0);
+    DTR_ASSERT_EQ_INT(game->graphics->sheet.width, 16);
+    DTR_ASSERT_EQ_INT(dtr_gfx_sget(game->graphics, 3, 2), 1);
+    DTR_ASSERT_EQ_INT(game->graphics->sheet.flags[1], 0x81);
+    DTR_ASSERT_EQ_INT((int32_t)game->graphics->colors[1], 0x123456FF);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.width() * 10 + map.get(1, 1)"), 67);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "synth.get(5).speed"), 8);
+
+    // A push replaces the game's own changes; the main program's copy was never touched
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.set(1, 1, 9), map.get(1, 1)"), 9);
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "map.get(1, 1)"), 7);
+    dtr_host_push(host, DTR_ASSET_MAP);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.get(1, 1)"), 7);
+
+    // The game's view reports its zoom
+    DTR_ASSERT(dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 320.0f, 180.0f}, 1).w > 0.0f);
+    DTR_ASSERT_NEAR(host->programs[index].view.zoom, 1.0f, 0.001f);
+
+    // sys.restart() is playing again: still the game
+    game->restart = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(host->game, index);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+
+    // Esc stops the game while it has the keyboard, and the editor gets it back
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    dtr_host_set_focus(host, index);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_INT(host->game, -1);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    DTR_ASSERT(!main_con->keys->current[DTR_KEY_ESCAPE]);
+
+    // Pushes without a game do nothing
+    dtr_host_push(host, DTR_ASSET_SHEET);
+    DTR_ASSERT_EQ_INT(host->pushes, 0);
+
+    // Requests from a program's code take effect after the frame
+    dtr_host_request_game(host, true);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    dtr_host_request_game(host, false);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    // Playing and stopping many times leaves nothing behind (checked under ASan and leaks)
+    for (int32_t idx = 0; idx < 100; ++idx) {
+        DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+        if (idx % 10 == 0) {
+            DTR_ASSERT(dtr_host_iterate(host));
+        }
+        dtr_host_stop_game(host);
+    }
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+static void test_host_game_keeps_main_assets(void)
+{
+    static const char json[]            = "{\"display\":{\"width\":160,\"height\":90},"
+                                          "\"audio\":{\"channels\":0},\"code\":\"" TEST_CODE_JS "\"}";
+    static const char code[]            = "export function _init() {\n"
+                                          "    globalThis.seen = gfx.sheetW() > 0 ? gfx.sget(3, 2) : -1;\n"
+                                          "}\n";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_CART, json, sizeof(json) - 1));
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_JS, code, sizeof(code) - 1));
+    host = dtr_host_create(TEST_CODE_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "globalThis.seen"), -1);
+
+    // The game's code first runs on the main program's sheet, not the one on disk
+    DTR_ASSERT(dtr_gfx_create_sheet(main_con->graphics, 16, 16, 8, 8));
+    dtr_gfx_sset(main_con->graphics, 3, 2, 1);
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis.seen"), 1);
+
+    // Reloading its assets from disk (its file watcher, F6) gets the main program's back
+    dtr_gfx_sset(game->graphics, 3, 2, 0);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(dtr_gfx_sget(game->graphics, 3, 2), 0);
+    DTR_ASSERT(dtr_console_reload_assets(game));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(dtr_gfx_sget(game->graphics, 3, 2), 1);
+
+    // So does restarting
+    game->restart = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis.seen"), 1);
+
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(TEST_CODE_CART);
+    (void)SDL_RemovePath(TEST_CODE_JS);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Gamepads handed to a new program are not added twice
 // ------------------------------------------------------------------
 
@@ -489,6 +660,8 @@ int main(void)
     DTR_RUN_TEST(test_host_routes_keys_touch_and_text);
     DTR_RUN_TEST(test_host_game_window_calls_and_lifecycle);
     DTR_RUN_TEST(test_host_new_program_takes_gamepads);
+    DTR_RUN_TEST(test_host_play_push_and_stop);
+    DTR_RUN_TEST(test_host_game_keeps_main_assets);
 
     SDL_RemovePath(TEST_GAME_CART);
     SDL_Quit();

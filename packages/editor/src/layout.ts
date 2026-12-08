@@ -14,6 +14,8 @@ import {
     CH,
     MINIMAP_W,
     SCROLLBAR_W,
+    SIDE_W,
+    GAME_H,
     UI_NONE,
 } from './config.js';
 
@@ -23,6 +25,7 @@ export type Shell = Record<string, DithrUiRect>;
 let fbW = 0;
 let fbH = 0;
 let screen: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
+let side: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let cache: Record<string, Shell> = {};
 
 function sync() {
@@ -31,18 +34,43 @@ function sync() {
     if (w !== fbW || h !== fbH) {
         fbW = w;
         fbH = h;
-        screen = ui.rect(0, 0, w, h);
+        // The tabs on the left, the game and console column on the right
+        const sideW = Math.min(SIDE_W, Math.floor(w / 2));
+        screen = ui.rect(0, 0, w - sideW, h);
+        side = ui.rect(w - sideW, 0, sideW, h);
         cache = {};
     }
 }
 
-/** The whole framebuffer. */
+/** The area the tabs use: the framebuffer left of the side column. */
 export function screenRect(): DithrRect {
     sync();
     return screen;
 }
 
-/** Lay out `spec()` over the whole framebuffer, reusing the result for `key`. */
+/**
+ * The side column on the right: its header (`head`) with Play and Stop and
+ * the game's scale, the game panel (`game`), and the rest (`below`), which
+ * the console panel will use.
+ */
+export function sideShell(): Shell {
+    sync();
+    let shell = cache['#side'];
+    if (!shell) {
+        shell = ui.layout(side, {
+            dir: 'col',
+            children: [
+                { id: 'head', h: TAB_H },
+                { id: 'game', h: GAME_H },
+                { id: 'below', grow: 1 },
+            ],
+        });
+        cache['#side'] = shell;
+    }
+    return shell;
+}
+
+/** Lay out `spec()` over the tab area, reusing the result for `key`. */
 export function screenLayout(key: string, spec: () => DithrUiNode): Shell {
     sync();
     let shell = cache[key];

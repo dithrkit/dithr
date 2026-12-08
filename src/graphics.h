@@ -662,6 +662,30 @@ bool dtr_gfx_create_sheet(dtr_graphics_t *gfx,
                           int32_t         tile_w,
                           int32_t         tile_h);
 
+// ------------------------------------------------------------------------
+// Copying assets between programs (the editor's live edits)
+// ------------------------------------------------------------------------
+
+/**
+ * \brief           Make dst's sprite sheet a copy of src's (pixels and tile
+ *                  size; flags are copied by dtr_gfx_copy_flags)
+ * \return          false, leaving dst unchanged, if memory runs out
+ */
+bool dtr_gfx_copy_sheet(dtr_graphics_t *dst, const dtr_graphics_t *src);
+
+/**
+ * \brief           Copy every sprite's flags from src to dst
+ */
+void dtr_gfx_copy_flags(dtr_graphics_t *dst, const dtr_graphics_t *src);
+
+/**
+ * \brief           Copy the palette's colours and size from src to dst
+ *
+ * Only the colours change: dst's draw and screen palettes, transparency and
+ * drawing colour stay.
+ */
+void dtr_gfx_copy_palette(dtr_graphics_t *dst, const dtr_graphics_t *src);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

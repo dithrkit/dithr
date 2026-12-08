@@ -297,3 +297,41 @@ bool dtr_gfx_create_sheet(dtr_graphics_t *gfx,
 
     return true;
 }
+
+bool dtr_gfx_copy_sheet(dtr_graphics_t *dst, const dtr_graphics_t *src)
+{
+    dtr_sprite_sheet_t *sht;
+    uint8_t            *new_pixels;
+    size_t              size;
+
+    if (dst == NULL || src == NULL || dst == src) {
+        return false;
+    }
+    sht        = &dst->sheet;
+    new_pixels = NULL;
+    size       = (size_t)src->sheet.width * (size_t)src->sheet.height;
+    if (src->sheet.pixels != NULL && size > 0) {
+        new_pixels = DTR_MALLOC(size);
+        if (new_pixels == NULL) {
+            return false;
+        }
+        memcpy(new_pixels, src->sheet.pixels, size);
+    }
+    DTR_FREE(sht->pixels);
+    sht->pixels = new_pixels;
+    sht->width  = new_pixels != NULL ? src->sheet.width : 0;
+    sht->height = new_pixels != NULL ? src->sheet.height : 0;
+    sht->tile_w = src->sheet.tile_w;
+    sht->tile_h = src->sheet.tile_h;
+    sht->cols   = new_pixels != NULL ? src->sheet.cols : 0;
+    sht->rows   = new_pixels != NULL ? src->sheet.rows : 0;
+    sht->count  = new_pixels != NULL ? src->sheet.count : 0;
+    return true;
+}
+
+void dtr_gfx_copy_flags(dtr_graphics_t *dst, const dtr_graphics_t *src)
+{
+    if (dst != NULL && src != NULL && dst != src) {
+        memcpy(dst->sheet.flags, src->sheet.flags, sizeof(dst->sheet.flags));
+    }
+}

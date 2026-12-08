@@ -1622,13 +1622,18 @@ The engine emits the following events on the `evt` bus. Subscribe with
 
 ## Dev Keybindings (dev runtime only)
 
-These keybindings are available in the dev runtime (`dithrkit dev`) and in
-development builds:
+`dithrkit dev` opens the editor. Keys go to the editor or to the game,
+whichever has the keyboard: Play gives it to the game, and a click gives it to
+the editor or the game under the pointer.
 
-| Key | Action                                                    |
-| --- | --------------------------------------------------------- |
-| F4  | Undo last hot reload (revert to previous JS code)         |
-| F5  | Force hot reload (re-evaluate JS source from disk)        |
-| F6  | Reload assets only (sprites, maps, SFX, music) without JS |
-| F11 | Toggle fullscreen                                         |
-| Esc | Toggle pause                                              |
+| Key      | Editor has the keys | Game has the keys                                         |
+| -------- | ------------------- | --------------------------------------------------------- |
+| F5       | Play, or play again | Force hot reload (re-evaluate JS source from disk)        |
+| Shift+F5 | Stop the game       | Force hot reload, as F5                                   |
+| F4       | —                   | Undo last hot reload (revert to previous JS code)         |
+| F6       | —                   | Reload assets only (sprites, maps, SFX, music) without JS |
+| Esc      | Used by the editor  | Stop the game                                             |
+| F11      | Toggle fullscreen   | Toggle fullscreen                                         |
+
+A cart run directly by the dev runtime, `dithr-dev path/to/cart.json`, or by a
+development build has the game's keys, and Esc toggles pause.

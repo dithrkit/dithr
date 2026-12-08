@@ -151,6 +151,15 @@ static bool prv_is_space(char chr)
     return chr == ' ' || chr == '\t';
 }
 
+void dtr_gfx_copy_palette(dtr_graphics_t *dst, const dtr_graphics_t *src)
+{
+    if (dst == NULL || src == NULL || dst == src) {
+        return;
+    }
+    memcpy(dst->colors, src->colors, sizeof(dst->colors));
+    dst->palette_count = src->palette_count;
+}
+
 bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
 {
     uint32_t parsed[CONSOLE_PALETTE_SIZE];

@@ -26,6 +26,7 @@ void dtr_host_layout_view(dtr_host_view_t *view,
     int32_t scale;
 
     view->shrunk = false;
+    view->zoom   = 0.0f;
     if (view->panel.w <= 0.0f || view->panel.h <= 0.0f || width < 1 || height < 1) {
         view->rect = (SDL_FRect){view->panel.x, view->panel.y, 0.0f, 0.0f};
         return;
@@ -60,6 +61,7 @@ void dtr_host_layout_view(dtr_host_view_t *view,
         view->rect.h = px_h / px_y;
         view->rect.x = view->panel.x + SDL_floorf((panel_px_w - px_w) * 0.5f) / px_x;
         view->rect.y = view->panel.y + SDL_floorf((panel_px_h - px_h) * 0.5f) / px_y;
+        view->zoom   = (float)scale;
         return;
     }
 
@@ -76,6 +78,7 @@ void dtr_host_layout_view(dtr_host_view_t *view,
         view->rect.x = view->panel.x + (view->panel.w - view->rect.w) * 0.5f;
         view->rect.y = view->panel.y + (view->panel.h - view->rect.h) * 0.5f;
         view->shrunk = true;
+        view->zoom   = fit * px_x;
     }
 }
 
@@ -403,6 +406,11 @@ static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
     // The window exists before the cart's code first runs, as it may use it
     con->host = host;
     prv_add_connected_gamepads(con);
+    // The game starts with the main program's assets, not only those on disk
+    if (index == host->game) {
+        dtr_console_push_assets(con, dtr_host_main(host), DTR_HOST_GAME_ASSETS);
+        host->game_assets = con->assets_loaded;
+    }
     dtr_console_boot(con);
     return true;
 }
@@ -433,6 +441,10 @@ static void prv_stop(dtr_host_t *host, int32_t index)
     if (host->focus == index) {
         host->focus = DTR_HOST_MAIN;
     }
+    if (host->game == index) {
+        host->game   = -1;
+        host->pushes = 0;
+    }
     prv_sync_text_input(host);
 }
 
@@ -446,10 +458,16 @@ static bool prv_restart(dtr_host_t *host, int32_t index)
 {
     char cart_path[sizeof(host->programs[index].con->cart_path)];
     bool focused;
+    bool game;
 
     SDL_strlcpy(cart_path, host->programs[index].con->cart_path, sizeof(cart_path));
     focused = (host->focus == index);
+    game    = (host->game == index);
     prv_stop(host, index);
+    // The game restarting is the game playing again from the start
+    if (game) {
+        host->game = index;
+    }
     if (!prv_start(host, index, cart_path)) {
         return false;
     }
@@ -471,6 +489,7 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
         return NULL;
     }
     host->mouse_capture = -1;
+    host->game          = -1;
     host->frame_ns      = SDL_NS_PER_SECOND / 60;
     prog                = &host->programs[DTR_HOST_MAIN];
     if (options != NULL) {
@@ -561,8 +580,13 @@ void dtr_host_destroy(dtr_host_t *host)
     DTR_FREE(host);
 }
 
-int32_t
-dtr_host_add_program(dtr_host_t *host, const char *cart_path, const dtr_console_options_t *options)
+/**
+ * \brief           Start a program in a free slot; as the game if \p game
+ */
+static int32_t prv_add_program(dtr_host_t                  *host,
+                               const char                  *cart_path,
+                               const dtr_console_options_t *options,
+                               bool                         game)
 {
     if (host == NULL || cart_path == NULL) {
         return -1;
@@ -583,6 +607,10 @@ dtr_host_add_program(dtr_host_t *host, const char *cart_path, const dtr_console_
         if (options != NULL) {
             prog->options = *options;
         }
+        if (game) {
+            host->game   = idx;
+            host->pushes = 0;
+        }
         if (!prv_start(host, idx, cart_path)) {
             if (prog->con != NULL) {
                 prv_stop(host, idx);
@@ -592,6 +620,12 @@ dtr_host_add_program(dtr_host_t *host, const char *cart_path, const dtr_console_
         return idx;
     }
     return -1;
+}
+
+int32_t
+dtr_host_add_program(dtr_host_t *host, const char *cart_path, const dtr_console_options_t *options)
+{
+    return prv_add_program(host, cart_path, options, false);
 }
 
 void dtr_host_remove_program(dtr_host_t *host, int32_t index)
@@ -617,6 +651,57 @@ SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, in
     prv_pixel_scale(host, &px_x, &px_y);
     dtr_host_layout_view(&prog->view, prog->con->fb_width, prog->con->fb_height, px_x, px_y);
     return prog->view.rect;
+}
+
+int32_t dtr_host_play(dtr_host_t *host)
+{
+    dtr_console_options_t options;
+    char                  cart_path[sizeof(((dtr_console_t *)NULL)->cart_path)];
+    int32_t               index;
+
+    if (dtr_host_main(host) == NULL) {
+        return -1;
+    }
+    dtr_host_stop_game(host);
+    // The game runs the cart itself, with the sound muted if the main program's is
+    SDL_zero(options);
+    options.mute = host->programs[DTR_HOST_MAIN].options.mute;
+    SDL_strlcpy(cart_path, dtr_host_main(host)->cart_path, sizeof(cart_path));
+    index = prv_add_program(host, cart_path, &options, true);
+    if (index < 0) {
+        return -1;
+    }
+    dtr_host_set_focus(host, index);
+    return index;
+}
+
+void dtr_host_stop_game(dtr_host_t *host)
+{
+    if (host != NULL && host->game > DTR_HOST_MAIN) {
+        dtr_host_remove_program(host, host->game);
+    }
+}
+
+void dtr_host_request_game(dtr_host_t *host, bool play)
+{
+    if (host != NULL) {
+        host->game_request = play ? 1 : -1;
+    }
+}
+
+dtr_console_t *dtr_host_game(const dtr_host_t *host)
+{
+    if (host == NULL || host->game <= DTR_HOST_MAIN) {
+        return NULL;
+    }
+    return dtr_host_program(host, host->game);
+}
+
+void dtr_host_push(dtr_host_t *host, uint32_t kinds)
+{
+    if (dtr_host_game(host) != NULL) {
+        host->pushes |= kinds & (uint32_t)DTR_ASSET_ALL;
+    }
 }
 
 void dtr_host_set_focus(dtr_host_t *host, int32_t index)
@@ -866,6 +951,12 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 return;
             }
 #endif
+            // Esc stops the game when it has the keyboard; the game never sees it
+            if (event->key.scancode == SDL_SCANCODE_ESCAPE && host->game > DTR_HOST_MAIN &&
+                host->focus == host->game) {
+                dtr_host_stop_game(host);
+                return;
+            }
             // A key held down before focus moved repeats into a program that never saw it pressed
             if (event->key.repeat) {
                 dtr_key_t key = dtr_key_from_scancode(event->key.scancode);
@@ -1032,6 +1123,21 @@ bool dtr_host_iterate(dtr_host_t *host)
     now_ns = SDL_GetTicksNS();
     prv_measure_frame(host, now_ns);
 
+    // The main program's edits since the game's last frame, and all of its
+    // assets again if the game reloaded its own from disk (its file watcher, F6)
+    if (dtr_host_game(host) != NULL) {
+        dtr_console_t *game = dtr_host_game(host);
+
+        if (game->assets_loaded != host->game_assets) {
+            host->pushes |= DTR_HOST_GAME_ASSETS;
+            host->game_assets = game->assets_loaded;
+        }
+        if (host->pushes != 0u) {
+            dtr_console_push_assets(game, dtr_host_main(host), host->pushes);
+            host->pushes = 0;
+        }
+    }
+
     presented = false;
     for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
         dtr_host_program_t *prog = &host->programs[idx];
@@ -1071,6 +1177,20 @@ bool dtr_host_iterate(dtr_host_t *host)
         }
     }
 
+    // Play and Stop asked for by a program's code
+    if (host->game_request != 0 && dtr_host_main(host) != NULL) {
+        int32_t request = host->game_request;
+
+        host->game_request = 0;
+        if (request > 0) {
+            if (dtr_host_play(host) < 0) {
+                SDL_Log("The game could not start");
+            }
+        } else {
+            dtr_host_stop_game(host);
+        }
+    }
+
     return dtr_host_main(host) != NULL && dtr_host_main(host)->running;
 }
 
@@ -1078,9 +1198,20 @@ bool dtr_host_iterate(dtr_host_t *host)
 // Window requests from programs
 // ------------------------------------------------------------------
 
+/**
+ * \brief           Note a window call from a program that does not own the window
+ */
+static void prv_note_ignored(const dtr_host_t *host, const dtr_console_t *con, const char *call)
+{
+    if (host != NULL && con != NULL && con != dtr_host_main(host)) {
+        SDL_Log("%s ignored: the game is shown in the editor's panel", call);
+    }
+}
+
 bool dtr_host_set_fullscreen(dtr_host_t *host, const dtr_console_t *con, bool fullscreen)
 {
     if (host == NULL || host->window == NULL || con == NULL || con != dtr_host_main(host)) {
+        prv_note_ignored(host, con, "A fullscreen change");
         return false;
     }
     if (!SDL_SetWindowFullscreen(host->window, fullscreen)) {
@@ -1107,6 +1238,7 @@ bool dtr_host_set_window_size(dtr_host_t          *host,
     if (host == NULL || host->window == NULL || con == NULL || con != dtr_host_main(host) ||
         width < 1 || height < 1 || width > CONSOLE_MAX_WINDOW_SIZE ||
         height > CONSOLE_MAX_WINDOW_SIZE) {
+        prv_note_ignored(host, con, "A window resize");
         return false;
     }
     main_con = dtr_host_main(host);

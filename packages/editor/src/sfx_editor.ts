@@ -6,6 +6,7 @@
 
 import { files } from './project.js';
 import { st } from './state.js';
+import { pushAsset } from './live.js';
 import {
     CW,
     CH,
@@ -309,6 +310,7 @@ function setNoteField(noteIdx: number, field: string, value: number, data: SfxDa
     saveSfx(st.sfxSel, data);
     markSfxHasData(st.sfxSel);
     st.sfxDirty = true;
+    pushAsset('sfx');
 }
 
 /** Generate a pitch value from note name index (0-11) and internal octave. */
@@ -382,6 +384,7 @@ function sfxUndo() {
     st.sfxLoopEnd = prev.loopEnd;
     markSfxHasData(st.sfxSel);
     st.sfxDirty = true;
+    pushAsset('sfx');
     status('Undo');
 }
 
@@ -398,6 +401,7 @@ function sfxRedo() {
     st.sfxLoopEnd = next.loopEnd;
     markSfxHasData(st.sfxSel);
     st.sfxDirty = true;
+    pushAsset('sfx');
     status('Redo');
 }
 
@@ -480,6 +484,7 @@ export function updateSfxEditor(_dt: number) {
             sfxNames[st.sfxSel] = st.sfxRenameTxt;
             st.sfxRenaming = false;
             st.sfxDirty = true;
+            pushAsset('sfx');
         }
         return;
     }
@@ -574,6 +579,7 @@ export function updateSfxEditor(_dt: number) {
             saveSfx(st.sfxSel, data);
             markSfxHasData(st.sfxSel);
             st.sfxDirty = true;
+            pushAsset('sfx');
             status(`Pasted ${st.sfxNoteClip.length} notes at ${st.sfxNote}`);
         } else if (st.sfxClipboard) {
             pushSfxUndo();
@@ -583,6 +589,7 @@ export function updateSfxEditor(_dt: number) {
             st.sfxLoopEnd = st.sfxClipboard.loopEnd;
             markSfxHasData(st.sfxSel);
             st.sfxDirty = true;
+            pushAsset('sfx');
             status(`Pasted to SFX ${st.sfxSel}`);
         } else {
             status('Nothing to paste');
@@ -621,6 +628,7 @@ export function updateSfxEditor(_dt: number) {
             saveSfx(target, cloneSfx(data));
             markSfxHasData(target, true);
             st.sfxDirty = true;
+            pushAsset('sfx');
             status(`Duplicated SFX ${st.sfxSel} → ${target}`);
         } else {
             status('No empty SFX slot');
@@ -727,6 +735,7 @@ export function updateSfxEditor(_dt: number) {
         st.sfxSpeed = data.speed;
         saveSfx(st.sfxSel, data);
         st.sfxDirty = true;
+        pushAsset('sfx');
         return;
     }
     if (key.btnp(key.EQUALS)) {
@@ -736,6 +745,7 @@ export function updateSfxEditor(_dt: number) {
         st.sfxSpeed = data.speed;
         saveSfx(st.sfxSel, data);
         st.sfxDirty = true;
+        pushAsset('sfx');
         return;
     }
 
@@ -779,6 +789,7 @@ export function updateSfxEditor(_dt: number) {
                 for (let i = lo; i <= hi; i++) data.notes[i].waveform = nw;
                 saveSfx(st.sfxSel, data);
                 st.sfxDirty = true;
+                pushAsset('sfx');
                 status(`Wave ${getWaveNames()[nw]} (${lo}-${hi})`);
             } else {
                 const nw = (data.notes[st.sfxNote].waveform + 1) % 8;
@@ -804,6 +815,7 @@ export function updateSfxEditor(_dt: number) {
                 for (let i = lo; i <= hi; i++) data.notes[i].effect = nf;
                 saveSfx(st.sfxSel, data);
                 st.sfxDirty = true;
+                pushAsset('sfx');
                 status(`FX ${getFxNames()[nf]} (${lo}-${hi})`);
             } else {
                 const nf = (data.notes[st.sfxNote].effect + 1) % 8;
@@ -829,6 +841,7 @@ export function updateSfxEditor(_dt: number) {
                     for (let j = lo; j <= hi; j++) data.notes[j].volume = i;
                     saveSfx(st.sfxSel, data);
                     st.sfxDirty = true;
+                    pushAsset('sfx');
                     status(`Vol ${i} (${lo}-${hi})`);
                 } else {
                     setNoteField(st.sfxNote, 'volume', i);
@@ -867,6 +880,7 @@ export function updateSfxEditor(_dt: number) {
             saveSfx(st.sfxSel, data);
             markSfxHasData(st.sfxSel);
             st.sfxDirty = true;
+            pushAsset('sfx');
             clearSelection();
             status(`Cleared notes ${lo}-${hi}`);
         } else if (st.sfxField === 0) {
@@ -875,6 +889,7 @@ export function updateSfxEditor(_dt: number) {
             saveSfx(st.sfxSel, data);
             markSfxHasData(st.sfxSel);
             st.sfxDirty = true;
+            pushAsset('sfx');
         } else if (st.sfxField === 1) {
             setNoteField(st.sfxNote, 'waveform', 0, data);
         } else if (st.sfxField === 2) {
@@ -902,6 +917,7 @@ export function updateSfxEditor(_dt: number) {
         saveSfx(st.sfxSel, data);
         markSfxHasData(st.sfxSel);
         st.sfxDirty = true;
+        pushAsset('sfx');
         status(`Transpose ${dir > 0 ? '+1' : '-1'} (${lo}-${hi})`);
         return;
     }
@@ -953,6 +969,7 @@ export function updateSfxEditor(_dt: number) {
         }
         saveSfx(st.sfxSel, data);
         st.sfxDirty = true;
+        pushAsset('sfx');
         return;
     }
 
@@ -976,6 +993,7 @@ export function updateSfxEditor(_dt: number) {
                 saveSfx(st.sfxSel, data);
                 markSfxHasData(st.sfxSel, true);
                 st.sfxDirty = true;
+                pushAsset('sfx');
                 // Auto-advance cursor
                 if (st.sfxNote < 31) {
                     st.sfxNote++;
@@ -1010,6 +1028,7 @@ export function updateSfxEditor(_dt: number) {
                     for (let j = lo; j <= hi; j++) data.notes[j].waveform = i;
                     saveSfx(st.sfxSel, data);
                     st.sfxDirty = true;
+                    pushAsset('sfx');
                     status(`Wave ${getWaveNames()[i]} (${lo}-${hi})`);
                 } else {
                     setNoteField(st.sfxNote, 'waveform', i);
@@ -1031,6 +1050,7 @@ export function updateSfxEditor(_dt: number) {
                     for (let j = lo; j <= hi; j++) data.notes[j].effect = i;
                     saveSfx(st.sfxSel, data);
                     st.sfxDirty = true;
+                    pushAsset('sfx');
                     status(`FX ${getFxNames()[i]} (${lo}-${hi})`);
                 } else {
                     setNoteField(st.sfxNote, 'effect', i);
@@ -1135,6 +1155,7 @@ function handleMouse() {
                 saveSfx(st.sfxSel, data);
                 markSfxHasData(st.sfxSel, true);
                 st.sfxDirty = true;
+                pushAsset('sfx');
                 st.sfxNote = col;
             }
         }

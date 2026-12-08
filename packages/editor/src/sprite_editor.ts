@@ -9,6 +9,7 @@
 
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
+import { pushAsset } from './live.js';
 import {
     CW,
     CH,
@@ -92,6 +93,7 @@ const sprHist: StrokeHistory<SpriteOp> = createHistory<SpriteOp>(100);
 function sprCommit() {
     commit(sprHist);
     st.sprDirty = true;
+    pushAsset('sheet');
 }
 
 // ─── Dither patterns (4×4 bitmasks, MSB-first row order) ─────────────────────
@@ -749,9 +751,11 @@ export function updateSpriteEditor(dt: number) {
         sprHist.pending = [];
     }
 
-    // Commit stroke on mouse release
+    // Commit stroke on mouse release; the game sees a stroke as it is drawn
     if (!mBtn && sprHist.pending.length > 0) {
         sprCommit();
+    } else if (sprHist.pending.length > 0) {
+        pushAsset('sheet');
     }
 
     // Undo (Ctrl+Z)
@@ -760,6 +764,7 @@ export function updateSpriteEditor(dt: number) {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
         });
+        pushAsset('sheet');
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
@@ -768,6 +773,7 @@ export function updateSpriteEditor(dt: number) {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
         });
+        pushAsset('sheet');
     }
 
     // Save sprite sheet to disk (Ctrl+S)
@@ -804,6 +810,8 @@ export function updateSpriteEditor(dt: number) {
     const flag = ui.cell(flags, CW + 2, CH);
     if (ui.press('sprFlags', flags).pressed && flag) {
         gfx.fset(st.sprSel, gfx.fget(st.sprSel) ^ (1 << flag.col));
+        st.sprDirty = true;
+        pushAsset('flags');
     }
 
     // ── Tool switch (keyboard) ──

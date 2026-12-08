@@ -294,10 +294,47 @@ in the dev runtime. It is internal: the editor declares its types in
 `packages/editor/src/dev.d.ts`, and it is in neither `dithr.d.ts` nor the API
 reference.
 
-| Call                | Does                                                         |
-| ------------------- | ------------------------------------------------------------ |
-| `dev.layer(name?)`  | Draw into `'ui'` (the default) or `'content'`; returns which |
-| `dev.paletteSize()` | Colours in the project's palette                             |
+| Call                                 | Does                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`; returns which                                        |
+| `dev.paletteSize()`                  | Colours in the project's palette                                                                    |
+| `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
+| `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
+| `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
+| `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`) into the game |
+
+### Playing the game beside the editor
+
+The editor's screen is 800×450: the tabs on the left, and a right column of
+320 pixels with the game panel on top. Play (F5) asks the host to start the
+game once the frame ends (`dtr_host_request_game`). The host makes a fresh
+program from the project's `cart.json`, as the player would, records it as the
+game (`host->game`) and gives it the keyboard. The game loads its assets from
+disk, so Play first saves the editor's unsaved assets. Before the game's code
+first runs, the host also copies the editor's palette, sheet, flags, maps and
+sound effects over them (`DTR_HOST_GAME_ASSETS`), which covers a PNG sheet the
+editor cannot save yet. It does so again whenever the game reloads its assets
+from disk: when it restarts, when its file watcher sees a saved asset, or on
+F6.
+
+- **The panel.** Each frame the editor passes its game panel to
+  `dev.gameView`. The host lays the game out in it (`dtr_host_layout_view`:
+  fit or a fixed scale) and draws the game's own texture there, over the
+  editor's screen, so the game keeps its palette and resolution.
+- **Live edits.** After an edit the editor calls `dev.push(kind)`. The host
+  collects the kinds and, before the game's next frame, copies them from the
+  editor's console into the game's (`dtr_console_push_assets`): the sheet
+  pixels, the flags, every map level (with object props copied between the
+  two JavaScript contexts), the SFX bank, the music patterns or the palette.
+  A push replaces whatever the game had, including its own changes.
+- **Code.** The game is an ordinary program of the dev runtime, so its file
+  watcher hot-reloads it when `dithrkit dev` rebuilds the code.
+- **Stopping.** Esc while the game has the keys, Shift+F5 in the editor or the
+  Stop button
+  destroys the game program. Only its copies changed, so nothing it did
+  survives. `sys.quit()` in the game stops it too, and `sys.restart()` plays it
+  again from the start. Its fullscreen and window-size calls are ignored with a
+  note in the log, as only the editor owns the window.
 
 ## Hot Reload (`console.c`)
 
