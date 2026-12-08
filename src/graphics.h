@@ -146,6 +146,9 @@ struct dtr_graphics {
     // RGBA colours for each palette slot
     uint32_t colors[CONSOLE_PALETTE_SIZE];
 
+    // Slots 0..palette_count-1 hold the palette; PNG sheets quantise to these
+    int32_t palette_count;
+
     // Transparency flags (one per palette slot)
     bool transparent[CONSOLE_PALETTE_SIZE];
 
@@ -505,6 +508,34 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx);
 // ------------------------------------------------------------------------
 
 void dtr_gfx_init_default_palette(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Load a palette from palette.hex text (the Lospec format)
+ *
+ * One colour per line as six hex digits, `rrggbb`, with an optional leading
+ * `#`. Blank lines and spaces around a colour are ignored. The colours fill
+ * slots from 0, the remaining slots turn black, and PNG sprite sheets loaded
+ * afterwards are quantised to the file's colours only.
+ *
+ * \param[in]       gfx: Graphics state
+ * \param[in]       text: File contents (need not be NUL-terminated)
+ * \param[in]       len: Length of text in bytes
+ * \return          false, leaving the palette unchanged, if the text has no
+ *                  colours, more than CONSOLE_PALETTE_SIZE, or any other line
+ */
+bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len);
+
+/**
+ * \brief           Set the colour of one palette slot
+ *
+ * Only the colour changes: PNG sheets still quantise to the first
+ * palette_count slots.
+ *
+ * \param[in]       gfx: Graphics state
+ * \param[in]       idx: Slot, 0 to CONSOLE_PALETTE_SIZE - 1; others are ignored
+ * \param[in]       rgb: Colour as 0xRRGGBB; higher bits are ignored
+ */
+void dtr_gfx_pal_set(dtr_graphics_t *gfx, int32_t idx, uint32_t rgb);
 
 // ------------------------------------------------------------------------
 // Sprite sheet loading

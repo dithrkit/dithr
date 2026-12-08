@@ -175,6 +175,134 @@ static void test_gfx_draw_pal(void)
     DTR_PASS();
 }
 
+static void test_gfx_palette_hex(void)
+{
+    static const char TEXT[] = "#000000\n1d2b53\r\n\n  7E2553  \nffffff";
+    dtr_graphics_t   *gfx    = dtr_gfx_create(TW, TH);
+
+    DTR_ASSERT_EQ_INT(gfx->palette_count, CONSOLE_PALETTE_SIZE);
+    DTR_ASSERT(dtr_gfx_load_palette_hex(gfx, TEXT, sizeof(TEXT) - 1));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 4);
+    DTR_ASSERT_EQ_INT(gfx->colors[0], 0x000000FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0x1D2B53FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[2], 0x7E2553FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[3], 0xFFFFFFFF);
+    // The slots after the palette turn black
+    DTR_ASSERT_EQ_INT(gfx->colors[4], 0x000000FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[CONSOLE_PALETTE_SIZE - 1], 0x000000FF);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_palette_hex_rejects(void)
+{
+    static const char *const BAD[] = {
+        "",
+        "\n \n",
+        "12345",
+        "1234567",
+        "12345g\n",
+        "##123456",
+        "0x123456",
+        "123456 ff",
+        "12 34 56",
+    };
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint32_t        before;
+    char            big[CONSOLE_PALETTE_SIZE * 7 + 8];
+    size_t          len;
+
+    before = gfx->colors[1];
+    for (size_t idx = 0; idx < sizeof(BAD) / sizeof(BAD[0]); ++idx) {
+        DTR_ASSERT(!dtr_gfx_load_palette_hex(gfx, BAD[idx], strlen(BAD[idx])));
+    }
+    // A NUL inside a line, and no text at all
+    DTR_ASSERT(!dtr_gfx_load_palette_hex(gfx,
+                                         "12\0"
+                                         "456",
+                                         6));
+    DTR_ASSERT(!dtr_gfx_load_palette_hex(gfx, NULL, 0));
+    DTR_ASSERT(!dtr_gfx_load_palette_hex(NULL, "123456", 6));
+    DTR_ASSERT_EQ_INT(gfx->colors[1], before);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, CONSOLE_PALETTE_SIZE);
+
+    // Exactly CONSOLE_PALETTE_SIZE colours load; one more does not
+    len = 0;
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        memcpy(big + len, "a0b0c0\n", 7);
+        len += 7;
+    }
+    DTR_ASSERT(dtr_gfx_load_palette_hex(gfx, big, len));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, CONSOLE_PALETTE_SIZE);
+    memcpy(big + len, "a0b0c0", 6);
+    DTR_ASSERT(!dtr_gfx_load_palette_hex(gfx, big, len + 6));
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_pal_set(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    DTR_ASSERT(dtr_gfx_load_palette_hex(gfx, "000000\nffffff", 13));
+    dtr_gfx_pal_set(gfx, 1, 0xFF004D);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0xFF004DFF);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+
+    // A slot past the end changes colour but the palette does not grow; bits
+    // above 0xFFFFFF are ignored
+    dtr_gfx_pal_set(gfx, 5, 0xAB29ADFF);
+    DTR_ASSERT_EQ_INT(gfx->colors[5], 0x29ADFFFF);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+
+    // Slots out of range are ignored
+    dtr_gfx_pal_set(gfx, -1, 0x123456);
+    dtr_gfx_pal_set(gfx, CONSOLE_PALETTE_SIZE, 0x123456);
+    dtr_gfx_pal_set(NULL, 0, 0x123456);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+
+    // The new colour reaches the screen at the next flip
+    dtr_gfx_cls(gfx, 1);
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT(gfx->pixels[0], 0xFF004DFF);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_png_quantises_to_palette(void)
+{
+    // Black is not in this palette, so a black pixel takes grey (slot 1), not a black spare slot
+    uint8_t         rgba[8 * 8 * 4];
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    memset(rgba, 0, sizeof(rgba));
+    for (int32_t idx = 0; idx < 8 * 8; ++idx) {
+        rgba[idx * 4 + 3] = 255;
+    }
+    rgba[4] = 250; // pixel 1 is near white
+    rgba[5] = 250;
+    rgba[6] = 250;
+    DTR_ASSERT(dtr_gfx_load_palette_hex(gfx, "ffffff\n808080", 13));
+    DTR_ASSERT(dtr_gfx_load_sheet(gfx, rgba, 8, 8, 8, 8));
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 1);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[1], 0);
+
+    // A slot set past the palette's end is not matched, even when it is closer
+    dtr_gfx_pal_set(gfx, 2, 0x000000);
+    DTR_ASSERT(dtr_gfx_load_sheet(gfx, rgba, 8, 8, 8, 8));
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 1);
+    // A slot inside it is matched by its new colour
+    dtr_gfx_pal_set(gfx, 0, 0x000000);
+    DTR_ASSERT(dtr_gfx_load_sheet(gfx, rgba, 8, 8, 8, 8));
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 0);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_gfx_transparency(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -3297,6 +3425,10 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_camera);
     DTR_RUN_TEST(test_gfx_clip);
     DTR_RUN_TEST(test_gfx_draw_pal);
+    DTR_RUN_TEST(test_gfx_palette_hex);
+    DTR_RUN_TEST(test_gfx_palette_hex_rejects);
+    DTR_RUN_TEST(test_gfx_pal_set);
+    DTR_RUN_TEST(test_gfx_png_quantises_to_palette);
     DTR_RUN_TEST(test_gfx_transparency);
     DTR_RUN_TEST(test_gfx_color);
     DTR_RUN_TEST(test_gfx_cursor);

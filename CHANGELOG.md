@@ -14,6 +14,15 @@
 - `audio.sfx` and `audio.music` in `cart.json` load the editor's `sfx.json`
   and `music.json` into the synth when the cart starts, and again when they
   change during development. `mus.play(n)` plays the patterns.
+- `display.palette` in `cart.json` names a `palette.hex` file, the format
+  Lospec palettes are downloaded in: one `rrggbb` colour per line, up to 256.
+  Its colours replace the built-in ones, the slots after them are black, and
+  PNG sprite sheets are matched to its colours only. A malformed file is
+  skipped with a log message. Colour 0 is still transparent in sprites by
+  default. Carts without one keep the built-in palette for now.
+- `gfx.palSet(index, rgb)` sets a palette slot's colour while the game runs,
+  for fades and colour cycling. It throws a `TypeError` unless both arguments
+  are numbers.
 
 ### Changed
 

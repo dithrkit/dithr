@@ -275,6 +275,30 @@ static void test_gfx_pal(void)
     DTR_PASS();
 }
 
+static void test_gfx_pal_set(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc, "gfx.palSet(3, 0xFF004D)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->colors[3], 0xFF004DFF);
+    // A missing or non-number argument throws and changes nothing
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "[() => gfx.palSet(3), () => gfx.palSet(3, '#ff004d'),"
+                             " () => gfx.palSet(3, undefined), () => gfx.palSet('3', 0),"
+                             " () => gfx.palSet(3, Symbol())].every((fn) => {"
+                             " try { fn(); return false; }"
+                             " catch (e) { return e instanceof TypeError; } })"));
+    // A slot out of range changes nothing
+    prv_eval_void(tc, "gfx.palSet(-1, 0x123456)");
+    prv_eval_void(tc, "gfx.palSet(256, 0x123456)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->colors[3], 0xFF004DFF);
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.palSet(4, 0x29ADFF) === undefined"));
+    DTR_ASSERT_EQ_INT(tc->con.graphics->colors[4], 0x29ADFFFF);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_peek_poke(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1548,6 +1572,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_clip);
     DTR_RUN_TEST(test_gfx_camera);
     DTR_RUN_TEST(test_gfx_pal);
+    DTR_RUN_TEST(test_gfx_pal_set);
     DTR_RUN_TEST(test_gfx_peek_poke);
     DTR_RUN_TEST(test_gfx_spr_batch_bounds);
     DTR_RUN_TEST(test_gfx_color);

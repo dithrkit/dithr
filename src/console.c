@@ -1665,12 +1665,50 @@ static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
     SDL_free(json);
 }
 
+/**
+ * \brief           Load the cart's palette.hex (display.palette), if it names one
+ *
+ * A file that cannot be read or parsed is skipped with a log message, and the
+ * palette stays as it was.
+ */
+static void prv_load_palette(dtr_console_t *con)
+{
+    char   path[1024];
+    char  *text;
+    size_t len;
+
+    if (con->cart->palette_path[0] == '\0') {
+        return;
+    }
+    if (!prv_validate_asset_path(
+            con->cart->palette_path, con->cart->base_path, path, sizeof(path))) {
+        SDL_LogError(
+            SDL_LOG_CATEGORY_APPLICATION, "Rejected palette path: %s", con->cart->palette_path);
+        return;
+    }
+    text = (char *)SDL_LoadFile(path, &len);
+    if (text == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read %s", path);
+        return;
+    }
+    if (!dtr_gfx_load_palette_hex(con->graphics, text, len)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Rejected %s: expected 1 to %d lines of rrggbb",
+                     path,
+                     CONSOLE_PALETTE_SIZE);
+    }
+    SDL_free(text);
+}
+
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
     dtr_cart_t *cart;
     char        path_buf[1024];
 
     cart = con->cart;
+
+    // Palette first, so a PNG sprite sheet is quantised to it
+    prv_load_palette(con);
 
     // Sprites: load sheet from PNG or hex file
     if (cart->sprite_sheet_path[0] != '\0') {

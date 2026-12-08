@@ -43,7 +43,6 @@ void dtr_cart_defaults(dtr_cart_t *cart)
     cart->display.window_width  = 0;
     cart->display.window_height = 0;
     cart->display.scale_mode    = 0; // integer
-    cart->display.palette       = 0;
     cart->display.fullscreen    = false;
     cart->display.pause_key     = true;
 
@@ -174,9 +173,19 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         cart->display.height        = prv_json_int(ctx, sub, "height", CONSOLE_FB_HEIGHT);
         cart->display.window_width  = prv_json_int(ctx, sub, "windowWidth", 0);
         cart->display.window_height = prv_json_int(ctx, sub, "windowHeight", 0);
-        cart->display.palette       = prv_json_int(ctx, sub, "palette", 0);
         cart->display.fullscreen    = prv_json_bool(ctx, sub, "fullscreen", false);
         cart->display.pause_key     = prv_json_bool(ctx, sub, "pauseKey", true);
+
+        // palette: a palette.hex path; anything else (such as the old number) is ignored
+        {
+            JSValue pal = JS_GetPropertyStr(ctx, sub, "palette");
+
+            if (JS_IsString(pal)) {
+                prv_json_str(
+                    ctx, sub, "palette", cart->palette_path, sizeof(cart->palette_path), "");
+            }
+            JS_FreeValue(ctx, pal);
+        }
 
         // scaleMode: "integer" (default), "letterbox", "stretch", "overscan"
         {

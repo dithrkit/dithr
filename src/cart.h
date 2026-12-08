@@ -76,8 +76,7 @@ typedef struct dtr_cart_display {
     int32_t palette_size;
     int32_t window_width;  // 0 = derive from framebuffer (see dtr_cart_validate)
     int32_t window_height; // 0 = derive from framebuffer (see dtr_cart_validate)
-    int32_t palette;
-    int32_t scale_mode; // 0=integer (default), 1=letterbox, 2=stretch, 3=overscan
+    int32_t scale_mode;    // 0=integer (default), 1=letterbox, 2=stretch, 3=overscan
     bool    fullscreen;
     bool    pause_key;
     char    window_title[128];
@@ -175,6 +174,7 @@ struct dtr_cart {
     // Asset paths from cart.json
     char sprite_sheet_path[512];
     char sprite_flags_path[512];
+    char palette_path[512];     /**< display.palette: palette.hex */
     char synth_sfx_path[512];   /**< audio.sfx: the editor's sfx.json */
     char synth_music_path[512]; /**< audio.music: the editor's music.json */
     char code_path[512];

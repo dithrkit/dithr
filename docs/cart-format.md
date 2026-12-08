@@ -37,6 +37,7 @@ my-game/
         "windowHeight": 540, // initial window / web size cap (default height x 3)
         "fullscreen": false, // start fullscreen on native platforms
         "scaleMode": "integer", // "integer", "letterbox", "stretch", or "overscan"
+        "palette": "palette.hex", // the cart's colours (see Palette below)
     },
 
     // --- Timing ---
@@ -99,6 +100,7 @@ my-game/
 | `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                    |
 | `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                   |
 | `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`            |
+| `display.palette`        | string | —            | Palette file (see [Palette](#palette))                              |
 | `timing.fps`             | int    | 60           | Target frames per second                                            |
 | `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                 |
 | `sprites.sheet`          | string | —            | Path to sprite sheet PNG (relative to cart.json)                    |
@@ -211,6 +213,37 @@ must be an object. A map has at most 8 layers and an object layer at most 512
 objects. A file that breaks any of these rules is skipped with a log message,
 and its slot stays empty.
 
+### Palette
+
+`display.palette` names the cart's palette file, `palette.hex` by
+convention, relative to `cart.json`. It uses the format Lospec palettes are
+downloaded in: one colour per line as six hex digits, `rrggbb`.
+
+```text
+000000
+1d2b53
+7e2553
+008751
+```
+
+- Line _n_ (counting from 0) is colour _n_, the number drawing functions
+  take. A file holds 1 to 256 colours.
+- A `#` before the digits, blank lines and spaces around a colour are
+  allowed, and so are LF, CRLF or CR line endings and a UTF-8 byte order mark.
+  Any other line rejects the whole file, which is skipped with a log message.
+- Slots after the file's last colour are black.
+- A PNG sprite sheet is matched to the file's colours only. Its transparent
+  pixels become colour 0.
+- Colour 0 is transparent when sprites are drawn, until `gfx.palt(0, false)`
+  says otherwise. Many downloaded palettes start with a colour you will want
+  to draw, so put the colour you use for transparency, often black, on the
+  first line.
+- `gfx.palSet(index, rgb)` changes a colour while the game runs. The file's
+  colours come back when the cart's assets reload during development.
+
+A cart without `display.palette` uses the engine's built-in 256-colour
+palette.
+
 ### Sound and music
 
 `audio.sfx` and `audio.music` name the files the editor's sound and music
@@ -249,7 +282,8 @@ top-to-bottom in tile-sized cells. For example, with 8×8 tiles on a 128×128
 sheet, sprite index 0 is the top-left 8×8 tile, index 1 is the next tile to
 the right, and so on.
 
-The image is decoded into an indexed pixel buffer using the engine's palette.
+The image is decoded into an indexed pixel buffer: each pixel becomes the
+nearest colour in the cart's [palette](#palette).
 
 ## Persistence
 

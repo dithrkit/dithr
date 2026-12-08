@@ -245,10 +245,22 @@ row-major order.
 
 ### Palette
 
-| Function | Parameters            | Returns | Description                                                                                       |
-| -------- | --------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `pal`    | `src?, dst?, screen?` | —       | Remap a colour. No arguments resets all remappings. `screen` 0 = draw palette, 1 = screen palette |
-| `palt`   | `col?, transparent?`  | —       | Mark a colour as transparent. No arguments resets all                                             |
+| Function | Parameters            | Returns | Description                                                                                                                                                |
+| -------- | --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pal`    | `src?, dst?, screen?` | —       | Remap a colour. No arguments resets all remappings. `screen` 0 = draw palette, 1 = screen palette                                                          |
+| `palt`   | `col?, transparent?`  | —       | Mark a colour as transparent. No arguments resets all                                                                                                      |
+| `palSet` | `index, rgb`          | —       | Set the colour of palette slot `index` to `rgb`, written `0xRRGGBB`. Throws a `TypeError` unless both are numbers; an index outside the palette is ignored |
+
+The palette's colours come from the cart's `palette.hex` (see
+[Cart Format](cart-format.md#palette)). `gfx.palSet` changes them while the
+game runs, for fades and colour cycling. `gfx.pal` remaps which colour a slot
+draws as, without changing any colour.
+
+```js
+// Fade slot 7 from white to black over the first 60 frames
+const level = Math.max(0, 255 - sys.frame() * 4);
+gfx.palSet(7, (level << 16) | (level << 8) | level);
+```
 
 ### State
 

@@ -136,6 +136,8 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
 {
     int32_t idx;
 
+    gfx->palette_count = CONSOLE_PALETTE_SIZE;
+
     // Copy known entries
     for (idx = 0; idx < 32 && idx < CONSOLE_PALETTE_SIZE; ++idx) {
         gfx->colors[idx] = DEFAULT_PALETTE[idx];
@@ -208,6 +210,102 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
         gfx->colors[idx] =
             ((uint32_t)rval << 24) | ((uint32_t)gval << 16) | ((uint32_t)bval << 8) | 0xFF;
     }
+}
+
+/** The value of a hex digit, or -1 if \p chr is not one. */
+static int32_t prv_hex_digit(char chr)
+{
+    if (chr >= '0' && chr <= '9') {
+        return chr - '0';
+    }
+    if (chr >= 'a' && chr <= 'f') {
+        return chr - 'a' + 10;
+    }
+    if (chr >= 'A' && chr <= 'F') {
+        return chr - 'A' + 10;
+    }
+    return -1;
+}
+
+static bool prv_is_space(char chr)
+{
+    return chr == ' ' || chr == '\t';
+}
+
+bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
+{
+    uint32_t parsed[CONSOLE_PALETTE_SIZE];
+    int32_t  count;
+    size_t   pos;
+
+    if (gfx == NULL || text == NULL) {
+        return false;
+    }
+
+    count = 0;
+    pos   = 0;
+    // Skip a UTF-8 byte order mark, which some editors write
+    if (len >= 3 && (uint8_t)text[0] == 0xEFu && (uint8_t)text[1] == 0xBBu &&
+        (uint8_t)text[2] == 0xBFu) {
+        pos = 3;
+    }
+    while (pos < len) {
+        size_t   start;
+        size_t   end;
+        uint32_t rgb;
+
+        start = pos;
+        while (pos < len && text[pos] != '\n' && text[pos] != '\r') {
+            ++pos;
+        }
+        end = pos;
+        ++pos; // past the line ending; a CR LF pair leaves a blank line
+
+        while (start < end && prv_is_space(text[start])) {
+            ++start;
+        }
+        while (end > start && prv_is_space(text[end - 1])) {
+            --end;
+        }
+        if (start == end) {
+            continue;
+        }
+        if (text[start] == '#') {
+            ++start;
+        }
+        if (end - start != 6 || count >= CONSOLE_PALETTE_SIZE) {
+            return false;
+        }
+
+        rgb = 0;
+        for (size_t cur = start; cur < end; ++cur) {
+            int32_t digit = prv_hex_digit(text[cur]);
+
+            if (digit < 0) {
+                return false;
+            }
+            rgb = (rgb << 4) | (uint32_t)digit;
+        }
+        parsed[count] = rgb;
+        ++count;
+    }
+    if (count == 0) {
+        return false;
+    }
+
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        gfx->colors[idx] = (idx < count) ? ((parsed[idx] << 8) | 0xFFu) : 0x000000FFu;
+    }
+    gfx->palette_count = count;
+    return true;
+}
+
+void dtr_gfx_pal_set(dtr_graphics_t *gfx, int32_t idx, uint32_t rgb)
+{
+    if (gfx == NULL || idx < 0 || idx >= CONSOLE_PALETTE_SIZE) {
+        return;
+    }
+    gfx->colors[idx] = ((rgb & 0xFFFFFFu) << 8) | 0xFFu;
 }
 
 // ------------------------------------------------------------------
