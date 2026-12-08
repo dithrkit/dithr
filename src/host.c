@@ -639,7 +639,7 @@ void dtr_host_destroy(dtr_host_t *host)
     for (int32_t idx = 0; idx < host->changed_count; ++idx) {
         DTR_FREE(host->changed[idx]);
     }
-    DTR_FREE(host->changed);
+    DTR_FREE((void *)host->changed);
 #endif
     DTR_FREE(host);
 }
@@ -1461,7 +1461,7 @@ static void prv_add_changed(void *userdata, const char *path)
         char  **grown;
 
         cap   = host->changed_cap > 0 ? host->changed_cap * 2 : 16;
-        grown = DTR_REALLOC(host->changed, (size_t)cap * sizeof(*grown));
+        grown = DTR_REALLOC((void *)host->changed, (size_t)cap * sizeof(*grown));
         if (grown == NULL) {
             return;
         }
