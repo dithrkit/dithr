@@ -12,6 +12,7 @@
 #include "gamepad.h"
 #include "graphics.h"
 #include "input.h"
+#include "map_json.h"
 #include "mouse.h"
 #include "runtime.h"
 #include "touch.h"
@@ -24,6 +25,7 @@
 
 static void prv_console_cleanup(dtr_console_t *con);
 static bool prv_load_cart_assets(dtr_console_t *con);
+static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx);
 static void prv_render_pause_overlay(dtr_console_t *con);
 static void prv_render_error_overlay(dtr_console_t *con);
 static void prv_present_frame(dtr_console_t *con);
@@ -1580,6 +1582,37 @@ void dtr_console_destroy(dtr_console_t *con)
 // Internal: load cart assets
 // ------------------------------------------------------------------
 
+/**
+ * \brief           Load a map saved by the editor (map.json) into map slot \p idx
+ */
+static void prv_load_map_json(dtr_console_t *con, const char *path, int32_t idx)
+{
+    char            *json;
+    size_t           len;
+    dtr_map_level_t *level;
+
+    json = (char *)SDL_LoadFile(path, &len);
+    if (json == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read map: %s", path);
+        return;
+    }
+    level = NULL;
+    if (!dtr_map_json_parse(con->runtime->ctx,
+                            json,
+                            len,
+                            con->cart->sprites.tile_w,
+                            con->cart->sprites.tile_h,
+                            &level)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map: %s", path);
+    } else {
+        if (level->name[0] == '\0') {
+            SDL_snprintf(level->name, sizeof(level->name), "map_%d", (int)idx);
+        }
+        con->cart->maps[idx] = level;
+    }
+    SDL_free(json);
+}
+
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
     dtr_cart_t *cart;
@@ -1678,7 +1711,9 @@ skip_flags:
             }
 
             // Detect format by extension
-            if (src_len > 4 && SDL_strcmp(src + src_len - 4, ".tmj") == 0) {
+            if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".json") == 0) {
+                prv_load_map_json(con, path_buf, idx);
+            } else if (src_len > 4 && SDL_strcmp(src + src_len - 4, ".tmj") == 0) {
                 dtr_import_tiled(path_buf, &cart->maps[idx], con->runtime->ctx);
             } else if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".ldtk") == 0) {
                 dtr_import_ldtk(path_buf, &cart->maps[idx], con->runtime->ctx);

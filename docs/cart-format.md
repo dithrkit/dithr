@@ -82,7 +82,7 @@ my-game/
     // --- Entry point ---
     "code": "src/main.js",
 
-    // --- Maps (Tiled export) ---
+    // --- Maps (map.json from the editor, or a Tiled / LDtk export) ---
     "maps": [],
 }
 ```
@@ -113,7 +113,7 @@ my-game/
 | `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                 |
 | `input.default_mappings` | object | `{}`         | Action name → array of binding strings                   |
 | `code`                   | string | —            | Path to the main JS file (relative to cart.json)         |
-| `maps`                   | array  | `[]`         | Tiled map data (see below)                               |
+| `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                       |
 
 ### Scaling and window size
 
@@ -161,6 +161,60 @@ button and the "Made with Dithr" link:
 
 Portals provide their own fullscreen controls and may not allow outbound links,
 so `"auto"` hides the footer in their iframes. Any other value fails the export.
+
+### Maps
+
+`maps` lists map files, relative to `cart.json`. The first is the current map
+at start; `map.load(name)` switches to another by its `name` (a file without
+one is named `map_<index>`, counting from 0). The engine reads:
+
+- **`.json`** — the format the editor saves (`map.json`), which is also what
+  `map.data()` returns:
+
+    ```json
+    {
+        "name": "start",
+        "width": 4,
+        "height": 2,
+        "tileW": 8,
+        "tileH": 8,
+        "layers": [
+            {
+                "name": "ground",
+                "type": "tilelayer",
+                "data": [1, 1, 1, 1, 0, 2, 2, 0]
+            },
+            {
+                "name": "things",
+                "type": "objectgroup",
+                "objects": [
+                    {
+                        "name": "player_spawn",
+                        "type": "spawn",
+                        "x": 16,
+                        "y": 32,
+                        "w": 8,
+                        "h": 8,
+                        "props": {}
+                    }
+                ]
+            }
+        ]
+    }
+    ```
+
+    `width` and `height` are required (1–4096 cells), though the file is
+    parsed in the cart's JS heap, so a map near that size can run out of
+    memory. `tileW` and `tileH`
+    default to the sprite tile size, and a tile layer's own `width` and
+    `height` default to the map's. A tile layer's `data` holds exactly
+    `width × height` tile indices, row by row; a layer without `data` starts
+    empty. Every object field is optional (a `null` number counts as missing),
+    and `props` must be an object. A map has at most 8 layers and an object
+    layer at most 512 objects. A file that breaks any of these rules is skipped
+    with a log message, and its slot stays empty.
+
+- **`.tmj`** / **`.ldtk`** — Tiled and LDtk exports.
 
 ### Binding string format
 

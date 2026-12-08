@@ -206,12 +206,12 @@ gfx.spr(1, 20, 10, 1, 1); // sprite 1, normal size
 
 ### Tilemaps
 
-Export maps from [Tiled](https://www.mapeditor.org/) as `.tmj` (JSON) and
-reference them in `cart.json`:
+Draw maps in the editor, which saves them as `map.json`, and reference them in
+`cart.json`:
 
 ```json
 {
-    "maps": ["assets/maps/level.tmj"]
+    "maps": ["map.json"]
 }
 ```
 

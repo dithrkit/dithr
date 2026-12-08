@@ -226,6 +226,13 @@ void        dtr_cart_destroy(dtr_cart_t *cart);
 void        dtr_cart_free_map(dtr_cart_t *cart, int32_t idx);
 
 /**
+ * \brief           Free a map level, its layers, tiles and objects
+ * \param[in]       level: Level to free; NULL is ignored
+ * \param[in]       ctx: JS context that owns the objects' props, or NULL
+ */
+void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx);
+
+/**
  * \brief           Move map object properties to a new JS context
  *
  * Map object `props` are JS values owned by the runtime that imported the

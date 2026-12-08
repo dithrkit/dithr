@@ -7,6 +7,10 @@
 - `touch_demo` example: each finger draws a coloured trail, and taps are
   logged with their position. The browser smoke test now checks touch
   positions on this cart.
+- `cart.json` `maps` loads the editor's `map.json` format (the same object
+  `map.data()` returns), so maps drawn in the editor work in a cart without a
+  Tiled or LDtk export. Malformed files are skipped with a log message; see
+  `docs/cart-format.md`.
 
 ### Removed
 
