@@ -12,7 +12,7 @@ import {
 } from './config.js';
 import { editRows, editCols } from './layout.js';
 
-const IS_MAC = sys.platform() === 'macos';
+export const IS_MAC = sys.platform() === 'macos';
 export const MOD_NAME = IS_MAC ? 'Cmd' : 'Ctrl';
 
 export function modKey() {

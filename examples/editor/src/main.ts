@@ -14,7 +14,15 @@ import {
     GUTFG,
 } from './config.js';
 import { screenLayout, screenRect, fillRect } from './layout.js';
-import { ensureVisible, resetBlink, status, handleTabSwitch, modKey, MOD_NAME } from './helpers.js';
+import {
+    ensureVisible,
+    resetBlink,
+    status,
+    handleTabSwitch,
+    modKey,
+    IS_MAC,
+    MOD_NAME,
+} from './helpers.js';
 import {
     deleteSel,
     pushUndo,
@@ -87,7 +95,6 @@ function loadEditorPrefs() {
     try {
         const p = JSON.parse(raw);
         if (p.vim !== undefined) st.vimEnabled = !!p.vim;
-        if (p.find) st.lastFindText = p.find;
         if (p.tab !== undefined) st.activeTab = p.tab;
     } catch {
         // ignore corrupt prefs
@@ -97,7 +104,6 @@ function loadEditorPrefs() {
 function saveEditorPrefs() {
     const prefs = {
         vim: st.vimEnabled,
-        find: st.lastFindText || '',
         tab: st.activeTab,
     };
     sys.writeFile('editor-prefs.json', JSON.stringify(prefs));
@@ -140,7 +146,6 @@ export function _save() {
         fileIdx: st.fileIdx,
         brDir: st.brDir,
         vimEnabled: st.vimEnabled,
-        lastFindText: st.lastFindText,
         activeTab: st.activeTab,
         sprSel: st.sprSel,
         sprCol: st.sprCol,
@@ -231,7 +236,6 @@ export function _restore(s: any): void {
     }
     st.brDir = s.brDir || '';
     st.vimEnabled = s.vimEnabled || false;
-    st.lastFindText = s.lastFindText || '';
     st.activeTab = s.activeTab || TAB_CODE;
     st.sprSel = s.sprSel || 0;
     st.sprCol = s.sprCol || 7;
@@ -444,7 +448,7 @@ function drawHelpOverlay() {
         const right = [
             '── Navigation ──',
             `${MOD}+F      Find`,
-            `${MOD}+H      Find & Replace`,
+            IS_MAC ? 'Cmd+Opt+F  Find & Replace' : `${MOD}+H      Find & Replace`,
             `${MOD}+G      Go to line`,
             `${MOD}+Space  Autocomplete`,
             `${MOD}+O      Open file`,

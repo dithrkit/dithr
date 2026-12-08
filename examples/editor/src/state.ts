@@ -70,9 +70,6 @@ export const st = {
     // modified line tracking (since last save)
     savedBuf: [] as string[], // snapshot at last save/open
 
-    // persistent find highlighting
-    lastFindText: '',
-
     // tab state
     activeTab: TAB_CODE,
 

@@ -204,8 +204,8 @@ export function drawEditor() {
         // Selection highlight
         drawSelection(li, py, sel);
 
-        // Find match highlighting (persistent: use lastFindText when not in findMode)
-        const highlightText = st.findMode ? st.findText : st.lastFindText;
+        // Find match highlighting, while the find prompt is open
+        const highlightText = st.findMode ? st.findText : '';
         if (highlightText) {
             ensureFindCache(highlightText);
             const hits = findCacheMatches[li];
