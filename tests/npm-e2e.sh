@@ -41,45 +41,36 @@ cd "$work_dir"
 npm init -y >/dev/null
 npm install --no-save "$sdk_tarball" "$create_tarball" "$wasm_tarball" "$runtime_tarball"
 
-for project_type in javascript typescript; do
-    project="test-${project_type}"
-    if [ "$project_type" = "typescript" ]; then
-        node node_modules/@dithrkit/create/index.js "$project" --typescript
-    else
-        node node_modules/@dithrkit/create/index.js "$project"
-    fi
+project="test-project"
+node node_modules/@dithrkit/create/index.js "$project"
 
-    cd "$project"
-    npm pkg set "devDependencies.@dithrkit/sdk=file:$sdk_tarball"
-    npm install
-    npm install --no-save "$sdk_tarball" "$wasm_tarball" "$runtime_tarball"
-    npm audit --audit-level=high
-    npm run lint
-    npm run format:check
-    npm run build
+cd "$project"
+npm pkg set "devDependencies.@dithrkit/sdk=file:$sdk_tarball"
+npm install
+npm install --no-save "$sdk_tarball" "$wasm_tarball" "$runtime_tarball"
+npm audit --audit-level=high
+npm run lint
+npm run format:check
+npm run build
+npm run typecheck
 
-    if [ "$project_type" = "typescript" ]; then
-        npm run typecheck
-    fi
+npx dithrkit --version
+npx dithrkit export --web --out build/web
+npx dithrkit export --desktop --out build/desktop
 
-    npx dithrkit --version
-    npx dithrkit export --web --out build/web
-    npx dithrkit export --desktop --out build/desktop
+test -s build/web/index.html
+test -s build/web/dithr.js
+test -s build/web/dithr.wasm
+test -s build/web/dithr.data
+test -s build/web/dithr.data.js
+test -x build/desktop/dithr
+test -s build/desktop/cart/cart.json
 
-    test -s build/web/index.html
-    test -s build/web/dithr.js
-    test -s build/web/dithr.wasm
-    test -s build/web/dithr.data
-    test -s build/web/dithr.data.js
-    test -x build/desktop/dithr
-    test -s build/desktop/cart/cart.json
+./build/desktop/dithr \
+    --headless \
+    --frames 2 \
+    build/desktop/cart/cart.json
 
-    ./build/desktop/dithr \
-        --headless \
-        --frames 2 \
-        build/desktop/cart/cart.json
+cd ..
 
-    cd ..
-done
-
-echo "Packaged JavaScript and TypeScript E2E checks passed in $work_dir."
+echo "Packaged E2E checks passed in $work_dir."

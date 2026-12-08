@@ -9,46 +9,50 @@ const { spawnSync } = require("node:child_process");
 const config = require("../configs/eslint.config.js");
 const test = require("node:test");
 
-test("JavaScript config permits dithr lifecycle entry points", async () => {
-    const eslint = new ESLint({
-        cwd: path.resolve(__dirname, ".."),
-        overrideConfigFile: true,
-        overrideConfig: config.js,
-    });
-    const [result] = await eslint.lintText(
-        "function _init() {}\nfunction _update(_dt) {}\nfunction _draw() {}\n",
-        { filePath: path.resolve(__dirname, "..", "src", "main.js") },
-    );
-
-    assert.equal(
-        result.errorCount,
-        0,
-        result.messages.map((message) => message.message).join("\n"),
-    );
-    assert.equal(result.warningCount, 0);
+test("the shared ESLint config is TypeScript only", () => {
+    assert.deepEqual(Object.keys(config), ["ts"]);
 });
 
-test("scaffolded JavaScript and TypeScript projects share the build command", (t) => {
+for (const template of ["blank.ts", "platformer.ts"]) {
+    test(`the TypeScript config passes the ${template} template`, async () => {
+        const eslint = new ESLint({
+            cwd: path.resolve(__dirname, ".."),
+            overrideConfigFile: true,
+            overrideConfig: config.ts,
+        });
+        const source = fs.readFileSync(
+            path.resolve(__dirname, "..", "templates", template),
+            "utf-8",
+        );
+        const [result] = await eslint.lintText(source, {
+            filePath: path.resolve(__dirname, "..", "src", "main.ts"),
+        });
+
+        assert.equal(
+            result.errorCount,
+            0,
+            result.messages.map((message) => message.message).join("\n"),
+        );
+        assert.equal(result.warningCount, 0);
+    });
+}
+
+test("scaffolded projects get the build, lint and format scripts", (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-scaffold-scripts-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-    for (const [name, args] of [
-        ["js-game", []],
-        ["ts-game", ["--typescript"]],
-    ]) {
-        const result = spawnSync(
-            process.execPath,
-            [path.resolve(__dirname, "..", "bin", "dithrkit.js"), "create", name, ...args],
-            { cwd: root, encoding: "utf-8" },
-        );
-        assert.equal(result.status, 0, result.stderr);
+    const result = spawnSync(
+        process.execPath,
+        [path.resolve(__dirname, "..", "bin", "dithrkit.js"), "create", "game"],
+        { cwd: root, encoding: "utf-8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
 
-        const pkg = JSON.parse(fs.readFileSync(path.join(root, name, "package.json"), "utf-8"));
-        assert.equal(pkg.scripts.build, "dithrkit build");
-        assert.equal(typeof pkg.scripts.lint, "string");
-        assert.equal(typeof pkg.scripts["format:check"], "string");
-        assert.deepEqual(pkg.allowScripts, { esbuild: true });
-    }
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "game", "package.json"), "utf-8"));
+    assert.equal(pkg.scripts.build, "dithrkit build");
+    assert.equal(typeof pkg.scripts.lint, "string");
+    assert.equal(typeof pkg.scripts["format:check"], "string");
+    assert.deepEqual(pkg.allowScripts, { esbuild: true });
 });
 
 test("SDK web shell keeps the canvas within the viewport", () => {

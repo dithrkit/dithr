@@ -14,10 +14,10 @@
 | WASM     | Emscripten 5.0.6        | [![wasm](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | + Playwright browser smoke test            |
 | —        | clang-format-22         | [![fmt](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=format)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | C/H formatting check                       |
 | —        | clang-tidy              | [![tidy](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=tidy)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)             | Static analysis, warnings as errors        |
-| —        | ESLint + Prettier       | [![jslint](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=lint)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)           | Example cart JS linting                    |
+| —        | ESLint + Prettier       | [![jslint](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=lint)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)           | Example cart TS linting                    |
 
 A game engine toolkit for building retro and pixel-art games. Write game logic in
-JavaScript (or TypeScript), and the engine handles rendering, audio, input, and tilemaps
+TypeScript, and the engine handles rendering, audio, input, and tilemaps
 through a concise built-in API. Runs natively on Windows, macOS and Linux, or
 in the browser via WebAssembly.
 
@@ -95,18 +95,18 @@ npx dithrkit serve
 
 ### Edit your game
 
-Open `src/main.js` (or `src/main.ts` if you chose TypeScript):
+Open `src/main.ts`:
 
-```js
-function _init() {
+```ts
+export function _init(): void {
     gfx.cls(0);
 }
 
-function _update(dt) {
+export function _update(_dt: number): void {
     // game logic
 }
 
-function _draw() {
+export function _draw(): void {
     gfx.cls(0);
     gfx.print("hello!", 140, 87, 7);
 }
@@ -141,7 +141,7 @@ This creates `web/shell.html` and configures it in `cart.json`.
 | --------------------- | ------------------------------------------------- |
 | `npx dithrkit run`    | Run natively with hot-reload                      |
 | `npx dithrkit dev`    | Build TS in watch mode + run (native dev loop)    |
-| `npx dithrkit build`  | Bundle JS/TS source via esbuild                   |
+| `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
 | `npx dithrkit serve`  | Serve an existing web export in the browser       |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
 
@@ -209,7 +209,7 @@ Any final positional argument is the path to a `cart.json` file. The default is
 | [Architecture](docs/architecture.md)       | Engine lifecycle, subsystem overview, design decisions   |
 | [Building](docs/building.md)               | Build presets, CMake variables, WASM workflow            |
 | [Code Style](docs/code-style.md)           | C coding conventions for contributors                    |
-| [JS Code Style](docs/js-code-style.md)     | JavaScript style for cart source files (ESLint/Prettier) |
+| [TS Code Style](docs/ts-code-style.md)     | TypeScript style for cart source files (ESLint/Prettier) |
 
 ## Project Structure
 
