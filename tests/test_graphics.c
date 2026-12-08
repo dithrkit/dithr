@@ -761,93 +761,6 @@ static void test_gfx_font_custom_and_reset(void)
 }
 
 // ------------------------------------------------------------------
-// Screen transitions
-// ------------------------------------------------------------------
-
-static void test_gfx_fade(void)
-{
-    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
-
-    DTR_ASSERT(!dtr_gfx_transitioning(gfx));
-
-    dtr_gfx_fade(gfx, 0, 10);
-    DTR_ASSERT(dtr_gfx_transitioning(gfx));
-    DTR_ASSERT_EQ_INT(gfx->transition.type, DTR_TRANS_FADE);
-    DTR_ASSERT_EQ_INT(gfx->transition.duration, 10);
-    DTR_ASSERT_EQ_INT(gfx->transition.color, 0);
-
-    // Run until completion
-    dtr_gfx_cls(gfx, 0);
-    dtr_gfx_flip(gfx);
-    for (int i = 0; i < 10; ++i) {
-        dtr_gfx_transition_update(gfx);
-    }
-    DTR_ASSERT(!dtr_gfx_transitioning(gfx));
-
-    dtr_gfx_destroy(gfx);
-    DTR_PASS();
-}
-
-static void test_gfx_wipe(void)
-{
-    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
-
-    dtr_gfx_wipe(gfx, DTR_WIPE_LEFT, 1, 5);
-    DTR_ASSERT(dtr_gfx_transitioning(gfx));
-    DTR_ASSERT_EQ_INT(gfx->transition.type, DTR_TRANS_WIPE);
-    DTR_ASSERT_EQ_INT(gfx->transition.direction, DTR_WIPE_LEFT);
-
-    // Run until completion
-    dtr_gfx_cls(gfx, 0);
-    dtr_gfx_flip(gfx);
-    for (int i = 0; i < 5; ++i) {
-        dtr_gfx_transition_update(gfx);
-    }
-    DTR_ASSERT(!dtr_gfx_transitioning(gfx));
-
-    dtr_gfx_destroy(gfx);
-    DTR_PASS();
-}
-
-static void test_gfx_dissolve(void)
-{
-    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
-
-    dtr_gfx_dissolve(gfx, 2, 8);
-    DTR_ASSERT(dtr_gfx_transitioning(gfx));
-    DTR_ASSERT_EQ_INT(gfx->transition.type, DTR_TRANS_DISSOLVE);
-
-    // Run until completion
-    dtr_gfx_cls(gfx, 0);
-    dtr_gfx_flip(gfx);
-    for (int i = 0; i < 8; ++i) {
-        dtr_gfx_transition_update(gfx);
-    }
-    DTR_ASSERT(!dtr_gfx_transitioning(gfx));
-
-    dtr_gfx_destroy(gfx);
-    DTR_PASS();
-}
-
-static void test_gfx_transition_clamp_frames(void)
-{
-    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
-
-    // frames < 1 should be clamped to 1
-    dtr_gfx_fade(gfx, 0, 0);
-    DTR_ASSERT_EQ_INT(gfx->transition.duration, 1);
-
-    dtr_gfx_wipe(gfx, 0, 0, -5);
-    DTR_ASSERT_EQ_INT(gfx->transition.duration, 1);
-
-    dtr_gfx_dissolve(gfx, 0, 0);
-    DTR_ASSERT_EQ_INT(gfx->transition.duration, 1);
-
-    dtr_gfx_destroy(gfx);
-    DTR_PASS();
-}
-
-// ------------------------------------------------------------------
 // Draw list
 // ------------------------------------------------------------------
 
@@ -3412,10 +3325,6 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_polyfill);
     DTR_RUN_TEST(test_gfx_poly_degenerate);
     DTR_RUN_TEST(test_gfx_font_custom_and_reset);
-    DTR_RUN_TEST(test_gfx_fade);
-    DTR_RUN_TEST(test_gfx_wipe);
-    DTR_RUN_TEST(test_gfx_dissolve);
-    DTR_RUN_TEST(test_gfx_transition_clamp_frames);
     DTR_RUN_TEST(test_gfx_dl_begin_end);
     DTR_RUN_TEST(test_gfx_dl_queue_and_sort);
     DTR_RUN_TEST(test_gfx_dl_overflow);

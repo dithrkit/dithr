@@ -57,7 +57,16 @@ static void test_console_create_no_cart(void)
     DTR_ASSERT(con->input != NULL);
     DTR_ASSERT(con->events != NULL);
     DTR_ASSERT(con->cart != NULL);
-    DTR_ASSERT(con->postfx != NULL);
+
+    // The postfx namespace was removed
+    {
+        JSValue val;
+
+        val = JS_Eval(
+            con->runtime->ctx, "typeof postfx === 'undefined'", 29, "<test>", JS_EVAL_TYPE_GLOBAL);
+        DTR_ASSERT(JS_ToBool(con->runtime->ctx, val));
+        JS_FreeValue(con->runtime->ctx, val);
+    }
 
     // Verify default framebuffer dimensions
     DTR_ASSERT(con->fb_width > 0);

@@ -282,7 +282,6 @@ cmake --preset debug -DDTR_FB_WIDTH=128 -DDTR_FB_HEIGHT=128 -DDTR_WINDOW_SCALE=4
 | `test_runtime`          | Test exe       | QuickJS runtime wrapper tests                                  |
 | `test_module_normalize` | Test exe       | JS module path normalization tests                             |
 | `test_audio`            | Test exe       | Audio subsystem tests                                          |
-| `test_postfx`           | Test exe       | Post-processing pipeline tests                                 |
 | `test_col`              | Test exe       | Collision detection tests                                      |
 | `test_cam`              | Test exe       | Camera and text metric tests (links `dithr_core_test`)         |
 | `test_ui`               | Test exe       | UI layout tests (links `dithr_core_test`)                      |

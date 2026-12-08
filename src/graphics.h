@@ -32,44 +32,6 @@ typedef struct dtr_sprite_sheet {
 } dtr_sprite_sheet_t;
 
 // ------------------------------------------------------------------------
-// Screen transitions
-// ------------------------------------------------------------------------
-
-/**
- * \\brief           Transition type enumeration
- */
-typedef enum dtr_transition_type {
-    DTR_TRANS_NONE     = 0,
-    DTR_TRANS_FADE     = 1,
-    DTR_TRANS_WIPE     = 2,
-    DTR_TRANS_DISSOLVE = 3,
-} dtr_transition_type_t;
-
-/**
- * \\brief           Direction for wipe transitions
- */
-typedef enum dtr_wipe_dir {
-    DTR_WIPE_LEFT  = 0,
-    DTR_WIPE_RIGHT = 1,
-    DTR_WIPE_UP    = 2,
-    DTR_WIPE_DOWN  = 3,
-} dtr_wipe_dir_t;
-
-/**
- * \\brief           Screen transition state
- */
-typedef struct dtr_transition {
-    dtr_transition_type_t type;
-    int32_t               frame;            /**< Current frame of the transition */
-    int32_t               duration;         /**< Total frames for the transition */
-    uint8_t               color;            /**< Target colour for fade/dissolve */
-    dtr_wipe_dir_t        direction;        /**< Wipe direction */
-    uint32_t             *dissolve_order;   /**< Pre-sorted pixel offsets */
-    int32_t               dissolve_count;   /**< Total pixels in order table */
-    bool                  dissolve_reverse; /**< Reveal the scene instead of covering it */
-} dtr_transition_t;
-
-// ------------------------------------------------------------------------
 // Custom font
 // ------------------------------------------------------------------------
 
@@ -212,9 +174,6 @@ struct dtr_graphics {
 
     // Custom font (loaded from sprite sheet region)
     dtr_custom_font_t custom_font;
-
-    // Screen transition
-    dtr_transition_t transition;
 
     // Draw list (sprite batch)
     dtr_draw_list_t draw_list;
@@ -486,18 +445,6 @@ void dtr_gfx_flip(dtr_graphics_t *gfx);
  *                  SDL renderer, so SDL uploads it without conversion).
  */
 void dtr_gfx_rgba_to_argb(uint32_t *pixels, size_t count);
-
-// ------------------------------------------------------------------------
-// Screen transitions
-// ------------------------------------------------------------------------
-
-void dtr_gfx_fade(dtr_graphics_t *gfx, uint8_t color, int32_t frames);
-void dtr_gfx_wipe(dtr_graphics_t *gfx, int32_t direction, uint8_t color, int32_t frames);
-void dtr_gfx_dissolve(dtr_graphics_t *gfx, uint8_t color, int32_t frames);
-void dtr_gfx_dissolve_reverse(dtr_graphics_t *gfx, uint8_t color, int32_t frames);
-bool dtr_gfx_transitioning(dtr_graphics_t *gfx);
-void dtr_gfx_transition_update_buf(dtr_graphics_t *gfx, uint32_t *pixels);
-void dtr_gfx_transition_update(dtr_graphics_t *gfx);
 
 // ------------------------------------------------------------------------
 // Draw list (sprite batch)

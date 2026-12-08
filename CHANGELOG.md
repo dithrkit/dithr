@@ -29,6 +29,12 @@
 - `tools/create-cart.js`, a copy of `dithrkit create` for use inside this
   repo, and `tools/cart-export.js`, an unfinished exporter whose HTML did not
   run. Use `dithrkit create` and `dithrkit export --web`.
+- **Breaking:** post-processing and screen transitions. The `postfx`
+  namespace (CRT, scanlines, bloom, aberration, tint and invert effects) and
+  `gfx.fade`, `gfx.wipe`, `gfx.dissolve` and `gfx.transitioning` are gone,
+  along with the `postfx_demo` and `transition_demo` examples. Carts that
+  called them must remove those calls; fading the palette (`gfx.pal`) is the
+  replacement for fades.
 
 ## 0.9.0
 

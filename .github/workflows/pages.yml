@@ -28,10 +28,8 @@ jobs:
                     - hello_world
                     - tilemap
                     - audio_demo
-                    - postfx_demo
                     - platformer
                     - spritemark
-                    - transition_demo
                     - synth_demo
                     - touch_demo
         steps:

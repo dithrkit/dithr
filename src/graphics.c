@@ -100,9 +100,6 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
     if (gfx->sheet.pixels != NULL) {
         DTR_FREE(gfx->sheet.pixels);
     }
-    if (gfx->transition.dissolve_order != NULL) {
-        DTR_FREE(gfx->transition.dissolve_order);
-    }
     if (gfx->pal_lut != NULL) {
         DTR_FREE(gfx->pal_lut);
     }
@@ -114,13 +111,6 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
 
 void dtr_gfx_reset(dtr_graphics_t *gfx)
 {
-    if (gfx->transition.dissolve_order != NULL) {
-        DTR_FREE(gfx->transition.dissolve_order);
-        gfx->transition.dissolve_order = NULL;
-    }
-    gfx->transition.type             = DTR_TRANS_NONE;
-    gfx->transition.dissolve_reverse = false;
-
     gfx->color        = 7;
     gfx->cursor_x     = 0;
     gfx->cursor_y     = 0;

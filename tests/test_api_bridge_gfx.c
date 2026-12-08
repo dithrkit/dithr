@@ -1,7 +1,7 @@
 /**
  * \file            test_api_bridge_gfx.c
  * \brief           Unit tests for JS API bridge functions that need a
- *                  graphics context (gfx, cam, postfx, ui)
+ *                  graphics context (gfx, cam, ui)
  *
  * Uses a small framebuffer and no windowing — safe for headless CI.
  */
@@ -11,7 +11,6 @@
 #include "graphics.h"
 #include "input.h"
 #include "mouse.h"
-#include "postfx.h"
 #include "runtime.h"
 #include "test_harness.h"
 #include "ui.h"
@@ -44,11 +43,9 @@ static test_ctx_t *prv_setup(void)
     tc->con.fb_height = TH;
 
     tc->con.graphics = dtr_gfx_create(TW, TH);
-    tc->con.postfx   = dtr_postfx_create(TW, TH);
     tc->con.cart     = dtr_cart_create();
 
     DTR_ASSERT(tc->con.graphics != NULL);
-    DTR_ASSERT(tc->con.postfx != NULL);
     DTR_ASSERT(tc->con.cart != NULL);
 
     tc->rt = dtr_runtime_create(&tc->con, 8, 2048);
@@ -62,7 +59,6 @@ static void prv_teardown(test_ctx_t *tc)
 {
     dtr_runtime_destroy(tc->rt);
     dtr_cart_destroy(tc->con.cart);
-    dtr_postfx_destroy(tc->con.postfx);
     dtr_gfx_destroy(tc->con.graphics);
     DTR_FREE(tc);
 }
@@ -354,15 +350,16 @@ static void test_gfx_fget_fset(void)
     DTR_PASS();
 }
 
-static void test_gfx_dissolve_reverse(void)
+static void test_gfx_no_transitions(void)
 {
     test_ctx_t *tc = prv_setup();
 
+    // Screen transitions were removed; carts fade with palette changes instead
     prv_register(tc, dtr_gfx_api_register);
-    prv_eval_void(tc, "gfx.dissolve(0, 10, true)");
-    DTR_ASSERT(tc->con.graphics->transition.type == DTR_TRANS_DISSOLVE);
-    DTR_ASSERT(tc->con.graphics->transition.dissolve_reverse);
-    DTR_ASSERT(prv_eval_bool(tc, "gfx.transitioning()"));
+    DTR_ASSERT(prv_eval_bool(tc, "typeof gfx.fade === 'undefined'"));
+    DTR_ASSERT(prv_eval_bool(tc, "typeof gfx.wipe === 'undefined'"));
+    DTR_ASSERT(prv_eval_bool(tc, "typeof gfx.dissolve === 'undefined'"));
+    DTR_ASSERT(prv_eval_bool(tc, "typeof gfx.transitioning === 'undefined'"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -392,68 +389,6 @@ static void test_cam_reset(void)
     prv_eval_void(tc, "cam.reset()");
     DTR_ASSERT(prv_eval_bool(tc, "cam.get().x === 0"));
     DTR_ASSERT(prv_eval_bool(tc, "cam.get().y === 0"));
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-// ==================================================================
-// PostFX API tests
-// ==================================================================
-
-static void test_postfx_available(void)
-{
-    test_ctx_t *tc = prv_setup();
-
-    prv_register(tc, dtr_postfx_api_register);
-    // available() returns an array of effect names
-    DTR_ASSERT(prv_eval_bool(tc, "Array.isArray(postfx.available())"));
-    DTR_ASSERT(prv_eval_i32(tc, "postfx.available().length") > 0);
-    DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('tint')"));
-    DTR_ASSERT(prv_eval_bool(tc, "postfx.available().includes('invert')"));
-    DTR_ASSERT(prv_eval_bool(tc, "typeof postfx.define === 'undefined'"));
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_push_pop(void)
-{
-    test_ctx_t *tc = prv_setup();
-
-    prv_register(tc, dtr_postfx_api_register);
-    // push using numeric effect ID (1 = CRT)
-    prv_eval_void(tc, "postfx.push(1, 0.5)");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 1);
-    prv_eval_void(tc, "postfx.pop()");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 0);
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_clear(void)
-{
-    test_ctx_t *tc = prv_setup();
-
-    prv_register(tc, dtr_postfx_api_register);
-    prv_eval_void(tc, "postfx.push(1, 1.0)");
-    prv_eval_void(tc, "postfx.push(2, 0.5)");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 2);
-    prv_eval_void(tc, "postfx.clear()");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 0);
-    prv_teardown(tc);
-    DTR_PASS();
-}
-
-static void test_postfx_save_restore(void)
-{
-    test_ctx_t *tc = prv_setup();
-
-    prv_register(tc, dtr_postfx_api_register);
-    prv_eval_void(tc, "postfx.push(1, 1.0)");
-    prv_eval_void(tc, "postfx.save()");
-    prv_eval_void(tc, "postfx.push(3, 0.5)");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 2);
-    prv_eval_void(tc, "postfx.restore()");
-    DTR_ASSERT_EQ_INT(tc->con.postfx->count, 1);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1617,17 +1552,11 @@ int main(void)
     DTR_RUN_TEST(test_gfx_spr_batch_bounds);
     DTR_RUN_TEST(test_gfx_color);
     DTR_RUN_TEST(test_gfx_fget_fset);
-    DTR_RUN_TEST(test_gfx_dissolve_reverse);
+    DTR_RUN_TEST(test_gfx_no_transitions);
 
     // Camera API — 2 tests
     DTR_RUN_TEST(test_cam_set_get);
     DTR_RUN_TEST(test_cam_reset);
-
-    // PostFX API — 4 tests
-    DTR_RUN_TEST(test_postfx_available);
-    DTR_RUN_TEST(test_postfx_push_pop);
-    DTR_RUN_TEST(test_postfx_clear);
-    DTR_RUN_TEST(test_postfx_save_restore);
 
     // UI API — 8 tests
     DTR_RUN_TEST(test_ui_rect);

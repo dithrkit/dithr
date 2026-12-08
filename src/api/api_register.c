@@ -22,7 +22,6 @@ void dtr_api_register_all(dtr_runtime_t *rt)
     dtr_pad_api_register(ctx, global);
     dtr_input_api_register(ctx, global);
     dtr_evt_api_register(ctx, global);
-    dtr_postfx_api_register(ctx, global);
     dtr_math_api_register(ctx, global);
     dtr_cart_api_register(ctx, global);
     dtr_sys_api_register(ctx, global);
