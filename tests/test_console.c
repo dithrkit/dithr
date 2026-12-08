@@ -64,6 +64,7 @@ static void test_console_create_no_cart(void)
 
         val = JS_Eval(
             con->runtime->ctx, "typeof postfx === 'undefined'", 29, "<test>", JS_EVAL_TYPE_GLOBAL);
+        DTR_ASSERT(!JS_IsException(val));
         DTR_ASSERT(JS_ToBool(con->runtime->ctx, val));
         JS_FreeValue(con->runtime->ctx, val);
     }

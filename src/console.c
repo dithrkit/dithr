@@ -1510,7 +1510,7 @@ bool dtr_console_reload(dtr_console_t *con)
     con->tween = saved_tween;
 
     /*
-     * ---- 6f. Particle pool already survives — it's heap-allocated and the
+     * ---- 6e. Particle pool already survives — it's heap-allocated and the
      * runtime swap doesn't touch it.  Nothing to do. ----
      */
 
