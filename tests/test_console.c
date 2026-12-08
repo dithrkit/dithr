@@ -124,13 +124,13 @@ static void test_console_event_quit(void)
 
     host = dtr_host_create("__nonexistent_cart__.json", NULL);
     DTR_ASSERT(host != NULL);
-    DTR_ASSERT(host->con->running);
+    DTR_ASSERT(dtr_host_main(host)->running);
 
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type = SDL_EVENT_QUIT;
     dtr_host_event(host, &ev);
 
-    DTR_ASSERT(!host->con->running);
+    DTR_ASSERT(!dtr_host_main(host)->running);
     DTR_ASSERT(!dtr_host_iterate(host));
 
     dtr_host_destroy(host);
@@ -151,26 +151,26 @@ static void test_host_presents_and_restarts(void)
     DTR_ASSERT_NOT_NULL(host);
     DTR_ASSERT_NOT_NULL(host->window);
     DTR_ASSERT_NOT_NULL(host->renderer);
-    DTR_ASSERT_NOT_NULL(host->screen_tex);
-    DTR_ASSERT(host->con->host == host);
-    if (host->con->audio != NULL) {
-        DTR_ASSERT(dtr_audio_get_master_volume(host->con->audio) == 0.0f);
+    DTR_ASSERT_NOT_NULL(host->programs[DTR_HOST_MAIN].texture);
+    DTR_ASSERT(dtr_host_main(host)->host == host);
+    if (dtr_host_main(host)->audio != NULL) {
+        DTR_ASSERT(dtr_audio_get_master_volume(dtr_host_main(host)->audio) == 0.0f);
     }
 
     // The console renders a frame and the host presents it
     DTR_ASSERT(dtr_host_iterate(host));
-    DTR_ASSERT(host->con->frame_ready);
+    DTR_ASSERT(dtr_host_main(host)->frame_ready);
 
     // sys.restart(): a new console, the same window, still muted
-    DTR_ASSERT(host->con->frame_count > 0);
-    window             = host->window;
-    host->con->restart = true;
+    DTR_ASSERT(dtr_host_main(host)->frame_count > 0);
+    window                       = host->window;
+    dtr_host_main(host)->restart = true;
     DTR_ASSERT(dtr_host_iterate(host));
-    DTR_ASSERT_EQ_INT((int32_t)host->con->frame_count, 0);
-    DTR_ASSERT(host->con->host == host);
+    DTR_ASSERT_EQ_INT((int32_t)dtr_host_main(host)->frame_count, 0);
+    DTR_ASSERT(dtr_host_main(host)->host == host);
     DTR_ASSERT(host->window == window);
-    if (host->con->audio != NULL) {
-        DTR_ASSERT(dtr_audio_get_master_volume(host->con->audio) == 0.0f);
+    if (dtr_host_main(host)->audio != NULL) {
+        DTR_ASSERT(dtr_audio_get_master_volume(dtr_host_main(host)->audio) == 0.0f);
     }
 
     dtr_host_destroy(host);
@@ -535,7 +535,7 @@ static void test_console_display_overrides(void)
 
     host = dtr_host_create(cart_path, &options);
     DTR_ASSERT_NOT_NULL(host);
-    con = host->con;
+    con = dtr_host_main(host);
     DTR_ASSERT_EQ_INT(con->cart->display.window_width, 1000);
     DTR_ASSERT_EQ_INT(con->cart->display.window_height, 700);
     DTR_ASSERT(!con->cart->display.fullscreen);
@@ -543,13 +543,13 @@ static void test_console_display_overrides(void)
     DTR_ASSERT_EQ_INT(host->win_width, 1000);
     DTR_ASSERT_EQ_INT(host->win_height, 700);
 
-    DTR_ASSERT(dtr_host_set_window_size(host, 640, 480));
+    DTR_ASSERT(dtr_host_set_window_size(host, con, 640, 480));
     DTR_ASSERT_EQ_INT(con->cart->display.window_width, 640);
     DTR_ASSERT_EQ_INT(con->cart->display.window_height, 480);
     DTR_ASSERT_EQ_INT(host->win_width, 640);
     DTR_ASSERT_EQ_INT(host->win_height, 480);
-    DTR_ASSERT(!dtr_host_set_window_size(host, 0, 480));
-    DTR_ASSERT(!dtr_host_set_window_size(host, 640, CONSOLE_MAX_WINDOW_SIZE + 1));
+    DTR_ASSERT(!dtr_host_set_window_size(host, con, 0, 480));
+    DTR_ASSERT(!dtr_host_set_window_size(host, con, 640, CONSOLE_MAX_WINDOW_SIZE + 1));
     DTR_ASSERT_EQ_INT(host->win_width, 640);
 
     dtr_host_destroy(host);
@@ -958,7 +958,7 @@ static void test_console_integer_presentation_fallback(void)
 
     host = dtr_host_create(cart_path, NULL);
     DTR_ASSERT_NOT_NULL(host);
-    con = host->con;
+    con = dtr_host_main(host);
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT(log_w, con->fb_width);
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
@@ -967,12 +967,12 @@ static void test_console_integer_presentation_fallback(void)
      * Smaller than the framebuffer (in pixels, even on high-density displays): integer scaling
      * would crop, so it letterboxes instead
      */
-    DTR_ASSERT(dtr_host_set_window_size(host, con->fb_width / 4, con->fb_height / 4));
+    DTR_ASSERT(dtr_host_set_window_size(host, con, con->fb_width / 4, con->fb_height / 4));
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     // Back at or above 1x: integer scaling again
-    DTR_ASSERT(dtr_host_set_window_size(host, con->fb_width * 2, con->fb_height * 2));
+    DTR_ASSERT(dtr_host_set_window_size(host, con, con->fb_width * 2, con->fb_height * 2));
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, &log_w, &log_h, &mode));
     DTR_ASSERT_EQ_INT((int32_t)mode, (int32_t)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
@@ -992,7 +992,7 @@ static void test_console_cart_fullscreen(void)
         dtr_host_t *host = dtr_host_create(cart_path, NULL);
 
         DTR_ASSERT_NOT_NULL(host);
-        DTR_ASSERT(host->con->cart->display.fullscreen);
+        DTR_ASSERT(dtr_host_main(host)->cart->display.fullscreen);
         DTR_ASSERT(host->fullscreen);
         dtr_host_destroy(host);
     }
