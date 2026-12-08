@@ -1092,7 +1092,8 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
 }
 
 // ------------------------------------------------------------------
-// ui.press(id, rect [, button]) → {hover, held, pressed, released, clicked, x, y, dragX, dragY}
+// ui.press(id, rect [, button])
+//   → {hover, held, pressed, released, clicked, x, y, dragX, dragY, clicks}
 // ------------------------------------------------------------------
 
 static void prv_pointer_input(const dtr_console_t *con, dtr_ui_pointer_input_t *inp)
@@ -1109,6 +1110,7 @@ static void prv_pointer_input(const dtr_console_t *con, dtr_ui_pointer_input_t *
     for (idx = 0; idx < DTR_UI_POINTER_BUTTONS && idx < (int32_t)DTR_MOUSE_BTN_COUNT; ++idx) {
         inp->down[idx]    = con->mouse->btn_current[idx];
         inp->pressed[idx] = con->mouse->btn_pressed[idx];
+        inp->clicks[idx]  = (int32_t)con->mouse->btn_clicks[idx];
     }
     inp->wheel_x = con->mouse->wheel_x;
     inp->wheel_y = con->mouse->wheel;
@@ -1160,6 +1162,7 @@ static JSValue js_ui_press(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     JS_SetPropertyStr(ctx, obj, "y", JS_NewInt64(ctx, (int64_t)inp.pos_y - (int64_t)rect.pos_y));
     JS_SetPropertyStr(ctx, obj, "dragX", JS_NewInt32(ctx, res.drag_x));
     JS_SetPropertyStr(ctx, obj, "dragY", JS_NewInt32(ctx, res.drag_y));
+    JS_SetPropertyStr(ctx, obj, "clicks", JS_NewInt32(ctx, res.clicks));
     return obj;
 }
 

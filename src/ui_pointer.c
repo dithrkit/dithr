@@ -59,6 +59,11 @@ static void prv_begin_frame(dtr_ui_pointer_t *ptr, const dtr_ui_pointer_input_t 
         }
         ptr->idle[idx]  = ptr->owner[idx] != 0 && !inp->down[idx];
         ptr->taken[idx] = false;
+        if (inp->pressed[idx]) {
+            // A new press: nothing has taken it yet
+            ptr->prior[idx] = ptr->last[idx];
+            ptr->last[idx]  = 0;
+        }
     }
     ptr->wheel_taken[0] = false;
     ptr->wheel_taken[1] = false;
@@ -112,6 +117,7 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
     out.pos_y    = 0;
     out.drag_x   = 0;
     out.drag_y   = 0;
+    out.clicks   = 0;
     if (ptr == NULL || inp == NULL || ident == 0 || button < 0 ||
         button >= DTR_UI_POINTER_BUTTONS) {
         return out;
@@ -127,6 +133,7 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
     if (ptr->owner[button] == ident) {
         out.drag_x = prv_to_i32((int64_t)inp->pos_x - (int64_t)ptr->start_x[button]);
         out.drag_y = prv_to_i32((int64_t)inp->pos_y - (int64_t)ptr->start_y[button]);
+        out.clicks = ptr->streak[button];
         if (inp->down[button]) {
             out.held = true;
         } else {
@@ -138,6 +145,15 @@ dtr_ui_press_t dtr_ui_press(dtr_ui_pointer_t             *ptr,
     } else if (inp->pressed[button] && inside && !blocked && !ptr->taken[button]) {
         out.pressed        = true;
         ptr->taken[button] = true;
+        // One more in a row only when the press before it was on this rect too
+        if (inp->clicks[button] > 1 && ptr->prior[button] == ident &&
+            ptr->streak[button] < INT32_MAX) {
+            ++ptr->streak[button];
+        } else {
+            ptr->streak[button] = 1;
+        }
+        ptr->last[button] = ident;
+        out.clicks        = ptr->streak[button];
         if (inp->down[button]) {
             out.held             = true;
             ptr->owner[button]   = ident;
