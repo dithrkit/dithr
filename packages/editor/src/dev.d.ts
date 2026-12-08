@@ -16,6 +16,31 @@ interface DevGameView {
     zoom: number;
 }
 
+/** Where a console panel message comes from. */
+type DevSource = 'game' | 'dev' | 'build' | 'types';
+
+type DevLevel = 'info' | 'warning' | 'error';
+
+/** A console panel message (dev.messages). */
+interface DevMessage {
+    /**
+     * 'game': the game's sys.log, sys.warn, sys.error and uncaught errors.
+     * 'dev': the dev runtime's notes on the game. 'build' and 'types': from
+     * dithrkit dev, esbuild's results and the TypeScript compiler's errors.
+     */
+    source: DevSource;
+    level: DevLevel;
+    /** May be empty on a message that only clears. */
+    text: string;
+    file?: string;
+    /** From 1. */
+    line?: number;
+    /** From 1. */
+    col?: number;
+    /** Drop the source's earlier messages first: a new build or check replaces the last. */
+    clear?: true;
+}
+
 declare const dev: {
     /**
      * The layer shapes and text are drawn into: 'ui', the interface layer in
@@ -42,4 +67,6 @@ declare const dev: {
     gameView(x: number, y: number, w: number, h: number, scale?: number): DevGameView | null;
     /** Copy an edited asset into the game before its next frame. */
     push(kind: DevAsset): void;
+    /** Console panel messages since the last call, oldest first. */
+    messages(): DevMessage[];
 };

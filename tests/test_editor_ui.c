@@ -1156,6 +1156,100 @@ static void test_play_edit_and_stop(void)
     DTR_PASS();
 }
 
+// The console panel's messages, as source:level:text, joined by '|'
+static const char *prv_console(dtr_console_t *editor)
+{
+    return prv_js(editor,
+                  "consoleEntries().map(e => `${e.source}:${e.level}:${e.text}`).join('|')");
+}
+
+static void test_console_panel(void)
+{
+    static const char           game_js[] = "export function _init() {\n"
+                                            "    sys.log('hello from the game');\n"
+                                            "    sys.warn('careful');\n"
+                                            "}\n";
+    static const char           types[]   = "{\"source\":\"types\",\"clear\":true}\n"
+                                            "{\"source\":\"types\",\"level\":\"error\","
+                                            "\"text\":\"Bad type\",\"file\":\"src/main.ts\","
+                                            "\"line\":2,\"col\":5}\n";
+    const dtr_console_options_t options   = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+    FILE                       *input;
+    dtr_dev_msg_t               msg;
+    int                         clear[4];
+    int                         list[4];
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/dist/main.js", game_js, sizeof(game_js) - 1));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_console(editor), "");
+
+    // Playing lists the note that the game started, then what the game logs
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_console(editor),
+                      "dev:info:The game started|game:info:hello from the game|"
+                      "game:warning:careful");
+
+    // Type errors from dithrkit, drawn in red below the game panel
+    input = fopen("test_editor_ui_input.txt", "w+b");
+    DTR_ASSERT_NOT_NULL(input);
+    DTR_ASSERT(fputs(types, input) >= 0);
+    rewind(input);
+    DTR_ASSERT(dtr_host_listen(host, input));
+    for (int idx = 0; idx < 200 && !dtr_dev_channel_ended(host->channel); ++idx) {
+        SDL_Delay(10);
+    }
+    DTR_ASSERT(dtr_dev_channel_ended(host->channel));
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "consoleEntries()[3].file + ':' + consoleEntries()[3].line"),
+                      "src/main.ts:2");
+    prv_area(editor, "consoleClear", clear);
+    DTR_ASSERT(clear[0] >= 480);
+    list[0] = 480;
+    list[1] = clear[1] + clear[3];
+    list[2] = 320;
+    list[3] = 450 - list[1];
+    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0); // UI_RED
+
+    // A game that logs every frame does not push the type error out
+    for (int idx = 0; idx < 600; ++idx) {
+        dtr_host_log(host, dtr_host_game(host), DTR_DEV_INFO, "tick");
+        if (idx % 100 == 99) {
+            prv_host_frames(host, 1);
+        }
+    }
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "consoleEntries().length === 500 && "
+                             "consoleEntries().some(e => e.text === 'Bad type')"),
+                      "true");
+
+    // Clear drops what the game and the dev runtime said; the type error stays
+    prv_host_send(host, SDL_EVENT_MOUSE_MOTION, clear[0] + 2, clear[1] + 2);
+    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_DOWN, clear[0] + 2, clear[1] + 2);
+    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_UP, clear[0] + 2, clear[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_console(editor), "types:error:Bad type");
+
+    // A new check replaces the last one's messages
+    dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_TYPES, DTR_DEV_INFO, "No type errors");
+    msg.clear = true;
+    dtr_host_message(host, &msg);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_console(editor), "types:info:No type errors");
+
+    dtr_host_destroy(host);
+    (void)fclose(input);
+    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
+    DTR_PASS();
+}
+
 static void test_map_slow_drag_pans(void)
 {
     dtr_console_t *con = prv_open();
@@ -1265,6 +1359,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_content_layer);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_play_edit_and_stop);
+    DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
 

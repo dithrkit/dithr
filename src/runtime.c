@@ -6,6 +6,7 @@
 #include "runtime.h"
 
 #include "cart.h"
+#include "host.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -181,6 +182,11 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
     rt->error_active = true;
 
     SDL_Log("JS Error (line %d): %s", rt->error_line, rt->error_msg);
+#if DEV_BUILD
+    if (rt->console != NULL) {
+        dtr_host_log(rt->console->host, rt->console, DTR_DEV_ERROR, rt->error_msg);
+    }
+#endif
 }
 
 // ------------------------------------------------------------------
