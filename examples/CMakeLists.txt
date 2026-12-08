@@ -6,7 +6,6 @@
 # Available examples:
 #   hello_world        - Minimal starter cart
 #   tilemap            - Tile map rendering & scrolling
-#   audio_demo         - SFX & music playback
 #   platformer         - Simple side-scrolling platformer
 #   spritemark         - Bunnymark-style sprite benchmark
 #   editor             - Minimal text editor (640×360 framebuffer)
@@ -17,7 +16,6 @@
 install(DIRECTORY
     hello_world
     tilemap
-    audio_demo
     platformer
     spritemark
     editor

@@ -123,6 +123,25 @@ void dtr_synth_api_load_sfx(const dtr_synth_sfx_t *defs);
 void dtr_synth_api_load_music(const dtr_synth_pattern_t *patterns);
 
 /**
+ * \brief           Play SFX \p idx on a pattern voice
+ * \param[in]       channel: Voice 0-3, or -1 for a silent one, else one the
+ *                  music is not using
+ * \return          Channel used, or -1 if nothing was played
+ */
+int32_t dtr_synth_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel);
+
+/**
+ * \brief           Stop \p channel, or with -1 every channel the music is not using
+ */
+void dtr_synth_sfx_stop(int32_t channel);
+
+/**
+ * \brief           Whether \p channel is playing, or with -1 whether any
+ *                  channel the music is not using is
+ */
+bool dtr_synth_sfx_playing(int32_t channel);
+
+/**
  * \brief           Start music at a pattern, on the 4 pattern voices
  * \return          false, with the music stopped, if the pattern is out of
  *                  range or has no SFX on any channel

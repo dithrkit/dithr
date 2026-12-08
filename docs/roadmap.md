@@ -139,6 +139,11 @@ as part of this milestone.
 
 - The editor and the game run as separate programs in one runtime, each with its
   own screen buffer, palette and sound.
+- The editor's music tab plays patterns through the engine's music player (the
+  one `mus.play` uses) instead of its own JavaScript player, so music sounds the
+  same in the editor and in the game. This needs a way to set patterns from
+  JavaScript and to mute channels during playback. It waits for this step
+  because the player must first belong to each program rather than be shared.
 - The game shows in a panel of the editor at the largest whole-number scale that
   fits. It is never stretched.
 - Play runs the game from the start. Esc stops it and silences it.

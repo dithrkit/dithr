@@ -39,9 +39,7 @@ my-game/
 │   └── main.js         # Game entry point
 └── assets/
     ├── sprites/
-    ├── maps/
-    ├── sfx/
-    └── music/
+    └── maps/
 ```
 
 For TypeScript, add `--ts` after `--` (npm keeps options before `--` for
@@ -224,19 +222,19 @@ const spawn = map.object("player_spawn");
 
 ### Sound effects and music
 
-Place audio files in `assets/sfx/` and `assets/music/`:
+Make sound effects and music in the editor's SFX and music tabs, which save
+`sfx.json` and `music.json`, and point the cart at them:
 
 ```json
 {
-    "sfx": ["assets/sfx/jump.wav", "assets/sfx/coin.wav"],
-    "music": ["assets/music/theme.ogg"]
+    "audio": { "sfx": "sfx.json", "music": "music.json" }
 }
 ```
 
 ```js
-sfx.play(0); // play jump sound
-mus.play(0); // play background music
-mus.volume(0, 0.5); // set music volume
+sfx.play(0); // play sound effect 0 on a free channel
+mus.play(0); // play the music from pattern 0
+sys.volume(0.5); // set the master volume
 ```
 
 ## 6. Lint and format

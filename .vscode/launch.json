@@ -24,17 +24,6 @@
       "preLaunchTask": "Build (Debug)"
     },
     {
-      "name": "Audio Demo",
-      "type": "cppvsdbg",
-      "request": "launch",
-      "program": "${workspaceFolder}/build/debug/Debug/dithr.exe",
-      "args": ["${workspaceFolder}/examples/audio_demo/cart.json"],
-      "cwd": "${workspaceFolder}",
-      "environment": [],
-      "console": "integratedTerminal",
-      "preLaunchTask": "Build (Debug)"
-    },
-    {
       "name": "Platformer",
       "type": "cppvsdbg",
       "request": "launch",
@@ -76,7 +65,6 @@
       "options": [
         "${workspaceFolder}/examples/hello_world/cart.json",
         "${workspaceFolder}/examples/tilemap/cart.json",
-        "${workspaceFolder}/examples/audio_demo/cart.json",
         "${workspaceFolder}/examples/platformer/cart.json"
       ],
       "default": "${workspaceFolder}/examples/hello_world/cart.json"

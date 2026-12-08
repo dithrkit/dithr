@@ -1373,7 +1373,7 @@ static void test_synth_plays_on_device(void)
     int32_t     note;
 
     tc            = prv_setup();
-    tc->con.audio = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
+    tc->con.audio = dtr_audio_create();
     if (tc->con.audio == NULL) {
         printf("  SKIP (no audio device)\n");
         prv_teardown(tc);
@@ -1410,7 +1410,7 @@ static void test_synth_without_device(void)
     test_ctx_t *tc;
 
     tc            = prv_setup();
-    tc->con.audio = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
+    tc->con.audio = dtr_audio_create();
     if (tc->con.audio == NULL) {
         printf("  SKIP (no audio device)\n");
         prv_teardown(tc);
@@ -1558,7 +1558,7 @@ static void test_synth_music_plays_voices(void)
     test_ctx_t         *tc;
 
     tc            = prv_setup();
-    tc->con.audio = dtr_audio_create(4, CONSOLE_AUDIO_FREQ, CONSOLE_AUDIO_BUFFER);
+    tc->con.audio = dtr_audio_create();
     if (tc->con.audio == NULL) {
         printf("  SKIP (no audio device)\n");
         prv_teardown(tc);
@@ -1643,6 +1643,19 @@ static void test_sys_window_size(void)
     // No native window in the test console, so resizing reports failure
     DTR_ASSERT(!prv_eval_bool(tc, "sys.windowSize(640, 360)"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.scale === undefined"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_sys_config_audio(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    tc->con.cart->audio.channels = 4;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('audio.channels')"), 4);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.config('audio.frequency') === undefined"));
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(sys.config().audio).join() === 'channels'"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1919,17 +1932,141 @@ static void test_register_all_namespaces(void)
 // Runner
 // ==================================================================
 
-static void test_sfx_play_returns_channel(void)
+static void test_sfx_mus_without_device(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_sfx_api_register);
-    // No audio device in this console: nothing plays, and play() says so
-    DTR_ASSERT(prv_eval_bool(tc, "typeof sfx.play(0) === 'number'"));
+    prv_register(tc, dtr_mus_api_register);
+    // No audio device in this console: nothing plays, and the calls say so
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(0)"), -1);
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(0, 1, -1)"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(0, 1)"), -1);
     DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing()"));
-    prv_eval_void(tc, "sfx.volume(0.5)");
+    prv_eval_void(tc, "sfx.stop()");
+    DTR_ASSERT(!prv_eval_bool(tc, "mus.play(0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "mus.playing()"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mus.current()"), -1);
+    prv_eval_void(tc, "mus.stop()");
+
+    // Removed with file-based audio
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "typeof sfx.volume === 'undefined' && "
+                             "typeof sfx.getVolume === 'undefined' && "
+                             "typeof mus.volume === 'undefined' && "
+                             "typeof mus.getVolume === 'undefined'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_sfx_mus_play_synth(void)
+{
+    static const int8_t SONG[][2] = {{2, DTR_MUS_FLAG_LOOP_BACK}};
+    test_ctx_t         *tc;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+
+    // Speed 32: each SFX plays for 8 s, so it is still going when checked
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(2, [{pitch: 52, waveform: 1, volume: 7}], 32)"));
+
+    // Any channel: the first silent one
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1)"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1)"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 3)"), 3);
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(0) && sfx.playing(3) && sfx.playing()"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(64)"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 4)"), -1);
+
+    // Music on channel 0; with every channel busy, sfx takes one the music is not using
+    prv_load_patterns(SONG, 1);
+    DTR_ASSERT(prv_eval_bool(tc, "mus.play(0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.playing() && mus.current() === 0"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1)"), 2);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1)"), 1);
+
+    // sfx.stop() leaves the music's channel alone
+    prv_eval_void(tc, "sfx.stop()");
+    for (int32_t tries = 0; tries < 200 && prv_eval_bool(tc, "sfx.playing()"); ++tries) {
+        SDL_Delay(5); // the stopped voices fade out over 128 samples
+    }
+    DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing()"));
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(0)"));
+
+    // Music only touches its own channels: a pattern change or mus.stop() keeps channel 2
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 2)"), 2);
+    dtr_synth_music_update(tc->con.audio, 600.0);
+    DTR_ASSERT(prv_eval_bool(tc, "mus.current() === 0 && sfx.playing(2)"));
+    prv_eval_void(tc, "mus.stop()");
+    DTR_ASSERT(prv_eval_bool(tc, "!mus.playing() && mus.current() === -1"));
+    for (int32_t tries = 0; tries < 200 && prv_eval_bool(tc, "sfx.playing(0)"); ++tries) {
+        SDL_Delay(5);
+    }
+    DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing(0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(2)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "mus.play(5)")); // an empty pattern
+
+    dtr_synth_api_shutdown();
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_sfx_skips_silent_music_channel(void)
+{
+    static const int8_t SONG[][2] = {{3, DTR_MUS_FLAG_LOOP_BACK}};
+    test_ctx_t         *tc;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+
+    // SFX 3 lasts a few milliseconds, so the music's channel 0 falls silent mid-pattern
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(3, [{pitch: 49, waveform: 0, volume: 7}], 1)"));
+    prv_load_patterns(SONG, 1);
+    DTR_ASSERT(prv_eval_bool(tc, "mus.play(0)"));
+    for (int32_t tries = 0; tries < 200 && prv_eval_bool(tc, "sfx.playing(0)"); ++tries) {
+        SDL_Delay(5);
+    }
+    DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing(0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.current() === 0"));
+
+    // Channel 0 is silent but still the music's; undefined means any channel
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1)"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, undefined)"), 2);
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(undefined)"));
+    prv_eval_void(tc, "sfx.stop(undefined)");
+    for (int32_t tries = 0; tries < 200 && prv_eval_bool(tc, "sfx.playing()"); ++tries) {
+        SDL_Delay(5);
+    }
+    DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing(1) || sfx.playing(2)"));
+
+    // Asking for an empty pattern stops the music that was playing
+    DTR_ASSERT(!prv_eval_bool(tc, "mus.play(5)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "mus.playing()"));
+
+    dtr_synth_api_shutdown();
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -2045,6 +2182,7 @@ int main(void)
     // Sys API — 7 tests
     DTR_RUN_TEST(test_sys_dimensions);
     DTR_RUN_TEST(test_sys_window_size);
+    DTR_RUN_TEST(test_sys_config_audio);
     DTR_RUN_TEST(test_sys_target_fps);
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);
@@ -2063,7 +2201,9 @@ int main(void)
 
     // Registration — 1 test
     DTR_RUN_TEST(test_register_all_namespaces);
-    DTR_RUN_TEST(test_sfx_play_returns_channel);
+    DTR_RUN_TEST(test_sfx_mus_without_device);
+    DTR_RUN_TEST(test_sfx_mus_play_synth);
+    DTR_RUN_TEST(test_sfx_skips_silent_music_channel);
 
     DTR_TEST_END();
 }

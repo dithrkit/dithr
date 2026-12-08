@@ -61,20 +61,9 @@
 #define CONSOLE_MAX_MAP_OBJECTS 512
 #endif
 
-// Audio
-#ifndef CONSOLE_MAX_CHANNELS
-#define CONSOLE_MAX_CHANNELS 16
-#endif
-
 // Draw list
 #ifndef CONSOLE_MAX_DRAW_CMDS
 #define CONSOLE_MAX_DRAW_CMDS 1024
-#endif
-#ifndef CONSOLE_AUDIO_FREQ
-#define CONSOLE_AUDIO_FREQ 44100
-#endif
-#ifndef CONSOLE_AUDIO_BUFFER
-#define CONSOLE_AUDIO_BUFFER 2048
 #endif
 
 // Runtime
@@ -102,7 +91,7 @@
 #define CONSOLE_TILE_H 8
 #endif
 #ifndef CONSOLE_AUDIO_CHANNELS
-#define CONSOLE_AUDIO_CHANNELS CONSOLE_MAX_CHANNELS
+#define CONSOLE_AUDIO_CHANNELS 4 // audio.channels default: any value above 0 turns audio on
 #endif
 #ifndef CONSOLE_MAP_SLOTS
 #define CONSOLE_MAP_SLOTS CONSOLE_MAX_MAPS

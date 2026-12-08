@@ -152,8 +152,7 @@ static bool prv_is_code_ext(const char *ext)
 static bool prv_is_asset_ext(const char *ext)
 {
     return ext != NULL && (SDL_strcasecmp(ext, ".hex") == 0 || SDL_strcasecmp(ext, ".png") == 0 ||
-                           SDL_strcasecmp(ext, ".json") == 0 || SDL_strcasecmp(ext, ".wav") == 0 ||
-                           SDL_strcasecmp(ext, ".ogg") == 0 || SDL_strcasecmp(ext, ".mp3") == 0);
+                           SDL_strcasecmp(ext, ".json") == 0);
 }
 
 static void prv_refresh_watch_mtimes(dtr_console_t *con)
@@ -552,8 +551,7 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
 
     // --- Audio subsystem ---
     if (con->cart->audio.channels > 0) {
-        con->audio = dtr_audio_create(
-            con->cart->audio.channels, con->cart->audio.frequency, con->cart->audio.buffer_size);
+        con->audio = dtr_audio_create();
         if (con->audio == NULL) {
             SDL_Log("Warning: audio subsystem failed to initialise — audio disabled");
         }
@@ -1773,51 +1771,6 @@ skip_flags:
     prv_load_synth_file(con, cart->synth_sfx_path, false);
     prv_load_synth_file(con, cart->synth_music_path, true);
 
-    // SFX files
-    for (int32_t idx = 0; idx < cart->sfx_count; ++idx) {
-        if (cart->sfx_paths[idx][0] != '\0') {
-            size_t   len;
-            uint8_t *data;
-
-            if (!prv_validate_asset_path(
-                    cart->sfx_paths[idx], cart->base_path, path_buf, sizeof(path_buf))) {
-                SDL_LogError(
-                    SDL_LOG_CATEGORY_APPLICATION, "Rejected sfx path: %s", cart->sfx_paths[idx]);
-                continue;
-            }
-            data = (uint8_t *)SDL_LoadFile(path_buf, &len);
-            if (data != NULL) {
-                dtr_audio_load_sfx(con->audio, data, len);
-                SDL_free(data);
-            } else {
-                SDL_Log("Failed to load sfx: %s", path_buf);
-            }
-        }
-    }
-
-    // Music files
-    for (int32_t idx = 0; idx < cart->music_count; ++idx) {
-        if (cart->music_paths[idx][0] != '\0') {
-            size_t   len;
-            uint8_t *data;
-
-            if (!prv_validate_asset_path(
-                    cart->music_paths[idx], cart->base_path, path_buf, sizeof(path_buf))) {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                             "Rejected music path: %s",
-                             cart->music_paths[idx]);
-                continue;
-            }
-            data = (uint8_t *)SDL_LoadFile(path_buf, &len);
-            if (data != NULL) {
-                dtr_audio_load_music(con->audio, data, len);
-                SDL_free(data);
-            } else {
-                SDL_Log("Failed to load music: %s", path_buf);
-            }
-        }
-    }
-
     // JS source code
     if (cart->code == NULL && cart->code_path[0] != '\0') {
         size_t len;
@@ -1854,14 +1807,9 @@ bool dtr_console_reload_assets(dtr_console_t *con)
 
     t_start = SDL_GetPerformanceCounter();
 
-    // Stop all playback before clearing audio assets (prevents use-after-free)
-    if (con->audio != NULL) {
-        dtr_sfx_stop(con->audio, -1);
-        dtr_synth_music_stop();
-        dtr_mus_stop(con->audio, 0);
-        dtr_audio_clear_music(con->audio);
-        dtr_audio_clear_sfx(con->audio);
-    }
+    // Stop the music and sound effects: the synth bank may change under them
+    dtr_synth_music_stop();
+    dtr_synth_sfx_stop(-1);
 
     // Free existing map data to avoid leaks
     for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {

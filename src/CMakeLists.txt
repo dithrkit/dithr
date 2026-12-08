@@ -59,7 +59,6 @@ if (DTR_ENABLE_SIMD AND DTR_SIMD_FLAGS)
 endif()
 target_link_libraries(dithr_core_obj PUBLIC
     SDL3::SDL3
-    SDL3_mixer::SDL3_mixer
     quickjs
 )
 target_compile_definitions(dithr_core_obj PUBLIC ${DITHR_COMPILE_DEFS})
@@ -69,7 +68,6 @@ add_library(dithr_core STATIC $<TARGET_OBJECTS:dithr_core_obj>)
 target_include_directories(dithr_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(dithr_core PUBLIC
     SDL3::SDL3
-    SDL3_mixer::SDL3_mixer
     quickjs
 )
 if (NOT MSVC)
@@ -86,7 +84,6 @@ add_library(dithr_core_test STATIC EXCLUDE_FROM_ALL $<TARGET_OBJECTS:dithr_core_
 target_include_directories(dithr_core_test PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(dithr_core_test PRIVATE
     SDL3::SDL3
-    SDL3_mixer::SDL3_mixer
     quickjs
 )
 if (NOT MSVC)

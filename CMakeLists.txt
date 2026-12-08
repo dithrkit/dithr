@@ -110,9 +110,6 @@ set(DTR_SPRITE_FLAGS      8     CACHE STRING "Flags per sprite")
 set(DTR_MAX_MAPS          32    CACHE STRING "Max map slots")
 set(DTR_MAX_MAP_LAYERS    8     CACHE STRING "Max layers per map")
 set(DTR_MAX_MAP_OBJECTS   512   CACHE STRING "Max objects per map")
-set(DTR_MAX_CHANNELS      16    CACHE STRING "Audio mixer channels")
-set(DTR_AUDIO_FREQ        44100 CACHE STRING "Audio sample rate")
-set(DTR_AUDIO_BUFFER      2048  CACHE STRING "Audio buffer size")
 set(DTR_TARGET_FPS        60    CACHE STRING "Target framerate")
 set(DTR_JS_HEAP_MB        64    CACHE STRING "JS heap size in MB")
 set(DTR_JS_STACK_KB       512   CACHE STRING "JS stack size in KB")
@@ -182,27 +179,6 @@ if (EMSCRIPTEN AND TARGET SDL3-static)
     target_compile_definitions(SDL3-static PRIVATE SDL_LEAN_AND_MEAN SDL_VIDEO_RENDER_SW=1)
 endif()
 
-# SDL3_mixer — only the documented formats (WAV, MP3, Ogg Vorbis)
-set(SDLMIXER_AIFF    OFF)
-set(SDLMIXER_AU      OFF)
-set(SDLMIXER_VOC     OFF)
-set(SDLMIXER_FLAC    OFF)
-set(SDLMIXER_GME     OFF)
-set(SDLMIXER_MOD     OFF)
-set(SDLMIXER_MIDI    OFF)
-set(SDLMIXER_OPUS    OFF)
-set(SDLMIXER_WAVPACK OFF)
-set(MPG123_NO_ASM  ON CACHE BOOL "Disable mpg123 asm to suppress yasm warning")
-FetchContent_Declare(
-    SDL3_mixer
-    GIT_REPOSITORY https://github.com/libsdl-org/SDL_mixer.git
-    GIT_TAG release-3.2.4
-    GIT_SHALLOW TRUE
-    EXCLUDE_FROM_ALL YES
-)
-FetchContent_MakeAvailable(SDL3_mixer)
-dtr_mark_system_headers(SDL3_mixer::SDL3_mixer)
-
 # QuickJS-NG (download source only, we build it ourselves)
 FetchContent_Declare(
     quickjs
@@ -257,9 +233,6 @@ set(DITHR_COMPILE_DEFS
     CONSOLE_MAX_MAPS=${DTR_MAX_MAPS}
     CONSOLE_MAX_MAP_LAYERS=${DTR_MAX_MAP_LAYERS}
     CONSOLE_MAX_MAP_OBJECTS=${DTR_MAX_MAP_OBJECTS}
-    CONSOLE_MAX_CHANNELS=${DTR_MAX_CHANNELS}
-    CONSOLE_AUDIO_FREQ=${DTR_AUDIO_FREQ}
-    CONSOLE_AUDIO_BUFFER=${DTR_AUDIO_BUFFER}
     CONSOLE_TARGET_FPS=${DTR_TARGET_FPS}
     CONSOLE_JS_HEAP_MB=${DTR_JS_HEAP_MB}
     CONSOLE_JS_STACK_KB=${DTR_JS_STACK_KB}
@@ -403,12 +376,9 @@ install(TARGETS dithr
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# Install runtime DLLs (SDL3, SDL3_mixer, codec libs)
+# Install runtime DLLs (SDL3)
 if (TARGET SDL3-shared)
     install(TARGETS SDL3-shared RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-endif()
-if (TARGET SDL3_mixer-shared)
-    install(TARGETS SDL3_mixer-shared RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # Install cart templates for new-project scaffolding (sourced from the SDK)

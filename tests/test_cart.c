@@ -49,7 +49,6 @@ static void test_cart_defaults(void)
     assert(cart->display.window_height == 0);
     assert(cart->timing.fps == CONSOLE_FPS);
     assert(cart->audio.channels == CONSOLE_AUDIO_CHANNELS);
-    assert(cart->audio.frequency == CONSOLE_AUDIO_FREQ);
     assert(cart->sprites.tile_w == CONSOLE_TILE_W);
     assert(strcmp(cart->meta.title, "Untitled") == 0);
     assert(cart->meta.version[0] == '\0');
@@ -444,7 +443,8 @@ static void test_cart_parse_audio(void)
     const char *json = "{"
                        "  \"audio\": {"
                        "    \"channels\": 4,"
-                       "    \"frequency\": 22050"
+                       "    \"frequency\": 22050,"
+                       "    \"bufferSize\": 512"
                        "  }"
                        "}";
 
@@ -452,8 +452,8 @@ static void test_cart_parse_audio(void)
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     DTR_ASSERT(ok);
+    // frequency and bufferSize were removed; older carts that set them still load
     DTR_ASSERT_EQ_INT(cart->audio.channels, 4);
-    DTR_ASSERT_EQ_INT(cart->audio.frequency, 22050);
     prv_teardown();
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -569,51 +569,10 @@ static void test_cart_validate_clamp_audio_channels(void)
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->audio.channels, 0);
 
+    // Any positive value just turns audio on: the synth always has 4 voices
     cart->audio.channels = 999;
     dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.channels, CONSOLE_AUDIO_CHANNELS);
-
-    dtr_cart_destroy(cart);
-    DTR_PASS();
-}
-
-// ------------------------------------------------------------------
-// Validate — audio frequency
-// ------------------------------------------------------------------
-
-static void test_cart_validate_clamp_audio_freq(void)
-{
-    dtr_cart_t *cart;
-
-    cart                  = dtr_cart_create();
-    cart->audio.frequency = 100;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.frequency, CONSOLE_AUDIO_FREQ);
-
-    cart->audio.frequency = 200000;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.frequency, CONSOLE_AUDIO_FREQ);
-
-    dtr_cart_destroy(cart);
-    DTR_PASS();
-}
-
-// ------------------------------------------------------------------
-// Validate — audio buffer
-// ------------------------------------------------------------------
-
-static void test_cart_validate_clamp_audio_buffer(void)
-{
-    dtr_cart_t *cart;
-
-    cart                    = dtr_cart_create();
-    cart->audio.buffer_size = 10;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.buffer_size, CONSOLE_AUDIO_BUFFER);
-
-    cart->audio.buffer_size = 99999;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.buffer_size, CONSOLE_AUDIO_BUFFER);
+    DTR_ASSERT_EQ_INT(cart->audio.channels, 999);
 
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -672,7 +631,7 @@ static void test_cart_parse_runtime(void)
 }
 
 // ------------------------------------------------------------------
-// Parse — sfx and music arrays
+// Parse — synth sound and music files
 // ------------------------------------------------------------------
 
 static void test_cart_parse_sfx_music(void)
@@ -680,19 +639,15 @@ static void test_cart_parse_sfx_music(void)
     dtr_cart_t *cart;
     bool        ok;
     const char *json = "{"
-                       "  \"sfx\": [\"jump.wav\", \"hit.wav\"],"
-                       "  \"music\": [\"theme.ogg\"]"
+                       "  \"audio\": {\"sfx\": \"sfx.json\", \"music\": \"music.json\"}"
                        "}";
 
     cart = dtr_cart_create();
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     DTR_ASSERT(ok);
-    DTR_ASSERT_EQ_INT(cart->sfx_count, 2);
-    DTR_ASSERT(strcmp(cart->sfx_paths[0], "jump.wav") == 0);
-    DTR_ASSERT(strcmp(cart->sfx_paths[1], "hit.wav") == 0);
-    DTR_ASSERT_EQ_INT(cart->music_count, 1);
-    DTR_ASSERT(strcmp(cart->music_paths[0], "theme.ogg") == 0);
+    DTR_ASSERT(strcmp(cart->synth_sfx_path, "sfx.json") == 0);
+    DTR_ASSERT(strcmp(cart->synth_music_path, "music.json") == 0);
     prv_teardown();
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -852,7 +807,6 @@ static void test_cart_parse_negative_values(void)
     DTR_ASSERT(cart->display.height >= 64);
     DTR_ASSERT(cart->timing.fps >= 15);
     DTR_ASSERT(cart->audio.channels >= 0);
-    DTR_ASSERT(cart->audio.frequency >= 8000);
     prv_teardown();
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -922,8 +876,7 @@ static void test_cart_parse_empty_strings(void)
     const char *json = "{"
                        "  \"title\": \"\", \"author\": \"\","
                        "  \"code\": \"\","
-                       "  \"sfx\": [],"
-                       "  \"music\": [],"
+                       "  \"audio\": {\"sfx\": \"\", \"music\": \"\"},"
                        "  \"maps\": []"
                        "}";
 
@@ -931,8 +884,8 @@ static void test_cart_parse_empty_strings(void)
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     DTR_ASSERT(ok);
-    DTR_ASSERT_EQ_INT(cart->sfx_count, 0);
-    DTR_ASSERT_EQ_INT(cart->music_count, 0);
+    DTR_ASSERT_EQ_INT(cart->synth_sfx_path[0], '\0');
+    DTR_ASSERT_EQ_INT(cart->synth_music_path[0], '\0');
     DTR_ASSERT_EQ_INT(cart->map_count, 0);
     prv_teardown();
     dtr_cart_destroy(cart);
@@ -1260,8 +1213,6 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_validate_clamp_ups_lower);
     DTR_RUN_TEST(test_cart_validate_clamp_ups_upper);
     DTR_RUN_TEST(test_cart_validate_clamp_audio_channels);
-    DTR_RUN_TEST(test_cart_validate_clamp_audio_freq);
-    DTR_RUN_TEST(test_cart_validate_clamp_audio_buffer);
     DTR_RUN_TEST(test_cart_validate_clamp_runtime);
     DTR_RUN_TEST(test_cart_parse_runtime);
     DTR_RUN_TEST(test_cart_parse_sfx_music);
