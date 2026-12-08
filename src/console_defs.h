@@ -137,15 +137,17 @@
 // Forward declarations (typedef once — subsystem headers define bodies)
 // ------------------------------------------------------------------------
 
-typedef struct dtr_graphics      dtr_graphics_t;
-typedef struct dtr_audio         dtr_audio_t;
-typedef struct dtr_key_state     dtr_key_state_t;
-typedef struct dtr_mouse_state   dtr_mouse_state_t;
-typedef struct dtr_gamepad_state dtr_gamepad_state_t;
-typedef struct dtr_input_state   dtr_input_state_t;
-typedef struct dtr_event_bus     dtr_event_bus_t;
-typedef struct dtr_cart          dtr_cart_t;
-typedef struct dtr_runtime       dtr_runtime_t;
-typedef struct dtr_tween         dtr_tween_t;
+typedef struct dtr_graphics       dtr_graphics_t;
+typedef struct dtr_audio          dtr_audio_t;
+typedef struct dtr_key_state      dtr_key_state_t;
+typedef struct dtr_mouse_state    dtr_mouse_state_t;
+typedef struct dtr_gamepad_state  dtr_gamepad_state_t;
+typedef struct dtr_input_state    dtr_input_state_t;
+typedef struct dtr_event_bus      dtr_event_bus_t;
+typedef struct dtr_cart           dtr_cart_t;
+typedef struct dtr_runtime        dtr_runtime_t;
+typedef struct dtr_tween          dtr_tween_t;
+typedef struct dtr_synth_store    dtr_synth_store_t;
+typedef struct dtr_tween_promises dtr_tween_promises_t;
 
 #endif // DTR_CONSOLE_DEFS_H

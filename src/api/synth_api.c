@@ -70,40 +70,40 @@ typedef struct dtr_synth_note_voice {
 } dtr_synth_note_voice_t;
 
 // ------------------------------------------------------------------
-// In-editor synth SFX storage
+// Synth storage: one per console, so each program has its own sounds
 // ------------------------------------------------------------------
 
-typedef struct dtr_synth_store {
+struct dtr_synth_store {
     dtr_synth_sfx_t        defs[DTR_SYNTH_MAX_SFX];
     dtr_synth_voice_t      play[4]; // 4 pattern playback voices
     dtr_synth_note_voice_t note;    // single-note preview (pre-rendered)
     int32_t                count;
-    bool                   initialized;
 
     // Music player: patterns drive the 4 pattern voices
     dtr_synth_pattern_t patterns[DTR_SYNTH_MAX_PATTERNS];
     int32_t             mus_pattern; // playing pattern, -1 = stopped
     double              mus_elapsed; // seconds into the playing pattern
-} dtr_synth_store_t;
+};
 
-/**
- * Single global store (editor is the only user).
- * A per-console approach would require extending dtr_console_t;
- * this keeps the change minimal.
- */
-static dtr_synth_store_t g_store;
-
-static dtr_synth_store_t *prv_get_store(void)
+dtr_synth_store_t *dtr_synth_store_create(void)
 {
-    if (!g_store.initialized) {
-        SDL_memset(&g_store, 0, sizeof(g_store));
-        for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
-            SDL_memset(g_store.patterns[idx].sfx, -1, sizeof(g_store.patterns[idx].sfx));
-        }
-        g_store.mus_pattern = -1;
-        g_store.initialized = true;
+    dtr_synth_store_t *store;
+
+    store = DTR_CALLOC(1, sizeof(dtr_synth_store_t));
+    if (store == NULL) {
+        return NULL;
     }
-    return &g_store;
+    for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
+        SDL_memset(store->patterns[idx].sfx, -1, sizeof(store->patterns[idx].sfx));
+    }
+    store->mus_pattern = -1;
+    return store;
+}
+
+/** The store of the console that owns \p ctx */
+static dtr_synth_store_t *prv_store(JSContext *ctx)
+{
+    return dtr_api_get_console(ctx)->synth;
 }
 
 // ------------------------------------------------------------------
@@ -655,26 +655,17 @@ static void prv_release_stream(SDL_AudioStream **stream)
     }
 }
 
-void dtr_synth_api_shutdown(void)
+void dtr_synth_store_destroy(dtr_synth_store_t *store)
 {
-    if (!g_store.initialized) {
+    if (store == NULL) {
         return;
     }
-
-    for (int32_t idx = 0; idx < (int32_t)countof(g_store.play); ++idx) {
-        prv_release_stream(&g_store.play[idx].stream);
-        g_store.play[idx].playing = false;
+    for (int32_t idx = 0; idx < (int32_t)countof(store->play); ++idx) {
+        prv_release_stream(&store->play[idx].stream);
     }
-
-    prv_release_stream(&g_store.note.stream);
-
-    // The next console starts with an empty bank, not this cart's sounds
-    g_store.initialized = false;
-    DTR_FREE(g_store.note.buf);
-    g_store.note.buf     = NULL;
-    g_store.note.buf_len = 0;
-    g_store.note.pos     = 0;
-    g_store.note.playing = false;
+    prv_release_stream(&store->note.stream);
+    DTR_FREE(store->note.buf);
+    DTR_FREE(store);
 }
 
 static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
@@ -771,7 +762,7 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
         return JS_FALSE;
     }
 
-    store = prv_get_store();
+    store = prv_store(ctx);
     idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= DTR_SYNTH_MAX_SFX) {
         return JS_FALSE;
@@ -954,7 +945,7 @@ static JSValue js_synth_get(JSContext *ctx, JSValueConst this_val, int argc, JSV
     JSValue            notes_arr;
 
     (void)this_val;
-    store = prv_get_store();
+    store = prv_store(ctx);
     idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= DTR_SYNTH_MAX_SFX) {
         return JS_UNDEFINED;
@@ -1004,7 +995,7 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
     int32_t            sample_offset;
 
     (void)this_val;
-    store         = prv_get_store();
+    store         = prv_store(ctx);
     aud           = AUD(ctx);
     idx           = dtr_api_opt_int(ctx, argc, argv, 0, -1);
     channel       = dtr_api_opt_int(ctx, argc, argv, 1, 0);
@@ -1059,7 +1050,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         return JS_UNDEFINED;
     }
 
-    store   = prv_get_store();
+    store   = prv_store(ctx);
     aud     = AUD(ctx);
     channel = dtr_api_opt_int(ctx, argc, argv, 5, 0);
 
@@ -1160,7 +1151,7 @@ static JSValue js_synth_stop(JSContext *ctx, JSValueConst this_val, int argc, JS
     int32_t            channel;
 
     (void)this_val;
-    store   = prv_get_store();
+    store   = prv_store(ctx);
     channel = dtr_api_opt_int(ctx, argc, argv, 0, -1);
 
     if (channel >= 0 && channel < 4) {
@@ -1188,7 +1179,7 @@ static JSValue js_synth_playing(JSContext *ctx, JSValueConst this_val, int argc,
     int32_t            channel;
 
     (void)this_val;
-    store   = prv_get_store();
+    store   = prv_store(ctx);
     channel = dtr_api_opt_int(ctx, argc, argv, 0, 0);
 
     if (channel >= 0 && channel < 4) {
@@ -1214,7 +1205,7 @@ js_synth_note_idx(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     int32_t            channel;
 
     (void)this_val;
-    store   = prv_get_store();
+    store   = prv_store(ctx);
     channel = dtr_api_opt_int(ctx, argc, argv, 0, 0);
 
     if (channel >= 0 && channel < 4) {
@@ -1239,7 +1230,7 @@ static JSValue js_synth_count(JSContext *ctx, JSValueConst this_val, int argc, J
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewInt32(ctx, prv_get_store()->count);
+    return JS_NewInt32(ctx, prv_store(ctx)->count);
 }
 
 // ------------------------------------------------------------------
@@ -1331,7 +1322,7 @@ static JSValue js_synth_render(JSContext *ctx, JSValueConst this_val, int argc, 
     JSValue            result;
 
     (void)this_val;
-    store = prv_get_store();
+    store = prv_store(ctx);
     idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= DTR_SYNTH_MAX_SFX) {
         return JS_UNDEFINED;
@@ -1371,7 +1362,7 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    store = prv_get_store();
+    store = prv_store(ctx);
     con   = CON(ctx);
     idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= DTR_SYNTH_MAX_SFX) {
@@ -1512,14 +1503,11 @@ js_synth_pitch_freq(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 // Loading sound banks
 // ------------------------------------------------------------------
 
-void dtr_synth_api_load_sfx(const dtr_synth_sfx_t *defs)
+void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *defs)
 {
-    dtr_synth_store_t *store;
-
-    if (defs == NULL) {
+    if (store == NULL || defs == NULL) {
         return;
     }
-    store = prv_get_store();
 
     // Voices read their def from the audio thread: swap the bank under their locks
     for (int32_t vi = 0; vi < DTR_SYNTH_CHANNELS; ++vi) {
@@ -1543,10 +1531,10 @@ void dtr_synth_api_load_sfx(const dtr_synth_sfx_t *defs)
     }
 }
 
-void dtr_synth_api_load_music(const dtr_synth_pattern_t *patterns)
+void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_t *patterns)
 {
-    if (patterns != NULL) {
-        SDL_memcpy(prv_get_store()->patterns, patterns, sizeof(g_store.patterns));
+    if (store != NULL && patterns != NULL) {
+        SDL_memcpy(store->patterns, patterns, sizeof(store->patterns));
     }
 }
 
@@ -1620,12 +1608,12 @@ static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_
     store->mus_elapsed = 0.0;
 }
 
-bool dtr_synth_music_play(dtr_audio_t *aud, int32_t pattern)
+bool dtr_synth_music_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern)
 {
-    dtr_synth_store_t *store;
-
-    store = prv_get_store();
-    dtr_synth_music_stop();
+    if (store == NULL) {
+        return false;
+    }
+    dtr_synth_music_stop(store);
     if (aud == NULL || pattern < 0 || pattern >= DTR_SYNTH_MAX_PATTERNS ||
         !prv_pattern_has_sfx(&store->patterns[pattern])) {
         return false;
@@ -1634,12 +1622,9 @@ bool dtr_synth_music_play(dtr_audio_t *aud, int32_t pattern)
     return true;
 }
 
-void dtr_synth_music_stop(void)
+void dtr_synth_music_stop(dtr_synth_store_t *store)
 {
-    dtr_synth_store_t *store;
-
-    store = prv_get_store();
-    if (store->mus_pattern < 0) {
+    if (store == NULL || store->mus_pattern < 0) {
         return;
     }
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
@@ -1651,9 +1636,9 @@ void dtr_synth_music_stop(void)
     store->mus_elapsed = 0.0;
 }
 
-int32_t dtr_synth_music_current(void)
+int32_t dtr_synth_music_current(const dtr_synth_store_t *store)
 {
-    return prv_get_store()->mus_pattern;
+    return store != NULL ? store->mus_pattern : -1;
 }
 
 /** The pattern after \p cur, following its flag; -1 to stop. */
@@ -1676,13 +1661,11 @@ static int32_t prv_next_pattern(const dtr_synth_store_t *store, int32_t cur)
     return (cur + 1 < DTR_SYNTH_MAX_PATTERNS) ? cur + 1 : -1;
 }
 
-void dtr_synth_music_update(dtr_audio_t *aud, double dt)
+void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double dt)
 {
-    dtr_synth_store_t *store;
-    int32_t            next;
+    int32_t next;
 
-    store = prv_get_store();
-    if (store->mus_pattern < 0 || aud == NULL || !(dt > 0.0)) {
+    if (store == NULL || store->mus_pattern < 0 || aud == NULL || !(dt > 0.0)) {
         return;
     }
     store->mus_elapsed += dt;
@@ -1697,7 +1680,7 @@ void dtr_synth_music_update(dtr_audio_t *aud, double dt)
      */
     next = prv_next_pattern(store, store->mus_pattern);
     if (next < 0 || !prv_pattern_has_sfx(&store->patterns[next])) {
-        dtr_synth_music_stop();
+        dtr_synth_music_stop(store);
         return;
     }
     prv_pattern_start(store, aud, next);
@@ -1720,12 +1703,10 @@ static bool prv_voice_playing(dtr_synth_voice_t *voice)
     return playing;
 }
 
-int32_t dtr_synth_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel)
+int32_t dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t idx, int32_t channel)
 {
-    dtr_synth_store_t *store;
-
-    store = prv_get_store();
-    if (aud == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX || channel >= DTR_SYNTH_CHANNELS) {
+    if (store == NULL || aud == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX ||
+        channel >= DTR_SYNTH_CHANNELS) {
         return -1;
     }
 
@@ -1756,11 +1737,11 @@ int32_t dtr_synth_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel)
     return channel;
 }
 
-void dtr_synth_sfx_stop(int32_t channel)
+void dtr_synth_sfx_stop(dtr_synth_store_t *store, int32_t channel)
 {
-    dtr_synth_store_t *store;
-
-    store = prv_get_store();
+    if (store == NULL) {
+        return;
+    }
     if (channel >= 0 && channel < DTR_SYNTH_CHANNELS) {
         prv_voice_stop(&store->play[channel]);
         return;
@@ -1774,11 +1755,11 @@ void dtr_synth_sfx_stop(int32_t channel)
     }
 }
 
-bool dtr_synth_sfx_playing(int32_t channel)
+bool dtr_synth_sfx_playing(dtr_synth_store_t *store, int32_t channel)
 {
-    dtr_synth_store_t *store;
-
-    store = prv_get_store();
+    if (store == NULL) {
+        return false;
+    }
     if (channel >= 0 && channel < DTR_SYNTH_CHANNELS) {
         return prv_voice_playing(&store->play[channel]);
     }

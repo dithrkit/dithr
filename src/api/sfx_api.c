@@ -6,7 +6,8 @@
 #include "../audio.h"
 #include "api_common.h"
 
-#define AUD(ctx) (dtr_api_get_console(ctx)->audio)
+#define AUD(ctx)   (dtr_api_get_console(ctx)->audio)
+#define SYNTH(ctx) (dtr_api_get_console(ctx)->synth)
 
 // A channel argument: absent or undefined means -1 (any channel)
 static int32_t prv_channel_arg(JSContext *ctx, int argc, JSValueConst *argv, int idx)
@@ -22,7 +23,8 @@ static JSValue js_sfx_play(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     return JS_NewInt32(ctx,
-                       dtr_synth_sfx_play(AUD(ctx),
+                       dtr_synth_sfx_play(SYNTH(ctx),
+                                          AUD(ctx),
                                           dtr_api_opt_int(ctx, argc, argv, 0, 0),
                                           prv_channel_arg(ctx, argc, argv, 1)));
 }
@@ -31,7 +33,7 @@ static JSValue js_sfx_play(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 static JSValue js_sfx_stop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    dtr_synth_sfx_stop(prv_channel_arg(ctx, argc, argv, 0));
+    dtr_synth_sfx_stop(SYNTH(ctx), prv_channel_arg(ctx, argc, argv, 0));
     return JS_UNDEFINED;
 }
 
@@ -39,7 +41,7 @@ static JSValue js_sfx_stop(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 static JSValue js_sfx_playing(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    return JS_NewBool(ctx, dtr_synth_sfx_playing(prv_channel_arg(ctx, argc, argv, 0)));
+    return JS_NewBool(ctx, dtr_synth_sfx_playing(SYNTH(ctx), prv_channel_arg(ctx, argc, argv, 0)));
 }
 
 static const JSCFunctionListEntry js_sfx_funcs[] = {

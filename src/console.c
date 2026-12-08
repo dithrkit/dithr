@@ -111,7 +111,8 @@ static void prv_console_cleanup(dtr_console_t *con)
     dtr_gamepad_destroy(con->gamepads);
     dtr_mouse_destroy(con->mouse);
     dtr_key_destroy(con->keys);
-    dtr_api_release_audio();
+    dtr_synth_store_destroy(con->synth);
+    con->synth = NULL;
     dtr_audio_destroy(con->audio);
     dtr_gfx_destroy(con->graphics);
     dtr_cart_destroy(con->cart);
@@ -555,6 +556,13 @@ dtr_console_t *dtr_console_create_ex(const char *cart_path, const dtr_console_op
         if (con->audio == NULL) {
             SDL_Log("Warning: audio subsystem failed to initialise — audio disabled");
         }
+    }
+
+    // --- Synth: this console's sounds, music and voices ---
+    con->synth = dtr_synth_store_create();
+    if (con->synth == NULL) {
+        prv_console_cleanup(con);
+        return NULL;
     }
 
     // --- Input subsystems ---
@@ -1022,7 +1030,7 @@ void dtr_console_iterate(dtr_console_t *con)
     con->time += con->delta;
 
     // Music timing follows the voices, which play on while paused or on an error
-    dtr_synth_music_update(con->audio, (double)con->delta);
+    dtr_synth_music_update(con->synth, con->audio, (double)con->delta);
 
     // The engine's screens are drawn afresh each frame
     dtr_gfx_overlay_clear(con->graphics);
@@ -1566,14 +1574,14 @@ static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
         out = DTR_MALLOC(sizeof(dtr_synth_pattern_t) * DTR_SYNTH_MAX_PATTERNS);
         if (out != NULL &&
             dtr_synth_json_parse_music(con->runtime->ctx, json, len, (dtr_synth_pattern_t *)out)) {
-            dtr_synth_api_load_music((const dtr_synth_pattern_t *)out);
+            dtr_synth_api_load_music(con->synth, (const dtr_synth_pattern_t *)out);
             loaded = true;
         }
     } else {
         out = DTR_MALLOC(sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
         if (out != NULL &&
             dtr_synth_json_parse_sfx(con->runtime->ctx, json, len, (dtr_synth_sfx_t *)out)) {
-            dtr_synth_api_load_sfx((const dtr_synth_sfx_t *)out);
+            dtr_synth_api_load_sfx(con->synth, (const dtr_synth_sfx_t *)out);
             loaded = true;
         }
     }
@@ -1766,8 +1774,8 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     t_start = SDL_GetPerformanceCounter();
 
     // Stop the music and sound effects: the synth bank may change under them
-    dtr_synth_music_stop();
-    dtr_synth_sfx_stop(-1);
+    dtr_synth_music_stop(con->synth);
+    dtr_synth_sfx_stop(con->synth, -1);
 
     // Free existing map data to avoid leaks
     for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {

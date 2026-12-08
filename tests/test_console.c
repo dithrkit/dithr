@@ -521,6 +521,64 @@ static void test_console_display_overrides(void)
 // ------------------------------------------------------------------
 
 // ------------------------------------------------------------------
+// Two consoles in one process keep their own sounds and tweens
+// ------------------------------------------------------------------
+
+/** Evaluate \p code in \p con and return it as an integer (-999 on an exception) */
+static int32_t prv_con_eval_i32(dtr_console_t *con, const char *code)
+{
+    JSContext *ctx;
+    JSValue    val;
+    int32_t    out;
+
+    ctx = con->runtime->ctx;
+    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    out = -999;
+    if (!JS_IsException(val)) {
+        JS_ToInt32(ctx, &out, val);
+    } else {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    JS_FreeValue(ctx, val);
+    dtr_runtime_drain_jobs(con->runtime);
+    return out;
+}
+
+static void test_console_two_programs_keep_own_state(void)
+{
+    dtr_console_t *game;
+    dtr_console_t *editor;
+
+    game   = dtr_console_create("__nonexistent_cart__.json");
+    editor = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_NOT_NULL(editor);
+    DTR_ASSERT(game->synth != editor->synth);
+
+    // A sound defined in one is not in the other
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(editor, "synth.set(3, [{pitch: 49, waveform: 0, volume: 7}], 4)"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(editor, "synth.count()"), 4);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(game, "synth.count()"), 0);
+
+    // Both start tween 0; each one's Promise settles in its own console
+    prv_con_eval_i32(game, "tween.start(0, 1, 0.5).done.then(() => { globalThis.__done = 1; }), 0");
+    prv_con_eval_i32(editor,
+                     "tween.start(0, 1, 0.5).done.then(() => { globalThis.__done = 2; }), 0");
+    prv_con_eval_i32(game, "tween.tick(1), 0");
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(game, "globalThis.__done ?? 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(editor, "globalThis.__done ?? 0"), 0);
+
+    // Stopping the game leaves the editor's pending tween working
+    dtr_console_destroy(game);
+    prv_con_eval_i32(editor, "tween.tick(1), 0");
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(editor, "globalThis.__done ?? 0"), 2);
+
+    dtr_console_destroy(editor);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Hot reload watches the whole cart folder
 // ------------------------------------------------------------------
 
@@ -766,8 +824,8 @@ static void test_console_loads_synth_data(void)
     DTR_ASSERT(JS_ToBool(con->runtime->ctx, val));
     JS_FreeValue(con->runtime->ctx, val);
     if (con->audio != NULL) {
-        DTR_ASSERT(dtr_synth_music_play(con->audio, 2));
-        DTR_ASSERT(!dtr_synth_music_play(con->audio, 0)); // not in the file
+        DTR_ASSERT(dtr_synth_music_play(con->synth, con->audio, 2));
+        DTR_ASSERT(!dtr_synth_music_play(con->synth, con->audio, 0)); // not in the file
     }
     dtr_console_destroy(con);
 
@@ -935,6 +993,7 @@ int main(void)
     DTR_RUN_TEST(test_console_loads_map_json);
     DTR_RUN_TEST(test_console_loads_synth_data);
     DTR_RUN_TEST(test_console_watches_cart_folder);
+    DTR_RUN_TEST(test_console_two_programs_keep_own_state);
     DTR_RUN_TEST(test_console_loads_palette);
     DTR_RUN_TEST(test_console_screens_ignore_cart_palette);
     DTR_RUN_TEST(test_console_cart_window_size);

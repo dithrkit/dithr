@@ -104,23 +104,29 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global);
 void dtr_tween_api_shutdown(JSContext *ctx);
 
 /**
- * \brief           Release synth playback voices (their audio streams) and
- *                  empty the SFX bank and music patterns
- *
- * Call before the audio subsystem is destroyed: the streams are bound to its
- * synth device. The next console starts with an empty synth.
+ * \brief           Create a console's synth: an empty SFX bank and music
+ *                  patterns, its pattern voices and its note preview voice
+ * \return          The synth, or NULL if out of memory
  */
-void dtr_synth_api_shutdown(void);
+dtr_synth_store_t *dtr_synth_store_create(void);
+
+/**
+ * \brief           Release the synth's voices (their audio streams) and free it
+ *
+ * Call before the console's audio subsystem is destroyed: the streams are
+ * bound to its synth device.
+ */
+void dtr_synth_store_destroy(dtr_synth_store_t *store);
 
 /**
  * \brief           Replace the synth's SFX bank (DTR_SYNTH_MAX_SFX slots)
  */
-void dtr_synth_api_load_sfx(const dtr_synth_sfx_t *defs);
+void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *defs);
 
 /**
  * \brief           Replace the music patterns (DTR_SYNTH_MAX_PATTERNS slots)
  */
-void dtr_synth_api_load_music(const dtr_synth_pattern_t *patterns);
+void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_t *patterns);
 
 /**
  * \brief           Play SFX \p idx on a pattern voice
@@ -128,35 +134,36 @@ void dtr_synth_api_load_music(const dtr_synth_pattern_t *patterns);
  *                  music is not using
  * \return          Channel used, or -1 if nothing was played
  */
-int32_t dtr_synth_sfx_play(dtr_audio_t *aud, int32_t idx, int32_t channel);
+int32_t
+dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t idx, int32_t channel);
 
 /**
  * \brief           Stop \p channel, or with -1 every channel the music is not using
  */
-void dtr_synth_sfx_stop(int32_t channel);
+void dtr_synth_sfx_stop(dtr_synth_store_t *store, int32_t channel);
 
 /**
  * \brief           Whether \p channel is playing, or with -1 whether any
  *                  channel the music is not using is
  */
-bool dtr_synth_sfx_playing(int32_t channel);
+bool dtr_synth_sfx_playing(dtr_synth_store_t *store, int32_t channel);
 
 /**
  * \brief           Start music at a pattern, on the 4 pattern voices
  * \return          false, with the music stopped, if the pattern is out of
  *                  range or has no SFX on any channel
  */
-bool dtr_synth_music_play(dtr_audio_t *aud, int32_t pattern);
+bool dtr_synth_music_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern);
 
 /**
  * \brief           Stop the music, fading out its voices
  */
-void dtr_synth_music_stop(void);
+void dtr_synth_music_stop(dtr_synth_store_t *store);
 
 /**
  * \brief           Index of the playing pattern, or -1 when stopped
  */
-int32_t dtr_synth_music_current(void);
+int32_t dtr_synth_music_current(const dtr_synth_store_t *store);
 
 /**
  * \brief           Advance the music by \p dt seconds; call once per frame
@@ -167,7 +174,7 @@ int32_t dtr_synth_music_current(void);
  * pattern with no SFX or past the last pattern. At most one pattern starts
  * per call.
  */
-void dtr_synth_music_update(dtr_audio_t *aud, double dt);
+void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double dt);
 
 #ifdef __cplusplus
 }
