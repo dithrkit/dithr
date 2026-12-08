@@ -1,12 +1,13 @@
 # API Reference
 
-dithr exposes **19 namespaces** to cart JavaScript code. All functions are
+dithr exposes **19 namespaces** to cart code. All functions are
 available as globals on their namespace object (e.g. `gfx.cls()`).
 
 ## Quick Start
 
-A minimum viable cart is two files: `cart.json` (manifest) and a JS
-entry point.
+A cart is a `cart.json` manifest plus TypeScript code, bundled to one
+JavaScript file that the runtime loads. `npm create @dithrkit my-game` sets up
+both; this is the smallest version.
 
 **`cart.json`**
 
@@ -14,53 +15,54 @@ entry point.
 {
     "title": "My Cart",
 
-    // Path to the cart's JS entry point, relative to cart.json
-    "code": "main.js",
+    // The bundled entry point, built from src/main.ts
+    "code": "dist/main.js",
 
     // Logical resolution, and the window size it is scaled into
     "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
 }
 ```
 
-**`main.js`**
+**`src/main.ts`**
 
-```js
+```ts
 let x = 160;
 let y = 90;
 
-function _init() {
+export function _init(): void {
     gfx.color(7); // default to white text
 }
 
-function _update(dt) {
+export function _update(dt: number): void {
     if (key.btn(key.LEFT)) x -= 60 * dt;
     if (key.btn(key.RIGHT)) x += 60 * dt;
     if (key.btn(key.UP)) y -= 60 * dt;
     if (key.btn(key.DOWN)) y += 60 * dt;
 }
 
-function _draw() {
+export function _draw(): void {
     gfx.cls(0);
     gfx.print("Hello, dithr!", 8, 8);
     gfx.circfill(x | 0, y | 0, 4, 8);
 }
 ```
 
-Run it:
+Build and run it from the cart's folder:
 
 ```bash
-build/release/Release/dithr path/to/cart.json
+npx dithrkit run
 ```
 
-`examples/hello_world` is the same cart with a `package.json` for
-TypeScript builds. Larger examples in `examples/` show synth sound
-(`synth_demo`), tilemaps (`tilemap`), and touch input (`touch_demo`).
+`examples/hello_world` is a complete version of this cart. Larger examples in
+`examples/` show synth sound (`synth_demo`), tilemaps (`tilemap`), and touch
+input (`touch_demo`).
 
 ---
 
 ## Lifecycle Callbacks
 
-The engine calls three optional global callbacks each frame:
+The engine calls these optional callbacks, which the entry file exports
+(`export function _draw(): void { … }`):
 
 | Callback           | Signature                        | Description                                             |
 | ------------------ | -------------------------------- | ------------------------------------------------------- |

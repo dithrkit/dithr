@@ -35,25 +35,6 @@ const BASE_RULES = {
     "no-bitwise": "off",
 };
 
-// JavaScript config
-const jsConfig = [
-    js.configs.recommended,
-    prettierConfig,
-    {
-        files: ["src/**/*.js"],
-        languageOptions: {
-            ecmaVersion: 2020,
-            sourceType: "script",
-            globals: DITHR_GLOBALS,
-        },
-        rules: {
-            ...BASE_RULES,
-            "no-plusplus": ["error", { allowForLoopAfterthoughts: true }],
-            "no-unused-vars": ["error", { varsIgnorePattern: "^_", argsIgnorePattern: "^_" }],
-        },
-    },
-];
-
 // TypeScript config — lazily loads typescript-eslint
 let _tsConfig = null;
 Object.defineProperty(module.exports, "ts", {
@@ -92,5 +73,3 @@ Object.defineProperty(module.exports, "ts", {
     },
     enumerable: true,
 });
-
-module.exports.js = jsConfig;

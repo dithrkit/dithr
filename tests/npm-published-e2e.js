@@ -92,9 +92,15 @@ function assertFile(file) {
 }
 
 // Source code and tooling config must not ship in either export
-function assertExportsExcludeProjectFiles(projectDir, projectType) {
-    const projectOnly = [".editorconfig", "package.json", "package-lock.json", "eslint.config.js"];
-    if (projectType === "typescript") projectOnly.push("src/main.ts", "tsconfig.json");
+function assertExportsExcludeProjectFiles(projectDir) {
+    const projectOnly = [
+        ".editorconfig",
+        "package.json",
+        "package-lock.json",
+        "eslint.config.js",
+        "src/main.ts",
+        "tsconfig.json",
+    ];
     const loader = fs.readFileSync(path.join(projectDir, "build/web/dithr.data.js"), "utf-8");
     for (const relPath of projectOnly) {
         if (fs.existsSync(path.join(projectDir, "build/desktop/cart", relPath))) {
@@ -176,48 +182,44 @@ async function main() {
     const createEntry = path.join(workDir, "node_modules", "@dithrkit", "create", "index.js");
     assertFile(createEntry);
 
-    for (const projectType of ["javascript", "typescript"]) {
-        const project = `consumer-${projectType}`;
-        const projectDir = path.join(workDir, project);
-        fs.rmSync(projectDir, { recursive: true, force: true });
+    const project = "consumer";
+    const projectDir = path.join(workDir, project);
+    fs.rmSync(projectDir, { recursive: true, force: true });
 
-        const createArgs = [createEntry, project];
-        if (projectType === "typescript") createArgs.push("--typescript");
-        run(process.execPath, createArgs);
+    run(process.execPath, [createEntry, project]);
 
-        await installProjectDependencies(projectDir);
-        run(npm, ["audit", "--audit-level=high"], projectDir);
-        run(npm, ["run", "lint"], projectDir);
-        run(npm, ["run", "format:check"], projectDir);
-        run(npm, ["run", "build"], projectDir);
-        if (projectType === "typescript") run(npm, ["run", "typecheck"], projectDir);
+    await installProjectDependencies(projectDir);
+    run(npm, ["audit", "--audit-level=high"], projectDir);
+    run(npm, ["run", "lint"], projectDir);
+    run(npm, ["run", "format:check"], projectDir);
+    run(npm, ["run", "build"], projectDir);
+    run(npm, ["run", "typecheck"], projectDir);
 
-        run(npx, ["dithrkit", "--version"], projectDir);
-        run(npx, ["dithrkit", "export", "--web", "--out", "build/web"], projectDir);
-        run(npx, ["dithrkit", "export", "--desktop", "--out", "build/desktop"], projectDir);
+    run(npx, ["dithrkit", "--version"], projectDir);
+    run(npx, ["dithrkit", "export", "--web", "--out", "build/web"], projectDir);
+    run(npx, ["dithrkit", "export", "--desktop", "--out", "build/desktop"], projectDir);
 
-        for (const file of [
-            "build/web/index.html",
-            "build/web/dithr.js",
-            "build/web/dithr.wasm",
-            "build/web/dithr.data",
-            "build/web/dithr.data.js",
-            "build/desktop/cart/cart.json",
-        ]) {
-            assertFile(path.join(projectDir, file));
-        }
-        assertExportsExcludeProjectFiles(projectDir, projectType);
-
-        const binary = isWindows
-            ? path.join(projectDir, "build/desktop/dithr.exe")
-            : path.join(projectDir, "build/desktop/dithr");
-        assertFile(binary);
-        run(
-            binary,
-            ["--headless", "--frames", "2", path.join("build", "desktop", "cart", "cart.json")],
-            projectDir,
-        );
+    for (const file of [
+        "build/web/index.html",
+        "build/web/dithr.js",
+        "build/web/dithr.wasm",
+        "build/web/dithr.data",
+        "build/web/dithr.data.js",
+        "build/desktop/cart/cart.json",
+    ]) {
+        assertFile(path.join(projectDir, file));
     }
+    assertExportsExcludeProjectFiles(projectDir);
+
+    const binary = isWindows
+        ? path.join(projectDir, "build/desktop/dithr.exe")
+        : path.join(projectDir, "build/desktop/dithr");
+    assertFile(binary);
+    run(
+        binary,
+        ["--headless", "--frames", "2", path.join("build", "desktop", "cart", "cart.json")],
+        projectDir,
+    );
 
     console.log(`Published @dithrkit packages ${version} passed consumer E2E in ${workDir}`);
 }

@@ -23,19 +23,19 @@ Scaffold a new dithr project.
 
 ```bash
 dithrkit create my-game
-dithrkit create my-game --ts                      # TypeScript project
-dithrkit create my-game --ts --template platformer # with template
+dithrkit create my-game --template platformer
 ```
 
-| Option               | Description                         |
-| -------------------- | ----------------------------------- |
-| `--template, -t`     | Template to use (blank, platformer) |
-| `--typescript, --ts` | Scaffold a TypeScript project       |
+Projects are TypeScript: `src/main.ts` is bundled to `dist/main.js`.
+
+| Option           | Description                         |
+| ---------------- | ----------------------------------- |
+| `--template, -t` | Template to use (blank, platformer) |
 
 ### `dithrkit run [cart-dir]`
 
 Launch the native dithr runtime with the cart in the current (or specified)
-directory. TypeScript projects are automatically built before launching.
+directory. The project's TypeScript is built before launching.
 
 ```bash
 dithrkit run
@@ -43,15 +43,14 @@ dithrkit run path/to/cart
 dithrkit run --no-build   # skip auto-build
 ```
 
-| Option       | Description                     |
-| ------------ | ------------------------------- |
-| `--no-build` | Skip automatic TypeScript build |
+| Option       | Description               |
+| ------------ | ------------------------- |
+| `--no-build` | Skip the TypeScript build |
 
 ### `dithrkit dev [cart-dir]`
 
 Build TypeScript in watch mode and launch the native runtime. The runtime's
-built-in hot-reload picks up changes automatically (300 ms poll). For plain
-JavaScript projects this is equivalent to `dithrkit run`.
+built-in hot-reload picks up changes automatically (300 ms poll).
 
 ```bash
 dithrkit dev
@@ -59,9 +58,10 @@ dithrkit dev
 
 ### `dithrkit build`
 
-Bundle cart TypeScript/JavaScript source via esbuild. Reads `cart.json` in the
-current directory to determine the entry point. If `cart.json`'s `code` field
-does not start with `dist/`, no build is needed and the command exits cleanly.
+Bundle the cart's TypeScript via esbuild. Reads `cart.json` in the current
+directory: a `code` of `dist/<name>.js` is built from `src/<name>.ts`. If `code`
+does not start with `dist/`, or there is no matching `.ts` file, nothing is
+built and the command exits cleanly.
 
 ```bash
 dithrkit build
@@ -130,20 +130,12 @@ is:
 
 ## Typical workflows
 
-### JavaScript project (native)
+### Native
 
 ```bash
 npm create @dithrkit my-game
 cd my-game && npm install
-npx dithrkit run          # edit src/main.js, save → hot-reload
-```
-
-### TypeScript project (native)
-
-```bash
-npm create @dithrkit my-game -- --ts
-cd my-game && npm install
-npx dithrkit dev          # builds TS in watch mode + runs
+npx dithrkit dev          # builds TS in watch mode + runs; save → hot-reload
 ```
 
 ### Browser check

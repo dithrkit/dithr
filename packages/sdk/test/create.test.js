@@ -12,10 +12,8 @@ const { unformattedFiles } = require("./prettier-check.js");
 const DITHRKIT = path.resolve(__dirname, "..", "bin", "dithrkit.js");
 
 for (const [label, args] of [
-    ["JavaScript blank", []],
-    ["TypeScript blank", ["--typescript"]],
-    ["JavaScript platformer", ["--template", "platformer"]],
-    ["TypeScript platformer", ["--typescript", "--template", "platformer"]],
+    ["blank", []],
+    ["platformer", ["--template", "platformer"]],
 ]) {
     test(`create scaffolds a Prettier-formatted ${label} project`, async (t) => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));
@@ -32,8 +30,37 @@ for (const [label, args] of [
 
         const pkg = JSON.parse(fs.readFileSync(path.join(projectDir, "package.json"), "utf-8"));
         assert.equal(pkg.scripts["format:check"], "prettier --check .");
+        assert.equal(pkg.scripts.start, "dithrkit dev");
+        assert.equal(pkg.scripts.typecheck, "tsc --noEmit");
+
+        // Every project is TypeScript
+        const cart = JSON.parse(fs.readFileSync(path.join(projectDir, "cart.json"), "utf-8"));
+        assert.equal(cart.code, "dist/main.js");
+        assert.match(cart.buildCommand, /src\/main\.ts/);
+        assert.ok(fs.existsSync(path.join(projectDir, "src", "main.ts")));
+        assert.ok(fs.existsSync(path.join(projectDir, "tsconfig.json")));
+        assert.equal(fs.readdirSync(path.join(projectDir, "src")).length, 1);
+        assert.match(
+            fs.readFileSync(path.join(projectDir, "eslint.config.js"), "utf-8"),
+            /dithrConfig\.ts/,
+        );
     });
 }
+
+test("create rejects unknown options, including the removed --ts", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    for (const option of ["--ts", "--typescript", "--bogus"]) {
+        const result = spawnSync(process.execPath, [DITHRKIT, "create", "game", option], {
+            cwd: root,
+            encoding: "utf-8",
+        });
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, new RegExp(`Unknown option: ${option}`));
+        assert.equal(fs.existsSync(path.join(root, "game")), false);
+    }
+});
 
 test("new projects declare every package the shared ESLint config loads", (t) => {
     const config = fs.readFileSync(
@@ -43,26 +70,21 @@ test("new projects declare every package the shared ESLint config loads", (t) =>
     const required = [...config.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]);
     assert.ok(required.includes("@eslint/js"));
 
-    for (const [args, ts] of [
-        [[], false],
-        [["--typescript"], true],
-    ]) {
-        const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));
-        t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-        const result = spawnSync(process.execPath, [DITHRKIT, "create", "game", ...args], {
-            cwd: root,
-            encoding: "utf-8",
-        });
-        assert.equal(result.status, 0, result.stderr);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const result = spawnSync(process.execPath, [DITHRKIT, "create", "game"], {
+        cwd: root,
+        encoding: "utf-8",
+    });
+    assert.equal(result.status, 0, result.stderr);
 
-        const deps = JSON.parse(
-            fs.readFileSync(path.join(root, "game", "package.json"), "utf-8"),
-        ).devDependencies;
-        for (const name of required) {
-            if (name === "typescript-eslint" && !ts) continue;
-            assert.ok(name in deps, `${ts ? "TS" : "JS"} project must depend on ${name}`);
-        }
-        // @eslint/js is released with ESLint: keep the majors together
-        assert.equal(deps.eslint.match(/\d+/)[0], deps["@eslint/js"].match(/\d+/)[0]);
+    const deps = JSON.parse(
+        fs.readFileSync(path.join(root, "game", "package.json"), "utf-8"),
+    ).devDependencies;
+    for (const name of required) {
+        assert.ok(name in deps, `project must depend on ${name}`);
     }
+    assert.ok("typescript" in deps);
+    // @eslint/js is released with ESLint: keep the majors together
+    assert.equal(deps.eslint.match(/\d+/)[0], deps["@eslint/js"].match(/\d+/)[0]);
 });

@@ -75,6 +75,20 @@
   size was never applied, and the synth always renders at 44100 Hz; the audio
   device now opens in the output's own format. Carts that still set the keys
   load as before.
+- **Breaking:** plain JavaScript projects. TypeScript is the only supported
+  language for carts:
+    - `dithrkit create` always makes a TypeScript project, and its
+      `--typescript`/`--ts` option is gone; unknown options are now an error.
+    - The `blank.js` and `platformer.js` templates are removed.
+    - The SDK's shared ESLint config exports only `ts`; `dithrConfig.js` is
+      gone. The SDK now tests that config against both templates.
+    - `dithrkit build`, `run` and `dev` only build `src/<name>.ts`. A project
+      whose only source is `src/main.js` is no longer bundled.
+    - The editor opens `src/main.ts`, without falling back to `src/main.js`.
+    - The runtime still runs whatever JavaScript file `code` names, since
+      that is what TypeScript compiles to.
+    - `docs/js-code-style.md` is replaced by `docs/ts-code-style.md`, and the
+      other docs show TypeScript.
 
 ## 0.9.0
 

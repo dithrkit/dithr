@@ -130,11 +130,7 @@ export function _init(): void {
         loadMusFromDisk();
         loadMapFromDisk();
         loadEditorPrefs();
-        if (sys.readFile('src/main.ts') !== undefined) {
-            openFile('src/main.ts');
-        } else {
-            openFile('src/main.js');
-        }
+        openFile('src/main.ts');
     }
     st.restored = false;
 }

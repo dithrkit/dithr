@@ -383,9 +383,7 @@ endif()
 
 # Install cart templates for new-project scaffolding (sourced from the SDK)
 install(FILES
-    packages/sdk/templates/blank.js
     packages/sdk/templates/blank.ts
-    packages/sdk/templates/platformer.js
     packages/sdk/templates/platformer.ts
     packages/sdk/types/dithr.d.ts
     DESTINATION ${CMAKE_INSTALL_DATADIR}/dithr/templates

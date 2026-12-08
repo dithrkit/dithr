@@ -9,8 +9,8 @@ const { version: SDK_VERSION } = require("../../package.json");
 const TEMPLATES_DIR = path.join(__dirname, "..", "..", "templates");
 
 const TEMPLATES = {
-    blank: { js: "blank.js", ts: "blank.ts" },
-    platformer: { js: "platformer.js", ts: "platformer.ts" },
+    blank: "blank.ts",
+    platformer: "platformer.ts",
 };
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -19,7 +19,6 @@ function usage(exitCode = 1) {
     console.log("");
     console.log("Options:");
     console.log("  --template, -t <name>  Template to use (blank, platformer)");
-    console.log("  --typescript, --ts     Scaffold a TypeScript project");
     console.log("  --help, -h             Show help");
     process.exit(exitCode);
 }
@@ -30,7 +29,6 @@ if (args.length === 0) usage();
 
 let name = null;
 let template = "blank";
-let useTypescript = false;
 
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--template" || args[i] === "-t") {
@@ -39,8 +37,9 @@ for (let i = 0; i < args.length; i++) {
             console.error(`Unknown template: ${template}`);
             usage();
         }
-    } else if (args[i] === "--typescript" || args[i] === "--ts") {
-        useTypescript = true;
+    } else if (args[i].startsWith("-")) {
+        console.error(`Unknown option: ${args[i]}`);
+        usage();
     } else if (!name) {
         name = args[i];
     }
@@ -62,9 +61,6 @@ fs.mkdirSync(path.join(dir, "src"), { recursive: true });
 fs.mkdirSync(path.join(dir, "assets", "sprites"), { recursive: true });
 fs.mkdirSync(path.join(dir, "assets", "maps"), { recursive: true });
 
-const srcExt = useTypescript ? "ts" : "js";
-const codeEntry = useTypescript ? "dist/main.js" : "src/main.js";
-
 // cart.json
 const cart = {
     title: name,
@@ -85,35 +81,29 @@ const cart = {
             action: ["KEY_X", "PAD_B"],
         },
     },
-    code: codeEntry,
+    code: "dist/main.js",
     maps: [],
+    buildCommand:
+        "npx esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js",
 };
-if (useTypescript) {
-    cart.buildCommand =
-        "npx esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js";
-}
 fs.writeFileSync(path.join(dir, "cart.json"), formatJson(cart));
 
-// src/main.{js,ts} from template
-const tplFile = useTypescript ? TEMPLATES[template].ts : TEMPLATES[template].js;
-const tplSrc = fs.readFileSync(path.join(TEMPLATES_DIR, tplFile), "utf-8");
-fs.writeFileSync(path.join(dir, "src", `main.${srcExt}`), tplSrc);
+// src/main.ts from template
+const tplSrc = fs.readFileSync(path.join(TEMPLATES_DIR, TEMPLATES[template]), "utf-8");
+fs.writeFileSync(path.join(dir, "src", "main.ts"), tplSrc);
 
-// TypeScript-specific files
-if (useTypescript) {
-    // tsconfig.json — extends the shared SDK config
-    const tsconfig = {
-        extends: "@dithrkit/sdk/configs/tsconfig.base.json",
-        include: ["src/**/*.ts", "node_modules/@dithrkit/sdk/types/**/*.d.ts"],
-    };
-    fs.writeFileSync(path.join(dir, "tsconfig.json"), formatJson(tsconfig));
-}
+// tsconfig.json — extends the shared SDK config
+const tsconfig = {
+    extends: "@dithrkit/sdk/configs/tsconfig.base.json",
+    include: ["src/**/*.ts", "node_modules/@dithrkit/sdk/types/**/*.d.ts"],
+};
+fs.writeFileSync(path.join(dir, "tsconfig.json"), formatJson(tsconfig));
 
 // .gitignore
-const gitignoreLines = ["node_modules/", "build/", ".DS_Store"];
-if (useTypescript) gitignoreLines.push("dist/");
-gitignoreLines.push("");
-fs.writeFileSync(path.join(dir, ".gitignore"), gitignoreLines.join("\n"));
+fs.writeFileSync(
+    path.join(dir, ".gitignore"),
+    ["node_modules/", "build/", ".DS_Store", "dist/", ""].join("\n"),
+);
 
 // README.md
 fs.writeFileSync(
@@ -127,7 +117,7 @@ fs.writeFileSync(
         "",
         "```bash",
         "npm install",
-        useTypescript ? "npm start  # builds TS in watch mode + runs dithr" : "npm start",
+        "npm start  # builds in watch mode and runs dithr",
         "```",
         "",
     ].join("\n"),
@@ -140,14 +130,14 @@ const pkg = {
     private: true,
     description: `${name} — dithr cart`,
     scripts: {
-        start: useTypescript ? "dithrkit dev" : "dithrkit run",
+        start: "dithrkit dev",
         build: "dithrkit build",
         serve: "dithrkit serve",
         lint: "eslint src/",
         "lint:fix": "eslint src/ --fix",
         format: "prettier --write .",
         "format:check": "prettier --check .",
-        typecheck: useTypescript ? "tsc --noEmit" : undefined,
+        typecheck: "tsc --noEmit",
     },
     devDependencies: {
         "@dithrkit/sdk": `^${SDK_VERSION}`,
@@ -156,24 +146,14 @@ const pkg = {
         "@eslint/js": "^10.0.0",
         eslint: "^10.0.0",
         prettier: "^3.0.0",
-        ...(useTypescript
-            ? {
-                  typescript: "^5.0.0",
-                  "typescript-eslint": "^8.0.0",
-                  "eslint-config-prettier": "^10.0.0",
-              }
-            : {
-                  "eslint-config-prettier": "^10.0.0",
-              }),
+        typescript: "^5.0.0",
+        "typescript-eslint": "^8.0.0",
+        "eslint-config-prettier": "^10.0.0",
     },
     // npm 11 blocks dependency install scripts unless approved. esbuild (used by
     // the SDK) needs its postinstall step to verify its platform binary.
     allowScripts: { esbuild: true },
 };
-// Remove undefined scripts
-Object.keys(pkg.scripts).forEach((k) => {
-    if (pkg.scripts[k] === undefined) delete pkg.scripts[k];
-});
 fs.writeFileSync(path.join(dir, "package.json"), formatJson(pkg));
 
 // eslint.config.js — imports shared config from SDK
@@ -182,7 +162,7 @@ fs.writeFileSync(
     [
         "const dithrConfig = require('@dithrkit/sdk/configs/eslint');",
         "",
-        `module.exports = [...dithrConfig.${useTypescript ? "ts" : "js"}];`,
+        "module.exports = [...dithrConfig.ts];",
         "",
     ].join("\n"),
 );

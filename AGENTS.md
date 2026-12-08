@@ -6,7 +6,7 @@ the linked docs for depth.
 ## What this is
 
 **dithr** is a fantasy console: a C11 engine (SDL3 + QuickJS-NG) that runs
-"carts" — a `cart.json` plus JavaScript/TypeScript game code and assets.
+"carts" — a `cart.json` plus TypeScript game code (bundled to JavaScript) and assets.
 Rendering is fully **software** into an 8-bit indexed framebuffer (default
 320×180, 256-colour palette). It targets Windows (MSVC), Linux (GCC/Clang),
 macOS (Clang), and the web (Emscripten/WASM). It ships to npm as `@dithrkit/*`
@@ -39,7 +39,7 @@ lists as removed or deferred.
 Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
 `docs/api-reference.md` (JS API), `docs/cart-format.md`, `docs/building.md`,
 `docs/testing.md`, `docs/performance-guide.md`, `docs/code-style.md`,
-`docs/js-code-style.md`.
+`docs/ts-code-style.md`.
 
 ## Architecture essentials
 
@@ -153,7 +153,7 @@ When adding or changing a function in a namespace (or a new namespace):
 - Each example has its own `package.json`, ESLint + Prettier + `tsconfig.json`.
   After editing an example, in that directory run:
   `npm ci --ignore-scripts && npm run lint && npm run typecheck`.
-- Follow `docs/js-code-style.md`. Engine globals are typed by
+- Follow `docs/ts-code-style.md`. Engine globals are typed by
   `packages/sdk/types/dithr.d.ts`.
 - New examples must also be listed in `examples/CMakeLists.txt` (install list).
 - SDK templates in `packages/sdk/templates/` mirror the public API — keep them

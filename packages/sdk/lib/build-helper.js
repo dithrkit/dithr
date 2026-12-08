@@ -5,7 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 /**
- * Detect whether a cart project needs a build step (TS → dist/).
+ * Detect whether a cart project needs a build step (src/<name>.ts → dist/).
  * Returns { srcEntry, outFile } if a build is needed, or null otherwise.
  */
 function detectBuild(cartDir) {
@@ -18,17 +18,8 @@ function detectBuild(cartDir) {
     if (!codeEntry.startsWith("dist/")) return null;
 
     const base = path.basename(codeEntry, ".js");
-    const tsFile = path.resolve(cartDir, "src", `${base}.ts`);
-    const jsFile = path.resolve(cartDir, "src", `${base}.js`);
-
-    let srcEntry;
-    if (fs.existsSync(tsFile)) {
-        srcEntry = tsFile;
-    } else if (fs.existsSync(jsFile)) {
-        srcEntry = jsFile;
-    } else {
-        return null;
-    }
+    const srcEntry = path.resolve(cartDir, "src", `${base}.ts`);
+    if (!fs.existsSync(srcEntry)) return null;
 
     return { srcEntry, outFile: path.resolve(cartDir, codeEntry) };
 }

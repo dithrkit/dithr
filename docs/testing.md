@@ -171,7 +171,7 @@ which uses OpenCppCoverage to produce `build/coverage-report/`.
 
 ## Linting Example Carts
 
-CI also lints the JavaScript examples. After editing any JS files in
+CI also lints the TypeScript examples. After editing any files in
 `examples/`, verify locally:
 
 ```bash
