@@ -47,7 +47,8 @@ Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
   `Event` / `Iterate` / `Quit` → `dtr_host_create/event/iterate/destroy`. The
   host (`host.c`) owns the window, renderer and presentation; the console runs
   the cart into its framebuffer and never touches the window.
-  Never add `SDL_Init`, `SDL_Quit`, a `main()` loop, or `SDL_Delay` frame caps.
+  Never add `SDL_Init`, `SDL_Quit`, a `main()` loop, or `SDL_Delay` frame caps:
+  the host paces frames by each program's target FPS (`dtr_host_iterate`).
 - `dtr_console_t` (`console.h`) owns every subsystem of one cart: runtime,
   graphics, audio, synth, input, events, cart. API bindings reach it via
   `JS_GetContextOpaque(ctx)`.

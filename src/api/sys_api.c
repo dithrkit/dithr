@@ -274,6 +274,19 @@ static JSValue js_sys_paused(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewBool(ctx, dtr_api_get_console(ctx)->paused);
 }
 
+#ifndef __EMSCRIPTEN__
+/**
+ * \brief           Whether a program is the one shown in, and controlling, its window
+ *
+ * Other programs (the game in the dev runtime) may not change the window, so
+ * their refused requests are not errors.
+ */
+static bool prv_owns_window(const dtr_console_t *con)
+{
+    return con->host != NULL && dtr_host_main(con->host) == con;
+}
+#endif
+
 static JSValue
 js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -291,7 +304,7 @@ js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 #else
     if (argc >= 1) {
         fs = JS_ToBool(ctx, argv[0]);
-        if (!dtr_host_set_fullscreen(con->host, fs)) {
+        if (!dtr_host_set_fullscreen(con->host, con, fs) && prv_owns_window(con)) {
             SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
         }
     }
@@ -310,7 +323,7 @@ js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     (void)argc;
     con = dtr_api_get_console(ctx);
     fs  = JS_ToBool(ctx, argv[0]);
-    if (!dtr_host_set_fullscreen(con->host, fs)) {
+    if (!dtr_host_set_fullscreen(con->host, con, fs) && prv_owns_window(con)) {
         SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
     }
 #else
@@ -352,6 +365,7 @@ js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 
     return JS_NewBool(ctx,
                       dtr_host_set_window_size(con->host,
+                                               con,
                                                dtr_api_opt_int(ctx, argc, argv, 0, 0),
                                                dtr_api_opt_int(ctx, argc, argv, 1, 0)));
 }
@@ -674,7 +688,7 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     con     = dtr_api_get_console(ctx);
     enabled = (argc >= 1) ? JS_ToBool(ctx, argv[0]) : true;
 
-    dtr_host_text_input(con->host, enabled);
+    dtr_host_text_input(con->host, con, enabled);
     return JS_UNDEFINED;
 }
 

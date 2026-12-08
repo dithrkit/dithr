@@ -1654,10 +1654,10 @@ static void test_sys_window_size(void)
 
     // With one (a host without SDL objects), its current size
     SDL_memset(&host, 0, sizeof(host));
-    host.win_width  = 1280;
-    host.win_height = 720;
-    host.con        = &tc->con;
-    tc->con.host    = &host;
+    host.win_width                   = 1280;
+    host.win_height                  = 720;
+    host.programs[DTR_HOST_MAIN].con = &tc->con;
+    tc->con.host                     = &host;
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().width"), 1280);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize().height"), 720);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.windowWidth')"), 960);

@@ -1,12 +1,16 @@
 /**
  * \file            host.h
- * \brief           Host — the window a console is shown in
+ * \brief           Host — the window programs are shown in
  *
- * A console runs one cart into its own screen buffer and knows nothing about
- * windows. The host owns what there is one of per process: the window, its
- * renderer and screen texture, the presentation, and the routing of window
- * events. It creates the console, forwards events to it, presents each frame
- * it renders, and handles its requests to reload or restart.
+ * A program is one running cart: a console, which runs into its own screen
+ * buffer and knows nothing about windows. The host owns what there is one of
+ * per process: the window, its renderer, the presentation, frame pacing, and
+ * the routing of window events and input.
+ *
+ * Program 0, the main program, fills the window using its cart's display
+ * settings. It is the cart in the player and the editor in the dev runtime.
+ * Other programs, such as the game the editor plays, are views drawn over it
+ * in a panel the main program reserves, at a fit or fixed scale.
  */
 #ifndef DTR_HOST_H
 #define DTR_HOST_H
@@ -17,17 +21,57 @@
 extern "C" {
 #endif // __cplusplus
 
+/** \brief          Most programs one host runs at once (the editor, the game, spare) */
+#define DTR_HOST_MAX_PROGRAMS 4
+
+/** \brief          Most touch points the host remembers the program of */
+#define DTR_HOST_MAX_FINGERS 16
+
+/** \brief          The main program's index */
+#define DTR_HOST_MAIN 0
+
+/**
+ * \brief           Where and how a program other than the main one is shown
+ *
+ * Rectangles are in the main program's screen pixels.
+ */
+typedef struct dtr_host_view {
+    SDL_FRect panel;  /**< Room the main program reserved for this program */
+    SDL_FRect rect;   /**< Where the program's screen is drawn (may exceed the panel) */
+    int32_t   scale;  /**< 0 = fit; n > 0 = exactly n physical pixels per program pixel */
+    bool      shrunk; /**< Fit scale below 1x: drawn smaller, with smooth filtering */
+} dtr_host_view_t;
+
+/**
+ * \brief           One program the host runs
+ */
+typedef struct dtr_host_program {
+    dtr_console_t        *con;         /**< NULL for a free slot */
+    SDL_Texture          *texture;     /**< ARGB, the program's screen size */
+    dtr_console_options_t options;     /**< Kept to recreate the program on restart */
+    dtr_host_view_t       view;        /**< Unused for the main program, which fills the window */
+    uint64_t              next_due_ns; /**< When its next frame is due (SDL_GetTicksNS) */
+    bool                  wants_text;  /**< It asked for text input (sys.textInput) */
+} dtr_host_program_t;
+
 /**
  * \brief           Host state
  */
 typedef struct dtr_host {
-    SDL_Window    *window;
-    SDL_Renderer  *renderer;
-    SDL_Texture   *screen_tex; /**< ARGB, the console's screen size */
-    dtr_console_t *con;        /**< The console shown in the window */
+    SDL_Window   *window;
+    SDL_Renderer *renderer;
 
-    char                  cart_path[512];
-    dtr_console_options_t options; /**< Kept to recreate the console on restart */
+    dtr_host_program_t programs[DTR_HOST_MAX_PROGRAMS];
+    int32_t            focus;         /**< Program that gets the keyboard and text input */
+    int32_t            mouse_capture; /**< Program a held mouse button went to, or -1 */
+    uint32_t           mouse_buttons; /**< Mouse buttons held, one bit each */
+    int64_t            finger_ids[DTR_HOST_MAX_FINGERS];      /**< Touch points down */
+    int32_t            finger_programs[DTR_HOST_MAX_FINGERS]; /**< ...the program each went to */
+    int32_t            finger_count;
+
+    int32_t  rate;          /**< Host frames per second: the fastest program's target */
+    uint64_t last_frame_ns; /**< When the last host frame ran */
+    uint64_t frame_ns;      /**< Smoothed time between host frames */
 
     bool    fullscreen;
     int32_t win_width; /**< Current window size, in window coordinates */
@@ -35,7 +79,7 @@ typedef struct dtr_host {
 } dtr_host_t;
 
 /**
- * \brief           Create a console for a cart and a window to show it in
+ * \brief           Create a main program for a cart and a window to show it in
  * \param[in]       cart_path: Path to cart.json
  * \param[in]       options: Command-line overrides, or NULL
  * \return          Host, or NULL on failure
@@ -43,39 +87,128 @@ typedef struct dtr_host {
 dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *options);
 
 /**
- * \brief           Destroy the console, then the window
+ * \brief           Destroy every program, then the window
  */
 void dtr_host_destroy(dtr_host_t *host);
 
 /**
- * \brief           Handle one SDL event: window events here, the rest passed
- *                  to the console in its screen coordinates
+ * \brief           The main program, which fills the window
+ */
+dtr_console_t *dtr_host_main(const dtr_host_t *host);
+
+/**
+ * \brief           Start another program, shown over the main one
+ *
+ * It has no panel until dtr_host_set_view gives it one, so it is not drawn
+ * and gets no mouse input, but it runs and takes the gamepads.
+ *
+ * \param[in]       cart_path: Path to cart.json
+ * \param[in]       options: Overrides, or NULL
+ * \return          Its index, or -1 when there is no free slot or it fails to load
+ */
+int32_t
+dtr_host_add_program(dtr_host_t *host, const char *cart_path, const dtr_console_options_t *options);
+
+/**
+ * \brief           Stop a program other than the main one and free its slot
+ *
+ * Focus returns to the main program if it was on this one.
+ */
+void dtr_host_remove_program(dtr_host_t *host, int32_t index);
+
+/**
+ * \brief           The program at an index, or NULL
+ */
+dtr_console_t *dtr_host_program(const dtr_host_t *host, int32_t index);
+
+/**
+ * \brief           Index of a program, or -1 if the host does not run it
+ */
+int32_t dtr_host_program_index(const dtr_host_t *host, const dtr_console_t *con);
+
+/**
+ * \brief           Give a program other than the main one a panel and a scale
+ * \param[in]       panel: Room for it, in the main program's pixels
+ * \param[in]       scale: 0 to fit the panel; n > 0 for exactly n physical
+ *                  pixels per program pixel, cropped to the panel
+ * \return          The rectangle the program covers, in the main program's
+ *                  pixels; empty for a bad index
+ */
+SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, int32_t scale);
+
+/**
+ * \brief           Give the keyboard and text input to a program
+ */
+void dtr_host_set_focus(dtr_host_t *host, int32_t index);
+
+/**
+ * \brief           Handle one SDL event: window events here, input passed
+ *                  to the program it belongs to in that program's pixels
  */
 void dtr_host_event(dtr_host_t *host, SDL_Event *event);
 
 /**
- * \brief           Run one frame of the console and present it, then carry
- *                  out its requests to reload or restart
- * \return          false once the console has stopped or could not restart
+ * \brief           Run the frame of each program that is due, present the
+ *                  window, then carry out the programs' requests to reload,
+ *                  restart or quit
+ * \return          false once the main program has stopped or could not restart
  */
 bool dtr_host_iterate(dtr_host_t *host);
 
 /**
- * \brief           Enter or leave fullscreen
- * \return          true on success
+ * \brief           Enter or leave fullscreen, at a program's request
+ * \return          true on success; false when the program is not the main one
  */
-bool dtr_host_set_fullscreen(dtr_host_t *host, bool fullscreen);
+bool dtr_host_set_fullscreen(dtr_host_t *host, const dtr_console_t *con, bool fullscreen);
 
 /**
- * \brief           Resize the window, keeping the console's presentation
- * \return          false for a size out of range or a failed resize
+ * \brief           Resize the window, at a program's request
+ * \return          false for a size out of range, a failed resize, or a
+ *                  program that is not the main one
  */
-bool dtr_host_set_window_size(dtr_host_t *host, int32_t width, int32_t height);
+bool dtr_host_set_window_size(dtr_host_t          *host,
+                              const dtr_console_t *con,
+                              int32_t              width,
+                              int32_t              height);
 
 /**
- * \brief           Start or stop text input events for the window
+ * \brief           Record whether a program wants text input. The window gets
+ *                  text input events while the focused program wants them.
  */
-void dtr_host_text_input(dtr_host_t *host, bool enable);
+void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable);
+
+/**
+ * \brief           Place a program's screen in a panel (pure; used by dtr_host_set_view)
+ *
+ * Fit uses the largest whole number of physical pixels per program pixel
+ * that fits, centred; below 1x it shrinks to fit and sets out->shrunk. A
+ * fixed scale is centred and may exceed the panel, which crops it.
+ *
+ * \param[in]       view: panel and scale; rect and shrunk are written
+ * \param[in]       width: Program screen width, in its pixels
+ * \param[in]       height: Program screen height
+ * \param[in]       px_x: Physical pixels per main-program pixel, across
+ * \param[in]       px_y: Physical pixels per main-program pixel, down
+ */
+void dtr_host_layout_view(dtr_host_view_t *view,
+                          int32_t          width,
+                          int32_t          height,
+                          float            px_x,
+                          float            px_y);
+
+/**
+ * \brief           Whether a program's frame is due (pure; used by dtr_host_iterate)
+ *
+ * A frame is due within half a host frame of its time, so a program at the
+ * host's rate steps every host frame despite jitter. When due, next_due_ns
+ * advances by one frame, or restarts from now if the program fell behind.
+ *
+ * \param[in]       now_ns: Current time
+ * \param[in,out]   next_due_ns: When the frame is due; 0 = now
+ * \param[in]       fps: The program's target FPS
+ * \param[in]       frame_ns: Time between host frames
+ */
+bool dtr_host_frame_due(uint64_t now_ns, uint64_t *next_due_ns, int32_t fps, uint64_t frame_ns);
 
 #ifdef __cplusplus
 }

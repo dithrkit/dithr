@@ -90,7 +90,8 @@ The new **host** owns everything there is only one of per process.
   the texture of each view showing the program.
 - Each program keeps its own timing. Every host frame, the host steps each
   program whose frame is due, then presents. The editor runs at 60 FPS. A game
-  at 30 FPS steps every other host frame, as it would in the player.
+  at 30 FPS steps every other host frame. The player paces its one program the
+  same way (decision 6).
 
 ### Window calls made by the game
 
@@ -397,3 +398,8 @@ Jake settled the open questions on 2026-12-08:
    section 4.
 4. **Both binaries ship in the existing runtime packages.**
 5. **Esc always stops the game** in the dev runtime, for now.
+6. **The player runs at the cart's target frame rate.** Found while building
+   PR 4: the player had no pacing. It ran as fast as it could on the desktop
+   and at the display's rate on the web, so `timing.fps` and
+   `sys.setTargetFps` did nothing. The host now paces every program, the
+   player's included, by its target FPS.

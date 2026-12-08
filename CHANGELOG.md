@@ -21,8 +21,17 @@
   Internally the window, its presentation and window events now belong to a
   host that shows the console, which no longer touches the window.
 
+- The player runs at the cart's target frame rate: `timing.fps` in
+  `cart.json` (default 60), or `sys.setTargetFps`. It used to run as fast as it
+  could on the desktop, using a whole CPU core, and at the display's refresh
+  rate on the web, so the setting did nothing. A cart that relied on more than
+  60 frames a second can call `sys.setTargetFps`, which allows up to 240.
+
 ### Fixed
 
+- Holding Esc pauses once instead of toggling pause with every key repeat.
+- Gamepads stay connected after `sys.restart()`. A restarted cart only saw
+  gamepads plugged in after it started.
 - `dithrkit dev` hot-reloads. It used to launch the player runtime, which is
   built without hot reload, while saying that changes would be picked up.
 

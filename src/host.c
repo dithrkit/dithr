@@ -1,20 +1,180 @@
 /**
  * \file            host.c
- * \brief           Host — the window a console is shown in
+ * \brief           Host — the window programs are shown in
  */
 
 #include "host.h"
 
 #include "cart.h"
 #include "event.h"
+#include "gamepad.h"
 #include "graphics.h"
+#include "input.h"
+
+// ------------------------------------------------------------------
+// Layout and pacing (pure)
+// ------------------------------------------------------------------
+
+void dtr_host_layout_view(dtr_host_view_t *view,
+                          int32_t          width,
+                          int32_t          height,
+                          float            px_x,
+                          float            px_y)
+{
+    float   panel_px_w;
+    float   panel_px_h;
+    int32_t scale;
+
+    view->shrunk = false;
+    if (view->panel.w <= 0.0f || view->panel.h <= 0.0f || width < 1 || height < 1) {
+        view->rect = (SDL_FRect){view->panel.x, view->panel.y, 0.0f, 0.0f};
+        return;
+    }
+    if (px_x <= 0.0f) {
+        px_x = 1.0f;
+    }
+    if (px_y <= 0.0f) {
+        px_y = 1.0f;
+    }
+
+    // Work in physical pixels so whole-number scales land on whole pixels
+    panel_px_w = view->panel.w * px_x;
+    panel_px_h = view->panel.h * px_y;
+    scale      = view->scale;
+    if (scale <= 0) {
+        int32_t fit_x;
+        int32_t fit_y;
+
+        fit_x = (int32_t)SDL_floorf(panel_px_w / (float)width);
+        fit_y = (int32_t)SDL_floorf(panel_px_h / (float)height);
+        scale = (fit_x < fit_y) ? fit_x : fit_y;
+    }
+
+    if (scale >= 1) {
+        float px_w;
+        float px_h;
+
+        px_w         = (float)scale * (float)width;
+        px_h         = (float)scale * (float)height;
+        view->rect.w = px_w / px_x;
+        view->rect.h = px_h / px_y;
+        view->rect.x = view->panel.x + SDL_floorf((panel_px_w - px_w) * 0.5f) / px_x;
+        view->rect.y = view->panel.y + SDL_floorf((panel_px_h - px_h) * 0.5f) / px_y;
+        return;
+    }
+
+    // Even 1x does not fit: shrink to fit, keeping the aspect ratio
+    {
+        float fit;
+
+        fit = view->panel.w / (float)width;
+        if (view->panel.h / (float)height < fit) {
+            fit = view->panel.h / (float)height;
+        }
+        view->rect.w = (float)width * fit;
+        view->rect.h = (float)height * fit;
+        view->rect.x = view->panel.x + (view->panel.w - view->rect.w) * 0.5f;
+        view->rect.y = view->panel.y + (view->panel.h - view->rect.h) * 0.5f;
+        view->shrunk = true;
+    }
+}
+
+bool dtr_host_frame_due(uint64_t now_ns, uint64_t *next_due_ns, int32_t fps, uint64_t frame_ns)
+{
+    uint64_t period;
+
+    if (fps < 1) {
+        fps = 1;
+    }
+    period = SDL_NS_PER_SECOND / (uint64_t)fps;
+
+    if (*next_due_ns != 0 && now_ns + frame_ns / 2 < *next_due_ns) {
+        return false;
+    }
+    if (*next_due_ns == 0 || now_ns >= *next_due_ns + period) {
+        // First frame, or a whole frame behind: carry on from now rather than catch up
+        *next_due_ns = now_ns + period;
+    } else {
+        *next_due_ns += period;
+    }
+    return true;
+}
+
+// ------------------------------------------------------------------
+// Programs
+// ------------------------------------------------------------------
+
+dtr_console_t *dtr_host_main(const dtr_host_t *host)
+{
+    return host->programs[DTR_HOST_MAIN].con;
+}
+
+dtr_console_t *dtr_host_program(const dtr_host_t *host, int32_t index)
+{
+    if (host == NULL || index < 0 || index >= DTR_HOST_MAX_PROGRAMS) {
+        return NULL;
+    }
+    return host->programs[index].con;
+}
+
+int32_t dtr_host_program_index(const dtr_host_t *host, const dtr_console_t *con)
+{
+    if (host == NULL || con == NULL) {
+        return -1;
+    }
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        if (host->programs[idx].con == con) {
+            return idx;
+        }
+    }
+    return -1;
+}
 
 // ------------------------------------------------------------------
 // Presentation
 // ------------------------------------------------------------------
 
 /**
- * \brief           Apply the cart scale mode to the renderer's logical presentation.
+ * \brief           Physical pixels per main-program pixel, across and down
+ */
+static void prv_pixel_scale(const dtr_host_t *host, float *px_x, float *px_y)
+{
+    const dtr_console_t *con;
+    SDL_FRect            dst;
+
+    *px_x = 1.0f;
+    *px_y = 1.0f;
+    con   = dtr_host_main(host);
+    if (con == NULL || host->renderer == NULL ||
+        !SDL_GetRenderLogicalPresentationRect(host->renderer, &dst) || dst.w <= 0.0f ||
+        dst.h <= 0.0f) {
+        return;
+    }
+    *px_x = dst.w / (float)con->fb_width;
+    *px_y = dst.h / (float)con->fb_height;
+}
+
+/**
+ * \brief           Place every program other than the main one in its panel
+ */
+static void prv_layout_views(dtr_host_t *host)
+{
+    float px_x;
+    float px_y;
+
+    prv_pixel_scale(host, &px_x, &px_y);
+    for (int32_t idx = 1; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        dtr_host_program_t *prog = &host->programs[idx];
+
+        if (prog->con != NULL) {
+            dtr_host_layout_view(
+                &prog->view, prog->con->fb_width, prog->con->fb_height, px_x, px_y);
+        }
+    }
+}
+
+/**
+ * \brief           Apply the main cart's scale mode to the renderer's logical presentation.
  *
  * Integer scaling cannot fit an output smaller than the framebuffer (SDL clamps it to 1x and
  * crops), so integer mode falls back to letterbox below 1x. On the web the page already sizes
@@ -26,7 +186,7 @@ static void prv_apply_presentation(dtr_host_t *host)
     SDL_RendererLogicalPresentation lp;
     dtr_console_t                  *con;
 
-    con = host->con;
+    con = dtr_host_main(host);
     if (host->renderer == NULL || con == NULL) {
         return;
     }
@@ -59,36 +219,37 @@ static void prv_apply_presentation(dtr_host_t *host)
             break;
     }
     SDL_SetRenderLogicalPresentation(host->renderer, con->fb_width, con->fb_height, lp);
+    prv_layout_views(host);
 }
 
 /**
- * \brief           (Re)create the screen texture at the console's screen size
+ * \brief           (Re)create a program's texture at its screen size
  */
-static bool prv_create_screen_texture(dtr_host_t *host)
+static bool prv_create_texture(dtr_host_t *host, dtr_host_program_t *prog)
 {
-    if (host->screen_tex != NULL) {
-        SDL_DestroyTexture(host->screen_tex);
+    if (prog->texture != NULL) {
+        SDL_DestroyTexture(prog->texture);
     }
     // Streaming, nearest-neighbour for pixel-perfect scaling
-    host->screen_tex = SDL_CreateTexture(host->renderer,
-                                         SDL_PIXELFORMAT_ARGB8888,
-                                         SDL_TEXTUREACCESS_STREAMING,
-                                         host->con->fb_width,
-                                         host->con->fb_height);
-    if (host->screen_tex == NULL) {
+    prog->texture = SDL_CreateTexture(host->renderer,
+                                      SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_STREAMING,
+                                      prog->con->fb_width,
+                                      prog->con->fb_height);
+    if (prog->texture == NULL) {
         SDL_Log("SDL_CreateTexture failed: %s", SDL_GetError());
         return false;
     }
-    SDL_SetTextureScaleMode(host->screen_tex, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureScaleMode(prog->texture, SDL_SCALEMODE_NEAREST);
     // The framebuffer is always opaque; skip per-pixel alpha blending
-    SDL_SetTextureBlendMode(host->screen_tex, SDL_BLENDMODE_NONE);
+    SDL_SetTextureBlendMode(prog->texture, SDL_BLENDMODE_NONE);
     return true;
 }
 
 /**
- * \brief           Convert the console's framebuffer to the screen texture and present it
+ * \brief           Convert a program's framebuffer into its texture
  */
-static void prv_present(dtr_host_t *host)
+static void prv_upload(dtr_host_program_t *prog)
 {
     dtr_console_t *con;
     void          *locked;
@@ -97,47 +258,223 @@ static void prv_present(dtr_host_t *host)
     size_t         count;
     uint32_t      *dst;
 
-    con       = host->con;
+    con       = prog->con;
     row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
     count     = (size_t)con->fb_width * (size_t)con->fb_height;
-    if (SDL_LockTexture(host->screen_tex, NULL, &locked, &pitch)) {
-        // Render straight into the texture when its rows are contiguous
-        dst = (pitch == row_bytes) ? (uint32_t *)locked : con->graphics->pixels;
-
-        dtr_gfx_flip_to(con->graphics, dst);
-        dtr_gfx_rgba_to_argb(dst, count);
-
-        if (dst != (uint32_t *)locked) {
-            for (int32_t y = 0; y < con->fb_height; ++y) {
-                SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
-                           dst + (ptrdiff_t)y * con->fb_width,
-                           (size_t)row_bytes);
-            }
-        }
-        SDL_UnlockTexture(host->screen_tex);
+    if (prog->texture == NULL || !SDL_LockTexture(prog->texture, NULL, &locked, &pitch)) {
+        return;
     }
+    // Render straight into the texture when its rows are contiguous
+    dst = (pitch == row_bytes) ? (uint32_t *)locked : con->graphics->pixels;
 
+    dtr_gfx_flip_to(con->graphics, dst);
+    dtr_gfx_rgba_to_argb(dst, count);
+
+    if (dst != (uint32_t *)locked) {
+        for (int32_t y = 0; y < con->fb_height; ++y) {
+            SDL_memcpy((uint8_t *)locked + (ptrdiff_t)y * pitch,
+                       dst + (ptrdiff_t)y * con->fb_width,
+                       (size_t)row_bytes);
+        }
+    }
+    SDL_UnlockTexture(prog->texture);
+}
+
+/**
+ * \brief           The part of a view inside its panel, and the matching source rectangle
+ * \return          false when nothing of it shows
+ */
+static bool prv_visible_part(const dtr_host_program_t *prog, SDL_FRect *src, SDL_FRect *dst)
+{
+    const dtr_host_view_t *view = &prog->view;
+
+    if (view->rect.w <= 0.0f || view->rect.h <= 0.0f ||
+        !SDL_GetRectIntersectionFloat(&view->rect, &view->panel, dst)) {
+        return false;
+    }
+    src->x = (dst->x - view->rect.x) * (float)prog->con->fb_width / view->rect.w;
+    src->y = (dst->y - view->rect.y) * (float)prog->con->fb_height / view->rect.h;
+    src->w = dst->w * (float)prog->con->fb_width / view->rect.w;
+    src->h = dst->h * (float)prog->con->fb_height / view->rect.h;
+    return true;
+}
+
+/**
+ * \brief           Draw the main program, then each other program in its panel, and present
+ */
+static void prv_present(dtr_host_t *host)
+{
     SDL_RenderClear(host->renderer);
-    SDL_RenderTexture(host->renderer, host->screen_tex, NULL, NULL);
+    SDL_RenderTexture(host->renderer, host->programs[DTR_HOST_MAIN].texture, NULL, NULL);
+    for (int32_t idx = 1; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        dtr_host_program_t *prog = &host->programs[idx];
+        SDL_FRect           src;
+        SDL_FRect           dst;
+
+        if (prog->con == NULL || prog->texture == NULL || !prv_visible_part(prog, &src, &dst)) {
+            continue;
+        }
+        SDL_SetTextureScaleMode(prog->texture,
+                                prog->view.shrunk ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+        SDL_RenderTexture(host->renderer, prog->texture, &src, &dst);
+    }
     SDL_RenderPresent(host->renderer);
 }
 
 // ------------------------------------------------------------------
-// Create / destroy
+// Starting and stopping programs
 // ------------------------------------------------------------------
+
+/**
+ * \brief           Hand a new program the gamepads connected before it started
+ */
+static void prv_add_connected_gamepads(dtr_console_t *con)
+{
+    SDL_JoystickID *ids;
+    int             count;
+
+    ids = SDL_GetGamepads(&count);
+    if (ids == NULL) {
+        return;
+    }
+    for (int idx = 0; idx < count; ++idx) {
+        dtr_gamepad_on_added(con->gamepads, ids[idx]);
+    }
+    SDL_free(ids);
+}
+
+/**
+ * \brief           Let go of every gamepad button and stick in a program
+ *
+ * Used when gamepad input moves to another program, so the releases this one
+ * will no longer receive do not leave buttons held.
+ */
+static void prv_release_gamepads(dtr_console_t *con)
+{
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        SDL_memset(
+            con->gamepads->pads[idx].btn_current, 0, sizeof(con->gamepads->pads[idx].btn_current));
+        SDL_memset(con->gamepads->pads[idx].axes, 0, sizeof(con->gamepads->pads[idx].axes));
+    }
+}
+
+/**
+ * \brief           Make the window's text input follow the focused program's wish
+ */
+static void prv_sync_text_input(dtr_host_t *host)
+{
+    bool want;
+
+    if (host->window == NULL) {
+        return;
+    }
+    want = host->programs[host->focus].con != NULL && host->programs[host->focus].wants_text;
+    if (want && !SDL_TextInputActive(host->window)) {
+        SDL_StartTextInput(host->window);
+    } else if (!want && SDL_TextInputActive(host->window)) {
+        SDL_StopTextInput(host->window);
+    }
+}
+
+/**
+ * \brief           Start a program in an empty slot (opens, makes its texture, boots)
+ */
+static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
+{
+    dtr_host_program_t *prog = &host->programs[index];
+    dtr_console_t      *con;
+
+    con = dtr_console_open(cart_path, &prog->options);
+    if (con == NULL) {
+        return false;
+    }
+    prog->con         = con;
+    prog->next_due_ns = 0;
+    prog->wants_text  = false;
+    if (index == DTR_HOST_MAIN) {
+        prv_apply_presentation(host);
+    } else {
+        prv_layout_views(host);
+    }
+    if (!prv_create_texture(host, prog)) {
+        return false;
+    }
+
+    // The window exists before the cart's code first runs, as it may use it
+    con->host = host;
+    prv_add_connected_gamepads(con);
+    dtr_console_boot(con);
+    return true;
+}
+
+/**
+ * \brief           Stop the program in a slot and free its texture
+ */
+static void prv_stop(dtr_host_t *host, int32_t index)
+{
+    dtr_host_program_t *prog = &host->programs[index];
+
+    dtr_console_destroy(prog->con);
+    prog->con        = NULL;
+    prog->wants_text = false;
+    if (prog->texture != NULL) {
+        SDL_DestroyTexture(prog->texture);
+        prog->texture = NULL;
+    }
+    if (host->mouse_capture == index) {
+        host->mouse_capture = -1;
+        host->mouse_buttons = 0;
+    }
+    for (int32_t idx = 0; idx < host->finger_count; ++idx) {
+        if (host->finger_programs[idx] == index) {
+            host->finger_programs[idx] = DTR_HOST_MAIN;
+        }
+    }
+    if (host->focus == index) {
+        host->focus = DTR_HOST_MAIN;
+    }
+    prv_sync_text_input(host);
+}
+
+/**
+ * \brief           Replace a program with a fresh one for the same cart (sys.restart)
+ *
+ * The window stays. The texture follows the new screen size, in case
+ * cart.json changed.
+ */
+static bool prv_restart(dtr_host_t *host, int32_t index)
+{
+    char cart_path[sizeof(host->programs[index].con->cart_path)];
+    bool focused;
+
+    SDL_strlcpy(cart_path, host->programs[index].con->cart_path, sizeof(cart_path));
+    focused = (host->focus == index);
+    prv_stop(host, index);
+    if (!prv_start(host, index, cart_path)) {
+        return false;
+    }
+    // Restarting is playing again: a game that had the keyboard keeps it
+    if (focused) {
+        dtr_host_set_focus(host, index);
+    }
+    return true;
+}
 
 dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *options)
 {
-    dtr_host_t    *host;
-    dtr_console_t *con;
+    dtr_host_t         *host;
+    dtr_host_program_t *prog;
+    dtr_console_t      *con;
 
     host = DTR_CALLOC(1, sizeof(dtr_host_t));
     if (host == NULL) {
         return NULL;
     }
-    SDL_strlcpy(host->cart_path, cart_path, sizeof(host->cart_path));
+    host->mouse_capture = -1;
+    host->frame_ns      = SDL_NS_PER_SECOND / 60;
+    prog                = &host->programs[DTR_HOST_MAIN];
     if (options != NULL) {
-        host->options = *options;
+        prog->options = *options;
     }
 
     // Load the cart first: its cart.json sizes and titles the window
@@ -146,7 +483,7 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
         DTR_FREE(host);
         return NULL;
     }
-    host->con        = con;
+    prog->con        = con;
     host->win_width  = con->cart->display.window_width;
     host->win_height = con->cart->display.window_height;
 
@@ -190,13 +527,14 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
 #endif
 
     prv_apply_presentation(host);
-    if (!prv_create_screen_texture(host)) {
+    if (!prv_create_texture(host, prog)) {
         dtr_host_destroy(host);
         return NULL;
     }
 
     // The window exists before the cart's code first runs, as it may use it
     con->host = host;
+    prv_add_connected_gamepads(con);
     dtr_console_boot(con);
     return host;
 }
@@ -206,9 +544,13 @@ void dtr_host_destroy(dtr_host_t *host)
     if (host == NULL) {
         return;
     }
-    dtr_console_destroy(host->con);
-    if (host->screen_tex != NULL) {
-        SDL_DestroyTexture(host->screen_tex);
+    for (int32_t idx = DTR_HOST_MAX_PROGRAMS - 1; idx >= 0; --idx) {
+        dtr_host_program_t *prog = &host->programs[idx];
+
+        dtr_console_destroy(prog->con);
+        if (prog->texture != NULL) {
+            SDL_DestroyTexture(prog->texture);
+        }
     }
     if (host->renderer != NULL) {
         SDL_DestroyRenderer(host->renderer);
@@ -219,47 +561,266 @@ void dtr_host_destroy(dtr_host_t *host)
     DTR_FREE(host);
 }
 
-/**
- * \brief           Replace the console with a fresh one for the same cart (sys.restart)
- *
- * The window stays. The screen texture follows the new screen size, in case
- * cart.json changed.
- */
-static bool prv_restart(dtr_host_t *host)
+int32_t
+dtr_host_add_program(dtr_host_t *host, const char *cart_path, const dtr_console_options_t *options)
 {
-    dtr_console_t *con;
+    if (host == NULL || cart_path == NULL) {
+        return -1;
+    }
+    for (int32_t idx = 1; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        dtr_host_program_t *prog = &host->programs[idx];
 
-    dtr_console_destroy(host->con);
-    host->con = NULL;
-    if (host->window != NULL) {
-        SDL_StopTextInput(host->window);
+        if (prog->con != NULL) {
+            continue;
+        }
+        // The new program takes the gamepads (see prv_gamepad_target)
+        for (int32_t other = 0; other < DTR_HOST_MAX_PROGRAMS; ++other) {
+            if (host->programs[other].con != NULL) {
+                prv_release_gamepads(host->programs[other].con);
+            }
+        }
+        SDL_zerop(prog);
+        if (options != NULL) {
+            prog->options = *options;
+        }
+        if (!prv_start(host, idx, cart_path)) {
+            if (prog->con != NULL) {
+                prv_stop(host, idx);
+            }
+            return -1;
+        }
+        return idx;
     }
+    return -1;
+}
 
-    con = dtr_console_open(host->cart_path, &host->options);
-    if (con == NULL) {
-        return false;
+void dtr_host_remove_program(dtr_host_t *host, int32_t index)
+{
+    if (index == DTR_HOST_MAIN || dtr_host_program(host, index) == NULL) {
+        return;
     }
-    host->con = con;
-    prv_apply_presentation(host);
-    if (!prv_create_screen_texture(host)) {
-        return false;
+    prv_stop(host, index);
+}
+
+SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, int32_t scale)
+{
+    dtr_host_program_t *prog;
+    float               px_x;
+    float               px_y;
+
+    if (index == DTR_HOST_MAIN || dtr_host_program(host, index) == NULL) {
+        return (SDL_FRect){0.0f, 0.0f, 0.0f, 0.0f};
     }
-    con->host = host;
-    dtr_console_boot(con);
-    return true;
+    prog             = &host->programs[index];
+    prog->view.panel = panel;
+    prog->view.scale = (scale > 0) ? scale : 0;
+    prv_pixel_scale(host, &px_x, &px_y);
+    dtr_host_layout_view(&prog->view, prog->con->fb_width, prog->con->fb_height, px_x, px_y);
+    return prog->view.rect;
+}
+
+void dtr_host_set_focus(dtr_host_t *host, int32_t index)
+{
+    if (dtr_host_program(host, index) == NULL || host->focus == index) {
+        return;
+    }
+    host->focus = index;
+    prv_sync_text_input(host);
 }
 
 // ------------------------------------------------------------------
-// Events
+// Input routing
 // ------------------------------------------------------------------
+
+/**
+ * \brief           The program whose view holds a point in main-program pixels
+ *
+ * Later programs are drawn on top, so they are tried first.
+ */
+static int32_t prv_program_at(const dtr_host_t *host, float x, float y)
+{
+    SDL_FPoint point = {x, y};
+
+    for (int32_t idx = DTR_HOST_MAX_PROGRAMS - 1; idx > DTR_HOST_MAIN; --idx) {
+        const dtr_host_program_t *prog = &host->programs[idx];
+        SDL_FRect                 src;
+        SDL_FRect                 dst;
+
+        if (prog->con != NULL && prv_visible_part(prog, &src, &dst) &&
+            SDL_PointInRectFloat(&point, &dst)) {
+            return idx;
+        }
+    }
+    return DTR_HOST_MAIN;
+}
+
+/**
+ * \brief           Convert a position from main-program pixels to a program's pixels
+ */
+static void prv_to_program(const dtr_host_t *host, int32_t index, float *x, float *y)
+{
+    const dtr_host_program_t *prog = &host->programs[index];
+
+    if (index == DTR_HOST_MAIN || prog->view.rect.w <= 0.0f || prog->view.rect.h <= 0.0f) {
+        return;
+    }
+    *x = (*x - prog->view.rect.x) * (float)prog->con->fb_width / prog->view.rect.w;
+    *y = (*y - prog->view.rect.y) * (float)prog->con->fb_height / prog->view.rect.h;
+}
+
+/**
+ * \brief           Convert a distance from main-program pixels to a program's pixels
+ */
+static void prv_to_program_delta(const dtr_host_t *host, int32_t index, float *dx, float *dy)
+{
+    const dtr_host_program_t *prog = &host->programs[index];
+
+    if (index == DTR_HOST_MAIN || prog->view.rect.w <= 0.0f || prog->view.rect.h <= 0.0f) {
+        return;
+    }
+    *dx *= (float)prog->con->fb_width / prog->view.rect.w;
+    *dy *= (float)prog->con->fb_height / prog->view.rect.h;
+}
+
+/**
+ * \brief           Program a mouse event goes to: the one holding a button, else the one under it
+ */
+static int32_t prv_mouse_target(const dtr_host_t *host, const SDL_Event *event)
+{
+    if (host->mouse_capture >= 0 && host->programs[host->mouse_capture].con != NULL) {
+        return host->mouse_capture;
+    }
+    if (event->type == SDL_EVENT_MOUSE_WHEEL) {
+        return prv_program_at(host, event->wheel.mouse_x, event->wheel.mouse_y);
+    }
+    if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        return prv_program_at(host, event->motion.x, event->motion.y);
+    }
+    return prv_program_at(host, event->button.x, event->button.y);
+}
+
+/**
+ * \brief           Route a mouse event (already in main-program pixels)
+ */
+static void prv_route_mouse(dtr_host_t *host, SDL_Event *event)
+{
+    int32_t  target;
+    uint32_t bit;
+
+    target = prv_mouse_target(host, event);
+    switch (event->type) {
+        case SDL_EVENT_MOUSE_MOTION:
+            prv_to_program(host, target, &event->motion.x, &event->motion.y);
+            prv_to_program_delta(host, target, &event->motion.xrel, &event->motion.yrel);
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            prv_to_program(host, target, &event->wheel.mouse_x, &event->wheel.mouse_y);
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            // Clicking in a program's view gives it focus; clicking elsewhere gives it back
+            if (host->mouse_buttons == 0) {
+                dtr_host_set_focus(host, target);
+            }
+            bit                 = (event->button.button < 32u) ? (1u << event->button.button) : 0u;
+            host->mouse_capture = target;
+            host->mouse_buttons |= bit;
+            prv_to_program(host, target, &event->button.x, &event->button.y);
+            break;
+        default: // SDL_EVENT_MOUSE_BUTTON_UP
+            bit = (event->button.button < 32u) ? (1u << event->button.button) : 0u;
+            host->mouse_buttons &= ~bit;
+            if (host->mouse_buttons == 0) {
+                host->mouse_capture = -1;
+            }
+            prv_to_program(host, target, &event->button.x, &event->button.y);
+            break;
+    }
+    dtr_console_event(host->programs[target].con, event);
+}
+
+/**
+ * \brief           Route a touch event (already in main-program pixels)
+ *
+ * A touch point stays with the program it went down in until it lifts.
+ */
+static void prv_route_finger(dtr_host_t *host, SDL_Event *event)
+{
+    int64_t id;
+    int32_t slot;
+    int32_t target;
+
+    id   = (int64_t)event->tfinger.fingerID;
+    slot = -1;
+    for (int32_t idx = 0; idx < host->finger_count; ++idx) {
+        if (host->finger_ids[idx] == id) {
+            slot = idx;
+            break;
+        }
+    }
+
+    if (slot >= 0) {
+        target = host->finger_programs[slot];
+    } else {
+        target = prv_program_at(host, event->tfinger.x, event->tfinger.y);
+        if (event->type == SDL_EVENT_FINGER_DOWN && host->finger_count < DTR_HOST_MAX_FINGERS) {
+            slot                        = host->finger_count++;
+            host->finger_ids[slot]      = id;
+            host->finger_programs[slot] = target;
+        }
+    }
+    if (host->programs[target].con == NULL) {
+        target = DTR_HOST_MAIN;
+    }
+
+    if ((event->type == SDL_EVENT_FINGER_UP || event->type == SDL_EVENT_FINGER_CANCELED) &&
+        slot >= 0) {
+        --host->finger_count;
+        host->finger_ids[slot]      = host->finger_ids[host->finger_count];
+        host->finger_programs[slot] = host->finger_programs[host->finger_count];
+    }
+
+    prv_to_program(host, target, &event->tfinger.x, &event->tfinger.y);
+    prv_to_program_delta(host, target, &event->tfinger.dx, &event->tfinger.dy);
+    dtr_console_event(host->programs[target].con, event);
+}
+
+/**
+ * \brief           Send an event to every program
+ */
+static void prv_broadcast(dtr_host_t *host, SDL_Event *event)
+{
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        if (host->programs[idx].con != NULL) {
+            dtr_console_event(host->programs[idx].con, event);
+        }
+    }
+}
+
+/**
+ * \brief           Program that gets gamepad input: the newest, which is the game while it runs
+ */
+static int32_t prv_gamepad_target(const dtr_host_t *host)
+{
+    for (int32_t idx = DTR_HOST_MAX_PROGRAMS - 1; idx > DTR_HOST_MAIN; --idx) {
+        if (host->programs[idx].con != NULL) {
+            return idx;
+        }
+    }
+    return DTR_HOST_MAIN;
+}
 
 void dtr_host_event(dtr_host_t *host, SDL_Event *event)
 {
     dtr_console_t *con;
+    dtr_console_t *focused;
 
-    con = host->con;
+    con = dtr_host_main(host);
     if (con == NULL) {
         return;
+    }
+    focused = host->programs[host->focus].con;
+    if (focused == NULL) {
+        focused = con;
     }
 
     switch (event->type) {
@@ -271,7 +832,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
              * already set the flag).  Cmd+Q and the close-button
              * path leave the flag at 0, so they still quit.
              */
-            if (con->mac_cmd_close_frames > 0) {
+            if (focused->mac_cmd_close_frames > 0) {
                 return;
             }
 #endif
@@ -288,7 +849,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
              * flag so the console re-injects the press before JS _update.
              */
             if (SDL_GetModState() & SDL_KMOD_GUI) {
-                con->mac_cmd_close_frames = 2;
+                focused->mac_cmd_close_frames = 2;
             }
 #endif
             return;
@@ -297,7 +858,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
 #ifndef __EMSCRIPTEN__
             // Fullscreen toggle: F11
             if (event->key.scancode == SDL_SCANCODE_F11) {
-                if (dtr_host_set_fullscreen(host, !host->fullscreen)) {
+                if (dtr_host_set_fullscreen(host, con, !host->fullscreen)) {
                     dtr_event_emit(con->events, "sys:fullscreen", JS_UNDEFINED);
                 } else {
                     SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
@@ -305,7 +866,35 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 return;
             }
 #endif
-            break;
+            // A key held down before focus moved repeats into a program that never saw it pressed
+            if (event->key.repeat) {
+                dtr_key_t key = dtr_key_from_scancode(event->key.scancode);
+
+                if (key != DTR_KEY_NONE && !focused->keys->current[key]) {
+                    return;
+                }
+            }
+            dtr_console_event(focused, event);
+            return;
+
+        case SDL_EVENT_TEXT_INPUT:
+            dtr_console_event(focused, event);
+            return;
+
+        case SDL_EVENT_KEY_UP:
+            // Every program, so a key held while focus moved is not left down
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        case SDL_EVENT_GAMEPAD_ADDED:
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            prv_broadcast(host, event);
+            return;
+
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            dtr_console_event(host->programs[prv_gamepad_target(host)].con, event);
+            return;
 
         case SDL_EVENT_WINDOW_RESIZED: {
             int win_w;
@@ -316,40 +905,99 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 host->win_height = win_h;
             }
             prv_apply_presentation(host);
-            break;
+            dtr_console_event(con, event);
+            return;
         }
 
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             prv_apply_presentation(host);
             return;
 
-        default:
-            break;
-    }
+        case SDL_EVENT_MOUSE_MOTION:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_MOUSE_WHEEL:
+            // Pointer positions in the main program's pixels (letterbox, etc.)
+            SDL_ConvertEventToRenderCoordinates(host->renderer, event);
+            prv_route_mouse(host, event);
+            return;
 
-    // Pointer and touch positions in the console's screen pixels (letterbox, etc.)
-    SDL_ConvertEventToRenderCoordinates(host->renderer, event);
-    dtr_console_event(con, event);
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            SDL_ConvertEventToRenderCoordinates(host->renderer, event);
+            prv_route_finger(host, event);
+            return;
+
+        default:
+            dtr_console_event(con, event);
+            return;
+    }
 }
 
 // ------------------------------------------------------------------
 // Frame
 // ------------------------------------------------------------------
 
-bool dtr_host_iterate(dtr_host_t *host)
+/**
+ * \brief           Run at the fastest program's target FPS
+ *
+ * On the desktop SDL's main loop waits between frames at the rate given. On
+ * the web frames follow the display (requestAnimationFrame), since a set rate
+ * would switch the browser's loop to timers, so programs step when due.
+ */
+static void prv_update_rate(dtr_host_t *host)
 {
-    dtr_console_t *con;
+    int32_t rate = 1;
 
-    con = host->con;
-    if (con == NULL) {
-        return false;
-    }
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        const dtr_console_t *con = host->programs[idx].con;
 
-    con->frame_ready = false;
-    dtr_console_iterate(con);
-    if (con->frame_ready) {
-        prv_present(host);
+        if (con != NULL && con->target_fps > rate) {
+            rate = con->target_fps;
+        }
     }
+    if (rate == host->rate) {
+        return;
+    }
+    host->rate = rate;
+#ifndef __EMSCRIPTEN__
+    {
+        char value[16];
+
+        SDL_snprintf(value, sizeof(value), "%d", (int)rate);
+        SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, value);
+    }
+#endif
+}
+
+/**
+ * \brief           Track the time between host frames, smoothed and kept in range
+ */
+static void prv_measure_frame(dtr_host_t *host, uint64_t now_ns)
+{
+    uint64_t gap;
+
+    if (host->last_frame_ns != 0 && now_ns > host->last_frame_ns) {
+        gap = now_ns - host->last_frame_ns;
+        if (gap < SDL_NS_PER_SECOND / 1000) {
+            gap = SDL_NS_PER_SECOND / 1000;
+        } else if (gap > SDL_NS_PER_SECOND / 10) {
+            gap = SDL_NS_PER_SECOND / 10;
+        }
+        host->frame_ns = (host->frame_ns * 7 + gap) / 8;
+    }
+    host->last_frame_ns = now_ns;
+}
+
+/**
+ * \brief           Carry out a program's requests to reload or restart
+ * \return          false if it had to restart and could not
+ */
+static bool prv_handle_requests(dtr_host_t *host, int32_t index)
+{
+    dtr_console_t *con = host->programs[index].con;
 
     // Hot reload (JS only, keeps engine state)
     if (con->reload) {
@@ -364,24 +1012,75 @@ bool dtr_host_iterate(dtr_host_t *host)
     }
 
     // sys.restart()
-    if (con->restart) {
-        if (!prv_restart(host)) {
-            SDL_Log("Failed to recreate console on restart");
-            return false;
-        }
-        con = host->con;
+    if (con->restart && !prv_restart(host, index)) {
+        SDL_Log("Failed to recreate program %d on restart", (int)index);
+        return false;
+    }
+    return true;
+}
+
+bool dtr_host_iterate(dtr_host_t *host)
+{
+    uint64_t now_ns;
+    bool     presented;
+
+    if (dtr_host_main(host) == NULL) {
+        return false;
     }
 
-    return con->running;
+    prv_update_rate(host);
+    now_ns = SDL_GetTicksNS();
+    prv_measure_frame(host, now_ns);
+
+    presented = false;
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        dtr_host_program_t *prog = &host->programs[idx];
+
+        if (prog->con == NULL ||
+            !dtr_host_frame_due(
+                now_ns, &prog->next_due_ns, prog->con->target_fps, host->frame_ns)) {
+            continue;
+        }
+        prog->con->frame_ready = false;
+        dtr_console_iterate(prog->con);
+        if (prog->con->frame_ready) {
+            prv_upload(prog);
+            presented = true;
+        }
+    }
+    if (presented) {
+        prv_present(host);
+    }
+
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        if (host->programs[idx].con == NULL) {
+            continue;
+        }
+        if (!prv_handle_requests(host, idx)) {
+            if (host->programs[idx].con != NULL) {
+                prv_stop(host, idx);
+            }
+            if (idx == DTR_HOST_MAIN) {
+                return false;
+            }
+            continue;
+        }
+        // A program other than the main one that quits is stopped
+        if (idx != DTR_HOST_MAIN && !host->programs[idx].con->running) {
+            prv_stop(host, idx);
+        }
+    }
+
+    return dtr_host_main(host) != NULL && dtr_host_main(host)->running;
 }
 
 // ------------------------------------------------------------------
-// Window requests from the cart
+// Window requests from programs
 // ------------------------------------------------------------------
 
-bool dtr_host_set_fullscreen(dtr_host_t *host, bool fullscreen)
+bool dtr_host_set_fullscreen(dtr_host_t *host, const dtr_console_t *con, bool fullscreen)
 {
-    if (host == NULL || host->window == NULL) {
+    if (host == NULL || host->window == NULL || con == NULL || con != dtr_host_main(host)) {
         return false;
     }
     if (!SDL_SetWindowFullscreen(host->window, fullscreen)) {
@@ -391,18 +1090,26 @@ bool dtr_host_set_fullscreen(dtr_host_t *host, bool fullscreen)
     return true;
 }
 
-bool dtr_host_set_window_size(dtr_host_t *host, int32_t width, int32_t height)
+bool dtr_host_set_window_size(dtr_host_t          *host,
+                              const dtr_console_t *con,
+                              int32_t              width,
+                              int32_t              height)
 {
 #ifdef __EMSCRIPTEN__
     (void)host;
+    (void)con;
     (void)width;
     (void)height;
     return false;
 #else
-    if (host == NULL || host->window == NULL || host->con == NULL || width < 1 || height < 1 ||
-        width > CONSOLE_MAX_WINDOW_SIZE || height > CONSOLE_MAX_WINDOW_SIZE) {
+    dtr_console_t *main_con;
+
+    if (host == NULL || host->window == NULL || con == NULL || con != dtr_host_main(host) ||
+        width < 1 || height < 1 || width > CONSOLE_MAX_WINDOW_SIZE ||
+        height > CONSOLE_MAX_WINDOW_SIZE) {
         return false;
     }
+    main_con = dtr_host_main(host);
 
     if (!SDL_SetWindowSize(host->window, width, height)) {
         return false;
@@ -410,23 +1117,23 @@ bool dtr_host_set_window_size(dtr_host_t *host, int32_t width, int32_t height)
     // Window resizes are asynchronous on some platforms; wait so the presentation sees it
     SDL_SyncWindow(host->window);
 
-    host->con->cart->display.window_width  = width;
-    host->con->cart->display.window_height = height;
-    host->win_width                        = width;
-    host->win_height                       = height;
+    main_con->cart->display.window_width  = width;
+    main_con->cart->display.window_height = height;
+    host->win_width                       = width;
+    host->win_height                      = height;
     prv_apply_presentation(host);
     return true;
 #endif
 }
 
-void dtr_host_text_input(dtr_host_t *host, bool enable)
+void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable)
 {
-    if (host == NULL || host->window == NULL) {
+    int32_t index;
+
+    index = dtr_host_program_index(host, con);
+    if (index < 0) {
         return;
     }
-    if (enable) {
-        SDL_StartTextInput(host->window);
-    } else {
-        SDL_StopTextInput(host->window);
-    }
+    host->programs[index].wants_text = enable;
+    prv_sync_text_input(host);
 }

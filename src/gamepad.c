@@ -127,6 +127,13 @@ void dtr_gamepad_update(dtr_gamepad_state_t *gp)
 
 void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id)
 {
+    // Already open: the host also hands each new program the pads connected before it
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        if (gp->pads[idx].connected && gp->pads[idx].joy_id == id) {
+            return;
+        }
+    }
+
     for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
         dtr_gamepad_t *pad;
 

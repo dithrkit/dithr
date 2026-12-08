@@ -49,7 +49,7 @@ EMSCRIPTEN_KEEPALIVE void dtr_idbfs_ready(void)
 EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload(void)
 {
     if (s_wasm_app != NULL && s_wasm_app->host != NULL) {
-        s_wasm_app->host->con->reload = true;
+        dtr_host_main(s_wasm_app->host)->reload = true;
     }
 }
 
@@ -57,7 +57,7 @@ EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload(void)
 EMSCRIPTEN_KEEPALIVE void dtr_wasm_reload_assets(void)
 {
     if (s_wasm_app != NULL && s_wasm_app->host != NULL) {
-        s_wasm_app->host->con->reload_assets = true;
+        dtr_host_main(s_wasm_app->host)->reload_assets = true;
     }
 }
 #endif
@@ -365,7 +365,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 
     dtr_host_event(app->host, event);
 
-    if (!app->host->con->running) {
+    if (dtr_host_main(app->host) == NULL || !dtr_host_main(app->host)->running) {
         return SDL_APP_SUCCESS;
     }
 
@@ -408,24 +408,24 @@ SDL_AppResult SDL_AppIterate(void *appstate)
                     "integer letterbox stretch overscan".split(" ")[$5] || "integer";
                 window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
-            app->host->con->audio != NULL,
-            app->host->con->fb_width,
-            app->host->con->fb_height,
-            app->host->con->cart->display.window_width,
-            app->host->con->cart->display.window_height,
-            app->host->con->cart->display.scale_mode);
+            dtr_host_main(app->host)->audio != NULL,
+            dtr_host_main(app->host)->fb_width,
+            dtr_host_main(app->host)->fb_height,
+            dtr_host_main(app->host)->cart->display.window_width,
+            dtr_host_main(app->host)->cart->display.window_height,
+            dtr_host_main(app->host)->cart->display.scale_mode);
 #pragma clang diagnostic pop
     }
 #endif
 
     // Runs a frame, presents it, and handles reload and restart requests
     if (!dtr_host_iterate(app->host)) {
-        // No console left means sys.restart() could not recreate it
-        return app->host->con != NULL ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+        // No main program left means sys.restart() could not recreate it
+        return dtr_host_main(app->host) != NULL ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
 
     // --frames N: exit after N frames (headless smoke testing)
-    if (app->max_frames > 0 && app->host->con->frame_count >= (uint64_t)app->max_frames) {
+    if (app->max_frames > 0 && dtr_host_main(app->host)->frame_count >= (uint64_t)app->max_frames) {
         SDL_Log("Reached frame limit (%d), exiting", app->max_frames);
         return SDL_APP_SUCCESS;
     }
