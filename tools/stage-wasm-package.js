@@ -3,9 +3,9 @@
  * @file  stage-wasm-package.js
  * @brief Copies a cart-free WASM build into packages/wasm/bin.
  *
- * `dithrkit export --web` and `dithrkit watch` take the runtime from
+ * `dithrkit export --web` takes the runtime from
  * @dithrkit/wasm, which is packages/wasm in this repo. Run this after
- * building with `-DDTR_WASM_CART_DIR=` to test those commands against
+ * building with `-DDTR_WASM_CART_DIR=` to test that command against
  * local engine changes.
  *
  * Usage: node tools/stage-wasm-package.js [build-dir]  (default: build/wasm-package)

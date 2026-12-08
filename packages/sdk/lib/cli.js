@@ -38,7 +38,6 @@ const COMMANDS = {
     run: "./commands/run.js",
     dev: "./commands/dev.js",
     serve: "./commands/serve.js",
-    watch: "./commands/watch.js",
     export: "./commands/export.js",
 };
 
@@ -50,8 +49,7 @@ function printUsage(exitCode = 1) {
     console.log("  build             Bundle cart source via esbuild");
     console.log("  run               Launch the native dithr runtime");
     console.log("  dev               Build --watch + run (native dev loop)");
-    console.log("  serve [port]      Start a WASM dev server");
-    console.log("  watch [port]      Watch + live-reload WASM dev server");
+    console.log("  serve [port]      Serve a web export in the browser");
     console.log("  export            Export cart for distribution");
     console.log("");
     console.log("Options:");

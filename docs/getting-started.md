@@ -70,16 +70,16 @@ when you save changes to your source files.
 For TypeScript projects, `npm start` runs `dithrkit dev` which watches your
 `.ts` files, rebuilds via esbuild, and hot-reloads the running game.
 
-### Browser development
+### Trying it in a browser
 
-To develop in the browser instead of a native window:
+To check the game in a browser, export it for the web and serve the export:
 
 ```bash
-npx dithrkit watch
+npx dithrkit export --web
+npx dithrkit serve
 ```
 
-This starts a local WASM dev server at `http://localhost:8080` with live-reload
-on save.
+This serves `build/web` at `http://localhost:8080`. Export again after changes.
 
 ## 3. Write your game
 
@@ -297,7 +297,6 @@ npx dithrkit export --desktop
 | `npx dithrkit dev`    | Build TS in watch mode + run (native dev loop)    |
 | `npx dithrkit build`  | Bundle JS/TS source via esbuild                   |
 | `npx dithrkit serve`  | Build and serve in the browser                    |
-| `npx dithrkit watch`  | Build, serve, and live-reload on file changes     |
 | `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
 
 ## Next steps

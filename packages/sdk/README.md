@@ -21,8 +21,7 @@ npm create @dithrkit my-game
 | `dithrkit run`    | Run natively with hot-reload                   |
 | `dithrkit dev`    | Build TS in watch mode + run (native dev loop) |
 | `dithrkit build`  | Bundle JS/TS source via esbuild                |
-| `dithrkit serve`  | Build and serve in the browser                 |
-| `dithrkit watch`  | Build, serve, and live-reload on file changes  |
+| `dithrkit serve`  | Serve a web export in the browser              |
 | `dithrkit export` | Export for web or desktop distribution         |
 
 ## TypeScript Support
