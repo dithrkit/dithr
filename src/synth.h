@@ -79,6 +79,28 @@ typedef struct dtr_synth_sfx {
 } dtr_synth_sfx_t;
 
 // ------------------------------------------------------------------
+// Music patterns
+// ------------------------------------------------------------------
+
+#define DTR_SYNTH_CHANNELS     4  /**< Voices a music pattern drives */
+#define DTR_SYNTH_MAX_PATTERNS 64 /**< Music pattern slots */
+
+/** What the music player does after a pattern ends */
+#define DTR_MUS_FLAG_NONE       0 /**< Go on to the next pattern */
+#define DTR_MUS_FLAG_LOOP_START 1 /**< Next pattern; also a target for LOOP_BACK */
+#define DTR_MUS_FLAG_LOOP_BACK  2 /**< Jump to the nearest LOOP_START above, or 0 */
+#define DTR_MUS_FLAG_STOP       3 /**< Stop the music */
+#define DTR_MUS_FLAG_COUNT      4
+
+/**
+ * \brief           One music pattern: an SFX per channel, played together
+ */
+typedef struct dtr_synth_pattern {
+    int8_t  sfx[DTR_SYNTH_CHANNELS]; /**< SFX index per channel, -1 = silent */
+    uint8_t flags;                   /**< DTR_MUS_FLAG_* */
+} dtr_synth_pattern_t;
+
+// ------------------------------------------------------------------
 // PCM rendering
 // ------------------------------------------------------------------
 

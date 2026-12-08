@@ -1,0 +1,300 @@
+/**
+ * \file            test_synth_json.c
+ * \brief           Unit tests for the sfx.json and music.json loaders
+ */
+
+#include "synth_json.h"
+#include "test_harness.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
+
+static JSRuntime          *s_rt;
+static JSContext          *s_ctx;
+static dtr_synth_sfx_t     s_defs[DTR_SYNTH_MAX_SFX];
+static dtr_synth_pattern_t s_patterns[DTR_SYNTH_MAX_PATTERNS];
+
+static void prv_setup(void)
+{
+    s_rt  = JS_NewRuntime();
+    s_ctx = JS_NewContext(s_rt);
+}
+
+static void prv_teardown(void)
+{
+    JS_FreeContext(s_ctx);
+    JS_FreeRuntime(s_rt);
+    s_ctx = NULL;
+    s_rt  = NULL;
+}
+
+static bool prv_sfx(const char *json)
+{
+    return dtr_synth_json_parse_sfx(s_ctx, json, strlen(json), s_defs);
+}
+
+static bool prv_music(const char *json)
+{
+    return dtr_synth_json_parse_music(s_ctx, json, strlen(json), s_patterns);
+}
+
+/** Build an sfx entry for slot \p slot whose notes are all \p note. */
+static void prv_sfx_entry(char *buf, size_t size, int slot, const char *note, const char *extra)
+{
+    size_t len;
+
+    len = (size_t)snprintf(buf, size, "[{\"i\":%d,\"n\":[", slot);
+    for (int ni = 0; ni < DTR_SYNTH_NOTES; ++ni) {
+        len += (size_t)snprintf(buf + len, size - len, "%s%s", ni > 0 ? "," : "", note);
+    }
+    (void)snprintf(buf + len, size - len, "]%s}]", extra);
+}
+
+// ------------------------------------------------------------------
+// sfx.json
+// ------------------------------------------------------------------
+
+static void test_sfx_entry(void)
+{
+    char json[2048];
+
+    prv_setup();
+    prv_sfx_entry(
+        json, sizeof(json), 5, "[49,3,7,2]", ",\"s\":12,\"ls\":4,\"le\":8,\"nm\":\"jump\"");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT_EQ_INT(s_defs[5].notes[0].pitch, 49);
+    DTR_ASSERT_EQ_INT(s_defs[5].notes[31].waveform, 3);
+    DTR_ASSERT_EQ_INT(s_defs[5].notes[31].volume, 7);
+    DTR_ASSERT_EQ_INT(s_defs[5].notes[31].effect, 2);
+    DTR_ASSERT_EQ_INT(s_defs[5].speed, 12);
+    DTR_ASSERT_EQ_INT(s_defs[5].loop_start, 4);
+    DTR_ASSERT_EQ_INT(s_defs[5].loop_end, 8);
+
+    // Slots the file leaves out are empty
+    DTR_ASSERT_EQ_INT(s_defs[0].notes[0].pitch, 0);
+    DTR_ASSERT_EQ_INT(s_defs[0].speed, 0);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_sfx_defaults(void)
+{
+    char json[2048];
+
+    prv_setup();
+    prv_sfx_entry(json, sizeof(json), 0, "[1,0,7,0]", "");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT_EQ_INT(s_defs[0].speed, 8);
+    DTR_ASSERT_EQ_INT(s_defs[0].loop_start, 0);
+    DTR_ASSERT_EQ_INT(s_defs[0].loop_end, 0);
+
+    DTR_ASSERT(prv_sfx("[]"));
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_sfx_reject(void)
+{
+    static const char *const BAD_NOTES[] = {
+        "[97,0,7,0]",
+        "[1,8,7,0]",
+        "[1,0,8,0]",
+        "[1,0,7,8]",
+        "[-1,0,7,0]",
+        "[1,0,7]",
+        "[1,0,7,0,0]",
+        "[1.5,0,7,0]",
+        "{\"pitch\":1}",
+        "null",
+    };
+    static const char *const BAD_EXTRA[] = {
+        ",\"s\":0",
+        ",\"s\":256",
+        ",\"ls\":32",
+        ",\"le\":-1",
+        ",\"s\":\"8\"",
+    };
+    char json[2048];
+
+    prv_setup();
+    DTR_ASSERT(!prv_sfx("not json"));
+    DTR_ASSERT(!prv_sfx("{}"));
+    DTR_ASSERT(!prv_sfx("[1]"));
+    DTR_ASSERT(!prv_sfx("[{\"i\":0}]"));
+    DTR_ASSERT(!prv_sfx("[{\"i\":0,\"n\":[]}]"));
+    for (size_t idx = 0; idx < sizeof(BAD_NOTES) / sizeof(BAD_NOTES[0]); ++idx) {
+        prv_sfx_entry(json, sizeof(json), 0, BAD_NOTES[idx], "");
+        DTR_ASSERT(!prv_sfx(json));
+    }
+    for (size_t idx = 0; idx < sizeof(BAD_EXTRA) / sizeof(BAD_EXTRA[0]); ++idx) {
+        prv_sfx_entry(json, sizeof(json), 0, "[1,0,7,0]", BAD_EXTRA[idx]);
+        DTR_ASSERT(!prv_sfx(json));
+    }
+    prv_sfx_entry(json, sizeof(json), 64, "[1,0,7,0]", "");
+    DTR_ASSERT(!prv_sfx(json));
+    prv_sfx_entry(json, sizeof(json), -1, "[1,0,7,0]", "");
+    DTR_ASSERT(!prv_sfx(json));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// music.json
+// ------------------------------------------------------------------
+
+static void test_music(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_music("[{\"i\":0,\"ch\":[0,-1,-1,-1],\"f\":1},"
+                         "{\"i\":3,\"ch\":[1,2,63,-1],\"nm\":\"chorus\"}]"));
+    DTR_ASSERT_EQ_INT(s_patterns[0].sfx[0], 0);
+    DTR_ASSERT_EQ_INT(s_patterns[0].sfx[1], -1);
+    DTR_ASSERT_EQ_INT(s_patterns[0].flags, DTR_MUS_FLAG_LOOP_START);
+    DTR_ASSERT_EQ_INT(s_patterns[3].sfx[2], 63);
+    DTR_ASSERT_EQ_INT(s_patterns[3].flags, DTR_MUS_FLAG_NONE);
+
+    // Patterns the file leaves out are silent
+    DTR_ASSERT_EQ_INT(s_patterns[1].sfx[0], -1);
+    DTR_ASSERT_EQ_INT(s_patterns[63].sfx[3], -1);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_music_reject(void)
+{
+    prv_setup();
+    DTR_ASSERT(!prv_music("not json"));
+    DTR_ASSERT(!prv_music("{}"));
+    DTR_ASSERT(!prv_music("[null]"));
+    DTR_ASSERT(!prv_music("[{\"ch\":[0,0,0,0]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":64,\"ch\":[0,0,0,0]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,64]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,-2]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,0],\"f\":4}]"));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Shared behaviour
+// ------------------------------------------------------------------
+
+static void test_ignores_prototype(void)
+{
+    static const char *const SETUP = "globalThis.calls = 0;"
+                                     "Object.defineProperty(Object.prototype, 'f',"
+                                     "    { get() { calls++; return 2; }, configurable: true });";
+    JSValue                  val;
+    int32_t                  calls;
+
+    // Missing keys must not reach getters a cart defined on Object.prototype
+    prv_setup();
+    val = JS_Eval(s_ctx, SETUP, strlen(SETUP), "<setup>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(!JS_IsException(val));
+    JS_FreeValue(s_ctx, val);
+
+    DTR_ASSERT(prv_music("[{\"i\":0,\"ch\":[0,-1,-1,-1]}]"));
+    DTR_ASSERT_EQ_INT(s_patterns[0].flags, DTR_MUS_FLAG_NONE);
+
+    val = JS_Eval(s_ctx, "calls", 5, "<check>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(JS_ToInt32(s_ctx, &calls, val) == 0);
+    JS_FreeValue(s_ctx, val);
+    DTR_ASSERT_EQ_INT(calls, 0);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_null_arguments(void)
+{
+    prv_setup();
+    DTR_ASSERT(!dtr_synth_json_parse_sfx(s_ctx, "[]", 2, NULL));
+    DTR_ASSERT(!dtr_synth_json_parse_music(s_ctx, "[]", 2, NULL));
+    DTR_ASSERT(!dtr_synth_json_parse_sfx(NULL, "[]", 2, s_defs));
+    DTR_ASSERT(!dtr_synth_json_parse_music(s_ctx, NULL, 0, s_patterns));
+    prv_teardown();
+    DTR_PASS();
+}
+
+#ifndef __EMSCRIPTEN__
+/** Read a whole file into a NUL-terminated heap buffer. */
+static char *prv_read_file(const char *path, size_t *out_len)
+{
+    FILE  *file;
+    char  *buf;
+    long   size;
+    size_t got;
+
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        return NULL;
+    }
+    (void)fseek(file, 0, SEEK_END);
+    size = ftell(file);
+    (void)fseek(file, 0, SEEK_SET);
+    buf = (size > 0) ? malloc((size_t)size + 1) : NULL;
+    got = (buf != NULL) ? fread(buf, 1, (size_t)size, file) : 0;
+    (void)fclose(file);
+    if (buf == NULL || got != (size_t)size) {
+        free(buf);
+        return NULL;
+    }
+    buf[size] = '\0';
+    *out_len  = got;
+    return buf;
+}
+
+static void test_editor_files(void)
+{
+    char  *json;
+    size_t len;
+
+    // The editor's own saved sounds and music load
+    prv_setup();
+    json = prv_read_file(DTR_SOURCE_DIR "/examples/editor/sfx.json", &len);
+    DTR_ASSERT_NOT_NULL(json);
+    DTR_ASSERT(dtr_synth_json_parse_sfx(s_ctx, json, len, s_defs));
+    DTR_ASSERT_EQ_INT(s_defs[0].notes[0].pitch, 41);
+    DTR_ASSERT_EQ_INT(s_defs[0].speed, 16);
+    free(json);
+
+    json = prv_read_file(DTR_SOURCE_DIR "/examples/editor/music.json", &len);
+    DTR_ASSERT_NOT_NULL(json);
+    DTR_ASSERT(dtr_synth_json_parse_music(s_ctx, json, len, s_patterns));
+    DTR_ASSERT_EQ_INT(s_patterns[0].sfx[0], 0);
+    DTR_ASSERT_EQ_INT(s_patterns[0].flags, DTR_MUS_FLAG_LOOP_START);
+    DTR_ASSERT_EQ_INT(s_patterns[2].flags, DTR_MUS_FLAG_LOOP_BACK);
+    free(json);
+    prv_teardown();
+    DTR_PASS();
+}
+#endif // __EMSCRIPTEN__
+
+// ------------------------------------------------------------------
+
+int main(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+
+    DTR_TEST_BEGIN("test_synth_json");
+
+    DTR_RUN_TEST(test_sfx_entry);
+    DTR_RUN_TEST(test_sfx_defaults);
+    DTR_RUN_TEST(test_sfx_reject);
+    DTR_RUN_TEST(test_music);
+    DTR_RUN_TEST(test_music_reject);
+    DTR_RUN_TEST(test_ignores_prototype);
+    DTR_RUN_TEST(test_null_arguments);
+#ifndef __EMSCRIPTEN__
+    DTR_RUN_TEST(test_editor_files);
+#endif
+
+    DTR_TEST_END();
+}

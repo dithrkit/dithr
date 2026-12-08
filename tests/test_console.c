@@ -3,6 +3,7 @@
  * \brief           Unit tests for the console lifecycle
  */
 
+#include "api/api_common.h"
 #include "cart.h"
 #include "console.h"
 #include "input.h"
@@ -518,6 +519,58 @@ static void test_console_display_overrides(void)
 // cart.json maps: the editor's map.json format loads into map slots
 // ------------------------------------------------------------------
 
+static void test_console_loads_synth_data(void)
+{
+    const char    *cart_path  = "test_console_synth_cart.json";
+    const char    *sfx_path   = "test_console_synth_sfx.json";
+    const char    *music_path = "test_console_synth_music.json";
+    const char    *cart       = "{\"audio\":{\"sfx\":\"test_console_synth_sfx.json\","
+                                "\"music\":\"test_console_synth_music.json\"}}";
+    const char    *music      = "[{\"i\":2,\"ch\":[3,-1,-1,-1],\"f\":3}]";
+    const char    *expr = "synth.get(3).notes[31].pitch === 40 && synth.get(3).speed === 6 && "
+                          "synth.count() === 4";
+    char           sfx[1024];
+    size_t         len;
+    dtr_console_t *con;
+    JSValue        val;
+
+    len = (size_t)SDL_snprintf(sfx, sizeof(sfx), "[{\"i\":3,\"s\":6,\"n\":[");
+    for (int32_t ni = 0; ni < 32; ++ni) {
+        len += (size_t)SDL_snprintf(sfx + len, sizeof(sfx) - len, "%s[40,0,7,0]", ni ? "," : "");
+    }
+    SDL_strlcat(sfx, "]}]", sizeof(sfx));
+    DTR_ASSERT(SDL_SaveFile(cart_path, cart, SDL_strlen(cart)));
+    DTR_ASSERT(SDL_SaveFile(sfx_path, sfx, SDL_strlen(sfx)));
+    DTR_ASSERT(SDL_SaveFile(music_path, music, SDL_strlen(music)));
+
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    val = JS_Eval(con->runtime->ctx, expr, SDL_strlen(expr), "<test>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(!JS_IsException(val));
+    DTR_ASSERT(JS_ToBool(con->runtime->ctx, val));
+    JS_FreeValue(con->runtime->ctx, val);
+    if (con->audio != NULL) {
+        DTR_ASSERT(dtr_synth_music_play(con->audio, 2));
+        DTR_ASSERT(!dtr_synth_music_play(con->audio, 0)); // not in the file
+    }
+    dtr_console_destroy(con);
+
+    // A malformed file is skipped, and the next console starts with an empty bank
+    DTR_ASSERT(SDL_SaveFile(sfx_path, "[{\"i\":3}]", 9));
+    con = dtr_console_create(cart_path);
+    DTR_ASSERT_NOT_NULL(con);
+    val = JS_Eval(con->runtime->ctx, "synth.count()", 13, "<test>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(JS_IsNumber(val));
+    DTR_ASSERT_EQ_INT(JS_VALUE_GET_INT(val), 0);
+    JS_FreeValue(con->runtime->ctx, val);
+    dtr_console_destroy(con);
+
+    SDL_RemovePath(cart_path);
+    SDL_RemovePath(sfx_path);
+    SDL_RemovePath(music_path);
+    DTR_PASS();
+}
+
 static void test_console_loads_map_json(void)
 {
     const char    *cart_path = "test_console_map_cart.json";
@@ -664,6 +717,7 @@ int main(void)
     DTR_RUN_TEST(test_console_iterate_multi_frame);
     DTR_RUN_TEST(test_console_display_overrides);
     DTR_RUN_TEST(test_console_loads_map_json);
+    DTR_RUN_TEST(test_console_loads_synth_data);
     DTR_RUN_TEST(test_console_cart_window_size);
     DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);
