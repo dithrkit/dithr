@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 ### Added
 
@@ -16,7 +16,7 @@
   change during development. `mus.play(n)` plays the patterns.
 - `display.palette` in `cart.json` names a `palette.hex` file, the format
   Lospec palettes are downloaded in: one `rrggbb` colour per line, up to 256.
-  Its colours replace the built-in ones, the slots after them are black, and
+  Its colours become the cart's palette, the slots after them are black, and
   PNG sprite sheets are matched to its colours only. A malformed file is
   skipped with a log message. Colour 0 is still transparent in sprites by
   default.
@@ -46,7 +46,6 @@
   untouched.
 - When a `palette.hex` loads, the drawing colour (`gfx.color`) starts as its
   lightest colour instead of 7.
-
 - **Breaking:** `sfx` and `mus` play the synth's sound effects and music
   patterns instead of audio files, on the synth's 4 channels.
   `sfx.play(n, channel?)` plays sound effect `n` and returns the channel used;
@@ -86,8 +85,8 @@
   namespace (CRT, scanlines, bloom, aberration, tint and invert effects) and
   `gfx.fade`, `gfx.wipe`, `gfx.dissolve` and `gfx.transitioning` are gone,
   along with the `postfx_demo` and `transition_demo` examples. Carts that
-  called them must remove those calls; fading the palette (`gfx.pal`) is the
-  replacement for fades.
+  called them must remove those calls; fade by changing palette colours with
+  `gfx.palSet` (see Added) or remapping them with `gfx.pal`.
 - **Breaking:** the Tiled (`.tmj`) and LDtk (`.ldtk`) map importers and the
   Aseprite sprite importer. `cart.json` `maps` now reads only the editor's
   `map.json` format, and skips any other file with a log message. The editor's
