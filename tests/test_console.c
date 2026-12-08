@@ -366,9 +366,13 @@ static void test_console_event_mouse_button(void)
     ev.button.button = SDL_BUTTON_LEFT;
     ev.button.x      = 10.0f;
     ev.button.y      = 20.0f;
+    ev.button.clicks = 2;
     dtr_console_event(con, &ev);
 
     DTR_ASSERT(dtr_mouse_btn(con->mouse, DTR_MOUSE_LEFT));
+    // The system's click count for the press is kept, per button
+    DTR_ASSERT_EQ_INT(con->mouse->btn_clicks[DTR_MOUSE_LEFT], 2);
+    DTR_ASSERT_EQ_INT(con->mouse->btn_clicks[DTR_MOUSE_RIGHT], 0);
 
     // Release left mouse button
     SDL_memset(&ev, 0, sizeof(ev));

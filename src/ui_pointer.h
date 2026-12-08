@@ -22,13 +22,15 @@ extern "C" {
  * \brief           Pointer state for one frame, as the caller sampled it
  */
 typedef struct dtr_ui_pointer_input {
-    int32_t  pos_x;
-    int32_t  pos_y;
-    bool     down[DTR_UI_POINTER_BUTTONS];    /**< Button is down now */
-    bool     pressed[DTR_UI_POINTER_BUTTONS]; /**< Button went down this frame */
-    float    wheel_x;                         /**< Wheel notches this frame, right is positive */
-    float    wheel_y;                         /**< Wheel notches this frame, up is positive */
-    uint64_t frame;                           /**< Frame number; any value that changes per frame */
+    int32_t pos_x;
+    int32_t pos_y;
+    bool    down[DTR_UI_POINTER_BUTTONS];    /**< Button is down now */
+    bool    pressed[DTR_UI_POINTER_BUTTONS]; /**< Button went down this frame */
+    int32_t clicks[DTR_UI_POINTER_BUTTONS];  /**< Presses in a row at the latest press, as the
+                                                  system counts them; 0 = not known */
+    float    wheel_x;                        /**< Wheel notches this frame, right is positive */
+    float    wheel_y;                        /**< Wheel notches this frame, up is positive */
+    uint64_t frame;                          /**< Frame number; any value that changes per frame */
 } dtr_ui_pointer_input_t;
 
 /**
@@ -41,12 +43,16 @@ typedef struct dtr_ui_pointer {
     bool     taken[DTR_UI_POINTER_BUTTONS];   /**< This frame's press already went to a rect */
     int32_t  start_x[DTR_UI_POINTER_BUTTONS]; /**< Where the pointer was when the hold began */
     int32_t  start_y[DTR_UI_POINTER_BUTTONS];
-    bool     wheel_taken[2]; /**< This frame's sideways [0] and ordinary [1] wheel
-                                  already went to a scroll area */
-    uint64_t wheel_owner[2]; /**< Scroll area that last took each wheel */
-    float    wheel_rem[2];   /**< Part of a step it has not moved by yet */
-    int32_t  grab;           /**< Pointer offset into the scrollbar thumb being dragged */
-    uint64_t frame;          /**< Frame of the last call */
+    uint64_t last[DTR_UI_POINTER_BUTTONS];   /**< Id that took the button's latest press; 0 = no
+                                                  rect took it */
+    uint64_t prior[DTR_UI_POINTER_BUTTONS];  /**< The same for the press before that one */
+    int32_t  streak[DTR_UI_POINTER_BUTTONS]; /**< Presses in a row that id has taken */
+    bool     wheel_taken[2];                 /**< This frame's sideways [0] and ordinary [1] wheel
+                                                  already went to a scroll area */
+    uint64_t wheel_owner[2];                 /**< Scroll area that last took each wheel */
+    float    wheel_rem[2];                   /**< Part of a step it has not moved by yet */
+    int32_t  grab;  /**< Pointer offset into the scrollbar thumb being dragged */
+    uint64_t frame; /**< Frame of the last call */
 } dtr_ui_pointer_t;
 
 /**
@@ -62,6 +68,7 @@ typedef struct dtr_ui_press {
     int32_t pos_y;
     int32_t drag_x; /**< How far the pointer has moved since the press began; 0 without a press */
     int32_t drag_y;
+    int32_t clicks; /**< Presses in a row on the rect, 2 for a double click; 0 without a press */
 } dtr_ui_press_t;
 
 /**
@@ -82,8 +89,13 @@ uint64_t dtr_ui_pointer_id(const char *str, size_t len);
  * takes the press. Ask about each id at most once per frame.
  *
  * The position is reported whether or not the pointer is over the rect. The
- * drag distance is reported while the rect holds the button and on the frame
- * the button comes up.
+ * drag distance and the click count are reported while the rect holds the
+ * button and on the frame the button comes up.
+ *
+ * The click count goes up when the system counts a press as one more in a row
+ * (its double-click time and distance) and the press before it went to the
+ * same rect. Any other press starts again at 1, and so does the press after
+ * one that no rect took.
  *
  * \param[in,out]   ptr: State kept between frames
  * \param[in]       inp: This frame's pointer state

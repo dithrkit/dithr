@@ -28,6 +28,9 @@ struct dtr_mouse_state {
     bool btn_previous[DTR_MOUSE_BTN_COUNT];
     bool btn_pressed[DTR_MOUSE_BTN_COUNT];
 
+    // Presses in a row at the latest press of each button, as the system counts them
+    uint8_t btn_clicks[DTR_MOUSE_BTN_COUNT];
+
     bool visible;
 
     // Window → framebuffer mapping

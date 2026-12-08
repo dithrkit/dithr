@@ -918,6 +918,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 int idx                      = event->button.button - 1;
                 con->mouse->btn_current[idx] = true;
                 con->mouse->btn_pressed[idx] = true;
+                con->mouse->btn_clicks[idx]  = event->button.clicks;
             }
             break;
 

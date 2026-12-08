@@ -584,6 +584,199 @@ static void test_no_drag_without_a_hold(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Click count
+// ------------------------------------------------------------------
+
+/*
+ * Press and release button 0 at (x, y), two frames. `count` is what the system
+ * says about the press: 1 for a first press, 2 for a double click, and so on.
+ * Returns what the rect reports on the press frame.
+ */
+static dtr_ui_press_t prv_press_release(uint64_t ident, dtr_ui_rect_t rect, int32_t count)
+{
+    dtr_ui_press_t res;
+
+    input.clicks[0] = count;
+    prv_frame(rect.pos_x + 1, rect.pos_y + 1, true);
+    res = prv_ask(ident, rect);
+    prv_frame(rect.pos_x + 1, rect.pos_y + 1, false);
+    (void)prv_ask(ident, rect);
+    return res;
+}
+
+static void test_click_count_follows_the_system(void)
+{
+    dtr_ui_press_t res;
+
+    // Nothing pressed: no count
+    prv_reset();
+    prv_frame(15, 15, false);
+    DTR_ASSERT_EQ_INT(prv_ask(ID_A, RECT_A).clicks, 0);
+
+    // A first press is 1, on the press frame, while held and on the release frame
+    input.clicks[0] = 1;
+    prv_frame(15, 15, true);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.pressed);
+    DTR_ASSERT_EQ_INT(res.clicks, 1);
+    prv_frame(16, 15, true);
+    DTR_ASSERT_EQ_INT(prv_ask(ID_A, RECT_A).clicks, 1);
+    prv_frame(16, 15, false);
+    res = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.released);
+    DTR_ASSERT_EQ_INT(res.clicks, 1);
+    // and gone once the button is up
+    prv_frame(16, 15, false);
+    DTR_ASSERT_EQ_INT(prv_ask(ID_A, RECT_A).clicks, 0);
+
+    // The system counts the next presses as a double and a triple click
+    prv_frame(15, 15, true);
+    input.clicks[0] = 2;
+    res             = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT_EQ_INT(res.clicks, 2);
+    prv_frame(15, 15, true);
+    DTR_ASSERT_EQ_INT(prv_ask(ID_A, RECT_A).clicks, 2);
+    prv_frame(15, 15, false);
+    DTR_ASSERT_EQ_INT(prv_ask(ID_A, RECT_A).clicks, 2);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 3).clicks, 3);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 4).clicks, 4);
+
+    // Too slow or too far for the system: back to 1
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 1).clicks, 1);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 2).clicks, 2);
+    DTR_PASS();
+}
+
+static void test_click_count_starts_again_on_another_rect(void)
+{
+    prv_reset();
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 1).clicks, 1);
+    // A quick second press, but on the rect next door
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_B, RECT_B, 2).clicks, 1);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_B, RECT_B, 3).clicks, 2);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 4).clicks, 1);
+    DTR_PASS();
+}
+
+static void test_click_count_starts_again_after_a_press_elsewhere(void)
+{
+    dtr_ui_scroll_spec_t spec;
+    dtr_ui_press_t       res;
+
+    // A quick press beside the rect, which nothing takes, ends the run
+    prv_reset();
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 1).clicks, 1);
+    input.clicks[0] = 2;
+    prv_frame(33, 15, true);
+    DTR_ASSERT(!prv_ask(ID_A, RECT_A).pressed);
+    prv_frame(33, 15, false);
+    (void)prv_ask(ID_A, RECT_A);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 3).clicks, 1);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 4).clicks, 2);
+
+    // So does one that a scrollbar takes
+    prv_reset();
+    memset(&spec, 0, sizeof(spec));
+    spec.view    = RECT_A;
+    spec.bar     = RECT_B;
+    spec.size    = 20;
+    spec.content = 100;
+    spec.step    = 1;
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 1).clicks, 1);
+    input.clicks[0] = 2;
+    prv_frame(45, 15, true);
+    DTR_ASSERT(!prv_ask(ID_A, RECT_A).pressed);
+    DTR_ASSERT(dtr_ui_scroll(&state, &input, ID_B, &spec).dragging);
+    prv_frame(45, 15, false);
+    (void)prv_ask(ID_A, RECT_A);
+    (void)dtr_ui_scroll(&state, &input, ID_B, &spec);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 3).clicks, 1);
+
+    // and one refused because another button is held on another rect
+    prv_reset();
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 1).clicks, 1);
+    input.frame++;
+    input.pos_x      = 45;
+    input.pos_y      = 15;
+    input.pressed[2] = true;
+    input.down[2]    = true;
+    DTR_ASSERT(dtr_ui_press(&state, &input, ID_B, RECT_B, 2).pressed);
+    input.frame++;
+    input.pos_x      = 15;
+    input.pressed[2] = false;
+    input.pressed[0] = true;
+    input.down[0]    = true;
+    input.clicks[0]  = 2;
+    DTR_ASSERT(dtr_ui_press(&state, &input, ID_B, RECT_B, 2).held);
+    DTR_ASSERT(!prv_ask(ID_A, RECT_A).pressed);
+    input.frame++;
+    input.pressed[0] = false;
+    input.down[0]    = false;
+    input.down[2]    = false;
+    DTR_ASSERT(dtr_ui_press(&state, &input, ID_B, RECT_B, 2).released);
+    (void)prv_ask(ID_A, RECT_A);
+    res = prv_press_release(ID_A, RECT_A, 3);
+    DTR_ASSERT(res.pressed);
+    DTR_ASSERT_EQ_INT(res.clicks, 1);
+    DTR_PASS();
+}
+
+static void test_click_count_in_one_frame_and_unknown(void)
+{
+    dtr_ui_press_t res;
+
+    // Down and up within one frame still reports its count
+    prv_reset();
+    (void)prv_press_release(ID_A, RECT_A, 1);
+    input.frame++;
+    input.pos_x      = 15;
+    input.pos_y      = 15;
+    input.pressed[0] = true;
+    input.down[0]    = false;
+    input.clicks[0]  = 2;
+    res              = prv_ask(ID_A, RECT_A);
+    DTR_ASSERT(res.pressed && res.released && res.clicked);
+    DTR_ASSERT_EQ_INT(res.clicks, 2);
+
+    // When the system gives no count, every press is a first press
+    prv_reset();
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 0).clicks, 1);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 0).clicks, 1);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, -3).clicks, 1);
+    DTR_PASS();
+}
+
+static void test_click_count_per_button(void)
+{
+    dtr_ui_press_t res;
+
+    // A double click with the left button
+    prv_reset();
+    (void)prv_press_release(ID_A, RECT_A, 1);
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 2).clicks, 2);
+
+    // The right button has its own count on the same rect
+    input.frame++;
+    input.pressed[2] = true;
+    input.down[2]    = true;
+    input.clicks[2]  = 2;
+    res              = dtr_ui_press(&state, &input, ID_A, RECT_A, 2);
+    DTR_ASSERT(res.pressed);
+    DTR_ASSERT_EQ_INT(res.clicks, 1);
+    DTR_ASSERT_EQ_INT(prv_ask(ID_A, RECT_A).clicks, 0);
+    input.frame++;
+    input.pressed[2] = false;
+    input.down[2]    = false;
+    res              = dtr_ui_press(&state, &input, ID_A, RECT_A, 2);
+    DTR_ASSERT(res.released);
+    DTR_ASSERT_EQ_INT(res.clicks, 1);
+
+    // and the left button's run carries on
+    DTR_ASSERT_EQ_INT(prv_press_release(ID_A, RECT_A, 3).clicks, 3);
+    DTR_PASS();
+}
+
 static void test_bad_arguments(void)
 {
     dtr_ui_press_t res;
@@ -1272,6 +1465,11 @@ int main(void)
     DTR_RUN_TEST(test_drag_distance);
     DTR_RUN_TEST(test_drag_distance_per_button);
     DTR_RUN_TEST(test_no_drag_without_a_hold);
+    DTR_RUN_TEST(test_click_count_follows_the_system);
+    DTR_RUN_TEST(test_click_count_starts_again_on_another_rect);
+    DTR_RUN_TEST(test_click_count_starts_again_after_a_press_elsewhere);
+    DTR_RUN_TEST(test_click_count_in_one_frame_and_unknown);
+    DTR_RUN_TEST(test_click_count_per_button);
     DTR_RUN_TEST(test_bad_arguments);
 
     DTR_RUN_TEST(test_scroll_clamps_position);
