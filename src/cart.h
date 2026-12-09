@@ -214,6 +214,10 @@ struct dtr_cart {
     // whole number of 0 or more
     int32_t cart_format;
 
+    // "sealed" in cart.json: an export without its source, which plays but
+    // never opens in the editor
+    bool sealed;
+
     // JS context ref (for object properties in map objects)
     JSContext *ctx;
 };
