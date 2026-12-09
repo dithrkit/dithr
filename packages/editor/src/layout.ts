@@ -1,9 +1,10 @@
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
 // Panel rects for every tab, computed with ui.layout. Each layout is cached
-// under a key and rebuilt only when the framebuffer size changes, so callers
-// can ask for it every frame.
+// under a key and rebuilt only when the framebuffer size or a divider
+// changes, so callers can ask for it every frame.
 
+import { st } from './state.js';
 import {
     TAB_H,
     FILE_TAB_H,
@@ -14,8 +15,10 @@ import {
     CH,
     MINIMAP_W,
     SCROLLBAR_W,
-    SIDE_W,
-    GAME_H,
+    MIN_TABS_W,
+    MIN_SIDE_W,
+    MIN_GAME_H,
+    MIN_BELOW_H,
     UI_NONE,
 } from './config.js';
 
@@ -24,18 +27,43 @@ export type Shell = Record<string, DithrUiRect>;
 
 let fbW = 0;
 let fbH = 0;
+let laidSideW = 0;
+let laidGameH = 0;
 let screen: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let side: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let cache: Record<string, Shell> = {};
 
+function clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(value, max));
+}
+
+/**
+ * The right column's width for a divider left at `want` on a screen `w`
+ * pixels wide: the tabs and the column each keep their smallest width.
+ */
+export function sideWidth(want: number, w = sys.width()): number {
+    return clamp(Math.round(want), MIN_SIDE_W, Math.max(MIN_SIDE_W, w - MIN_TABS_W));
+}
+
+/**
+ * The game panel's height for a divider left at `want` on a screen `h`
+ * pixels tall: the game and console panels each keep their smallest height.
+ */
+export function gameHeight(want: number, h = sys.height()): number {
+    return clamp(Math.round(want), MIN_GAME_H, Math.max(MIN_GAME_H, h - TAB_H - MIN_BELOW_H));
+}
+
 function sync() {
     const w = sys.width();
     const h = sys.height();
-    if (w !== fbW || h !== fbH) {
+    const sideW = sideWidth(st.sideW, w);
+    const gameH = gameHeight(st.gameH, h);
+    if (w !== fbW || h !== fbH || sideW !== laidSideW || gameH !== laidGameH) {
         fbW = w;
         fbH = h;
+        laidSideW = sideW;
+        laidGameH = gameH;
         // The tabs on the left, the game and console column on the right
-        const sideW = Math.min(SIDE_W, Math.floor(w / 2));
         screen = ui.rect(0, 0, w - sideW, h);
         side = ui.rect(w - sideW, 0, sideW, h);
         cache = {};
@@ -61,7 +89,7 @@ export function sideShell(): Shell {
             dir: 'col',
             children: [
                 { id: 'head', h: TAB_H },
-                { id: 'game', h: GAME_H },
+                { id: 'game', h: laidGameH },
                 { id: 'below', grow: 1 },
             ],
         });

@@ -342,8 +342,14 @@ the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
 
 ### Playing the game beside the editor
 
-The editor's screen has the tabs on the left, and a right column of 320
-pixels with the game panel on top. Play (F5) asks the host to start the
+The editor's screen has the tabs on the left, and a right column with the
+game panel on top and the console panel below it. Two dividers can be
+dragged: the column's left edge (320 pixels from the right at first) and the
+line between the game and console panels (a game panel 200 pixels tall at
+first). They keep the tabs at least 400 pixels wide, the column 200, the game
+panel 64 tall and the console panel 48; a double click puts one back. Where
+they were left is kept in `.dithr/editor.json` (`packages/editor/src/dividers.ts`).
+The host only learns the game panel's rect, through `dev.gameView`. Play (F5) asks the host to start the
 game once the frame ends (`dtr_host_request_game`). The host makes a fresh
 program from the project's `cart.json`, as the player would, records it as the
 game (`host->game`) and gives it the keyboard. The game loads its assets from

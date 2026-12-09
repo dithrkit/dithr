@@ -149,7 +149,12 @@ export function saveAssets(quitting = false): void {
 let prefsSaved = '';
 
 function prefsJson(): string {
-    return JSON.stringify({ tab: st.activeTab, gameScale: st.gameScale });
+    return JSON.stringify({
+        tab: st.activeTab,
+        gameScale: st.gameScale,
+        sideW: st.sideW,
+        gameH: st.gameH,
+    });
 }
 
 /** Read the editor's settings for this project. */
@@ -162,6 +167,9 @@ export function loadPrefs(): void {
             st.activeTab = prefs.tab;
         }
         if (GAME_SCALES.includes(prefs.gameScale)) st.gameScale = prefs.gameScale;
+        // Divider positions; kept within the window as it is laid out
+        if (Number.isInteger(prefs.sideW) && prefs.sideW > 0) st.sideW = prefs.sideW;
+        if (Number.isInteger(prefs.gameH) && prefs.gameH > 0) st.gameH = prefs.gameH;
     } catch {
         // Settings that cannot be read are replaced at the next save
     }
@@ -171,7 +179,8 @@ export function loadPrefs(): void {
 /** Write the editor's settings if they changed. */
 export function savePrefs(): void {
     const json = prefsJson();
-    if (json === prefsSaved) return;
+    // Not while a divider is dragged: once it is let go
+    if (json === prefsSaved || st.dividerHeld) return;
     // Tried once per change: a folder that cannot be written is not tried every frame
     sys.writeFile(PREFS_FILE, json);
     prefsSaved = json;
