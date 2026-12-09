@@ -338,13 +338,36 @@
     }
 
     /**
+     * Resolve on the first click or key press: browsers play sound only
+     * after one, so the player starts on it.
+     */
+    function whenStarted() {
+        return new Promise(function (resolve) {
+            function start() {
+                document.removeEventListener("click", start, true);
+                document.removeEventListener("keydown", start, true);
+                root.__dithrWaitingForStart = false;
+                resolve();
+            }
+            document.addEventListener("click", start, true);
+            document.addEventListener("keydown", start, true);
+            root.__dithrWaitingForStart = true;
+            emit("dithr:waiting", {});
+        });
+    }
+
+    /**
      * Fetch one of the carts the page lists and start it. A page runs one
      * cart: to run another, reload the page.
      *
      * @param {{ url: string }} cart  An entry of the page's cart list
+     * @param {{ waitForStart?: boolean }} [options]  Once fetched, wait for
+     *   a click or key press before starting (a click that chose the cart
+     *   already counts)
      * @returns {Promise<void>}
      */
-    function openCart(cart) {
+    function openCart(cart, options) {
+        var waitForStart = Boolean(options && options.waitForStart);
         if (carts().indexOf(cart) < 0) {
             return Promise.reject(new Error("The page only plays the carts it lists."));
         }
@@ -357,6 +380,12 @@
                 var mod = results[1];
                 if (!mod.FS.analyzePath("/carts").exists) mod.FS.mkdir("/carts");
                 mod.FS.writeFile(path, new Uint8Array(results[0]));
+                if (!waitForStart) return mod;
+                return whenStarted().then(function () {
+                    return mod;
+                });
+            })
+            .then(function (mod) {
                 if (mod.ccall("dtr_web_open", "number", ["string"], [path]) !== 1) {
                     throw new Error("the player refused it");
                 }
@@ -372,9 +401,61 @@
             });
     }
 
+    /**
+     * The cartridge selector: each listed cart's title, to choose from. The
+     * click that chooses one starts it. Going back reloads the page, so
+     * nothing of one cart is left in memory for the next.
+     */
+    function showSelector(list) {
+        var box = document.getElementById("dithr-selector");
+        if (!box) {
+            box = document.createElement("div");
+            box.id = "dithr-selector";
+            document.body.appendChild(box);
+        }
+        var grid = box.querySelector("[data-dithr-carts]") || box;
+        grid.textContent = "";
+        list.forEach(function (cart) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "dithr-cart";
+            var title = document.createElement("span");
+            title.className = "dithr-cart-title";
+            title.textContent =
+                typeof cart.title === "string" && cart.title ? cart.title : cart.url;
+            button.appendChild(title);
+            if (typeof cart.description === "string" && cart.description) {
+                var description = document.createElement("span");
+                description.className = "dithr-cart-description";
+                description.textContent = cart.description;
+                button.appendChild(description);
+            }
+            button.addEventListener("click", function () {
+                box.hidden = true;
+                emit("dithr:chosen", { cart: cart });
+                openCart(cart).catch(function () {});
+            });
+            grid.appendChild(button);
+        });
+        box.hidden = false;
+        Array.prototype.forEach.call(
+            document.querySelectorAll("[data-dithr-back]"),
+            function (back) {
+                back.hidden = false;
+                back.addEventListener("click", function () {
+                    root.location.reload();
+                });
+            },
+        );
+        emit("dithr:selector", { carts: list });
+        var first = grid.querySelector("button");
+        if (first) first.focus();
+    }
+
     function startListedCart() {
         var list = carts();
-        if (list.length === 1) openCart(list[0]).catch(function () {});
+        if (list.length === 1) openCart(list[0], { waitForStart: true }).catch(function () {});
+        else if (list.length > 1) showSelector(list);
     }
 
     document.addEventListener("fullscreenchange", emitFullscreenChange);

@@ -170,7 +170,8 @@ Sealing is a request, not protection: the minified code is still in the file.
 
 **The web export** (`--web`) writes a player page, `index.html`, with
 `dithr.js`, `dithr.wasm`, `dithr-web.js` and the cart file beside it. The page
-plays only that cart, which it fetches and starts on load. Serve the folder
+plays only that cart: it fetches it on load and starts it on the first click
+or key press, which lets the browser play sound. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.
 
 Every export's `cart.json` leaves out the `editor` section and gains

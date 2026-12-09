@@ -873,15 +873,25 @@ DithrWeb.enterFullscreen();
 DithrWeb.exitFullscreen();
 DithrWeb.toggleFullscreen();
 DithrWeb.carts(); // the carts the page lists: [{ url, title }]
-DithrWeb.openCart(DithrWeb.carts()[0]); // fetch one and start it
+DithrWeb.openCart(DithrWeb.carts()[0], { waitForStart: true }); // fetch, then start on a click
 ```
 
-A page plays only the carts it lists, which the exporter writes into it. A
-page that lists one cart starts it when the page loads. `openCart` refuses a
-cart the page doesn't list, and a second cart: to play another, reload the
-page. It emits `dithr:progress` (`{ loaded, total }`) while the cart
-downloads and `dithr:error` (`{ message }`) if it can't be loaded, and the
-player emits `dithr:ready` when the cart has started.
+A page plays only the carts it lists, which the exporter writes into it, and
+one cart at a time:
+
+- **One cart** (`dithrkit export --web`): the page fetches it on load, then
+  waits for a click or a key press before it starts, so the browser lets it
+  play sound. It emits `dithr:waiting` while it waits.
+- **Several carts** (the selector): the page shows each cart's title, in
+  `#dithr-selector` (made if the page has none), and emits `dithr:selector`.
+  Choosing one emits `dithr:chosen` and starts it; that click counts as the
+  start. Elements with `data-dithr-back` are shown and go back to the
+  selector by reloading the page, so nothing of one cart is left for the next.
+
+`openCart` refuses a cart the page doesn't list, and a second cart. It emits
+`dithr:progress` (`{ loaded, total }`) while the cart downloads and
+`dithr:error` (`{ message }`) if it can't be loaded, and the player emits
+`dithr:ready` when the cart has started.
 
 Elements with `data-dithr-fullscreen` are wired automatically. The helper uses
 `#dithr-container` as the fullscreen target, falling back to `#canvas`, and
