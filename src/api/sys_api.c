@@ -6,6 +6,7 @@
 #include "../audio.h"
 #include "../cart.h"
 #include "../cart_fs.h"
+#include "../cart_zip.h"
 #include "../graphics.h"
 #include "../host.h"
 #include "../mouse.h"
@@ -813,6 +814,11 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "writeFile: path outside cart directory");
     }
+    // A cart file is read-only
+    if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
+        JS_FreeCString(ctx, rel);
+        return JS_FALSE;
+    }
 
     content = JS_ToCStringLen(ctx, &content_len, argv[1]);
     if (content == NULL) {
@@ -855,6 +861,10 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "deleteFile: path outside cart directory");
     }
+    if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
+        JS_FreeCString(ctx, rel);
+        return JS_FALSE;
+    }
     removed = SDL_RemovePath(full);
 #if DEV_BUILD
     if (removed) {
@@ -864,6 +874,32 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     JS_FreeCString(ctx, rel);
 
     return removed ? JS_TRUE : JS_FALSE;
+}
+
+/**
+ * \brief           List a folder of a cart file, as listFiles and listDirs list one on disk
+ * \return          The array, or an exception for an unsafe path
+ */
+static JSValue prv_list_cart_file(JSContext *ctx, const char *rel, bool dirs_only, const char *what)
+{
+    char    name[1024];
+    char  **items;
+    int32_t count;
+    JSValue arr;
+
+    name[0] = '\0';
+    if (rel[0] != '\0' && !dtr_cart_fs_entry_name(rel, name, sizeof(name))) {
+        return JS_ThrowRangeError(ctx, "%s: path outside cart directory", what);
+    }
+    items = dtr_cart_zip_list(dtr_api_get_console(ctx)->cart->archive, name, dirs_only, &count);
+    arr   = JS_NewArray(ctx);
+    if (items != NULL) {
+        for (int32_t idx = 0; idx < count; ++idx) {
+            JS_SetPropertyUint32(ctx, arr, (uint32_t)idx, JS_NewString(ctx, items[idx]));
+        }
+        SDL_free((void *)items);
+    }
+    return arr;
 }
 
 static JSValue
@@ -883,6 +919,15 @@ js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         if (rel == NULL) {
             return JS_NewArray(ctx);
         }
+    }
+
+    if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
+        JSValue listed = prv_list_cart_file(ctx, rel, false, "listFiles");
+
+        if (argc >= 1) {
+            JS_FreeCString(ctx, rel);
+        }
+        return listed;
     }
 
     if (rel[0] != '\0') {
@@ -953,6 +998,15 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
         if (rel == NULL) {
             return JS_NewArray(ctx);
         }
+    }
+
+    if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
+        JSValue listed = prv_list_cart_file(ctx, rel, true, "listDirs");
+
+        if (argc >= 1) {
+            JS_FreeCString(ctx, rel);
+        }
+        return listed;
     }
 
     if (rel[0] != '\0') {

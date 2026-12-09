@@ -242,13 +242,13 @@ gfx.sset(16, 8, 7); // set it to white
 
 ### Spritesheet & flag serialization
 
-| Function    | Parameters | Returns  | Description                                                     |
-| ----------- | ---------- | -------- | --------------------------------------------------------------- |
-| `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data                |
-| `sheetLoad` | `hex`      | `bool`   | Decode a hex string into the spritesheet pixel buffer           |
-| `flagsData` |            | `string` | Hex-encoded string of all sprite flags                          |
-| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array                  |
-| `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory) |
+| Function    | Parameters | Returns  | Description                                                                              |
+| ----------- | ---------- | -------- | ---------------------------------------------------------------------------------------- |
+| `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data                                         |
+| `sheetLoad` | `hex`      | `bool`   | Decode a hex string into the spritesheet pixel buffer                                    |
+| `flagsData` |            | `string` | Hex-encoded string of all sprite flags                                                   |
+| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array                                           |
+| `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory; `false` for a cart file) |
 
 ```js
 // Round-trip the spritesheet through hex
@@ -905,6 +905,10 @@ All paths are relative to the cart directory, with `/` or `\` between
 folders. Absolute paths, `:` (drive letters), control characters and `..`
 anywhere in the path are rejected with a `RangeError`. `readFile` returns
 `undefined` for a file over 16 MiB.
+
+A cart run from a cart file (`.dithr`) is read-only: `writeFile` and
+`deleteFile` return `false`, and `listFiles` and `listDirs` list the cart file's
+entries.
 
 ### Configuration
 
@@ -1602,10 +1606,10 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Rendering
 
-| Function    | Parameters  | Returns       | Description                                   |
-| ----------- | ----------- | ------------- | --------------------------------------------- |
-| `render`    | `idx`       | `ArrayBuffer` | Render the full SFX to PCM S16 mono 44 100 Hz |
-| `exportWav` | `idx, path` | `bool`        | Write a WAV file (relative to cart directory) |
+| Function    | Parameters  | Returns       | Description                                                            |
+| ----------- | ----------- | ------------- | ---------------------------------------------------------------------- |
+| `render`    | `idx`       | `ArrayBuffer` | Render the full SFX to PCM S16 mono 44 100 Hz                          |
+| `exportWav` | `idx, path` | `bool`        | Write a WAV file (relative to cart directory; `false` for a cart file) |
 
 ### Utilities
 

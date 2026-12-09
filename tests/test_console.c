@@ -13,6 +13,7 @@
 #include "mouse.h"
 #include "runtime.h"
 #include "test_harness.h"
+#include "test_zip_writer.h"
 
 #include <SDL3/SDL.h>
 
@@ -1006,6 +1007,141 @@ static void test_console_watches_cart_folder(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Cart files: a .dithr runs as its folder would, read-only
+// ------------------------------------------------------------------
+
+#define TEST_CART_FILE "test_console_cart.dithr"
+
+static bool prv_save_cart_file(const tzip_entry_t *ents, int32_t count)
+{
+    static uint8_t buf[8192];
+    tzip_layout_t  lay;
+    size_t         len;
+
+    len = tzip_build(ents, count, buf, sizeof(buf), &lay);
+    return len > 0 && SDL_SaveFile(TEST_CART_FILE, buf, len);
+}
+
+static void prv_save_text(const char *path, const char *text)
+{
+    DTR_ASSERT(SDL_SaveFile(path, text, SDL_strlen(text)));
+}
+
+static void test_console_runs_cart_file(void)
+{
+    dtr_console_t *con;
+    dtr_console_t *folder;
+    tzip_entry_t   ents[5];
+
+    ents[0] = tzip_text("cart.json", "{\"title\":\"Zipped\",\"code\":\"zdist/main.js\"}");
+    ents[1] = tzip_text("zdist/main.js",
+                        "import { v } from 'zlib/v.js';\n"
+                        "globalThis.__v = v;\n"
+                        "globalThis.__r = sys.readFile('data/msg.txt');\n"
+                        "globalThis.__w = sys.writeFile('out.txt', 'x');\n"
+                        "globalThis.__d = sys.deleteFile('data/msg.txt');\n"
+                        "globalThis.__e = synth.exportWav(0, 'out.wav');\n"
+                        "globalThis.__l = sys.listFiles('data').join(',') + '|' +"
+                        " sys.listDirs().join(',') + '|' + sys.listDirs('./data').length;\n");
+    ents[2] = tzip_text("zlib/v.js", "export const v = 42;");
+    ents[3] = tzip_text("data/msg.txt", "hi");
+    ents[4] = tzip_text("data/", "");
+    DTR_ASSERT(prv_save_cart_file(ents, 5));
+    // Files of the same names beside the cart file are not the cart's
+    DTR_ASSERT(SDL_CreateDirectory("zdist"));
+    DTR_ASSERT(SDL_CreateDirectory("zlib"));
+    prv_save_text("zdist/main.js", "globalThis.__v = -1;");
+    prv_save_text("zlib/v.js", "export const v = 1;");
+    // ...nor are modules a folder cart running beside it compiled from them
+    prv_save_text("test_console_folder.json", "{\"code\":\"zdist/folder.js\"}");
+    prv_save_text("zdist/folder.js", "import { v } from 'zlib/v.js';\nglobalThis.__v = v;\n");
+    folder = dtr_console_create("test_console_folder.json");
+    DTR_ASSERT_NOT_NULL(folder);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(folder, "globalThis.__v"), 1);
+
+    con = dtr_console_create(TEST_CART_FILE);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_STR(con->cart->meta.title, "Zipped");
+    DTR_ASSERT(con->cart->archive != NULL);
+    // Its code and the module it imports come from the cart file
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__v"), 42);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__r === 'hi' ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.readFile('./data\\\\msg.txt') === 'hi' ? 1 : 0"),
+                      1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.readFile('cart.json').length > 0 ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.readFile('data') === undefined ? 1 : 0"), 1);
+    // Paths are checked as for a folder
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.readFile('../x')"), -999);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.listFiles('../')"), -999);
+    // Nothing is written into it, or beside it
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__w === false ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__d === false ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__e === false ? 1 : 0"), 1);
+    DTR_ASSERT(!SDL_GetPathInfo("out.txt", NULL));
+    DTR_ASSERT(!SDL_GetPathInfo("out.wav", NULL));
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con, "globalThis.__l === 'msg.txt|data,zdist,zlib|0' ? 1 : 0"), 1);
+#if DEV_BUILD
+    // A finished cart: nothing is watched for changes, though its code's
+    // name is also a file on disk
+    DTR_ASSERT_EQ_STR(con->watch_path, "");
+#endif
+    dtr_console_destroy(con);
+    dtr_console_destroy(folder);
+
+    (void)SDL_RemovePath("test_console_folder.json");
+    (void)SDL_RemovePath("zdist/folder.js");
+    (void)SDL_RemovePath("zdist/main.js");
+    (void)SDL_RemovePath("zlib/v.js");
+    (void)SDL_RemovePath("zdist");
+    (void)SDL_RemovePath("zlib");
+    (void)SDL_RemovePath(TEST_CART_FILE);
+    DTR_PASS();
+}
+
+static void test_console_refuses_cart_files(void)
+{
+    tzip_entry_t ents[2];
+
+    // A newer format than this player runs
+    ents[0] = tzip_text("cart.json", "{\"cartFormat\":2,\"code\":\"main.js\"}");
+    ents[1] = tzip_text("main.js", "globalThis.x = 1;");
+    DTR_ASSERT(prv_save_cart_file(ents, 2));
+    DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
+    // ...while the format it knows runs
+    ents[0] = tzip_text("cart.json", "{\"cartFormat\":1,\"code\":\"main.js\"}");
+    DTR_ASSERT(prv_save_cart_file(ents, 2));
+    {
+        dtr_console_t *con = dtr_console_create(TEST_CART_FILE);
+
+        DTR_ASSERT_NOT_NULL(con);
+        dtr_console_destroy(con);
+    }
+    // No cart.json, not a zip, or no file at all
+    DTR_ASSERT(prv_save_cart_file(&ents[1], 1));
+    DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
+    DTR_ASSERT(SDL_SaveFile(TEST_CART_FILE, "not a zip", 9));
+    DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
+    (void)SDL_RemovePath(TEST_CART_FILE);
+    DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
+
+#if DEV_BUILD
+    // The editor opens project folders only
+    {
+        dtr_console_options_t options;
+
+        ents[0] = tzip_text("cart.json", "{\"code\":\"main.js\"}");
+        DTR_ASSERT(prv_save_cart_file(ents, 2));
+        SDL_memset(&options, 0, sizeof(options));
+        options.editor_dir = ".";
+        DTR_ASSERT_NULL(dtr_console_open(TEST_CART_FILE, &options));
+        (void)SDL_RemovePath(TEST_CART_FILE);
+    }
+#endif
+    DTR_PASS();
+}
+
 static void test_console_loads_palette(void)
 {
     const char    *cart_path  = "test_console_palette_cart.json";
@@ -1349,6 +1485,8 @@ int main(void)
     DTR_RUN_TEST(test_host_presents_and_restarts);
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
+    DTR_RUN_TEST(test_console_runs_cart_file);
+    DTR_RUN_TEST(test_console_refuses_cart_files);
     DTR_RUN_TEST(test_console_bare_cart_name);
     DTR_RUN_TEST(test_console_resize);
     DTR_RUN_TEST(test_console_reload_rebinds_js_values);

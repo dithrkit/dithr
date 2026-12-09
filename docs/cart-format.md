@@ -121,6 +121,7 @@ my-game/
 | `input.default_mappings` | object | `{}`         | Action name → array of binding strings                              |
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                 |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
+| `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused   |
 
 ### Scaling and window size
 
@@ -312,6 +313,33 @@ the right, and so on.
 
 The image is decoded into an indexed pixel buffer: each pixel becomes the
 nearest colour in the cart's [palette](#palette).
+
+## Cart files (`.dithr`)
+
+A cart file is the whole cart in one file, for sharing and running:
+`dithr game.dithr` and `dithr-dev game.dithr` run it as they run a folder.
+
+- **It is a zip archive** whose entries are stored, not compressed. Its paths
+  are the project folder's, with `cart.json` at the top. Any zip tool can open
+  one.
+- **The player checks the whole file before running it.** It refuses
+  compressed or encrypted entries, entries that overlap or lie outside the
+  file, duplicate names (also names that differ only in case), names with
+  `..`, `\`, `:`, a leading `/` or control characters, symbolic links, Zip64,
+  and a cart over its limits: 16 MiB a file, 64 MiB in all and 4096 entries. An
+  entry whose data doesn't match its CRC-32 is refused when it is read.
+- **Names match exactly**, as on Linux and the web: `Sheet.png` doesn't name
+  `sheet.png`.
+- **`cartFormat`** in its `cart.json` is the format version. A player refuses
+  a newer one than it knows.
+- **It is read-only.** `sys.writeFile`, `sys.deleteFile`, `gfx.exportPNG` and
+  `synth.exportWav` return `false`. Saves (`cart.save()`) still work: they are
+  kept in the save folder, not in the cart.
+- **It is a finished cart:** it isn't watched for changes, and the editor opens
+  project folders only.
+
+A cart re-zipped with compression is refused, with a message saying to export
+it again.
 
 ## Persistence
 

@@ -5,6 +5,7 @@
 
 #include "cart.h"
 
+#include "cart_zip.h"
 #include "runtime.h"
 
 #include <math.h>
@@ -165,6 +166,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     prv_json_str(
         ctx, root, "description", cart->meta.description, sizeof(cart->meta.description), "");
     prv_json_str(ctx, root, "id", cart->meta.id, sizeof(cart->meta.id), "");
+    cart->cart_format = prv_json_int(ctx, root, "cartFormat", 0);
 
     // --- display ---
     sub = JS_GetPropertyStr(ctx, root, "display");
@@ -1200,5 +1202,6 @@ void dtr_cart_destroy(dtr_cart_t *cart)
 
     DTR_FREE(cart->sprite_rgba);
     DTR_FREE(cart->code);
+    dtr_cart_zip_close(cart->archive);
     DTR_FREE(cart);
 }

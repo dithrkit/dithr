@@ -2,18 +2,36 @@
 
 ## Unreleased
 
+### Added
+
+- Cart files: `dithr game.dithr` and `dithr-dev game.dithr` run a whole cart
+  from one `.dithr` file, a zip of uncompressed entries with the project's
+  paths. The player checks the whole file before running it, and refuses
+  compressed, encrypted, overlapping, duplicate or unsafely named entries,
+  symbolic links, Zip64, and carts over 64 MiB unpacked or 4096 entries. A cart
+  file is read-only: `sys.writeFile`, `sys.deleteFile`, `gfx.exportPNG` and
+  `synth.exportWav` return `false`, and `sys.listFiles` / `sys.listDirs` list its
+  entries. See `docs/cart-format.md`.
+- `cartFormat` in `cart.json`: a cart with a newer format than the player
+  knows is refused with a message, rather than run wrongly.
+- A fuzz target for the cart file reader (`fuzz_cart_zip`).
+
 ### Changed
 
 - Every file a cart reads goes through one check: the sprite sheet, palette,
   maps, sound, code, imported modules and `sys` file calls. A path must stay
   inside the cart. A `:` (drive letter), control character or `..` anywhere in
   it is refused, where some reads only refused a `..` path segment before.
-  `\` and `/` both separate folders on every system.
-- A cart file over 16 MiB is not read, and the reason is logged.
+  `\` and `/` both separate folders on every system. `gfx.exportPNG` and
+  `synth.exportWav` write under the same rule.
+- A file in a cart over 16 MiB is not read, and the reason is logged.
 
 ### Fixed
 
 - Code read on hot reload was not checked to stay inside the cart.
+- The fuzz build instrumented only the fuzz harnesses, not the engine code
+  they test, so the fuzzers ran without coverage feedback. The palette fuzz
+  target also expected the palette size from before 0.10.
 
 ## 0.10.0
 

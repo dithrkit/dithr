@@ -10,6 +10,7 @@
 #include "cart.h"
 #include "cart_fs.h"
 #include "cart_import.h"
+#include "cart_zip.h"
 #include "event.h"
 #include "gamepad.h"
 #include "graphics.h"
@@ -357,11 +358,46 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
 }
 #endif
 
+/**
+ * \brief           Whether a path names a cart file (.dithr) rather than a cart.json
+ */
+static bool prv_is_cart_file(const char *path)
+{
+    size_t len = SDL_strlen(path);
+
+    return len > 6 && SDL_strcasecmp(path + len - 6, ".dithr") == 0;
+}
+
+/**
+ * \brief           Open a cart file and read its cart.json
+ * \return          cart.json's text, to free with SDL_free, or NULL if the cart
+ *                  file can't be run; \p archive then is NULL too
+ */
+static char *prv_open_cart_file(const char *path, dtr_cart_zip_t **archive, size_t *json_len)
+{
+    char  why[160];
+    char *json;
+
+    *archive = dtr_cart_zip_open(path, why, sizeof(why));
+    if (*archive == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot run %s: %s", path, why);
+        return NULL;
+    }
+    json = (char *)dtr_cart_zip_load(*archive, "cart.json", json_len);
+    if (json == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot run %s: it has no cart.json", path);
+        dtr_cart_zip_close(*archive);
+        *archive = NULL;
+    }
+    return json;
+}
+
 dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options_t *options)
 {
-    dtr_console_t *con;
-    char          *json_data;
-    size_t         json_len;
+    dtr_console_t  *con;
+    char           *json_data;
+    size_t          json_len;
+    dtr_cart_zip_t *archive;
 
     con = DTR_CALLOC(1, sizeof(dtr_console_t));
     if (con == NULL) {
@@ -395,8 +431,27 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
         return NULL;
     }
 
-    // --- Load and parse cart.json ---
-    json_data = (char *)SDL_LoadFile(cart_path, &json_len);
+    // --- Load and parse cart.json, from a folder or a cart file ---
+    archive   = NULL;
+    json_data = NULL;
+    if (prv_is_cart_file(cart_path)) {
+#if DEV_BUILD
+        if (options != NULL && options->editor_dir != NULL) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "The editor opens project folders, not cart files: %s",
+                         cart_path);
+            prv_console_cleanup(con);
+            return NULL;
+        }
+#endif
+        json_data = prv_open_cart_file(cart_path, &archive, &json_len);
+        if (json_data == NULL) {
+            prv_console_cleanup(con);
+            return NULL;
+        }
+    } else {
+        json_data = (char *)SDL_LoadFile(cart_path, &json_len);
+    }
     if (json_data != NULL) {
         if (!dtr_cart_parse(con->cart, con->runtime->ctx, json_data, json_len)) {
             SDL_Log("Warning: cart parse failed, using defaults");
@@ -427,6 +482,17 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     } else {
         SDL_Log("No cart file at '%s', using defaults", cart_path);
         SDL_strlcpy(con->cart->base_path, "./", sizeof(con->cart->base_path));
+    }
+    // Parsing cart.json reset the cart: the cart file is attached after it
+    con->cart->archive = archive;
+    if (con->cart->cart_format > CONSOLE_CART_FORMAT) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Cannot run %s: it needs a newer dithr (cart format %d; this one runs %d)",
+                     cart_path,
+                     (int)con->cart->cart_format,
+                     (int)CONSOLE_CART_FORMAT);
+        prv_console_cleanup(con);
+        return NULL;
     }
 
 #if DEV_BUILD
@@ -601,8 +667,9 @@ void dtr_console_boot(dtr_console_t *con)
     con->reload_count        = 0;
     con->prev_code           = NULL;
     con->prev_code_len       = 0;
-    // The editor's own code is not reloaded; the project's is the game's
-    if (con->cart->code_path[0] != '\0' && !con->is_editor) {
+    // The editor's own code is not reloaded; the project's is the game's. A
+    // cart file is a finished cart: only folders are watched
+    if (con->cart->code_path[0] != '\0' && !con->is_editor && !dtr_cart_fs_is_archive(con->cart)) {
         SDL_PathInfo info;
 
         SDL_snprintf(con->watch_path,

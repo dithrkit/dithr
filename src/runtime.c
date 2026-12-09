@@ -345,8 +345,8 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
         return NULL;
     }
 
-    // ---- Bytecode cache fast-path ----
-    if (SDL_GetPathInfo(path, &info)) {
+    // ---- Bytecode cache fast-path (keyed by a file on disk: not for cart files) ----
+    if (!dtr_cart_fs_is_archive(con->cart) && SDL_GetPathInfo(path, &info)) {
         mtime  = (int64_t)info.modify_time;
         cached = prv_bc_lookup(path, mtime);
         if (cached != NULL && cached->buf != NULL) {
