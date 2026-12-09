@@ -17,20 +17,10 @@ permissions:
 
 jobs:
     # --------------------------------------------------------------------------
-    #  Build each example as a WASM binary
+    #  One cart-free player, each example as a cart file, and the selector
     # --------------------------------------------------------------------------
     build:
         runs-on: ubuntu-latest
-        strategy:
-            fail-fast: false
-            matrix:
-                example:
-                    - hello_world
-                    - tilemap
-                    - platformer
-                    - spritemark
-                    - synth_demo
-                    - touch_demo
         steps:
             - uses: actions/checkout@v7
 
@@ -38,16 +28,18 @@ jobs:
               with:
                   node-version: 26
                   cache: npm
-                  cache-dependency-path: examples/${{ matrix.example }}/package-lock.json
+                  cache-dependency-path: examples/*/package-lock.json
 
-            - name: Build TypeScript
+            - name: Export each example as a cart file
               run: |
-                  cd examples/${{ matrix.example }}
-                  npm ci --ignore-scripts
-                  npm run build
-
-            - name: Stage cart
-              run: node tools/stage-cart.js "examples/${{ matrix.example }}" "$RUNNER_TEMP/dithr-cart"
+                  mkdir -p site/carts
+                  for example in hello_world tilemap platformer spritemark synth_demo touch_demo; do
+                    (
+                      cd "examples/$example"
+                      npm ci --ignore-scripts
+                      node ../../packages/sdk/bin/dithrkit.js export --cart --out ../../site/carts
+                    )
+                  done
 
             - name: Install Ninja
               run: |
@@ -84,68 +76,17 @@ jobs:
                   key: wasm-deps-${{ hashFiles('CMakeLists.txt') }}
                   restore-keys: wasm-deps-
 
-            - name: Configure
-              run: >
-                  cmake --preset wasm
-                  -DDTR_WASM_CART_DIR=$RUNNER_TEMP/dithr-cart
+            - name: Configure the cart-free player
+              run: cmake --preset wasm -DDTR_WASM_CART_DIR=
 
             - name: Build
               run: cmake --build build/wasm
 
-            - name: Check cart payload size
+            - name: Make the selector
               run: |
-                  test -s build/wasm/dithr.data
-                  DATA_SIZE=$(stat -c%s build/wasm/dithr.data)
-                  echo "Embedded cart size: ${DATA_SIZE} bytes"
-                  if [ "$DATA_SIZE" -gt 10485760 ]; then
-                    echo "::error::Embedded cart exceeds 10 MiB; check for node_modules or tooling files."
-                    exit 1
-                  fi
-
-            - name: Stage output
-              run: |
-                  mkdir -p site/${{ matrix.example }}
-                  cp build/wasm/dithr.html site/${{ matrix.example }}/index.html
-                  cp build/wasm/dithr.js   site/${{ matrix.example }}/
-                  cp build/wasm/dithr.wasm site/${{ matrix.example }}/
-                  if [ -f build/wasm/dithr.data ]; then
-                    cp build/wasm/dithr.data site/${{ matrix.example }}/
-                  fi
-
-            - name: Upload example artifact
-              uses: actions/upload-artifact@v7
-              with:
-                  name: example-${{ matrix.example }}
-                  path: site/${{ matrix.example }}
-                  retention-days: 1
-
-    # --------------------------------------------------------------------------
-    #  Assemble the site and deploy to GitHub Pages
-    # --------------------------------------------------------------------------
-    build-site:
-        needs: build
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
-
-            - name: Download all example artifacts
-              uses: actions/download-artifact@v8
-              with:
-                  pattern: example-*
-                  path: site
-                  merge-multiple: false
-
-            # download-artifact creates site/example-<name>/ — rename to site/<name>/
-            - name: Flatten artifact directories
-              run: |
-                  cd site
-                  for dir in example-*; do
-                    name="${dir#example-}"
-                    mv "$dir" "$name"
-                  done
-
-            - name: Generate index page
-              run: node tools/generate-pages-index.js site
+                  test ! -e build/wasm/dithr.data
+                  cp build/wasm/dithr.js build/wasm/dithr.wasm site/
+                  node tools/generate-pages-index.js site
 
             - name: Upload Pages artifact
               uses: actions/upload-pages-artifact@v5
@@ -153,7 +94,7 @@ jobs:
                   path: site
 
     deploy:
-        needs: build-site
+        needs: build
         runs-on: ubuntu-latest
         environment:
             name: github-pages

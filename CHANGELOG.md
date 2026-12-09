@@ -38,6 +38,12 @@
 - `dithrkit export` builds the code first, with the same esbuild call as
   `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
   build left in `dist/`. A failed build stops the export; type errors don't.
+- The web player starts a cart on the first click or key press, so it can
+  play sound from the start, and a page that lists several carts shows a
+  cartridge selector: each cart's title, to choose from, with a button beside
+  the game that goes back to it. The project's GitHub Pages site is now that
+  selector, playing every example from its cart file with one player, instead
+  of a page per example.
 - **Breaking:** `dithrkit export --web` writes a player page with the cart
   file beside it (`<title>.dithr`) instead of `dithr.data` and
   `dithr.data.js`. The page fetches the one cart it lists and opens it with
