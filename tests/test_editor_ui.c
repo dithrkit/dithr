@@ -1259,12 +1259,43 @@ static void test_settings_screen(void)
     prv_tap(con, SDL_SCANCODE_LEFT);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "0");
 
+    // The open files' tabs do not switch under it either
+    prv_area(con, "file0", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fileIdx"), "1");
+
+    // A question about a file changed on disk takes the clicks, though the screen stays
+    (void)prv_js(con,
+                 "st.sfxDirty = true; globalThis.changes = ['sfx.json'];"
+                 "dev.fileChanges = () => changes.splice(0); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.settingsOpen].join()"), "true,true");
+    prv_area(con, "settingsMore3", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.indentSetting()"), "2");
+    prv_area(con, "settings", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    prv_tap(con, SDL_SCANCODE_K);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "false");
+
     // Esc closes it; nothing is typed under the help either
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
     prv_tap(con, SDL_SCANCODE_F1);
     prv_type(con, "zz");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.buf[0]].join()"), "true,{");
+    prv_tap(con, SDL_SCANCODE_F1);
+
+    // Opened over the sprite canvas, which hides the pointer, it shows it again
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_area(con, "sprCanvas", rect);
+    prv_move(con, rect[0] + (rect[2] / 2), rect[1] + (rect[3] / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT(!con->mouse->visible);
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    DTR_ASSERT(con->mouse->visible);
 
     prv_close(con);
     DTR_PASS();

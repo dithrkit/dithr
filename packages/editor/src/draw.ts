@@ -1,7 +1,7 @@
 // ─── Tab bar (shared across all tabs) ────────────────────────────────────────
 
 import { st } from './state.js';
-import { toggleSettings } from './settings_screen.js';
+import { questionOpen, toggleSettings } from './settings_screen.js';
 import {
     CW,
     CH,
@@ -124,7 +124,7 @@ export function drawTabBar() {
         gfx.rectfill(rect.x, rect.y, rect.x + rect.w - 1, tabBottom, settings.hover ? TABHOV : BG);
     }
     gfx.print(label, rect.x, textY, st.settingsOpen || settings.hover ? TABFG : TABINACT);
-    if (settings.pressed) toggleSettings();
+    if (settings.pressed && !questionOpen()) toggleSettings();
 }
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
@@ -159,6 +159,11 @@ export function drawFileTabs() {
             const dx = tx + Math.floor(CW / 2) - 1;
             const dy = textY + Math.floor(CH / 2) - 1;
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
+        }
+        // Not under the settings screen
+        if (st.settingsOpen) {
+            tx += w;
+            continue;
         }
         if (tab.pressed) {
             switchToFile(i);

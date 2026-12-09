@@ -11,7 +11,8 @@ import { GAME_SCALES } from './game.js';
 import { modKey, status } from './helpers.js';
 import { setEditorNumber } from './json_edit.js';
 import { dialog, fillRect } from './layout.js';
-import { PREFS_FILE, rewriteFile } from './save.js';
+import { newColorsOpen } from './palette.js';
+import { PREFS_FILE, conflictOpen, rewriteFile } from './save.js';
 import {
     MAX_INDENT,
     MAX_UI_SCALE,
@@ -124,10 +125,21 @@ const GROUPS: Group[] = [
 
 const ROWS: Row[] = GROUPS.flatMap((group) => group.rows);
 
+/** A press with nothing happening to it. */
+const IDLE = { hover: false, pressed: false };
+
 /** Open or close the settings screen. */
 export function toggleSettings(): void {
     st.settingsOpen = !st.settingsOpen;
-    if (st.settingsOpen) st.helpOverlay = false;
+    if (!st.settingsOpen) return;
+    st.helpOverlay = false;
+    // The sprite canvas hides the pointer while it is over it; the screen is clicked
+    mouse.show();
+}
+
+/** Whether a question (a file changed on disk, a sheet's new colours) is open over everything. */
+export function questionOpen(): boolean {
+    return conflictOpen() || newColorsOpen();
 }
 
 /**
@@ -163,6 +175,7 @@ export function drawSettingsScreen(): void {
     gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
     gfx.print('Settings', title.x, title.y, FG);
 
+    const asking = questionOpen();
     const valueX = body.x + CW * 22;
     const valueW = CW * 24;
     let y = body.y;
@@ -178,9 +191,10 @@ export function drawSettingsScreen(): void {
             const rowRect = ui.rect(body.x, y, body.w, lineH);
             const less = ui.rect(valueX, y, CW * 2, lineH);
             const more = ui.rect(valueX + valueW - CW * 2, y, CW * 2, lineH);
-            const lessPress = ui.press(`settingsLess${at}`, less);
-            const morePress = ui.press(`settingsMore${at}`, more);
-            const rowPress = ui.press(`settingsRow${at}`, rowRect);
+            // An open question takes the clicks: the screen is only drawn
+            const lessPress = asking ? IDLE : ui.press(`settingsLess${at}`, less);
+            const morePress = asking ? IDLE : ui.press(`settingsMore${at}`, more);
+            const rowPress = asking ? IDLE : ui.press(`settingsRow${at}`, rowRect);
             if (chosen) fillRect(rowRect, TABHOV);
             const textCol = chosen ? FG : UI_LIGHT_GREY;
             gfx.print(row.label, body.x + CW * 2, y + 2, textCol);
