@@ -600,6 +600,37 @@ bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
  */
 void dtr_gfx_pal_set(dtr_graphics_t *gfx, int32_t idx, uint32_t rgb);
 
+/**
+ * \brief           Replace the palette with \p count colours
+ *
+ * The colours fill slots from 0 and the remaining slots turn black, as when
+ * palette.hex is loaded. The sprite sheet's pixels keep their numbers. A
+ * drawing colour past the new end becomes the last colour.
+ *
+ * \param[in]       gfx: Graphics state
+ * \param[in]       rgb: Colours as 0xRRGGBB; higher bits are ignored
+ * \param[in]       count: 1 to CONSOLE_PALETTE_SIZE
+ * \return          false, leaving the palette unchanged, for any other count
+ */
+bool dtr_gfx_set_palette(dtr_graphics_t *gfx, const uint32_t *rgb, int32_t count);
+
+/**
+ * \brief           Remove a colour from the palette, renumbering the sprite sheet
+ *
+ * The sheet's pixels of colour \p idx become \p replacement, and every colour
+ * above \p idx moves down one number, in the palette and in the sheet. The
+ * drawing colour is renumbered the same way.
+ *
+ * \param[in]       gfx: Graphics state
+ * \param[in]       idx: The colour to remove, 1 to palette_count - 1; colour 0,
+ *                  the transparent colour, cannot be removed
+ * \param[in]       replacement: Another colour, 0 to palette_count - 1, by its
+ *                  number before the removal
+ * \return          false, changing nothing, if either number is out of range
+ *                  or they are the same
+ */
+bool dtr_gfx_remove_color(dtr_graphics_t *gfx, int32_t idx, int32_t replacement);
+
 // ------------------------------------------------------------------------
 // Sprite sheet loading
 // ------------------------------------------------------------------------
@@ -627,6 +658,28 @@ bool dtr_gfx_load_sheet(dtr_graphics_t *gfx,
                         int32_t         height,
                         int32_t         tile_w,
                         int32_t         tile_h);
+
+/**
+ * \brief           List an RGBA image's colours that are not in the palette
+ *
+ * Pixels with alpha under 128, which load as colour 0, are skipped. Each
+ * colour is listed once, in the order its first pixel appears, row by row.
+ *
+ * \param[in]       gfx: Graphics state, for its palette_count colours
+ * \param[in]       rgba: RGBA pixel data, as for dtr_gfx_load_sheet
+ * \param[in]       width: Image width, 1 to DTR_SHEET_MAX_DIM
+ * \param[in]       height: Image height, 1 to DTR_SHEET_MAX_DIM
+ * \param[out]      out: The colours found, as 0xRRGGBB
+ * \param[in]       max: Most colours to list; the search stops there
+ * \return          The number of colours listed, or -1 for bad arguments or
+ *                  no memory
+ */
+int32_t dtr_gfx_missing_colors(const dtr_graphics_t *gfx,
+                               const uint8_t        *rgba,
+                               int32_t               width,
+                               int32_t               height,
+                               uint32_t             *out,
+                               int32_t               max);
 
 /**
  * \brief           Load sprite sheet from hex-encoded palette-indexed data

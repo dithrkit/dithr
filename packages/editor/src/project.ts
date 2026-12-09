@@ -5,6 +5,7 @@
 
 /** Project files the editor loads and saves, relative to the project folder. */
 export interface ProjectFiles {
+    palette: string;
     sheet: string;
     flags: string;
     map: string;
@@ -14,6 +15,7 @@ export interface ProjectFiles {
 
 // Used when cart.json names no file of that kind
 const DEFAULT_FILES: ProjectFiles = {
+    palette: 'palette.hex',
     sheet: 'sprites.hex',
     flags: 'flags.hex',
     map: 'map.json',
@@ -40,6 +42,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
         }
     }
     return {
+        palette: stringOr(cart?.display?.palette, DEFAULT_FILES.palette),
         sheet: stringOr(cart?.sprites?.sheet, DEFAULT_FILES.sheet),
         flags: stringOr(cart?.sprites?.flags, DEFAULT_FILES.flags),
         map: stringOr(Array.isArray(cart?.maps) ? cart.maps[0] : undefined, DEFAULT_FILES.map),

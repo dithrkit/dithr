@@ -298,6 +298,11 @@ reference.
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`; returns which                                        |
 | `dev.paletteSize()`                  | Colours in the project's palette                                                                    |
+| `dev.palette()`                      | The project's palette, as `0xRRGGBB` numbers                                                        |
+| `dev.setPalette(colors)`             | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                       |
+| `dev.loadPalette(text)`              | Replace the palette with `palette.hex` text                                                         |
+| `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too        |
+| `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
 | `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
 | `dev.loadMap(path)`                  | Replace the first map with a project file in the editor's `map.json` format                         |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
@@ -401,6 +406,30 @@ For each changed file the editor holds:
 The sheet and its flags are separate files with separate unsaved edits. A
 file that cannot be loaded (bad JSON, a sheet of the wrong size) leaves the
 editor's version in place and says so.
+
+### Palette editing
+
+The sprite editor adds, edits and removes the project's colours
+(`packages/editor/src/palette.ts`). The project's palette is the content
+layer's palette, so an edit shows at once; it is pushed into the game and
+saved to the file `display.palette` names, or `palette.hex`, one `rrggbb`
+line per colour. A palette, or a PNG sheet, changed on disk is loaded again
+like the other assets. A PNG sheet is quantised to the palette, so it is
+loaded again too when the palette changes on disk.
+
+- Adding appends a copy of the current colour, up to 256, and opens its value.
+- Editing changes a colour's RGB value; its number stays.
+- Removing asks which colour takes its place, and warns which numbers change.
+  `dev.removeColor` renumbers the sheet; the editor renumbers what it holds
+  itself (the undo history, the clipboard, a floating selection and the
+  current colour). Colour 0, the transparent colour, cannot be removed.
+
+A PNG sheet stores colours rather than numbers, so editing or removing a
+colour saves the sheet again too. When a PNG sheet is loaded again with
+colours the palette does not have (`dev.sheetNewColors`), the editor offers to
+add them; declined, those pixels keep the nearest colour. A pixel whose colour
+is in the palette always loads as that colour's number, even when a nearby
+palette colour shares its cell of the quantising lookup table.
 
 ## Hot Reload (`console.c`)
 
