@@ -100,9 +100,16 @@ export function setCodeFont(size: DithrFontSize): void {
 /** Choose the UI scale (0 = automatic), and keep it for every project. */
 export function setUiScale(scale: number): void {
     uiScale = scale;
-    const now = dev.uiScale(scale);
+    // It applies from the next frame
+    dev.uiScale(scale);
     saveUserSettings();
-    status(scale === 0 ? `UI scale: automatic (${now}x)` : `UI scale: ${scale}x`);
+    status(scale === 0 ? 'UI scale: automatic' : `UI scale: ${scale}x`);
+}
+
+/** The largest UI scale at which the window holds the editor's smallest screen, 800×450. */
+function largestFit(): number {
+    const now = dev.uiScale();
+    return Math.max(1, Math.floor(Math.min((sys.width() * now) / 800, (sys.height() * now) / 450)));
 }
 
 // ─── Settings shared with the project ────────────────────────────────────────
@@ -133,9 +140,13 @@ export function updateSettingsKeys(): boolean {
     const reset = key.btnp(key.NUM0);
     if (step === 0 && !reset) return false;
     if (shift) {
-        // From automatic, a step starts at the scale automatic chose
+        // From automatic, a step starts at the scale automatic chose; a step
+        // up stops at the largest scale the window can show
         const from = uiScale === 0 ? dev.uiScale() : uiScale;
-        setUiScale(reset ? 0 : Math.min(MAX_UI_SCALE, Math.max(1, from + step)));
+        const top = Math.min(MAX_UI_SCALE, Math.max(from, largestFit()));
+        if (reset) setUiScale(0);
+        else if (step > 0 && from >= top) status(`UI scale: ${from}x is the largest that fits`);
+        else setUiScale(Math.min(top, Math.max(1, from + step)));
     } else {
         const at = FONT_SIZES.indexOf(CODE_FONT);
         const next = reset ? DEFAULT_CODE_FONT : FONT_SIZES[at + step];

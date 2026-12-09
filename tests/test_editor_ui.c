@@ -2010,6 +2010,13 @@ static void test_editor_settings(void)
     prv_save("cart.json", "{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 9}}");
     prv_host_watch(host);
     DTR_ASSERT_EQ_STR(prv_js(editor, "settings.indentSetting()"), "2");
+    // ... and when the editor itself saves cart.json, which the host does not report
+    (void)prv_js(editor,
+                 "st.fname = 'cart.json';"
+                 "st.buf = ['{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 4}}']; 0");
+    prv_host_ctrl(host, SDL_SCANCODE_S, false);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.indentSetting(), st.msg].join()"),
+                      "4,Saved cart.json");
 
     // No settings file yet: nothing is written until a setting changes
     DTR_ASSERT_EQ_STR(prv_settings_file(), "");
@@ -2018,15 +2025,21 @@ static void test_editor_settings(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(JSON.parse(dev.settings()))"),
                       "{\"codeFont\":\"md\",\"uiScale\":0}");
 
-    // Ctrl+Shift+= steps the UI scale up from the automatic one; the window
-    // is too small for 2x, so it stays at 1x until it is larger
+    // Ctrl+Shift+= steps the UI scale up from the automatic one, as far as
+    // the window can show: in an 800x450 window, 1x is the largest
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "1");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "0,UI scale: 1x is the largest that fits");
+    prv_resize_window(host, 1700, 1000);
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
                       "2,UI scale: 2x");
     DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 2") != NULL);
-    prv_resize_window(host, 1700, 1000);
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "2");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "2,UI scale: 2x is the largest that fits");
     prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), dev.uiScale()].join()"), "1,1");
@@ -2034,8 +2047,9 @@ static void test_editor_settings(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "settings.uiScaleSetting()"), "1");
     // Ctrl+Shift+0 is automatic again
     prv_host_ctrl(host, SDL_SCANCODE_0, true);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), config.CODE_FONT].join()"),
-                      "0,md");
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "[settings.uiScaleSetting(), config.CODE_FONT, st.msg].join()"),
+        "0,md,UI scale: automatic");
     DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 0") != NULL);
     dtr_host_destroy(host);
 
