@@ -26,6 +26,14 @@
   for one it has, it asks whether to keep its version or load the one on disk.
   If the editor is closed while it asks, its edits are kept in
   `.dithr/unsaved-<file>`.
+- The sprite editor edits the project's palette. The cell after the last
+  colour adds one (up to 256); EDIT changes the current colour's RGB value,
+  keeping its number; REMOVE asks which colour replaces it, renumbers the
+  colours above it and the sprite sheet, and warns which numbers change, since
+  code such as `gfx.color(9)` is not renumbered. Colour 0 cannot be removed.
+  Palette edits save to `palette.hex` and reach a game that is playing. When a
+  PNG sprite sheet changed on disk has colours the palette lacks, the editor
+  offers to add them.
 
 ### Changed
 
@@ -79,6 +87,9 @@
 
 ### Fixed
 
+- A PNG sprite sheet pixel whose colour is in the palette loads as that
+  colour. Two palette colours that differed only in the lowest three bits of
+  each channel could load as the same number.
 - Holding Esc pauses once instead of toggling pause with every key repeat.
 - Gamepads stay connected after `sys.restart()`. A restarted cart only saw
   gamepads plugged in after it started.

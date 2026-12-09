@@ -7,6 +7,7 @@
  * it is not in dithr.d.ts or the API reference; the editor declares its types.
  */
 
+#include "../cart.h"
 #include "../graphics.h"
 #include "../host.h"
 #include "api_common.h"
@@ -62,6 +63,116 @@ js_dev_palette_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     (void)argc;
     (void)argv;
     return JS_NewInt32(ctx, dtr_api_get_console(ctx)->graphics->palette_count);
+}
+
+// dev.palette() — the project's palette, as 0xRRGGBB numbers
+static JSValue js_dev_palette(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_graphics_t *gfx = dtr_api_get_console(ctx)->graphics;
+    JSValue         out;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    out = JS_NewArray(ctx);
+    for (int32_t idx = 0; idx < gfx->palette_count; ++idx) {
+        uint32_t rgb = (gfx->colors[idx] >> 8) & 0xFFFFFFu;
+
+        JS_SetPropertyUint32(ctx, out, (uint32_t)idx, JS_NewUint32(ctx, rgb));
+    }
+    return out;
+}
+
+// dev.setPalette(colors) — replace the palette with 1 to 256 0xRRGGBB numbers
+static JSValue
+js_dev_set_palette(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    uint32_t rgb[CONSOLE_PALETTE_SIZE];
+    int64_t  len;
+
+    (void)this_val;
+    if (argc < 1 || !JS_IsArray(argv[0])) {
+        return JS_FALSE;
+    }
+    if (JS_GetLength(ctx, argv[0], &len) != 0) {
+        return JS_EXCEPTION;
+    }
+    if (len < 1 || len > CONSOLE_PALETTE_SIZE) {
+        return JS_FALSE;
+    }
+    for (int64_t idx = 0; idx < len; ++idx) {
+        JSValue item = JS_GetPropertyUint32(ctx, argv[0], (uint32_t)idx);
+        int     err  = JS_ToUint32(ctx, &rgb[idx], item);
+
+        JS_FreeValue(ctx, item);
+        if (err != 0) {
+            return JS_EXCEPTION;
+        }
+    }
+    return JS_NewBool(ctx,
+                      dtr_gfx_set_palette(dtr_api_get_console(ctx)->graphics, rgb, (int32_t)len));
+}
+
+// dev.loadPalette(text) — replace the palette with palette.hex text
+static JSValue
+js_dev_load_palette(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *text;
+    size_t      len;
+    bool        loaded;
+
+    (void)this_val;
+    if (argc < 1 || !JS_IsString(argv[0])) {
+        return JS_FALSE;
+    }
+    text = JS_ToCStringLen(ctx, &len, argv[0]);
+    if (text == NULL) {
+        return JS_EXCEPTION;
+    }
+    loaded = dtr_gfx_load_palette_hex(dtr_api_get_console(ctx)->graphics, text, len);
+    JS_FreeCString(ctx, text);
+    return JS_NewBool(ctx, loaded);
+}
+
+// dev.removeColor(index, replacement) — remove a colour, renumbering the sheet
+static JSValue
+js_dev_remove_color(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t idx;
+    int32_t replacement;
+
+    (void)this_val;
+    if (argc < 2 || JS_ToInt32(ctx, &idx, argv[0]) != 0 ||
+        JS_ToInt32(ctx, &replacement, argv[1]) != 0) {
+        return JS_FALSE;
+    }
+    return JS_NewBool(ctx,
+                      dtr_gfx_remove_color(dtr_api_get_console(ctx)->graphics, idx, replacement));
+}
+
+// dev.sheetNewColors() — the PNG sheet's colours that are not in the palette
+static JSValue
+js_dev_sheet_new_colors(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+    uint32_t       found[CONSOLE_PALETTE_SIZE];
+    int32_t        count;
+    JSValue        out;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    out   = JS_NewArray(ctx);
+    count = dtr_gfx_missing_colors(con->graphics,
+                                   con->cart->sprite_rgba,
+                                   con->cart->sprite_rgba_w,
+                                   con->cart->sprite_rgba_h,
+                                   found,
+                                   CONSOLE_PALETTE_SIZE);
+    for (int32_t idx = 0; idx < count; ++idx) {
+        JS_SetPropertyUint32(ctx, out, (uint32_t)idx, JS_NewUint32(ctx, found[idx]));
+    }
+    return out;
 }
 
 // ------------------------------------------------------------------
@@ -300,6 +411,11 @@ static JSValue js_dev_messages(JSContext *ctx, JSValueConst this_val, int argc, 
 static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("layer", 1, js_dev_layer),
     JS_CFUNC_DEF("paletteSize", 0, js_dev_palette_size),
+    JS_CFUNC_DEF("palette", 0, js_dev_palette),
+    JS_CFUNC_DEF("setPalette", 1, js_dev_set_palette),
+    JS_CFUNC_DEF("loadPalette", 1, js_dev_load_palette),
+    JS_CFUNC_DEF("removeColor", 2, js_dev_remove_color),
+    JS_CFUNC_DEF("sheetNewColors", 0, js_dev_sheet_new_colors),
     JS_CFUNC_DEF("loadSheet", 0, js_dev_load_sheet),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),

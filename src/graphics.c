@@ -251,6 +251,60 @@ void dtr_gfx_pal_set(dtr_graphics_t *gfx, int32_t idx, uint32_t rgb)
     gfx->colors[idx] = ((rgb & 0xFFFFFFu) << 8) | 0xFFu;
 }
 
+bool dtr_gfx_set_palette(dtr_graphics_t *gfx, const uint32_t *rgb, int32_t count)
+{
+    if (gfx == NULL || rgb == NULL || count < 1 || count > CONSOLE_PALETTE_SIZE) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        gfx->colors[idx] = (idx < count) ? (((rgb[idx] & 0xFFFFFFu) << 8) | 0xFFu) : 0x000000FFu;
+    }
+    gfx->palette_count = count;
+    if (gfx->color >= count) {
+        gfx->color = (uint8_t)(count - 1);
+    }
+    return true;
+}
+
+/** Colour \p col's number once colour \p idx is removed and replaced by \p repl */
+static uint8_t prv_renumber(uint8_t col, int32_t idx, uint8_t repl)
+{
+    if (col == idx) {
+        return repl;
+    }
+    return col > idx ? (uint8_t)(col - 1) : col;
+}
+
+bool dtr_gfx_remove_color(dtr_graphics_t *gfx, int32_t idx, int32_t replacement)
+{
+    dtr_sprite_sheet_t *sht;
+    uint8_t             repl;
+
+    if (gfx == NULL || idx < 1 || idx >= gfx->palette_count || replacement < 0 ||
+        replacement >= gfx->palette_count || replacement == idx) {
+        return false;
+    }
+    // The replacement's number once the colours above idx move down
+    repl = (uint8_t)(replacement > idx ? replacement - 1 : replacement);
+
+    sht = &gfx->sheet;
+    if (sht->pixels != NULL) {
+        size_t total = (size_t)sht->width * (size_t)sht->height;
+
+        for (size_t pos = 0; pos < total; ++pos) {
+            sht->pixels[pos] = prv_renumber(sht->pixels[pos], idx, repl);
+        }
+    }
+
+    memmove(&gfx->colors[idx],
+            &gfx->colors[idx + 1],
+            (size_t)(CONSOLE_PALETTE_SIZE - idx - 1) * sizeof(gfx->colors[0]));
+    gfx->colors[CONSOLE_PALETTE_SIZE - 1] = 0x000000FFu;
+    --gfx->palette_count;
+    gfx->color = prv_renumber(gfx->color, idx, repl);
+    return true;
+}
+
 // ------------------------------------------------------------------
 // Internal: world-to-screen transform
 // ------------------------------------------------------------------

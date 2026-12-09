@@ -688,6 +688,29 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('sky')"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 2);
+    // The editor reads, replaces and loads the project's palette
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.palette()[1]"), 0xFF004D);
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con, "dev.setPalette([0, 0x29adff, 0xffec27]) ? dev.paletteSize() : -1"),
+        3);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->colors[2], (int32_t)0xFFEC27FFu);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.setPalette([]) ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.setPalette('000000') ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.setPalette(new Array(257).fill(0)) ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.setPalette([0, Symbol()]) ? 1 : 0"), -999);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 3);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.removeColor(1, 2) ? dev.palette()[1] : -1"),
+                      0xFFEC27);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.removeColor(0, 1) ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.removeColor() ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.loadPalette('#000000\\n123456\\n') ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.palette().length * 1000 + dev.palette()[1]"),
+                      2 * 1000 + 0x123456);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.loadPalette('red') || dev.loadPalette() ? 1 : 0"),
+                      0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 2);
+    // No PNG sheet was loaded: it has no colours to add
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.sheetNewColors().length"), 0);
     // Without a host there is no game to play or push into
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.play(), dev.playing() ? 1 : 0"), 0);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameView(0, 0, 100, 100) === null ? 1 : 0"), 1);

@@ -69,6 +69,10 @@ export const st = {
     sprSelAnchor: null as { x: number; y: number } | null, // {x,y} for selection marquee drag start
     sprDirty: false, // sprite sheet has unsaved changes
     flagsDirty: false, // sprite flags have unsaved changes
+    palDirty: false, // palette has unsaved changes
+    sprPalEdit: false, // colour edit prompt open (for st.sprCol)
+    sprPalEditTxt: '', // colour edit prompt text, rrggbb
+    sprPalRemove: null as { index: number; replacement: number } | null, // colour removal being asked about
     sprSizeW: 1, // multi-tile width in tiles
     sprSizeH: 1, // multi-tile height in tiles
     sprZoom: 0, // canvas zoom override (0 = auto-fit)
