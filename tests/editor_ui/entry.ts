@@ -7,12 +7,13 @@
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console panel's messages, `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
-// reloaded PNG sheet's new colours.
+// reloaded PNG sheet's new colours. `settings` is the editor's settings module.
 
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
+import * as settings from "../../packages/editor/src/settings.js";
 import { st } from "../../packages/editor/src/state.js";
 
 export * from "../../packages/editor/src/main.js";
@@ -25,4 +26,12 @@ ui.press = (...args: Parameters<typeof press>) => {
     return press(...args);
 };
 
-Object.assign(globalThis, { st, areas, config, consoleEntries, conflictOpen, newColorsOpen });
+Object.assign(globalThis, {
+    st,
+    areas,
+    config,
+    settings,
+    consoleEntries,
+    conflictOpen,
+    newColorsOpen,
+});

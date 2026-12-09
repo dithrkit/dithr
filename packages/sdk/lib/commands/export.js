@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath } = require("../binary.js");
-const { runtimeFiles } = require("../cart-files.js");
+const { exportedCartJson, runtimeFiles } = require("../cart-files.js");
 const { packFiles, generatePackageLoader } = require("../packager.js");
 const {
     initializeShell,
@@ -130,7 +130,9 @@ function exportWeb(cart, out, shellOverride) {
 
     // Pack the cart's runtime files into .data file
     const cartDir = path.dirname(cartJson);
-    const { dataBuffer, files } = packFiles(cartDir, listRuntimeFiles(cartDir), "/cart");
+    const { dataBuffer, files } = packFiles(cartDir, listRuntimeFiles(cartDir), "/cart", {
+        "cart.json": exportedCartJson(cartDir),
+    });
 
     fs.writeFileSync(path.join(out, "dithr.data"), dataBuffer);
 
@@ -194,7 +196,11 @@ function exportDesktop(cart, out) {
     for (const relPath of listRuntimeFiles(cartDir)) {
         const destPath = path.join(destCart, ...relPath.split("/"));
         fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        fs.copyFileSync(path.join(cartDir, ...relPath.split("/")), destPath);
+        if (relPath === "cart.json") {
+            fs.writeFileSync(destPath, exportedCartJson(cartDir));
+        } else {
+            fs.copyFileSync(path.join(cartDir, ...relPath.split("/")), destPath);
+        }
     }
 
     console.log(`Desktop export created in ${out}/`);
