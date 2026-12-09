@@ -1,0 +1,238 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const zlib = require("node:zlib");
+const { CART_FORMAT, exportedCartJson, runtimeFiles } = require("./cart-files.js");
+
+// The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+const MAX_ENTRIES = 4096;
+const MAX_NAME_BYTES = 255;
+
+// Project files an open cart carries beside its runtime files, so it can be
+// unpacked into a project again
+const SOURCE_ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.json"];
+
+/**
+ * Why the engine would refuse an entry name, or null if it accepts it.
+ * Mirrors dtr_cart_zip_name_ok in src/cart_zip.c.
+ *
+ * @param {string} name
+ * @returns {string | null}
+ */
+function nameProblem(name) {
+    if (name.length === 0) return "empty name";
+    if (Buffer.byteLength(name, "utf-8") > MAX_NAME_BYTES) {
+        return `longer than ${MAX_NAME_BYTES} bytes`;
+    }
+    if (name.startsWith("/")) return "starts with /";
+    if (/[\u0000-\u001f\u007f]/.test(name)) return "has a control character";
+    if (name.includes("\\")) return "has a \\";
+    if (name.includes(":")) return "has a :";
+    if (name.includes("..")) return "has ..";
+    for (const segment of name.split("/")) {
+        if (segment === "" || segment === ".") return "has an empty or . folder";
+    }
+    return null;
+}
+
+/**
+ * Whether a cart path is one a cart file never holds: dot files and folders
+ * (including .dithr/), node_modules/ and build/.
+ *
+ * @param {string} relPath  POSIX-style path relative to the cart
+ */
+function isExcluded(relPath) {
+    const segments = relPath.split("/");
+    return (
+        segments.some((segment) => segment.startsWith(".")) ||
+        segments[0] === "node_modules" ||
+        segments[0] === "build"
+    );
+}
+
+/** Every regular file under `dir`, as POSIX paths relative to `root`; symlinks are skipped */
+function treeFiles(root, dir) {
+    const out = [];
+    if (!fs.existsSync(dir) || !fs.lstatSync(dir).isDirectory()) return out;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...treeFiles(root, full));
+        else if (entry.isFile()) out.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+    return out;
+}
+
+/**
+ * The files an open cart file holds: the runtime files, and the project's
+ * source (src/) and package files. Sorted, without the files a cart file
+ * never holds.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @returns {string[]}
+ */
+function cartFileList(cartDir) {
+    const root = path.resolve(cartDir);
+    const files = new Set(runtimeFiles(root));
+    for (const rel of treeFiles(root, path.join(root, "src"))) files.add(rel);
+    for (const name of SOURCE_ROOT_FILES) {
+        const full = path.join(root, name);
+        if (fs.existsSync(full) && fs.lstatSync(full).isFile()) files.add(name);
+    }
+    return [...files].filter((rel) => !isExcluded(rel)).sort();
+}
+
+/**
+ * Check entries against the engine's rules, so a cart is refused here, with
+ * the file named, rather than by the player.
+ *
+ * @param {{ name: string, data: Buffer }[]} entries
+ */
+function checkEntries(entries) {
+    if (entries.length > MAX_ENTRIES) {
+        throw new Error(
+            `The cart has ${entries.length} files; a cart file holds at most ${MAX_ENTRIES}.`,
+        );
+    }
+    const seen = new Map();
+    let total = 0;
+    for (const { name, data } of entries) {
+        const problem = nameProblem(name);
+        if (problem)
+            throw new Error(`Cannot put ${JSON.stringify(name)} in a cart file: ${problem}.`);
+        const folded = name.toLowerCase();
+        if (seen.has(folded)) {
+            throw new Error(
+                `Cannot put both ${seen.get(folded)} and ${name} in a cart file: ` +
+                    "names that differ only in case clash on most systems.",
+            );
+        }
+        seen.set(folded, name);
+        if (data.length > MAX_FILE_BYTES) {
+            throw new Error(`${name} is over 16 MiB, the most a file in a cart may be.`);
+        }
+        total += data.length;
+    }
+    if (total > MAX_TOTAL_BYTES) {
+        throw new Error("The cart's files are over 64 MiB together, the most a cart file holds.");
+    }
+}
+
+/**
+ * Write entries as a zip archive of stored (uncompressed) entries, the cart
+ * file format. The same entries always give the same bytes: times are fixed
+ * at 1980-01-01 and entries are written in the order given.
+ *
+ * @param {{ name: string, data: Buffer }[]} entries
+ * @returns {Buffer}
+ */
+function writeZip(entries) {
+    checkEntries(entries);
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+
+    for (const { name, data } of entries) {
+        const nameBytes = Buffer.from(name, "utf-8");
+        const crc = zlib.crc32(data);
+        // Bit 11: the name is UTF-8
+        const flags = /^[\x20-\x7e]*$/.test(name) ? 0 : 0x0800;
+
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(10, 4); // version needed: 1.0, stored
+        local.writeUInt16LE(flags, 6);
+        local.writeUInt16LE(0, 8); // stored
+        local.writeUInt16LE(0, 10); // time 00:00
+        local.writeUInt16LE(0x21, 12); // date 1980-01-01
+        local.writeUInt32LE(crc, 14);
+        local.writeUInt32LE(data.length, 18);
+        local.writeUInt32LE(data.length, 22);
+        local.writeUInt16LE(nameBytes.length, 26);
+        local.writeUInt16LE(0, 28);
+
+        const central = Buffer.alloc(46);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE((3 << 8) | 20, 4); // made by Unix, zip 2.0
+        central.writeUInt16LE(10, 6);
+        central.writeUInt16LE(flags, 8);
+        central.writeUInt16LE(0, 10);
+        central.writeUInt16LE(0, 12);
+        central.writeUInt16LE(0x21, 14);
+        central.writeUInt32LE(crc, 16);
+        central.writeUInt32LE(data.length, 20);
+        central.writeUInt32LE(data.length, 24);
+        central.writeUInt16LE(nameBytes.length, 28);
+        central.writeUInt16LE(0, 30); // extra
+        central.writeUInt16LE(0, 32); // comment
+        central.writeUInt16LE(0, 34); // disk
+        central.writeUInt16LE(0, 36); // internal attributes
+        central.writeUInt32LE((0o100644 << 16) >>> 0, 38); // a regular file, rw-r--r--
+        central.writeUInt32LE(offset, 42);
+
+        locals.push(local, nameBytes, data);
+        centrals.push(central, nameBytes);
+        offset += 30 + nameBytes.length + data.length;
+    }
+
+    const directory = Buffer.concat(centrals);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(0, 4);
+    end.writeUInt16LE(0, 6);
+    end.writeUInt16LE(entries.length, 8);
+    end.writeUInt16LE(entries.length, 10);
+    end.writeUInt32LE(directory.length, 12);
+    end.writeUInt32LE(offset, 16);
+    end.writeUInt16LE(0, 20);
+    return Buffer.concat([...locals, directory, end]);
+}
+
+/**
+ * Make a cart project's cart file: its exported cart.json, runtime files,
+ * source and package files.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @returns {Buffer}
+ */
+function writeCartFile(cartDir) {
+    const root = path.resolve(cartDir);
+    const entries = cartFileList(root).map((name) => ({
+        name,
+        data:
+            name === "cart.json"
+                ? Buffer.from(exportedCartJson(root), "utf-8")
+                : fs.readFileSync(path.join(root, ...name.split("/"))),
+    }));
+    return writeZip(entries);
+}
+
+/**
+ * A file name for a cart file from the cart's title: "My Game!" gives
+ * "my-game.dithr"; a title with no letters or digits gives "cart.dithr".
+ *
+ * @param {unknown} title
+ * @returns {string}
+ */
+function cartFileName(title) {
+    const slug = String(typeof title === "string" ? title : "")
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64)
+        .replace(/-+$/, "");
+    return `${slug || "cart"}.dithr`;
+}
+
+module.exports = {
+    CART_FORMAT,
+    cartFileList,
+    cartFileName,
+    nameProblem,
+    writeCartFile,
+    writeZip,
+};

@@ -133,10 +133,14 @@ function isRuntimeFile(cartDir, relPath) {
     }
 }
 
+/** The cart file format exports write, and the newest the engine runs (CONSOLE_CART_FORMAT) */
+const CART_FORMAT = 1;
+
 /**
  * The text of cart.json as an export carries it: without its `editor`
  * section, the editor's settings shared with the project, which a player
- * never reads. A cart.json with no such section is kept as it is.
+ * never reads, and with `cartFormat`, so a player too old for the cart can say
+ * so rather than run it wrongly.
  *
  * @param {string} cartDir  Directory containing cart.json
  * @returns {string}
@@ -144,11 +148,12 @@ function isRuntimeFile(cartDir, relPath) {
 function exportedCartJson(cartDir) {
     const text = fs.readFileSync(path.join(path.resolve(cartDir), "cart.json"), "utf-8");
     const cart = JSON.parse(text);
-    if (cart === null || typeof cart !== "object" || !Object.hasOwn(cart, "editor")) {
-        return text;
+    if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
+        throw new Error("cart.json must hold an object");
     }
     delete cart.editor;
+    cart.cartFormat = CART_FORMAT;
     return formatJson(cart);
 }
 
-module.exports = { runtimeFiles, isRuntimeFile, exportedCartJson };
+module.exports = { CART_FORMAT, runtimeFiles, isRuntimeFile, exportedCartJson };

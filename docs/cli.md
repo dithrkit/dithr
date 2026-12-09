@@ -118,9 +118,11 @@ dithrkit serve 3000
 
 ### `dithrkit export`
 
-Export the cart for distribution.
+Build the cart's code, then export the cart for distribution.
 
 ```bash
+dithrkit export                    # all three: cart file, web, and desktop
+dithrkit export --cart             # one cart file: build/<title>.dithr
 dithrkit export --web              # browser-ready build
 dithrkit export --web --out dist   # custom output directory
 dithrkit export --web --init-shell # opt in to an editable web shell
@@ -128,14 +130,33 @@ dithrkit export --web --web-shell path/to/shell.html
 dithrkit export --desktop          # standalone executable
 ```
 
-| Option               | Description                                                       |
-| -------------------- | ----------------------------------------------------------------- |
-| `--web`              | Export for web (WASM)                                             |
-| `--desktop`          | Export as standalone desktop executable                           |
-| `--out`              | Output directory (default: `build/web`)                           |
-| `--web-shell <path>` | Override the cart's web shell for this export                     |
-| `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart |
-| `--force`            | Overwrite or replace shell configuration during `--init-shell`    |
+| Option               | Description                                                                     |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `--cart`             | Export as one cart file (`.dithr`)                                              |
+| `--web`              | Export for web (WASM)                                                           |
+| `--desktop`          | Export as standalone desktop executable                                         |
+| `--out`              | Output folder, with one target (default: `build`, `build/web`, `build/desktop`) |
+| `--web-shell <path>` | Override the cart's web shell for this export                                   |
+| `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart               |
+| `--force`            | Overwrite or replace shell configuration during `--init-shell`                  |
+
+**Export builds first.** It bundles `src/` with the same esbuild call
+`dithrkit dev` and `dithrkit build` make, rather than trusting what an earlier
+build left in `dist/`. A failed build stops the export. Type errors don't, as in
+`dithrkit dev`: run `npm run typecheck` to see them. With no target, export
+writes all three: the cart file, the web export, and the desktop export for the
+system it runs on.
+
+**The cart file** (`--cart`) is named from the cart's title (`My Game!` gives
+`my-game.dithr`) and runs with `dithr game.dithr`. It holds the exported
+`cart.json`, the built code, the runtime files, and the project's `src/`,
+`tsconfig.json`, `package.json` and `package-lock.json`. It never holds dot
+files, `node_modules/`, `build/` or symbolic links. Export refuses a cart the
+player would refuse, such as two files whose names differ only in case, and
+names the file. See [Cart files](cart-format.md#cart-files-dithr).
+
+Every export's `cart.json` leaves out the `editor` section and gains
+`"cartFormat": 1`.
 
 The default web shell needs no cart configuration. `--init-shell` is intended
 for authors who want to edit the page and exits after creating the shell.
@@ -175,6 +196,8 @@ npx dithrkit export --web && npx dithrkit serve
 ### Export for distribution
 
 ```bash
+npx dithrkit export             # → build/<title>.dithr, build/web/, build/desktop/
+npx dithrkit export --cart      # → build/<title>.dithr
 npx dithrkit export --web       # → build/web/
 npx dithrkit export --desktop   # → build/desktop/
 ```
