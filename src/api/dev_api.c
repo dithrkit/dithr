@@ -319,6 +319,32 @@ static JSValue js_dev_game_view(JSContext *ctx, JSValueConst this_val, int argc,
 }
 
 // ------------------------------------------------------------------
+// dev.uiScale(scale?) — the editor's UI scale
+// ------------------------------------------------------------------
+
+/*
+ * scale: 1 to DTR_HOST_MAX_UI_SCALE, or 0 for automatic; it applies from the
+ * next frame. Returns the scale in use now: window pixels per editor pixel.
+ */
+static JSValue js_dev_ui_scale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+
+    (void)this_val;
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        int32_t scale;
+
+        if (JS_ToInt32(ctx, &scale, argv[0]) != 0) {
+            return JS_EXCEPTION;
+        }
+        if (host != NULL && !dtr_host_set_ui_scale(host, scale)) {
+            return JS_ThrowRangeError(ctx, "dev.uiScale: expected 0 to %d", DTR_HOST_MAX_UI_SCALE);
+        }
+    }
+    return JS_NewInt32(ctx, host != NULL ? host->ui_scale_now : 1);
+}
+
+// ------------------------------------------------------------------
 // dev.push(kind) — copy an edited asset into the game
 // ------------------------------------------------------------------
 
@@ -425,6 +451,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameFocused", 0, js_dev_game_focused),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("push", 1, js_dev_push),
+    JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("messages", 0, js_dev_messages),
 };
 

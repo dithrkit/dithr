@@ -98,6 +98,55 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
     DTR_FREE(gfx);
 }
 
+bool dtr_gfx_resize(dtr_graphics_t *gfx, int32_t width, int32_t height)
+{
+    size_t    count;
+    uint8_t  *framebuffer;
+    uint32_t *pixels;
+    uint8_t  *overlay_fb;
+
+    if (gfx == NULL || width < 1 || height < 1) {
+        return false;
+    }
+    if (width == gfx->width && height == gfx->height) {
+        return true;
+    }
+    count       = (size_t)width * (size_t)height;
+    framebuffer = DTR_CALLOC(count, sizeof(uint8_t));
+    pixels      = DTR_CALLOC(count, sizeof(uint32_t));
+    overlay_fb  = gfx->overlay != NULL ? DTR_CALLOC(count, sizeof(uint8_t)) : NULL;
+    if (framebuffer == NULL || pixels == NULL || (gfx->overlay != NULL && overlay_fb == NULL)) {
+        DTR_FREE(framebuffer);
+        DTR_FREE(pixels);
+        DTR_FREE(overlay_fb);
+        return false;
+    }
+
+    DTR_FREE(gfx->framebuffer);
+    DTR_FREE(gfx->pixels);
+    gfx->framebuffer = framebuffer;
+    gfx->pixels      = pixels;
+    gfx->width       = width;
+    gfx->height      = height;
+    gfx->clip_x      = 0;
+    gfx->clip_y      = 0;
+    gfx->clip_w      = width;
+    gfx->clip_h      = height;
+    if (gfx->overlay != NULL) {
+        dtr_graphics_t *overlay = gfx->overlay;
+
+        DTR_FREE(overlay->framebuffer);
+        overlay->framebuffer = overlay_fb;
+        overlay->width       = width;
+        overlay->height      = height;
+        overlay->clip_x      = 0;
+        overlay->clip_y      = 0;
+        overlay->clip_w      = width;
+        overlay->clip_h      = height;
+    }
+    return true;
+}
+
 void dtr_gfx_reset(dtr_graphics_t *gfx)
 {
     gfx->color        = 1; // white in the default palette
@@ -3269,7 +3318,17 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
 // Flip — palette framebuffer → RGBA
 // ------------------------------------------------------------------
 
-// Draw the overlay's set pixels over dst, skipping empty runs eight at a time
+/** Draw one overlay pixel over dst, unless it is colour 0 (none) */
+static inline void prv_overlay_pixel(const uint8_t *src, uint32_t *dst, size_t idx)
+{
+    uint8_t col = src[idx];
+
+    if (col != DTR_OVERLAY_NONE && col < DTR_OVERLAY_COLOR_COUNT) {
+        dst[idx] = OVERLAY_COLORS[col];
+    }
+}
+
+// Draw the overlay's set pixels over dst, eight at a time, skipping empty runs
 static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst)
 {
     const uint8_t *src;
@@ -3279,20 +3338,18 @@ static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst)
     src   = overlay->framebuffer;
     total = (size_t)overlay->width * (size_t)overlay->height;
     idx   = 0;
-    while (idx < total) {
+    for (; idx + sizeof(uint64_t) <= total; idx += sizeof(uint64_t)) {
         uint64_t word;
 
-        if (idx + sizeof(word) <= total) {
-            memcpy(&word, src + idx, sizeof(word));
-            if (word == 0) {
-                idx += sizeof(word);
-                continue;
+        memcpy(&word, src + idx, sizeof(word));
+        if (word != 0) {
+            for (size_t pos = idx; pos < idx + sizeof(uint64_t); ++pos) {
+                prv_overlay_pixel(src, dst, pos);
             }
         }
-        if (src[idx] != DTR_OVERLAY_NONE && src[idx] < DTR_OVERLAY_COLOR_COUNT) {
-            dst[idx] = OVERLAY_COLORS[src[idx]];
-        }
-        ++idx;
+    }
+    for (; idx < total; ++idx) {
+        prv_overlay_pixel(src, dst, idx);
     }
 }
 

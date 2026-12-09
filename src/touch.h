@@ -45,6 +45,11 @@ dtr_touch_state_t *dtr_touch_create(int32_t fb_width, int32_t fb_height);
 void               dtr_touch_destroy(dtr_touch_state_t *touch);
 
 /**
+ * \brief           Set the screen size finger positions are scaled to
+ */
+void dtr_touch_set_size(dtr_touch_state_t *touch, int32_t fb_width, int32_t fb_height);
+
+/**
  * \brief           End-of-frame update — clear per-frame latches, reset deltas
  */
 void dtr_touch_update(dtr_touch_state_t *touch);
