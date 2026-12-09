@@ -102,6 +102,8 @@ export const st = {
     sprLastPenX: -1, // last pen pixel X for line interpolation
     sprLastPenY: -1, // last pen pixel Y for line interpolation
     helpOverlay: false, // show keyboard shortcut help
+    settingsOpen: false, // show the settings screen (settings_screen.ts)
+    settingsRow: 0, // the setting chosen on it
 
     // map editor state
     mapCamX: 0, // viewport offset in tiles

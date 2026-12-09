@@ -58,6 +58,7 @@ import {
 } from './palette.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
+import { drawSettingsScreen, updateSettingsScreen } from './settings_screen.js';
 import { updateBrowser, drawBrowser } from './browser.js';
 import { updateSpriteEditor, drawSpriteEditor, saveSpritesToDisk } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, saveMapToDisk, loadMapFromDisk } from './map_editor.js';
@@ -76,6 +77,8 @@ function onTextInput(ch: string) {
     // The prompts (find, go to, rename, …) read the keyboard with ui.textField
     if (st.activeTab !== TAB_CODE) return;
     if (st.brMode) return;
+    // Nothing is typed under the settings screen or the help
+    if (st.settingsOpen || st.helpOverlay) return;
     if (modKey()) return;
     if (st.findMode || st.gotoMode) return;
 
@@ -354,6 +357,11 @@ export function _update(dt: number): void {
         return;
     }
 
+    // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
+    if (updateSettingsKeys()) return;
+    // The settings screen (Ctrl+,) takes the keyboard while it is open
+    if (updateSettingsScreen()) return;
+
     // Tab switching (Ctrl+1/2/3) — handled once here for all tabs
     if (handleTabSwitch()) {
         mouse.show(); // restore cursor when leaving sprite editor
@@ -373,9 +381,6 @@ export function _update(dt: number): void {
         status('All saved');
         return;
     }
-
-    // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
-    if (updateSettingsKeys()) return;
 
     // Help overlay toggle (F1)
     if (key.btnp(key.F1)) {
@@ -431,6 +436,7 @@ export function _draw(): void {
         }
     }
     if (st.helpOverlay) drawHelpOverlay();
+    if (st.settingsOpen) drawSettingsScreen();
     drawGamePanel();
     drawConsolePanel(sideShell().below);
     drawDividers();
@@ -508,6 +514,7 @@ function drawHelpOverlay() {
             `${MOD}+0      Code text default`,
             `${MOD}+Sh+=/- UI scale`,
             `${MOD}+Sh+0   UI scale automatic`,
+            `${MOD}+,      All settings`,
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)

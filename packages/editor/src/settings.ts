@@ -107,7 +107,7 @@ export function setUiScale(scale: number): void {
 }
 
 /** The largest UI scale at which the window holds the editor's smallest screen, 800×450. */
-function largestFit(): number {
+export function largestFit(): number {
     const now = dev.uiScale();
     return Math.max(1, Math.floor(Math.min((sys.width() * now) / 800, (sys.height() * now) / 450)));
 }

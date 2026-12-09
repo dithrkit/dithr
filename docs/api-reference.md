@@ -413,6 +413,8 @@ map.removeObject(li, 0);
 `key.BACKSPACE` `key.DELETE` `key.TAB` `key.HOME` `key.END`
 `key.PAGEUP` `key.PAGEDOWN` `key.LCTRL` `key.RCTRL` `key.LALT` `key.RALT`
 `key.LGUI` `key.RGUI` `key.LBRACKET` `key.RBRACKET` `key.MINUS` `key.EQUALS`
+`key.GRAVE` `key.SLASH` `key.BACKSLASH` `key.COMMA` `key.PERIOD` `key.SEMICOLON`
+`key.APOSTROPHE`
 
 ```js
 // Move a character with arrow keys
