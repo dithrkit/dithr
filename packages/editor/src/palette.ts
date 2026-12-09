@@ -150,7 +150,7 @@ export function updateNewColors(): void {
 export function drawNewColors(): void {
     if (!newColorsOpen()) return;
     const fit = newColorsFit();
-    const { box, title, body, hint } = dialog(260, 64);
+    const { box, title, body, hint } = dialog(CW * 52, CH * 8);
     fillRect(box, PANELBG);
     gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
     gfx.print('New colours', title.x, title.y, FG);

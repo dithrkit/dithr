@@ -29,6 +29,10 @@ import {
     UI_RED,
     UI_WHITE,
     UI_YELLOW,
+    FOOT_H,
+    textMid,
+    CAP_TOP,
+    CAP_H,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
@@ -52,15 +56,15 @@ interface SfxData {
 
 // ─── Layout constants ────────────────────────────────────────────────────────
 
-const LIST_W = 70; // SFX list panel width
-const FOOT_H = 14; // footer height
-const TOOLBAR_H = 14; // SFX toolbar height (nav + play buttons)
-const NOTE_W = 18; // column width per note
-const ROW_H = 14; // row height for each field
-const HEADER_H = 12; // column header height
-const FIELD_H = ROW_H * 5; // total height of the 5 field rows
-const LABEL_W = 30; // row label width
-const LIST_ROW_H = CH + 2; // height of one SFX list row
+// Sizes in the editor's font
+const listW = (): number => CW * 14; // SFX list panel width
+const toolbarH = (): number => CH + 6; // SFX toolbar height (nav + play buttons)
+const noteW = (): number => CW * 3 + 3; // column width per note
+const rowH = (): number => CH + 6; // row height for each field
+const headerH = (): number => CH + 4; // column header height
+const fieldH = (): number => rowH() * 5; // total height of the 5 field rows
+const labelW = (): number => CW * 6; // row label width
+const listRowH = (): number => CH + 2; // height of one SFX list row
 const NUM_SFX = 64;
 const NUM_NOTES = 32;
 
@@ -78,16 +82,16 @@ function sfxShell() {
             {
                 id: 'side',
                 dir: 'col',
-                w: LIST_W,
+                w: listW(),
                 children: [
-                    { id: 'toolbar', h: TOOLBAR_H },
+                    { id: 'toolbar', h: toolbarH() },
                     {
                         id: 'list',
                         dir: 'col',
                         grow: 1,
                         children: [
                             {
-                                ...cellList('listRows', 'col', NUM_SFX, LIST_ROW_H),
+                                ...cellList('listRows', 'col', NUM_SFX, listRowH()),
                                 basis: 0,
                                 grow: 1,
                             },
@@ -101,17 +105,17 @@ function sfxShell() {
                 dir: 'col',
                 grow: 1,
                 children: [
-                    { id: 'header', h: HEADER_H },
+                    { id: 'header', h: headerH() },
                     {
-                        h: FIELD_H,
-                        pad: [0, 0, 0, LABEL_W],
+                        h: fieldH(),
+                        pad: [0, 0, 0, labelW()],
                         children: [
                             {
                                 id: 'cells',
                                 grow: 1,
                                 children: [
                                     {
-                                        ...cellList('notes', 'row', NUM_NOTES, NOTE_W),
+                                        ...cellList('notes', 'row', NUM_NOTES, noteW()),
                                         basis: 0,
                                         grow: 1,
                                     },
@@ -121,7 +125,7 @@ function sfxShell() {
                     },
                     {
                         grow: 1,
-                        pad: [8, 4, 4, LABEL_W],
+                        pad: [8, 4, 4, labelW()],
                         children: [{ id: 'preview', grow: 1 }],
                     },
                 ],
@@ -132,7 +136,7 @@ function sfxShell() {
 
 /** Number of note columns that fit in the grid. */
 function visibleNotes() {
-    return cellSpan(sfxShell().notes, 'row', NOTE_W).vis;
+    return cellSpan(sfxShell().notes, 'row', noteW()).vis;
 }
 
 // Octave mapping — display octave = internal octave - OCT_OFFSET
@@ -1089,15 +1093,15 @@ function handleMouse() {
 
     // Click on toolbar buttons
     if (ui.press('sfxToolbar', toolbar).pressed) {
-        if (mx < 10) {
+        if (mx < 2 + CW * 2) {
             // Prev arrow
             st.sfxSel = clamp(st.sfxSel - 1, 0, 63);
             ensureSfxVisible();
-        } else if (mx >= 26 && mx < 40) {
+        } else if (mx >= 2 + CW * 5 && mx < CW * 8) {
             // Next arrow
             st.sfxSel = clamp(st.sfxSel + 1, 0, 63);
             ensureSfxVisible();
-        } else if (mx >= toolbar.x + toolbar.w - 18) {
+        } else if (mx >= toolbar.x + toolbar.w - CW * 3 - 4) {
             // Play/stop button
             if (st.sfxPlaying) {
                 synth.stop(0);
@@ -1114,7 +1118,7 @@ function handleMouse() {
     }
 
     // Click in SFX list
-    const listRow = ui.cell(listRows, listRows.w, LIST_ROW_H, {
+    const listRow = ui.cell(listRows, listRows.w, listRowH(), {
         firstRow: st.sfxListScroll,
         count: 64,
     });
@@ -1134,7 +1138,7 @@ function handleMouse() {
 
     // Click/drag in note grid
     const onCells = ui.press('sfxCells', cells);
-    const noteCell = ui.cell(cells, NOTE_W, ROW_H, {
+    const noteCell = ui.cell(cells, noteW(), rowH(), {
         firstCol: st.sfxScrollX,
         cols: 32,
         count: 32 * 5,
@@ -1151,7 +1155,7 @@ function handleMouse() {
     // Mouse drag painting in pitch graph
     const previewH = preview.h;
     const paint = ui.press('sfxPreview', preview);
-    const bar = ui.cell(preview, NOTE_W, previewH, { firstCol: st.sfxScrollX, cols: 32 });
+    const bar = ui.cell(preview, noteW(), previewH, { firstCol: st.sfxScrollX, cols: 32 });
     if (previewH >= 16 && inRect(preview, mx, my)) {
         if (paint.pressed) pushSfxUndo();
         if (paint.held) {
@@ -1180,14 +1184,14 @@ function handleMouse() {
     }
 
     // Scroll SFX list, from anywhere in its column
-    st.sfxListScroll = scrollCells('sfxList', listRows, 'col', LIST_ROW_H, st.sfxListScroll, side);
+    st.sfxListScroll = scrollCells('sfxList', listRows, 'col', listRowH(), st.sfxListScroll, side);
 
     // Scroll note grid horizontally
-    st.sfxScrollX = scrollCells('sfxNotes', notes, 'row', NOTE_W, st.sfxScrollX, grid);
+    st.sfxScrollX = scrollCells('sfxNotes', notes, 'row', noteW(), st.sfxScrollX, grid);
 }
 
 function ensureSfxVisible() {
-    const visRows = cellSpan(sfxShell().listRows, 'col', LIST_ROW_H).vis;
+    const visRows = cellSpan(sfxShell().listRows, 'col', listRowH()).vis;
     if (st.sfxSel < st.sfxListScroll) st.sfxListScroll = st.sfxSel;
     if (st.sfxSel >= st.sfxListScroll + visRows) st.sfxListScroll = st.sfxSel - visRows + 1;
 }
@@ -1211,32 +1215,33 @@ export function drawSfxEditor() {
 function drawSfxList() {
     const { toolbar, list, listRows, divider } = sfxShell();
     const listTop = listRows.y;
-    const visRows = cellSpan(listRows, 'col', LIST_ROW_H).vis;
+    const visRows = cellSpan(listRows, 'col', listRowH()).vis;
 
     // ── Toolbar (prev/next arrows + play button) ──
     const tbY = toolbar.y;
     const tbBottom = tbY + toolbar.h - 1;
+    const tbTextY = textMid(tbY, toolbar.h);
     fillRect(toolbar, FOOTBG);
     gfx.line(toolbar.x, tbBottom, toolbar.x + toolbar.w - 1, tbBottom, SEPC);
 
     // Prev arrow
-    gfx.print('\u25C0', 2, tbY + 3, st.sfxSel > 0 ? FG : GUTFG);
+    gfx.print('\u25C0', 2, tbTextY, st.sfxSel > 0 ? FG : GUTFG);
     // SFX index
     const label = (st.sfxSel < 10 ? '0' : '') + st.sfxSel;
-    gfx.print(label, 14, tbY + 3, FG);
+    gfx.print(label, 2 + CW * 2 + 2, tbTextY, FG);
     // Next arrow
-    gfx.print('\u25B6', 28, tbY + 3, st.sfxSel < 63 ? FG : GUTFG);
+    gfx.print('\u25B6', 2 + CW * 5 + 1, tbTextY, st.sfxSel < 63 ? FG : GUTFG);
     // SFX name (after nav arrows)
     if (st.sfxRenaming) {
-        printPrompt('sfxName', st.sfxRenameTxt, 40, tbY + 3, NOTE_COL);
+        printPrompt('sfxName', st.sfxRenameTxt, CW * 8, tbTextY, NOTE_COL);
     } else if (sfxNames[st.sfxSel]) {
-        gfx.print(sfxNames[st.sfxSel], 40, tbY + 3, GUTFG);
+        gfx.print(sfxNames[st.sfxSel], CW * 8, tbTextY, GUTFG);
     }
     // Play/stop button
     if (st.sfxPlaying) {
-        gfx.print('\u25A0', toolbar.x + toolbar.w - 14, tbY + 3, FX_COL);
+        gfx.print('\u25A0', toolbar.x + toolbar.w - CW * 3, tbTextY, FX_COL);
     } else {
-        gfx.print('\u25B6', toolbar.x + toolbar.w - 14, tbY + 3, PLAY_COL);
+        gfx.print('\u25B6', toolbar.x + toolbar.w - CW * 3, tbTextY, PLAY_COL);
     }
 
     // Background
@@ -1247,7 +1252,7 @@ function drawSfxList() {
     for (let i = 0; i < visRows; i++) {
         const idx = i + st.sfxListScroll;
         if (idx >= NUM_SFX) break;
-        const yy = listTop + i * LIST_ROW_H + 1;
+        const yy = listTop + i * listRowH() + 1;
         const label2 = (idx < 10 ? '0' : '') + idx;
         const isSelected = idx === st.sfxSel;
 
@@ -1262,7 +1267,7 @@ function drawSfxList() {
 
         // SFX name (truncated to fit between index and sparkline)
         if (sfxNames[idx]) {
-            const nameX = 24;
+            const nameX = 2 + CW * 4 + 2;
             const maxChars = hd ? 3 : 6;
             const nm = sfxNames[idx].slice(0, maxChars);
             gfx.print(nm, nameX, yy, isSelected ? FG : GUTFG);
@@ -1281,8 +1286,8 @@ function drawSfxList() {
                 }
             }
             if (pitches) {
-                const sparkX = 26;
-                const sparkW = list.x + list.w - sparkX - 16;
+                const sparkX = 2 + CW * 4 + 4;
+                const sparkW = list.x + list.w - sparkX - CW * 3;
                 const sparkH = CH - 2;
                 const sparkY = yy + 1;
                 for (let n = 0; n < 32; n++) {
@@ -1298,7 +1303,7 @@ function drawSfxList() {
 
         // Playing indicator
         if (isSelected && st.sfxPlaying) {
-            gfx.print('\u25B6', list.x + list.w - 12, yy, PLAY_COL);
+            gfx.print('\u25B6', list.x + list.w - CW * 2 - 2, yy, PLAY_COL);
         }
     }
 }
@@ -1319,25 +1324,25 @@ function drawNoteGrid(playNote: number) {
     fillRect(header, PANELBG);
     for (let i = 0; i < visNotes && i + st.sfxScrollX < 32; i++) {
         const col = i + st.sfxScrollX;
-        const xx = contentX + i * NOTE_W;
+        const xx = contentX + i * noteW();
         const isSelected = col === st.sfxNote;
 
         // Column number
         const colStr = col < 10 ? `0${col}` : `${col}`;
-        gfx.print(colStr, xx + 1, gridTop + 2, isSelected ? FG : GUTFG);
+        gfx.print(colStr, xx + 1, textMid(gridTop, headerH()), isSelected ? FG : GUTFG);
     }
 
     // ── Row labels ──
     const rowLabels = ['NOTE', 'WAVE', 'VOL', 'FX', 'OCT'];
     for (let r = 0; r < 5; r++) {
-        const yy = contentY + r * ROW_H + 3;
+        const yy = textMid(contentY + r * rowH(), rowH() - 1);
         gfx.print(rowLabels[r], grid.x + 1, yy, r === st.sfxField ? FG : GUTFG);
     }
 
     // ── Note data ──
     for (let i = 0; i < visNotes && i + st.sfxScrollX < 32; i++) {
         const col = i + st.sfxScrollX;
-        const xx = contentX + i * NOTE_W;
+        const xx = contentX + i * noteW();
         const note = data.notes[col];
         const isSelCol = col === st.sfxNote;
         const isPlayCol = col === playNote;
@@ -1346,30 +1351,30 @@ function drawNoteGrid(playNote: number) {
         // Show loop start marker even before loop end is set
         if (data.loopEnd > 0) {
             if (col >= data.loopStart && col <= data.loopEnd) {
-                gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, UI_SHADE);
+                gfx.rectfill(xx, contentY - 1, xx + noteW() - 2, contentY + fieldH() - 2, UI_SHADE);
             }
             if (col === data.loopStart) {
-                gfx.line(xx, contentY - 1, xx, contentY + FIELD_H - 2, LOOP_COL);
+                gfx.line(xx, contentY - 1, xx, contentY + fieldH() - 2, LOOP_COL);
             }
             if (col === data.loopEnd) {
                 gfx.line(
-                    xx + NOTE_W - 2,
+                    xx + noteW() - 2,
                     contentY - 1,
-                    xx + NOTE_W - 2,
-                    contentY + FIELD_H - 2,
+                    xx + noteW() - 2,
+                    contentY + fieldH() - 2,
                     LOOP_COL,
                 );
             }
         } else if (st.sfxLoopStart > 0 && col === st.sfxLoopStart) {
             // Loop start set but no end yet — show a dashed start marker
-            for (let dy = 0; dy < FIELD_H; dy += 3) {
+            for (let dy = 0; dy < fieldH(); dy += 3) {
                 gfx.pset(xx, contentY + dy, LOOP_COL);
             }
         }
 
         // Playback cursor highlight (full column)
         if (isPlayCol) {
-            gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, UI_DARK_BLUE);
+            gfx.rectfill(xx, contentY - 1, xx + noteW() - 2, contentY + fieldH() - 2, UI_DARK_BLUE);
         }
 
         // Multi-note selection highlight
@@ -1377,18 +1382,20 @@ function drawNoteGrid(playNote: number) {
             const slo = selMin();
             const shi = selMax();
             if (col >= slo && col <= shi) {
-                gfx.rectfill(xx, contentY - 1, xx + NOTE_W - 2, contentY + FIELD_H - 2, SEL_COL);
+                gfx.rectfill(xx, contentY - 1, xx + noteW() - 2, contentY + fieldH() - 2, SEL_COL);
             }
         }
 
         // Cursor cell highlight
         if (isSelCol) {
-            const selY = contentY + st.sfxField * ROW_H;
-            gfx.rectfill(xx, selY, xx + NOTE_W - 2, selY + ROW_H - 2, SEL_COL);
+            const selY = contentY + st.sfxField * rowH();
+            gfx.rectfill(xx, selY, xx + noteW() - 2, selY + rowH() - 2, SEL_COL);
         }
 
         // Pitch row (note letter only — octave shown in OCT row)
-        const pitchY = contentY + 3;
+        // A value is centred in its column
+        const valueX = Math.floor((noteW() - 1 - CW) / 2) + 1;
+        const pitchY = textMid(contentY, rowH() - 1);
         if (note.pitch > 0) {
             let name = synth.noteName(note.pitch).substring(0, 2);
             if (name[1] === '-') [name] = name;
@@ -1398,52 +1405,62 @@ function drawNoteGrid(playNote: number) {
         }
 
         // Waveform row
-        const waveY = contentY + ROW_H + 3;
+        const waveY = textMid(contentY + rowH(), rowH() - 1);
         if (note.pitch > 0) {
             gfx.print(
                 `${note.waveform}`,
-                xx + 4,
+                xx + valueX,
                 waveY,
                 isSelCol && st.sfxField === 1 ? FG : WAVE_COL,
             );
         } else {
-            gfx.print('-', xx + 4, waveY, REST_COL);
+            gfx.print('-', xx + valueX, waveY, REST_COL);
         }
 
         // Volume row
-        const volY = contentY + ROW_H * 2 + 3;
+        const volY = textMid(contentY + rowH() * 2, rowH() - 1);
         if (note.pitch > 0) {
-            gfx.print(`${note.volume}`, xx + 4, volY, isSelCol && st.sfxField === 2 ? FG : VOL_COL);
+            gfx.print(
+                `${note.volume}`,
+                xx + valueX,
+                volY,
+                isSelCol && st.sfxField === 2 ? FG : VOL_COL,
+            );
         } else {
-            gfx.print('-', xx + 4, volY, REST_COL);
+            gfx.print('-', xx + valueX, volY, REST_COL);
         }
 
         // Effect row
-        const fxY = contentY + ROW_H * 3 + 3;
+        const fxY = textMid(contentY + rowH() * 3, rowH() - 1);
         if (note.pitch > 0) {
-            gfx.print(`${note.effect}`, xx + 4, fxY, isSelCol && st.sfxField === 3 ? FG : FX_COL);
+            gfx.print(
+                `${note.effect}`,
+                xx + valueX,
+                fxY,
+                isSelCol && st.sfxField === 3 ? FG : FX_COL,
+            );
         } else {
-            gfx.print('-', xx + 4, fxY, REST_COL);
+            gfx.print('-', xx + valueX, fxY, REST_COL);
         }
 
         // Octave row (display = internal - OCT_OFFSET)
-        const octY = contentY + ROW_H * 4 + 3;
+        const octY = textMid(contentY + rowH() * 4, rowH() - 1);
         if (note.pitch > 0) {
             const oct = Math.floor((note.pitch - 1) / 12) - OCT_OFFSET;
-            gfx.print(`${oct}`, xx + 4, octY, isSelCol && st.sfxField === 4 ? FG : NOTE_COL);
+            gfx.print(`${oct}`, xx + valueX, octY, isSelCol && st.sfxField === 4 ? FG : NOTE_COL);
         } else {
-            gfx.print('-', xx + 4, octY, REST_COL);
+            gfx.print('-', xx + valueX, octY, REST_COL);
         }
 
         // Column separator
         if (i > 0) {
-            gfx.line(xx - 1, contentY, xx - 1, contentY + FIELD_H - 2, UI_SHADE);
+            gfx.line(xx - 1, contentY, xx - 1, contentY + fieldH() - 2, UI_SHADE);
         }
     }
 
     // ── Row separators ──
     for (let r = 1; r < 5; r++) {
-        const yy = contentY + r * ROW_H - 1;
+        const yy = contentY + r * rowH() - 1;
         gfx.line(contentX, yy, cells.x + cells.w - 1, yy, UI_SHADE);
     }
 
@@ -1475,7 +1492,12 @@ function drawWavePreview(data: SfxData, playNote: number) {
         const p = intOct * 12 + 1; // first note of octave
         const py = previewY + previewH - 1 - Math.floor(((p - minP) / range) * (previewH - 4));
         gfx.line(previewX, py, previewX + previewW - 1, py, UI_SHADE);
-        gfx.print(`${intOct - OCT_OFFSET}`, grid.x + 1, py - 3, GUTFG);
+        gfx.print(
+            `${intOct - OCT_OFFSET}`,
+            grid.x + 1,
+            py - CAP_TOP - Math.floor(CAP_H / 2),
+            GUTFG,
+        );
     }
 
     // Draw pitch bars anchored at the bottom, aligned with tracker columns
@@ -1485,7 +1507,7 @@ function drawWavePreview(data: SfxData, playNote: number) {
         const col = i + st.sfxScrollX;
         const note = data.notes[col];
         if (note.pitch === 0) continue;
-        const bx = previewX + i * NOTE_W;
+        const bx = previewX + i * noteW();
         // Clamp pitch to display range
         const clampedP = Math.max(minP, Math.min(maxP, note.pitch));
         const pitchFrac = (clampedP - minP) / range;
@@ -1499,24 +1521,24 @@ function drawWavePreview(data: SfxData, playNote: number) {
         const volFrac = note.volume / 7;
         const volBarH = Math.max(1, Math.floor((barBot - barTop) * volFrac));
         const volTop = barBot - volBarH + 1;
-        gfx.rectfill(bx, volTop, bx + NOTE_W - 2, barBot, UI_SHADE);
+        gfx.rectfill(bx, volTop, bx + noteW() - 2, barBot, UI_SHADE);
 
         // Pitch bar (full height)
-        gfx.rectfill(bx, barTop, bx + NOTE_W - 2, barBot, barCol);
+        gfx.rectfill(bx, barTop, bx + noteW() - 2, barBot, barCol);
 
         // Volume overlay (darken top portion to show volume < max)
         if (note.volume < 7) {
             const darkTop = barTop;
             const darkBot = volTop - 1;
             if (darkBot >= darkTop) {
-                gfx.rectfill(bx, darkTop, bx + NOTE_W - 2, darkBot, UI_DARK_BLUE);
+                gfx.rectfill(bx, darkTop, bx + noteW() - 2, darkBot, UI_DARK_BLUE);
             }
         }
 
         // Draw a cap colored by waveform at the pitch position
         if (barBot - barTop > capH) {
             const capCol = WAVE_COLORS[note.waveform] || FG;
-            gfx.rectfill(bx, barTop - 1, bx + NOTE_W - 2, barTop + capH - 2, capCol);
+            gfx.rectfill(bx, barTop - 1, bx + noteW() - 2, barTop + capH - 2, capCol);
         }
     }
 
@@ -1525,8 +1547,8 @@ function drawWavePreview(data: SfxData, playNote: number) {
         const col = i + st.sfxScrollX;
         const note = data.notes[col];
         if (note.pitch === 0 || note.volume === 0 || note.effect === 0) continue;
-        const bx = previewX + i * NOTE_W;
-        const midX = bx + Math.floor(NOTE_W / 2) - 1;
+        const bx = previewX + i * noteW();
+        const midX = bx + Math.floor(noteW() / 2) - 1;
         const clampedP = Math.max(minP, Math.min(maxP, note.pitch));
         const pitchFrac = (clampedP - minP) / range;
         const noteY =
@@ -1543,12 +1565,12 @@ function drawWavePreview(data: SfxData, playNote: number) {
                     capH +
                     (previewH - 1 - capH) -
                     Math.floor(nextFrac * (previewH - 2 - capH));
-                const nextX = previewX + (i + 1) * NOTE_W + Math.floor(NOTE_W / 2) - 1;
+                const nextX = previewX + (i + 1) * noteW() + Math.floor(noteW() / 2) - 1;
                 gfx.line(midX, noteY, nextX, nextY, UI_LIGHT_GREY);
             }
         } else if (note.effect === 2) {
             // Vibrato: wavy dots
-            for (let dx = 0; dx < NOTE_W - 2; dx += 2) {
+            for (let dx = 0; dx < noteW() - 2; dx += 2) {
                 const vy = noteY + Math.round(Math.sin(dx * 1.5) * 2);
                 gfx.pset(bx + dx, vy, UI_LIGHT_GREY);
             }
@@ -1557,21 +1579,21 @@ function drawWavePreview(data: SfxData, playNote: number) {
             gfx.line(midX, noteY, midX, previewY + previewH - 3, UI_RED);
         } else if (note.effect === 4) {
             // Fade in: ascending triangle
-            gfx.line(bx, previewY + previewH - 3, bx + NOTE_W - 2, noteY, UI_GREEN);
+            gfx.line(bx, previewY + previewH - 3, bx + noteW() - 2, noteY, UI_GREEN);
         } else if (note.effect === 5) {
             // Fade out: descending triangle
-            gfx.line(bx, noteY, bx + NOTE_W - 2, previewY + previewH - 3, UI_RED);
+            gfx.line(bx, noteY, bx + noteW() - 2, previewY + previewH - 3, UI_RED);
         } else if (note.effect === 6 || note.effect === 7) {
             // Arpeggio: horizontal ticks
             for (let t = 0; t < 3; t++) {
                 const ty = noteY - 2 + t * 3;
-                gfx.line(bx + 1, ty, bx + NOTE_W - 3, ty, UI_PINK);
+                gfx.line(bx + 1, ty, bx + noteW() - 3, ty, UI_PINK);
             }
         }
     }
 
     // Label
-    gfx.print('OCT', grid.x + 1, previewY + 2, GUTFG);
+    gfx.print('OCT', grid.x + 1, previewY + 2 - CAP_TOP, GUTFG);
 }
 
 function drawFooter(data: SfxData) {
@@ -1581,7 +1603,7 @@ function drawFooter(data: SfxData) {
     gfx.line(footer.x, fy, footer.x + footer.w - 1, fy, SEPC);
 
     let tx = 4;
-    const ty = fy + 3;
+    const ty = textMid(fy, footer.h);
 
     // SFX index
     gfx.print(`SFX:${st.sfxSel < 10 ? '0' : ''}${st.sfxSel}`, tx, ty, FOOTFG);

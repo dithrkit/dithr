@@ -133,7 +133,7 @@ interface DithrGfx {
      * Throws a RangeError for any other size. The second argument is kept
      * for font families: passing it throws a TypeError for now.
      */
-    font(size: "xs" | "sm" | "md" | "lg" | "xl", family?: undefined): void;
+    font(size: DithrFontSize, family?: undefined): void;
     /**
      * Use a custom monospaced font drawn on the sprite sheet, in place of the
      * built-in one until `font(size)` or `font()`. With no arguments, go back
@@ -820,6 +820,10 @@ interface DithrUiGroup {
 
 // The string unions below are marked prettier-ignore because this file is also
 // copied into scaffolded carts, whose Prettier config prefers the other quote.
+
+/** A size of the built-in font, for `gfx.font`. */
+// prettier-ignore
+type DithrFontSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 /** Direction a `ui.layout` node lays its children out in. */
 // prettier-ignore

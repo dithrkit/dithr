@@ -1,13 +1,15 @@
 // Entry of the editor bundle that test_editor_ui loads: the editor (packages/editor)
 // itself, with two things added for the test to read.
 //
-// `st` is the editor's state. `areas` holds the rect of every area the editor
+// `st` is the editor's state and `config` its constants, with the text
+// measures of the font it draws in. `areas` holds the rect of every area the editor
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console panel's messages, `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours.
 
+import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
@@ -23,4 +25,4 @@ ui.press = (...args: Parameters<typeof press>) => {
     return press(...args);
 };
 
-Object.assign(globalThis, { st, areas, consoleEntries, conflictOpen, newColorsOpen });
+Object.assign(globalThis, { st, areas, config, consoleEntries, conflictOpen, newColorsOpen });

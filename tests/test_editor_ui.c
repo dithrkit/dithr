@@ -854,25 +854,35 @@ static void test_no_vim_mode(void)
     DTR_PASS();
 }
 
+/** The width of a character and the height of a line of code in the editor, in pixels */
+static void prv_cell(dtr_console_t *con, int *cw, int *lh)
+{
+    *cw = SDL_atoi(prv_js(con, "config.CW"));
+    *lh = SDL_atoi(prv_js(con, "config.LINE_H"));
+}
+
 static void test_code_click_places_cursor(void)
 {
     dtr_console_t *con = prv_open();
     int            text[4];
+    int            cw;
+    int            lh;
 
-    // Characters are 5 pixels wide and lines 10 pixels tall
+    // Characters are cw pixels wide and lines lh pixels tall
+    prv_cell(con, &cw, &lh);
     prv_area(con, "codeText", text);
-    prv_click(con, text[0] + 4 * 5 + 2, text[1] + 1 * 10 + 3);
+    prv_click(con, text[0] + (4 * cw) + (cw / 2), text[1] + (1 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "1,4");
     // Past the end of a line, the cursor goes to its end
-    prv_click(con, text[0] + 60 * 5, text[1] + 5 * 10 + 3);
+    prv_click(con, text[0] + (60 * cw), text[1] + (5 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "5,1");
 
     // A drag selects from where it started
-    prv_move(con, text[0] + 4 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_move(con, text[0] + (4 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     prv_frames(con, 1);
     prv_button(con, SDL_BUTTON_LEFT, true);
     prv_frames(con, 1);
-    prv_move(con, text[0] + 9 * 5 + 2, text[1] + 4 * 10 + 3);
+    prv_move(con, text[0] + (9 * cw) + (cw / 2), text[1] + (4 * lh) + (lh / 2));
     prv_frames(con, 1);
     prv_button(con, SDL_BUTTON_LEFT, false);
     prv_frames(con, 1);
@@ -898,11 +908,14 @@ static void test_code_double_and_triple_click(void)
 {
     dtr_console_t *con = prv_open();
     int            text[4];
+    int            cw;
+    int            lh;
     const char    *sel = "st.anchor ? [st.anchor.y, st.anchor.x, st.cy, st.cx].join() : 'none'";
 
     // Line 3 is "function addScore(points) {": point at the S of addScore
+    prv_cell(con, &cw, &lh);
     prv_area(con, "codeText", text);
-    prv_move(con, text[0] + 12 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_move(con, text[0] + (12 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     prv_frames(con, 1);
 
     // Holding still selects nothing: the selection starts and ends at the cursor
@@ -925,15 +938,15 @@ static void test_code_double_and_triple_click(void)
     // Dragging after a double click selects by whole words: on to "points"
     prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
     prv_frames(con, 1);
-    prv_move(con, text[0] + 20 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_move(con, text[0] + (20 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,9,3,24");
     // back to "function", which turns the selection round
-    prv_move(con, text[0] + 2 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_move(con, text[0] + (2 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,17,3,0");
     // and to a line above, "let score = 0;"
-    prv_move(con, text[0] + 5 * 5 + 2, text[1] + 1 * 10 + 3);
+    prv_move(con, text[0] + (5 * cw) + (cw / 2), text[1] + (1 * lh) + (lh / 2));
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,17,1,4");
     prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
@@ -941,15 +954,15 @@ static void test_code_double_and_triple_click(void)
     DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,17,1,4");
 
     // Dragging after a triple click selects by whole lines
-    prv_move(con, text[0] + 12 * 5 + 2, text[1] + 3 * 10 + 3);
+    prv_move(con, text[0] + (12 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     prv_frames(con, 1);
     prv_button_nth(con, SDL_BUTTON_LEFT, true, 3);
     prv_frames(con, 1);
-    prv_move(con, text[0] + 2 * 5 + 2, text[1] + 4 * 10 + 3);
+    prv_move(con, text[0] + (2 * cw) + (cw / 2), text[1] + (4 * lh) + (lh / 2));
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor.y, st.anchor.x, st.cy].join()"), "3,0,4");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.cx === st.buf[4].length"), "true");
-    prv_move(con, text[0] + 2 * 5 + 2, text[1] + 2 * 10 + 3);
+    prv_move(con, text[0] + (2 * cw) + (cw / 2), text[1] + (2 * lh) + (lh / 2));
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,27,2,0");
     prv_button_nth(con, SDL_BUTTON_LEFT, false, 3);
@@ -963,29 +976,32 @@ static void test_code_click_when_scrolled(void)
 {
     dtr_console_t *con = prv_open();
     int            text[4];
+    int            cw;
+    int            lh;
 
     // Sixty more lines, shown from line 20 and column 3
+    prv_cell(con, &cw, &lh);
     prv_area(con, "codeText", text);
     (void)prv_js(con,
                  "for (let i = 0; i < 60; i++) st.buf.push('line number ' + i);"
                  "st.oy = st.targetOy = 20; st.ox = 3; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "20,3");
-    prv_click(con, text[0] + 4 * 5 + 2, text[1] + 6 * 10 + 9);
+    prv_click(con, text[0] + (4 * cw) + (cw / 2), text[1] + (6 * lh) + lh - 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "26,7");
     // The first pixel of the text is its first cell
     prv_click(con, text[0], text[1]);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "20,3");
 
     // A click in the line numbers leaves the cursor alone
-    prv_click(con, text[0] - 1, text[1] + 8 * 10 + 3);
+    prv_click(con, text[0] - 1, text[1] + (8 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "20,3");
 
     // Scrolled far to the right, a click goes to the end of its line
     (void)prv_js(con, "st.ox = 40; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "16,40");
-    prv_click(con, text[0] + text[2] - 20, text[1] + 8 * 10 + 3);
+    prv_click(con, text[0] + text[2] - 20, text[1] + (8 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.buf[24]].join()"), "24,14,line number 14");
 
     prv_close(con);
@@ -1737,10 +1753,10 @@ static void test_dividers(void)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
 
     // The tabs take 480 pixels and the right column 320; the game panel is
-    // 200 tall below the column's 16-pixel header
+    // 200 tall below the column's 20-pixel header
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.dividerSide.x, areas.dividerGame.y].join()"), "480,214");
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.consoleClear.y"), "216");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.dividerSide.x, areas.dividerGame.y].join()"), "480,218");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.consoleClear.y"), "220");
 
     // Dragging the column's edge left widens the column
     prv_drag(con, 481, 300, 431, 300);
@@ -1754,12 +1770,12 @@ static void test_dividers(void)
 
     // The game panel's lower edge: up to a game panel 64 tall, down to a
     // console panel 48 tall
-    prv_drag(con, 700, 215, 700, 150);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gameH, areas.consoleClear.y].join()"), "135,151");
-    prv_drag(con, 700, 150, 700, 0);
+    prv_drag(con, 700, 219, 700, 154);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gameH, areas.consoleClear.y].join()"), "135,155");
+    prv_drag(con, 700, 154, 700, 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "64");
-    prv_drag(con, 700, 80, 700, 449);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "386");
+    prv_drag(con, 700, 83, 700, 449);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "382");
 
     // A double click puts a divider back
     prv_move(con, 601, 100);
@@ -1772,7 +1788,7 @@ static void test_dividers(void)
     prv_frames(con, 1);
     prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "320,386");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "320,382");
 
     // A divider dragged over the sprite canvas paints nothing
     (void)prv_js(con, "st.activeTab = 1; 0");
@@ -1782,13 +1798,13 @@ static void test_dividers(void)
 
     // Where they were left is kept with the project's editor settings
     prv_frames(con, 1);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":400,\"gameH\":386") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":400,\"gameH\":382") != NULL);
     prv_close(con);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "400,386");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "400,382");
     prv_close(con);
     DTR_PASS();
 }

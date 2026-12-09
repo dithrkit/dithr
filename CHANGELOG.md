@@ -50,6 +50,11 @@
 
 ### Changed
 
+- The editor draws its text in the `sm` font, 6×9 pixels a letter instead of
+  4×6. Its panels, rows and dialogs are measured from the font, so they grow
+  with it: the tab bar and footers are 20 and 18 pixels tall, and a line of
+  code is 12. The sprite tab's shortcuts take three lines, and its colour line
+  shows the colour's value without its number, which the footer shows.
 - **Breaking:** carts no longer have a build command. `buildCommand` in
   `cart.json` is ignored; `dithrkit dev` builds the TypeScript in watch mode
   and the runtime reloads the result. Remove the field from existing carts.

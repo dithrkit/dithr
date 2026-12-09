@@ -1,8 +1,8 @@
 // ─── dithr editor ─────────────────────────────────────────────────────────────
 //
 // A minimal text editor built on the dithr fantasy console engine.
-// Built for a 640×360 framebuffer; uses the built-in 4×6 font (5×7 advance
-// with spacing).
+// Text is measured in the editor's font (useFont below), never with fixed
+// glyph sizes.
 //
 // Shortcuts (Cmd on macOS, Ctrl elsewhere):
 //   Mod+O   Open file browser       Mod+S   Save file
@@ -32,15 +32,53 @@
 //
 // Sizes only. Panel positions come from ui.layout; see layout.ts.
 
-export const CW = 5; // char advance (4px glyph + 1px)
-export const CH = 8; // line advance (6px glyph + 2px spacing)
+/** The size of the built-in font the editor draws its interface in. */
+export const UI_FONT: DithrFontSize = 'sm';
+
+// Set by useFont from the font in use: the sizes below are its measures.
+// The xs values are only until the editor starts.
+export let CW = 5; // char advance
+export let CH = 8; // line advance: a line of text and the space below it
+export let TAB_H = 16; // tab bar height in pixels: two lines
+export let FILE_TAB_H = 14; // file tab bar height in pixels
+export let FOOT_H = 14; // footer height in pixels
+export let LINE_H = 10; // code editor line height
+export const LINE_PAD = 2; // vertical text offset within LINE_H
+export let CAP_TOP = 0; // rows above a capital letter in a line of text
+export let CAP_H = 5; // a capital letter's height, which icons beside text match
+
+/** Where each size's capitals sit in its cells: [rows above, height]. */
+const FONT_CAPS: Record<DithrFontSize, [number, number]> = {
+    xs: [0, 5],
+    sm: [1, 6],
+    md: [2, 9],
+    lg: [2, 10],
+    xl: [3, 13],
+};
+
+/**
+ * Draw the interface's text at a size, and measure everything that holds
+ * text in it. Called as the editor starts, before anything is laid out.
+ */
+export function useFont(size: DithrFontSize): void {
+    gfx.font(size);
+    CW = gfx.textWidth('00') - gfx.textWidth('0');
+    // xs's glyphs fill their cells, so lines need two pixels between them;
+    // the larger sizes' cells hold most of that space already
+    CH = gfx.textHeight('A') + (size === 'xs' ? 2 : 1);
+    TAB_H = CH * 2;
+    FILE_TAB_H = CH * 2 - 2;
+    FOOT_H = CH * 2 - 2;
+    LINE_H = CH + 2;
+    [CAP_TOP, CAP_H] = FONT_CAPS[size];
+}
+
+/** The y to print a line at so its capitals are centred in a row at y, h tall. */
+export function textMid(y: number, h: number): number {
+    return y + Math.floor((h - CAP_H) / 2) - CAP_TOP;
+}
 
 export const GUTTER = 5; // chars for line numbers
-export const TAB_H = CH * 2; // tab bar height in pixels (16)
-export const FILE_TAB_H = CH * 2 - 2; // file tab bar height in pixels (14)
-export const FOOT_H = CH * 2 - 2; // footer height in pixels (14)
-export const LINE_H = CH + 2; // code editor line height (glyph + 2px spacing)
-export const LINE_PAD = 2; // vertical text offset within LINE_H
 export const MINIMAP_W = 10; // minimap width in pixels
 export const SCROLLBAR_W = 2; // scrollbar width in pixels
 export const SIDE_W = 320; // right column: the game panel, then the console (its divider's default)

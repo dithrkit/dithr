@@ -1,7 +1,7 @@
 // ─── Find & Replace ──────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { CH, CW, FG, GUTFG, HEADBG } from './config.js';
+import { CW, FG, GUTFG, HEADBG, textMid } from './config.js';
 import { codeShell, fillRect } from './layout.js';
 import { clamp, ensureVisible, resetBlink, status, modKey, MOD_NAME } from './helpers.js';
 import { selOrdered, pushUndo } from './buffer.js';
@@ -123,7 +123,7 @@ export function drawFind() {
 
     // Find field on footer row
     fillRect(footer, HEADBG);
-    const footTextY = footY + Math.floor((footer.h - CH) / 2);
+    const footTextY = textMid(footY, footer.h);
     const fl = 'Find: ';
     gfx.print(fl, gutterPx, footTextY, st.findField === 0 ? FG : GUTFG);
     if (st.findField === 0)
@@ -138,7 +138,7 @@ export function drawFind() {
     // Replace field one row above footer
     if (st.findReplace) {
         fillRect(replace, HEADBG);
-        const replTextY = replace.y + Math.floor((replace.h - CH) / 2);
+        const replTextY = textMid(replace.y, replace.h);
         const rl = 'Repl: ';
         gfx.print(rl, gutterPx, replTextY, st.findField === 1 ? FG : GUTFG);
         if (st.findField === 1)
@@ -177,7 +177,7 @@ export function drawGoto() {
     const footY = footer.y;
     const gutterPx = text.x;
     fillRect(footer, HEADBG);
-    const footTextY = footY + Math.floor((footer.h - CH) / 2);
+    const footTextY = textMid(footY, footer.h);
     const gl = 'Go to line: ';
     gfx.print(gl, gutterPx, footTextY, FG);
     printPrompt('goto', st.gotoText, gutterPx + gl.length * CW, footTextY, FG);
