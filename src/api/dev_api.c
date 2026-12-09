@@ -459,6 +459,22 @@ static JSValue js_dev_settings(JSContext *ctx, JSValueConst this_val, int argc, 
     return out;
 }
 
+// dev.settingsPath() — where that file is, for the editor to show
+static JSValue
+js_dev_settings_path(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_host_t *host = prv_host(ctx);
+    char              path[1024];
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (host == NULL || !prv_settings_path(host, path, sizeof(path))) {
+        return JS_UNDEFINED;
+    }
+    return JS_NewString(ctx, path);
+}
+
 // ------------------------------------------------------------------
 // dev.messages() — new console panel messages
 // ------------------------------------------------------------------
@@ -528,6 +544,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),
+    JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),
     JS_CFUNC_DEF("messages", 0, js_dev_messages),
 };
 

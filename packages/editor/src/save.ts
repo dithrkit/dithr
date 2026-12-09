@@ -301,6 +301,36 @@ function onFilesChanged(paths: string[]): void {
     }
 }
 
+/**
+ * Change a project file the editor writes outside its code buffers, such as
+ * cart.json's editor section: edit gets its text and gives the new text, or
+ * null to leave it. Not while it is open with unsaved edits or asked about;
+ * an open copy is loaded again. False, with a message, when not written.
+ */
+export function rewriteFile(path: string, edit: (text: string) => string | null): boolean {
+    checkFiles(true);
+    const idx = openFileIndex(path);
+    if (conflicts.some((p) => normalPath(p) === normalPath(path)) || (idx >= 0 && codeDirty(idx))) {
+        status(`${path} has edits that are not saved: save it first`);
+        return false;
+    }
+    const text = sys.readFile(path);
+    const changed = text === undefined ? null : edit(text);
+    if (changed === null) {
+        status(`Could not read ${path}`);
+        return false;
+    }
+    if (!sys.writeFile(path, changed)) {
+        status(`Could not write ${path}`);
+        return false;
+    }
+    if (idx >= 0) {
+        reloadCode(idx);
+        status(`Saved ${path}`);
+    }
+    return true;
+}
+
 /** Keep the editor's version of the first path asked about, or load the disk's. */
 function answer(load: boolean): void {
     const path = conflicts.shift();

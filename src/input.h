@@ -91,6 +91,11 @@ typedef enum dtr_key {
     DTR_KEY_RBRACKET,
     DTR_KEY_MINUS,
     DTR_KEY_EQUALS,
+    DTR_KEY_COMMA,
+    DTR_KEY_PERIOD,
+    DTR_KEY_SEMICOLON,
+    DTR_KEY_APOSTROPHE,
+    DTR_KEY_BACKSLASH,
     DTR_KEY_COUNT
 } dtr_key_t;
 
