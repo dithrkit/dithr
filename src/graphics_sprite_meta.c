@@ -62,6 +62,15 @@ bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len
         return false;
     }
 
+    // Check every digit first, so a file that is wrong anywhere changes nothing
+    for (size_t pos = 0; pos < hex_len; ++pos) {
+        int nibble;
+
+        if (!dtr_gfx_hex_nibble((uint8_t)hex[pos], &nibble)) {
+            return false;
+        }
+    }
+
     for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
         int     hic;
         int     loc;

@@ -17,6 +17,12 @@
   knows is refused with a message, rather than run wrongly, as is one whose
   `cartFormat` isn't a whole number of 0 or more.
 - A fuzz target for the cart file reader (`fuzz_cart_zip`).
+- Fuzz targets for the save file loader (`fuzz_save`) and the hex sprite sheet
+  and flags loaders (`fuzz_sheet_hex`, `fuzz_flags_hex`). `fuzz_cart_import`
+  now parses `cart.json` in memory rather than through a file in `/tmp`.
+- CI runs every fuzz target for 60 seconds, each in a job of its own, on pull
+  requests that change `src/` or `tests/fuzz/`, and uploads any input that
+  fails. See `docs/testing.md`.
 - `dithrkit export --cart` writes the cart as one cart file,
   `build/<title>.dithr`: the built code, the runtime files, and the project's
   `src/` and package files, without dot files, `node_modules/` or `build/`. It
@@ -84,6 +90,12 @@
 - The fuzz build instrumented only the fuzz harnesses, not the engine code
   they test, so the fuzzers ran without coverage feedback. The palette fuzz
   target also expected the palette size from before 0.10.
+- Sprite flags stored as hex with a bad digit were loaded up to that digit and
+  then refused. They are now refused whole, leaving the flags as they were.
+- A text field with a maximum length could go over it when typed text joined
+  broken UTF-8 already in the field into more characters.
+- An `import` in a runtime with no cart, such as in the engine's own tests,
+  crashed rather than throwing an error.
 
 ## 0.10.0
 

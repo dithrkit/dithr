@@ -2490,6 +2490,18 @@ static void test_gfx_load_flags_hex_bad_length(void)
     DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, "00", 2));
     DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, NULL, 0));
 
+    // A bad digit anywhere leaves every flag as it was, not only those after it
+    {
+        char hex[CONSOLE_MAX_SPRITES * 2];
+
+        dtr_gfx_fset(gfx, 0, 0x12);
+        memset(hex, 'f', sizeof(hex));
+        hex[sizeof(hex) - 1] = 'g';
+        DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, hex, sizeof(hex)));
+        DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0x12);
+        DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 0x00);
+    }
+
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
