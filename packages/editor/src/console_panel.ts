@@ -23,6 +23,7 @@ import {
     UI_PINK,
     UI_RED,
     UI_YELLOW,
+    textMid,
 } from './config.js';
 import { fillRect } from './layout.js';
 
@@ -159,7 +160,7 @@ function rowsOf(entry: Entry, width: number): string[] {
 export function drawConsolePanel(r: DithrRect): void {
     const head: DithrRect = { x: r.x, y: r.y, w: r.w, h: TAB_H };
     const list: DithrRect = { x: r.x, y: r.y + TAB_H, w: r.w, h: Math.max(0, r.h - TAB_H) };
-    const textY = head.y + Math.floor((head.h - CH) / 2);
+    const textY = textMid(head.y, head.h);
 
     // ── Header: title, counts and Clear ──
     fillRect(head, HEADBG);

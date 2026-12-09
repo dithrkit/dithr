@@ -18,6 +18,9 @@ import {
     UI_GREEN,
     UI_RED,
     UI_WHITE,
+    textMid,
+    CAP_TOP,
+    CAP_H,
 } from './config.js';
 import { status } from './helpers.js';
 import { fillRect, sideShell } from './layout.js';
@@ -65,7 +68,7 @@ function nextScale(): number {
 export function drawGamePanel(): void {
     const { head, game } = sideShell();
     const playing = dev.playing();
-    const textY = head.y + Math.floor((head.h - CH) / 2);
+    const textY = textMid(head.y, head.h);
 
     // ── Header: Play or Stop, then the scale ──
     fillRect(head, HEADBG);
@@ -76,9 +79,15 @@ export function drawGamePanel(): void {
     const btnRect = ui.rect(head.x + 4, head.y, (btnLabel.length + 3) * CW, head.h);
     const btn = ui.press('gamePlay', btnRect);
     if (btn.hover) fillRect(btnRect, TABHOV);
+    // The icon is as tall as a capital, and as wide as that is tall
     const iconX = btnRect.x + CW;
-    if (playing) gfx.rectfill(iconX, textY, iconX + 4, textY + 4, btnCol);
-    else gfx.trifill(iconX, textY, iconX, textY + 4, iconX + 4, textY + 2, btnCol);
+    const iconY = textY + CAP_TOP;
+    const icon = CAP_H - 1;
+    if (playing) gfx.rectfill(iconX, iconY, iconX + icon, iconY + icon, btnCol);
+    else {
+        const mid = Math.floor(icon / 2);
+        gfx.trifill(iconX, iconY, iconX, iconY + icon, iconX + icon, iconY + mid, btnCol);
+    }
     gfx.print(btnLabel, iconX + 2 * CW, textY, btnCol);
     if (btn.pressed) {
         if (playing) stop();

@@ -28,6 +28,10 @@ import {
     TABHOV,
     UI_LIGHT_GREY,
     BG,
+    textMid,
+    FOOT_H,
+    CAP_TOP,
+    CAP_H,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
@@ -66,9 +70,16 @@ interface SpriteOp {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const SPR_FOOT_H = CH * 2 - 2; // footer height (14px)
-const KEYS_LINE_H = CH + 2; // height of one shortcut line
-const KEYS_H = KEYS_LINE_H * 2; // the two shortcut lines above the footer
+// Sizes in the editor's font
+const keysLineH = (): number => CH + 2; // height of one shortcut line
+const keysH = (): number => keysLineH() * KEYS.length; // the shortcut lines above the footer
+
+/** The shortcuts, shown below the canvas. */
+const KEYS = [
+    'B:pen E:era F:fill R:rect L:lin O:cir S:sel G:fill',
+    'M:size N:goto P:anim A/Sh+A:range [/]:fps',
+    'Sh+X/Y:mir -/=:col Home:reset Esc:cancel',
+];
 
 const SPR_GRID_COLS = 16; // sprites per row in sheet overview
 const SPR_GRID_CELL = 10; // pixels per cell in the overview
@@ -76,7 +87,7 @@ const SPR_GRID_W = SPR_GRID_COLS * SPR_GRID_CELL; // 160
 
 const SPR_PAL_CELL = 10; // palette swatch size
 const SPR_PAL_COLS = 16; // colors per row
-const SPR_PAL_INFO_H = CH * 2 + 6; // flags line and current-colour line below the palette
+const palInfoH = (): number => CH * 2 + 6; // flags line and current-colour line below the palette
 
 /** The hex digits a colour prompt takes. */
 const HEX_DIGITS = '0123456789abcdefABCDEF';
@@ -289,7 +300,7 @@ function shellLayout() {
                                 grow: 1,
                                 maxH: palRows * SPR_PAL_CELL,
                             },
-                            { id: 'palInfo', h: SPR_PAL_INFO_H },
+                            { id: 'palInfo', h: palInfoH() },
                         ],
                     },
                     { id: 'divider', w: 2 },
@@ -308,12 +319,12 @@ function shellLayout() {
                                     { id: 'animPreview', w: prevW, h: prevH, hidden: !anim },
                                 ],
                             },
-                            { id: 'keys', position: 'absolute', left: 0, bottom: 2, h: KEYS_H },
+                            { id: 'keys', position: 'absolute', left: 0, bottom: 2, h: keysH() },
                         ],
                     },
                 ],
             },
-            { id: 'footer', h: SPR_FOOT_H },
+            { id: 'footer', h: FOOT_H },
         ],
     }));
 }
@@ -601,8 +612,8 @@ export function saveSpritesToDisk(quiet = false) {
 /** The current colour's line below the flags, and its two buttons. */
 function colorLine(palInfo: DithrRect) {
     const y = palInfo.y + CH + 4;
-    const edit = ui.rect(palInfo.x + 16 * CW, y - 1, 4 * CW + 2, CH);
-    const remove = ui.rect(palInfo.x + 21 * CW + 2, y - 1, 6 * CW + 2, CH);
+    const edit = ui.rect(palInfo.x + 8 * CW, y - 1, 4 * CW + 2, CH);
+    const remove = ui.rect(palInfo.x + 13 * CW + 2, y - 1, 6 * CW + 2, CH);
     return { y, edit, remove };
 }
 
@@ -1931,7 +1942,9 @@ export function drawSpriteEditor() {
             mouse.y(),
         );
         gfx.rect(ax + 1, ay + 1, ax + SPR_PAL_CELL - 2, ay + SPR_PAL_CELL - 2, hover ? FG : GUTFG);
-        gfx.print('+', ax + 3, ay + 2, hover ? FG : GUTFG);
+        const mid = Math.floor(SPR_PAL_CELL / 2);
+        gfx.line(ax + mid, ay + 3, ax + mid, ay + SPR_PAL_CELL - 4, hover ? FG : GUTFG);
+        gfx.line(ax + 3, ay + mid, ax + SPR_PAL_CELL - 4, ay + mid, hover ? FG : GUTFG);
     }
     const selRowPal = Math.floor(st.sprCol / SPR_PAL_COLS) - st.sprPalScrollY;
     if (selRowPal >= 0 && selRowPal < palVisRows) {
@@ -1972,8 +1985,7 @@ export function drawSpriteEditor() {
     // ── The current colour, with EDIT and REMOVE ──
     const line = colorLine(palInfo);
     const rgb = dev.palette()[st.sprCol] ?? 0;
-    gfx.print(`COL ${st.sprCol}`, pal.x, line.y, GUTFG);
-    gfx.print(`#${colorHex(rgb)}`, pal.x + 8 * CW, line.y, FG);
+    gfx.print(`#${colorHex(rgb)}`, pal.x, line.y, FG);
     const canRemove = st.sprCol > 0;
     for (const [btn, text, on] of [
         [line.edit, 'EDIT', true],
@@ -1985,18 +1997,9 @@ export function drawSpriteEditor() {
     }
 
     // ── Shortcuts (right panel, below canvas) ──
-    gfx.print(
-        'B:pen E:era F:fill R:rect L:lin O:cir S:sel  G:fill M:size N:goto',
-        keys.x,
-        keys.y,
-        GUTFG,
-    );
-    gfx.print(
-        'P:anim A/Sh+A:range [/]:fps  Sh+X/Y:mir  -/=:col  Home:reset  Esc:cancel',
-        keys.x,
-        keys.y + KEYS_LINE_H,
-        GUTFG,
-    );
+    for (let i = 0; i < KEYS.length; i++) {
+        gfx.print(KEYS[i], keys.x, keys.y + i * keysLineH(), GUTFG);
+    }
 
     // ── Colour edit prompt and remove question ──
     if (st.sprPalEdit) {
@@ -2048,10 +2051,11 @@ export function drawSpriteEditor() {
     // ── Footer (status bar) ──
     const footY = footer.y;
     fillRect(footer, FOOTBG);
-    const footTextY = footY + Math.floor((footer.h - CH) / 2);
+    const footTextY = textMid(footY, footer.h);
     gfx.print(`TOOL:${SPR_TOOLS[st.sprTool]}${st.sprFilled ? '*' : ''}`, 1 * CW, footTextY, FOOTFG);
     gfx.print(`COL:${st.sprCol}`, 14 * CW, footTextY, FOOTFG);
-    beginContent({ x: 19 * CW, y: footTextY, w: CH, h: CH }, st.sprCol);
+    // A swatch a little taller than a capital
+    beginContent({ x: 19 * CW, y: footTextY + CAP_TOP - 1, w: CAP_H + 2, h: CAP_H + 2 }, st.sprCol);
     endContent();
     gfx.print(`#${st.sprSel}`, 22 * CW, footTextY, FG);
     gfx.print(`${st.sprSizeW}x${st.sprSizeH}`, 28 * CW, footTextY, FOOTFG);

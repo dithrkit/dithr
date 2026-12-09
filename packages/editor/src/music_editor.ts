@@ -30,6 +30,9 @@ import {
     UI_DARK_BLUE,
     UI_RAISED,
     UI_SHADE,
+    CH,
+    FOOT_H,
+    textMid,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
@@ -38,11 +41,11 @@ import { pushAsset } from './live.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
-const FOOT_H = 14;
-const TOOLBAR_H = 14;
-const ROW_H = 12;
-const COL_W = 40;
-const LABEL_W = 36;
+// Sizes in the editor's font
+const toolbarH = (): number => CH + 6;
+const rowH = (): number => CH + 4;
+const colW = (): number => CW * 8; // a channel's column
+const labelW = (): number => CW * 7 + 1; // the pattern number and name before the channels
 const NUM_CHANNELS = 4;
 const NUM_PATTERNS = 64;
 
@@ -52,14 +55,14 @@ function musShell() {
     return tabLayout('music', FOOT_H, () => ({
         dir: 'col',
         children: [
-            { id: 'toolbar', h: TOOLBAR_H },
+            { id: 'toolbar', h: toolbarH() },
             {
                 id: 'grid',
                 dir: 'col',
                 grow: 1,
                 children: [
-                    { id: 'header', h: ROW_H },
-                    { ...cellList('rows', 'col', NUM_PATTERNS, ROW_H), basis: 0, grow: 1 },
+                    { id: 'header', h: rowH() },
+                    { ...cellList('rows', 'col', NUM_PATTERNS, rowH()), basis: 0, grow: 1 },
                 ],
             },
         ],
@@ -560,31 +563,31 @@ function handleMusMouse() {
     const mx = mouse.x();
 
     const { rows } = musShell();
-    const line = ui.cell(rows, rows.w, ROW_H, { firstRow: st.musScrollY, count: 64 });
+    const line = ui.cell(rows, rows.w, rowH(), { firstRow: st.musScrollY, count: 64 });
     if (ui.press('musRows', rows).pressed) {
         // The label column selects the row only; a channel column selects both
-        const col = Math.floor((mx - LABEL_W) / COL_W);
-        if (line && mx >= LABEL_W && col < NUM_CHANNELS) {
+        const col = Math.floor((mx - labelW()) / colW());
+        if (line && mx >= labelW() && col < NUM_CHANNELS) {
             st.musSel = line.row;
             st.musCol = col;
-        } else if (line && mx < LABEL_W) {
+        } else if (line && mx < labelW()) {
             st.musSel = line.row;
         }
         return;
     }
 
     // Scroll
-    st.musScrollY = scrollCells('musRows', rows, 'col', ROW_H, st.musScrollY, screenRect());
+    st.musScrollY = scrollCells('musRows', rows, 'col', rowH(), st.musScrollY, screenRect());
 }
 
 function ensureMusVisible() {
-    const visRows = cellSpan(musShell().rows, 'col', ROW_H).vis;
+    const visRows = cellSpan(musShell().rows, 'col', rowH()).vis;
     if (st.musSel < st.musScrollY) st.musScrollY = st.musSel;
     if (st.musSel >= st.musScrollY + visRows) st.musScrollY = st.musSel - visRows + 1;
 }
 
 function ensurePlayRowVisible() {
-    const visRows = cellSpan(musShell().rows, 'col', ROW_H).vis;
+    const visRows = cellSpan(musShell().rows, 'col', rowH()).vis;
     if (st.musPlayRow < st.musScrollY) st.musScrollY = st.musPlayRow;
     if (st.musPlayRow >= st.musScrollY + visRows) st.musScrollY = st.musPlayRow - visRows + 1;
 }
@@ -599,30 +602,30 @@ export function drawMusicEditor() {
     const right = grid.x + grid.w - 1;
     const tbY = toolbar.y;
     const tbBottom = tbY + toolbar.h - 1;
+    const tbTextY = textMid(tbY, toolbar.h);
     fillRect(toolbar, FOOTBG);
     gfx.line(toolbar.x, tbBottom, right, tbBottom, SEPC);
     let tbLabel = 'MUSIC PATTERNS';
     if (st.musRenaming) {
         tbLabel = 'NAME: ';
-        printPrompt('musName', st.musRenameTxt, 4 + tbLabel.length * CW, tbY + 3, UI_GREEN);
+        printPrompt('musName', st.musRenameTxt, 4 + tbLabel.length * CW, tbTextY, UI_GREEN);
     } else if (musNames[st.musSel]) {
         tbLabel = `PAT ${st.musSel < 10 ? '0' : ''}${st.musSel}: ${musNames[st.musSel]}`;
     }
-    gfx.print(tbLabel, 4, tbY + 3, st.musRenaming ? UI_GREEN : FG);
-    if (st.musPlaying) {
-        gfx.print('\u25A0 STOP', right + 1 - 40, tbY + 3, UI_RED);
-    } else {
-        gfx.print('\u25B6 PLAY', right + 1 - 40, tbY + 3, PLAY_COL);
-    }
+    gfx.print(tbLabel, 4, tbTextY, st.musRenaming ? UI_GREEN : FG);
+    const playText = st.musPlaying ? '\u25A0 STOP' : '\u25B6 PLAY';
+    const playX = right + 1 - gfx.textWidth(playText) - CW;
+    gfx.print(playText, playX, tbTextY, st.musPlaying ? UI_RED : PLAY_COL);
 
     // Background
     fillRect(grid, BG);
 
     // Channel headers
     fillRect(header, PANELBG);
-    gfx.print('PAT', 4, header.y + 2, GUTFG);
+    const headTextY = textMid(header.y, header.h);
+    gfx.print('PAT', 4, headTextY, GUTFG);
     for (let c = 0; c < NUM_CHANNELS; c++) {
-        const cx = LABEL_W + c * COL_W;
+        const cx = labelW() + c * colW();
         const isSelCol = c === st.musCol;
         const muted = st.musMute[c];
         // Check if this channel is soloed (only this one unmuted)
@@ -635,78 +638,84 @@ export function drawMusicEditor() {
                 }
             }
         }
-        gfx.print(`CH${c}`, cx + 8, header.y + 2, muted ? UI_SHADE : isSelCol ? FG : CH_COLS[c]);
-        if (soloed) gfx.print('S', cx + COL_W - 12, header.y + 2, UI_GREEN);
-        else if (muted) gfx.print('M', cx + COL_W - 12, header.y + 2, UI_RED);
+        gfx.print(`CH${c}`, cx + CW * 2, headTextY, muted ? UI_SHADE : isSelCol ? FG : CH_COLS[c]);
+        if (soloed) gfx.print('S', cx + colW() - CW * 2 - 2, headTextY, UI_GREEN);
+        else if (muted) gfx.print('M', cx + colW() - CW * 2 - 2, headTextY, UI_RED);
     }
     // Flag column header
-    gfx.print('FLG', LABEL_W + NUM_CHANNELS * COL_W + 4, header.y + 2, GUTFG);
+    gfx.print('FLG', labelW() + NUM_CHANNELS * colW() + 4, headTextY, GUTFG);
 
     // Pattern rows
-    const visRows = cellSpan(rows, 'col', ROW_H).vis;
+    const visRows = cellSpan(rows, 'col', rowH()).vis;
     const dataY = rows.y;
 
     for (let i = 0; i < visRows; i++) {
         const row = i + st.musScrollY;
         if (row >= 64) break;
-        const yy = dataY + i * ROW_H;
+        const yy = dataY + i * rowH();
         const pat = st.musPatterns[row];
         const isSel = row === st.musSel;
         const isPlay = st.musPlaying && row === st.musPlayRow;
 
         // Row background
         if (isPlay) {
-            gfx.rectfill(rows.x, yy, right, yy + ROW_H - 2, UI_DARK_BLUE);
+            gfx.rectfill(rows.x, yy, right, yy + rowH() - 2, UI_DARK_BLUE);
             // Progress bar: filled portion of pattern duration
             const dur = patternDuration(st.musPlayRow);
             if (dur > 0) {
                 const frac = Math.min((sys.time() - st.musPlayStart) / dur, 1);
                 const pw = Math.floor(frac * (rows.w - 1));
-                gfx.rectfill(0, yy + ROW_H - 2, pw, yy + ROW_H - 2, PLAY_COL);
+                gfx.rectfill(0, yy + rowH() - 2, pw, yy + rowH() - 2, PLAY_COL);
             }
         } else if (isSel) {
-            gfx.rectfill(rows.x, yy, right, yy + ROW_H - 2, UI_SHADE);
+            gfx.rectfill(rows.x, yy, right, yy + rowH() - 2, UI_SHADE);
         }
 
         // Pattern number + name
         const label = (row < 10 ? '0' : '') + row;
         const hasData = patternHasData(pat);
-        gfx.print(label, 4, yy + 2, isSel ? FG : hasData ? GUTFG : UI_SHADE);
+        const rowTextY = textMid(yy, rowH() - 1);
+        gfx.print(label, 4, rowTextY, isSel ? FG : hasData ? GUTFG : UI_SHADE);
         if (musNames[row]) {
-            gfx.print(musNames[row].slice(0, 3), 18, yy + 2, isSel ? GUTFG : UI_RAISED);
+            gfx.print(
+                musNames[row].slice(0, 3),
+                4 + CW * 3 - 1,
+                rowTextY,
+                isSel ? GUTFG : UI_RAISED,
+            );
         }
 
         // Channel slots
         for (let c = 0; c < NUM_CHANNELS; c++) {
-            const cx = LABEL_W + c * COL_W;
+            const cx = labelW() + c * colW();
             const sfxIdx = pat.ch[c];
             const isCell = isSel && c === st.musCol;
 
             if (isCell) {
-                gfx.rectfill(cx, yy, cx + COL_W - 2, yy + ROW_H - 2, SEL_COL);
+                gfx.rectfill(cx, yy, cx + colW() - 2, yy + rowH() - 2, SEL_COL);
             }
 
             if (sfxIdx >= 0) {
                 const txt = (sfxIdx < 10 ? '0' : '') + sfxIdx;
-                gfx.print(txt, cx + 10, yy + 2, isCell ? FG : CH_COLS[c]);
+                gfx.print(txt, cx + CW * 2, rowTextY, isCell ? FG : CH_COLS[c]);
             } else {
-                gfx.print('--', cx + 10, yy + 2, isCell ? GUTFG : UI_SHADE);
+                gfx.print('--', cx + CW * 2, rowTextY, isCell ? GUTFG : UI_SHADE);
             }
         }
 
         // Flow flag
         if (pat.flags > 0) {
-            const fx = LABEL_W + NUM_CHANNELS * COL_W + 8;
-            gfx.print(FLAG_NAMES[pat.flags], fx, yy + 2, FLAG_COLORS[pat.flags]);
+            const fx = labelW() + NUM_CHANNELS * colW() + 8;
+            gfx.print(FLAG_NAMES[pat.flags], fx, rowTextY, FLAG_COLORS[pat.flags]);
         }
 
         // Row separator
-        gfx.line(rows.x, yy + ROW_H - 1, right, yy + ROW_H - 1, UI_SHADE);
+        gfx.line(rows.x, yy + rowH() - 1, right, yy + rowH() - 1, UI_SHADE);
     }
 
     // ── Loop bracket visualization ──
     // Draw a vertical bar connecting loop-start to loop-back flags
-    const flagX = LABEL_W + NUM_CHANNELS * COL_W + 4;
+    const flagX = labelW() + NUM_CHANNELS * colW() + 4;
     const bracketX = flagX + CW * 3 + 2;
     for (let i = 0; i < visRows; i++) {
         const row = i + st.musScrollY;
@@ -725,8 +734,8 @@ export function drawMusicEditor() {
         let ei = row - st.musScrollY;
         if (si < 0) si = 0;
         if (ei >= visRows) ei = visRows - 1;
-        const y0 = dataY + si * ROW_H + 2;
-        const y1 = dataY + ei * ROW_H + ROW_H - 4;
+        const y0 = dataY + si * rowH() + 2;
+        const y1 = dataY + ei * rowH() + rowH() - 4;
         gfx.line(bracketX, y0, bracketX, y1, UI_GREEN);
         gfx.line(bracketX - 2, y0, bracketX, y0, UI_GREEN);
         gfx.line(bracketX - 2, y1, bracketX, y1, UI_GREEN);
@@ -734,7 +743,7 @@ export function drawMusicEditor() {
 
     // Column separators
     for (let c = 0; c <= NUM_CHANNELS; c++) {
-        const cx = LABEL_W + c * COL_W;
+        const cx = labelW() + c * colW();
         gfx.line(cx, grid.y, cx, grid.y + grid.h - 1, SEPC);
     }
 
@@ -742,15 +751,15 @@ export function drawMusicEditor() {
     const fy = footer.y;
     fillRect(footer, FOOTBG);
     gfx.line(footer.x, fy, footer.x + footer.w - 1, fy, SEPC);
-    const ty = fy + 3;
+    const ty = textMid(fy, footer.h);
     gfx.print(`PAT:${st.musSel < 10 ? '0' : ''}${st.musSel}`, 4, ty, FOOTFG);
-    gfx.print(`CH:${st.musCol}`, 56, ty, FOOTFG);
+    gfx.print(`CH:${st.musCol}`, 4 + CW * 10, ty, FOOTFG);
     const sfxIdx = st.musPatterns[st.musSel].ch[st.musCol];
     if (sfxIdx >= 0) {
-        gfx.print(`SFX:${sfxIdx < 10 ? '0' : ''}${sfxIdx}`, 88, ty, FOOTFG);
+        gfx.print(`SFX:${sfxIdx < 10 ? '0' : ''}${sfxIdx}`, 4 + CW * 17, ty, FOOTFG);
     }
     if (st.musPlaying) {
-        gfx.print('\u25B6 PLAYING', 140, ty, PLAY_COL);
+        gfx.print('\u25B6 PLAYING', 4 + CW * 27, ty, PLAY_COL);
     }
     if (st.msg) {
         const msgW = st.msg.length * CW;
