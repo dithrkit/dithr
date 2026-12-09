@@ -25,6 +25,22 @@ static void test_touch_create_destroy(void)
     DTR_PASS();
 }
 
+static void test_touch_set_size(void)
+{
+    dtr_touch_state_t *touch;
+
+    touch = dtr_touch_create(320, 180);
+    DTR_ASSERT(touch != NULL);
+    dtr_touch_set_size(touch, 800, 450);
+    dtr_touch_set_size(NULL, 1, 1);
+    // Fingers are placed on the new size
+    dtr_touch_on_down(touch, 1, 0.5f, 0.5f, 1.0f);
+    DTR_ASSERT(touch->fingers[0].x > 399.0f && touch->fingers[0].x < 401.0f);
+    DTR_ASSERT(touch->fingers[0].y > 224.0f && touch->fingers[0].y < 226.0f);
+    dtr_touch_destroy(touch);
+    DTR_PASS();
+}
+
 static void test_touch_destroy_null(void)
 {
     dtr_touch_destroy(NULL); // must not crash
@@ -353,6 +369,7 @@ int main(int argc, char *argv[])
 
     DTR_RUN_TEST(test_touch_create_destroy);
     DTR_RUN_TEST(test_touch_destroy_null);
+    DTR_RUN_TEST(test_touch_set_size);
     DTR_RUN_TEST(test_touch_count_default_zero);
     DTR_RUN_TEST(test_touch_active_default_false);
     DTR_RUN_TEST(test_touch_queries_out_of_range);

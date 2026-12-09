@@ -105,6 +105,14 @@ declare const dev: {
     gameView(x: number, y: number, w: number, h: number, scale?: number): DevGameView | null;
     /** Copy an edited asset into the game before its next frame. */
     push(kind: DevAsset): void;
+    /**
+     * The editor's UI scale: window pixels per editor pixel. Give 1 to 8 to
+     * choose one, or 0 for automatic (the largest at which 800×450 editor
+     * pixels fit the display); it applies from the next frame. A window too
+     * small for 800×450 at the scale chosen shows at a smaller one. Returns
+     * the scale in use now.
+     */
+    uiScale(scale?: number): number;
     /** Console panel messages since the last call, oldest first. */
     messages(): DevMessage[];
 };

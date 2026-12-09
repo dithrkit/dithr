@@ -1700,6 +1700,67 @@ static void test_png_sheet_new_colors(void)
     DTR_PASS();
 }
 
+// Resize the window, then hand the host the events that brings
+static void prv_resize_window(dtr_host_t *host, int width, int height)
+{
+    SDL_Event evt;
+
+    DTR_ASSERT(SDL_SetWindowSize(host->window, width, height));
+    (void)SDL_SyncWindow(host->window);
+    SDL_PumpEvents();
+    while (SDL_PollEvent(&evt)) {
+        dtr_host_event(host, &evt);
+    }
+    prv_host_frames(host, 1);
+}
+
+static void test_screen_follows_window(void)
+{
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    (void)prv_js(editor, "globalThis.resizes = 0; evt.on('sys:resize', () => resizes++); 0");
+    // The dummy display fits 800x450 at 1x
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "800,450,1");
+
+    // A larger window gives the editor more pixels at the same scale
+    prv_resize_window(host, 1100, 700);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), resizes].join()"), "1100,700,1");
+    DTR_ASSERT_EQ_INT((int)editor->graphics->width, 1100);
+
+    // A scale the window cannot fit at 800x450 gives way to the largest that fits
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(2)"), "1");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
+                      "1100,700,1,1");
+    // With room for it: fewer, larger editor pixels
+    prv_resize_window(host, 1700, 1000);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
+                      "850,500,2,2");
+    // The game panel follows: one game pixel is two window pixels at 1x
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 3);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 2.0f, 0.001f);
+
+    // Automatic again; a scale out of range is refused
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(0)"), "2");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1700,1");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "try { dev.uiScale(9); 'no' } catch (e) { e.name }"),
+                      "RangeError");
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static const char *prv_console(dtr_console_t *editor)
 {
     return prv_js(editor,
@@ -1906,6 +1967,7 @@ int main(void)
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_png_sheet_new_colors);
+    DTR_RUN_TEST(test_screen_follows_window);
     DTR_RUN_TEST(test_saving);
     DTR_RUN_TEST(test_saving_edge_cases);
     DTR_RUN_TEST(test_map_slow_drag_pans);

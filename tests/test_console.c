@@ -602,6 +602,33 @@ static bool prv_chdir(const char *path)
 }
 
 // ------------------------------------------------------------------
+// The screen can be given a new size, as the editor's is
+// ------------------------------------------------------------------
+
+static void test_console_resize(void)
+{
+    dtr_console_t *con = dtr_console_create("__nonexistent_cart__.json");
+
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.cls(3), gfx.pget(0, 0)"), 3);
+    DTR_ASSERT(dtr_console_resize(con, 400, 300));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.width() * 1000 + sys.height()"), 400300);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pget(0, 0)"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(399, 299, 1), gfx.pget(399, 299)"), 1);
+    DTR_ASSERT_EQ_INT(con->touch->fb_width, 400);
+    DTR_ASSERT_EQ_INT(con->touch->fb_height, 300);
+    // A bad size is refused
+    DTR_ASSERT(!dtr_console_resize(con, 0, 300));
+    DTR_ASSERT(!dtr_console_resize(NULL, 10, 10));
+    DTR_ASSERT_EQ_INT(con->fb_width, 400);
+    // A frame runs at the new size
+    dtr_console_iterate(con);
+    dtr_gfx_flip(con->graphics);
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // A cart opened as plain "cart.json" resolves its files in the working folder,
 // not at the root
 // ------------------------------------------------------------------
@@ -1226,6 +1253,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_bare_cart_name);
+    DTR_RUN_TEST(test_console_resize);
     DTR_RUN_TEST(test_console_reload_rebinds_js_values);
     DTR_RUN_TEST(test_console_event_key_down);
     DTR_RUN_TEST(test_console_event_key_up);

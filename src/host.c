@@ -179,6 +179,114 @@ static void prv_layout_views(dtr_host_t *host)
     }
 }
 
+static bool prv_create_texture(dtr_host_t *host, dtr_host_program_t *prog);
+
+#if DEV_BUILD
+int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h)
+{
+    float   fit;
+    int32_t scale;
+
+    fit = SDL_min(usable_w / (float)DTR_HOST_EDITOR_MIN_W, usable_h / (float)DTR_HOST_EDITOR_MIN_H);
+    scale = fit >= (float)DTR_HOST_MAX_UI_SCALE ? DTR_HOST_MAX_UI_SCALE : (int32_t)fit;
+    return SDL_max(scale, 1);
+}
+
+int32_t
+dtr_host_fit_editor(int32_t out_w, int32_t out_h, int32_t scale, int32_t *width, int32_t *height)
+{
+    int32_t fit;
+
+    // The largest scale at which the smallest screen fits the window
+    fit     = SDL_max(1, SDL_min(out_w / DTR_HOST_EDITOR_MIN_W, out_h / DTR_HOST_EDITOR_MIN_H));
+    scale   = SDL_max(1, SDL_min(scale, fit));
+    *width  = SDL_max(DTR_HOST_EDITOR_MIN_W, out_w / scale);
+    *height = SDL_max(DTR_HOST_EDITOR_MIN_H, out_h / scale);
+    return scale;
+}
+
+/**
+ * \brief           Size the editor's screen to the window at its UI scale
+ *
+ * The editor is told (sys:resize) when its screen changes size.
+ */
+static void prv_fit_editor(dtr_host_t *host)
+{
+    dtr_host_program_t *prog = &host->programs[DTR_HOST_MAIN];
+    dtr_console_t      *con  = prog->con;
+    int                 out_w;
+    int                 out_h;
+    int32_t             width;
+    int32_t             height;
+    int32_t             scale;
+
+    if (con == NULL || !con->is_editor || host->window == NULL ||
+        !SDL_GetWindowSizeInPixels(host->window, &out_w, &out_h)) {
+        return;
+    }
+    scale              = host->ui_scale > 0 ? host->ui_scale : host->ui_scale_auto;
+    host->ui_scale_now = dtr_host_fit_editor(out_w, out_h, scale, &width, &height);
+    if (width == con->fb_width && height == con->fb_height) {
+        return;
+    }
+    if (!dtr_console_resize(con, width, height)) {
+        SDL_Log("Could not resize the editor's screen to %dx%d", (int)width, (int)height);
+        return;
+    }
+    // A host still being made creates the texture itself
+    if (prog->texture != NULL) {
+        (void)prv_create_texture(host, prog);
+    }
+    dtr_event_emit(con->events, "sys:resize", JS_UNDEFINED);
+}
+
+/**
+ * \brief           Open the editor's window at its default size for the display
+ *
+ * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor pixels at the
+ * automatic UI scale. The window cannot be made smaller than that many
+ * physical pixels.
+ */
+static void prv_size_editor_window(dtr_host_t *host)
+{
+    SDL_DisplayID display;
+    SDL_Rect      usable;
+    float         density;
+    int32_t       scale;
+
+    density = SDL_GetWindowPixelDensity(host->window);
+    if (density <= 0.0f) {
+        density = 1.0f;
+    }
+    display = SDL_GetDisplayForWindow(host->window);
+    scale   = 1;
+    if (display != 0 && SDL_GetDisplayUsableBounds(display, &usable)) {
+        scale = dtr_host_auto_ui_scale((float)usable.w * density, (float)usable.h * density);
+    }
+    host->ui_scale_auto = scale;
+    host->ui_scale_now  = scale;
+    (void)SDL_SetWindowMinimumSize(host->window,
+                                   (int)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_W / density),
+                                   (int)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_H / density));
+    if (!host->fullscreen) {
+        host->win_width  = (int32_t)SDL_ceilf((float)(DTR_HOST_EDITOR_MIN_W * scale) / density);
+        host->win_height = (int32_t)SDL_ceilf((float)(DTR_HOST_EDITOR_MIN_H * scale) / density);
+        (void)SDL_SetWindowSize(host->window, host->win_width, host->win_height);
+        (void)SDL_SyncWindow(host->window);
+    }
+}
+
+bool dtr_host_set_ui_scale(dtr_host_t *host, int32_t scale)
+{
+    if (host == NULL || scale < 0 || scale > DTR_HOST_MAX_UI_SCALE) {
+        return false;
+    }
+    host->ui_scale = scale;
+    host->refit    = true;
+    return true;
+}
+#endif
+
 /**
  * \brief           Apply the main cart's scale mode to the renderer's logical presentation.
  *
@@ -191,13 +299,22 @@ static void prv_apply_presentation(dtr_host_t *host)
 {
     SDL_RendererLogicalPresentation lp;
     dtr_console_t                  *con;
+    int32_t                         mode;
 
     con = dtr_host_main(host);
     if (host->renderer == NULL || con == NULL) {
         return;
     }
 
-    switch (con->cart->display.scale_mode) {
+    mode = con->cart->display.scale_mode;
+#if DEV_BUILD
+    if (con->is_editor) {
+        // The editor's screen fills the window at its whole-number UI scale
+        prv_fit_editor(host);
+        mode = 0;
+    }
+#endif
+    switch (mode) {
         case 1:
             lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
             break;
@@ -594,6 +711,11 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     SDL_SetRenderVSync(host->renderer, 0);
 #endif
 
+#if DEV_BUILD
+    if (con->is_editor) {
+        prv_size_editor_window(host);
+    }
+#endif
     prv_apply_presentation(host);
     if (!prv_create_texture(host, prog)) {
         dtr_host_destroy(host);
@@ -1061,6 +1183,12 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 host->win_height = win_h;
             }
             prv_apply_presentation(host);
+#if DEV_BUILD
+            // The editor hears of it only when its screen changes size (prv_fit_editor)
+            if (con->is_editor) {
+                return;
+            }
+#endif
             dtr_console_event(con, event);
             return;
         }
@@ -1184,6 +1312,10 @@ bool dtr_host_iterate(dtr_host_t *host)
         return false;
     }
 #if DEV_BUILD
+    if (host->refit) {
+        host->refit = false;
+        prv_apply_presentation(host);
+    }
     dtr_host_read_channel(host);
     if (host->watching && SDL_GetTicksNS() >= host->watch_due_ns) {
         (void)dtr_host_watch_files(host);
