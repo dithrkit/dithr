@@ -26,6 +26,10 @@
   for one it has, it asks whether to keep its version or load the one on disk.
   If the editor is closed while it asks, its edits are kept in
   `.dithr/unsaved-<file>`.
+- The editor's dividers can be dragged: the edge between the tabs and the
+  right column, and the line between the game and console panels. A double
+  click puts one back. Where they were left is kept with the project's other
+  editor settings in `.dithr/editor.json`.
 - The sprite editor edits the project's palette. The cell after the last
   colour adds one (up to 256); EDIT changes the current colour's RGB value,
   keeping its number; REMOVE asks which colour replaces it, renumbers the

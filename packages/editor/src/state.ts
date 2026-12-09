@@ -3,7 +3,7 @@
 // All editor state lives on this single exported object so that every module
 // can freely read *and* write it via `st.cx`, `st.buf`, etc.
 
-import { TAB_CODE } from './config.js';
+import { GAME_H, SIDE_W, TAB_CODE } from './config.js';
 
 export const st = {
     buf: [''], // line buffer
@@ -55,6 +55,9 @@ export const st = {
     // tab state
     activeTab: TAB_CODE,
     gameScale: 0, // the game panel's scale: 0 fits the panel, n is n pixels per game pixel
+    sideW: SIDE_W, // the right column's width, as the divider was left (kept within the window)
+    gameH: GAME_H, // the game panel's height, likewise
+    dividerHeld: '', // the divider being dragged: 'side', 'game' or ''
 
     // sprite editor state
     sprSel: 0,

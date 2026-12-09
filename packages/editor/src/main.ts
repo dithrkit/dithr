@@ -15,6 +15,7 @@ import {
     GUTFG,
 } from './config.js';
 import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
+import { drawDividers, updateDividers } from './dividers.js';
 import {
     ensureVisible,
     resetBlink,
@@ -332,6 +333,8 @@ export function _update(dt: number): void {
     checkFiles();
     autosave();
     updateGamePanel();
+    // While a divider is dragged, nothing else takes the mouse or the keys
+    if (updateDividers()) return;
 
     // A question about a file changed on disk takes the keyboard until answered
     if (conflictOpen()) {
@@ -419,6 +422,7 @@ export function _draw(): void {
     if (st.helpOverlay) drawHelpOverlay();
     drawGamePanel();
     drawConsolePanel(sideShell().below);
+    drawDividers();
     if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();
 }
