@@ -211,6 +211,21 @@ static void test_gfx_print(void)
     prv_eval_void(tc, "gfx.print('A', 0, 0, 7)");
     int32_t w = prv_eval_i32(tc, "gfx.textWidth('A')");
     DTR_ASSERT(w > 0);
+
+    // A scale: each font pixel a block, the text as many times the size
+    prv_eval_void(tc, "gfx.cls(0); gfx.print('A', 0, 0, 7, 2)");
+    // The top row of 'A' is .XX. : at 2, x 2 to 5 of rows 0 and 1
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc,
+                                   "gfx.pget(1, 0) * 1000 + gfx.pget(2, 0) * 100 + "
+                                   "gfx.pget(5, 1) * 10 + gfx.pget(6, 0)"),
+                      770);
+    prv_eval_void(tc, "gfx.cls(0); gfx.print('A', 0, 0, 7, undefined)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(2, 0) * 10 + gfx.pget(3, 0)"), 70);
+    // Not a whole number from 1 to 16: a RangeError
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "['0', '1.5', '17', 'NaN', '-2'].every(s => {"
+                             "  try { gfx.print('A', 0, 0, 7, Number(s)); return false; }"
+                             "  catch (e) { return e instanceof RangeError; } })"));
     prv_teardown(tc);
     DTR_PASS();
 }

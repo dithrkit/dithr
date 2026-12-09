@@ -110,8 +110,17 @@ interface DithrGfx {
     polyfill(pts: number[], col?: number): void;
 
     // Text
-    print(text: string | number, x?: number, y?: number, col?: number): void;
+    /**
+     * Print text at x, y, or at the text cursor when both are left out.
+     * `scale` is a whole number from 1 to 16, default 1: each font pixel is
+     * drawn as `scale` by `scale` pixels, and the letters and lines are
+     * spaced that much further apart. Throws a RangeError for any other
+     * scale.
+     */
+    print(text: string | number, x?: number, y?: number, col?: number, scale?: number): void;
+    /** Width of the text in pixels at scale 1 (widest line); times the scale at a scale. */
     textWidth(text: string): number;
+    /** Height of the text in pixels at scale 1 (all lines); times the scale at a scale. */
     textHeight(text: string): number;
     /** Draw text with word-wrap within maxW pixels. Returns total pixel height consumed. */
     printWrapped(text: string, x: number, y: number, maxW: number, col?: number): number;

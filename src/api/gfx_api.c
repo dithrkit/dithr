@@ -374,11 +374,28 @@ static JSValue js_gfx_print(JSContext *ctx, JSValueConst this_val, int argc, JSV
     int32_t     x;
     int32_t     y;
     uint8_t     col;
+    int32_t     scale;
 
     (void)this_val;
 
     if (argc < 1) {
         return JS_UNDEFINED;
+    }
+
+    // A whole number of pixels per font pixel
+    scale = 1;
+    if (argc > 4 && !JS_IsUndefined(argv[4])) {
+        double num;
+
+        if (JS_ToFloat64(ctx, &num, argv[4]) != 0) {
+            return JS_EXCEPTION;
+        }
+        if (!(num >= 1.0 && num <= (double)DTR_GFX_MAX_TEXT_SCALE) || num != SDL_floor(num)) {
+            return JS_ThrowRangeError(ctx,
+                                      "gfx.print: scale must be a whole number from 1 to %d",
+                                      DTR_GFX_MAX_TEXT_SCALE);
+        }
+        scale = (int32_t)num;
     }
 
     text = JS_ToCString(ctx, argv[0]);
@@ -392,9 +409,9 @@ static JSValue js_gfx_print(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
     if (x == -1 && y == -1) {
         // Use cursor position
-        dtr_gfx_print(DRAW(ctx), text, DRAW(ctx)->cursor_x, DRAW(ctx)->cursor_y, col);
+        dtr_gfx_print_scaled(DRAW(ctx), text, DRAW(ctx)->cursor_x, DRAW(ctx)->cursor_y, col, scale);
     } else {
-        dtr_gfx_print(DRAW(ctx), text, x, y, col);
+        dtr_gfx_print_scaled(DRAW(ctx), text, x, y, col, scale);
     }
 
     JS_FreeCString(ctx, text);
@@ -1271,7 +1288,7 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("trifill", 7, js_gfx_trifill),
     JS_CFUNC_DEF("poly", 2, js_gfx_poly),
     JS_CFUNC_DEF("polyfill", 2, js_gfx_polyfill),
-    JS_CFUNC_DEF("print", 4, js_gfx_print),
+    JS_CFUNC_DEF("print", 5, js_gfx_print),
     JS_CFUNC_DEF("textWidth", 1, js_gfx_text_width),
     JS_CFUNC_DEF("textHeight", 1, js_gfx_text_height),
     JS_CFUNC_DEF("printWrapped", 5, js_gfx_print_wrapped),
