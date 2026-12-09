@@ -16,6 +16,12 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
+
 // ------------------------------------------------------------------
 // NULL safety
 // ------------------------------------------------------------------
@@ -583,6 +589,63 @@ static int32_t prv_con_eval_i32(dtr_console_t *con, const char *code)
     JS_FreeValue(ctx, val);
     dtr_runtime_drain_jobs(con->runtime);
     return out;
+}
+
+/** Change the working folder; false if it could not */
+static bool prv_chdir(const char *path)
+{
+#ifdef _WIN32
+    return _chdir(path) == 0;
+#else
+    return chdir(path) == 0;
+#endif
+}
+
+// ------------------------------------------------------------------
+// A cart opened as plain "cart.json" resolves its files in the working folder,
+// not at the root
+// ------------------------------------------------------------------
+
+static void test_console_bare_cart_name(void)
+{
+    static const char CART[] = "{ \"code\": \"main.js\" }";
+    static const char CODE[] = "globalThis.__v = 1;";
+    dtr_console_t    *con;
+
+    (void)SDL_CreateDirectory("test_console_bare");
+    DTR_ASSERT(SDL_SaveFile("test_console_bare/cart.json", CART, SDL_strlen(CART)));
+    DTR_ASSERT(SDL_SaveFile("test_console_bare/main.js", CODE, SDL_strlen(CODE)));
+    DTR_ASSERT(prv_chdir("test_console_bare"));
+
+    con = dtr_console_create("cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_STR(con->cart->base_path, "./");
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__v"), 1);
+    // Files are read and written beside cart.json, not at the root
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.writeFile('out.txt', 'hi') ? 1 : 0"), 1);
+    DTR_ASSERT(SDL_GetPathInfo("out.txt", NULL));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.readFile('main.js').length"),
+                      (int32_t)SDL_strlen(CODE));
+#if DEV_BUILD
+    // The code reloads from the same folder
+    DTR_ASSERT(SDL_SaveFile("main.js", "globalThis.__v = 2;", 19));
+    DTR_ASSERT(dtr_console_reload(con));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__v"), 2);
+#endif
+    dtr_console_destroy(con);
+
+    (void)SDL_RemovePath("out.txt");
+    (void)SDL_RemovePath("main.js");
+    (void)SDL_RemovePath("cart.json");
+    DTR_ASSERT(prv_chdir(".."));
+    (void)SDL_RemovePath("test_console_bare");
+
+    // So does a console with no cart file
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_STR(con->cart->base_path, "./");
+    dtr_console_destroy(con);
+    DTR_PASS();
 }
 
 static void test_console_two_programs_keep_own_state(void)
@@ -1162,6 +1225,7 @@ int main(void)
     DTR_RUN_TEST(test_host_presents_and_restarts);
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
+    DTR_RUN_TEST(test_console_bare_cart_name);
     DTR_RUN_TEST(test_console_reload_rebinds_js_values);
     DTR_RUN_TEST(test_console_event_key_down);
     DTR_RUN_TEST(test_console_event_key_up);

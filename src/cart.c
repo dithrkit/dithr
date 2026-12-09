@@ -556,14 +556,15 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path)
             last_sep = SDL_strrchr(path, '\\');
         }
         if (last_sep != NULL) {
-            dir_len = (size_t)(last_sep - path);
+            // The folder with its separator, as the console stores it
+            dir_len = (size_t)(last_sep - path + 1);
             if (dir_len >= sizeof(dir)) {
                 dir_len = sizeof(dir) - 1;
             }
             SDL_memcpy(dir, path, dir_len);
             dir[dir_len] = '\0';
         } else {
-            SDL_strlcpy(dir, ".", sizeof(dir));
+            SDL_strlcpy(dir, "./", sizeof(dir));
         }
         SDL_strlcpy(cart->base_path, dir, sizeof(cart->base_path));
     }
