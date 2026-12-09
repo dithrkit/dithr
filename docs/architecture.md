@@ -537,6 +537,26 @@ A cart is a `cart.json` file that describes the game:
 
 See [cart-format.md](cart-format.md) for the full schema.
 
+### Reading a cart's files (`cart_fs.h` / `cart_fs.c`)
+
+Every file a cart names or reads goes through `dtr_cart_fs_load`: the sprite
+sheet, palette, maps, sound, code (at start and on hot reload), imported
+modules and `sys.readFile`. `sys.writeFile` and the other file calls join
+their paths with `dtr_cart_fs_resolve`. So there is one path rule and one
+size limit, with no second copy to drift:
+
+- A path is relative to the cart's folder, or for its code to `code_dir`
+  when it has one (the editor's bundle). `dtr_cart_fs_path_ok` refuses an
+  empty path, a leading `/` or `\`, a `:` anywhere (drive letters, URL
+  schemes), control characters, and `..` anywhere. Either separator works on
+  every system.
+- Only regular files are read, each at most `CONSOLE_MAX_CART_FILE_BYTES`
+  (16 MiB), checked on the file opened, before it is read.
+- The data is zero-terminated and freed with `SDL_free`, as `SDL_LoadFile`'s
+  is. Images are decoded from memory (`dtr_import_png_mem`).
+
+`cart.json` itself is opened by path, before there is a cart to read from.
+
 ## Memory Management
 
 All allocations go through `DTR_MALLOC`, `DTR_CALLOC`, `DTR_REALLOC`, and
@@ -570,6 +590,7 @@ src/
 ├── mouse.c/h           Mouse state
 ├── gamepad.c/h         Gamepad state (up to 4)
 ├── cart.c/h            Cart loading and persistence
+├── cart_fs.c/h         Reading a cart's files: the path rule and size limit
 ├── cart_import.c/h     Sprite sheet image loading (PNG / BMP)
 ├── map_json.c/h        map.json map loader
 ├── synth_json.c/h      sfx.json and music.json loaders

@@ -1987,6 +1987,47 @@ static void test_sys_file_io_roundtrip(void)
     DTR_ASSERT(prv_eval_bool(tc, "sys.deleteFile('dtr_test_io.txt')"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.readFile('dtr_test_io.txt') === undefined"));
 
+    // readFile refuses a path outside the cart with a RangeError, too
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(()=>{ try { sys.readFile('../escape'); return false; }"
+                             " catch(e){ return e instanceof RangeError; } })()"));
+
+    // An import is read from the cart, and never from outside it, though the
+    // path reaches a real file: into a folder, up out of the cart and back in
+    {
+        const char *ok   = "import { v } from 'dtr_test_mod.js'; globalThis.__m = v;";
+        const char *base = tc->con.cart->base_path;
+        size_t      end  = SDL_strlen(base);
+        size_t      from = 0;
+        char        folder[256];
+        char        spec[512];
+        char        code[700];
+
+        while (end > 0 && (base[end - 1] == '/' || base[end - 1] == '\\')) {
+            --end;
+        }
+        for (size_t i = 0; i < end; ++i) {
+            if (base[i] == '/' || base[i] == '\\') {
+                from = i + 1;
+            }
+        }
+        SDL_strlcpy(folder, base + from, SDL_min(sizeof(folder), end - from + 1));
+
+        DTR_ASSERT(prv_eval_bool(tc, "sys.writeFile('dtr_test_mod.js', 'export const v = 7;')"));
+        DTR_ASSERT(dtr_runtime_eval(tc->rt, ok, SDL_strlen(ok), "main.js"));
+        DTR_ASSERT(prv_eval_bool(tc, "globalThis.__m === 7"));
+
+        DTR_ASSERT(SDL_CreateDirectory("dtr_test_moddir"));
+        SDL_snprintf(spec, sizeof(spec), "dtr_test_moddir/../../%s/dtr_test_mod.js", folder);
+        DTR_ASSERT(SDL_GetPathInfo(spec, NULL));
+        SDL_snprintf(code, sizeof(code), "import { v } from '%s'; globalThis.__n = v;", spec);
+        DTR_ASSERT(!dtr_runtime_eval(tc->rt, code, SDL_strlen(code), "main.js"));
+        dtr_runtime_clear_error(tc->rt);
+        DTR_ASSERT(prv_eval_bool(tc, "globalThis.__n === undefined"));
+        DTR_ASSERT(prv_eval_bool(tc, "sys.deleteFile('dtr_test_mod.js')"));
+        (void)SDL_RemovePath("dtr_test_moddir");
+    }
+
     // Path traversal must be rejected (deleteFile throws RangeError)
     {
         const char *code = "(()=>{ try { sys.deleteFile('../escape'); return false; }"

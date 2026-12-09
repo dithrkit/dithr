@@ -5,6 +5,7 @@
 
 #include "../audio.h"
 #include "../cart.h"
+#include "../cart_fs.h"
 #include "../graphics.h"
 #include "../host.h"
 #include "../mouse.h"
@@ -751,59 +752,18 @@ js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 // ------------------------------------------------------------------
 
 /**
- * \brief           Resolve a relative path against the cart base and validate
- *                  it stays within the sandbox.
+ * \brief           Resolve a relative path against the cart base, if it stays
+ *                  within the sandbox (dtr_cart_fs_path_ok)
  * \return          true if the resolved path is safe; full is populated.
  */
 static bool prv_resolve_sandboxed(JSContext *ctx, const char *rel, char *full, size_t full_size)
 {
-    dtr_console_t *con;
-    const char    *base;
-    char           norm_base[1024];
-    size_t         base_len;
-    char          *pos;
-
-    con  = dtr_api_get_console(ctx);
-    base = con->cart->base_path;
-
-    // Reject absolute paths and explicit traversal
-    if (rel[0] == '/' || rel[0] == '\\') {
-        return false;
-    }
-    if (SDL_strstr(rel, "..") != NULL) {
-        return false;
-    }
-
-    SDL_snprintf(full, full_size, "%s/%s", base, rel);
-
-    // Normalise backslashes to forward slashes
-    for (pos = full; *pos != '\0'; ++pos) {
-        if (*pos == '\\') {
-            *pos = '/';
-        }
-    }
-
-    // Normalise base_path the same way for comparison
-    SDL_strlcpy(norm_base, base, sizeof(norm_base));
-    for (pos = norm_base; *pos != '\0'; ++pos) {
-        if (*pos == '\\') {
-            *pos = '/';
-        }
-    }
-
-    // Final check: resolved path must start with base_path
-    base_len = SDL_strlen(norm_base);
-    if (SDL_strncmp(full, norm_base, base_len) != 0) {
-        return false;
-    }
-
-    return true;
+    return dtr_cart_fs_resolve(dtr_api_get_console(ctx)->cart->base_path, rel, full, full_size);
 }
 
 static JSValue js_sys_read_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char *rel;
-    char        full[1024];
     void       *data;
     size_t      len;
     JSValue     result;
@@ -817,13 +777,12 @@ static JSValue js_sys_read_file(JSContext *ctx, JSValueConst this_val, int argc,
         return JS_UNDEFINED;
     }
 
-    if (!prv_resolve_sandboxed(ctx, rel, full, sizeof(full))) {
+    if (!dtr_cart_fs_path_ok(rel)) {
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "readFile: path outside cart directory");
     }
+    data = dtr_cart_fs_load(dtr_api_get_console(ctx)->cart, DTR_CART_FS_CART, rel, &len);
     JS_FreeCString(ctx, rel);
-
-    data = SDL_LoadFile(full, &len);
     if (data == NULL) {
         return JS_UNDEFINED;
     }

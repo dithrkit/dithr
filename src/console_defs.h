@@ -42,6 +42,11 @@
 #define CONSOLE_MAX_WINDOW_SIZE 16384
 #endif
 
+// Cart files
+#ifndef CONSOLE_MAX_CART_FILE_BYTES
+#define CONSOLE_MAX_CART_FILE_BYTES (16u * 1024u * 1024u) // Largest file a cart may name or read
+#endif
+
 // Sprites
 #ifndef CONSOLE_MAX_SPRITES
 #define CONSOLE_MAX_SPRITES 256

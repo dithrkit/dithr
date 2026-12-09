@@ -6,6 +6,7 @@
 #include "runtime.h"
 
 #include "cart.h"
+#include "cart_fs.h"
 #include "host.h"
 
 #include <stdio.h>
@@ -243,38 +244,6 @@ static void prv_collapse_dot_segments(char *path)
 }
 
 /**
- * \brief           Check that a normalized module name stays inside the cart.
- *
- * Rejects absolute paths, drive letters / URL schemes and any ".."
- * segment, so the loader can't read files outside the cart folder.
- */
-static bool prv_module_name_safe(const char *name)
-{
-    const char *seg;
-
-    if (name[0] == '\0' || name[0] == '/' || name[0] == '\\' || SDL_strchr(name, ':') != NULL) {
-        return false;
-    }
-
-    seg = name;
-    for (;;) {
-        const char *end;
-
-        end = seg;
-        while (*end != '\0' && *end != '/' && *end != '\\') {
-            ++end;
-        }
-        if (end - seg == 2 && seg[0] == '.' && seg[1] == '.') {
-            return false;
-        }
-        if (*end == '\0') {
-            return true;
-        }
-        seg = end + 1;
-    }
-}
-
-/**
  * \brief           Resolve a module specifier relative to the importing file.
  *
  * Relative specifiers (starting with "./" or "../") are resolved against
@@ -354,8 +323,8 @@ prv_module_normalize(JSContext *ctx, const char *base_name, const char *name, vo
 /**
  * \brief           Load a JS module file from disk relative to the cart base.
  *
- * The normalizer has already produced a path relative to the cart root.
- * We prepend base_path and load the file with SDL_LoadFile.
+ * The normalizer has already produced a path relative to the cart root,
+ * which cart_fs checks stays inside the cart before reading it.
  */
 static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, void *opaque)
 {
@@ -371,12 +340,10 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
 
     con = (dtr_console_t *)opaque;
 
-    if (!prv_module_name_safe(module_name)) {
+    if (!dtr_cart_fs_resolve(con->cart->base_path, module_name, path, sizeof(path))) {
         JS_ThrowReferenceError(ctx, "module '%s' is outside the cart folder", module_name);
         return NULL;
     }
-
-    SDL_snprintf(path, sizeof(path), "%s%s", con->cart->base_path, module_name);
 
     // ---- Bytecode cache fast-path ----
     if (SDL_GetPathInfo(path, &info)) {
@@ -394,7 +361,7 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
         }
     }
 
-    buf = (char *)SDL_LoadFile(path, &buf_len);
+    buf = (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, module_name, &buf_len);
     if (buf == NULL) {
         JS_ThrowReferenceError(ctx, "could not load module '%s'", module_name);
         return NULL;
