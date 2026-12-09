@@ -253,19 +253,16 @@ the desktop export for the operating system it is run on.
 
 ### Web player
 
-One static, play-only page with two modes:
+One static, play-only page that runs only the carts listed in the page:
 
-- **Open.** No cart is set. The page shows "Insert cartridge" and accepts a cart
-  by drag-and-drop or a file picker.
-- **Locked.** A cart is set in the page. Only that cart runs, and other carts
-  are refused. An author hosting their own game uses this mode.
+- **One cart.** An author hosting their own game uses this.
+- **Several carts.** The page shows a cartridge selector. The project's GitHub
+  Pages site becomes this selector for the example carts.
 
 A "click to start" screen covers the browser rule that blocks sound until the
 visitor interacts with the page.
 
-The open player is hosted on a separate GitHub Pages account. All Pages sites
-under one account share a single web origin, so a separate account keeps hostile
-carts away from the project's other pages.
+A page that takes a visitor's own cart is deferred (see below).
 
 ### Security requirements
 
@@ -279,7 +276,7 @@ carts away from the project's other pages.
 - **Hardened loader.** The archive loader gets a fuzz target and a cap on
   unpacked size.
 - **Clipboard.** How `sys.clipboardGet` behaves in the browser must be checked.
-  If it can read the clipboard without asking, it is disabled in the open
+  If it can read the clipboard without asking, it is disabled in the web
   player.
 
 ## What stays
@@ -298,6 +295,12 @@ carts away from the project's other pages.
 These were discussed and set aside. The notes record what was already worked
 out.
 
+- **A web player for visitors' own carts.** "Insert cartridge" by
+  drag-and-drop or a file picker. It needs an origin of its own, on a separate
+  GitHub account or a custom domain: all Pages sites under one account share a
+  single web origin, and a hostile cart that found an engine bug could act as
+  that origin. Decided 2026-12-09, when the player moved to the project's Pages
+  site.
 - **Loading a cart in the web player by URL.** A `?cart=` parameter on the open
   player. It needs the cart's host to allow cross-site requests.
 - **Cross-OS desktop export.** Feasible without cross-compiling, because the
