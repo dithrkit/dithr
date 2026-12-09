@@ -11,7 +11,17 @@
 #   ./build/fuzz/tests/fuzz/fuzz_map_json   corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_synth_json corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_palette_hex corpus/ -max_len=4096
+#   ./build/fuzz/tests/fuzz/fuzz_sheet_hex  corpus/ -max_len=65536
+#   ./build/fuzz/tests/fuzz/fuzz_flags_hex  corpus/ -max_len=4096
+#   ./build/fuzz/tests/fuzz/fuzz_save       corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_dev_msg    corpus/ -max_len=16384
+#   ./build/fuzz/tests/fuzz/fuzz_synth      corpus/
+#   ./build/fuzz/tests/fuzz/fuzz_graphics   corpus/
+#   ./build/fuzz/tests/fuzz/fuzz_ui_flex    corpus/
+#   ./build/fuzz/tests/fuzz/fuzz_ui_text    corpus/
+#
+# CI runs every target for 60 seconds on pull requests that change src/
+# (the fuzz job in .github/workflows/ci.yml).
 
 # Require Clang's libFuzzer
 if (NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
@@ -23,8 +33,9 @@ set(FUZZ_FLAGS -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
 
 # The engine code under test needs coverage and sanitizers too, not only the
 # harnesses: without them libFuzzer can't see which inputs reach new code.
+# So does QuickJS, whose JSON parser reads cart.json, saves and maps first.
 # Programs built on the engine (the players) then link the sanitizer runtimes.
-foreach(_lib dithr_core_obj dithr_core dithr_core_dev)
+foreach(_lib dithr_core_obj dithr_core dithr_core_dev quickjs)
     if (TARGET ${_lib})
         target_compile_options(${_lib} PRIVATE
             -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
@@ -51,6 +62,9 @@ dtr_add_fuzz_target(fuzz_cart_zip    fuzz_cart_zip.c)
 dtr_add_fuzz_target(fuzz_map_json    fuzz_map_json.c)
 dtr_add_fuzz_target(fuzz_synth_json  fuzz_synth_json.c)
 dtr_add_fuzz_target(fuzz_palette_hex fuzz_palette_hex.c)
+dtr_add_fuzz_target(fuzz_sheet_hex   fuzz_sheet_hex.c)
+dtr_add_fuzz_target(fuzz_flags_hex   fuzz_flags_hex.c)
+dtr_add_fuzz_target(fuzz_save        fuzz_save.c)
 dtr_add_fuzz_target(fuzz_runtime    fuzz_runtime.c)
 dtr_add_fuzz_target(fuzz_graphics   fuzz_graphics.c)
 dtr_add_fuzz_target(fuzz_synth      fuzz_synth.c)

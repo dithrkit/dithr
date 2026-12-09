@@ -171,6 +171,42 @@ open coverage-report/index.html
 On Windows, the equivalent is the **Coverage (Windows)** VS Code task,
 which uses OpenCppCoverage to produce `build/coverage-report/`.
 
+## Fuzzing
+
+The `fuzz` preset builds a libFuzzer target for each parser and loader that
+reads input a cart or a player is given (Clang only, Linux/macOS). See
+[Building](building.md#fuzzing) for the commands.
+
+| Target             | What it reads                                |
+| ------------------ | -------------------------------------------- |
+| `fuzz_cart_import` | `cart.json`, parsed in memory                |
+| `fuzz_cart_zip`    | Cart files (`.dithr` archives)               |
+| `fuzz_save`        | Save files (`sys.persist` data)              |
+| `fuzz_sheet_hex`   | Sprite sheets stored as hex                  |
+| `fuzz_flags_hex`   | Sprite flags stored as hex                   |
+| `fuzz_palette_hex` | `palette.hex`                                |
+| `fuzz_map_json`    | Tilemap JSON                                 |
+| `fuzz_synth_json`  | Sound and music JSON                         |
+| `fuzz_synth`       | The synth, from random sound and music data  |
+| `fuzz_graphics`    | Drawing calls with random arguments          |
+| `fuzz_runtime`     | JavaScript evaluated by the runtime          |
+| `fuzz_ui_text`     | Text fields, from random keys and typed text |
+| `fuzz_ui_flex`     | UI layout, from random trees                 |
+| `fuzz_dev_msg`     | Console panel messages in the dev runtime    |
+
+On a pull request that changes `src/` or `tests/fuzz/`, the **fuzz-build** CI
+job builds them with Clang, then the **fuzz** jobs run each one for 60 seconds,
+in a job of its own. A target that crashes, leaks or trips a sanitizer fails
+its job, and the input that did it is uploaded as the `fuzz-crashes-<target>`
+artifact. To reproduce, pass that file to the target:
+
+```bash
+./build/fuzz/tests/fuzz/fuzz_save crash-<hash>
+```
+
+When a fuzz target finds a bug, fix it and add a unit test with the input that
+found it.
+
 ## Linting Example Carts
 
 CI also lints the TypeScript examples. After editing any files in

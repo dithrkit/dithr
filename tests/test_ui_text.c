@@ -371,6 +371,18 @@ static void test_max_length(void)
     (void)prv_edit(-1, &keys, &opts);
     DTR_ASSERT(prv_is("ab" EMOJI));
 
+    // Deleting "x" joins the broken bytes around it into one character, with
+    // the caret inside it; typing there splits it again, which counts
+    prv_set("\xE0\xA0x\xA0");
+    keys     = prv_typed("abc");
+    keys.del = true;
+    opts     = prv_limits(NULL, 4);
+    res      = prv_edit(2, &keys, &opts);
+    DTR_ASSERT(prv_is("\xE0\xA0"
+                      "a"
+                      "\xA0"));
+    DTR_ASSERT_EQ_INT(dtr_ui_text_edit(text, text_len, sizeof(text), -1, NULL, NULL).caret, 4);
+
     // A text that is already too long is left alone, and can still be shortened
     prv_set("abcdef");
     keys = prv_typed("x");
