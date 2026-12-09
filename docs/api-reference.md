@@ -872,7 +872,16 @@ DithrWeb.isFullscreen();
 DithrWeb.enterFullscreen();
 DithrWeb.exitFullscreen();
 DithrWeb.toggleFullscreen();
+DithrWeb.carts(); // the carts the page lists: [{ url, title }]
+DithrWeb.openCart(DithrWeb.carts()[0]); // fetch one and start it
 ```
+
+A page plays only the carts it lists, which the exporter writes into it. A
+page that lists one cart starts it when the page loads. `openCart` refuses a
+cart the page doesn't list, and a second cart: to play another, reload the
+page. It emits `dithr:progress` (`{ loaded, total }`) while the cart
+downloads and `dithr:error` (`{ message }`) if it can't be loaded, and the
+player emits `dithr:ready` when the cart has started.
 
 Elements with `data-dithr-fullscreen` are wired automatically. The helper uses
 `#dithr-container` as the fullscreen target, falling back to `#canvas`, and

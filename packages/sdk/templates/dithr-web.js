@@ -268,6 +268,115 @@
         fitSoon();
     }
 
+    // --- Carts: the page lists the carts it plays, and never takes another ---
+
+    // Resolves with the Emscripten module once its runtime has started. This
+    // script runs before dithr.js, so the hook is in place in time.
+    var runtimeReady = new Promise(function (resolve) {
+        var mod = (root.Module = root.Module || {});
+        var previous = mod.onRuntimeInitialized;
+        mod.onRuntimeInitialized = function () {
+            if (typeof previous === "function") previous.apply(this, arguments);
+            resolve(mod);
+        };
+    });
+    var opened = false;
+
+    /** The carts the page lists, from the config the exporter wrote into it */
+    function carts() {
+        var list = (root.__dithrWebConfig || {}).carts;
+        if (!Array.isArray(list)) return [];
+        return list.filter(function (cart) {
+            return cart && typeof cart.url === "string" && cart.url !== "";
+        });
+    }
+
+    function emit(name, detail) {
+        root.dispatchEvent(new CustomEvent(name, { detail: detail }));
+    }
+
+    /**
+     * Where a cart is written in the player's file system. The path is made
+     * from the cart's address, and the player keys the cart's saves by it,
+     * so two carts on one page never share saves.
+     */
+    function cartPath(url) {
+        var name = encodeURIComponent(url);
+        if (!/\.dithr$/i.test(name)) name += ".dithr";
+        return "/carts/" + name;
+    }
+
+    function fetchCart(url) {
+        return fetch(url).then(function (response) {
+            if (!response.ok) throw new Error("the server answered " + response.status);
+            var total = Number(response.headers.get("Content-Length")) || 0;
+            if (!response.body || !response.body.getReader || total <= 0) {
+                return response.arrayBuffer();
+            }
+            var reader = response.body.getReader();
+            var chunks = [];
+            var loaded = 0;
+            function pump() {
+                return reader.read().then(function (part) {
+                    if (part.done) {
+                        var bytes = new Uint8Array(loaded);
+                        var offset = 0;
+                        chunks.forEach(function (chunk) {
+                            bytes.set(chunk, offset);
+                            offset += chunk.length;
+                        });
+                        return bytes.buffer;
+                    }
+                    chunks.push(part.value);
+                    loaded += part.value.length;
+                    emit("dithr:progress", { loaded: Math.min(loaded, total), total: total });
+                    return pump();
+                });
+            }
+            return pump();
+        });
+    }
+
+    /**
+     * Fetch one of the carts the page lists and start it. A page runs one
+     * cart: to run another, reload the page.
+     *
+     * @param {{ url: string }} cart  An entry of the page's cart list
+     * @returns {Promise<void>}
+     */
+    function openCart(cart) {
+        if (carts().indexOf(cart) < 0) {
+            return Promise.reject(new Error("The page only plays the carts it lists."));
+        }
+        if (opened) return Promise.reject(new Error("A cart is already open."));
+        opened = true;
+        var url = new URL(cart.url, document.baseURI).href;
+        var path = cartPath(url);
+        return Promise.all([fetchCart(url), runtimeReady])
+            .then(function (results) {
+                var mod = results[1];
+                if (!mod.FS.analyzePath("/carts").exists) mod.FS.mkdir("/carts");
+                mod.FS.writeFile(path, new Uint8Array(results[0]));
+                if (mod.ccall("dtr_web_open", "number", ["string"], [path]) !== 1) {
+                    throw new Error("the player refused it");
+                }
+            })
+            .catch(function (error) {
+                var message = "Cannot load " + cart.url + ": " + error.message;
+                console.error(message);
+                if (root.Module && typeof root.Module.setStatus === "function") {
+                    root.Module.setStatus(message);
+                }
+                emit("dithr:error", { message: message });
+                throw error;
+            });
+    }
+
+    function startListedCart() {
+        var list = carts();
+        if (list.length === 1) openCart(list[0]).catch(function () {});
+    }
+
     document.addEventListener("fullscreenchange", emitFullscreenChange);
     document.addEventListener("webkitfullscreenchange", emitFullscreenChange);
 
@@ -277,6 +386,8 @@
         toggleFullscreen: toggleFullscreen,
         isFullscreen: isFullscreen,
         fitCanvas: fitCanvas,
+        carts: carts,
+        openCart: openCart,
     };
 
     root.addEventListener("resize", fitCanvas);
@@ -287,7 +398,9 @@
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", wireControls);
+        document.addEventListener("DOMContentLoaded", startListedCart);
     } else {
         wireControls();
+        startListedCart();
     }
 })(window);

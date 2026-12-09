@@ -5,10 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
-const { exportedCartJson, runtimeFiles } = require("../cart-files.js");
 const { cartFileName, writeCartFile } = require("../cart-writer.js");
 const { writeDesktopExport } = require("../desktop-export.js");
-const { packFiles, generatePackageLoader } = require("../packager.js");
 const {
     initializeShell,
     renderShell,
@@ -161,30 +159,19 @@ function exportWeb(cart, out, shellOverride) {
         process.exit(1);
     }
 
-    fs.mkdirSync(out, { recursive: true });
-
-    // Copy WASM runtime files
-    fs.copyFileSync(wasmPkg.jsPath, path.join(out, "dithr.js"));
-    fs.copyFileSync(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
-    fs.copyFileSync(webHelperPath, path.join(out, "dithr-web.js"));
-
-    // Pack the cart's runtime files into .data file
-    const cartDir = path.dirname(cartJson);
-    const { dataBuffer, files } = packFiles(cartDir, listRuntimeFiles(cartDir), "/cart", {
-        "cart.json": exportedCartJson(cartDir, { sealed }),
-    });
-
-    fs.writeFileSync(path.join(out, "dithr.data"), dataBuffer);
-
-    // Generate package loader
-    const loaderJs = generatePackageLoader("dithr.data", files);
-    fs.writeFileSync(path.join(out, "dithr.data.js"), loaderJs);
-
-    // Generate index.html from shell template
+    // The player page plays only the cart file beside it
+    let data;
+    try {
+        data = writeCartFile(path.dirname(cartJson), { sealed });
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
+    const cartName = cartFileName(cart.title);
+    const title = typeof cart.title === "string" ? cart.title : "";
     const shellPath = resolveShellPath(cartJson, cart, shellOverride);
     const scripts = [
-        webConfigScript(webConfig),
-        '<script src="dithr.data.js"></script>',
+        webConfigScript({ ...webConfig, carts: [{ url: cartName, title }] }),
         '<script src="dithr-web.js"></script>',
         '<script async src="dithr.js"></script>',
     ].join("\n");
@@ -196,7 +183,16 @@ function exportWeb(cart, out, shellOverride) {
         process.exit(1);
     }
 
+    fs.mkdirSync(out, { recursive: true });
+    fs.copyFileSync(wasmPkg.jsPath, path.join(out, "dithr.js"));
+    fs.copyFileSync(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
+    fs.copyFileSync(webHelperPath, path.join(out, "dithr-web.js"));
+    fs.writeFileSync(path.join(out, cartName), data);
     fs.writeFileSync(path.join(out, "index.html"), html);
+    // What earlier exports wrote, which this player never reads
+    for (const stale of ["dithr.data", "dithr.data.js"]) {
+        fs.rmSync(path.join(out, stale), { force: true });
+    }
 
     console.log(`Web export created in ${out}/`);
     console.log("Files:");
@@ -204,8 +200,7 @@ function exportWeb(cart, out, shellOverride) {
     console.log("  dithr.js");
     console.log("  dithr.wasm");
     console.log("  dithr-web.js");
-    console.log("  dithr.data");
-    console.log("  dithr.data.js");
+    console.log(`  ${cartName}`);
 }
 
 function exportDesktop(cart, out) {
@@ -225,14 +220,4 @@ function exportDesktop(cart, out) {
     console.log("Files:");
     console.log(`  ${written.binaryName}`);
     console.log(`  ${written.cartName}`);
-}
-
-function listRuntimeFiles(cartDir) {
-    try {
-        return runtimeFiles(cartDir);
-    } catch (error) {
-        console.error(error.message);
-        console.error('If the entry point is a build output, run "dithrkit build" first.');
-        process.exit(1);
-    }
 }

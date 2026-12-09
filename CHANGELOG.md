@@ -38,6 +38,13 @@
 - `dithrkit export` builds the code first, with the same esbuild call as
   `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
   build left in `dist/`. A failed build stops the export; type errors don't.
+- **Breaking:** `dithrkit export --web` writes a player page with the cart
+  file beside it (`<title>.dithr`) instead of `dithr.data` and
+  `dithr.data.js`. The page fetches the one cart it lists and opens it with
+  the new `dtr_web_open` entry point; it never plays another. In the browser,
+  a cart's saves are keyed by the cart file's address. Custom shells keep
+  working through `{{{ DITHR_SCRIPTS }}}`; `DithrWeb` gains `carts()` and
+  `openCart()`, and the default shell hides its splash on `dithr:ready`.
 - **Breaking:** a cart's saves are kept by where it is, not by its title: in
   the folder `<title>-<hash>`, the hash being of the cart's absolute path. Two
   carts with the same title no longer share saves, and a cart can't read
