@@ -38,6 +38,12 @@
 - `dithrkit export` builds the code first, with the same esbuild call as
   `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
   build left in `dist/`. A failed build stops the export; type errors don't.
+- **Breaking:** a cart's saves are kept by where it is, not by its title: in
+  the folder `<title>-<hash>`, the hash being of the cart's absolute path. Two
+  carts with the same title no longer share saves, and a cart can't read
+  another's by taking its title. Saves made by earlier versions, kept under
+  the title alone, are not carried over, and moving a cart starts it with
+  none.
 - **Breaking:** `dithrkit export --desktop` writes the player beside the cart
   file (`<title>.dithr`) instead of a `cart/` folder, and the player started
   with no cart named runs the one `.dithr` file in its folder. With several
