@@ -759,14 +759,34 @@ static void prv_safe_folder_name(const char *title, char *out, size_t out_sz)
     }
 }
 
+void dtr_cart_set_origin(dtr_cart_t *cart, const char *origin)
+{
+    // FNV-1a: it keeps carts apart, and nothing a cart controls goes into it
+    uint64_t hash = 0xCBF29CE484222325u;
+
+    for (const unsigned char *chr = (const unsigned char *)origin; *chr != '\0'; ++chr) {
+        hash ^= *chr;
+        hash *= 0x100000001B3u;
+    }
+    cart->origin = hash;
+}
+
+void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz)
+{
+    char title[sizeof(cart->meta.title)];
+
+    prv_safe_folder_name(cart->meta.title, title, sizeof(title));
+    SDL_snprintf(out, out_sz, "%s-%016" SDL_PRIx64, title, cart->origin);
+}
+
 static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
 {
-    char  folder[sizeof(cart->meta.title)];
+    char  folder[sizeof(cart->meta.title) + 17];
     char *pref;
 
     out[0] = '\0';
 
-    prv_safe_folder_name(cart->meta.title, folder, sizeof(folder));
+    dtr_cart_save_folder(cart, folder, sizeof(folder));
     pref = SDL_GetPrefPath("dithr", folder);
     if (pref == NULL) {
         return false;

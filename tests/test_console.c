@@ -1136,6 +1136,41 @@ static void test_console_runs_cart_file(void)
     DTR_PASS();
 }
 
+// A cart's saves are kept by where it is, not by its title
+static void test_console_saves_by_origin(void)
+{
+    dtr_console_t *con;
+    uint64_t       here;
+    uint64_t       there;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_origin/b"));
+    prv_save_text("test_console_origin/cart.json", "{\"title\":\"Same\"}");
+    prv_save_text("test_console_origin/b/cart.json", "{\"title\":\"Same\"}");
+
+    con = dtr_console_create("test_console_origin/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    here = con->cart->origin;
+    DTR_ASSERT(here != 0);
+    dtr_console_destroy(con);
+    // The same cart, spelt another way
+    con = dtr_console_create("./test_console_origin/b/../cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(con->cart->origin == here);
+    dtr_console_destroy(con);
+    // Another cart with the same title
+    con = dtr_console_create("test_console_origin/b/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    there = con->cart->origin;
+    DTR_ASSERT(there != here);
+    dtr_console_destroy(con);
+
+    (void)SDL_RemovePath("test_console_origin/b/cart.json");
+    (void)SDL_RemovePath("test_console_origin/b");
+    (void)SDL_RemovePath("test_console_origin/cart.json");
+    (void)SDL_RemovePath("test_console_origin");
+    DTR_PASS();
+}
+
 static void test_console_refuses_cart_files(void)
 {
     tzip_entry_t ents[2];
@@ -1576,6 +1611,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_refuses_cart_files);
+    DTR_RUN_TEST(test_console_saves_by_origin);
     DTR_RUN_TEST(test_console_bare_cart_name);
     DTR_RUN_TEST(test_console_resize);
     DTR_RUN_TEST(test_console_reload_rebinds_js_values);

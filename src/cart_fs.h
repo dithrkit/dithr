@@ -75,6 +75,16 @@ void *
 dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *rel, size_t *size);
 
 /**
+ * \brief           A path made absolute, as the key for a cart's saves
+ *
+ * Links and `.` or `..` folders are resolved when the file exists; otherwise
+ * the path is joined to the working folder as it is.
+ *
+ * \return          false if the result doesn't fit in \p out
+ */
+bool dtr_cart_fs_absolute(const char *path, char *out, size_t out_size);
+
+/**
  * \brief           The one cart file in a folder, as a desktop export ships it
  *
  * Looks for files named `*.dithr`, in any case, directly in \p dir. Several

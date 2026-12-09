@@ -916,7 +916,7 @@ static void test_cart_persist_title_cannot_escape_pref_dir(void)
     DTR_ASSERT(dtr_cart_persist_save(cart));
     dtr_cart_destroy(cart);
 
-    safe_dir = SDL_GetPrefPath("dithr", "_._dithr_test_escape");
+    safe_dir = SDL_GetPrefPath("dithr", "_._dithr_test_escape-0000000000000000");
     DTR_ASSERT_NOT_NULL(safe_dir);
     SDL_snprintf(safe_file, sizeof(safe_file), "%ssave.json", safe_dir);
     DTR_ASSERT(SDL_GetPathInfo(safe_file, NULL));
@@ -957,7 +957,7 @@ static void test_cart_persist_escapes_values(void)
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 2), 7.5, 0.001);
     dtr_cart_destroy(cart);
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_escape");
+    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_escape-0000000000000000");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1013,7 +1013,7 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
     dtr_cart_destroy(cart);
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_utf8");
+    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_utf8-0000000000000000");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1160,6 +1160,67 @@ static void test_cart_persist_overwrite(void)
 }
 
 // ------------------------------------------------------------------
+// Persist — saves are kept by where the cart came from, not its title
+// ------------------------------------------------------------------
+
+static void test_cart_persist_keyed_by_origin(void)
+{
+    dtr_cart_t *cart;
+    dtr_cart_t *other;
+    char        folder[256];
+    char       *dir;
+    char        file[1024];
+
+    // The title, then the origin's FNV-1a hash
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_origin", sizeof(cart->meta.title));
+    dtr_cart_save_folder(cart, folder, sizeof(folder));
+    DTR_ASSERT_EQ_STR(folder, "dithr_test_origin-0000000000000000");
+    dtr_cart_set_origin(cart, "");
+    dtr_cart_save_folder(cart, folder, sizeof(folder));
+    DTR_ASSERT_EQ_STR(folder, "dithr_test_origin-cbf29ce484222325");
+    dtr_cart_set_origin(cart, "/games/a/cart.json");
+    dtr_cart_save_folder(cart, folder, sizeof(folder));
+    DTR_ASSERT_EQ_STR(folder, "dithr_test_origin-0431135276d28808");
+    dtr_cart_save(cart, "who", "a");
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+
+    // Another cart with the same title, from elsewhere, sees nothing of it
+    other = dtr_cart_create();
+    SDL_strlcpy(other->meta.title, "dithr_test_origin", sizeof(other->meta.title));
+    dtr_cart_set_origin(other, "/games/b/cart.json");
+    DTR_ASSERT(dtr_cart_persist_load(other));
+    DTR_ASSERT(!dtr_cart_has_key(other, "who"));
+    dtr_cart_destroy(other);
+
+    // ...while the same cart, from the same place, does
+    other = dtr_cart_create();
+    SDL_strlcpy(other->meta.title, "dithr_test_origin", sizeof(other->meta.title));
+    dtr_cart_set_origin(other, "/games/a/cart.json");
+    DTR_ASSERT(dtr_cart_persist_load(other));
+    DTR_ASSERT_EQ_STR(dtr_cart_load_key(other, "who"), "a");
+    dtr_cart_destroy(other);
+
+    // Parsing cart.json clears it
+    dtr_cart_defaults(cart);
+    DTR_ASSERT(cart->origin == 0);
+    dtr_cart_destroy(cart);
+
+    dir = SDL_GetPrefPath("dithr", "dithr_test_origin-0431135276d28808");
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    SDL_RemovePath(file);
+    SDL_RemovePath(dir);
+    SDL_free(dir);
+    // Loading made the other cart's folder too
+    dir = SDL_GetPrefPath("dithr", "dithr_test_origin-5275a8b9f599fb55");
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_RemovePath(dir);
+    SDL_free(dir);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
 
@@ -1212,6 +1273,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_persist_round_trip);
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);
+    DTR_RUN_TEST(test_cart_persist_keyed_by_origin);
     DTR_RUN_TEST(test_cart_persist_overwrite);
 
     DTR_TEST_END();

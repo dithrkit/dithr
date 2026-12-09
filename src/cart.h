@@ -195,6 +195,10 @@ struct dtr_cart {
     // dget/dset numeric persistence
     double dslots[DTR_CART_PERSIST_SLOTS];
 
+    // Where the cart came from, hashed (dtr_cart_set_origin): it keys the
+    // cart's saves, so a cart can't choose to read another's
+    uint64_t origin;
+
     // Named key/value persistence
     char    kv_keys[DTR_CART_MAX_KV][DTR_CART_KEY_LEN];
     char    kv_values[DTR_CART_MAX_KV][DTR_CART_VAL_LEN];
@@ -307,6 +311,20 @@ bool        dtr_cart_has_key(dtr_cart_t *cart, const char *key);
 // Persistence (numeric slots)
 void   dtr_cart_dset(dtr_cart_t *cart, int32_t index, double value);
 double dtr_cart_dget(dtr_cart_t *cart, int32_t index);
+
+/**
+ * \brief           Set where the cart came from, which keys its saves
+ *
+ * Natively the cart's absolute path; on the web its URL. Parsing cart.json
+ * clears it, so set it after.
+ */
+void dtr_cart_set_origin(dtr_cart_t *cart, const char *origin);
+
+/**
+ * \brief           The name of the cart's save folder: its title, made safe as a
+ *                  folder name, then its origin's hash, as "<title>-<16 hex digits>"
+ */
+void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz);
 
 // Disk persistence — flush/load dslots + kv to/from a JSON file
 bool dtr_cart_persist_save(dtr_cart_t *cart);

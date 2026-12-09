@@ -7,6 +7,9 @@
 
 #include "cart_zip.h"
 
+#include <limits.h>
+#include <stdlib.h>
+
 bool dtr_cart_fs_path_ok(const char *rel)
 {
     if (rel == NULL || rel[0] == '\0' || rel[0] == '/' || rel[0] == '\\') {
@@ -195,4 +198,39 @@ char *dtr_cart_fs_find_cart_file(const char *dir)
         return NULL;
     }
     return state.found;
+}
+
+bool dtr_cart_fs_absolute(const char *path, char *out, size_t out_size)
+{
+    char *cwd;
+    int   written;
+
+    if (path == NULL || out == NULL || out_size == 0) {
+        return false;
+    }
+    out[0] = '\0';
+#if defined(_WIN32)
+    if (_fullpath(out, path, out_size) != NULL) {
+        return true;
+    }
+#elif !defined(__EMSCRIPTEN__)
+    {
+        char resolved[PATH_MAX];
+
+        if (realpath(path, resolved) != NULL) {
+            return SDL_strlcpy(out, resolved, out_size) < out_size;
+        }
+    }
+#endif
+    if (path[0] == '/' || path[0] == '\\' || (path[0] != '\0' && path[1] == ':')) {
+        return SDL_strlcpy(out, path, out_size) < out_size;
+    }
+    cwd = SDL_GetCurrentDirectory();
+    if (cwd == NULL) {
+        return false;
+    }
+    // SDL_GetCurrentDirectory ends with a separator
+    written = SDL_snprintf(out, out_size, "%s%s", cwd, path);
+    SDL_free(cwd);
+    return written >= 0 && (size_t)written < out_size;
 }

@@ -769,6 +769,9 @@ hp = math.clamp(hp - dmg, 0, maxHp);
 | `has`    | `key`        | `bool`                  | Check whether a key exists   |
 | `delete` | `key`        | —                       | Delete a key                 |
 
+Saves are kept by where the cart is, not by its title: see
+[Persistence](cart-format.md#persistence).
+
 ### Numeric data slots
 
 | Function | Parameters    | Returns | Description                    |

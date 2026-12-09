@@ -353,6 +353,14 @@ Carts can store key-value data via `cart.save()` / `cart.load()` and numeric
 slots via `cart.dset()` / `cart.dget()`. Saved data persists across sessions
 on native builds.
 
+A cart's saves belong to where it is, which the cart can't choose. Natively
+they are kept in `save.json` in the folder
+`SDL_GetPrefPath("dithr", "<title>-<hash>")`, the hash being of the cart's
+absolute path: of its `cart.json`, or of its cart file. Two carts with the same
+title keep separate saves, and a cart can't read another's by taking its title.
+Moving or renaming a cart starts it with no saves. A desktop export's saves
+follow its cart file beside the player.
+
 ## Scaffolding a new cart
 
 ```bash

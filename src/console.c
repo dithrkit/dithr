@@ -484,8 +484,16 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
         SDL_Log("No cart file at '%s', using defaults", cart_path);
         SDL_strlcpy(con->cart->base_path, "./", sizeof(con->cart->base_path));
     }
-    // Parsing cart.json reset the cart: the cart file is attached after it
+    // Parsing cart.json reset the cart: the cart file and origin are set after it
     con->cart->archive = archive;
+    {
+        char origin[4096];
+
+        if (!dtr_cart_fs_absolute(cart_path, origin, sizeof(origin))) {
+            SDL_strlcpy(origin, cart_path, sizeof(origin));
+        }
+        dtr_cart_set_origin(con->cart, origin);
+    }
     if (con->cart->cart_format < 0 || con->cart->cart_format > CONSOLE_CART_FORMAT) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Cannot run %s: it needs a newer dithr (cartFormat %d; this one runs %d)",
