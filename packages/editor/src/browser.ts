@@ -1,13 +1,21 @@
 // ─── File browser ────────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { CW, CH, LINE_H, LINE_PAD, FG, GUTFG, SELBG, HEADBG, HEADFG } from './config.js';
+import { CW, CH, FG, GUTFG, SELBG, HEADBG, HEADFG } from './config.js';
 import { clamp } from './helpers.js';
-import { tabBar, codeShell, editRows, screenRect } from './layout.js';
+import { tabBar, codeShell, screenRect } from './layout.js';
 import { openFile, refreshBrowser } from './buffer.js';
 
+/** A file's row: the list is in the interface's font, not the code's. */
+const rowH = (): number => CH + 2;
+
+/** Number of files that fit in the list. */
+function browserRows(): number {
+    return Math.floor(codeShell().edit.h / rowH());
+}
+
 export function updateBrowser() {
-    const rows = editRows();
+    const rows = browserRows();
     if (key.btnr(key.UP)) st.brIdx = Math.max(0, st.brIdx - 1);
     if (key.btnr(key.DOWN) && st.brEntries.length)
         st.brIdx = Math.min(st.brEntries.length - 1, st.brIdx + 1);
@@ -16,7 +24,7 @@ export function updateBrowser() {
 
     // Mouse click in browser list
     const { edit } = codeShell();
-    const entry = ui.cell(edit, edit.w, LINE_H, {
+    const entry = ui.cell(edit, edit.w, rowH(), {
         firstRow: st.brScroll,
         count: st.brEntries.length,
     });
@@ -57,7 +65,7 @@ export function drawBrowser() {
     // Header
     const tabs = tabBar();
     const { edit } = codeShell();
-    const rows = editRows();
+    const rows = browserRows();
     const right = edit.x + edit.w - 1;
     gfx.rectfill(tabs.x, tabs.y, tabs.x + tabs.w - 1, tabs.y + CH - 1, HEADBG);
     const hdr = `Open: /${st.brDir}  Up/Down select  Enter open  Esc cancel`;
@@ -67,15 +75,15 @@ export function drawBrowser() {
     for (let i = 0; i < rows && st.brScroll + i < st.brEntries.length; i++) {
         const fi = st.brScroll + i;
         const entry = st.brEntries[fi];
-        const py = editY + i * LINE_H;
+        const py = editY + i * rowH();
         if (fi === st.brIdx) {
-            gfx.rectfill(edit.x, py, right, py + LINE_H - 1, SELBG);
+            gfx.rectfill(edit.x, py, right, py + rowH() - 1, SELBG);
         }
         const label = entry.isDir ? `${entry.name}/` : entry.name;
-        gfx.print(label, CW * 2, py + LINE_PAD, fi === st.brIdx ? FG : GUTFG);
+        gfx.print(label, CW * 2, py + 2, fi === st.brIdx ? FG : GUTFG);
     }
 
     if (!st.brEntries.length) {
-        gfx.print('Empty directory', CW * 2, editY + LINE_PAD, GUTFG);
+        gfx.print('Empty directory', CW * 2, editY + 2, GUTFG);
     }
 }

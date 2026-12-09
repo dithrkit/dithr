@@ -130,6 +130,9 @@ static void prv_write_project(const char *cart_json)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_EDITOR_DIR));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_EDITOR_DIR "/cart.json", EDITOR_JSON, strlen(EDITOR_JSON)));
     DTR_ASSERT(SDL_CopyFile(EDITOR_UI_BUNDLE, EDITOR_UI_EDITOR_DIR "/main.js"));
+    // Each test starts with the editor's personal settings at their defaults
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_SETTINGS_DIR));
+    (void)SDL_RemovePath(EDITOR_UI_SETTINGS_DIR "/editor.json");
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", cart_json, strlen(cart_json)));
@@ -140,7 +143,8 @@ static void prv_write_project(const char *cart_json)
 // Start the editor on a project whose cart.json is the text given
 static dtr_console_t *prv_open_project(const char *cart_json)
 {
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR};
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
     dtr_console_t              *con;
 
     prv_write_project(cart_json);
@@ -857,7 +861,7 @@ static void test_no_vim_mode(void)
 /** The width of a character and the height of a line of code in the editor, in pixels */
 static void prv_cell(dtr_console_t *con, int *cw, int *lh)
 {
-    *cw = SDL_atoi(prv_js(con, "config.CW"));
+    *cw = SDL_atoi(prv_js(con, "config.CODE_CW"));
     *lh = SDL_atoi(prv_js(con, "config.LINE_H"));
 }
 
@@ -887,6 +891,67 @@ static void test_code_click_places_cursor(void)
     prv_button(con, SDL_BUTTON_LEFT, false);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor.y, st.anchor.x, st.cy, st.cx].join()"), "3,4,4,9");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_code_font_size(void)
+{
+    dtr_console_t *con = prv_open();
+    int            text[4];
+    int            cw;
+    int            lh;
+
+    // The code is in sm, as the rest of the editor, until a size is chosen
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, config.CODE_CW, config.CW].join()"),
+                      "sm,6,6");
+
+    // Ctrl+= makes only the code's text larger
+    prv_ctrl(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, config.CODE_CW, config.LINE_H].join()"),
+                      "md,8,16");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CW, config.CH].join()"), "6,10");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Code font: md");
+    // The gutter widens with it, and a click finds the character in the new size
+    prv_cell(con, &cw, &lh);
+    prv_area(con, "codeText", text);
+    DTR_ASSERT_EQ_INT(text[0], 5 * 8);
+    prv_click(con, text[0] + (4 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,4");
+
+    // Up to xl, and no further
+    prv_ctrl(con, SDL_SCANCODE_EQUALS);
+    prv_ctrl(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "config.CODE_FONT"), "xl");
+    prv_ctrl(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, st.msg].join()"),
+                      "xl,Code font: xl is the largest");
+
+    // Ctrl+- makes it smaller, down to xs; Ctrl+0 puts the default back
+    for (int step = 0; step < 4; ++step) {
+        prv_ctrl(con, SDL_SCANCODE_MINUS);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, config.CODE_CW, config.LINE_H].join()"),
+                      "xs,5,10");
+    prv_ctrl(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Code font: xs is the smallest");
+    prv_ctrl(con, SDL_SCANCODE_0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "config.CODE_FONT"), "sm");
+    // The interface's text stayed in sm throughout
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CW, config.CH].join()"), "6,10");
+
+    // On the SFX tab Ctrl+- is the code font's too, not the sound's speed as - is
+    (void)prv_js(con, "st.activeTab = 3; globalThis.speed = st.sfxSpeed; 0");
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, st.sfxSpeed === speed].join()"), "xs,true");
+
+    // Without the dev runtime's host there is no settings file
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(dev.settings())"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.settings('{}')"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "try { dev.settings(1); 'no' } catch (e) { e.name }"),
+                      "TypeError");
 
     prv_close(con);
     DTR_PASS();
@@ -1139,13 +1204,14 @@ static void prv_host_send(dtr_host_t *host, SDL_EventType type, int code_or_x, i
 
 static void test_play_edit_and_stop(void)
 {
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
-    dtr_console_t              *game;
-    int                         canvas[4];
-    int                         game_view[4];
-    size_t                      size;
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+    int            canvas[4];
+    int            game_view[4];
+    size_t         size;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -1257,10 +1323,11 @@ static void test_saving(void)
     static const char           SFX[]   = "[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]";
     static const char           MUSIC[] = "[{\"i\": 2, \"ch\": [5, -1, -1, -1], \"f\": 0}]";
     static const char           CODE[]  = "// changed elsewhere\nlet score = 1;\n";
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
-    dtr_console_t              *game;
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -1367,12 +1434,13 @@ static void test_saving_edge_cases(void)
                                 "\"type\": \"tilelayer\", \"data\": [1, 0, 0, 0, 0, 2]}]}";
     static const char SFX[]   = "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]";
     static const char OTHER[] = "[{\"i\": 6, \"n\": [[20, 0, 5, 0]], \"s\": 9}]";
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
-    dtr_console_t              *game;
-    char                       *hex;
-    size_t                      hex_len;
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+    char          *hex;
+    size_t         hex_len;
 
     // A project as dithrkit create makes it: cart.json names no sheet or map
     prv_write_project(CART_JSON);
@@ -1452,10 +1520,11 @@ static void test_music_through_engine(void)
 {
     static const char MUSIC[]           = "[{\"i\": 0, \"ch\": [5, 99, 1.5], \"f\": 7},"
                                           " {\"i\": \"x\", \"ch\": [2]}, {\"i\": 1, \"ch\": \"no\"}]";
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
-    dtr_console_t              *game;
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
 
     prv_write_project(CART_JSON);
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/music.json", MUSIC, strlen(MUSIC)));
@@ -1656,10 +1725,11 @@ static void test_png_sheet_new_colors(void)
     static const char *const    JSON = "{ \"code\": \"dist/main.js\", \"display\": { \"palette\": "
                                        "\"palette.hex\" }, \"sprites\": { \"sheet\": "
                                        "\"sheet.png\" } }\n";
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
-    dtr_console_t              *game;
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
 
     prv_write_project(JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -1746,7 +1816,8 @@ static void prv_resize_window(dtr_host_t *host, int width, int height)
 
 static void test_dividers(void)
 {
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR};
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
     dtr_console_t              *con     = prv_open();
 
     // The host makes .dithr, where the settings go; there is no host here
@@ -1811,9 +1882,10 @@ static void test_dividers(void)
 
 static void test_screen_follows_window(void)
 {
-    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -1875,6 +1947,143 @@ static void test_screen_follows_window(void)
     DTR_PASS();
 }
 
+// Tap a key through the host with Ctrl, and Shift if shift
+static void prv_host_ctrl(dtr_host_t *host, SDL_Scancode code, bool shift)
+{
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LCTRL, 0);
+    if (shift) {
+        prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, 0);
+    }
+    prv_host_tap(host, code);
+    if (shift) {
+        prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
+    }
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LCTRL, 0);
+}
+
+// The editor's personal settings file's text (editor.json), or "" if there is none
+static const char *prv_settings_file(void)
+{
+    static char text[1024];
+    char       *data;
+    size_t      len;
+
+    data = (char *)SDL_LoadFile(EDITOR_UI_SETTINGS_DIR "/editor.json", &len);
+    if (data == NULL) {
+        return "";
+    }
+    SDL_strlcpy(text, data, sizeof(text));
+    SDL_free(data);
+    return text;
+}
+
+static void test_editor_settings(void)
+{
+    static const char           SHARED[] = "{\n"
+                                           "  \"title\": \"Score keeper\",\n"
+                                           "  \"code\": \"dist/main.js\",\n"
+                                           "  \"editor\": { \"indent\": 4 }\n"
+                                           "}\n";
+    static const char           KEPT[] = "{ \"codeFont\": \"lg\", \"uiScale\": 3, \"later\": [1] }";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    // The indent comes from the editor section of cart.json
+    prv_write_project(SHARED);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "settings.indentSetting()"), "4");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.cx = 0; st.cy = 2; 0"), "0");
+    prv_host_tap(host, SDL_SCANCODE_TAB);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(st.buf[2])"), "\"    \"");
+
+    // ... and follows it when cart.json changes on disk; a number out of range is 2
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 3}}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "settings.indentSetting()"), "3");
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 9}}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "settings.indentSetting()"), "2");
+    // ... and when the editor itself saves cart.json, which the host does not report
+    (void)prv_js(editor,
+                 "st.fname = 'cart.json';"
+                 "st.buf = ['{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 4}}']; 0");
+    prv_host_ctrl(host, SDL_SCANCODE_S, false);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.indentSetting(), st.msg].join()"),
+                      "4,Saved cart.json");
+
+    // No settings file yet: nothing is written until a setting changes
+    DTR_ASSERT_EQ_STR(prv_settings_file(), "");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, false);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "config.CODE_FONT"), "md");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(JSON.parse(dev.settings()))"),
+                      "{\"codeFont\":\"md\",\"uiScale\":0}");
+
+    // Ctrl+Shift+= steps the UI scale up from the automatic one, as far as
+    // the window can show: in an 800x450 window, 1x is the largest
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "1");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "0,UI scale: 1x is the largest that fits");
+    prv_resize_window(host, 1700, 1000);
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "2,UI scale: 2x");
+    DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 2") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "2");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "2,UI scale: 2x is the largest that fits");
+    prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), dev.uiScale()].join()"), "1,1");
+    prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "settings.uiScaleSetting()"), "1");
+    // Ctrl+Shift+0 is automatic again
+    prv_host_ctrl(host, SDL_SCANCODE_0, true);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "[settings.uiScaleSetting(), config.CODE_FONT, st.msg].join()"),
+        "0,md,UI scale: automatic");
+    DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 0") != NULL);
+    dtr_host_destroy(host);
+
+    // The settings are the same in every project; keys this version does not
+    // know are kept when it writes the file
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/editor.json", KEPT, strlen(KEPT)));
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/editor.json", KEPT, strlen(KEPT)));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor,
+               "[config.CODE_FONT, settings.uiScaleSetting(), settings.indentSetting()].join()"),
+        "lg,3,2");
+    prv_host_ctrl(host, SDL_SCANCODE_MINUS, false);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(JSON.parse(dev.settings()))"),
+                      "{\"codeFont\":\"md\",\"uiScale\":3,\"later\":[1]}");
+    dtr_host_destroy(host);
+
+    // A file that cannot be read gives the defaults
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/editor.json", "{ oops", 6));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[config.CODE_FONT, settings.uiScaleSetting()].join()"),
+                      "sm,0");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static const char *prv_console(dtr_console_t *editor)
 {
     return prv_js(editor,
@@ -1891,13 +2100,14 @@ static void test_console_panel(void)
                                             "{\"source\":\"types\",\"level\":\"error\","
                                             "\"text\":\"Bad type\",\"file\":\"src/main.ts\","
                                             "\"line\":2,\"col\":5}\n";
-    const dtr_console_options_t options   = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
-    dtr_host_t                 *host;
-    dtr_console_t              *editor;
-    FILE                       *input;
-    dtr_dev_msg_t               msg;
-    int                         clear[4];
-    int                         list[4];
+    const dtr_console_options_t options   = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    FILE          *input;
+    dtr_dev_msg_t  msg;
+    int            clear[4];
+    int            list[4];
 
     prv_write_project(CART_JSON);
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
@@ -2073,6 +2283,7 @@ int main(void)
     DTR_RUN_TEST(test_code_click_places_cursor);
     DTR_RUN_TEST(test_code_double_and_triple_click);
     DTR_RUN_TEST(test_code_click_when_scrolled);
+    DTR_RUN_TEST(test_code_font_size);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_sprite_content_layer);
     DTR_RUN_TEST(test_palette_editing);
@@ -2083,6 +2294,7 @@ int main(void)
     DTR_RUN_TEST(test_png_sheet_new_colors);
     DTR_RUN_TEST(test_dividers);
     DTR_RUN_TEST(test_screen_follows_window);
+    DTR_RUN_TEST(test_editor_settings);
     DTR_RUN_TEST(test_saving);
     DTR_RUN_TEST(test_saving_edge_cases);
     DTR_RUN_TEST(test_map_slow_drag_pans);

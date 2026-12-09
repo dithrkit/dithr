@@ -114,6 +114,13 @@ declare const dev: {
      * the scale in use now.
      */
     uiScale(scale?: number): number;
+    /**
+     * The editor's personal settings file, the same for every project: its
+     * text, or undefined when there is none. Give text to write it instead;
+     * returns whether it was written.
+     */
+    settings(): string | undefined;
+    settings(text: string): boolean;
     /** Console panel messages since the last call, oldest first. */
     messages(): DevMessage[];
 };

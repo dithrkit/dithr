@@ -218,6 +218,7 @@ if (NOT EMSCRIPTEN)
             EDITOR_UI_BUNDLE="${_editor_ui_dir}/main.js"
             EDITOR_UI_EDITOR_DIR="${_editor_ui_dir}/editor"
             EDITOR_UI_CART_DIR="${_editor_ui_dir}/cart"
+            EDITOR_UI_SETTINGS_DIR="${_editor_ui_dir}/settings"
         )
     elseif (DTR_REQUIRE_EDITOR_UI_TESTS)
         message(FATAL_ERROR "test_editor_ui cannot be built: ${_editor_ui_missing}")

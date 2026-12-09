@@ -23,6 +23,7 @@ import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
 import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
+import { loadSharedSettings } from './settings.js';
 
 /** Seconds after an asset's last edit that it is saved. */
 export const AUTOSAVE_DELAY = 0.5;
@@ -284,6 +285,8 @@ function reloadCode(idx: number): void {
 /** Take in project files changed on disk. */
 function onFilesChanged(paths: string[]): void {
     for (const path of paths) {
+        // Its editor section holds the settings shared with the project
+        if (normalPath(path) === 'cart.json') loadSharedSettings();
         if (conflicts.includes(path)) continue;
         const kind = assetOf(path);
         if (kind) {

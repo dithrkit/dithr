@@ -20,6 +20,8 @@
 //   Mod+Tab / Mod+Shift+Tab  Cycle open files
 //   Mod+W   Close current file tab
 //   Home  Smart home (toggle col 0 / first non-blank)
+//   Mod+= / Mod+-  Code text size     Mod+0  Its default
+//   Mod+Shift+= / Mod+Shift+-  UI scale   Mod+Shift+0  Automatic (settings.ts)
 //   Double-click  Select word        Triple-click  Select line
 //
 // Features:  Bracket matching & rainbow colorization, indent guides,
@@ -35,6 +37,9 @@
 /** The size of the built-in font the editor draws its interface in. */
 export const UI_FONT: DithrFontSize = 'sm';
 
+/** The sizes of the built-in font, smallest first. */
+export const FONT_SIZES: DithrFontSize[] = ['xs', 'sm', 'md', 'lg', 'xl'];
+
 // Set by useFont from the font in use: the sizes below are its measures.
 // The xs values are only until the editor starts.
 export let CW = 5; // char advance
@@ -42,10 +47,15 @@ export let CH = 8; // line advance: a line of text and the space below it
 export let TAB_H = 16; // tab bar height in pixels: two lines
 export let FILE_TAB_H = 14; // file tab bar height in pixels
 export let FOOT_H = 14; // footer height in pixels
-export let LINE_H = 10; // code editor line height
-export const LINE_PAD = 2; // vertical text offset within LINE_H
 export let CAP_TOP = 0; // rows above a capital letter in a line of text
 export let CAP_H = 5; // a capital letter's height, which icons beside text match
+
+// The code editor's text has a size of its own, a personal setting (useCodeFont)
+export let CODE_FONT: DithrFontSize = 'sm';
+export let CODE_CW = 5; // char advance in the code
+export let CODE_CH = 8; // line advance in the code
+export let LINE_H = 10; // code editor line height
+export const LINE_PAD = 2; // vertical text offset within LINE_H
 
 /** Where each size's capitals sit in its cells: [rows above, height]. */
 const FONT_CAPS: Record<DithrFontSize, [number, number]> = {
@@ -56,21 +66,38 @@ const FONT_CAPS: Record<DithrFontSize, [number, number]> = {
     xl: [3, 13],
 };
 
+/** The advance and line advance of a size of the built-in font, which is then in use. */
+function measure(size: DithrFontSize): [number, number] {
+    gfx.font(size);
+    // xs's glyphs fill their cells, so lines need two pixels between them;
+    // the larger sizes' cells hold most of that space already
+    return [
+        gfx.textWidth('00') - gfx.textWidth('0'),
+        gfx.textHeight('A') + (size === 'xs' ? 2 : 1),
+    ];
+}
+
 /**
  * Draw the interface's text at a size, and measure everything that holds
  * text in it. Called as the editor starts, before anything is laid out.
  */
 export function useFont(size: DithrFontSize): void {
-    gfx.font(size);
-    CW = gfx.textWidth('00') - gfx.textWidth('0');
-    // xs's glyphs fill their cells, so lines need two pixels between them;
-    // the larger sizes' cells hold most of that space already
-    CH = gfx.textHeight('A') + (size === 'xs' ? 2 : 1);
+    [CW, CH] = measure(size);
     TAB_H = CH * 2;
     FILE_TAB_H = CH * 2 - 2;
     FOOT_H = CH * 2 - 2;
-    LINE_H = CH + 2;
     [CAP_TOP, CAP_H] = FONT_CAPS[size];
+}
+
+/**
+ * Draw the code editor's text at a size, and measure its lines. The
+ * interface's font stays in use: the code editor chooses CODE_FONT to draw.
+ */
+export function useCodeFont(size: DithrFontSize): void {
+    CODE_FONT = size;
+    [CODE_CW, CODE_CH] = measure(size);
+    LINE_H = CODE_CH + 2;
+    gfx.font(UI_FONT);
 }
 
 /** The y to print a line at so its capitals are centred in a row at y, h tall. */
@@ -89,7 +116,12 @@ export const MIN_GAME_H = 64; // ... the game panel at least this tall
 export const MIN_BELOW_H = 48; // ... and the console panel at least this tall
 export const DIVIDER_GRAB = 4; // pixels across a divider that the mouse can grab
 
-export const TAB = '  '; // soft tab (2 spaces)
+export let TAB = '  '; // soft tab: the shared indent setting's spaces (useIndent)
+
+/** Indent code by a number of spaces: a setting shared in cart.json. */
+export function useIndent(spaces: number): void {
+    TAB = ' '.repeat(spaces);
+}
 export const SCROLL_MARGIN = 4; // lines of context kept above/below cursor
 
 // ─── Editor palette ──────────────────────────────────────────────────────────

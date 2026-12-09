@@ -2,6 +2,7 @@
 
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
+import { loadSharedSettings } from './settings.js';
 
 export function selOrdered() {
     if (!st.anchor) return null;
@@ -142,6 +143,10 @@ export function saveFile() {
             st.openFiles[st.fileIdx].savedBuf = st.savedBuf;
         }
         status(`Saved ${st.fname}`);
+        // The host does not report the editor's own writes as changes on disk
+        if (st.fname.replace(/\\/g, '/').replace(/^(\.\/)+/, '') === 'cart.json') {
+            loadSharedSettings();
+        }
     } else {
         status(`Write failed: ${st.fname}`);
     }

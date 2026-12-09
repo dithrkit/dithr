@@ -27,6 +27,22 @@ test("packFiles packs only the listed files in sorted order", (t) => {
     assert.equal(result.dataBuffer.toString(), "{}game");
 });
 
+test("packFiles packs the text given for a path in place of its file", (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-packager-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    fs.writeFileSync(path.join(dir, "cart.json"), '{"editor":{}}');
+    fs.writeFileSync(path.join(dir, "main.js"), "game");
+
+    const result = packFiles(dir, ["cart.json", "main.js"], "/cart", { "cart.json": "{}" });
+
+    assert.deepEqual(result.files, [
+        { filename: "/cart/cart.json", start: 0, end: 2 },
+        { filename: "/cart/main.js", start: 2, end: 6 },
+    ]);
+    assert.equal(result.dataBuffer.toString(), "{}game");
+});
+
 test("generatePackageLoader uses valid exported FS paths", () => {
     const loader = generatePackageLoader("dithr.data", [
         { filename: "/cart/src/main.js", start: 0, end: 4 },

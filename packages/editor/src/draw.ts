@@ -4,6 +4,10 @@ import { st } from './state.js';
 import {
     CW,
     CH,
+    CODE_CW,
+    CODE_CH,
+    CODE_FONT,
+    UI_FONT,
     LINE_H,
     LINE_PAD,
     GUTTER,
@@ -189,7 +193,8 @@ export function drawEditor() {
     // Pre-compute selection bounds once for the entire frame
     const sel = selOrdered();
 
-    // ── Text area ──
+    // ── Text area, in the code's own font ──
+    gfx.font(CODE_FONT);
     for (let r = 0; r < rows; r++) {
         const li = st.oy + r;
         if (li >= st.buf.length) break;
@@ -211,8 +216,8 @@ export function drawEditor() {
             if (hits) {
                 for (let hi = 0; hi < hits.length; hi++) {
                     const idx = hits[hi];
-                    let x0 = gutterPx + (idx - st.ox) * CW;
-                    let x1 = gutterPx + (idx + highlightText.length - st.ox) * CW - 1;
+                    let x0 = gutterPx + (idx - st.ox) * CODE_CW;
+                    let x1 = gutterPx + (idx + highlightText.length - st.ox) * CODE_CW - 1;
                     x0 = clamp(x0, gutterPx, textRight);
                     x1 = clamp(x1, gutterPx, textRight);
                     if (x1 >= x0 && idx + highlightText.length > st.ox && idx < st.ox + cols) {
@@ -229,8 +234,8 @@ export function drawEditor() {
             while (trimEnd > 0 && (line[trimEnd - 1] === ' ' || line[trimEnd - 1] === '\t'))
                 trimEnd--;
             if (trimEnd < line.length && trimEnd >= st.ox) {
-                let x0 = gutterPx + Math.max(0, trimEnd - st.ox) * CW;
-                let x1 = gutterPx + (line.length - st.ox) * CW - 1;
+                let x0 = gutterPx + Math.max(0, trimEnd - st.ox) * CODE_CW;
+                let x1 = gutterPx + (line.length - st.ox) * CODE_CW - 1;
                 x0 = clamp(x0, gutterPx, textRight);
                 x1 = clamp(x1, gutterPx, textRight);
                 if (x1 >= x0) {
@@ -245,7 +250,7 @@ export function drawEditor() {
         while (indentLevel < line.length && line[indentLevel] === ' ') indentLevel++;
         const tabW = TAB.length;
         for (let g = tabW; g < indentLevel; g += tabW) {
-            const gx = gutterPx + (g - st.ox) * CW - 1;
+            const gx = gutterPx + (g - st.ox) * CODE_CW - 1;
             if (gx > gutterPx && gx < textRight + 1 - MINIMAP_W) {
                 for (let dy = 0; dy < LINE_H; dy += 2) {
                     gfx.pset(gx, py + dy, GUIDECOL);
@@ -258,9 +263,9 @@ export function drawEditor() {
         const pad = GUTTER - 1 - num.length;
         if (li === st.cy) {
             gfx.rectfill(0, py, gutterPx - 2, py + LINE_H - 1, GUTBG);
-            gfx.print(num, pad * CW, py + LINE_PAD, CURFG);
+            gfx.print(num, pad * CODE_CW, py + LINE_PAD, CURFG);
         } else {
-            gfx.print(num, pad * CW, py + LINE_PAD, GUTFG);
+            gfx.print(num, pad * CODE_CW, py + LINE_PAD, GUTFG);
         }
 
         // Modified line indicator in gutter
@@ -312,7 +317,7 @@ export function drawEditor() {
                         if (runStr) gfx.print(runStr, runX, py + LINE_PAD, runCol);
                         runStr = ch;
                         runCol = charCol;
-                        runX = gutterPx + vc * CW;
+                        runX = gutterPx + vc * CODE_CW;
                     } else {
                         runStr += ch;
                     }
@@ -335,9 +340,15 @@ export function drawEditor() {
         const mr = matchBracket.y - st.oy;
         const mc = matchBracket.x - st.ox;
         if (mr >= 0 && mr < rows && mc >= 0 && mc < cols) {
-            const mx2 = gutterPx + mc * CW;
+            const mx2 = gutterPx + mc * CODE_CW;
             const my2 = editY + mr * LINE_H;
-            gfx.rectfill(mx2, my2 + LINE_PAD, mx2 + CW - 2, my2 + LINE_PAD + CH - 2, BRACKETBG);
+            gfx.rectfill(
+                mx2,
+                my2 + LINE_PAD,
+                mx2 + CODE_CW - 2,
+                my2 + LINE_PAD + CODE_CH - 2,
+                BRACKETBG,
+            );
             gfx.print(st.buf[matchBracket.y][matchBracket.x], mx2, my2 + LINE_PAD, FG);
         }
     }
@@ -390,12 +401,14 @@ export function drawEditor() {
 
     // ── Cursor ──
     if (st.curOn) {
-        const scrX = gutterPx + (st.cx - st.ox) * CW;
+        const scrX = gutterPx + (st.cx - st.ox) * CODE_CW;
         const scrY = editY + (st.cy - st.oy) * LINE_H;
         if (st.cx >= st.ox && st.cx <= st.ox + cols && st.cy >= st.oy && st.cy < st.oy + rows) {
-            gfx.rectfill(scrX, scrY + LINE_PAD, scrX, scrY + LINE_PAD + CH - 2, CURFG);
+            gfx.rectfill(scrX, scrY + LINE_PAD, scrX, scrY + LINE_PAD + CODE_CH - 2, CURFG);
         }
     }
+
+    gfx.font(UI_FONT);
 
     // ── Status bar ──
     fillRect(footer, FOOTBG);
@@ -461,8 +474,8 @@ export function drawSelection(
     const { text } = codeShell();
     const gutterPx = text.x;
     const textRight = text.x + text.w - 1;
-    let x0 = gutterPx + (sc - st.ox) * CW;
-    let x1 = gutterPx + (ec - st.ox) * CW - 1;
+    let x0 = gutterPx + (sc - st.ox) * CODE_CW;
+    let x1 = gutterPx + (ec - st.ox) * CODE_CW - 1;
     x0 = clamp(x0, gutterPx, textRight);
     x1 = clamp(x1, gutterPx, textRight);
     if (x1 >= x0) {

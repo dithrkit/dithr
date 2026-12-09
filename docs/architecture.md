@@ -312,6 +312,7 @@ reference.
 | `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`) into the game |
 | `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, or 1 to 8); returns the scale in use                               |
+| `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                     |
 
 ### The editor's screen follows the window
 
@@ -415,9 +416,16 @@ a second after an asset's last edit, and always before Play and on quit (the
 sheet as hex. Code is written on Ctrl+S; `dithrkit dev` rebuilds it and the
 game reloads it. Undo stays in memory for the session.
 
+The editor keeps its settings in three places (`packages/editor/src/settings.ts`):
+
+| Whose                   | Settings                                        | Where                                                                                                                                                                                      |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, divider positions, game panel's scale | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                  | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                          | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+
 When the main program is the editor, the host creates the project's `.dithr/`
-folder, where the editor keeps its own settings (`.dithr/editor.json`: the
-tab and the game panel's scale), and watches the project folder
+folder, where the editor keeps its own settings for the project, and watches the project folder
 (`dtr_dev_watch_t`, `src/dev_watch.h`). Every 250 ms it lists the files with
 their modification time and size, skipping `dist/`, `node_modules/`, `.git/`,
 `.dithr/`, other names starting with a dot and editor temporary files, and

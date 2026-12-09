@@ -19,16 +19,19 @@ const path = require("node:path");
  * @param {string} dir        Directory the paths are relative to (e.g. the cart directory)
  * @param {string[]} relPaths POSIX-style paths of the files to pack, relative to dir
  * @param {string} mount      Virtual mount point (e.g. "/cart")
+ * @param {Record<string, string | Buffer>} [contents]  Text to pack in place of a file's, by path
  * @returns {{ dataBuffer: Buffer, files: Array<{filename: string, start: number, end: number}> }}
  */
-function packFiles(dir, relPaths, mount) {
+function packFiles(dir, relPaths, mount, contents = {}) {
     const files = [];
     const chunks = [];
     let offset = 0;
 
     // Sort for deterministic output
     for (const relPath of [...relPaths].sort()) {
-        const data = fs.readFileSync(path.join(dir, ...relPath.split("/")));
+        const data = Object.hasOwn(contents, relPath)
+            ? Buffer.from(contents[relPath])
+            : fs.readFileSync(path.join(dir, ...relPath.split("/")));
         files.push({
             filename: `${mount}/${relPath}`,
             start: offset,

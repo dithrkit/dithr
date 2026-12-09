@@ -67,6 +67,11 @@ my-game/
         "toolbar": "auto", // "auto", true, or false (fullscreen button and attribution footer)
     },
 
+    // --- Editor settings shared with the project (optional; exports leave it out) ---
+    "editor": {
+        "indent": 2, // spaces the code editor indents by, 1 to 8
+    },
+
     // --- Input mappings ---
     "input": {
         "default_mappings": {
@@ -112,6 +117,7 @@ my-game/
 | `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music)) |
 | `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                         |
 | `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                            |
+| `editor.indent`          | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)               |
 | `input.default_mappings` | object | `{}`         | Action name → array of binding strings                              |
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                 |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
@@ -162,6 +168,21 @@ button and the "Made with Dithr" link:
 
 Portals provide their own fullscreen controls and may not allow outbound links,
 so `"auto"` hides the footer in their iframes. Any other value fails the export.
+
+### Editor settings
+
+The `editor` section holds the editor's settings that everyone working on the
+project should share, so it is committed with the project. The runtime does
+not read it, and `dithrkit export` leaves it out of the exported `cart.json`.
+
+| Field    | Default | Description                                                           |
+| -------- | ------- | --------------------------------------------------------------------- |
+| `indent` | 2       | Spaces Tab indents code by in the editor, 1 to 8; other values give 2 |
+
+The editor's personal settings are kept elsewhere: those for one project in
+its git-ignored `.dithr/` folder, and those for every project, such as the UI
+scale and the code's text size, in `dithr/editor.json` in the operating
+system's user settings folder (see the CLI guide).
 
 ### Maps
 

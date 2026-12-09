@@ -156,6 +156,11 @@ typedef struct dtr_console_options {
      * timing from the bundle's cart.json. NULL runs the cart itself.
      */
     const char *editor_dir;
+    /*
+     * Dev runtime only: folder the editor keeps its personal settings in
+     * (dev.settings). NULL is the operating system's user settings folder.
+     */
+    const char *settings_dir;
 } dtr_console_options_t;
 
 // ------------------------------------------------------------------------

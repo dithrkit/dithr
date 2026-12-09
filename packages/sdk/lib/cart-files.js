@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { formatJson } = require("./json-format.js");
 
 // Root-level project files that are never needed by the runtime
 const DEV_ROOT_FILES = new Set([
@@ -17,7 +18,8 @@ const RUNTIME_DATA_EXTENSIONS = new Set([".hex", ".json", ".png", ".txt"]);
 
 // cart.json keys whose values are not runtime file references. Carts made
 // before 0.10 may still carry a buildCommand, which nothing runs any more.
-const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "web"]);
+// The editor section holds the editor's settings shared with the project.
+const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "editor", "web"]);
 
 function isWithin(parent, child) {
     const relative = path.relative(parent, child);
@@ -131,4 +133,22 @@ function isRuntimeFile(cartDir, relPath) {
     }
 }
 
-module.exports = { runtimeFiles, isRuntimeFile };
+/**
+ * The text of cart.json as an export carries it: without its `editor`
+ * section, the editor's settings shared with the project, which a player
+ * never reads. A cart.json with no such section is kept as it is.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @returns {string}
+ */
+function exportedCartJson(cartDir) {
+    const text = fs.readFileSync(path.join(path.resolve(cartDir), "cart.json"), "utf-8");
+    const cart = JSON.parse(text);
+    if (cart === null || typeof cart !== "object" || !Object.hasOwn(cart, "editor")) {
+        return text;
+    }
+    delete cart.editor;
+    return formatJson(cart);
+}
+
+module.exports = { runtimeFiles, isRuntimeFile, exportedCartJson };

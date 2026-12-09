@@ -57,6 +57,7 @@ import {
     updateNewColors,
 } from './palette.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
+import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { updateBrowser, drawBrowser } from './browser.js';
 import { updateSpriteEditor, drawSpriteEditor, saveSpritesToDisk } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, saveMapToDisk, loadMapFromDisk } from './map_editor.js';
@@ -104,8 +105,11 @@ function onTextInput(ch: string) {
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 export function _init(): void {
-    // Text is measured in the font, so it is chosen first
+    // Text is measured in the font, so it is chosen first, with the settings
+    // that size the code's text and the window
     useFont(UI_FONT);
+    loadUserSettings();
+    loadSharedSettings();
     sys.textInput(true);
     evt.on('text:input', onTextInput);
     // The last save, as the window closes
@@ -370,6 +374,9 @@ export function _update(dt: number): void {
         return;
     }
 
+    // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
+    if (updateSettingsKeys()) return;
+
     // Help overlay toggle (F1)
     if (key.btnp(key.F1)) {
         st.helpOverlay = !st.helpOverlay;
@@ -495,6 +502,12 @@ function drawHelpOverlay() {
             '',
             '── Tabs ──',
             `${MOD}+1-5    Code/Spr/Map/SFX/Mus`,
+            '',
+            '── Settings ──',
+            `${MOD}+=/-    Code text size`,
+            `${MOD}+0      Code text default`,
+            `${MOD}+Sh+=/- UI scale`,
+            `${MOD}+Sh+0   UI scale automatic`,
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)

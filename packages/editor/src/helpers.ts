@@ -9,7 +9,7 @@ import {
     TAB_MAP,
     TAB_SFX,
     TAB_MUSIC,
-    CW,
+    CODE_CW,
     LINE_H,
 } from './config.js';
 import { codeShell, editRows, editCols } from './layout.js';
@@ -83,11 +83,11 @@ export function ensureVisible() {
  */
 export function codeCellUnderPointer() {
     const { text } = codeShell();
-    const at = ui.cell(text, CW, LINE_H, {
+    const at = ui.cell(text, CODE_CW, LINE_H, {
         firstCol: st.ox,
         firstRow: st.oy,
         // every column that shows, the one cut off by the right edge included
-        cols: st.ox + Math.ceil(text.w / CW),
+        cols: st.ox + Math.ceil(text.w / CODE_CW),
     });
 
     return at ? { row: clamp(at.row, 0, st.buf.length - 1), col: at.col } : null;

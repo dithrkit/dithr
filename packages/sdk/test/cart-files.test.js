@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { runtimeFiles, isRuntimeFile } = require("../lib/cart-files.js");
+const { exportedCartJson, runtimeFiles, isRuntimeFile } = require("../lib/cart-files.js");
 
 function makeCart(t, cart, files) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-cart-files-"));
@@ -145,4 +145,38 @@ test("isRuntimeFile refuses everything when cart.json is unreadable", (t) => {
     fs.writeFileSync(path.join(dir, "cart.json"), "{ not json");
 
     assert.ok(!isRuntimeFile(dir, "dist/main.js"));
+});
+
+test("runtimeFiles does not take editor settings for file references", (t) => {
+    const { dir } = makeCart(
+        t,
+        { code: "main.js", editor: { note: "notes.md" } },
+        { "main.js": "game", "notes.md": "notes" },
+    );
+
+    assert.deepEqual(runtimeFiles(dir), ["cart.json", "main.js"]);
+});
+
+test("exportedCartJson leaves out the editor section", (t) => {
+    const { dir } = makeCart(
+        t,
+        { title: "Game", code: "main.js", editor: { indent: 4 }, web: { toolbar: false } },
+        { "main.js": "game" },
+    );
+
+    const exported = exportedCartJson(dir);
+    assert.deepEqual(JSON.parse(exported), {
+        title: "Game",
+        code: "main.js",
+        web: { toolbar: false },
+    });
+    assert.ok(exported.endsWith("\n"));
+});
+
+test("exportedCartJson keeps a cart.json with no editor section as it is", (t) => {
+    const { dir } = makeCart(t, { code: "main.js" }, { "main.js": "game" });
+    const text = '{ "code":   "main.js" }\n';
+    fs.writeFileSync(path.join(dir, "cart.json"), text);
+
+    assert.equal(exportedCartJson(dir), text);
 });
