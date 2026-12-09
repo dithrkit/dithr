@@ -213,7 +213,7 @@ static void test_console_reload_roundtrip(void)
     char          *cwd;
     char           js_path[1024];
     const char    *src1 = "globalThis.__rl = 1;";
-    const char    *src2 = "globalThis.__rl = 2;";
+    const char    *src2 = "globalThis.__rl = 2; gfx.font('sm');";
     bool           ok;
 
     con = dtr_console_create("__nonexistent_cart__.json");
@@ -233,10 +233,15 @@ static void test_console_reload_roundtrip(void)
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
 
-    // Mutate source and reload again
+    // Mutate source and reload again; the game had set a font size
+    dtr_gfx_font_size(con->graphics, DTR_FONT_SIZE_LG);
     DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
+
+    // The font size the game had set is kept, as the custom font is, over
+    // one set as the new code loads
+    DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
 
     // Cleanup test file
     SDL_RemovePath(js_path);
@@ -778,6 +783,16 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('sky')"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 2);
+    // A font size is the layer's own, so the interface's text is sized apart
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font('sm'), gfx.textHeight('A')"), 9);
+    DTR_ASSERT_EQ_INT(con->graphics->overlay->font_size, DTR_FONT_SIZE_SM);
+    DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_XS);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('content'), gfx.textHeight('A')"), 6);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font('lg'), dev.layer('ui'), gfx.textHeight('A')"),
+                      9);
+    DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font(), gfx.textHeight('A')"), 6);
+    DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
     // The editor reads, replaces and loads the project's palette
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.palette()[1]"), 0xFF004D);
     DTR_ASSERT_EQ_INT(

@@ -17,7 +17,8 @@
  * The screen, except in the editor (dev runtime), which chooses with
  * dev.layer whether shapes and text go to the content layer (the screen, in
  * the project's palette) or the interface layer above it, in the editor's
- * palette. Sprites, the sheet, the palette and fonts always use the screen.
+ * palette. Sprites, the sheet, the palette and custom fonts always use the
+ * screen; the built-in font's size is the layer's own.
  */
 static dtr_graphics_t *prv_draw_target(JSContext *ctx)
 {
@@ -776,7 +777,28 @@ static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     if (argc == 0) {
-        dtr_gfx_font_reset(GFX(ctx));
+        // The layer's built-in font at xs; a custom font is the screen's
+        GFX(ctx)->custom_font.active = false;
+        dtr_gfx_font_reset(DRAW(ctx));
+    } else if (JS_IsString(argv[0])) {
+        const char     *name;
+        dtr_font_size_t size;
+        bool            known;
+
+        // The second argument is kept for font families
+        if (argc > 1 && !JS_IsUndefined(argv[1])) {
+            return JS_ThrowTypeError(ctx, "gfx.font: there is only one font family");
+        }
+        name = JS_ToCString(ctx, argv[0]);
+        if (name == NULL) {
+            return JS_EXCEPTION;
+        }
+        known = dtr_gfx_font_size_from_name(name, &size);
+        JS_FreeCString(ctx, name);
+        if (!known) {
+            return JS_ThrowRangeError(ctx, "gfx.font: size must be 'xs', 'sm', 'md', 'lg' or 'xl'");
+        }
+        dtr_gfx_font_size(DRAW(ctx), size);
     } else {
         int32_t first_char;
 
