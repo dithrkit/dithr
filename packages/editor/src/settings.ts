@@ -3,9 +3,9 @@
 // Settings live in three places, by whom they belong to:
 //   - personal, for this project: .dithr/editor.json (save.ts: the last tab,
 //     the dividers, the game panel's scale);
-//   - personal, for every project: settings.json in the operating system's
-//     user settings folder, through dev.settings (the UI scale, the code
-//     font's size);
+//   - personal, for every project: dithr/editor.json in the operating
+//     system's user settings folder, through dev.settings (the UI scale, the
+//     code font's size);
 //   - shared with everyone working on the project: the editor section of
 //     cart.json (the indent), which dithrkit export leaves out.
 //

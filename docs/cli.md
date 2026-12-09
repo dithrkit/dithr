@@ -59,9 +59,17 @@ edits half a second after you stop, and code on Ctrl+S. It reloads project
 files changed by other programs, asking first when it has unsaved edits to
 one, and keeps its own settings in the project's `.dithr/` folder, which
 `dithrkit create` adds to `.gitignore`. Settings for every project, the UI
-scale and the code's text size, are kept in the operating system's user
-settings folder, and settings shared with the project in the `editor` section
-of `cart.json`, which exports leave out. `dithrkit run` and
+scale and the code's text size, are kept in `editor.json` in dithr's folder of
+the operating system's user settings, beside the games' saves:
+
+| OS      | File                                              |
+| ------- | ------------------------------------------------- |
+| macOS   | `~/Library/Application Support/dithr/editor.json` |
+| Windows | `%APPDATA%\dithr\editor.json`                     |
+| Linux   | `~/.local/share/dithr/editor.json`                |
+
+Settings shared with the project go in the `editor` section of `cart.json`,
+which exports leave out. `dithrkit run` and
 exports use `dithr`, the player runtime, which has no editor or hot reload.
 
 The project's own TypeScript compiler checks types in the background

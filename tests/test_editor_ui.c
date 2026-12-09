@@ -132,7 +132,7 @@ static void prv_write_project(const char *cart_json)
     DTR_ASSERT(SDL_CopyFile(EDITOR_UI_BUNDLE, EDITOR_UI_EDITOR_DIR "/main.js"));
     // Each test starts with the editor's personal settings at their defaults
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_SETTINGS_DIR));
-    (void)SDL_RemovePath(EDITOR_UI_SETTINGS_DIR "/settings.json");
+    (void)SDL_RemovePath(EDITOR_UI_SETTINGS_DIR "/editor.json");
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", cart_json, strlen(cart_json)));
@@ -1961,14 +1961,14 @@ static void prv_host_ctrl(dtr_host_t *host, SDL_Scancode code, bool shift)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LCTRL, 0);
 }
 
-// The editor's personal settings file's text, or "" if there is none
+// The editor's personal settings file's text (editor.json), or "" if there is none
 static const char *prv_settings_file(void)
 {
     static char text[1024];
     char       *data;
     size_t      len;
 
-    data = (char *)SDL_LoadFile(EDITOR_UI_SETTINGS_DIR "/settings.json", &len);
+    data = (char *)SDL_LoadFile(EDITOR_UI_SETTINGS_DIR "/editor.json", &len);
     if (data == NULL) {
         return "";
     }
@@ -2055,9 +2055,9 @@ static void test_editor_settings(void)
 
     // The settings are the same in every project; keys this version does not
     // know are kept when it writes the file
-    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/settings.json", KEPT, strlen(KEPT)));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/editor.json", KEPT, strlen(KEPT)));
     prv_write_project(CART_JSON);
-    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/settings.json", KEPT, strlen(KEPT)));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/editor.json", KEPT, strlen(KEPT)));
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(host);
     editor = dtr_host_main(host);
@@ -2073,7 +2073,7 @@ static void test_editor_settings(void)
 
     // A file that cannot be read gives the defaults
     prv_write_project(CART_JSON);
-    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/settings.json", "{ oops", 6));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_SETTINGS_DIR "/editor.json", "{ oops", 6));
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(host);
     editor = dtr_host_main(host);

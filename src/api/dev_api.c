@@ -390,8 +390,9 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
 /*
  * The file the editor keeps its personal settings in, the same for every
- * project: settings.json in the settings_dir option's folder, or else in the
- * operating system's user settings folder. False when there is none.
+ * project: editor.json in the settings_dir option's folder, or else in dithr's
+ * folder in the operating system's user settings folder, beside the folders of
+ * the games' saves. False when there is none.
  */
 static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
 {
@@ -402,8 +403,8 @@ static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
     int         written;
 
     if (dir == NULL) {
-        // Carts keep their saves beside it, in dithr/<title>/save.json
-        pref = SDL_GetPrefPath("dithr", "editor");
+        // With no organisation, the folder is <user settings>/dithr/
+        pref = SDL_GetPrefPath(NULL, "dithr");
         if (pref == NULL) {
             return false;
         }
@@ -411,7 +412,7 @@ static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
     }
     len     = SDL_strlen(dir);
     sep     = len > 0 && (dir[len - 1] == '/' || dir[len - 1] == '\\') ? "" : "/";
-    written = SDL_snprintf(out, out_sz, "%s%ssettings.json", dir, sep);
+    written = SDL_snprintf(out, out_sz, "%s%seditor.json", dir, sep);
     SDL_free(pref);
     return written > 0 && (size_t)written < out_sz;
 }

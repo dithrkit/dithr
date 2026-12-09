@@ -181,7 +181,8 @@ not read it, and `dithrkit export` leaves it out of the exported `cart.json`.
 
 The editor's personal settings are kept elsewhere: those for one project in
 its git-ignored `.dithr/` folder, and those for every project, such as the UI
-scale and the code's text size, in the operating system's user settings folder.
+scale and the code's text size, in `dithr/editor.json` in the operating
+system's user settings folder (see the CLI guide).
 
 ### Maps
 

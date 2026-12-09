@@ -418,11 +418,11 @@ game reloads it. Undo stays in memory for the session.
 
 The editor keeps its settings in three places (`packages/editor/src/settings.ts`):
 
-| Whose                   | Settings                                        | Where                                                                                                                                   |
-| ----------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Personal, per project   | Last tab, divider positions, game panel's scale | `.dithr/editor.json` in the project                                                                                                     |
-| Personal, everywhere    | UI scale, the code's text size                  | `settings.json` in `SDL_GetPrefPath("dithr", "editor")`, through `dev.settings` (the `settings_dir` console option moves it, for tests) |
-| Shared with the project | Indent                                          | The `editor` section of `cart.json`, which exports leave out                                                                            |
+| Whose                   | Settings                                        | Where                                                                                                                                                                                      |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, divider positions, game panel's scale | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                  | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                          | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
