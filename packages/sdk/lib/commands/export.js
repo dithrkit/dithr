@@ -7,6 +7,7 @@ const { getBinaryPath } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
 const { exportedCartJson, runtimeFiles } = require("../cart-files.js");
 const { cartFileName, writeCartFile } = require("../cart-writer.js");
+const { writeDesktopExport } = require("../desktop-export.js");
 const { packFiles, generatePackageLoader } = require("../packager.js");
 const {
     initializeShell,
@@ -208,65 +209,22 @@ function exportWeb(cart, out, shellOverride) {
 }
 
 function exportDesktop(cart, out) {
-    const cartDir = path.dirname(cartJson);
-    const destCart = path.join(out, "cart");
-    if (wouldReplaceCart(destCart, cartDir)) {
-        console.error(`Refusing to export into ${out}: ${destCart} would replace the cart itself.`);
-        console.error("Choose another --out folder.");
-        process.exit(1);
-    }
-
     const binary = getBinaryPath();
-
-    fs.mkdirSync(out, { recursive: true });
-
-    // Copy binary
-    const binaryName = path.basename(binary);
-    const destBinary = path.join(out, binaryName);
-    fs.copyFileSync(binary, destBinary);
-
-    // Make executable on Unix
-    if (process.platform !== "win32") {
-        fs.chmodSync(destBinary, 0o755);
-    }
-
-    // Copy the cart's runtime files
-    fs.rmSync(destCart, { recursive: true, force: true });
-    for (const relPath of listRuntimeFiles(cartDir)) {
-        const destPath = path.join(destCart, ...relPath.split("/"));
-        fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        if (relPath === "cart.json") {
-            fs.writeFileSync(destPath, exportedCartJson(cartDir, { sealed }));
-        } else {
-            fs.copyFileSync(path.join(cartDir, ...relPath.split("/")), destPath);
-        }
+    let written;
+    try {
+        written = writeDesktopExport(path.dirname(cartJson), out, binary, {
+            title: cart.title,
+            sealed,
+        });
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
     }
 
     console.log(`Desktop export created in ${out}/`);
     console.log("Files:");
-    console.log(`  ${binaryName}`);
-    console.log("  cart/");
-}
-
-/**
- * True when clearing `destCart` would delete the cart folder (or a folder
- * containing it), e.g. `--out ..` run from a cart folder named `cart`.
- */
-function wouldReplaceCart(destCart, cartDir) {
-    // Nothing to delete if it does not exist. Otherwise compare the folders
-    // themselves (device + inode), walking up from the cart, so symlinks
-    // (macOS /var -> /private/var) and letter case on case-insensitive disks
-    // (`Cart` vs `cart`) cannot hide a match.
-    if (!fs.existsSync(destCart)) return false;
-    const target = fs.statSync(destCart);
-    let dir = fs.realpathSync(cartDir);
-    for (;;) {
-        const stat = fs.statSync(dir);
-        if (stat.dev === target.dev && stat.ino === target.ino) return true;
-        const parent = path.dirname(dir);
-        if (parent === dir) return false;
-        dir = parent;
-    }
+    console.log(`  ${written.binaryName}`);
+    console.log(`  ${written.cartName}`);
 }
 
 function listRuntimeFiles(cartDir) {

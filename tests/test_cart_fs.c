@@ -208,6 +208,48 @@ static void test_png_from_memory(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// The cart file beside a desktop export's player
+// ------------------------------------------------------------------
+
+#define TEST_FIND "test_cart_fs_find/"
+
+static void test_find_cart_file(void)
+{
+    char *found;
+
+    DTR_ASSERT_NULL(dtr_cart_fs_find_cart_file(NULL));
+    DTR_ASSERT_NULL(dtr_cart_fs_find_cart_file("test_cart_fs_nowhere/"));
+    DTR_ASSERT(SDL_CreateDirectory(TEST_FIND "folder.dithr"));
+    // Not cart files: a folder, other names, and a bare extension
+    DTR_ASSERT(SDL_SaveFile(TEST_FIND "notes.txt", "x", 1));
+    DTR_ASSERT(SDL_SaveFile(TEST_FIND "old.dithr.bak", "x", 1));
+    DTR_ASSERT(SDL_SaveFile(TEST_FIND ".dithr", "x", 1));
+    DTR_ASSERT_NULL(dtr_cart_fs_find_cart_file(TEST_FIND));
+
+    DTR_ASSERT(SDL_SaveFile(TEST_FIND "My Game.DITHR", "x", 1));
+    found = dtr_cart_fs_find_cart_file(TEST_FIND);
+    DTR_ASSERT_NOT_NULL(found);
+    DTR_ASSERT_EQ_STR(found, TEST_FIND "My Game.DITHR");
+    SDL_free(found);
+
+    // Two are ambiguous: neither runs
+    DTR_ASSERT(SDL_SaveFile(TEST_FIND "other.dithr", "x", 1));
+    DTR_ASSERT_NULL(dtr_cart_fs_find_cart_file(TEST_FIND));
+    DTR_ASSERT(SDL_SaveFile(TEST_FIND "third.dithr", "x", 1));
+    DTR_ASSERT_NULL(dtr_cart_fs_find_cart_file(TEST_FIND));
+
+    (void)SDL_RemovePath(TEST_FIND "third.dithr");
+    (void)SDL_RemovePath(TEST_FIND "other.dithr");
+    (void)SDL_RemovePath(TEST_FIND "My Game.DITHR");
+    (void)SDL_RemovePath(TEST_FIND ".dithr");
+    (void)SDL_RemovePath(TEST_FIND "old.dithr.bak");
+    (void)SDL_RemovePath(TEST_FIND "notes.txt");
+    (void)SDL_RemovePath(TEST_FIND "folder.dithr");
+    (void)SDL_RemovePath(TEST_FIND);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("cart_fs");
@@ -218,6 +260,7 @@ int main(void)
     DTR_RUN_TEST(test_load_code_folder);
     DTR_RUN_TEST(test_load_size_limit);
     DTR_RUN_TEST(test_png_from_memory);
+    DTR_RUN_TEST(test_find_cart_file);
 
     (void)SDL_RemovePath(TEST_DIR "/sub/a.txt");
     (void)SDL_RemovePath(TEST_DIR "/sub");

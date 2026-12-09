@@ -74,6 +74,17 @@ bool dtr_cart_fs_entry_name(const char *rel, char *name, size_t name_size);
 void *
 dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *rel, size_t *size);
 
+/**
+ * \brief           The one cart file in a folder, as a desktop export ships it
+ *
+ * Looks for files named `*.dithr`, in any case, directly in \p dir. Several
+ * are ambiguous: none is chosen, and the names are logged.
+ *
+ * \param[in]       dir: The folder, ending with a separator, as SDL_GetBasePath gives it
+ * \return          The cart file's path, to free with SDL_free, or NULL
+ */
+char *dtr_cart_fs_find_cart_file(const char *dir);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
