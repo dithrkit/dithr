@@ -91,7 +91,7 @@ reloads:
 
 If `_save()` returns `undefined` (or is not defined), `_restore()` is not
 called. The engine also auto-preserves camera, palette, draw state, custom
-font, and draw list across reloads.
+font, font size, and draw list across reloads.
 
 ```js
 function _save() {
@@ -138,14 +138,15 @@ gfx.print("HP: 100", 2, 5, 7);
 
 ### Text
 
-| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                                             |
-| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                             |
-| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                            |
-| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                   |
-| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                         |
-| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in 4×6 font |
+| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                            |
+| ---------------- | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                                                 |
+| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                 |
+| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                |
+| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                       |
+| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                             |
+| `font`           | `size`                                       | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). Any other size throws a `RangeError`. A second argument is kept for font families and throws a `TypeError` for now                                                                                              |
+| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs` |
 
 ```js
 // Centre a label on screen
@@ -155,6 +156,29 @@ gfx.print(msg, (320 - w) / 2, 87, 7);
 
 // The same label at three times the size
 gfx.print(msg, (320 - w * 3) / 2, 81, 7, 3);
+```
+
+The built-in font comes in five sizes. Each letter takes the same width, and
+each line the same height:
+
+| Size | Letter advance | Line height | Glyphs                     |
+| ---- | -------------- | ----------- | -------------------------- |
+| `xs` | 5              | 6           | 4×6, the default for games |
+| `sm` | 6              | 9           | from the X11 font 6x9      |
+| `md` | 8              | 13          | from the X11 font 8x13     |
+| `lg` | 9              | 15          | from the X11 font 9x15     |
+| `xl` | 10             | 20          | from the X11 font 10x20    |
+
+The `sm` to `xl` glyphs come from the public-domain X11 misc-fixed fonts.
+Their line height includes the space between lines. `textWidth` and
+`textHeight` measure in the current size, and the size is kept across a code
+reload. A custom font set with the second form is used in place of the size
+until `gfx.font(size)` or `gfx.font()` is called.
+
+```js
+gfx.font("lg");
+gfx.print("PAUSED", 10, 10, 7);
+gfx.font("xs");
 ```
 
 ### Sprites

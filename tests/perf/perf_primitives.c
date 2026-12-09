@@ -37,6 +37,15 @@ int main(void)
     DTR_BENCH("print 40 chars at 2x", 20000, 100, {
         dtr_gfx_print_scaled(gfx, "The quick brown fox jumps over the lazy", 4, 80, 7, 2);
     });
+    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_SM);
+    DTR_BENCH("print 40 chars sm", 20000, 100, {
+        dtr_gfx_print(gfx, "The quick brown fox jumps over the lazy", 4, 80, 7);
+    });
+    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_MD);
+    DTR_BENCH("print 30 chars md", 20000, 100, {
+        dtr_gfx_print(gfx, "The quick brown fox jumps over", 4, 80, 7);
+    });
+    dtr_gfx_font_reset(gfx);
 
     DTR_BENCH("flip_to (320x180 palette->RGBA)", 5000, 50, { dtr_gfx_flip_to(gfx, out); });
 

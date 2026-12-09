@@ -1026,7 +1026,6 @@ static bool prv_layout_read(prv_layout_state_t *lay, JSValueConst spec)
 static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     prv_layout_state_t lay;
-    dtr_console_t     *con;
     JSValue            out;
     int32_t            idx;
     bool               solved;
@@ -1039,9 +1038,8 @@ static JSValue js_ui_layout(JSContext *ctx, JSValueConst this_val, int argc, JSV
         return JS_ThrowTypeError(ctx, "ui.layout: rect must be an object");
     }
 
-    con       = dtr_api_get_console(ctx);
     lay.ctx   = ctx;
-    lay.gfx   = con->graphics;
+    lay.gfx   = dtr_api_draw_target(ctx); // Text is measured in the layer it is drawn in
     lay.count = 0;
     lay.depth = 0;
     lay.nodes = DTR_CALLOC(DTR_UI_FLEX_MAX_NODES, sizeof(dtr_ui_flex_node_t));

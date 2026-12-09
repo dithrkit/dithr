@@ -159,6 +159,7 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->clip_y       = 0;
     gfx->clip_w       = gfx->width;
     gfx->clip_h       = gfx->height;
+    gfx->font_size    = DTR_FONT_SIZE_XS;
 
     // Identity palettes
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
@@ -1663,6 +1664,75 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
     }
 }
 
+/** A size of the built-in font */
+typedef struct prv_face {
+    const uint16_t *rows; /**< h rows per glyph, from DTR_FONT_FIRST; bit (w - 1) is the left */
+    int32_t         w;    /**< Cell width */
+    int32_t         h;    /**< Cell height, and the line height */
+    int32_t         gap;  /**< Pixels the text adds after each cell */
+} prv_face_t;
+
+/** The built-in font at a size */
+static prv_face_t prv_builtin_face(dtr_font_size_t size)
+{
+    prv_face_t face;
+
+    switch (size) {
+        case DTR_FONT_SIZE_SM:
+            face.rows = &DTR_FONT_SM_DATA[0][0];
+            face.w    = DTR_FONT_SM_W;
+            face.h    = DTR_FONT_SM_H;
+            face.gap  = 0;
+            break;
+        case DTR_FONT_SIZE_MD:
+            face.rows = &DTR_FONT_MD_DATA[0][0];
+            face.w    = DTR_FONT_MD_W;
+            face.h    = DTR_FONT_MD_H;
+            face.gap  = 0;
+            break;
+        case DTR_FONT_SIZE_LG:
+            face.rows = &DTR_FONT_LG_DATA[0][0];
+            face.w    = DTR_FONT_LG_W;
+            face.h    = DTR_FONT_LG_H;
+            face.gap  = 0;
+            break;
+        case DTR_FONT_SIZE_XL:
+            face.rows = &DTR_FONT_XL_DATA[0][0];
+            face.w    = DTR_FONT_XL_W;
+            face.h    = DTR_FONT_XL_H;
+            face.gap  = 0;
+            break;
+        case DTR_FONT_SIZE_XS:
+        case DTR_FONT_SIZE_COUNT:
+        default:
+            face.rows = &DTR_FONT_DATA[0][0];
+            face.w    = DTR_FONT_W;
+            face.h    = DTR_FONT_H;
+            face.gap  = 1;
+            break;
+    }
+    return face;
+}
+
+/**
+ * \brief           The current font's cell size, and the gap the text adds after each cell
+ */
+static void
+prv_font_metrics(const dtr_graphics_t *gfx, int32_t *cell_w, int32_t *cell_h, int32_t *gap)
+{
+    if (gfx->custom_font.active) {
+        *cell_w = gfx->custom_font.char_w;
+        *cell_h = gfx->custom_font.char_h;
+        *gap    = 1;
+    } else {
+        prv_face_t face = prv_builtin_face(gfx->font_size);
+
+        *cell_w = face.w;
+        *cell_h = face.h;
+        *gap    = face.gap;
+    }
+}
+
 /** What drawing one string's glyphs needs: the clip in screen pixels (inclusive) and more */
 typedef struct prv_text_ctx {
     int32_t  left;
@@ -1675,13 +1745,16 @@ typedef struct prv_text_ctx {
 } prv_text_ctx_t;
 
 /**
- * \brief           Draw a built-in font glyph at a screen position, one pixel per font pixel
+ * \brief           Draw a glyph of cell_w by cell_h pixels at a screen position, one pixel per
+ *                  font pixel; inlined with constant sizes, so each size's loops unroll
  */
-static void prv_draw_glyph(const dtr_graphics_t *gfx,
-                           const prv_text_ctx_t *txt,
-                           const unsigned char  *glyph,
-                           int32_t               scr_x0,
-                           int32_t               scr_y0)
+static inline void prv_draw_glyph_cells(const dtr_graphics_t *gfx,
+                                        const prv_text_ctx_t *txt,
+                                        const uint16_t       *glyph,
+                                        int32_t               scr_x0,
+                                        int32_t               scr_y0,
+                                        int32_t               cell_w,
+                                        int32_t               cell_h)
 {
     // Copies: a store through a uint8_t pointer could change *txt, so its
     // fields would be read again for every pixel
@@ -1693,24 +1766,27 @@ static void prv_draw_glyph(const dtr_graphics_t *gfx,
     const uint8_t  col    = txt->col;
     uint8_t *const fbuf   = gfx->framebuffer;
     const int32_t  fb_w   = txt->fb_w;
+    const uint32_t left_b = 1U << (cell_w - 1);
 
-    for (int32_t row = 0; row < DTR_FONT_H; ++row) {
+    for (int32_t row = 0; row < cell_h; ++row) {
         int32_t  scr_y;
         uint8_t *dst_row;
         uint16_t row_pat;
+        uint32_t bits;
 
+        bits  = glyph[row];
         scr_y = scr_y0 + row;
-        if (scr_y < top || scr_y > bottom) {
+        if (bits == 0 || scr_y < top || scr_y > bottom) {
             continue;
         }
 
         dst_row = &fbuf[(ptrdiff_t)scr_y * fb_w];
         row_pat = prv_row_pattern(pat, scr_y);
 
-        for (int32_t bit = 0; bit < DTR_FONT_W; ++bit) {
+        for (int32_t bit = 0; bit < cell_w; ++bit) {
             int32_t scr_x;
 
-            if (!(glyph[row] & (0x8 >> bit))) {
+            if (!(bits & (left_b >> bit))) {
                 continue;
             }
             scr_x = scr_x0 + bit;
@@ -1725,11 +1801,36 @@ static void prv_draw_glyph(const dtr_graphics_t *gfx,
 }
 
 /**
+ * \brief           Draw a built-in font glyph at a screen position, one pixel per font pixel
+ */
+static void prv_draw_glyph(const dtr_graphics_t *gfx,
+                           const prv_text_ctx_t *txt,
+                           const prv_face_t     *face,
+                           const uint16_t       *glyph,
+                           int32_t               scr_x0,
+                           int32_t               scr_y0)
+{
+    // Each size with its own constants
+    if (face->w == DTR_FONT_W && face->h == DTR_FONT_H) {
+        prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_W, DTR_FONT_H);
+    } else if (face->w == DTR_FONT_SM_W && face->h == DTR_FONT_SM_H) {
+        prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_SM_W, DTR_FONT_SM_H);
+    } else if (face->w == DTR_FONT_MD_W && face->h == DTR_FONT_MD_H) {
+        prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_MD_W, DTR_FONT_MD_H);
+    } else if (face->w == DTR_FONT_LG_W && face->h == DTR_FONT_LG_H) {
+        prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_LG_W, DTR_FONT_LG_H);
+    } else {
+        prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, face->w, face->h);
+    }
+}
+
+/**
  * \brief           Draw a built-in font glyph with each font pixel a scale-by-scale block
  */
 static void prv_draw_glyph_scaled(const dtr_graphics_t *gfx,
                                   const prv_text_ctx_t *txt,
-                                  const unsigned char  *glyph,
+                                  const prv_face_t     *face,
+                                  const uint16_t       *glyph,
                                   int32_t               scr_x0,
                                   int32_t               scr_y0,
                                   int32_t               scale)
@@ -1744,8 +1845,11 @@ static void prv_draw_glyph_scaled(const dtr_graphics_t *gfx,
     const uint8_t  col    = txt->col;
     uint8_t *const fbuf   = gfx->framebuffer;
     const int32_t  fb_w   = txt->fb_w;
+    const int32_t  cell_w = face->w;
+    const int32_t  cell_h = face->h;
+    const uint16_t left_b = (uint16_t)(1U << (cell_w - 1));
 
-    for (int32_t row = 0; row < DTR_FONT_H; ++row) {
+    for (int32_t row = 0; row < cell_h; ++row) {
         if (glyph[row] == 0) {
             continue;
         }
@@ -1762,8 +1866,8 @@ static void prv_draw_glyph_scaled(const dtr_graphics_t *gfx,
             dst_row = &fbuf[(ptrdiff_t)scr_y * fb_w];
             row_pat = prv_row_pattern(pat, scr_y);
 
-            for (int32_t bit = 0; bit < DTR_FONT_W; ++bit) {
-                if (!(glyph[row] & (0x8 >> bit))) {
+            for (int32_t bit = 0; bit < cell_w; ++bit) {
+                if (!(glyph[row] & (left_b >> bit))) {
                     continue;
                 }
                 for (int32_t sub_x = 0; sub_x < scale; ++sub_x) {
@@ -1798,6 +1902,10 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
     const char    *ptr;
     int32_t        cw;
     int32_t        ch;
+    int32_t        cell_w;
+    int32_t        cell_h;
+    int32_t        gap;
+    prv_face_t     face;
     prv_text_ctx_t txt;
 
     if (scale < 1) {
@@ -1805,16 +1913,12 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
     } else if (scale > DTR_GFX_MAX_TEXT_SCALE) {
         scale = DTR_GFX_MAX_TEXT_SCALE;
     }
-    ox = x;
+    ox   = x;
+    face = prv_builtin_face(gfx->font_size);
+    prv_font_metrics(gfx, &cell_w, &cell_h, &gap);
     // The advance and the line height, at the scale; a custom font's cell may be huge
-    cw = (int32_t)prv_clamp64(
-        ((int64_t)(gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W) + 1) * scale,
-        0,
-        INT32_MAX);
-    ch = (int32_t)prv_clamp64(
-        (int64_t)(gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H) * scale,
-        0,
-        INT32_MAX);
+    cw = (int32_t)prv_clamp64(((int64_t)cell_w + gap) * scale, 0, INT32_MAX);
+    ch = (int32_t)prv_clamp64((int64_t)cell_h * scale, 0, INT32_MAX);
     prv_get_clip_bounds(gfx, &txt.left, &txt.top, &txt.right, &txt.bottom);
     txt.fb_w = gfx->width;
     txt.pat  = gfx->fill_pattern;
@@ -1851,23 +1955,20 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
             // Early reject entire glyph
             scr_x0 = prv_screen_x(gfx, x);
             scr_y0 = prv_screen_y(gfx, y);
-            if (scr_x0 + (DTR_FONT_W * scale) - 1 < txt.left || scr_x0 > txt.right ||
-                scr_y0 + (DTR_FONT_H * scale) - 1 < txt.top || scr_y0 > txt.bottom) {
+            if (scr_x0 + (face.w * scale) - 1 < txt.left || scr_x0 > txt.right ||
+                scr_y0 + (face.h * scale) - 1 < txt.top || scr_y0 > txt.bottom) {
                 x = prv_add_sat(x, cw);
                 continue;
             }
 
             {
-                const unsigned char *glyph;
-                int32_t              glyph_idx;
+                const uint16_t *glyph;
 
-                glyph_idx = chr - DTR_FONT_FIRST;
-                glyph     = DTR_FONT_DATA[glyph_idx];
-
+                glyph = &face.rows[(ptrdiff_t)(chr - DTR_FONT_FIRST) * face.h];
                 if (scale == 1) {
-                    prv_draw_glyph(gfx, &txt, glyph, scr_x0, scr_y0);
+                    prv_draw_glyph(gfx, &txt, &face, glyph, scr_x0, scr_y0);
                 } else {
-                    prv_draw_glyph_scaled(gfx, &txt, glyph, scr_x0, scr_y0, scale);
+                    prv_draw_glyph_scaled(gfx, &txt, &face, glyph, scr_x0, scr_y0, scale);
                 }
             }
         }
@@ -1890,17 +1991,19 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
 {
     const char *ptr;
     int32_t     cw;
+    int32_t     ch;
+    int32_t     gap;
     int32_t     line_w;
     int32_t     max_w;
 
-    cw     = gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W;
+    prv_font_metrics(gfx, &cw, &ch, &gap);
     line_w = 0;
     max_w  = 0;
 
     for (ptr = str; *ptr != '\0'; ++ptr) {
         if ((uint8_t)*ptr == '\n') {
             if (line_w > 0) {
-                line_w -= 1;
+                line_w -= gap;
             }
             if (line_w > max_w) {
                 max_w = line_w;
@@ -1908,10 +2011,10 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
             line_w = 0;
             continue;
         }
-        line_w += cw + 1;
+        line_w += cw + gap;
     }
     if (line_w > 0) {
-        line_w -= 1;
+        line_w -= gap;
     }
     if (line_w > max_w) {
         max_w = line_w;
@@ -1922,10 +2025,12 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
 int32_t dtr_gfx_text_height(dtr_graphics_t *gfx, const char *str)
 {
     const char *ptr;
+    int32_t     cw;
     int32_t     ch;
+    int32_t     gap;
     int32_t     lines;
 
-    ch    = gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H;
+    prv_font_metrics(gfx, &cw, &ch, &gap);
     lines = 1;
 
     for (ptr = str; *ptr != '\0'; ++ptr) {
@@ -1942,17 +2047,17 @@ int32_t dtr_gfx_text_height(dtr_graphics_t *gfx, const char *str)
  * Measure the pixel width of the next word in *src (up to first whitespace or
  * end-of-string).  Does not advance *src.
  */
-static int32_t prv_word_width(int32_t cw, const char *src)
+static int32_t prv_word_width(int32_t cw, int32_t gap, const char *src)
 {
     int32_t     w   = 0;
     const char *ptr = src;
 
     while (*ptr != '\0' && *ptr != ' ' && *ptr != '\t' && *ptr != '\n') {
-        w += cw + 1;
+        w += cw + gap;
         ++ptr;
     }
     if (w > 0) {
-        w -= 1; // no trailing inter-char gap
+        w -= gap; // no trailing inter-char gap
     }
     return w;
 }
@@ -1971,6 +2076,7 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
 {
     int32_t     cw;
     int32_t     ch;
+    int32_t     gap;
     int32_t     x;
     int32_t     y;
     const char *ptr;
@@ -1980,8 +2086,7 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
         max_w = 1;
     }
 
-    cw           = gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W;
-    ch           = gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H;
+    prv_font_metrics(gfx, &cw, &ch, &gap);
     x            = ox;
     y            = oy;
     glyph_buf[1] = '\0';
@@ -2007,8 +2112,8 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
 
         // Space: check if next word still fits on this line
         if (c == ' ' || c == '\t') {
-            int32_t space_w   = cw + 1;
-            int32_t next_word = prv_word_width(cw, ptr + 1);
+            int32_t space_w   = cw + gap;
+            int32_t next_word = prv_word_width(cw, gap, ptr + 1);
 
             if (next_word > 0 && (int64_t)x + space_w + next_word - 1 > (int64_t)ox + max_w - 1) {
                 // Soft wrap — skip the space
@@ -2034,7 +2139,7 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
             glyph_buf[0] = (char)c;
             dtr_gfx_print(gfx, glyph_buf, x, y, col);
         }
-        x = prv_add_sat(x, cw + 1);
+        x = prv_add_sat(x, cw + gap);
         ++ptr;
     }
 
@@ -2095,7 +2200,30 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
 
 void dtr_gfx_font_reset(dtr_graphics_t *gfx)
 {
+    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_XS);
+}
+
+void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size)
+{
     gfx->custom_font.active = false;
+    gfx->font_size =
+        (size >= DTR_FONT_SIZE_XS && size < DTR_FONT_SIZE_COUNT) ? size : DTR_FONT_SIZE_XS;
+}
+
+bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size)
+{
+    static const char *const names[DTR_FONT_SIZE_COUNT] = {"xs", "sm", "md", "lg", "xl"};
+
+    if (name == NULL) {
+        return false;
+    }
+    for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
+        if (strcmp(name, names[i]) == 0) {
+            *size = (dtr_font_size_t)i;
+            return true;
+        }
+    }
+    return false;
 }
 
 // ------------------------------------------------------------------

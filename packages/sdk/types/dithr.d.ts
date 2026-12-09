@@ -126,6 +126,19 @@ interface DithrGfx {
     printWrapped(text: string, x: number, y: number, maxW: number, col?: number): number;
     /** Measure the pixel height printWrapped would consume without drawing. */
     textWrapHeight(text: string, maxW: number): number;
+    /**
+     * Use the built-in font at a size. xs (the default) has 4×6 glyphs, a
+     * 5-pixel letter advance and 6-pixel lines; sm, md, lg and xl advance 6,
+     * 8, 9 and 10 pixels per letter, with 9, 13, 15 and 20-pixel lines.
+     * Throws a RangeError for any other size. The second argument is kept
+     * for font families: passing it throws a TypeError for now.
+     */
+    font(size: "xs" | "sm" | "md" | "lg" | "xl", family?: undefined): void;
+    /**
+     * Use a custom monospaced font drawn on the sprite sheet, in place of the
+     * built-in one until `font(size)` or `font()`. With no arguments, go back
+     * to the built-in font at xs.
+     */
     font(
         sx?: number,
         sy?: number,

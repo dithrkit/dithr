@@ -1111,6 +1111,7 @@ bool dtr_console_reload(dtr_console_t *con)
 
     // Custom font snapshot
     dtr_custom_font_t saved_custom_font = {0};
+    dtr_font_size_t   saved_font_size   = DTR_FONT_SIZE_XS;
 
     if (con == NULL) {
         return false;
@@ -1190,6 +1191,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(saved_screen_pal, con->graphics->screen_pal, sizeof(saved_screen_pal));
         SDL_memcpy(saved_transparent, con->graphics->transparent, sizeof(saved_transparent));
         saved_custom_font = con->graphics->custom_font;
+        saved_font_size   = con->graphics->font_size;
     }
 
     // ---- 2c. Snapshot fixed-update accumulator ----
@@ -1317,6 +1319,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(con->graphics->screen_pal, saved_screen_pal, sizeof(saved_screen_pal));
         SDL_memcpy(con->graphics->transparent, saved_transparent, sizeof(saved_transparent));
         con->graphics->custom_font = saved_custom_font;
+        con->graphics->font_size   = saved_font_size;
 
         // Reset draw list in case reload hit mid-batch
         con->graphics->draw_list.active = false;

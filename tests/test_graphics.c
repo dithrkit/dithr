@@ -1528,6 +1528,158 @@ DTR_GFX_TEST(test_gfx_print_scaled_custom_font, 32, 32)
     DTR_PASS();
 }
 
+/** Each built-in size: its cells, the gap after each and its glyph rows */
+typedef struct test_face {
+    const char     *name;
+    dtr_font_size_t size;
+    int32_t         cell_w;
+    int32_t         cell_h;
+    int32_t         gap;
+    const uint16_t *rows;
+} test_face_t;
+
+static const test_face_t TEST_FACES[DTR_FONT_SIZE_COUNT] = {
+    {"xs", DTR_FONT_SIZE_XS, DTR_FONT_W, DTR_FONT_H, 1, &DTR_FONT_DATA[0][0]},
+    {"sm", DTR_FONT_SIZE_SM, DTR_FONT_SM_W, DTR_FONT_SM_H, 0, &DTR_FONT_SM_DATA[0][0]},
+    {"md", DTR_FONT_SIZE_MD, DTR_FONT_MD_W, DTR_FONT_MD_H, 0, &DTR_FONT_MD_DATA[0][0]},
+    {"lg", DTR_FONT_SIZE_LG, DTR_FONT_LG_W, DTR_FONT_LG_H, 0, &DTR_FONT_LG_DATA[0][0]},
+    {"xl", DTR_FONT_SIZE_XL, DTR_FONT_XL_W, DTR_FONT_XL_H, 0, &DTR_FONT_XL_DATA[0][0]},
+};
+
+/** Whether the face's glyph for chr has the pixel at x, y of its cell */
+static bool prv_face_pixel(const test_face_t *face, char chr, int32_t x, int32_t y)
+{
+    uint16_t row = face->rows[((chr - DTR_FONT_FIRST) * face->cell_h) + y];
+
+    return (row & (1U << (face->cell_w - 1 - x))) != 0;
+}
+
+DTR_GFX_TEST(test_gfx_font_sizes, 64, 48)
+{
+    dtr_font_size_t size;
+
+    // The names
+    for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
+        size = DTR_FONT_SIZE_COUNT;
+        DTR_ASSERT(dtr_gfx_font_size_from_name(TEST_FACES[i].name, &size));
+        DTR_ASSERT_EQ_INT(size, TEST_FACES[i].size);
+    }
+    DTR_ASSERT(!dtr_gfx_font_size_from_name("XL", &size));
+    DTR_ASSERT(!dtr_gfx_font_size_from_name("", &size));
+    DTR_ASSERT(!dtr_gfx_font_size_from_name("xxl", &size));
+    DTR_ASSERT(!dtr_gfx_font_size_from_name(NULL, &size));
+
+    // The default is xs
+    DTR_ASSERT_EQ_INT(gfx->font_size, DTR_FONT_SIZE_XS);
+
+    for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
+        const test_face_t *face    = &TEST_FACES[i];
+        int32_t            advance = face->cell_w + face->gap;
+        int32_t            lit     = 0;
+
+        dtr_gfx_font_size(gfx, face->size);
+        DTR_ASSERT_EQ_INT(gfx->font_size, face->size);
+
+        // Every pixel of "A&" at 1, 2 is the glyphs' own, cell after cell
+        dtr_gfx_cls(gfx, 0);
+        DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "A&", 1, 2, 7), advance * 2);
+        for (int32_t y = 0; y < 48; ++y) {
+            for (int32_t x = 0; x < 64; ++x) {
+                int32_t gx   = x - 1;
+                int32_t gy   = y - 2;
+                bool    want = false;
+
+                if (gy >= 0 && gy < face->cell_h && gx >= 0 && gx < advance * 2 &&
+                    gx % advance < face->cell_w) {
+                    want = prv_face_pixel(face, gx < advance ? 'A' : '&', gx % advance, gy);
+                }
+                DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], want ? 7 : 0);
+                lit += want ? 1 : 0;
+            }
+        }
+        DTR_ASSERT(lit > 10);
+
+        // Measured in the same cells; a new line is one cell further down
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "A&"), (advance * 2) - face->gap);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "A\nBCD"), (advance * 3) - face->gap);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A\nB"), face->cell_h * 2);
+        dtr_gfx_print(gfx, "A\nB", 0, 0, 7);
+        DTR_ASSERT_EQ_INT(gfx->cursor_y, face->cell_h);
+
+        // Wrapped: two words fit side by side only in their full width
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_wrap_height(gfx, "ab cd", (advance * 5) - face->gap),
+                          face->cell_h);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_wrap_height(gfx, "ab cd", (advance * 5) - face->gap - 1),
+                          face->cell_h * 2);
+
+        // Clipped, partly off the screen too
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_clip(gfx, 2, 3, 3, 4);
+        dtr_gfx_print(gfx, "@@@@", -2, -1, 7);
+        for (int32_t y = 0; y < 48; ++y) {
+            for (int32_t x = 0; x < 64; ++x) {
+                bool inside = x >= 2 && x < 5 && y >= 3 && y < 7;
+
+                if (!inside) {
+                    DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], 0);
+                }
+            }
+        }
+        dtr_gfx_clip_reset(gfx);
+    }
+
+    // At a scale, each pixel of the size is a block
+    {
+        uint8_t one[64 * 48];
+
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_SM);
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_print(gfx, "Hg", 0, 0, 7);
+        memcpy(one, gfx->framebuffer, sizeof(one));
+        dtr_gfx_cls(gfx, 0);
+        DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "Hg", 0, 0, 7, 2), DTR_FONT_SM_W * 4);
+        for (int32_t y = 0; y < DTR_FONT_SM_H * 2; ++y) {
+            for (int32_t x = 0; x < DTR_FONT_SM_W * 4; ++x) {
+                DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], one[((y / 2) * 64) + (x / 2)]);
+            }
+        }
+    }
+
+    // A custom font is used in place of the size until a size is set again
+    {
+        uint8_t sheet_data[2 * 2] = {5, 5, 5, 5};
+
+        gfx->sheet.pixels = sheet_data;
+        gfx->sheet.width  = 2;
+        gfx->sheet.height = 2;
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_LG);
+        dtr_gfx_font(gfx, 0, 0, 2, 2, '!', 1);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "!"), 2);
+        DTR_ASSERT_EQ_INT(gfx->font_size, DTR_FONT_SIZE_LG);
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_MD);
+        DTR_ASSERT(!gfx->custom_font.active);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "!"), DTR_FONT_MD_H);
+
+        // Reset is xs, and a size out of range is xs
+        dtr_gfx_font(gfx, 0, 0, 2, 2, '!', 1);
+        dtr_gfx_font_reset(gfx);
+        DTR_ASSERT(!gfx->custom_font.active);
+        DTR_ASSERT_EQ_INT(gfx->font_size, DTR_FONT_SIZE_XS);
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_XL);
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_COUNT);
+        DTR_ASSERT_EQ_INT(gfx->font_size, DTR_FONT_SIZE_XS);
+        dtr_gfx_font_size(gfx, (dtr_font_size_t)-1);
+        DTR_ASSERT_EQ_INT(gfx->font_size, DTR_FONT_SIZE_XS);
+
+        // A reset of the draw state, as the engine's own screens do, is xs too
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_SM);
+        dtr_gfx_reset(gfx);
+        DTR_ASSERT_EQ_INT(gfx->font_size, DTR_FONT_SIZE_XS);
+        gfx->sheet.pixels = NULL;
+    }
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Sprite drawing
 // ------------------------------------------------------------------
@@ -3808,6 +3960,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_print_empty);
     DTR_RUN_TEST(test_gfx_print_scaled);
     DTR_RUN_TEST(test_gfx_print_scaled_custom_font);
+    DTR_RUN_TEST(test_gfx_font_sizes);
     DTR_RUN_TEST(test_gfx_spr_basic);
     DTR_RUN_TEST(test_gfx_spr_null_sheet);
     DTR_RUN_TEST(test_gfx_spr_out_of_range);

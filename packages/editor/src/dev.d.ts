@@ -46,7 +46,8 @@ declare const dev: {
      * The layer shapes and text are drawn into: 'ui', the interface layer in
      * the editor palette (colour 0 shows the content below), or 'content',
      * the screen in the project's palette. Sprites and tiles always draw into
-     * the content layer. Returns the layer now in use.
+     * the content layer. Each layer keeps its own gfx.font size. Returns the
+     * layer now in use.
      */
     layer(name?: DevLayer): DevLayer;
     /** Colours in the project's palette. */

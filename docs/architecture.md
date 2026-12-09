@@ -296,7 +296,7 @@ reference.
 
 | Call                                 | Does                                                                                                |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`; returns which                                        |
+| `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which     |
 | `dev.paletteSize()`                  | Colours in the project's palette                                                                    |
 | `dev.palette()`                      | The project's palette, as `0xRRGGBB` numbers                                                        |
 | `dev.setPalette(colors)`             | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                       |

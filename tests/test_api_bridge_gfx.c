@@ -527,6 +527,38 @@ static bool prv_throws(test_ctx_t *tc, const char *expr, const char *name)
     return prv_eval_bool(tc, code);
 }
 
+static void test_gfx_font_size(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    // A size by name; the text is measured in its cells
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
+    prv_eval_void(tc, "gfx.font('md')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 13);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('AB')"), 16);
+    prv_eval_void(tc, "gfx.font('xl', undefined)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 20);
+
+    // A custom font from the sheet takes over, until a size is set again
+    prv_eval_void(tc, "gfx.font(0, 0, 8, 7)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 7);
+    prv_eval_void(tc, "gfx.font('sm')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 9);
+
+    // No argument is xs again
+    prv_eval_void(tc, "gfx.font()");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
+
+    // Not a size: a RangeError; a family, kept for later: a TypeError
+    DTR_ASSERT(prv_throws(tc, "gfx.font('XL')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mono')", "TypeError"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // The editor's sprite tab: a 17 px tab row, 160 px sheet, 2 px divider, 14 px footer
 static void test_ui_layout_editor_shell(void)
 {
@@ -1583,6 +1615,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_rect);
     DTR_RUN_TEST(test_gfx_circ);
     DTR_RUN_TEST(test_gfx_print);
+    DTR_RUN_TEST(test_gfx_font_size);
     DTR_RUN_TEST(test_gfx_text_width);
     DTR_RUN_TEST(test_gfx_clip);
     DTR_RUN_TEST(test_gfx_camera);
