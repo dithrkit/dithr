@@ -181,34 +181,40 @@
             var Module = {
                 canvas: document.getElementById("canvas"),
                 setStatus: function (text) {
-                    // Emscripten calls this with "Downloading data... (x/y)" or ""
+                    // "Downloading data... (x/y)" for a build with its cart preloaded,
+                    // or a message such as a cart that failed to load
                     var m = text.match(/(\d+)\/(\d+)/);
                     var fill = document.getElementById("progress-fill");
+                    var status = document.getElementById("splash-status");
                     if (m) {
                         var pct = ((parseInt(m[1]) / parseInt(m[2])) * 100).toFixed(0);
                         if (fill) fill.style.width = pct + "%";
-                    } else if (text !== "") {
-                        // Messages such as a failed download
-                        var status = document.getElementById("splash-status");
-                        if (status) status.textContent = text;
-                    } else {
-                        // Loading complete
-                        if (fill) fill.style.width = "100%";
-                        var splash = document.getElementById("splash");
-                        if ("ontouchstart" in window) {
-                            document.getElementById("touch-start").style.display = "block";
-                            splash.addEventListener("click", function () {
-                                splash.classList.add("hidden");
-                            });
-                            splash.addEventListener("touchend", function () {
-                                splash.classList.add("hidden");
-                            });
-                        } else {
-                            splash.classList.add("hidden");
-                        }
+                    } else if (status && text && text !== "Running...") {
+                        status.textContent = text;
                     }
                 },
             };
+            window.addEventListener("dithr:progress", function (event) {
+                var fill = document.getElementById("progress-fill");
+                var pct = ((event.detail.loaded / event.detail.total) * 100).toFixed(0);
+                if (fill) fill.style.width = pct + "%";
+            });
+            window.addEventListener("dithr:ready", function () {
+                var fill = document.getElementById("progress-fill");
+                var splash = document.getElementById("splash");
+                if (fill) fill.style.width = "100%";
+                if ("ontouchstart" in window) {
+                    document.getElementById("touch-start").style.display = "block";
+                    splash.addEventListener("click", function () {
+                        splash.classList.add("hidden");
+                    });
+                    splash.addEventListener("touchend", function () {
+                        splash.classList.add("hidden");
+                    });
+                } else {
+                    splash.classList.add("hidden");
+                }
+            });
         </script>
 
         {{{ DITHR_SCRIPTS }}}
