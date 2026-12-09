@@ -7,3 +7,7 @@ package-lock.json
 tests/editor_ui/project/map.json
 tests/editor_ui/project/music.json
 tests/editor_ui/project/sfx.json
+# Written by the editor as it saves them; test_editor_ui checks they round-trip
+examples/lamplighter/map.json
+examples/lamplighter/music.json
+examples/lamplighter/sfx.json

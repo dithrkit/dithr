@@ -32,6 +32,9 @@
 #ifndef EDITOR_UI_CART_DIR
 #error "EDITOR_UI_CART_DIR must be defined at compile time"
 #endif
+#ifndef EDITOR_UI_EXAMPLE_DIR
+#error "EDITOR_UI_EXAMPLE_DIR must be defined at compile time"
+#endif
 
 // The editor bundle's cart.json. The window is as large as the framebuffer,
 // so one window pixel is one pixel.
@@ -71,6 +74,7 @@ static const char *const CART_FILES[] = {
     "cart.json",
     "dist/main.js",
     "src/main.ts",
+    "src/darkness.ts",
     ".dithr/editor.json",
     ".dithr/unsaved-sfx.json",
     ".dithr",
@@ -519,6 +523,107 @@ static void test_png_sheet_saves_as_png(void)
     SDL_free(data);
     prv_close(con);
     prv_remove_project_dir("sheet.png");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// The flagship example is an editor project
+// ------------------------------------------------------------------
+
+// The example's files that the editor reads and writes
+static const char *const EXAMPLE_FILES[] = {
+    "palette.hex",
+    "sprites.hex",
+    "flags.hex",
+    "map.json",
+    "sfx.json",
+    "music.json",
+};
+
+static bool prv_same_file(const char *path_a, const char *path_b)
+{
+    void  *data_a;
+    void  *data_b;
+    size_t len_a;
+    size_t len_b;
+    bool   same;
+
+    data_a = SDL_LoadFile(path_a, &len_a);
+    data_b = SDL_LoadFile(path_b, &len_b);
+    same = data_a != NULL && data_b != NULL && len_a == len_b && memcmp(data_a, data_b, len_a) == 0;
+    SDL_free(data_a);
+    SDL_free(data_b);
+    return same;
+}
+
+/*
+ * Open examples/lamplighter in the editor: its sheet, flags, map, sound and
+ * music load, every tab draws, and saving writes the same files back.
+ */
+static void test_opens_the_flagship_example(void)
+{
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+    dtr_console_t              *con;
+    char                        from[1024];
+    char                        to[1024];
+    size_t                      idx;
+    int                         tab;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CopyFile(EDITOR_UI_EXAMPLE_DIR "/cart.json", EDITOR_UI_CART_DIR "/cart.json"));
+    DTR_ASSERT(
+        SDL_CopyFile(EDITOR_UI_EXAMPLE_DIR "/src/main.ts", EDITOR_UI_CART_DIR "/src/main.ts"));
+    DTR_ASSERT(SDL_CopyFile(EDITOR_UI_EXAMPLE_DIR "/src/darkness.ts",
+                            EDITOR_UI_CART_DIR "/src/darkness.ts"));
+    for (idx = 0; idx < sizeof(EXAMPLE_FILES) / sizeof(EXAMPLE_FILES[0]); ++idx) {
+        snprintf(from, sizeof(from), "%s/%s", EDITOR_UI_EXAMPLE_DIR, EXAMPLE_FILES[idx]);
+        snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FILES[idx]);
+        DTR_ASSERT(SDL_CopyFile(from, to));
+    }
+
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT(con != NULL);
+    DTR_ASSERT(con->is_editor);
+    con->running = true;
+    prv_frames(con, 3);
+
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// Lamplighter");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.height()].join()"), "61,34");
+    // The start is on a floor cell: sprite 3, stored as 4
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(4, 2)"), "4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.objects('moth').length"), "6");
+    // A lamp is solid; a lit lamp's glass is orange
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(6)"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(58, 2)"), "9");
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(8).speed"), "16");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.get(0).sfx.join()"), "8,9,-1,-1");
+
+    // Every tab draws it
+    for (tab = 0; tab < 5; ++tab) {
+        prv_ctrl(con, (SDL_Scancode)(SDL_SCANCODE_1 + tab));
+        prv_frames(con, 2);
+    }
+
+    // Save all writes back what it read
+    for (idx = 0; idx < sizeof(EXAMPLE_FILES) / sizeof(EXAMPLE_FILES[0]); ++idx) {
+        snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FILES[idx]);
+        (void)SDL_RemovePath(to);
+    }
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    for (idx = 0; idx < sizeof(EXAMPLE_FILES) / sizeof(EXAMPLE_FILES[0]); ++idx) {
+        if (SDL_strcmp(EXAMPLE_FILES[idx], "palette.hex") == 0) {
+            continue;
+        }
+        snprintf(from, sizeof(from), "%s/%s", EDITOR_UI_EXAMPLE_DIR, EXAMPLE_FILES[idx]);
+        snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FILES[idx]);
+        if (!prv_same_file(from, to)) {
+            fprintf(stderr, "  saved differently: %s\n", EXAMPLE_FILES[idx]);
+        }
+        DTR_ASSERT(prv_same_file(from, to));
+    }
+
+    prv_close(con);
     DTR_PASS();
 }
 
@@ -2533,6 +2638,7 @@ int main(void)
     DTR_RUN_TEST(test_opens_the_cart_source);
     DTR_RUN_TEST(test_saves_to_project_files);
     DTR_RUN_TEST(test_png_sheet_saves_as_png);
+    DTR_RUN_TEST(test_opens_the_flagship_example);
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
     DTR_RUN_TEST(test_prompt_caret);

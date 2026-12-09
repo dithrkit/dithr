@@ -179,6 +179,42 @@ async function installProjectDependencies(projectDir) {
     }
 }
 
+/**
+ * The flagship example, made of the editor's files, exports to the web and
+ * the desktop with the published SDK, and the desktop export runs.
+ */
+function exportFlagship(projectDir) {
+    const example = path.join(__dirname, "..", "examples", "lamplighter");
+    const flagship = path.join(workDir, "lamplighter");
+    fs.rmSync(flagship, { recursive: true, force: true });
+    fs.mkdirSync(path.join(flagship, "src"), { recursive: true });
+    for (const file of [
+        "cart.json",
+        "palette.hex",
+        "sprites.hex",
+        "flags.hex",
+        "map.json",
+        "sfx.json",
+        "music.json",
+    ]) {
+        fs.copyFileSync(path.join(example, file), path.join(flagship, file));
+    }
+    for (const file of fs.readdirSync(path.join(example, "src"))) {
+        fs.copyFileSync(path.join(example, "src", file), path.join(flagship, "src", file));
+    }
+
+    const cli = path.join(projectDir, "node_modules", "@dithrkit", "sdk", "bin", "dithrkit.js");
+    run(process.execPath, [cli, "export", "--web", "--out", "build/web"], flagship);
+    run(process.execPath, [cli, "export", "--desktop", "--out", "build/desktop"], flagship);
+    for (const dir of ["build/web", "build/desktop"]) {
+        const carts = fs.readdirSync(path.join(flagship, dir)).filter((f) => f.endsWith(".dithr"));
+        if (carts.length !== 1) throw new Error(`The flagship's ${dir} has ${carts.length} carts`);
+    }
+    assertFile(path.join(flagship, "build/web/index.html"));
+    const binary = path.join(flagship, "build/desktop", isWindows ? "dithr.exe" : "dithr");
+    run(binary, ["--headless", "--frames", "120"], flagship);
+}
+
 async function main() {
     fs.mkdirSync(workDir, { recursive: true });
     await waitForPackages();
@@ -246,6 +282,8 @@ async function main() {
     if (fs.readdirSync(path.join(projectDir, "build/desktop")).some((f) => f.includes("dev"))) {
         throw new Error("Desktop export includes the dev runtime");
     }
+
+    exportFlagship(projectDir);
 
     console.log(`Published @dithrkit packages ${version} passed consumer E2E in ${workDir}`);
 }
