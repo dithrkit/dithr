@@ -234,6 +234,21 @@ dtr_graphics_t *dtr_gfx_create(int32_t width, int32_t height);
 void            dtr_gfx_destroy(dtr_graphics_t *gfx);
 void            dtr_gfx_reset(dtr_graphics_t *gfx);
 
+/**
+ * \brief           Give the screen a new size
+ *
+ * The framebuffer, its RGBA buffer and the overlay are made again at the new
+ * size and cleared to colour 0. The clip rectangle becomes the whole screen;
+ * the rest of the drawing state, the palette and the sprite sheet stay.
+ *
+ * \param[in]       gfx: Graphics state
+ * \param[in]       width: New width, 1 or more
+ * \param[in]       height: New height, 1 or more
+ * \return          false, leaving the screen as it was, for a size under 1 or
+ *                  no memory
+ */
+bool dtr_gfx_resize(dtr_graphics_t *gfx, int32_t width, int32_t height);
+
 // ------------------------------------------------------------------------
 // Core drawing
 // ------------------------------------------------------------------------

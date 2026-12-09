@@ -278,6 +278,19 @@ typedef enum dtr_asset_kind {
 void dtr_console_push_assets(dtr_console_t *dst, const dtr_console_t *src, uint32_t kinds);
 
 /**
+ * \brief           Give the console's screen a new size, as the editor's does with its window
+ *
+ * The screen is cleared; sys.width() and sys.height() return the new size,
+ * and touch positions follow it. Call between frames. The caller tells the
+ * program (sys:resize).
+ *
+ * \param[in]       width: New width, 1 or more
+ * \param[in]       height: New height, 1 or more
+ * \return          false, leaving the size as it was, for a size under 1 or no memory
+ */
+bool dtr_console_resize(dtr_console_t *con, int32_t width, int32_t height);
+
+/**
  * \brief           Return sizeof(dtr_console_t) as seen by the library
  * \return          Struct size in bytes
  */

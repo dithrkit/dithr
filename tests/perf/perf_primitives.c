@@ -7,6 +7,7 @@
 #include "graphics.h"
 #include "perf_harness.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #define FB_W 320
@@ -39,5 +40,33 @@ int main(void)
 
     free(out);
     dtr_gfx_destroy(gfx);
+
+    /*
+     * The editor's frame at the sizes its screen takes as the window grows:
+     * palette to RGBA, with the interface layer composited over the content.
+     * Half the interface is colour 0, where the content shows through.
+     */
+    {
+        static const int32_t SIZES[][2] = {{800, 450}, {1280, 720}, {1920, 1080}};
+
+        for (size_t idx = 0; idx < sizeof(SIZES) / sizeof(SIZES[0]); ++idx) {
+            int32_t         width  = SIZES[idx][0];
+            int32_t         height = SIZES[idx][1];
+            dtr_graphics_t *screen = dtr_gfx_create(width, height);
+            dtr_graphics_t *layer  = dtr_gfx_overlay(screen);
+            uint32_t       *argb   = (uint32_t *)malloc((size_t)width * (size_t)height * 4u);
+            char            name[64];
+
+            dtr_gfx_cls(screen, 5);
+            dtr_gfx_rectfill(layer, 0, 0, width / 2 - 1, height - 1, DTR_OVERLAY_PANEL);
+            snprintf(name, sizeof(name), "editor frame %dx%d (flip + layer)", width, height);
+            DTR_BENCH(name, 500, 20, {
+                dtr_gfx_flip_to(screen, argb);
+                dtr_gfx_rgba_to_argb(argb, (size_t)width * (size_t)height);
+            });
+            free(argb);
+            dtr_gfx_destroy(screen);
+        }
+    }
     DTR_PERF_END();
 }

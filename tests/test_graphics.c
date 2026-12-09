@@ -3558,6 +3558,49 @@ static void test_gfx_create_zero_size(void)
     DTR_PASS();
 }
 
+static void test_gfx_resize(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    dtr_graphics_t *layer;
+
+    dtr_gfx_cls(gfx, 3);
+    gfx->color = 5;
+    dtr_gfx_clip(gfx, 2, 2, 4, 4);
+    layer = dtr_gfx_overlay(gfx);
+    DTR_ASSERT_NOT_NULL(layer);
+    dtr_gfx_pset(layer, 1, 1, DTR_OVERLAY_RED);
+
+    DTR_ASSERT(dtr_gfx_resize(gfx, 200, 100));
+    DTR_ASSERT_EQ_INT(gfx->width, 200);
+    DTR_ASSERT_EQ_INT(gfx->height, 100);
+    // Cleared, with the whole screen to draw on; the drawing colour stays
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 200);
+    DTR_ASSERT_EQ_INT(gfx->clip_h, 100);
+    DTR_ASSERT_EQ_INT(gfx->color, 5);
+    dtr_gfx_pset(gfx, 199, 99, 7);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 199, 99), 7);
+    // The overlay follows
+    DTR_ASSERT(gfx->overlay == layer);
+    DTR_ASSERT_EQ_INT(layer->width, 200);
+    DTR_ASSERT_EQ_INT(layer->framebuffer[1 * 200 + 1], 0);
+    dtr_gfx_pset(layer, 199, 99, DTR_OVERLAY_RED);
+    dtr_gfx_flip(gfx);
+    DTR_ASSERT_EQ_INT((int32_t)gfx->pixels[99 * 200 + 199], (int32_t)0xFF004DFFu);
+
+    // The same size changes nothing; a size under 1 is refused
+    dtr_gfx_pset(gfx, 0, 0, 7);
+    DTR_ASSERT(dtr_gfx_resize(gfx, 200, 100));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 7);
+    DTR_ASSERT(!dtr_gfx_resize(gfx, 0, 100));
+    DTR_ASSERT(!dtr_gfx_resize(gfx, 200, -1));
+    DTR_ASSERT(!dtr_gfx_resize(NULL, 10, 10));
+    DTR_ASSERT_EQ_INT(gfx->width, 200);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Text measurement
 // ------------------------------------------------------------------
@@ -3737,6 +3780,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_map_draw_viewport_offset);
     DTR_RUN_TEST(test_gfx_map_draw_nonsquare_tiles);
     DTR_RUN_TEST(test_gfx_create_zero_size);
+    DTR_RUN_TEST(test_gfx_resize);
     DTR_RUN_TEST(test_gfx_text_width_and_height);
 
     DTR_TEST_END();

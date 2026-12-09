@@ -65,8 +65,7 @@
   the editor, at the largest whole scale that fits or a fixed scale, and takes
   the keyboard until you click the editor; Esc or Stop ends it. While it plays, edits to sprites, flags, maps and
   sound effects show in the game at once, saved code reloads it, and
-  everything the game changed is discarded when it stops. The editor's screen
-  is now 800×450.
+  everything the game changed is discarded when it stops.
 - The editor keeps its settings for a project, now including the game panel's
   scale, in `.dithr/editor.json` instead of `editor-prefs.json` in the project
   folder. `dithrkit create` adds `.dithr/` to `.gitignore`; an old
@@ -79,6 +78,11 @@
   project's own palette, and its interface in a fixed palette of 16 colours, so
   a project palette can use all 256 colours. The engine's own screens (errors,
   pause, the reload toast, `sys.drawFps`) use the same 16 colours.
+- The editor's screen follows its window: resizing the window gives the editor
+  more room instead of letterboxing a fixed screen. The screen is drawn at a
+  whole-number UI scale, chosen for the display (2 on a 1080p display, 4 on
+  4K), and is never smaller than 800×450. The window opens at 800×450 times
+  that scale.
 - The player runs at the cart's target frame rate: `timing.fps` in
   `cart.json` (default 60), or `sys.setTargetFps`. It used to run as fast as it
   could on the desktop, using a whole CPU core, and at the display's refresh
@@ -99,6 +103,13 @@
   gamepads plugged in after it started.
 - `dithrkit dev` hot-reloads. It used to launch the player runtime, which is
   built without hot reload, while saying that changes would be picked up.
+
+### Performance
+
+- The engine's overlay (the editor's interface, `sys.drawFps`, the pause and
+  error screens) composites about a third faster. A 1920×1080 editor frame,
+  palette flip and overlay together, takes 0.91 ms instead of 1.39 ms, and
+  800×450 takes 0.15 ms instead of 0.23 ms (release build, Apple M-series).
 
 ## 0.10.0
 

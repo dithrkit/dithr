@@ -31,6 +31,14 @@ void dtr_touch_destroy(dtr_touch_state_t *touch)
     DTR_FREE(touch);
 }
 
+void dtr_touch_set_size(dtr_touch_state_t *touch, int32_t fb_width, int32_t fb_height)
+{
+    if (touch != NULL) {
+        touch->fb_width  = fb_width;
+        touch->fb_height = fb_height;
+    }
+}
+
 // ------------------------------------------------------------------
 // Per-frame update
 // ------------------------------------------------------------------

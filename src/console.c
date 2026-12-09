@@ -1743,6 +1743,17 @@ bool dtr_console_reload_map(dtr_console_t *con, const char *path)
 // Assets pushed from another program (the editor's live edits)
 // ------------------------------------------------------------------
 
+bool dtr_console_resize(dtr_console_t *con, int32_t width, int32_t height)
+{
+    if (con == NULL || !dtr_gfx_resize(con->graphics, width, height)) {
+        return false;
+    }
+    con->fb_width  = width;
+    con->fb_height = height;
+    dtr_touch_set_size(con->touch, width, height);
+    return true;
+}
+
 void dtr_console_push_assets(dtr_console_t *dst, const dtr_console_t *src, uint32_t kinds)
 {
     if (dst == NULL || src == NULL || dst == src || kinds == 0) {

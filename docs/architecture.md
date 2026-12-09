@@ -311,11 +311,39 @@ reference.
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
 | `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`) into the game |
 | `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
+| `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, or 1 to 8); returns the scale in use                               |
+
+### The editor's screen follows the window
+
+The editor's screen is as large as the window allows: the window's size in
+pixels divided by the UI scale, at least 800×450. Each editor pixel is drawn
+as a square of UI scale × UI scale window pixels, so the editor stays sharp.
+The scale is automatic by default: the largest whole number at which an
+800×450 screen fits the display, so a 1080p display gets 2 and a 4K display
+gets 4; it is worked out again when the window moves to another display. The
+window opens at 800×450 times that scale. `dev.uiScale(n)` sets a fixed scale
+instead; a scale at which 800×450 no longer fits the window gives way to the
+largest that does, and a screen larger than the renderer's largest texture
+takes a larger scale. The window cannot be made smaller than 800×450
+pixels, the editor's screen at a scale of 1.
+
+When the window's size or the scale changes, the host resizes the editor's
+console (`dtr_console_resize`: the framebuffer, its overlay and the touch
+mapping), recreates its texture and sends the editor `sys:resize`
+(`prv_fit_editor` in `host.c`, at the start of the next frame for a scale
+change). The editor lays out every panel from `sys.width()` and
+`sys.height()` each frame, so it follows at once. The game is unaffected: its
+panel is in editor pixels, and its zoom counts window pixels.
+
+A larger screen costs more to present: the palette flip and the interface
+layer's composite cover every pixel. In a release build on an M-series Mac
+the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
+0.91 ms at 1920×1080 (`perf_primitives`, "editor frame").
 
 ### Playing the game beside the editor
 
-The editor's screen is 800×450: the tabs on the left, and a right column of
-320 pixels with the game panel on top. Play (F5) asks the host to start the
+The editor's screen has the tabs on the left, and a right column of 320
+pixels with the game panel on top. Play (F5) asks the host to start the
 game once the frame ends (`dtr_host_request_game`). The host makes a fresh
 program from the project's `cart.json`, as the player would, records it as the
 game (`host->game`) and gives it the keyboard. The game loads its assets from
