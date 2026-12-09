@@ -80,11 +80,13 @@ The `fuzz` preset builds fuzz targets with libFuzzer (Clang only, Linux/macOS):
 ```bash
 cmake --preset fuzz
 cmake --build build/fuzz
-./build/fuzz/tests/fuzz/fuzz_cart_parse corpus/
+mkdir -p corpus
+./build/fuzz/tests/fuzz/fuzz_cart_zip corpus/ -max_total_time=60
 ```
 
 Fuzz targets live in `tests/fuzz/`. Each target is a standalone executable that
-accepts a corpus directory.
+accepts a corpus directory. [Testing](testing.md#fuzzing) lists them and says
+how CI runs them.
 
 ### Universal macOS binary
 

@@ -931,14 +931,9 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
 
 bool dtr_cart_persist_load(dtr_cart_t *cart)
 {
-    char       path[512];
-    char      *json;
-    size_t     len;
-    JSContext *ctx;
-    JSRuntime *jrt;
-    JSValue    root;
-    JSValue    dslots;
-    JSValue    kv_obj;
+    char   path[512];
+    char  *json;
+    size_t len;
 
     if (!prv_save_path(cart, path, sizeof(path))) {
         return false;
@@ -949,16 +944,38 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
         // No save file — not an error
         return true;
     }
+    if (!dtr_cart_persist_parse(cart, json, len)) {
+        SDL_Log("persist: failed to parse %s", path);
+        SDL_free(json);
+        return false;
+    }
+    SDL_free(json);
+    SDL_Log("persist: loaded %s (%d kv entries)", path, cart->kv_count);
+    return true;
+}
+
+bool dtr_cart_persist_parse(dtr_cart_t *cart, const char *json, size_t len)
+{
+    JSContext *ctx;
+    JSRuntime *jrt;
+    JSValue    root;
+    JSValue    dslots;
+    JSValue    kv_obj;
 
     // Use a temporary JS context for JSON parsing
     jrt = JS_NewRuntime();
+    if (jrt == NULL) {
+        return false;
+    }
     ctx = JS_NewContext(jrt);
+    if (ctx == NULL) {
+        JS_FreeRuntime(jrt);
+        return false;
+    }
 
     root = JS_ParseJSON(ctx, json, len, "<save>");
-    SDL_free(json);
-
     if (JS_IsException(root)) {
-        SDL_Log("persist: failed to parse %s", path);
+        JS_FreeValue(ctx, JS_GetException(ctx));
         JS_FreeContext(ctx);
         JS_FreeRuntime(jrt);
         return false;
@@ -1027,7 +1044,6 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
     JS_FreeContext(ctx);
     JS_FreeRuntime(jrt);
 
-    SDL_Log("persist: loaded %s (%d kv entries)", path, cart->kv_count);
     return true;
 }
 

@@ -99,6 +99,20 @@ static void test_eval_runtime_error(void)
     DTR_PASS();
 }
 
+static void test_eval_import_without_cart(void)
+{
+    dtr_runtime_t *rt;
+    const char    *code = "import { x } from 'lib.js';";
+
+    // No console, so no cart to import from: an error, not a crash
+    rt = prv_make_rt();
+    DTR_ASSERT(!dtr_runtime_eval(rt, code, strlen(code), "<test>"));
+    DTR_ASSERT(rt->error_active);
+    DTR_ASSERT(strstr(rt->error_msg, "there is no cart") != NULL);
+    dtr_runtime_destroy(rt);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Call tests
 // ------------------------------------------------------------------
@@ -702,6 +716,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_eval_valid);
     DTR_RUN_TEST(test_eval_syntax_error);
     DTR_RUN_TEST(test_eval_runtime_error);
+    DTR_RUN_TEST(test_eval_import_without_cart);
 
     // Call
     DTR_RUN_TEST(test_call_existing);

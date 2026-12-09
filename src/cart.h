@@ -330,6 +330,16 @@ void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz);
 bool dtr_cart_persist_save(dtr_cart_t *cart);
 bool dtr_cart_persist_load(dtr_cart_t *cart);
 
+/**
+ * \brief           Read a save's text into the cart's slots and keys, as
+ *                  dtr_cart_persist_load does with the save file's
+ *
+ * Like JS_ParseJSON, it needs a zero byte after the text, as SDL_LoadFile gives.
+ *
+ * \return          false if the text isn't JSON
+ */
+bool dtr_cart_persist_parse(dtr_cart_t *cart, const char *json, size_t len);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

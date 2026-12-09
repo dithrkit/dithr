@@ -339,6 +339,11 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
     dtr_bc_entry_t *cached;
 
     con = (dtr_console_t *)opaque;
+    // A runtime made without a console (the editor's tests) has no cart to import from
+    if (con == NULL || con->cart == NULL) {
+        JS_ThrowReferenceError(ctx, "module '%s' not found: there is no cart", module_name);
+        return NULL;
+    }
 
     if (!dtr_cart_fs_resolve(con->cart->base_path, module_name, path, sizeof(path))) {
         JS_ThrowReferenceError(ctx, "module '%s' is outside the cart folder", module_name);

@@ -1,9 +1,10 @@
 /**
  * \file            fuzz_cart_import.c
- * \brief           Fuzz harness for the cart import / JSON parsing path
+ * \brief           Fuzz harness for cart.json parsing
  *
- * Feed arbitrary bytes as a cart.json file and verify the loader handles
- * malformed input gracefully (no crashes, no UB).
+ * Feeds arbitrary bytes to dtr_cart_parse as cart.json text, in memory, and
+ * checks that it either parses or fails cleanly, leaving a cart whose
+ * strings are terminated and whose format is in range.
  */
 
 #include "cart.h"
@@ -13,42 +14,52 @@
 #include <SDL3/SDL.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
-// libFuzzer entry point
+static dtr_runtime_t *s_runtime;
+
+static bool prv_terminated(const char *str, size_t size)
+{
+    return memchr(str, '\0', size) != NULL;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-    char           tmp_path[256];
-    FILE          *fp;
-    dtr_cart_t    *cart;
-    dtr_runtime_t *runtime;
+    dtr_cart_t *cart;
+    char       *json;
 
-    // Skip very large inputs to keep runs fast
     if (size > 65536) {
         return 0;
     }
+    if (s_runtime == NULL) {
+        s_runtime = dtr_runtime_create(NULL, CONSOLE_JS_HEAP_MB, CONSOLE_JS_STACK_KB);
+        if (s_runtime == NULL) {
+            return 0;
+        }
+    }
 
-    // Write fuzz data to a temp file (cart loader reads from disk)
-    SDL_snprintf(tmp_path, sizeof(tmp_path), "/tmp/fuzz_cart_%d.json", getpid());
-    fp = fopen(tmp_path, "wb");
-    if (fp == NULL) {
+    // The JSON parser reads up to a zero byte after the text, as files have
+    json = malloc(size + 1);
+    cart = dtr_cart_create();
+    if (json == NULL || cart == NULL) {
+        free(json);
+        dtr_cart_destroy(cart);
         return 0;
     }
-    fwrite(data, 1, size, fp);
-    fclose(fp);
+    if (size > 0) {
+        memcpy(json, data, size);
+    }
+    json[size] = '\0';
 
-    // Attempt to load — should either succeed or fail gracefully
-    runtime = dtr_runtime_create(NULL, CONSOLE_JS_HEAP_MB, CONSOLE_JS_STACK_KB);
-    cart    = dtr_cart_create();
-    if (runtime != NULL && cart != NULL) {
-        dtr_cart_load(cart, runtime->ctx, tmp_path);
+    (void)dtr_cart_parse(cart, s_runtime->ctx, json, size);
+    if (!prv_terminated(cart->meta.title, sizeof(cart->meta.title)) ||
+        !prv_terminated(cart->meta.author, sizeof(cart->meta.author)) ||
+        !prv_terminated(cart->code_path, sizeof(cart->code_path)) || cart->cart_format < -1) {
+        abort();
     }
 
     dtr_cart_destroy(cart);
-    dtr_runtime_destroy(runtime);
-    remove(tmp_path);
+    free(json);
     return 0;
 }

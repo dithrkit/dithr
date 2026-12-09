@@ -225,9 +225,21 @@ dtr_ui_text_result_t dtr_ui_text_edit(char                     *buf,
             }
             memmove(buf + pos + clen, buf + pos, len - pos);
             memcpy(buf + pos, keys->typed + src, clen);
+            /*
+             * Counted again, not added: next to broken bytes, a character
+             * typed into one that a delete joined splits it again
+             */
+            if (opts != NULL && opts->max_len >= 0) {
+                int64_t now = prv_count_units(buf, len + clen);
+
+                if (now > units && now > (int64_t)opts->max_len) {
+                    memmove(buf + pos, buf + pos + clen, len - pos);
+                    continue;
+                }
+                units = now;
+            }
             pos += clen;
             len += clen;
-            units += prv_units(clen);
             out.changed = true;
         }
         out.submitted = keys->enter;
