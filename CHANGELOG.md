@@ -26,6 +26,12 @@
   for one it has, it asks whether to keep its version or load the one on disk.
   If the editor is closed while it asks, its edits are kept in
   `.dithr/unsaved-<file>`.
+- `gfx.font(size)`: the built-in font in five sizes, `'xs'`, `'sm'`, `'md'`,
+  `'lg'` and `'xl'`, with letter advances of 5, 6, 8, 9 and 10 pixels and
+  lines of 6, 9, 13, 15 and 20. `xs` is the 4×6 font, still the default. The
+  four larger sizes come from the public-domain X11 misc-fixed fonts 6x9,
+  8x13, 9x15 and 10x20. A custom font from the sprite sheet still works as
+  before. Printing at `xs` costs what it did.
 - `gfx.print(text, x, y, col, scale)`: print text at a whole-number scale
   from 1 to 16. Each font pixel is drawn as a `scale`×`scale` block, with
   the built-in font or a custom one. Scale 1 costs what `gfx.print` did.

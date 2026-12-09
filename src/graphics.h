@@ -49,6 +49,18 @@ typedef struct dtr_custom_font {
     int32_t count;  /**< Total number of characters */
 } dtr_custom_font_t;
 
+/**
+ * \brief           The sizes of the built-in font
+ */
+typedef enum dtr_font_size {
+    DTR_FONT_SIZE_XS, /**< 4x6 glyphs; the default */
+    DTR_FONT_SIZE_SM, /**< 6x9 cells */
+    DTR_FONT_SIZE_MD, /**< 8x13 cells */
+    DTR_FONT_SIZE_LG, /**< 9x15 cells */
+    DTR_FONT_SIZE_XL, /**< 10x20 cells */
+    DTR_FONT_SIZE_COUNT,
+} dtr_font_size_t;
+
 // ------------------------------------------------------------------------
 // Draw list (sprite batch)
 // ------------------------------------------------------------------------
@@ -204,8 +216,10 @@ struct dtr_graphics {
     // Sprite sheet
     dtr_sprite_sheet_t sheet;
 
-    // Custom font (loaded from sprite sheet region)
+    // Custom font (loaded from sprite sheet region); while active, it is used
+    // in place of the built-in font
     dtr_custom_font_t custom_font;
+    dtr_font_size_t   font_size; /**< Size of the built-in font */
 
     // Draw list (sprite batch)
     dtr_draw_list_t draw_list;
@@ -391,9 +405,23 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
                   int32_t         count);
 
 /**
- * \\brief           Reset to the built-in 4x6 font
+ * \brief           Reset to the built-in font at its xs size
  */
 void dtr_gfx_font_reset(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Use the built-in font at a size, in place of any custom font
+ * \param[in]       size: The size; one outside the enum is xs
+ */
+void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size);
+
+/**
+ * \brief           The size named "xs", "sm", "md", "lg" or "xl"
+ * \param[in]       name: The name
+ * \param[out]      size: The size, when the name is one
+ * \return          true if the name is a size
+ */
+bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size);
 // ------------------------------------------------------------------------
 // Sprites
 // ------------------------------------------------------------------------
