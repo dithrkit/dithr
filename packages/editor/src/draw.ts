@@ -36,6 +36,7 @@ import {
     FILETABBG,
     SEPC,
     TAB_NAMES,
+    textMid,
 } from './config.js';
 import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
@@ -70,7 +71,7 @@ export function drawTabBar() {
     const tabBottom = tabs.y + tabs.h - 1;
     fillRect(tabs, TABBG);
     let tx = tabs.x;
-    const textY = tabs.y + Math.floor((tabs.h - CH) / 2); // vertically center text
+    const textY = textMid(tabs.y, tabs.h); // vertically center text
     for (let i = 0; i < TAB_NAMES.length; i++) {
         const dirtyFlags = [
             st.dirty,
@@ -114,7 +115,7 @@ export function drawTabBar() {
 export function drawFileTabs() {
     const { fileTabs } = codeShell();
     const { y, h } = fileTabs;
-    const textY = y + Math.floor((h - CH) / 2);
+    const textY = textMid(y, h);
     fillRect(fileTabs, FILETABBG);
     // Separator between main tab bar and file tabs
     gfx.line(fileTabs.x, y, fileTabs.x + fileTabs.w - 1, y, SEPC);
@@ -398,7 +399,7 @@ export function drawEditor() {
 
     // ── Status bar ──
     fillRect(footer, FOOTBG);
-    const footTextY = footY + Math.floor((footer.h - CH) / 2);
+    const footTextY = textMid(footY, footer.h);
     const pos = `Ln ${st.cy + 1}, Col ${st.cx + 1}  (${st.buf.length} lines)`;
     gfx.print(pos, gutterPx, footTextY, FOOTFG);
     if (st.msg) {

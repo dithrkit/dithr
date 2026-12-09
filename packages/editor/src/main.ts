@@ -13,6 +13,8 @@ import {
     CH,
     FG,
     GUTFG,
+    UI_FONT,
+    useFont,
 } from './config.js';
 import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
 import { drawDividers, updateDividers } from './dividers.js';
@@ -102,6 +104,8 @@ function onTextInput(ch: string) {
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 export function _init(): void {
+    // Text is measured in the font, so it is chosen first
+    useFont(UI_FONT);
     sys.textInput(true);
     evt.on('text:input', onTextInput);
     // The last save, as the window closes

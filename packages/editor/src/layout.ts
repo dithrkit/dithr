@@ -187,7 +187,6 @@ export function editCols(): number {
 }
 
 const DIALOG_PAD = 4; // inner margin of a dialog box
-const DIALOG_TITLE_H = CH + 6; // title line and the space below it
 const DIALOG_HINT_BOTTOM = 2; // space below the hint line
 
 /**
@@ -208,7 +207,8 @@ export function dialog(w: number, h: number): Shell {
                 h,
                 pad: DIALOG_PAD,
                 children: [
-                    { id: 'title', h: DIALOG_TITLE_H },
+                    // The title line and the space below it
+                    { id: 'title', h: CH + 6 },
                     { id: 'body', grow: 1 },
                     {
                         id: 'hint',

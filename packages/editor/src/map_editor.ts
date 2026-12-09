@@ -28,6 +28,7 @@ import {
     UI_BLUE,
     UI_LIGHT_GREY,
     UI_RED,
+    textMid,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import {
@@ -64,7 +65,7 @@ const MAP_TILE_PX = 8; // default tile size in pixels
 const MAP_PICKER_W = 130; // right panel width, including its 1px left margin
 const MAP_PICK_CELL = 10; // tile picker cell size
 const MAP_PICK_COLS = Math.floor(MAP_PICKER_W / MAP_PICK_CELL);
-const LAYER_ROW_H = 10;
+const layerRowH = (): number => CH + 2; // a row of the layer list, in the editor's font
 
 const ZOOM_LEVELS = [1, 2, 3, 4];
 
@@ -88,7 +89,7 @@ function sheetTileCount() {
 }
 
 function mapShell(layerCount: number) {
-    const layerPanelH = layerCount * LAYER_ROW_H + LAYER_ROW_H + 4;
+    const layerPanelH = layerCount * layerRowH() + layerRowH() + 4;
     const mw = map.width();
     const mh = map.height();
     const mmScale = Math.min(MINIMAP_MAX_W / mw, MINIMAP_MAX_H / mh, 1);
@@ -690,7 +691,7 @@ export function updateMapEditor() {
 
     // ── Layer panel click handling ──
     const layerPanelY = layerPanel.y;
-    const layerRow = ui.cell(layerPanel, layerPanel.w, LAYER_ROW_H, { count: layers.length });
+    const layerRow = ui.cell(layerPanel, layerPanel.w, layerRowH(), { count: layers.length });
     if (ui.press('mapLayers', layerPanel).pressed) {
         if (layerRow) {
             const layerIdx = layerRow.row;
@@ -708,8 +709,8 @@ export function updateMapEditor() {
                 if (st.mapTool === TOOL_OBJ && !isObjectLayer(st.mapLayer)) st.mapTool = TOOL_PEN;
             }
         }
-        const btnY = layerPanelY + layers.length * LAYER_ROW_H + 2;
-        if (my >= btnY && my < btnY + LAYER_ROW_H) {
+        const btnY = layerPanelY + layers.length * layerRowH() + 2;
+        if (my >= btnY && my < btnY + layerRowH()) {
             if (mx >= picker.x + 2 && mx < picker.x + 2 + CW * 3 && layers.length < 8) {
                 const name = `Layer ${layers.length}`;
                 const newIdx = map.addLayer(name);
@@ -1800,9 +1801,9 @@ export function drawMapEditor() {
     );
     ensureLayerVis(layers.length);
     for (let i = 0; i < layers.length; i++) {
-        const ly = layerPanelY + 1 + i * LAYER_ROW_H;
+        const ly = layerPanelY + 1 + i * layerRowH();
         const isActive = i === st.mapLayer;
-        if (isActive) gfx.rectfill(layerPanel.x, ly, panelRight, ly + LAYER_ROW_H - 1, SELBG);
+        if (isActive) gfx.rectfill(layerPanel.x, ly, panelRight, ly + layerRowH() - 1, SELBG);
         const vis = st.mapLayerVis[i];
         gfx.print(vis ? '*' : '-', picker.x + 2, ly + 1, vis ? FG : UI_DARK_GREY);
         let name = layers[i] || `Layer ${i}`;
@@ -1813,14 +1814,14 @@ export function drawMapEditor() {
     }
 
     // Add/remove layer buttons
-    const btnY = layerPanelY + 1 + layers.length * LAYER_ROW_H + 1;
+    const btnY = layerPanelY + 1 + layers.length * layerRowH() + 1;
     gfx.print('[+]', picker.x + 2, btnY, layers.length < 8 ? FG : UI_DARK_GREY);
     gfx.print('[-]', picker.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : UI_DARK_GREY);
 
     // ── Footer ──
     const footY = footer.y;
     fillRect(footer, FOOTBG);
-    const footTextY = footY + Math.floor((footer.h - CH) / 2);
+    const footTextY = textMid(footY, footer.h);
     const toolNames = ['pen', 'era', 'fill', 'rect', 'sel', 'obj'];
     let info = `L:${st.mapLayer}/${layers.length - 1} Z:${st.mapZoom}x ${toolNames[st.mapTool]}`;
     if (st.mapAutoTile) info += ' AT';
@@ -1862,7 +1863,7 @@ function drawDialogBox(box: DithrRect, title: DithrRect, heading: string) {
 }
 
 function drawResizeDialog() {
-    const { box, title, body, hint } = dialog(180, 60);
+    const { box, title, body, hint } = dialog(CW * 36, CH * 7 + 4);
     drawDialogBox(box, title, 'Resize Map');
 
     const wVal = parseInt(st.mapResizeW, 10) || 0;
@@ -1884,7 +1885,7 @@ function drawResizeDialog() {
 }
 
 function drawRenameDialog() {
-    const { box, title, body, hint } = dialog(200, 40);
+    const { box, title, body, hint } = dialog(CW * 40, CH * 5);
     drawDialogBox(box, title, 'Rename Layer');
     // The longest name, 31 characters, fits the box
     printPrompt('mapLayerName', st.mapRenameTxt, body.x, body.y, FG);
@@ -1894,7 +1895,7 @@ function drawRenameDialog() {
 function drawLevelPicker() {
     const levels = map.levels();
     const count = levels.length + 1;
-    const { box, title, body, hint } = dialog(180, count * (CH + 2) + 30);
+    const { box, title, body, hint } = dialog(CW * 36, count * (CH + 2) + CH * 3 + 6);
     const rowLeft = box.x + 2;
     const rowRight = box.x + box.w - 3;
     drawDialogBox(box, title, 'Levels');
