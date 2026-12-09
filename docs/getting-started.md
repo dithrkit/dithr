@@ -252,6 +252,19 @@ npm run format:check   # check formatting without changing files
 
 ## 7. Export for distribution
 
+Export builds your code first, so it always exports what is in `src/` now.
+`npx dithrkit export` with no target writes all three exports below.
+
+### Cart file
+
+```bash
+npx dithrkit export --cart
+```
+
+Writes the whole cart as one file, `build/<title>.dithr`, which anyone with
+dithr can run with `dithr game.dithr`. It holds your source too, so others can
+learn from it. See [Cart files](cart-format.md#cart-files-dithr).
+
 ### Web (browser)
 
 ```bash

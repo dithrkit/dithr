@@ -65,3 +65,94 @@ test("export --desktop guard matches folders, not path spellings", (t) => {
     assert.match(result.stderr, /would replace the cart itself/);
     assert.ok(fs.existsSync(path.join(upper, "main.js")));
 });
+
+function makeTsCart(t, files) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-export-cart-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    for (const [rel, contents] of Object.entries(files)) {
+        const full = path.join(dir, ...rel.split("/"));
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, contents);
+    }
+    return dir;
+}
+
+function runExport(dir, ...args) {
+    return spawnSync(process.execPath, [cli, "export", ...args], { cwd: dir, encoding: "utf-8" });
+}
+
+test("export --cart builds the code first and writes build/<title>.dithr", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Space Game!","code":"dist/main.js","editor":{"indent":4}}\n',
+        "src/main.ts": "const answer: number = 42;\n(globalThis as any).answer = answer;\n",
+        "dist/main.js": "// stale: an old build that must not be exported\n",
+        "package.json": "{}\n",
+        ".env": "SECRET=1\n",
+    });
+
+    const result = runExport(dir, "--cart");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Cart file created: build[/\\]space-game\.dithr/);
+
+    const file = fs.readFileSync(path.join(dir, "build", "space-game.dithr"));
+    const text = file.toString("latin1");
+    // Stored, so the built code and the exported cart.json are readable in it
+    assert.match(text, /answer = 42/);
+    assert.doesNotMatch(text, /stale: an old build/);
+    assert.match(text, /"cartFormat": 1/);
+    assert.doesNotMatch(text, /"editor"/);
+    assert.doesNotMatch(text, /SECRET/);
+    assert.match(text, /src\/main\.ts/);
+});
+
+test("export stops when the build fails, and writes nothing", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Broken","code":"dist/main.js"}\n',
+        "src/main.ts": "const = ;\n",
+    });
+
+    const result = runExport(dir, "--cart");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /The build failed, so nothing was exported/);
+    assert.ok(!fs.existsSync(path.join(dir, "build")));
+});
+
+test("export --cart --out writes into that folder; --out needs one target", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Plain","code":"main.js"}\n',
+        "main.js": "// plain JavaScript: nothing to build\n",
+    });
+
+    let result = runExport(dir, "--cart", "--out", "dist-carts");
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(fs.existsSync(path.join(dir, "dist-carts", "plain.dithr")));
+
+    result = runExport(dir, "--cart", "--web", "--out", "x");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--out needs one target/);
+
+    result = runExport(dir, "--cart", "--bogus");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Unknown option: --bogus/);
+
+    result = runExport(dir, "--cart", "--web-shell", "shell.html");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /require --web/);
+});
+
+test("export --cart refuses a cart the player would refuse, naming the file", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Clash","code":"main.js","maps":["Level.json","level.json"]}\n',
+        "main.js": "// game\n",
+        "Level.json": "{}",
+        "level.json": "{}",
+    });
+    // On a case-insensitive disk the two names are one file: nothing to clash
+    if (fs.readdirSync(dir).filter((name) => name.toLowerCase() === "level.json").length < 2) {
+        t.diagnostic("filesystem is case-insensitive; skipped");
+        return;
+    }
+    const result = runExport(dir, "--cart");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Level\.json and level\.json/);
+});

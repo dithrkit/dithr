@@ -114,6 +114,7 @@ if (NOT EMSCRIPTEN)
     dtr_add_test(test_cart_import test_cart_import.c)
     dtr_add_test(test_cart_fs test_cart_fs.c)
     dtr_add_test(test_cart_zip test_cart_zip.c)
+    target_compile_definitions(test_cart_zip PRIVATE DTR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 endif()
 
 # --- Collision tests ---

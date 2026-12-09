@@ -45,6 +45,23 @@ function esbuildCommand(esbuildBin, esbuildArgs, platform = process.platform) {
 }
 
 /**
+ * The one esbuild call every command makes for a cart: `dithrkit build`,
+ * `dev`, `run` and `export` bundle the code the same way.
+ *
+ * @param {{ srcEntry: string, outFile: string }} info  From detectBuild
+ * @returns {string[]}
+ */
+function esbuildArgs(info) {
+    return [
+        info.srcEntry,
+        "--bundle",
+        "--format=esm",
+        "--target=es2020",
+        `--outfile=${info.outFile}`,
+    ];
+}
+
+/**
  * Run a synchronous esbuild build.
  * Returns true on success, false on failure.
  */
@@ -60,15 +77,7 @@ function buildSync(cartDir) {
 
     fs.mkdirSync(path.dirname(info.outFile), { recursive: true });
 
-    const esbuildArgs = [
-        info.srcEntry,
-        "--bundle",
-        "--format=esm",
-        "--target=es2020",
-        `--outfile=${info.outFile}`,
-    ];
-
-    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs);
+    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs(info));
     const result = spawnSync(command, args, {
         stdio: "inherit",
         cwd: cartDir,
@@ -77,4 +86,4 @@ function buildSync(cartDir) {
     return result.status === 0;
 }
 
-module.exports = { detectBuild, findEsbuild, esbuildCommand, buildSync };
+module.exports = { detectBuild, findEsbuild, esbuildArgs, esbuildCommand, buildSync };

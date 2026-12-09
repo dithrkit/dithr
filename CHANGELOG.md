@@ -17,8 +17,20 @@
   knows is refused with a message, rather than run wrongly, as is one whose
   `cartFormat` isn't a whole number of 0 or more.
 - A fuzz target for the cart file reader (`fuzz_cart_zip`).
+- `dithrkit export --cart` writes the cart as one cart file,
+  `build/<title>.dithr`: the built code, the runtime files, and the project's
+  `src/` and package files, without dot files, `node_modules/` or `build/`. It
+  refuses a cart the player would refuse, naming the file. `dithrkit export`
+  with no target writes the cart file, the web export and the desktop export
+  for the system it runs on.
 
 ### Changed
+
+- `dithrkit export` builds the code first, with the same esbuild call as
+  `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
+  build left in `dist/`. A failed build stops the export; type errors don't.
+- Every export's `cart.json` gains `"cartFormat": 1`. `dithrkit export` refuses
+  an option it doesn't know, and `--out` with more than one target.
 
 - Every file a cart reads goes through one check: the sprite sheet, palette,
   maps, sound, code, imported modules and `sys` file calls. A path must stay

@@ -1,6 +1,7 @@
 "use strict";
 
 const os = require("node:os");
+const { esbuildArgs } = require("./build-helper.js");
 const { esbuildLogParser } = require("./dev-messages.js");
 
 /**
@@ -30,11 +31,7 @@ function childExitCode(code, signal) {
  */
 function esbuildWatchArgs(buildInfo) {
     return [
-        buildInfo.srcEntry,
-        "--bundle",
-        "--format=esm",
-        "--target=es2020",
-        `--outfile=${buildInfo.outFile}`,
+        ...esbuildArgs(buildInfo),
         // Runs until stdin closes: spawn with stdin "pipe" and end it to stop.
         // That works whether esbuild runs natively or via its Node wrapper
         // (killing the wrapper can leave the native watcher running).

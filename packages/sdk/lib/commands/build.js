@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
+const { detectBuild, esbuildArgs, findEsbuild, esbuildCommand } = require("../build-helper.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -38,21 +38,15 @@ if (!buildInfo) {
     process.exit(0);
 }
 
-const { srcEntry, outFile } = buildInfo;
+const { outFile } = buildInfo;
 
 // Ensure output directory exists
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
-const esbuildArgs = [
-    srcEntry,
-    "--bundle",
-    "--format=esm",
-    "--target=es2020",
-    `--outfile=${outFile}`,
-];
+const buildArgs = esbuildArgs(buildInfo);
 
 if (watchMode) {
-    esbuildArgs.push("--watch");
+    buildArgs.push("--watch");
 }
 
 // Find esbuild binary
@@ -63,7 +57,7 @@ if (!esbuildBin) {
 }
 
 try {
-    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs);
+    const { command, args } = esbuildCommand(esbuildBin, buildArgs);
     const result = spawnSync(command, args, {
         stdio: "inherit",
         cwd: process.cwd(),
