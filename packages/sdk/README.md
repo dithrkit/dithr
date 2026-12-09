@@ -23,6 +23,7 @@ npm create @dithrkit my-game
 | `dithrkit build`  | Bundle TypeScript source via esbuild           |
 | `dithrkit serve`  | Serve a web export in the browser              |
 | `dithrkit export` | Export as a cart file, for web, or for desktop |
+| `dithrkit unpack` | Make a project folder from an open cart file   |
 
 ## TypeScript Support
 

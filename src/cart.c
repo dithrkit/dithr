@@ -191,6 +191,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         ctx, root, "description", cart->meta.description, sizeof(cart->meta.description), "");
     prv_json_str(ctx, root, "id", cart->meta.id, sizeof(cart->meta.id), "");
     cart->cart_format = prv_json_format(ctx, root);
+    cart->sealed      = prv_json_bool(ctx, root, "sealed", false);
 
     // --- display ---
     sub = JS_GetPropertyStr(ctx, root, "display");

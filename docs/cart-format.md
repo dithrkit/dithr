@@ -122,7 +122,7 @@ my-game/
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                 |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
 | `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused   |
-| `sealed`                 | bool   | —            | Written by `dithrkit export --sealed`: the cart holds no source     |
+| `sealed`                 | bool   | —            | Written by `dithrkit export --sealed`: no source; never edited      |
 
 ### Scaling and window size
 
@@ -340,7 +340,9 @@ A cart file is the whole cart in one file, for sharing and running:
   kept in the save folder, not in the cart.
 - **It is a finished cart:** it isn't watched for changes, `dithr-dev`'s
   reload keys (F4, F5, F6) do nothing, and the editor opens project folders
-  only.
+  only. `dithrkit unpack game.dithr` makes a project folder from an open cart
+  file; a sealed cart (`"sealed": true`) is never unpacked or opened in the
+  editor, from a cart file or a folder, though it still plays.
 
 A cart re-zipped with compression is refused, with a message saying to export
 it again.

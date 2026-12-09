@@ -435,15 +435,6 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     archive   = NULL;
     json_data = NULL;
     if (prv_is_cart_file(cart_path)) {
-#if DEV_BUILD
-        if (options != NULL && options->editor_dir != NULL) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                         "The editor opens project folders, not cart files: %s",
-                         cart_path);
-            prv_console_cleanup(con);
-            return NULL;
-        }
-#endif
         json_data = prv_open_cart_file(cart_path, &archive, &json_len);
         if (json_data == NULL) {
             prv_console_cleanup(con);
@@ -506,6 +497,21 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     }
 
 #if DEV_BUILD
+    if (options != NULL && options->editor_dir != NULL && con->cart->sealed) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Cannot open %s in the editor: it is sealed, so it only plays",
+                     cart_path);
+        prv_console_cleanup(con);
+        return NULL;
+    }
+    if (options != NULL && options->editor_dir != NULL && archive != NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "The editor opens project folders, not cart files: run "
+                     "`dithrkit unpack %s` to make one",
+                     cart_path);
+        prv_console_cleanup(con);
+        return NULL;
+    }
     if (options != NULL && options->editor_dir != NULL &&
         !prv_apply_editor(con, options->editor_dir)) {
         prv_console_cleanup(con);

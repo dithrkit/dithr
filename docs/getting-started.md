@@ -267,6 +267,10 @@ learn from it. To share it without the source, add `--sealed`: the code is
 minified and the editor won't open it. See
 [Cart files](cart-format.md#cart-files-dithr).
 
+To work on someone's open cart file, make a project from it with
+`npx dithrkit unpack game.dithr`, then read its `package.json` before running
+`npm install`.
+
 ### Web (browser)
 
 ```bash
