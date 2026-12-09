@@ -216,29 +216,55 @@ static dtr_host_t *prv_host_with_game(int32_t *game)
 }
 
 /**
- * \brief           Send a mouse event at a point in the main program's pixels
+ * \brief           Send a mouse event at a point in a window, in its renderer's coordinates
  */
-static void prv_mouse(dtr_host_t *host, SDL_EventType type, float x, float y)
+static void prv_mouse_in(dtr_host_t   *host,
+                         SDL_Window   *window,
+                         SDL_Renderer *renderer,
+                         SDL_EventType type,
+                         float         x,
+                         float         y)
 {
     SDL_Event event;
     float     win_x;
     float     win_y;
 
     // Events arrive in window coordinates; the host converts them back
-    DTR_ASSERT(SDL_RenderCoordinatesToWindow(host->renderer, x, y, &win_x, &win_y));
+    DTR_ASSERT(SDL_RenderCoordinatesToWindow(renderer, x, y, &win_x, &win_y));
     SDL_zero(event);
     event.type = type;
     if (type == SDL_EVENT_MOUSE_MOTION) {
-        event.motion.windowID = SDL_GetWindowID(host->window);
+        event.motion.windowID = SDL_GetWindowID(window);
         event.motion.x        = win_x;
         event.motion.y        = win_y;
     } else {
-        event.button.windowID = SDL_GetWindowID(host->window);
+        event.button.windowID = SDL_GetWindowID(window);
         event.button.button   = SDL_BUTTON_LEFT;
         event.button.clicks   = 1;
         event.button.x        = win_x;
         event.button.y        = win_y;
     }
+    dtr_host_event(host, &event);
+}
+
+/**
+ * \brief           Send a mouse event at a point in the main program's pixels
+ */
+static void prv_mouse(dtr_host_t *host, SDL_EventType type, float x, float y)
+{
+    prv_mouse_in(host, host->window, host->renderer, type, x, y);
+}
+
+/**
+ * \brief           Send a window event from a window
+ */
+static void prv_window_event(dtr_host_t *host, SDL_Window *window, SDL_EventType type)
+{
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type            = type;
+    event.window.windowID = SDL_GetWindowID(window);
     dtr_host_event(host, &event);
 }
 
@@ -589,6 +615,191 @@ static void test_host_play_push_and_stop(void)
     }
     DTR_ASSERT_NULL(dtr_host_game(host));
 
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+static void test_host_game_window(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_host_program_t         *prog;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+    SDL_Window                 *window;
+    SDL_WindowID                window_id;
+    SDL_Event                   evt;
+    SDL_FRect                   rect;
+    int32_t                     index;
+    int32_t                     width;
+    int32_t                     height;
+    int                         out_w;
+    int                         out_h;
+    int                         pos_x;
+    int                         pos_y;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+
+    // Chosen with no game playing, it is kept for the next Play
+    DTR_ASSERT(dtr_host_pop_out(host, true));
+    DTR_ASSERT(host->pop_out);
+    index = dtr_host_play(host);
+    DTR_ASSERT(index > DTR_HOST_MAIN);
+    prog = &host->programs[index];
+    game = prog->con;
+    DTR_ASSERT_NOT_NULL(prog->window);
+    DTR_ASSERT(prog->window != host->window);
+    DTR_ASSERT_NOT_NULL(prog->renderer);
+    DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == prog->renderer);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+
+    // It fills its window; the editor's panel is kept for its return, and the scale applies
+    DTR_ASSERT(SDL_GetRenderOutputSize(prog->renderer, &out_w, &out_h));
+    rect = dtr_host_set_view(host, index, (SDL_FRect){10.0f, 10.0f, 100.0f, 60.0f}, 1);
+    DTR_ASSERT_NEAR(prog->view.docked.x, 10.0f, 0.001f);
+    DTR_ASSERT_NEAR(prog->view.panel.w, (float)out_w, 0.001f);
+    DTR_ASSERT_NEAR(rect.w, 160.0f, 0.001f);
+    DTR_ASSERT_NEAR(rect.x, SDL_floorf((float)(out_w - 160) * 0.5f), 0.001f);
+
+    // Its frames are presented in its window
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT((int32_t)game->frame_count, 1);
+
+    // The pointer in its window is in the game's pixels; in the main window it is the editor's
+    prv_mouse_in(
+        host, prog->window, prog->renderer, SDL_EVENT_MOUSE_MOTION, rect.x + 80.0f, rect.y + 45.0f);
+    DTR_ASSERT_NEAR(game->mouse->x, 80.0f, 0.5f);
+    DTR_ASSERT_NEAR(game->mouse->y, 45.0f, 0.5f);
+    // ...even at a point its window's view covers (fit: from 0, 0 there)
+    DTR_ASSERT_NEAR(dtr_host_set_view(host, index, prog->view.docked, 0).x, 0.0f, 0.001f);
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 30.0f, 20.0f);
+    DTR_ASSERT_NEAR(main_con->mouse->x, 30.0f, 0.5f);
+    DTR_ASSERT_NEAR(game->mouse->x, 80.0f, 0.5f);
+    (void)dtr_host_set_view(host, index, prog->view.docked, 1);
+
+    // The keyboard follows the window that has focus, and a click in it
+    prv_window_event(host, host->window, SDL_EVENT_WINDOW_FOCUS_GAINED);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    prv_window_event(host, prog->window, SDL_EVENT_WINDOW_FOCUS_GAINED);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_mouse_in(
+        host, prog->window, prog->renderer, SDL_EVENT_MOUSE_BUTTON_DOWN, rect.x + 1.0f, rect.y);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+    DTR_ASSERT(game->mouse->btn_current[0]);
+    DTR_ASSERT(!main_con->mouse->btn_current[0]);
+    prv_mouse_in(
+        host, prog->window, prog->renderer, SDL_EVENT_MOUSE_BUTTON_UP, rect.x + 1.0f, rect.y);
+    DTR_ASSERT_EQ_INT(host->mouse_capture, -1);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_B);
+    DTR_ASSERT(game->keys->current[DTR_KEY_B]);
+    DTR_ASSERT(!main_con->keys->current[DTR_KEY_B]);
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_B);
+
+    // Text input is turned on in the window of the program that wants it
+    dtr_host_text_input(host, game, true);
+    DTR_ASSERT(SDL_TextInputActive(prog->window));
+    DTR_ASSERT(!SDL_TextInputActive(host->window));
+    dtr_host_text_input(host, game, false);
+    DTR_ASSERT(!SDL_TextInputActive(prog->window));
+
+    // The game's window calls act on its own window, not the main one
+    DTR_ASSERT(dtr_host_set_window_size(host, game, 400, 300));
+    dtr_host_window_size(host, game, &width, &height);
+    DTR_ASSERT_EQ_INT(width, 400);
+    DTR_ASSERT_EQ_INT(height, 300);
+    DTR_ASSERT_EQ_INT(host->pop_rect.w, 400);
+    dtr_host_window_size(host, main_con, &width, &height);
+    DTR_ASSERT_EQ_INT(width, host->win_width);
+    DTR_ASSERT(!dtr_host_set_window_size(host, game, 0, 300));
+    DTR_ASSERT(dtr_host_set_fullscreen(host, game, true));
+    DTR_ASSERT(dtr_host_fullscreen(host, game));
+    DTR_ASSERT(!dtr_host_fullscreen(host, main_con));
+    DTR_ASSERT(dtr_host_set_fullscreen(host, game, false));
+    DTR_ASSERT(!dtr_host_fullscreen(host, game));
+
+    // A touch point in its window is the game's
+    SDL_zero(evt);
+    evt.type             = SDL_EVENT_FINGER_DOWN;
+    evt.tfinger.windowID = SDL_GetWindowID(prog->window);
+    evt.tfinger.fingerID = 3;
+    evt.tfinger.x        = 0.5f;
+    evt.tfinger.y        = 0.5f;
+    dtr_host_event(host, &evt);
+    DTR_ASSERT_EQ_INT(dtr_touch_count(game->touch), 1);
+    DTR_ASSERT_EQ_INT(dtr_touch_count(main_con->touch), 0);
+
+    // A restart keeps its window, and lets go of the touch point rather than
+    // handing it to the main program, which is not in that window
+    window        = prog->window;
+    game->restart = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(prog->window == window);
+    DTR_ASSERT_EQ_INT(host->finger_count, 0);
+    DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == prog->renderer);
+    DTR_ASSERT(host->pop_out);
+
+    // Closing its window brings the game back to its panel, still playing,
+    // and lets go of a button held there
+    dtr_host_set_focus(host, index);
+    window_id = SDL_GetWindowID(window);
+    prv_mouse_in(host, window, prog->renderer, SDL_EVENT_MOUSE_BUTTON_DOWN, rect.x + 1.0f, rect.y);
+    DTR_ASSERT(prog->con->mouse->btn_current[0]);
+    prv_window_event(host, window, SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    DTR_ASSERT_NULL(prog->window);
+    DTR_ASSERT(!prog->con->mouse->btn_current[0]);
+    DTR_ASSERT_EQ_INT(host->mouse_capture, -1);
+    // Pointer events still queued from the closed window are dropped
+    SDL_zero(evt);
+    evt.type            = SDL_EVENT_MOUSE_MOTION;
+    evt.motion.windowID = window_id;
+    evt.motion.x        = 5.0f;
+    evt.motion.y        = 5.0f;
+    dtr_host_event(host, &evt);
+    DTR_ASSERT_NEAR(main_con->mouse->x, 30.0f, 0.5f);
+    DTR_ASSERT(!host->pop_out);
+    DTR_ASSERT(dtr_host_game(host) == prog->con);
+    DTR_ASSERT_NEAR(prog->view.panel.x, 10.0f, 0.001f);
+    DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == host->renderer);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    DTR_ASSERT(dtr_host_iterate(host));
+    // ...where its window calls are ignored again
+    DTR_ASSERT(!dtr_host_set_window_size(host, prog->con, 400, 300));
+
+    // Popping out while it plays opens its window at once, the size it was
+    DTR_ASSERT(dtr_host_pop_out(host, true));
+    DTR_ASSERT_NOT_NULL(prog->window);
+    dtr_host_window_size(host, prog->con, &width, &height);
+    DTR_ASSERT_EQ_INT(width, 400);
+    DTR_ASSERT_EQ_INT(height, 300);
+
+    // Closing the main window quits: SDL sends no SDL_EVENT_QUIT while another is open
+    prv_window_event(host, host->window, SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    DTR_ASSERT(!main_con->running);
+    main_con->running = true;
+
+    // Stopping the game closes its window, remembering where it was
+    host->pop_rect.w = 0;
+    dtr_host_stop_game(host);
+    DTR_ASSERT_EQ_INT(host->pop_rect.w, 400);
+    DTR_ASSERT(host->pop_out);
+
+    // A window that would open off every display opens on the main window's
+    DTR_ASSERT(!dtr_host_set_pop_rect(host, (SDL_Rect){0, 0, 0, 10}));
+    DTR_ASSERT(!dtr_host_set_pop_rect(host, (SDL_Rect){0, 0, 10, CONSOLE_MAX_WINDOW_SIZE + 1}));
+    DTR_ASSERT(dtr_host_set_pop_rect(host, (SDL_Rect){-100000, -100000, 300, 200}));
+    index = dtr_host_play(host);
+    prog  = &host->programs[index];
+    DTR_ASSERT_NOT_NULL(prog->window);
+    DTR_ASSERT(SDL_GetWindowPosition(prog->window, &pos_x, &pos_y));
+    DTR_ASSERT(pos_x > -100000);
+    dtr_host_window_size(host, prog->con, &width, &height);
+    DTR_ASSERT_EQ_INT(width, 300);
+
+    // Destroyed with the host while open (checked under ASan and leaks)
     dtr_host_destroy(host);
     DTR_PASS();
 }
@@ -950,6 +1161,7 @@ int main(void)
     DTR_RUN_TEST(test_host_game_window_calls_and_lifecycle);
     DTR_RUN_TEST(test_host_new_program_takes_gamepads);
     DTR_RUN_TEST(test_host_play_push_and_stop);
+    DTR_RUN_TEST(test_host_game_window);
     DTR_RUN_TEST(test_host_game_keeps_main_assets);
 #if DEV_BUILD
     DTR_RUN_TEST(test_host_console_messages);

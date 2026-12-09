@@ -4,6 +4,16 @@
 
 ### Added
 
+- The game can play in a window of its own, beside the editor or on another
+  monitor: POP OUT in the game panel's header, or "Game shown in" on the
+  settings screen. The panel's scale choices apply in that window. The
+  keyboard follows the window that has focus, and Esc there still stops the
+  game. DOCK, or closing the window, brings the game back to its panel, where
+  it keeps playing. The editor remembers, per project in
+  `.dithr/editor.json`, whether the game plays in its own window and where
+  that window was. While the game is in its own window, its
+  `sys.setFullscreen` and `sys.windowSize` calls change that window, and F11
+  toggles it fullscreen while the game has the keys.
 - A console panel in the editor, below the game panel. It lists, in one
   scrolling list, the game's `sys.log`, `sys.warn` and `sys.error` output and
   uncaught errors; notes on the game, such as when it starts or stops, how long

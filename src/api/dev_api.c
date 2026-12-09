@@ -279,7 +279,9 @@ js_dev_game_focused(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
  * Reserve a panel for the game, in editor pixels, at scale 0 (fit) or n
  * (exactly n physical pixels per game pixel). Returns where the game is drawn,
  * { x, y, w, h, zoom } with zoom in physical pixels per game pixel, or null
- * when no game is playing.
+ * when no game is playing. While the game is in its own window the panel is
+ * kept for its return, the scale applies there, and x, y, w and h are in
+ * that window's physical pixels.
  */
 static JSValue js_dev_game_view(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -315,6 +317,80 @@ static JSValue js_dev_game_view(JSContext *ctx, JSValueConst this_val, int argc,
     JS_SetPropertyStr(ctx, out, "w", JS_NewFloat64(ctx, rect.w));
     JS_SetPropertyStr(ctx, out, "h", JS_NewFloat64(ctx, rect.h));
     JS_SetPropertyStr(ctx, out, "zoom", JS_NewFloat64(ctx, host->programs[host->game].view.zoom));
+    return out;
+}
+
+// ------------------------------------------------------------------
+// dev.popOut(out?) and dev.gameWindow(rect?) — the game's own window
+// ------------------------------------------------------------------
+
+/*
+ * true shows the game in a window of its own, at once and for every game
+ * played after; false shows it in its panel. Returns whether it is shown in
+ * a window of its own: false when that window could not open.
+ */
+static JSValue js_dev_pop_out(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+
+    (void)this_val;
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        if (!JS_IsBool(argv[0])) {
+            return JS_ThrowTypeError(ctx, "dev.popOut: expected true or false");
+        }
+        (void)dtr_host_pop_out(host, JS_ToBool(ctx, argv[0]) == 1);
+    }
+    return JS_NewBool(ctx, host != NULL && host->pop_out);
+}
+
+/*
+ * Where the game's window opens, { x, y, w, h } in desktop coordinates, or
+ * null before it has been anywhere. Give one to set it; returns whether it
+ * was taken (a size from 1 to CONSOLE_MAX_WINDOW_SIZE).
+ */
+static JSValue
+js_dev_game_window(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    static const char *const keys[4] = {"x", "y", "w", "h"};
+    dtr_host_t              *host    = prv_host(ctx);
+    int32_t                  vals[4];
+    JSValue                  out;
+
+    (void)this_val;
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        if (!JS_IsObject(argv[0])) {
+            return JS_ThrowTypeError(ctx, "dev.gameWindow: expected { x, y, w, h }");
+        }
+        for (int32_t idx = 0; idx < 4; ++idx) {
+            JSValue val;
+            double  num;
+            int     failed;
+
+            val    = JS_GetPropertyStr(ctx, argv[0], keys[idx]);
+            failed = JS_ToFloat64(ctx, &num, val);
+            JS_FreeValue(ctx, val);
+            if (failed != 0) {
+                return JS_EXCEPTION;
+            }
+            // Desktop coordinates: anything else (missing, NaN, infinities) is a mistake
+            if (!(num >= -1.0e6 && num <= 1.0e6)) {
+                return JS_ThrowRangeError(ctx, "dev.gameWindow: expected numbers x, y, w and h");
+            }
+            vals[idx] = (int32_t)num;
+        }
+        return JS_NewBool(
+            ctx,
+            host != NULL &&
+                dtr_host_set_pop_rect(host, (SDL_Rect){vals[0], vals[1], vals[2], vals[3]}));
+    }
+    if (host == NULL || host->pop_rect.w < 1) {
+        return JS_NULL;
+    }
+    out = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, out, "x", JS_NewInt32(ctx, host->pop_rect.x));
+    JS_SetPropertyStr(ctx, out, "y", JS_NewInt32(ctx, host->pop_rect.y));
+    JS_SetPropertyStr(ctx, out, "w", JS_NewInt32(ctx, host->pop_rect.w));
+    JS_SetPropertyStr(ctx, out, "h", JS_NewInt32(ctx, host->pop_rect.h));
     return out;
 }
 
@@ -541,6 +617,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("playing", 0, js_dev_playing),
     JS_CFUNC_DEF("gameFocused", 0, js_dev_game_focused),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
+    JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),
+    JS_CFUNC_DEF("gameWindow", 1, js_dev_game_window),
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),

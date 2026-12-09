@@ -7,7 +7,7 @@
 // it too. Every change is saved at once.
 
 import { CH, CODE_FONT, CW, FG, FONT_SIZES, PANELBG, TABHOV, UI_LIGHT_GREY } from './config.js';
-import { GAME_SCALES } from './game.js';
+import { GAME_SCALES, setPopOut } from './game.js';
 import { modKey, status } from './helpers.js';
 import { setEditorNumber } from './json_edit.js';
 import { dialog, fillRect } from './layout.js';
@@ -100,6 +100,14 @@ const GROUPS: Group[] = [
                 step: (dir) => {
                     const next = stepIn(GAME_SCALES, st.gameScale, dir);
                     if (next !== undefined) st.gameScale = next;
+                },
+            },
+            {
+                label: 'Game shown in',
+                value: () => (dev.popOut() ? 'Its own window' : 'The panel'),
+                step: (dir) => {
+                    const next = stepIn([false, true], dev.popOut(), dir);
+                    if (next !== undefined) setPopOut(next);
                 },
             },
         ],

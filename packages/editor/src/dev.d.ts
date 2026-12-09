@@ -16,6 +16,14 @@ interface DevGameView {
     zoom: number;
 }
 
+/** A rectangle in whole desktop coordinates. */
+interface DevRect {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
 /** Where a console panel message comes from. */
 type DevSource = 'game' | 'dev' | 'build' | 'types';
 
@@ -102,8 +110,25 @@ declare const dev: {
      * Reserve the game's panel, in editor pixels. scale 0 fits the panel; n
      * shows exactly n physical pixels per game pixel, cropped to the panel.
      * Returns where the game is drawn, or null when no game is playing.
+     * While the game is in its own window the panel is kept for its return
+     * and the scale applies in that window; x, y, w and h are then in that
+     * window's physical pixels.
      */
     gameView(x: number, y: number, w: number, h: number, scale?: number): DevGameView | null;
+    /**
+     * Show the game in a window of its own (true) or in its panel (false), at
+     * once and for every game played after. Closing the game's window brings
+     * it back to its panel. Returns whether it is shown in its own window:
+     * false when that window could not open.
+     */
+    popOut(out?: boolean): boolean;
+    /**
+     * Where the game's window opens, in desktop coordinates, or null before
+     * it has been anywhere. Give one to set it, for a window not yet open;
+     * returns whether it was taken (w and h from 1 to 16384).
+     */
+    gameWindow(): DevRect | null;
+    gameWindow(rect: DevRect): boolean;
     /** Copy an edited asset into the game before its next frame. */
     push(kind: DevAsset): void;
     /**

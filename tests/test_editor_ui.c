@@ -1211,10 +1211,10 @@ static void test_settings_screen(void)
     // Up and Down choose a setting, within the list
     prv_tap(con, SDL_SCANCODE_UP);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "0");
-    for (int row = 0; row < 4; ++row) {
+    for (int row = 0; row < 5; ++row) {
         prv_tap(con, SDL_SCANCODE_DOWN);
     }
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "4");
 
     // Right on the indent writes it into cart.json, and nothing else changes there
     prv_tap(con, SDL_SCANCODE_RIGHT);
@@ -1270,7 +1270,7 @@ static void test_settings_screen(void)
                  "dev.fileChanges = () => changes.splice(0); 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.settingsOpen].join()"), "true,true");
-    prv_area(con, "settingsMore3", rect);
+    prv_area(con, "settingsMore4", rect);
     prv_click(con, rect[0] + 2, rect[1] + 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.indentSetting()"), "2");
     prv_area(con, "settings", rect);
@@ -1512,7 +1512,8 @@ static void test_saving(void)
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
-                      "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200}");
+                      "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200,\"popOut\":false,"
+                      "\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -2247,6 +2248,106 @@ static void test_editor_settings(void)
     DTR_PASS();
 }
 
+// A click through the host on an area the editor drew, by id
+static void prv_host_click(dtr_host_t *host, const char *area)
+{
+    int rect[4];
+
+    prv_area(dtr_host_main(host), area, rect);
+    prv_host_send(host, SDL_EVENT_MOUSE_MOTION, rect[0] + 2, rect[1] + 2);
+    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_DOWN, rect[0] + 2, rect[1] + 2);
+    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_UP, rect[0] + 2, rect[1] + 2);
+}
+
+static void test_game_pop_out(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t         *host;
+    dtr_console_t      *editor;
+    dtr_host_program_t *prog;
+    SDL_Event           evt;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+
+    // POP OUT before playing: the game then plays in its own window
+    prv_host_click(host, "gamePopOut");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.popOut(), st.msg].join()"),
+                      "true,The game will play in its own window");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    prog = &host->programs[host->game];
+    DTR_ASSERT_NOT_NULL(prog->window);
+
+    // The panel's scale applies in the window
+    (void)prv_js(editor, "st.gameScale = 2; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT(prog->view.scale, 2);
+    DTR_ASSERT_NEAR(prog->view.zoom, 2.0f, 0.001f);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"popOut\":true") != NULL);
+
+    // Closing its window docks the game in its panel, where it keeps playing
+    SDL_zero(evt);
+    evt.type            = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+    evt.window.windowID = SDL_GetWindowID(prog->window);
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_NULL(prog->window);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut()"), "false");
+    DTR_ASSERT(prog->view.panel.x >= 480.0f);
+    DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == host->renderer);
+    // ...and where its window was is kept in .dithr with the choice
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"popOut\":false,\"gameWindow\":{\"x\":") !=
+               NULL);
+
+    // POP OUT while it plays opens the window at once; DOCK brings it back
+    prv_host_click(host, "gamePopOut");
+    DTR_ASSERT_NOT_NULL(prog->window);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The game is in its own window");
+    prv_host_click(host, "gamePopOut");
+    DTR_ASSERT_NULL(prog->window);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The game is in its panel");
+
+    // The settings screen chooses it too
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_host_ctrl(host, SDL_SCANCODE_COMMA, false);
+    (void)prv_js(editor, "st.settingsRow = 3; 0");
+    prv_host_tap(host, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_NOT_NULL(prog->window);
+    prv_host_tap(host, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_NULL(prog->window);
+    prv_host_tap(host, SDL_SCANCODE_RIGHT);
+    prv_host_frames(host, 1);
+    dtr_host_destroy(host);
+
+    // The next editor on the project has both back, before the game plays
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(host->pop_out);
+    DTR_ASSERT(host->pop_rect.w > 0);
+    // Where its window was, unless that is nonsense
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "dev.gameWindow({ x: 1, y: 2, w: 0, h: 3 })"),
+                      "false");
+    DTR_ASSERT_EQ_STR(
+        prv_js(dtr_host_main(host), "try { dev.gameWindow({ x: 1 }); 'no' } catch (e) { e.name }"),
+        "RangeError");
+    DTR_ASSERT_EQ_STR(
+        prv_js(dtr_host_main(host), "try { dev.popOut(1); 'no' } catch (e) { e.name }"),
+        "TypeError");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host),
+                             "dev.gameWindow({ x: 5, y: 6, w: 300, h: 200 }) && "
+                             "JSON.stringify(dev.gameWindow())"),
+                      "{\"x\":5,\"y\":6,\"w\":300,\"h\":200}");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static const char *prv_console(dtr_console_t *editor)
 {
     return prv_js(editor,
@@ -2454,6 +2555,7 @@ int main(void)
     DTR_RUN_TEST(test_cart_json_edit);
     DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_play_edit_and_stop);
+    DTR_RUN_TEST(test_game_pop_out);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_png_sheet_new_colors);
