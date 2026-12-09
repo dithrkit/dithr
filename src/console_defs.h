@@ -46,6 +46,15 @@
 #ifndef CONSOLE_MAX_CART_FILE_BYTES
 #define CONSOLE_MAX_CART_FILE_BYTES (16u * 1024u * 1024u) // Largest file a cart may name or read
 #endif
+#ifndef CONSOLE_MAX_CART_BYTES
+#define CONSOLE_MAX_CART_BYTES (64u * 1024u * 1024u) // All of a cart file's entries, unpacked
+#endif
+#ifndef CONSOLE_MAX_CART_ENTRIES
+#define CONSOLE_MAX_CART_ENTRIES 4096u // Entries in a cart file, folders included
+#endif
+#ifndef CONSOLE_CART_FORMAT
+#define CONSOLE_CART_FORMAT 1 // Newest cartFormat this player runs
+#endif
 
 // Sprites
 #ifndef CONSOLE_MAX_SPRITES

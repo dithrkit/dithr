@@ -5,6 +5,7 @@
 
 #include "../audio.h"
 #include "../cart.h"
+#include "../cart_fs.h"
 #include "../synth.h"
 #include "api_common.h"
 
@@ -1407,12 +1408,12 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_FALSE;
     }
 
-    // Reject absolute paths and traversal
-    if (rel[0] == '/' || rel[0] == '\\' || SDL_strstr(rel, "..") != NULL) {
+    // Only inside the cart's folder: not outside it, and not into a cart file
+    if (dtr_cart_fs_is_archive(con->cart) ||
+        !dtr_cart_fs_resolve(con->cart->base_path, rel, full, sizeof(full))) {
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }
-    SDL_snprintf(full, sizeof(full), "%s/%s", con->cart->base_path, rel);
     JS_FreeCString(ctx, rel);
 
     pcm = dtr_synth_render(&store->defs[idx], &pcm_len);

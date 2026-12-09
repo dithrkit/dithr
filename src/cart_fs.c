@@ -5,6 +5,8 @@
 
 #include "cart_fs.h"
 
+#include "cart_zip.h"
+
 bool dtr_cart_fs_path_ok(const char *rel)
 {
     if (rel == NULL || rel[0] == '\0' || rel[0] == '/' || rel[0] == '\\') {
@@ -48,6 +50,44 @@ bool dtr_cart_fs_resolve(const char *base, const char *rel, char *full, size_t f
     return true;
 }
 
+bool dtr_cart_fs_is_archive(const dtr_cart_t *cart)
+{
+    return cart != NULL && cart->archive != NULL;
+}
+
+bool dtr_cart_fs_entry_name(const char *rel, char *name, size_t name_size)
+{
+    size_t out = 0;
+
+    if (!dtr_cart_fs_path_ok(rel) || name == NULL || name_size == 0) {
+        return false;
+    }
+    for (const char *seg = rel; *seg != '\0';) {
+        size_t len = 0;
+
+        while (seg[len] != '\0' && seg[len] != '/' && seg[len] != '\\') {
+            ++len;
+        }
+        // Empty and "." segments name nothing
+        if (len > 0 && !(len == 1 && seg[0] == '.')) {
+            if (out + (out > 0 ? 1 : 0) + len >= name_size) {
+                return false;
+            }
+            if (out > 0) {
+                name[out++] = '/';
+            }
+            SDL_memcpy(name + out, seg, len);
+            out += len;
+        }
+        seg += len;
+        if (*seg != '\0') {
+            ++seg;
+        }
+    }
+    name[out] = '\0';
+    return true;
+}
+
 void *
 dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *rel, size_t *size)
 {
@@ -62,6 +102,17 @@ dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *re
     }
     if (cart == NULL) {
         return NULL;
+    }
+    // A cart file holds its code, unless the code has a folder of its own
+    if (cart->archive != NULL && (root == DTR_CART_FS_CART || cart->code_dir[0] == '\0')) {
+        if (!dtr_cart_fs_entry_name(rel, full, sizeof(full))) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Rejected path: %s (it must stay inside the cart)",
+                         rel != NULL ? rel : "(null)");
+            return NULL;
+        }
+        // The cart file's limits were checked when it was opened
+        return dtr_cart_zip_load(cart->archive, full, size);
     }
     base = (root == DTR_CART_FS_CODE) ? dtr_cart_code_dir(cart) : cart->base_path;
     if (!dtr_cart_fs_resolve(base, rel, full, sizeof(full))) {

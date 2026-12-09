@@ -6,6 +6,7 @@
 #
 # Run:
 #   ./build/fuzz/tests/fuzz/fuzz_cart_import corpus/ -max_len=65536
+#   ./build/fuzz/tests/fuzz/fuzz_cart_zip   corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_runtime    corpus/ -max_len=4096
 #   ./build/fuzz/tests/fuzz/fuzz_map_json   corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_synth_json corpus/ -max_len=65536
@@ -20,6 +21,20 @@ endif()
 
 set(FUZZ_FLAGS -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
 
+# The engine code under test needs coverage and sanitizers too, not only the
+# harnesses: without them libFuzzer can't see which inputs reach new code.
+# Programs built on the engine (the players) then link the sanitizer runtimes.
+foreach(_lib dithr_core_obj dithr_core dithr_core_dev)
+    if (TARGET ${_lib})
+        target_compile_options(${_lib} PRIVATE
+            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+        get_target_property(_type ${_lib} TYPE)
+        if (NOT _type STREQUAL "OBJECT_LIBRARY")
+            target_link_options(${_lib} INTERFACE -fsanitize=address,undefined)
+        endif()
+    endif()
+endforeach()
+
 function(dtr_add_fuzz_target name source)
     cmake_parse_arguments(FUZZ "" "LINK_LIB" "" ${ARGN})
     if (NOT FUZZ_LINK_LIB)
@@ -32,6 +47,7 @@ function(dtr_add_fuzz_target name source)
 endfunction()
 
 dtr_add_fuzz_target(fuzz_cart_import fuzz_cart_import.c)
+dtr_add_fuzz_target(fuzz_cart_zip    fuzz_cart_zip.c)
 dtr_add_fuzz_target(fuzz_map_json    fuzz_map_json.c)
 dtr_add_fuzz_target(fuzz_synth_json  fuzz_synth_json.c)
 dtr_add_fuzz_target(fuzz_palette_hex fuzz_palette_hex.c)

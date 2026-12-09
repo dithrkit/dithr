@@ -4,6 +4,7 @@
  */
 
 #include "../cart.h"
+#include "../cart_fs.h"
 #include "../graphics.h"
 #include "../host.h"
 #include "api_common.h"
@@ -1218,12 +1219,12 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    // Reject absolute paths and traversal
-    if (rel[0] == '/' || rel[0] == '\\' || SDL_strstr(rel, "..") != NULL) {
+    // Only inside the cart's folder: not outside it, and not into a cart file
+    if (dtr_cart_fs_is_archive(con->cart) ||
+        !dtr_cart_fs_resolve(con->cart->base_path, rel, full, sizeof(full))) {
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }
-    SDL_snprintf(full, sizeof(full), "%s/%s", con->cart->base_path, rel);
 
     w     = gfx->sheet.width;
     h     = gfx->sheet.height;

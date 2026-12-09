@@ -87,7 +87,7 @@ typedef struct cli_opts {
 
 static void prv_print_usage(void)
 {
-    SDL_Log("Usage: dithr [options] [cart.json]\n"
+    SDL_Log("Usage: dithr [options] [cart.json | game.dithr]\n"
             "\n"
             "Options:\n"
             "  --help        Show this help and exit\n"

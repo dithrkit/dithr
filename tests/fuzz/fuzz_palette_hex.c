@@ -18,12 +18,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dtr_graphics_t *gfx;
     uint32_t        before[CONSOLE_PALETTE_SIZE];
+    int32_t         count_before;
 
     gfx = dtr_gfx_create(16, 16);
     if (gfx == NULL) {
         return 0;
     }
     memcpy(before, gfx->colors, sizeof(before));
+    count_before = gfx->palette_count;
 
     if (dtr_gfx_load_palette_hex(gfx, (const char *)data, size)) {
         if (gfx->palette_count < 1 || gfx->palette_count > CONSOLE_PALETTE_SIZE) {
@@ -35,7 +37,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             }
         }
     } else if (memcmp(before, gfx->colors, sizeof(before)) != 0 ||
-               gfx->palette_count != CONSOLE_PALETTE_SIZE) {
+               gfx->palette_count != count_before) {
         abort();
     }
 

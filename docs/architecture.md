@@ -555,7 +555,16 @@ size limit, with no second copy to drift:
 - The data is zero-terminated and freed with `SDL_free`, as `SDL_LoadFile`'s
   is. Images are decoded from memory (`dtr_import_png_mem`).
 
-`cart.json` itself is opened by path, before there is a cart to read from.
+A cart run from a cart file (`.dithr`) has `cart->archive` set
+(`cart_zip.h`): `dtr_cart_fs_load` then reads the entry the path names
+(`dtr_cart_fs_entry_name`), and writes are refused (`dtr_cart_fs_is_archive`).
+`cart_zip.c` reads the whole file into memory and checks every entry, its local
+header and the caps before the cart runs, so a check made at open still holds
+when an entry is read later. Module bytecode isn't cached for cart files (the
+cache is keyed by a path and time on disk), and cart files aren't watched.
+
+`cart.json` itself is opened by path, or read from the cart file, before there
+is a cart to read from.
 
 ## Memory Management
 
@@ -591,6 +600,7 @@ src/
 ├── gamepad.c/h         Gamepad state (up to 4)
 ├── cart.c/h            Cart loading and persistence
 ├── cart_fs.c/h         Reading a cart's files: the path rule and size limit
+├── cart_zip.c/h        Reading a cart file (.dithr): a zip of stored entries
 ├── cart_import.c/h     Sprite sheet image loading (PNG / BMP)
 ├── map_json.c/h        map.json map loader
 ├── synth_json.c/h      sfx.json and music.json loaders

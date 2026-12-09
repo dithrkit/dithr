@@ -3,9 +3,10 @@
  * \brief           Reading a cart's files: one path check and one size limit
  *                  for every file a cart names or reads
  *
- * Paths are relative to the cart: its folder, or for its code the folder the
- * code is kept in (cart->code_dir, the editor bundle's). Every read of a
- * cart's files goes through dtr_cart_fs_load, so none can skip the check.
+ * Paths are relative to the cart: its folder or cart file, or for its code
+ * the folder the code is kept in (cart->code_dir, the editor bundle's). Every
+ * read of a cart's files goes through dtr_cart_fs_load, so none can skip the
+ * check.
  */
 
 #ifndef DTR_CART_FS_H
@@ -43,11 +44,29 @@ bool dtr_cart_fs_path_ok(const char *rel);
 bool dtr_cart_fs_resolve(const char *base, const char *rel, char *full, size_t full_size);
 
 /**
+ * \brief           Whether the cart is read from a cart file, not a folder
+ *
+ * A cart file is read-only: nothing is written into it.
+ */
+bool dtr_cart_fs_is_archive(const dtr_cart_t *cart);
+
+/**
+ * \brief           The name of the entry a cart's path means in a cart file
+ *
+ * Checks the path (dtr_cart_fs_path_ok), turns \\ into /, and drops empty
+ * and "." segments: "./sub\\a.png" names "sub/a.png", and "." the top.
+ *
+ * \return          false for an unsafe path or one too long for \p name
+ */
+bool dtr_cart_fs_entry_name(const char *rel, char *name, size_t name_size);
+
+/**
  * \brief           Read one of a cart's files whole
  *
  * Like SDL_LoadFile, the data has a zero byte after it, and is freed with
  * SDL_free. Refuses an unsafe path (dtr_cart_fs_path_ok), anything but a
  * regular file, and a file over CONSOLE_MAX_CART_FILE_BYTES, logging why.
+ * From a cart file, it reads the entry dtr_cart_fs_entry_name names.
  *
  * \param[out]      size: Bytes read, or NULL
  * \return          The data, or NULL
