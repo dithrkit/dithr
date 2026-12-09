@@ -1513,6 +1513,16 @@ DTR_GFX_TEST(test_gfx_print_scaled_custom_font, 32, 32)
         }
     }
 
+    // A cart may set a huge cell: the sizes saturate rather than overflow,
+    // and only the rows inside the clip are visited
+    dtr_gfx_font(gfx, 0, 0, 200000000, 2, '!', 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "!", 0, 0, 9, 16), INT32_MAX);
+    dtr_gfx_font(gfx, 0, 0, 2, 100000000, '!', 1);
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "!\n!", 0, 0, 9, 16), 48);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 9);
+    DTR_ASSERT_EQ_INT(gfx->cursor_y, 1600000000);
+
     dtr_gfx_font_reset(gfx);
     gfx->sheet.pixels = NULL;
     DTR_PASS();

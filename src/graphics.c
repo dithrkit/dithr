@@ -1574,6 +1574,14 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
     int32_t             clip_t;
     int32_t             clip_r;
     int32_t             clip_b;
+    int32_t             scr_x0;
+    int32_t             scr_y0;
+    int64_t             span_w;
+    int64_t             span_h;
+    int64_t             first_y;
+    int64_t             end_y;
+    int64_t             first_px;
+    int64_t             end_px;
 
     font = &gfx->custom_font;
     sht  = &gfx->sheet;
@@ -1592,17 +1600,23 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
 
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
-    // Early reject entire glyph
-    {
-        int32_t scr_x0 = prv_screen_x(gfx, x);
-        int32_t scr_y0 = prv_screen_y(gfx, y);
-        int32_t scr_x1 = scr_x0 + (font->char_w * scale) - 1;
-        int32_t scr_y1 = scr_y0 + (font->char_h * scale) - 1;
+    // The glyph's size on screen: a cart sets the cell size, so it may be huge
+    scr_x0 = prv_screen_x(gfx, x);
+    scr_y0 = prv_screen_y(gfx, y);
+    span_w = (int64_t)font->char_w * scale;
+    span_h = (int64_t)font->char_h * scale;
 
-        if (scr_x1 < clip_l || scr_x0 > clip_r || scr_y1 < clip_t || scr_y0 > clip_b) {
-            return;
-        }
+    // Early reject entire glyph
+    if ((int64_t)scr_x0 + span_w - 1 < clip_l || scr_x0 > clip_r ||
+        (int64_t)scr_y0 + span_h - 1 < clip_t || scr_y0 > clip_b) {
+        return;
     }
+
+    // Only the rows and font columns inside the clip
+    first_y  = prv_clamp64((int64_t)clip_t - scr_y0, 0, span_h);
+    end_y    = prv_clamp64((int64_t)clip_b - scr_y0 + 1, 0, span_h);
+    first_px = prv_clamp64(((int64_t)clip_l - scr_x0) / scale, 0, font->char_w);
+    end_px   = prv_clamp64((((int64_t)clip_r - scr_x0) / scale) + 1, 0, font->char_w);
 
     {
         int32_t  fb_w;
@@ -1614,9 +1628,9 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
         mapped_col = gfx->draw_pal[col];
 
         // Each font pixel is a scale-by-scale block
-        for (int32_t out_y = 0; out_y < font->char_h * scale; ++out_y) {
+        for (int64_t out_y = first_y; out_y < end_y; ++out_y) {
             int32_t scr_y = prv_screen_y(gfx, (int64_t)y + out_y);
-            int32_t src_y = gy + (out_y / scale);
+            int64_t src_y = (int64_t)gy + (out_y / scale);
 
             if (scr_y < clip_t || scr_y > clip_b || src_y < 0 || src_y >= sht->height) {
                 continue;
@@ -1626,16 +1640,15 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
                 uint8_t *dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
                 uint16_t row_pat = prv_row_pattern(pat, scr_y);
 
-                for (int32_t px = 0; px < font->char_w; ++px) {
-                    int32_t src_x = gx + px;
+                for (int64_t px = first_px; px < end_px; ++px) {
+                    int64_t src_x = (int64_t)gx + px;
 
                     if (src_x < 0 || src_x >= sht->width ||
-                        gfx->transparent[sht->pixels[src_y * sht->width + src_x]]) {
+                        gfx->transparent[sht->pixels[(src_y * sht->width) + src_x]]) {
                         continue;
                     }
                     for (int32_t sub_x = 0; sub_x < scale; ++sub_x) {
-                        int32_t scr_x =
-                            prv_screen_x(gfx, (int64_t)x + ((int64_t)px * scale) + sub_x);
+                        int32_t scr_x = prv_screen_x(gfx, (int64_t)x + (px * scale) + sub_x);
 
                         if (scr_x < clip_l || scr_x > clip_r) {
                             continue;
@@ -1793,9 +1806,15 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
         scale = DTR_GFX_MAX_TEXT_SCALE;
     }
     ox = x;
-    // The advance and the line height, at the scale
-    cw = ((gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W) + 1) * scale;
-    ch = (gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H) * scale;
+    // The advance and the line height, at the scale; a custom font's cell may be huge
+    cw = (int32_t)prv_clamp64(
+        ((int64_t)(gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W) + 1) * scale,
+        0,
+        INT32_MAX);
+    ch = (int32_t)prv_clamp64(
+        (int64_t)(gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H) * scale,
+        0,
+        INT32_MAX);
     prv_get_clip_bounds(gfx, &txt.left, &txt.top, &txt.right, &txt.bottom);
     txt.fb_w = gfx->width;
     txt.pat  = gfx->fill_pattern;
