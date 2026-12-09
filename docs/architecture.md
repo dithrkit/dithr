@@ -313,6 +313,7 @@ reference.
 | `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, or 1 to 8); returns the scale in use                               |
 | `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                     |
+| `dev.settingsPath()`                 | Where that file is, for the settings screen to show                                                 |
 
 ### The editor's screen follows the window
 
@@ -416,7 +417,10 @@ a second after an asset's last edit, and always before Play and on quit (the
 sheet as hex. Code is written on Ctrl+S; `dithrkit dev` rebuilds it and the
 game reloads it. Undo stays in memory for the session.
 
-The editor keeps its settings in three places (`packages/editor/src/settings.ts`):
+The editor keeps its settings in three places (`packages/editor/src/settings.ts`).
+Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
+the file each is saved in, and writes the shared ones into `cart.json` with a
+text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
 | Whose                   | Settings                                        | Where                                                                                                                                                                                      |
 | ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

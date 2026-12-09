@@ -121,6 +121,8 @@ declare const dev: {
      */
     settings(): string | undefined;
     settings(text: string): boolean;
+    /** Where the personal settings file is, or undefined when there is nowhere to keep it. */
+    settingsPath(): string | undefined;
     /** Console panel messages since the last call, oldest first. */
     messages(): DevMessage[];
 };

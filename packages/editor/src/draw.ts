@@ -1,6 +1,7 @@
 // ─── Tab bar (shared across all tabs) ────────────────────────────────────────
 
 import { st } from './state.js';
+import { questionOpen, toggleSettings } from './settings_screen.js';
 import {
     CW,
     CH,
@@ -106,13 +107,24 @@ export function drawTabBar() {
             const dy = textY + Math.floor(CH / 2) - 1;
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
         }
-        // Click to switch tabs
-        if (tab.pressed) {
+        // Click to switch tabs, unless the settings screen is over them
+        if (tab.pressed && !st.settingsOpen) {
             st.activeTab = i;
             mouse.show(); // restore cursor when leaving sprite editor
         }
         tx += w + 1;
     }
+
+    // The settings screen opens from the right end
+    const label = ' SETTINGS ';
+    const w = label.length * CW;
+    const rect = ui.rect(tabs.x + tabs.w - w, tabs.y, w, tabs.h);
+    const settings = ui.press('settings', rect);
+    if (st.settingsOpen || settings.hover) {
+        gfx.rectfill(rect.x, rect.y, rect.x + rect.w - 1, tabBottom, settings.hover ? TABHOV : BG);
+    }
+    gfx.print(label, rect.x, textY, st.settingsOpen || settings.hover ? TABFG : TABINACT);
+    if (settings.pressed && !questionOpen()) toggleSettings();
 }
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
@@ -147,6 +159,11 @@ export function drawFileTabs() {
             const dx = tx + Math.floor(CW / 2) - 1;
             const dy = textY + Math.floor(CH / 2) - 1;
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
+        }
+        // Not under the settings screen
+        if (st.settingsOpen) {
+            tx += w;
+            continue;
         }
         if (tab.pressed) {
             switchToFile(i);

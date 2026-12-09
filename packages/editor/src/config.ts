@@ -22,6 +22,7 @@
 //   Home  Smart home (toggle col 0 / first non-blank)
 //   Mod+= / Mod+-  Code text size     Mod+0  Its default
 //   Mod+Shift+= / Mod+Shift+-  UI scale   Mod+Shift+0  Automatic (settings.ts)
+//   Mod+,   Settings screen (settings_screen.ts)
 //   Double-click  Select word        Triple-click  Select line
 //
 // Features:  Bracket matching & rainbow colorization, indent guides,

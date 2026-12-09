@@ -57,6 +57,13 @@
   `editor` section of `cart.json`, which the runtime does not read and
   `dithrkit export` leaves out. The first is `editor.indent`, the spaces Tab
   indents code by (1 to 8, default 2).
+- A settings screen in the editor, opened with Ctrl+, (Cmd+, on macOS) or the
+  SETTINGS label at the right of the tab bar. It lists the UI scale, the code's
+  text size, the game panel's scale and the indent, grouped by where each is
+  kept, with the file each group is saved in. Up and Down choose a setting;
+  Left and Right, or a click on its arrows, change it. A change to the indent
+  is written into the `editor` section of `cart.json`, changing nothing else in
+  the file.
 
 ### Changed
 
@@ -119,6 +126,10 @@
 
 ### Fixed
 
+- `key.COMMA`, `key.PERIOD`, `key.SEMICOLON`, `key.APOSTROPHE` and
+  `key.BACKSLASH` were in the types but not in the engine, so they were
+  `undefined` and a game checking them never saw the key. They now work, and
+  can be named in input bindings (`"KEY_COMMA"`).
 - A cart opened as `cart.json` from inside its folder, with no folder in the
   path, read and wrote its files at the root of the file system: hot reload
   looked for `/main.js`, and `sys.readFile`, `sys.writeFile`, `gfx.exportPNG`

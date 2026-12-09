@@ -128,6 +128,11 @@ void dtr_key_api_register(JSContext *ctx, JSValue global)
     JS_SetPropertyStr(ctx, ns, "RBRACKET", JS_NewInt32(ctx, DTR_KEY_RBRACKET));
     JS_SetPropertyStr(ctx, ns, "MINUS", JS_NewInt32(ctx, DTR_KEY_MINUS));
     JS_SetPropertyStr(ctx, ns, "EQUALS", JS_NewInt32(ctx, DTR_KEY_EQUALS));
+    JS_SetPropertyStr(ctx, ns, "COMMA", JS_NewInt32(ctx, DTR_KEY_COMMA));
+    JS_SetPropertyStr(ctx, ns, "PERIOD", JS_NewInt32(ctx, DTR_KEY_PERIOD));
+    JS_SetPropertyStr(ctx, ns, "SEMICOLON", JS_NewInt32(ctx, DTR_KEY_SEMICOLON));
+    JS_SetPropertyStr(ctx, ns, "APOSTROPHE", JS_NewInt32(ctx, DTR_KEY_APOSTROPHE));
+    JS_SetPropertyStr(ctx, ns, "BACKSLASH", JS_NewInt32(ctx, DTR_KEY_BACKSLASH));
 
     JS_SetPropertyStr(ctx, global, "key", ns);
 }

@@ -97,6 +97,10 @@ static void test_parse_key_binding(void)
     assert(bind.type == DTR_BIND_KEY);
     assert(bind.code == DTR_KEY_SPACE);
 
+    assert(dtr_input_parse_binding("KEY_COMMA", &bind));
+    assert(bind.type == DTR_BIND_KEY);
+    assert(bind.code == DTR_KEY_COMMA);
+
     assert(!dtr_input_parse_binding("KEY_BOGUS", &bind));
     printf("  PASS test_parse_key_binding\n");
 }
@@ -256,6 +260,9 @@ static void test_key_name(void)
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_Z), "Z") == 0);
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_SPACE), "SPACE") == 0);
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_F12), "F12") == 0);
+    DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_EQUALS), "EQUALS") == 0);
+    DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_COMMA), "COMMA") == 0);
+    DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_BACKSLASH), "BACKSLASH") == 0);
 
     // Out-of-range returns "NONE"
     DTR_ASSERT(strcmp(dtr_key_name(DTR_KEY_COUNT), "NONE") == 0);
@@ -287,6 +294,11 @@ static void test_key_from_scancode(void)
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_RGUI), DTR_KEY_RGUI);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_LEFTBRACKET), DTR_KEY_LBRACKET);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_RIGHTBRACKET), DTR_KEY_RBRACKET);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_COMMA), DTR_KEY_COMMA);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_PERIOD), DTR_KEY_PERIOD);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_SEMICOLON), DTR_KEY_SEMICOLON);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_APOSTROPHE), DTR_KEY_APOSTROPHE);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_BACKSLASH), DTR_KEY_BACKSLASH);
 
     // Unmapped scancode returns NONE
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_CAPSLOCK), DTR_KEY_NONE);

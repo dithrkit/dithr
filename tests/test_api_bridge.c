@@ -586,6 +586,28 @@ static void test_key_btnr(void)
     DTR_PASS();
 }
 
+// Every punctuation key dithr.d.ts declares is there, with its name
+static void test_key_punctuation(void)
+{
+    static const char code[] =
+        "[key.GRAVE, key.SLASH, key.MINUS, key.EQUALS, key.COMMA, key.PERIOD,"
+        " key.SEMICOLON, key.APOSTROPHE, key.BACKSLASH]"
+        ".map((k) => key.name(k)).join()";
+    test_ctx_t *tc = prv_setup();
+    JSValue     val;
+    const char *str;
+
+    prv_register(tc, dtr_key_api_register);
+    val = JS_Eval(tc->rt->ctx, code, strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(!JS_IsException(val));
+    str = JS_ToCString(tc->rt->ctx, val);
+    DTR_ASSERT_EQ_STR(str, "GRAVE,SLASH,MINUS,EQUALS,COMMA,PERIOD,SEMICOLON,APOSTROPHE,BACKSLASH");
+    JS_FreeCString(tc->rt->ctx, str);
+    JS_FreeValue(tc->rt->ctx, val);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_key_name(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2329,6 +2351,7 @@ int main(void)
     DTR_RUN_TEST(test_key_btnp);
     DTR_RUN_TEST(test_key_btnr);
     DTR_RUN_TEST(test_key_name);
+    DTR_RUN_TEST(test_key_punctuation);
 
     // Event API — 5 tests
     DTR_RUN_TEST(test_evt_on_emit);

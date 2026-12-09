@@ -16,15 +16,17 @@
 // ------------------------------------------------------------------
 
 static const char *KEY_NAMES[DTR_KEY_COUNT] = {
-    "NONE",   "UP",       "DOWN",     "LEFT",   "RIGHT",     "Z",      "X",     "C",     "V",
-    "SPACE",  "ENTER",    "ESCAPE",   "LSHIFT", "RSHIFT",    "A",      "B",     "D",     "E",
-    "F",      "G",        "H",        "I",      "J",         "K",      "L",     "M",     "N",
-    "O",      "P",        "Q",        "R",      "S",         "T",      "U",     "W",     "Y",
-    "0",      "1",        "2",        "3",      "4",         "5",      "6",     "7",     "8",
-    "9",      "F1",       "F2",       "F3",     "F4",        "F5",     "F6",    "F7",    "F8",
-    "F9",     "F10",      "F11",      "F12",    "BACKSPACE", "DELETE", "TAB",   "HOME",  "END",
-    "PAGEUP", "PAGEDOWN", "LCTRL",    "RCTRL",  "LALT",      "RALT",   "GRAVE", "SLASH", "LGUI",
-    "RGUI",   "LBRACKET", "RBRACKET", "MINUS",  "EQUALS",
+    "NONE",       "UP",        "DOWN",      "LEFT",   "RIGHT",  "Z",      "X",      "C",
+    "V",          "SPACE",     "ENTER",     "ESCAPE", "LSHIFT", "RSHIFT", "A",      "B",
+    "D",          "E",         "F",         "G",      "H",      "I",      "J",      "K",
+    "L",          "M",         "N",         "O",      "P",      "Q",      "R",      "S",
+    "T",          "U",         "W",         "Y",      "0",      "1",      "2",      "3",
+    "4",          "5",         "6",         "7",      "8",      "9",      "F1",     "F2",
+    "F3",         "F4",        "F5",        "F6",     "F7",     "F8",     "F9",     "F10",
+    "F11",        "F12",       "BACKSPACE", "DELETE", "TAB",    "HOME",   "END",    "PAGEUP",
+    "PAGEDOWN",   "LCTRL",     "RCTRL",     "LALT",   "RALT",   "GRAVE",  "SLASH",  "LGUI",
+    "RGUI",       "LBRACKET",  "RBRACKET",  "MINUS",  "EQUALS", "COMMA",  "PERIOD", "SEMICOLON",
+    "APOSTROPHE", "BACKSLASH",
 };
 
 // ------------------------------------------------------------------
@@ -186,6 +188,16 @@ dtr_key_t dtr_key_from_scancode(SDL_Scancode sc)
             return DTR_KEY_MINUS;
         case SDL_SCANCODE_EQUALS:
             return DTR_KEY_EQUALS;
+        case SDL_SCANCODE_COMMA:
+            return DTR_KEY_COMMA;
+        case SDL_SCANCODE_PERIOD:
+            return DTR_KEY_PERIOD;
+        case SDL_SCANCODE_SEMICOLON:
+            return DTR_KEY_SEMICOLON;
+        case SDL_SCANCODE_APOSTROPHE:
+            return DTR_KEY_APOSTROPHE;
+        case SDL_SCANCODE_BACKSLASH:
+            return DTR_KEY_BACKSLASH;
         default:
             return DTR_KEY_NONE;
     }

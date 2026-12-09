@@ -7,10 +7,13 @@
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console panel's messages, `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
-// reloaded PNG sheet's new colours. `settings` is the editor's settings module.
+// reloaded PNG sheet's new colours. `settings` is the editor's settings module,
+// `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
 
+import { openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
+import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
 import * as settings from "../../packages/editor/src/settings.js";
@@ -34,4 +37,6 @@ Object.assign(globalThis, {
     consoleEntries,
     conflictOpen,
     newColorsOpen,
+    openFile,
+    setEditorNumber,
 });

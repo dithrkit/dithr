@@ -161,6 +161,8 @@ static dtr_console_t *prv_open(void)
     return prv_open_project(CART_JSON);
 }
 
+static const char *prv_file(const char *rel);
+
 static void prv_close(dtr_console_t *con)
 {
     dtr_console_destroy(con);
@@ -1141,6 +1143,164 @@ static void test_sprite_content_layer(void)
     DTR_PASS();
 }
 
+// setEditorNumber's result for a cart.json's text, as JSON
+static const char *prv_edit_json(dtr_console_t *con, const char *text)
+{
+    char code[512];
+
+    snprintf(code, sizeof(code), "JSON.stringify(setEditorNumber(%s, 'indent', 4))", text);
+    return prv_js(con, code);
+}
+
+static void test_cart_json_edit(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // Only the value changes: spacing, order and the other lines are kept
+    DTR_ASSERT_EQ_STR(
+        prv_edit_json(con, "'{\\n  \"a\": 1,\\n  \"editor\": { \"indent\": 2 }\\n}\\n'"),
+        "\"{\\n  \\\"a\\\": 1,\\n  \\\"editor\\\": { \\\"indent\\\": 4 }\\n}\\n\"");
+    // A section without the setting gets it last, set apart as the one before
+    DTR_ASSERT_EQ_STR(
+        prv_edit_json(con,
+                      "'{\\n    \"editor\": {\\n        \"x\": [1, {\"y\": \"}\"}]\\n    }\\n}'"),
+        "\"{\\n    \\\"editor\\\": {\\n        \\\"x\\\": [1, {\\\"y\\\": \\\"}\\\"}],\\n        "
+        "\\\"indent\\\": 4\\n    }\\n}\"");
+    // No section: one is added at the end; an empty object gets it inside
+    DTR_ASSERT_EQ_STR(prv_edit_json(con, "'{\"a\": \"b\\\\\"c\"}'"),
+                      "\"{\\\"a\\\": \\\"b\\\\\\\"c\\\",\\\"editor\\\": { \\\"indent\\\": 4 }}\"");
+    DTR_ASSERT_EQ_STR(prv_edit_json(con, "'{}'"), "\"{ \\\"editor\\\": { \\\"indent\\\": 4 } }\"");
+    // A section that is not an object is replaced; of two, the last is the one read
+    DTR_ASSERT_EQ_STR(prv_edit_json(con, "'{\"editor\": null}'"),
+                      "\"{\\\"editor\\\": { \\\"indent\\\": 4 }}\"");
+    DTR_ASSERT_EQ_STR(
+        prv_edit_json(con, "'{\"editor\": {\"indent\": 1}, \"editor\": {\"indent\": 2}}'"),
+        "\"{\\\"editor\\\": {\\\"indent\\\": 1}, \\\"editor\\\": {\\\"indent\\\": 4}}\"");
+    // Text that is not a JSON object is left alone
+    DTR_ASSERT_EQ_STR(prv_edit_json(con, "'{ oops'"), "null");
+    DTR_ASSERT_EQ_STR(prv_edit_json(con, "'[1]'"), "null");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_settings_screen(void)
+{
+    static const char WITH_3[] = "{\n"
+                                 "  \"title\": \"Score keeper\",\n"
+                                 "  \"code\": \"dist/main.js\",\n"
+                                 "  \"editor\": { \"indent\": 3 }\n"
+                                 "}\n";
+    dtr_console_t    *con      = prv_open();
+    int               rect[4];
+
+    // Ctrl+, opens and closes it, as does SETTINGS at the right of the tab bar
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
+    prv_area(con, "settings", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+
+    // While it is open, nothing is typed into the code and the tabs stay
+    prv_type(con, "zz");
+    prv_ctrl(con, SDL_SCANCODE_2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.activeTab].join()"), "// score keeper,0");
+
+    // Up and Down choose a setting, within the list
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "0");
+    for (int row = 0; row < 4; ++row) {
+        prv_tap(con, SDL_SCANCODE_DOWN);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "3");
+
+    // Right on the indent writes it into cart.json, and nothing else changes there
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[settings.indentSetting(), st.msg].join()"),
+                      "3,Indent: 3 spaces, in cart.json");
+    for (int step = 0; step < 4; ++step) {
+        prv_tap(con, SDL_SCANCODE_LEFT);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.indentSetting()"), "1");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"editor\": { \"indent\": 1 }") != NULL);
+
+    // Not while cart.json is open with edits that are not saved
+    (void)prv_js(con, "openFile('cart.json'); settings.indentSetting()");
+    (void)prv_js(con, "st.dirty = true; 0");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[settings.indentSetting(), st.msg].join()"),
+                      "1,cart.json has edits that are not saved: save it first");
+    // With none, the open copy is loaded again with the new value
+    (void)prv_js(con, "st.dirty = false; 0");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[settings.indentSetting(), st.buf[3]].join()"),
+                      "2,  \"editor\": { \"indent\": 2 }");
+
+    // A click on < or > changes a setting: the code text size, the game panel's scale
+    prv_area(con, "settingsMore1", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, st.settingsRow].join()"), "md,1");
+    prv_area(con, "settingsLess1", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "config.CODE_FONT"), "sm");
+    prv_area(con, "settingsMore2", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameScale"), "1");
+
+    // The UI scale goes as far as the window shows: 1x in 800x450
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "1");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "0");
+
+    // The open files' tabs do not switch under it either
+    prv_area(con, "file0", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fileIdx"), "1");
+
+    // A question about a file changed on disk takes the clicks, though the screen stays
+    (void)prv_js(con,
+                 "st.sfxDirty = true; globalThis.changes = ['sfx.json'];"
+                 "dev.fileChanges = () => changes.splice(0); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.settingsOpen].join()"), "true,true");
+    prv_area(con, "settingsMore3", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.indentSetting()"), "2");
+    prv_area(con, "settings", rect);
+    prv_click(con, rect[0] + 2, rect[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    prv_tap(con, SDL_SCANCODE_K);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "false");
+
+    // Esc closes it; nothing is typed under the help either
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_type(con, "zz");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.buf[0]].join()"), "true,{");
+    prv_tap(con, SDL_SCANCODE_F1);
+
+    // Opened over the sprite canvas, which hides the pointer, it shows it again
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_area(con, "sprCanvas", rect);
+    prv_move(con, rect[0] + (rect[2] / 2), rect[1] + (rect[3] / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT(!con->mouse->visible);
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    DTR_ASSERT(con->mouse->visible);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_help_covers_the_content(void)
 {
     dtr_console_t *con = prv_open();
@@ -2018,6 +2178,9 @@ static void test_editor_settings(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.indentSetting(), st.msg].join()"),
                       "4,Saved cart.json");
 
+    // The settings screen shows where the file is
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.settingsPath()"), EDITOR_UI_SETTINGS_DIR "/editor.json");
+
     // No settings file yet: nothing is written until a setting changes
     DTR_ASSERT_EQ_STR(prv_settings_file(), "");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, false);
@@ -2288,6 +2451,8 @@ int main(void)
     DTR_RUN_TEST(test_sprite_content_layer);
     DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_help_covers_the_content);
+    DTR_RUN_TEST(test_cart_json_edit);
+    DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_music_through_engine);
