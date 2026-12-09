@@ -136,25 +136,33 @@ static void test_host_ui_scale(void)
     DTR_ASSERT_EQ_INT(dtr_host_auto_ui_scale(100000.0f, 100000.0f), DTR_HOST_MAX_UI_SCALE);
 
     // The screen fills the window at the scale
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 2, &width, &height), 2);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 2, 0, &width, &height), 2);
     DTR_ASSERT_EQ_INT(width, 800);
     DTR_ASSERT_EQ_INT(height, 450);
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1601, 1203, 2, &width, &height), 2);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1601, 1203, 2, 0, &width, &height), 2);
     DTR_ASSERT_EQ_INT(width, 800);
     DTR_ASSERT_EQ_INT(height, 601);
     // A taller or wider window gives the editor the space
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(2400, 1800, 2, &width, &height), 2);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(2400, 1800, 2, 0, &width, &height), 2);
     DTR_ASSERT_EQ_INT(width, 1200);
     DTR_ASSERT_EQ_INT(height, 900);
     // Too small for 800x450 at the scale: a smaller one
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(3000, 2000, 4, &width, &height), 3);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(3000, 2000, 4, 0, &width, &height), 3);
     DTR_ASSERT_EQ_INT(width, 1000);
     DTR_ASSERT_EQ_INT(height, 666);
     // Under 800x450 pixels: 800x450 at 1, shown smaller
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(640, 360, 2, &width, &height), 1);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(640, 360, 2, 0, &width, &height), 1);
     DTR_ASSERT_EQ_INT(width, 800);
     DTR_ASSERT_EQ_INT(height, 450);
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 0, &width, &height), 1);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 0, 0, &width, &height), 1);
+    DTR_ASSERT_EQ_INT(width, 1600);
+    // Larger editor pixels when the screen would not fit in one texture
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(9000, 3000, 1, 4096, &width, &height), 3);
+    DTR_ASSERT_EQ_INT(width, 3000);
+    DTR_ASSERT_EQ_INT(height, 1000);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(9000, 3000, 4, 4096, &width, &height), 4);
+    DTR_ASSERT_EQ_INT(width, 2250);
+    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 1, 16384, &width, &height), 1);
     DTR_ASSERT_EQ_INT(width, 1600);
 #endif
     DTR_PASS();

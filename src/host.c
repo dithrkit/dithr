@@ -179,7 +179,7 @@ static void prv_layout_views(dtr_host_t *host)
     }
 }
 
-static bool prv_create_texture(dtr_host_t *host, dtr_host_program_t *prog);
+static SDL_Texture *prv_new_texture(SDL_Renderer *renderer, int32_t width, int32_t height);
 
 #if DEV_BUILD
 int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h)
@@ -192,17 +192,28 @@ int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h)
     return SDL_max(scale, 1);
 }
 
-int32_t
-dtr_host_fit_editor(int32_t out_w, int32_t out_h, int32_t scale, int32_t *width, int32_t *height)
+int32_t dtr_host_fit_editor(int32_t  out_w,
+                            int32_t  out_h,
+                            int32_t  scale,
+                            int32_t  max_size,
+                            int32_t *width,
+                            int32_t *height)
 {
     int32_t fit;
 
     // The largest scale at which the smallest screen fits the window
-    fit     = SDL_max(1, SDL_min(out_w / DTR_HOST_EDITOR_MIN_W, out_h / DTR_HOST_EDITOR_MIN_H));
-    scale   = SDL_max(1, SDL_min(scale, fit));
-    *width  = SDL_max(DTR_HOST_EDITOR_MIN_W, out_w / scale);
-    *height = SDL_max(DTR_HOST_EDITOR_MIN_H, out_h / scale);
-    return scale;
+    fit   = SDL_max(1, SDL_min(out_w / DTR_HOST_EDITOR_MIN_W, out_h / DTR_HOST_EDITOR_MIN_H));
+    scale = SDL_max(1, SDL_min(scale, fit));
+    for (;;) {
+        *width  = SDL_max(DTR_HOST_EDITOR_MIN_W, out_w / scale);
+        *height = SDL_max(DTR_HOST_EDITOR_MIN_H, out_h / scale);
+        // Larger editor pixels until the screen fits in one texture
+        if (max_size <= 0 || (*width <= max_size && *height <= max_size) ||
+            scale >= DTR_HOST_MAX_UI_SCALE) {
+            return scale;
+        }
+        ++scale;
+    }
 }
 
 /**
@@ -214,60 +225,100 @@ static void prv_fit_editor(dtr_host_t *host)
 {
     dtr_host_program_t *prog = &host->programs[DTR_HOST_MAIN];
     dtr_console_t      *con  = prog->con;
+    SDL_Texture        *texture;
     int                 out_w;
     int                 out_h;
     int32_t             width;
     int32_t             height;
     int32_t             scale;
+    int32_t             max_size;
 
     if (con == NULL || !con->is_editor || host->window == NULL ||
         !SDL_GetWindowSizeInPixels(host->window, &out_w, &out_h)) {
         return;
     }
-    scale              = host->ui_scale > 0 ? host->ui_scale : host->ui_scale_auto;
-    host->ui_scale_now = dtr_host_fit_editor(out_w, out_h, scale, &width, &height);
+    scale    = host->ui_scale > 0 ? host->ui_scale : host->ui_scale_auto;
+    max_size = 0;
+    if (host->renderer != NULL) {
+        max_size = (int32_t)SDL_GetNumberProperty(SDL_GetRendererProperties(host->renderer),
+                                                  SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,
+                                                  0);
+    }
+    scale = dtr_host_fit_editor(out_w, out_h, scale, max_size, &width, &height);
     if (width == con->fb_width && height == con->fb_height) {
+        host->ui_scale_now = scale;
         return;
+    }
+
+    // The new texture first: on any failure the editor keeps its old size.
+    // A host still being made has no texture yet and creates it itself.
+    texture = NULL;
+    if (prog->texture != NULL) {
+        texture = prv_new_texture(host->renderer, width, height);
+        if (texture == NULL) {
+            return;
+        }
     }
     if (!dtr_console_resize(con, width, height)) {
         SDL_Log("Could not resize the editor's screen to %dx%d", (int)width, (int)height);
+        if (texture != NULL) {
+            SDL_DestroyTexture(texture);
+        }
         return;
     }
-    // A host still being made creates the texture itself
-    if (prog->texture != NULL) {
-        (void)prv_create_texture(host, prog);
+    if (texture != NULL) {
+        SDL_DestroyTexture(prog->texture);
+        prog->texture = texture;
     }
+    host->ui_scale_now = scale;
     dtr_event_emit(con->events, "sys:resize", JS_UNDEFINED);
+}
+
+/**
+ * \brief           Take in the editor window's display: its automatic UI scale
+ *
+ * The window cannot be made smaller than DTR_HOST_EDITOR_MIN_W by
+ * DTR_HOST_EDITOR_MIN_H physical pixels. Called again when the window moves
+ * to another display or the display's scale changes.
+ *
+ * \return          The window's pixel density
+ */
+static float prv_editor_display(dtr_host_t *host)
+{
+    SDL_DisplayID display;
+    SDL_Rect      usable;
+    float         density;
+
+    density = SDL_GetWindowPixelDensity(host->window);
+    if (density <= 0.0f) {
+        density = 1.0f;
+    }
+    display             = SDL_GetDisplayForWindow(host->window);
+    host->ui_scale_auto = 1;
+    if (display != 0 && SDL_GetDisplayUsableBounds(display, &usable)) {
+        host->ui_scale_auto =
+            dtr_host_auto_ui_scale((float)usable.w * density, (float)usable.h * density);
+    }
+    (void)SDL_SetWindowMinimumSize(host->window,
+                                   (int)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_W / density),
+                                   (int)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_H / density));
+    return density;
 }
 
 /**
  * \brief           Open the editor's window at its default size for the display
  *
  * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor pixels at the
- * automatic UI scale. The window cannot be made smaller than that many
- * physical pixels.
+ * automatic UI scale.
  */
 static void prv_size_editor_window(dtr_host_t *host)
 {
-    SDL_DisplayID display;
-    SDL_Rect      usable;
-    float         density;
-    int32_t       scale;
+    float   density;
+    int32_t scale;
 
-    density = SDL_GetWindowPixelDensity(host->window);
-    if (density <= 0.0f) {
-        density = 1.0f;
-    }
-    display = SDL_GetDisplayForWindow(host->window);
-    scale   = 1;
-    if (display != 0 && SDL_GetDisplayUsableBounds(display, &usable)) {
-        scale = dtr_host_auto_ui_scale((float)usable.w * density, (float)usable.h * density);
-    }
-    host->ui_scale_auto = scale;
-    host->ui_scale_now  = scale;
-    (void)SDL_SetWindowMinimumSize(host->window,
-                                   (int)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_W / density),
-                                   (int)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_H / density));
+    density            = prv_editor_display(host);
+    scale              = host->ui_scale_auto;
+    host->ui_scale_now = scale;
     if (!host->fullscreen) {
         host->win_width  = (int32_t)SDL_ceilf((float)(DTR_HOST_EDITOR_MIN_W * scale) / density);
         host->win_height = (int32_t)SDL_ceilf((float)(DTR_HOST_EDITOR_MIN_H * scale) / density);
@@ -346,6 +397,26 @@ static void prv_apply_presentation(dtr_host_t *host)
 }
 
 /**
+ * \brief           A texture for a screen of \p width by \p height, or NULL
+ */
+static SDL_Texture *prv_new_texture(SDL_Renderer *renderer, int32_t width, int32_t height)
+{
+    SDL_Texture *texture;
+
+    // Streaming, nearest-neighbour for pixel-perfect scaling
+    texture = SDL_CreateTexture(
+        renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
+    if (texture == NULL) {
+        SDL_Log("SDL_CreateTexture failed: %s", SDL_GetError());
+        return NULL;
+    }
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    // The framebuffer is always opaque; skip per-pixel alpha blending
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+    return texture;
+}
+
+/**
  * \brief           (Re)create a program's texture at its screen size
  */
 static bool prv_create_texture(dtr_host_t *host, dtr_host_program_t *prog)
@@ -353,20 +424,8 @@ static bool prv_create_texture(dtr_host_t *host, dtr_host_program_t *prog)
     if (prog->texture != NULL) {
         SDL_DestroyTexture(prog->texture);
     }
-    // Streaming, nearest-neighbour for pixel-perfect scaling
-    prog->texture = SDL_CreateTexture(host->renderer,
-                                      SDL_PIXELFORMAT_ARGB8888,
-                                      SDL_TEXTUREACCESS_STREAMING,
-                                      prog->con->fb_width,
-                                      prog->con->fb_height);
-    if (prog->texture == NULL) {
-        SDL_Log("SDL_CreateTexture failed: %s", SDL_GetError());
-        return false;
-    }
-    SDL_SetTextureScaleMode(prog->texture, SDL_SCALEMODE_NEAREST);
-    // The framebuffer is always opaque; skip per-pixel alpha blending
-    SDL_SetTextureBlendMode(prog->texture, SDL_BLENDMODE_NONE);
-    return true;
+    prog->texture = prv_new_texture(host->renderer, prog->con->fb_width, prog->con->fb_height);
+    return prog->texture != NULL;
 }
 
 /**
@@ -1196,6 +1255,19 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             prv_apply_presentation(host);
             return;
+
+#if DEV_BUILD
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            // Another display, or another scale: another automatic UI scale
+            if (con->is_editor) {
+                (void)prv_editor_display(host);
+                host->refit = true;
+                return;
+            }
+            dtr_console_event(con, event);
+            return;
+#endif
 
         case SDL_EVENT_MOUSE_MOTION:
         case SDL_EVENT_MOUSE_BUTTON_DOWN:

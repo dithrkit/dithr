@@ -1757,6 +1757,25 @@ static void test_screen_follows_window(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "try { dev.uiScale(9); 'no' } catch (e) { e.name }"),
                       "RangeError");
 
+    // Moved to another display: its minimum size and automatic scale again
+    {
+        SDL_Event evt;
+        int       min_w;
+        int       min_h;
+
+        DTR_ASSERT(SDL_SetWindowMinimumSize(host->window, 100, 100));
+        host->ui_scale_auto = 3;
+        SDL_memset(&evt, 0, sizeof(evt));
+        evt.type = SDL_EVENT_WINDOW_DISPLAY_CHANGED;
+        dtr_host_event(host, &evt);
+        prv_host_frames(host, 1);
+        DTR_ASSERT(SDL_GetWindowMinimumSize(host->window, &min_w, &min_h));
+        DTR_ASSERT_EQ_INT(min_w, 800);
+        DTR_ASSERT_EQ_INT(min_h, 450);
+        DTR_ASSERT_EQ_INT(host->ui_scale_auto, 1);
+        DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1700,1");
+    }
+
     dtr_host_destroy(host);
     DTR_PASS();
 }

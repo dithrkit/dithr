@@ -320,9 +320,11 @@ pixels divided by the UI scale, at least 800×450. Each editor pixel is drawn
 as a square of UI scale × UI scale window pixels, so the editor stays sharp.
 The scale is automatic by default: the largest whole number at which an
 800×450 screen fits the display, so a 1080p display gets 2 and a 4K display
-gets 4. The window opens at 800×450 times that scale. `dev.uiScale(n)` sets a
-fixed scale instead; a scale at which 800×450 no longer fits the window gives
-way to the largest that does. The window cannot be made smaller than 800×450
+gets 4; it is worked out again when the window moves to another display. The
+window opens at 800×450 times that scale. `dev.uiScale(n)` sets a fixed scale
+instead; a scale at which 800×450 no longer fits the window gives way to the
+largest that does, and a screen larger than the renderer's largest texture
+takes a larger scale. The window cannot be made smaller than 800×450
 pixels, the editor's screen at a scale of 1.
 
 When the window's size or the scale changes, the host resizes the editor's

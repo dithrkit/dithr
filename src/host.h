@@ -307,18 +307,24 @@ int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h);
  * \brief           The editor's screen size for a window, and the scale it shows at
  *
  * The scale is \p scale, or less when the window is too small for the
- * smallest screen at it. The screen fills the window at that scale and is
- * never smaller than DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H. Pure.
+ * smallest screen at it, or more when the screen would be larger than the
+ * renderer's largest texture. The screen fills the window at that scale and
+ * is never smaller than DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H. Pure.
  *
  * \param[in]       out_w: The window's width, in physical pixels
  * \param[in]       out_h: The window's height, in physical pixels
  * \param[in]       scale: The UI scale wanted, 1 or more
+ * \param[in]       max_size: The largest texture side; 0 for no limit
  * \param[out]      width: The editor's screen width, in editor pixels
  * \param[out]      height: The editor's screen height, in editor pixels
  * \return          The scale it shows at
  */
-int32_t
-dtr_host_fit_editor(int32_t out_w, int32_t out_h, int32_t scale, int32_t *width, int32_t *height);
+int32_t dtr_host_fit_editor(int32_t  out_w,
+                            int32_t  out_h,
+                            int32_t  scale,
+                            int32_t  max_size,
+                            int32_t *width,
+                            int32_t *height);
 
 /**
  * \brief           Choose the editor's UI scale; it applies from the next frame
