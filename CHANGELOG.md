@@ -1,9 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 ### Added
 
+- `touch_demo` example: each finger draws a coloured trail, and taps are
+  logged with their position. The browser smoke test now checks touch
+  positions on this cart.
+- `cart.json` `maps` loads the editor's `map.json` format (the same object
+  `map.data()` returns), so maps drawn in the editor work in a cart without a
+  Tiled or LDtk export. Malformed files are skipped with a log message; see
+  `docs/cart-format.md`.
+- `audio.sfx` and `audio.music` in `cart.json` load the editor's `sfx.json`
+  and `music.json` into the synth when the cart starts, and again when they
+  change during development. `mus.play(n)` plays the patterns.
+- `display.palette` in `cart.json` names a `palette.hex` file, the format
+  Lospec palettes are downloaded in: one `rrggbb` colour per line, up to 256.
+  Its colours become the cart's palette, the slots after them are black, and
+  PNG sprite sheets are matched to its colours only. A malformed file is
+  skipped with a log message. Colour 0 is still transparent in sprites by
+  default.
+- `gfx.palSet(index, rgb)` sets a palette slot's colour while the game runs,
+  for fades and colour cycling. It throws a `TypeError` unless both arguments
+  are numbers.
+- Projects made with `npm create @dithrkit` (or `dithrkit create`) get a
+  `palette.hex` with a 16-colour starter palette, Pico-8's colours, named in
+  their `cart.json`.
 - The game can play in a window of its own, beside the editor or on another
   monitor: POP OUT in the game panel's header, or "Game shown in" on the
   settings screen. The panel's scale choices apply in that window. The
@@ -77,6 +99,36 @@
 
 ### Changed
 
+- Each example cart has its own `palette.hex` holding only the colours it
+  uses, and its code uses the new colour numbers. The editor's `palette.hex`
+  holds the 256 colours of the former built-in palette.
+- **Breaking:** the built-in 256-colour palette is removed. A cart without
+  `display.palette` gets black (colour 0) and white (colour 1), every other
+  slot is black, it draws in white by default, and its PNG sprite sheets are
+  matched to those two colours. Add a `palette.hex` to use more colours: the
+  16-colour starter palette new projects get has the old colours 0 to 15.
+- `particles.emit` without a `color` uses the current drawing colour, as the
+  drawing functions do, instead of colour 7.
+- The runtime error screen, the pause screen, the hot-reload toast and
+  `sys.drawFps` are drawn in the editor's colours on top of the frame, so a
+  cart's palette no longer changes them. `sys.drawFps` is no longer cut by
+  `gfx.clip` or remapped by `gfx.pal`, and leaves the cart's pixels underneath
+  untouched.
+- When a `palette.hex` loads, the drawing colour (`gfx.color`) starts as its
+  lightest colour instead of 7.
+- **Breaking:** `sfx` and `mus` play the synth's sound effects and music
+  patterns instead of audio files, on the synth's 4 channels.
+  `sfx.play(n, channel?)` plays sound effect `n` and returns the channel used;
+  its `loops` argument is gone (a sound effect with a loop plays until
+  stopped). `mus.play(n)` plays from pattern `n` and returns whether it
+  started; `fade_ms` and `channel_mask` are gone, and `mus.stop()` takes no
+  fade. `sfx.volume`, `sfx.getVolume`, `mus.volume` and `mus.getVolume` are
+  removed; use `sys.volume` for the master volume. With no channel given,
+  `sfx.stop()` and `sfx.playing()` leave out the channels the music is using.
+- `sys.limit("max_channels")` is now 4, the synth's channel count.
+  `audio.channels` in `cart.json` only turns sound off (0) or on.
+- The synth plays through its own SDL audio device instead of SDL3_mixer
+  tracks. It sounds the same; this prepares for removing SDL3_mixer.
 - The editor draws its text in the `sm` font, 6×9 pixels a letter instead of
   4×6. Its panels, rows and dialogs are measured from the font, so they grow
   with it: the tab bar and footers are 20 and 18 pixels tall, and a line of
@@ -133,92 +185,6 @@
   could on the desktop, using a whole CPU core, and at the display's refresh
   rate on the web, so the setting did nothing. A cart that relied on more than
   60 frames a second can call `sys.setTargetFps`, which allows up to 240.
-
-### Fixed
-
-- `key.COMMA`, `key.PERIOD`, `key.SEMICOLON`, `key.APOSTROPHE` and
-  `key.BACKSLASH` were in the types but not in the engine, so they were
-  `undefined` and a game checking them never saw the key. They now work, and
-  can be named in input bindings (`"KEY_COMMA"`).
-- A cart opened as `cart.json` from inside its folder, with no folder in the
-  path, read and wrote its files at the root of the file system: hot reload
-  looked for `/main.js`, and `sys.readFile`, `sys.writeFile`, `gfx.exportPNG`
-  and `synth.exportWav` used `/<file>`. They now use the working folder.
-- A PNG sprite sheet pixel whose colour is in the palette loads as that
-  colour. Two palette colours that differed only in the lowest three bits of
-  each channel could load as the same number.
-- Holding Esc pauses once instead of toggling pause with every key repeat.
-- Gamepads stay connected after `sys.restart()`. A restarted cart only saw
-  gamepads plugged in after it started.
-- `dithrkit dev` hot-reloads. It used to launch the player runtime, which is
-  built without hot reload, while saying that changes would be picked up.
-
-### Performance
-
-- The engine's overlay (the editor's interface, `sys.drawFps`, the pause and
-  error screens) composites about a third faster. A 1920×1080 editor frame,
-  palette flip and overlay together, takes 0.91 ms instead of 1.39 ms, and
-  800×450 takes 0.15 ms instead of 0.23 ms (release build, Apple M-series).
-
-## 0.10.0
-
-### Added
-
-- `touch_demo` example: each finger draws a coloured trail, and taps are
-  logged with their position. The browser smoke test now checks touch
-  positions on this cart.
-- `cart.json` `maps` loads the editor's `map.json` format (the same object
-  `map.data()` returns), so maps drawn in the editor work in a cart without a
-  Tiled or LDtk export. Malformed files are skipped with a log message; see
-  `docs/cart-format.md`.
-- `audio.sfx` and `audio.music` in `cart.json` load the editor's `sfx.json`
-  and `music.json` into the synth when the cart starts, and again when they
-  change during development. `mus.play(n)` plays the patterns.
-- `display.palette` in `cart.json` names a `palette.hex` file, the format
-  Lospec palettes are downloaded in: one `rrggbb` colour per line, up to 256.
-  Its colours become the cart's palette, the slots after them are black, and
-  PNG sprite sheets are matched to its colours only. A malformed file is
-  skipped with a log message. Colour 0 is still transparent in sprites by
-  default.
-- `gfx.palSet(index, rgb)` sets a palette slot's colour while the game runs,
-  for fades and colour cycling. It throws a `TypeError` unless both arguments
-  are numbers.
-- Projects made with `npm create @dithrkit` (or `dithrkit create`) get a
-  `palette.hex` with a 16-colour starter palette, Pico-8's colours, named in
-  their `cart.json`.
-
-### Changed
-
-- Each example cart has its own `palette.hex` holding only the colours it
-  uses, and its code uses the new colour numbers. The editor's `palette.hex`
-  holds the 256 colours of the former built-in palette.
-- **Breaking:** the built-in 256-colour palette is removed. A cart without
-  `display.palette` gets black (colour 0) and white (colour 1), every other
-  slot is black, it draws in white by default, and its PNG sprite sheets are
-  matched to those two colours. Add a `palette.hex` to use more colours: the
-  16-colour starter palette new projects get has the old colours 0 to 15.
-- `particles.emit` without a `color` uses the current drawing colour, as the
-  drawing functions do, instead of colour 7.
-- The runtime error screen, the pause screen, the hot-reload toast and
-  `sys.drawFps` are drawn in the editor's colours on top of the frame, so a
-  cart's palette no longer changes them. `sys.drawFps` is no longer cut by
-  `gfx.clip` or remapped by `gfx.pal`, and leaves the cart's pixels underneath
-  untouched.
-- When a `palette.hex` loads, the drawing colour (`gfx.color`) starts as its
-  lightest colour instead of 7.
-- **Breaking:** `sfx` and `mus` play the synth's sound effects and music
-  patterns instead of audio files, on the synth's 4 channels.
-  `sfx.play(n, channel?)` plays sound effect `n` and returns the channel used;
-  its `loops` argument is gone (a sound effect with a loop plays until
-  stopped). `mus.play(n)` plays from pattern `n` and returns whether it
-  started; `fade_ms` and `channel_mask` are gone, and `mus.stop()` takes no
-  fade. `sfx.volume`, `sfx.getVolume`, `mus.volume` and `mus.getVolume` are
-  removed; use `sys.volume` for the master volume. With no channel given,
-  `sfx.stop()` and `sfx.playing()` leave out the channels the music is using.
-- `sys.limit("max_channels")` is now 4, the synth's channel count.
-  `audio.channels` in `cart.json` only turns sound off (0) or on.
-- The synth plays through its own SDL audio device instead of SDL3_mixer
-  tracks. It sounds the same; this prepares for removing SDL3_mixer.
 
 ### Removed
 
@@ -280,6 +246,32 @@
       other docs show TypeScript.
 - **Breaking:** the editor's Vim mode (Ctrl+` or Cmd+`) and its saved `vim`
   preference. The code editor always edits as it does with Vim mode off.
+
+### Fixed
+
+- `key.COMMA`, `key.PERIOD`, `key.SEMICOLON`, `key.APOSTROPHE` and
+  `key.BACKSLASH` were in the types but not in the engine, so they were
+  `undefined` and a game checking them never saw the key. They now work, and
+  can be named in input bindings (`"KEY_COMMA"`).
+- A cart opened as `cart.json` from inside its folder, with no folder in the
+  path, read and wrote its files at the root of the file system: hot reload
+  looked for `/main.js`, and `sys.readFile`, `sys.writeFile`, `gfx.exportPNG`
+  and `synth.exportWav` used `/<file>`. They now use the working folder.
+- A PNG sprite sheet pixel whose colour is in the palette loads as that
+  colour. Two palette colours that differed only in the lowest three bits of
+  each channel could load as the same number.
+- Holding Esc pauses once instead of toggling pause with every key repeat.
+- Gamepads stay connected after `sys.restart()`. A restarted cart only saw
+  gamepads plugged in after it started.
+- `dithrkit dev` hot-reloads. It used to launch the player runtime, which is
+  built without hot reload, while saying that changes would be picked up.
+
+### Performance
+
+- The engine's overlay (the editor's interface, `sys.drawFps`, the pause and
+  error screens) composites about a third faster. A 1920×1080 editor frame,
+  palette flip and overlay together, takes 0.91 ms instead of 1.39 ms, and
+  800×450 takes 0.15 ms instead of 0.23 ms (release build, Apple M-series).
 
 ## 0.9.0
 
