@@ -274,6 +274,137 @@ static void test_gfx_pal_set(void)
     DTR_PASS();
 }
 
+static void test_gfx_set_palette(void)
+{
+    static const uint32_t COLORS[] = {0x000000, 0xFF004D, 0xAB29ADFF, 0xFFF1E8};
+    dtr_graphics_t       *gfx      = dtr_gfx_create(TW, TH);
+
+    DTR_ASSERT(dtr_gfx_set_palette(gfx, COLORS, 4));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 4);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0xFF004DFF);
+    // Bits above 0xFFFFFF are ignored; slots past the end turn black
+    DTR_ASSERT_EQ_INT(gfx->colors[2], 0x29ADFFFF);
+    DTR_ASSERT_EQ_INT(gfx->colors[4], 0x000000FF);
+
+    // A drawing colour past a smaller palette's end becomes its last colour
+    gfx->color = 3;
+    DTR_ASSERT(dtr_gfx_set_palette(gfx, COLORS, 2));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+    DTR_ASSERT_EQ_INT(gfx->colors[2], 0x000000FF);
+    DTR_ASSERT_EQ_INT(gfx->color, 1);
+
+    // No colours, too many, or nothing to set: the palette stays
+    DTR_ASSERT(!dtr_gfx_set_palette(gfx, COLORS, 0));
+    DTR_ASSERT(!dtr_gfx_set_palette(gfx, COLORS, CONSOLE_PALETTE_SIZE + 1));
+    DTR_ASSERT(!dtr_gfx_set_palette(gfx, NULL, 2));
+    DTR_ASSERT(!dtr_gfx_set_palette(NULL, COLORS, 2));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0xFF004DFF);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_remove_color(void)
+{
+    static const uint32_t COLORS[] = {0x000000, 0x111111, 0x222222, 0x333333, 0x444444};
+    // One pixel of each colour, plus one past the palette
+    static const char SHEET[] = "0001020304050f00";
+    dtr_graphics_t   *gfx     = dtr_gfx_create(TW, TH);
+
+    DTR_ASSERT(dtr_gfx_set_palette(gfx, COLORS, 5));
+    DTR_ASSERT(dtr_gfx_load_sheet_hex(gfx, SHEET, sizeof(SHEET) - 1, 4, 2, 2, 2));
+    gfx->color = 4;
+
+    // Colour 2 becomes colour 4, now numbered 3: 3 and 4 move down one
+    DTR_ASSERT(dtr_gfx_remove_color(gfx, 2, 4));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 4);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0x111111FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[2], 0x333333FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[3], 0x444444FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[4], 0x000000FF);
+    DTR_ASSERT_EQ_INT(gfx->colors[CONSOLE_PALETTE_SIZE - 1], 0x000000FF);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 0);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[1], 1);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[2], 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[3], 2);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[4], 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[5], 4);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[6], 14);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[7], 0);
+    DTR_ASSERT_EQ_INT(gfx->color, 3);
+
+    // A replacement below the colour keeps its number
+    DTR_ASSERT(dtr_gfx_remove_color(gfx, 3, 1));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[2], 1);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[3], 2);
+    DTR_ASSERT_EQ_INT(gfx->color, 1);
+
+    // Colour 0, colours out of range and a colour replacing itself are refused
+    DTR_ASSERT(!dtr_gfx_remove_color(gfx, 0, 1));
+    DTR_ASSERT(!dtr_gfx_remove_color(gfx, 3, 1));
+    DTR_ASSERT(!dtr_gfx_remove_color(gfx, 1, 3));
+    DTR_ASSERT(!dtr_gfx_remove_color(gfx, 1, -1));
+    DTR_ASSERT(!dtr_gfx_remove_color(gfx, 2, 2));
+    DTR_ASSERT(!dtr_gfx_remove_color(NULL, 1, 0));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[1], 1);
+
+    dtr_gfx_destroy(gfx);
+
+    // Without a sheet only the palette changes
+    gfx = dtr_gfx_create(TW, TH);
+    DTR_ASSERT(dtr_gfx_set_palette(gfx, COLORS, 3));
+    DTR_ASSERT(dtr_gfx_remove_color(gfx, 1, 0));
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+    DTR_ASSERT_EQ_INT(gfx->colors[1], 0x222222FF);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_missing_colors(void)
+{
+    static const uint32_t COLORS[] = {0x000000, 0xFF004D};
+    // Pixels: in the palette, new, new again, transparent, another new, a
+    // transparent pixel of a new colour, and the second new colour again
+    static const uint8_t RGBA[] = {
+        0xFF, 0x00, 0x4D, 0xFF, 0x12, 0x34, 0x56, 0xFF, 0x12, 0x34, 0x56,
+        0x80, 0x00, 0x00, 0x00, 0x00, 0xAB, 0xCD, 0xEF, 0xFF, 0x99, 0x99,
+        0x99, 0x7F, 0xAB, 0xCD, 0xEF, 0xFF, 0x00, 0x00, 0x00, 0xFF,
+    };
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint32_t        found[4];
+
+    DTR_ASSERT(dtr_gfx_set_palette(gfx, COLORS, 2));
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 4, 2, found, 4), 2);
+    DTR_ASSERT_EQ_INT(found[0], 0x123456);
+    DTR_ASSERT_EQ_INT(found[1], 0xABCDEF);
+
+    // The search stops at max
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 4, 2, found, 1), 1);
+    DTR_ASSERT_EQ_INT(found[0], 0x123456);
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 4, 2, NULL, 0), 0);
+
+    // Once added to the palette they are not missing
+    {
+        static const uint32_t MORE[] = {0x000000, 0xFF004D, 0x123456, 0xABCDEF};
+
+        DTR_ASSERT(dtr_gfx_set_palette(gfx, MORE, 4));
+        DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 4, 2, found, 4), 0);
+    }
+
+    // Bad arguments
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, NULL, 4, 2, found, 4), -1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 0, 2, found, 4), -1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 4, DTR_SHEET_MAX_DIM + 1, found, 4), -1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(gfx, RGBA, 4, 2, NULL, 4), -1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_missing_colors(NULL, RGBA, 4, 2, found, 4), -1);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_gfx_overlay(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -3489,6 +3620,9 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_palette_hex);
     DTR_RUN_TEST(test_gfx_palette_hex_rejects);
     DTR_RUN_TEST(test_gfx_pal_set);
+    DTR_RUN_TEST(test_gfx_set_palette);
+    DTR_RUN_TEST(test_gfx_remove_color);
+    DTR_RUN_TEST(test_gfx_missing_colors);
     DTR_RUN_TEST(test_gfx_overlay);
     DTR_RUN_TEST(test_gfx_png_quantises_to_palette);
     DTR_RUN_TEST(test_gfx_transparency);

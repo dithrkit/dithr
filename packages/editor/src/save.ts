@@ -22,6 +22,7 @@ import { saveMapToDisk } from './map_editor.js';
 import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
+import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
 
 /** Seconds after an asset's last edit that it is saved. */
 export const AUTOSAVE_DELAY = 0.5;
@@ -30,9 +31,9 @@ export const AUTOSAVE_DELAY = 0.5;
 export const PREFS_FILE = '.dithr/editor.json';
 
 /** The assets the editor saves, one file each. */
-type SaveKind = 'sheet' | 'flags' | 'map' | 'sfx' | 'music';
+type SaveKind = 'palette' | 'sheet' | 'flags' | 'map' | 'sfx' | 'music';
 
-const KINDS: SaveKind[] = ['sheet', 'flags', 'map', 'sfx', 'music'];
+const KINDS: SaveKind[] = ['palette', 'sheet', 'flags', 'map', 'sfx', 'music'];
 
 function fileOf(kind: SaveKind): string {
     return files[kind];
@@ -40,6 +41,8 @@ function fileOf(kind: SaveKind): string {
 
 function isDirty(kind: SaveKind): boolean {
     switch (kind) {
+        case 'palette':
+            return st.palDirty;
         case 'sheet':
             return st.sprDirty;
         case 'flags':
@@ -54,7 +57,8 @@ function isDirty(kind: SaveKind): boolean {
 }
 
 function setClean(kind: SaveKind): void {
-    if (kind === 'sheet') st.sprDirty = false;
+    if (kind === 'palette') st.palDirty = false;
+    else if (kind === 'sheet') st.sprDirty = false;
     else if (kind === 'flags') st.flagsDirty = false;
     else if (kind === 'map') st.mapDirty = false;
     else if (kind === 'sfx') st.sfxDirty = false;
@@ -63,6 +67,7 @@ function setClean(kind: SaveKind): void {
 
 /** Save an asset to its file, or a copy to \p path. */
 function saveKind(kind: SaveKind, quiet: boolean, path = fileOf(kind)): boolean {
+    if (kind === 'palette') return savePaletteToDisk(quiet, path);
     if (kind === 'sheet') return saveSheetToDisk(quiet, path);
     if (kind === 'flags') return saveFlagsToDisk(quiet, path);
     if (kind === 'map') return saveMapToDisk(quiet, path);
@@ -72,6 +77,7 @@ function saveKind(kind: SaveKind, quiet: boolean, path = fileOf(kind)): boolean 
 
 /** When autosave first saw each asset with unsaved edits, for edits not pushed. */
 const dirtySince: Record<SaveKind, number | null> = {
+    palette: null,
     sheet: null,
     flags: null,
     map: null,
@@ -202,6 +208,8 @@ function codeDirty(idx: number): boolean {
 /** Read an asset file into the editor; false if it could not be. */
 function loadKind(kind: SaveKind, text: string): boolean {
     switch (kind) {
+        case 'palette':
+            return loadPaletteText(text);
         case 'sheet':
             // The engine reads a PNG sheet as it did at the start
             return sheetIsHex() ? gfx.sheetLoad(text) : dev.loadSheet();
@@ -233,6 +241,12 @@ function reloadAsset(kind: SaveKind): boolean {
     setClean(kind);
     st.invalidateCaches();
     status(`Loaded ${path} again: it changed on disk`);
+    // A PNG sheet is quantised to the palette: load it again with the new colours,
+    // and ask about a reloaded sheet's colours the palette does not have
+    if (kind === 'palette' && !sheetIsHex() && !isDirty('sheet') && dev.loadSheet()) {
+        pushAsset('sheet');
+    }
+    if (kind === 'sheet') checkSheetColors();
     return true;
 }
 

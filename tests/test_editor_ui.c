@@ -74,6 +74,8 @@ static const char *const CART_FILES[] = {
     ".dithr/editor.json",
     ".dithr/unsaved-sfx.json",
     ".dithr",
+    "palette.hex",
+    "sheet.png",
     "sprites.hex",
     "flags.hex",
     "map.json",
@@ -98,6 +100,23 @@ static void prv_frames(dtr_console_t *con, int count)
     }
 }
 
+/*
+ * Write the project's palette.hex: count greys, colour n being 0x080808 * n.
+ * Carts that do not name a palette get it too, as the default file the
+ * editor reads.
+ */
+static void prv_write_palette(int count)
+{
+    char text[64 * 7 + 1];
+    int  len;
+
+    len = 0;
+    for (int idx = 0; idx < count; ++idx) {
+        len += snprintf(text + len, sizeof(text) - (size_t)len, "%06x\n", idx * 0x080808);
+    }
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/palette.hex", text, (size_t)len));
+}
+
 // Write the editor bundle and a project whose cart.json is the text given
 static void prv_write_project(const char *cart_json)
 {
@@ -115,6 +134,7 @@ static void prv_write_project(const char *cart_json)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", cart_json, strlen(cart_json)));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/src/main.ts", SOURCE, strlen(SOURCE)));
+    prv_write_palette(32);
 }
 
 // Start the editor on a project whose cart.json is the text given
@@ -1462,6 +1482,224 @@ static void test_music_through_engine(void)
 }
 
 // The console panel's messages, as source:level:text, joined by '|'
+// ------------------------------------------------------------------
+// Palette editing
+// ------------------------------------------------------------------
+
+static void test_palette_editing(void)
+{
+    dtr_console_t *con = prv_open();
+    int            pal[4];
+    int            area[4];
+    int            canvas[4];
+    char           code[256];
+    int            hover_x;
+    int            hover_y;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    (void)prv_js(con, "st.sprCol = 3, 0");
+    prv_frames(con, 1);
+    // The project's palette.hex, which cart.json does not name, was read
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.paletteSize()"), "32");
+    prv_area(con, "sprPal", pal);
+
+    // The cell after the last colour adds a copy of the current one, to edit
+    prv_click(con, pal[0] + 5, pal[1] + 2 * 10 + 5);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[dev.paletteSize(), st.sprCol, st.sprPalEdit, st.sprPalEditTxt].join()"),
+        "33,32,true,181818");
+    for (int idx = 0; idx < 6; ++idx) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    // Letters go to the prompt, not to the tools they are shortcuts for
+    prv_type(con, "12fe56");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[dev.palette()[32].toString(16), st.sprPalEdit, st.sprTool, st.palDirty]"
+               ".join()"),
+        "12fe56,false,0,true");
+
+    // EDIT: a value that is not six digits is not taken; Escape cancels
+    prv_area(con, "sprColEdit", area);
+    prv_click(con, area[0] + 2, area[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalEdit + ',' + st.sprPalEditTxt"), "true,12fe56");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalEdit"), "true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalEdit + ',' + dev.palette()[32].toString(16)"),
+                      "false,12fe56");
+
+    // A stroke in colour 6 over colour 7, for the undo history
+    (void)prv_js(con,
+                 "gfx.sset(0, 0, 5), gfx.sset(1, 0, 6), gfx.sset(2, 0, 4), "
+                 "st.sprSel = 0, st.sprCol = 6, 0");
+    prv_frames(con, 1);
+    prv_area(con, "sprCanvas", canvas);
+    prv_move(con, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT(
+        sscanf(prv_js(con, "st.sprHoverX + ' ' + st.sprHoverY"), "%d %d", &hover_x, &hover_y), 2);
+    snprintf(code, sizeof(code), "gfx.sset(%d, %d, 7), 0", hover_x, hover_y);
+    (void)prv_js(con, code);
+    prv_click(con, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    snprintf(code, sizeof(code), "gfx.sget(%d, %d)", hover_x, hover_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "6");
+
+    // REMOVE colour 5: the colour before it is offered, a palette click picks
+    // another, and Enter removes it
+    (void)prv_js(con, "st.sprCol = 5; globalThis.six = dev.palette()[6]; 0");
+    prv_frames(con, 1);
+    prv_area(con, "sprColRemove", area);
+    prv_click(con, area[0] + 2, area[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.sprPalRemove)"),
+                      "{\"index\":5,\"replacement\":4}");
+    prv_click(con, pal[0] + 5 * 10 + 5, pal[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove.replacement"), "4");
+    prv_click(con, pal[0] + 9 * 10 + 5, pal[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove.replacement"), "9");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sprPalRemove, dev.paletteSize(), dev.palette()[5] === six, "
+                             "gfx.sget(0, 0), gfx.sget(1, 0), gfx.sget(2, 0), st.sprCol, "
+                             "st.sprDirty, st.palDirty].join()"),
+                      ",32,true,8,5,4,8,true,true");
+    // The undo history was renumbered with the sheet
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    snprintf(code, sizeof(code), "gfx.sget(%d, %d)", hover_x, hover_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "6");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "5");
+
+    // Escape cancels a removal; colour 0 cannot be removed
+    (void)prv_js(con, "st.sprCol = 3, 0");
+    prv_frames(con, 1);
+    prv_click(con, area[0] + 2, area[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove !== null"), "true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    (void)prv_js(con, "st.sprCol = 0, 0");
+    prv_frames(con, 1);
+    prv_click(con, area[0] + 2, area[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "(st.sprPalRemove === null) + ',' + dev.paletteSize()"),
+                      "true,32");
+
+    // The palette and the renumbered sheet are saved half a second later
+    SDL_Delay(600);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "sys.readFile('palette.hex') === dev.palette().map((c) => "
+                             "c.toString(16).padStart(6, '0')).join('\\n') + '\\n'"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.palDirty + ',' + st.sprDirty"), "false,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sys.readFile('sprites.hex').slice(0, 6)"), "080504");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Press and release a key through the host
+static void prv_host_tap(dtr_host_t *host, SDL_Scancode code)
+{
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, code, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, code, 0);
+}
+
+// Write sheet.png again as it is, as another program saving it would
+static void prv_touch_sheet(dtr_host_t *host)
+{
+    char   path[1024];
+    void  *data;
+    size_t len;
+
+    snprintf(path, sizeof(path), "%s/sheet.png", EDITOR_UI_CART_DIR);
+    data = SDL_LoadFile(path, &len);
+    DTR_ASSERT_NOT_NULL(data);
+    SDL_Delay(20);
+    DTR_ASSERT(SDL_SaveFile(path, data, len));
+    SDL_free(data);
+    prv_host_watch(host);
+}
+
+static void test_png_sheet_new_colors(void)
+{
+    static const char *const    JSON = "{ \"code\": \"dist/main.js\", \"display\": { \"palette\": "
+                                       "\"palette.hex\" }, \"sprites\": { \"sheet\": "
+                                       "\"sheet.png\" } }\n";
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *editor;
+    dtr_console_t              *game;
+
+    prv_write_project(JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+
+    // A sheet.png with two colours the palette does not have: 0x123456 and 0xabcdef
+    (void)prv_js(editor,
+                 "dev.setPalette([...dev.palette(), 0x123456, 0xabcdef]); "
+                 "gfx.sset(0, 0, 32); gfx.sset(1, 0, 33); gfx.sset(2, 0, 5); "
+                 "gfx.exportPNG('sheet.png'); "
+                 "dev.loadPalette(sys.readFile('palette.hex')); 0");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.paletteSize()"), "32");
+
+    // Loaded again, it asks about them; N keeps the nearest colours
+    prv_touch_sheet(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen() + ',' + dev.sheetNewColors()"),
+                      "true,1193046,11259375");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sget(2, 0) + ',' + (gfx.sget(0, 0) < 32)"), "5,true");
+    prv_host_tap(host, SDL_SCANCODE_N);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen() + ',' + dev.paletteSize()"), "false,32");
+
+    // A palette.hex changed on disk is loaded, and the PNG sheet again in its colours
+    {
+        char text[34 * 7 + 1];
+        int  len;
+
+        len = 0;
+        for (int idx = 0; idx < 32; ++idx) {
+            len += snprintf(text + len, sizeof(text) - (size_t)len, "%06x\n", idx * 0x080808);
+        }
+        (void)snprintf(text + len, sizeof(text) - (size_t)len, "123456\n");
+        SDL_Delay(20);
+        prv_save("palette.hex", text);
+        prv_host_watch(host);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.paletteSize() + ',' + gfx.sget(0, 0)"), "33,32");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.palDirty + ',' + newColorsOpen()"), "false,false");
+
+    // A question about colours the palette has gained since closes by itself
+    prv_touch_sheet(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen()"), "true");
+    (void)prv_js(editor, "dev.setPalette([...dev.palette(), 0xabcdef]); 0");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen()"), "false");
+    (void)prv_js(editor, "dev.setPalette(dev.palette().slice(0, 33)); 0");
+
+    // A adds the colours left, and they are used; the game gets the palette
+    prv_touch_sheet(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen() + ',' + dev.sheetNewColors()"),
+                      "true,11259375");
+    prv_host_tap(host, SDL_SCANCODE_A);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[newColorsOpen(), dev.paletteSize(), gfx.sget(0, 0), "
+                             "gfx.sget(1, 0), st.palDirty].join()"),
+                      "false,34,32,33,true");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_INT(game->graphics->palette_count, 34);
+    DTR_ASSERT_EQ_INT((int32_t)game->graphics->colors[33], (int32_t)0xABCDEFFFu);
+
+    dtr_host_destroy(host);
+    prv_remove_project_dir("sheet.png");
+    DTR_PASS();
+}
+
 static const char *prv_console(dtr_console_t *editor)
 {
     return prv_js(editor,
@@ -1662,10 +1900,12 @@ int main(void)
     DTR_RUN_TEST(test_code_click_when_scrolled);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_sprite_content_layer);
+    DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_music_through_engine);
+    DTR_RUN_TEST(test_png_sheet_new_colors);
     DTR_RUN_TEST(test_saving);
     DTR_RUN_TEST(test_saving_edge_cases);
     DTR_RUN_TEST(test_map_slow_drag_pans);

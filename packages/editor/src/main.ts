@@ -46,6 +46,13 @@ import {
     updateConflict,
 } from './save.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
+import {
+    drawNewColors,
+    loadPaletteText,
+    newColorsOpen,
+    savePaletteToDisk,
+    updateNewColors,
+} from './palette.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { updateBrowser, drawBrowser } from './browser.js';
 import { updateSpriteEditor, drawSpriteEditor, saveSpritesToDisk } from './sprite_editor.js';
@@ -111,6 +118,15 @@ export function _init(): void {
     // does not name are read from the default names the editor saves to.
     if (!st.restored) {
         loadProjectFiles();
+        // A palette.hex the cart does not name is read as the other default files are;
+        // a PNG sheet quantised before it came is loaded again in its colours
+        const palText = sys.readFile(files.palette);
+        if (palText) {
+            const before = dev.palette().join();
+            if (loadPaletteText(palText) && dev.palette().join() !== before && !sheetIsHex()) {
+                dev.loadSheet();
+            }
+        }
         if (sheetIsHex()) {
             const hex = sys.readFile(files.sheet);
             if (hex) gfx.sheetLoad(hex);
@@ -322,6 +338,10 @@ export function _update(dt: number): void {
         updateConflict();
         return;
     }
+    if (newColorsOpen()) {
+        updateNewColors();
+        return;
+    }
 
     // Tab switching (Ctrl+1/2/3) — handled once here for all tabs
     if (handleTabSwitch()) {
@@ -332,6 +352,8 @@ export function _update(dt: number): void {
     // Save All (Ctrl+Shift+S)
     if (modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S)) {
         saveFile();
+        // A palette with no edits is left alone: a cart may have no palette.hex
+        if (st.palDirty) savePaletteToDisk();
         saveSpritesToDisk();
         saveMapToDisk();
         saveSfxToDisk();
@@ -398,6 +420,7 @@ export function _draw(): void {
     drawGamePanel();
     drawConsolePanel(sideShell().below);
     if (conflictOpen()) drawConflict();
+    else if (newColorsOpen()) drawNewColors();
 }
 
 // ─── Help overlay ────────────────────────────────────────────────────────────

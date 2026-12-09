@@ -131,6 +131,31 @@ static void test_gfx_load_sheet(void)
     DTR_PASS();
 }
 
+static void test_gfx_load_sheet_exact_colors(void)
+{
+    // Two colours close enough to share a cell of the quantising LUT
+    static const uint32_t COLORS[] = {0x000000, 0x101010, 0x111111, 0xFFFFFF};
+    static const uint8_t  PIXELS[] = {0x10, 0x11, 0xF0};
+    dtr_graphics_t       *gfx      = dtr_gfx_create(TW, TH);
+    uint8_t               rgba[8 * 8 * 4];
+
+    DTR_ASSERT(dtr_gfx_set_palette(gfx, COLORS, 4));
+    memset(rgba, 0, sizeof(rgba));
+    for (int32_t idx = 0; idx < 3; ++idx) {
+        memset(&rgba[idx * 4], PIXELS[idx], 3);
+        rgba[idx * 4 + 3] = 255;
+    }
+    DTR_ASSERT(dtr_gfx_load_sheet(gfx, rgba, 8, 8, 8, 8));
+    // Each palette colour gets its own number; another colour the nearest
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 1);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[1], 2);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[2], 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[3], 0);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_gfx_load_sheet_transparent(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -584,6 +609,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_clip_reset);
     DTR_RUN_TEST(test_gfx_load_sheet);
     DTR_RUN_TEST(test_gfx_load_sheet_transparent);
+    DTR_RUN_TEST(test_gfx_load_sheet_exact_colors);
     DTR_RUN_TEST(test_gfx_dl_spr_dispatch);
     DTR_RUN_TEST(test_gfx_dl_sspr_dispatch);
     DTR_RUN_TEST(test_gfx_dl_spr_rot_dispatch);

@@ -4,10 +4,12 @@
 // `st` is the editor's state. `areas` holds the rect of every area the editor
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout. `consoleEntries` lists the
-// console panel's messages, and `conflictOpen` tells whether the editor asks
-// about a file changed on disk.
+// console panel's messages, `conflictOpen` tells whether the editor asks
+// about a file changed on disk, and `newColorsOpen` whether it asks about a
+// reloaded PNG sheet's new colours.
 
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
+import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
 import { st } from "../../packages/editor/src/state.js";
 
@@ -21,4 +23,4 @@ ui.press = (...args: Parameters<typeof press>) => {
     return press(...args);
 };
 
-Object.assign(globalThis, { st, areas, consoleEntries, conflictOpen });
+Object.assign(globalThis, { st, areas, consoleEntries, conflictOpen, newColorsOpen });

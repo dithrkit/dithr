@@ -51,6 +51,27 @@ declare const dev: {
     layer(name?: DevLayer): DevLayer;
     /** Colours in the project's palette. */
     paletteSize(): number;
+    /** The project's palette, as 0xRRGGBB numbers. */
+    palette(): number[];
+    /**
+     * Replace the palette with 1 to 256 colours, as 0xRRGGBB numbers. The
+     * sprite sheet keeps its colour numbers. false, changing nothing, for
+     * any other count.
+     */
+    setPalette(colors: number[]): boolean;
+    /** Replace the palette with palette.hex text. false, changing nothing, if it is not one. */
+    loadPalette(text: string): boolean;
+    /**
+     * Remove colour index: its pixels in the sprite sheet become colour
+     * replacement, and every colour above it moves down one number. false,
+     * changing nothing, for colour 0, numbers out of range or the same two.
+     */
+    removeColor(index: number, replacement: number): boolean;
+    /**
+     * The colours of the PNG sprite sheet last loaded that the palette does
+     * not have, as 0xRRGGBB numbers, at most 256. Empty for a hex sheet.
+     */
+    sheetNewColors(): number[];
     /**
      * Load the project's sprite sheet again from the file its cart.json names,
      * PNG or hex, as the engine loaded it at the start. false if it could not.
