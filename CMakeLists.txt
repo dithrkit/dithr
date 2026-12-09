@@ -293,9 +293,9 @@ if (EMSCRIPTEN)
         -sSTACK_SIZE=1048576
         -sINITIAL_MEMORY=67108864
         -sENVIRONMENT=web
-        # addRunDependency/removeRunDependency let the SDK's dithr.data.js
-        # loader hold startup until the cart has downloaded
-        "SHELL:-s EXPORTED_RUNTIME_METHODS=['FS','addRunDependency','removeRunDependency']"
+        # The page writes the cart it fetched with FS and opens it with
+        # ccall('dtr_web_open'); the dev server's reloads write with FS too
+        "SHELL:-s EXPORTED_RUNTIME_METHODS=['FS','ccall']"
         -lidbfs.js
         -flto
         -Oz

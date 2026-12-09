@@ -43,6 +43,34 @@ typedef struct app_state {
 // Global pointer so the IDBFS callback can set the ready flag
 static app_state_t *s_wasm_app;
 
+// The cart the page chose with dtr_web_open, kept until the host is created
+static char s_web_cart[1024];
+
+/**
+ * \brief           Open the cart the page wrote into the file system
+ *
+ * The web player's page fetches a cart file it lists, writes it into the
+ * file system, and calls this. It may be called before the runtime has
+ * started the player; the cart opens once the saved-files store is ready.
+ * Only the first call counts: one page runs one cart.
+ *
+ * \return          1 if the cart will open, 0 if one was already chosen or
+ *                  the path is empty or too long
+ */
+EMSCRIPTEN_KEEPALIVE int dtr_web_open(const char *path)
+{
+    if (s_web_cart[0] != '\0') {
+        SDL_Log("A cart is already open: reload the page to open another");
+        return 0;
+    }
+    if (path == NULL || path[0] == '\0' || SDL_strlen(path) >= sizeof(s_web_cart)) {
+        SDL_Log("Cannot open a cart: its path is empty or too long");
+        return 0;
+    }
+    SDL_strlcpy(s_web_cart, path, sizeof(s_web_cart));
+    return 1;
+}
+
 // Called from JS when FS.syncfs(true) finishes
 EMSCRIPTEN_KEEPALIVE void dtr_idbfs_ready(void)
 {
@@ -296,7 +324,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
 #ifdef DTR_WASM_CART_PATH
     (void)argc;
     (void)argv;
-    app->cart_path = DTR_WASM_CART_PATH;
+    // A build with a cart preloaded runs it; otherwise the page opens one
+    app->cart_path = NULL;
+    if (SDL_GetPathInfo(DTR_WASM_CART_PATH, NULL)) {
+        app->cart_path = DTR_WASM_CART_PATH;
+    }
 #else
     if (!prv_parse_cli(argc, argv, &opts)) {
         SDL_free(app);
@@ -323,7 +355,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     }
 #endif
-    SDL_Log("dithr %s — loading %s", CONSOLE_VERSION, app->cart_path);
+    if (app->cart_path != NULL) {
+        SDL_Log("dithr %s — loading %s", CONSOLE_VERSION, app->cart_path);
+    } else {
+        SDL_Log("dithr %s — waiting for the page to open a cart", CONSOLE_VERSION);
+    }
 
 #ifdef __EMSCRIPTEN__
     /*
@@ -419,6 +455,13 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     if (app->host == NULL) {
         if (!app->idbfs_ready) {
             return SDL_APP_CONTINUE; // still waiting
+        }
+        if (app->cart_path == NULL) {
+            if (s_web_cart[0] == '\0') {
+                return SDL_APP_CONTINUE; // waiting for dtr_web_open
+            }
+            app->cart_path = s_web_cart;
+            SDL_Log("dithr %s — loading %s", CONSOLE_VERSION, app->cart_path);
         }
         app->host = dtr_host_create(app->cart_path, NULL);
         if (app->host == NULL) {

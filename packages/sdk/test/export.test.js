@@ -119,3 +119,49 @@ test("export --sealed leaves out the source and minifies the code", (t) => {
     assert.doesNotMatch(text, /longVariableName/);
     assert.match(text, /answer/);
 });
+
+function wasmInstalled() {
+    try {
+        const pkg = require("@dithrkit/wasm");
+        return fs.existsSync(pkg.jsPath) && fs.existsSync(pkg.wasmPath);
+    } catch {
+        return false;
+    }
+}
+
+test("export --web writes a player page that lists the one cart file beside it", (t) => {
+    if (!wasmInstalled()) {
+        t.skip("@dithrkit/wasm is not installed");
+        return;
+    }
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Web </script> Game","code":"dist/main.js"}\n',
+        "src/main.ts": "(globalThis as any).answer = 42;\n",
+    });
+    const out = path.join(dir, "build", "web");
+    fs.mkdirSync(out, { recursive: true });
+    // Left by an earlier export, which this player never reads
+    fs.writeFileSync(path.join(out, "dithr.data"), "old");
+    fs.writeFileSync(path.join(out, "dithr.data.js"), "old");
+
+    const result = runExport(dir, "--web");
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fs.readdirSync(out).sort(), [
+        "dithr-web.js",
+        "dithr.js",
+        "dithr.wasm",
+        "index.html",
+        "web-script-game.dithr",
+    ]);
+    const html = fs.readFileSync(path.join(out, "index.html"), "utf-8");
+    const config = html.match(/window\.__dithrWebConfig=(.*?);<\/script>/);
+    assert.ok(config, html);
+    assert.doesNotMatch(config[1], /<\/script>/);
+    assert.deepEqual(JSON.parse(config[1]).carts, [
+        { url: "web-script-game.dithr", title: "Web </script> Game" },
+    ]);
+    // The helper loads before the runtime, so its hook is in place in time
+    assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
+    const cartFile = fs.readFileSync(path.join(out, "web-script-game.dithr")).toString("latin1");
+    assert.match(cartFile, /answer = 42/);
+});

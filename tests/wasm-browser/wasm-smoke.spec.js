@@ -395,3 +395,38 @@ test("the /__embed preview page hosts the game cross-origin and sizes the iframe
         .toBeLessThanOrEqual(640);
     expect(page.url()).toContain("size=640x360");
 });
+
+test("a player page plays only the one cart it lists", async ({ page }) => {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+    const listed = await page.evaluate(() => (window.__dithrWebConfig || {}).carts || []);
+    // Engine builds with a cart preloaded list none
+    test.skip(listed.length === 0, "this page has its cart preloaded");
+    expect(listed.length).toBe(1);
+    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+
+    const refusals = await page.evaluate(async () => {
+        const reasons = [];
+        // A cart the page doesn't list, even at the listed address
+        for (const cart of [{ url: "other.dithr" }, { ...window.__dithrWebConfig.carts[0] }]) {
+            await window.DithrWeb.openCart(cart).catch((error) => reasons.push(error.message));
+        }
+        // The listed cart again: one page runs one cart
+        await window.DithrWeb.openCart(window.DithrWeb.carts()[0]).catch((error) =>
+            reasons.push(error.message),
+        );
+        // ...and so does the player itself
+        reasons.push(String(Module.ccall("dtr_web_open", "number", ["string"], ["/x.dithr"])));
+        return reasons;
+    });
+    expect(refusals).toEqual([
+        "The page only plays the carts it lists.",
+        "The page only plays the carts it lists.",
+        "A cart is already open.",
+        "0",
+    ]);
+
+    // The cart was written under a path made from its address, which keys its saves
+    const files = await page.evaluate(() => Module.FS.readdir("/carts"));
+    const url = new URL(listed[0].url, BASE_URL + "/").href;
+    expect(files).toContain(encodeURIComponent(url));
+});

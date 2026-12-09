@@ -53,6 +53,16 @@ This means:
 - **Restart** (`sys.restart()`) is handled by the host, which replaces the
   console and keeps the window.
 
+In the browser, `SDL_AppInit` mounts the saved-files store (IDBFS) and
+returns; `SDL_AppIterate` creates the host once the store has synced and a
+cart is chosen. A build with a cart preloaded at `/cart/cart.json` runs it.
+Otherwise the page chooses one: `DithrWeb` (`dithr-web.js`) fetches a cart
+file the page lists, writes it to `/carts/<its address, URL-encoded>`, and
+calls the exported `dtr_web_open(path)`. Only the first call counts. The
+cart's saves are keyed by that path (see
+[Persistence](cart-format.md#persistence)), so carts at different addresses
+never share them.
+
 ## Host (`host.h` / `host.c`)
 
 `dtr_host_t` owns what there is one of per window: the SDL window and its

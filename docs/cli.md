@@ -168,6 +168,11 @@ and the package files, builds the code with `--minify`, and writes
 `"sealed": true` into the exported `cart.json`. A sealed cart still plays.
 Sealing is a request, not protection: the minified code is still in the file.
 
+**The web export** (`--web`) writes a player page, `index.html`, with
+`dithr.js`, `dithr.wasm`, `dithr-web.js` and the cart file beside it. The page
+plays only that cart, which it fetches and starts on load. Serve the folder
+over HTTP: browsers don't fetch files from a page opened from disk.
+
 Every export's `cart.json` leaves out the `editor` section and gains
 `"cartFormat": 1`.
 
@@ -182,7 +187,8 @@ and `#dithr-toolbar` honour them too.
 Custom shells must contain `<canvas id="canvas">` and the
 `{{{ DITHR_SCRIPTS }}}` placeholder. The exporter replaces
 `{{{ DITHR_TITLE }}}` with the cart title and `{{{ DITHR_SCRIPTS }}}` with the
-WASM runtime, data loader, and `DithrWeb` helper scripts. Put the script
+WASM runtime, the list of carts the page plays, and the `DithrWeb` helper
+scripts. Put the script
 placeholder after the canvas, typically at the end of `<body>`. Shell precedence
 is:
 

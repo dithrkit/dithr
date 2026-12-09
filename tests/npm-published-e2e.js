@@ -91,20 +91,33 @@ function assertFile(file) {
     }
 }
 
-// Source code and tooling config must not ship in the web export
-function assertExportsExcludeProjectFiles(projectDir) {
-    const projectOnly = [
-        ".editorconfig",
-        "package.json",
-        "package-lock.json",
-        "eslint.config.js",
-        "src/main.ts",
-        "tsconfig.json",
-    ];
-    const loader = fs.readFileSync(path.join(projectDir, "build/web/dithr.data.js"), "utf-8");
-    for (const relPath of projectOnly) {
-        if (loader.includes(`"/cart/${relPath}`)) {
-            throw new Error(`Web export includes project file: ${relPath}`);
+// Exports carry the project's source and package files (an open cart), but
+// never its tooling config, dot files or installed packages
+function assertExportsExcludeToolingFiles(projectDir) {
+    const { readCartFile } = require(
+        path.join(projectDir, "node_modules", "@dithrkit", "sdk", "lib", "cart-reader.js"),
+    );
+    for (const dir of ["build/web", "build/desktop"]) {
+        const cartFiles = fs
+            .readdirSync(path.join(projectDir, dir))
+            .filter((f) => f.endsWith(".dithr"));
+        if (cartFiles.length !== 1) {
+            throw new Error(`${dir} has ${cartFiles.length} cart files`);
+        }
+        const names = readCartFile(fs.readFileSync(path.join(projectDir, dir, cartFiles[0]))).map(
+            (entry) => entry.name,
+        );
+        for (const name of ["cart.json", "src/main.ts"]) {
+            if (!names.includes(name)) throw new Error(`${dir} cart file lacks ${name}`);
+        }
+        for (const name of names) {
+            if (
+                name.startsWith(".") ||
+                name.startsWith("node_modules/") ||
+                name === "eslint.config.js"
+            ) {
+                throw new Error(`${dir} cart file includes ${name}`);
+            }
         }
     }
 }
@@ -200,8 +213,7 @@ async function main() {
         "build/web/index.html",
         "build/web/dithr.js",
         "build/web/dithr.wasm",
-        "build/web/dithr.data",
-        "build/web/dithr.data.js",
+        "build/web/dithr-web.js",
     ]) {
         assertFile(path.join(projectDir, file));
     }
@@ -213,7 +225,10 @@ async function main() {
         throw new Error(`Desktop export has ${desktopCarts.length} cart files`);
     }
     assertFile(path.join(projectDir, "build/desktop", desktopCarts[0]));
-    assertExportsExcludeProjectFiles(projectDir);
+    if (fs.existsSync(path.join(projectDir, "build/web/dithr.data"))) {
+        throw new Error("The web export still writes dithr.data");
+    }
+    assertExportsExcludeToolingFiles(projectDir);
 
     const binary = isWindows
         ? path.join(projectDir, "build/desktop/dithr.exe")
