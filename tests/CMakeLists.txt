@@ -112,6 +112,7 @@ target_compile_definitions(test_synth_json PRIVATE DTR_SOURCE_DIR="${PROJECT_SOU
 # --- Cart import tests (require host file I/O) ---
 if (NOT EMSCRIPTEN)
     dtr_add_test(test_cart_import test_cart_import.c)
+    dtr_add_test(test_cart_fs test_cart_fs.c)
 endif()
 
 # --- Collision tests ---
@@ -235,7 +236,7 @@ set(DTR_TEST_TARGETS
 )
 if (NOT EMSCRIPTEN)
     list(APPEND DTR_TEST_TARGETS
-        test_cart test_event test_runtime test_cart_import test_console test_host test_dev_msg
+        test_cart test_event test_runtime test_cart_import test_cart_fs test_console test_host test_dev_msg
         test_dev_watch
         test_api_bridge test_api_bridge_gfx test_api_bridge_map test_editor_js
     )

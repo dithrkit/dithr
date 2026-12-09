@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Every file a cart reads goes through one check: the sprite sheet, palette,
+  maps, sound, code, imported modules and `sys` file calls. A path must stay
+  inside the cart. A `:` (drive letter), control character or `..` anywhere in
+  it is refused, where some reads only refused a `..` path segment before.
+  `\` and `/` both separate folders on every system.
+- A cart file over 16 MiB is not read, and the reason is logged.
+
+### Fixed
+
+- Code read on hot reload was not checked to stay inside the cart.
+
 ## 0.10.0
 
 ### Added

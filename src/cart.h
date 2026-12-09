@@ -280,11 +280,6 @@ bool dtr_cart_validate(dtr_cart_t *cart);
 bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path);
 
 /**
- * \brief           Load code file referenced by cart
- */
-char *dtr_cart_load_code(dtr_cart_t *cart);
-
-/**
  * \brief           Folder the code path is relative to
  *
  * The cart's own folder, except for the editor, whose code comes from its

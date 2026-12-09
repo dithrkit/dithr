@@ -21,6 +21,16 @@ extern "C" {
  */
 uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h);
 
+/**
+ * \brief           Decode a PNG or BMP image held in memory and return RGBA data
+ * \param[in]       data: The file's bytes
+ * \param[in]       len: How many
+ * \param[out]      out_w: Image width, 0 on failure
+ * \param[out]      out_h: Image height, 0 on failure
+ * \return          RGBA pixel data (caller must DTR_FREE), or NULL
+ */
+uint8_t *dtr_import_png_mem(const void *data, size_t len, int32_t *out_w, int32_t *out_h);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

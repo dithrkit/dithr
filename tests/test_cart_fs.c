@@ -1,0 +1,229 @@
+/**
+ * \file            test_cart_fs.c
+ * \brief           Unit tests for reading a cart's files: the path check,
+ *                  joining paths, the size limit and the code folder
+ */
+
+#include "cart.h"
+#include "cart_fs.h"
+#include "cart_import.h"
+#include "test_harness.h"
+
+#include <SDL3/SDL.h>
+
+#define TEST_DIR  "test_cart_fs_dir"
+#define TEST_CODE "test_cart_fs_code"
+
+// ------------------------------------------------------------------
+// The path check (pure)
+// ------------------------------------------------------------------
+
+static void test_path_ok(void)
+{
+    DTR_ASSERT(dtr_cart_fs_path_ok("main.js"));
+    DTR_ASSERT(dtr_cart_fs_path_ok("src/lib/util.js"));
+    DTR_ASSERT(dtr_cart_fs_path_ok("assets\\sheet.png"));
+    DTR_ASSERT(dtr_cart_fs_path_ok(".dithr/editor.json"));
+    DTR_ASSERT(dtr_cart_fs_path_ok("./map.json"));
+
+    DTR_ASSERT(!dtr_cart_fs_path_ok(NULL));
+    DTR_ASSERT(!dtr_cart_fs_path_ok(""));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("/etc/passwd"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("\\\\server\\share.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("C:/x.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("file:x.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok(".."));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("../x.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("a/../../x.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("a\\..\\..\\x.js"));
+    // Any "..": Windows drops trailing dots and spaces, so ".. " can become ".."
+    DTR_ASSERT(!dtr_cart_fs_path_ok("a/.. /x.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("a..b.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("a\nb.js"));
+    DTR_ASSERT(!dtr_cart_fs_path_ok("a\x7f.js"));
+    DTR_PASS();
+}
+
+static void test_resolve(void)
+{
+    char full[32];
+
+    DTR_ASSERT(dtr_cart_fs_resolve("cart/", "a.png", full, sizeof(full)));
+    DTR_ASSERT_EQ_STR(full, "cart/a.png");
+    DTR_ASSERT(dtr_cart_fs_resolve("cart", "a.png", full, sizeof(full)));
+    DTR_ASSERT_EQ_STR(full, "cart/a.png");
+    DTR_ASSERT(dtr_cart_fs_resolve("c\\", "sub\\a.png", full, sizeof(full)));
+    DTR_ASSERT_EQ_STR(full, "c\\sub/a.png");
+    DTR_ASSERT(dtr_cart_fs_resolve("", "a.png", full, sizeof(full)));
+    DTR_ASSERT_EQ_STR(full, "a.png");
+
+    DTR_ASSERT(!dtr_cart_fs_resolve("cart/", "../a.png", full, sizeof(full)));
+    DTR_ASSERT(!dtr_cart_fs_resolve(NULL, "a.png", full, sizeof(full)));
+    // Too long for the buffer is refused, not cut short
+    DTR_ASSERT(
+        !dtr_cart_fs_resolve("cart/", "a-name-much-too-long-to-fit.png", full, sizeof(full)));
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Reading files
+// ------------------------------------------------------------------
+
+static dtr_cart_t *prv_cart(void)
+{
+    dtr_cart_t *cart = dtr_cart_create();
+
+    DTR_ASSERT_NOT_NULL(cart);
+    SDL_strlcpy(cart->base_path, TEST_DIR "/", sizeof(cart->base_path));
+    return cart;
+}
+
+static void test_load(void)
+{
+    dtr_cart_t *cart = prv_cart();
+    char       *data;
+    size_t      len;
+
+    DTR_ASSERT(SDL_CreateDirectory(TEST_DIR "/sub"));
+    DTR_ASSERT(SDL_SaveFile(TEST_DIR "/sub/a.txt", "hello", 5));
+    DTR_ASSERT(SDL_SaveFile("test_cart_fs_outside.txt", "secret", 6));
+
+    data = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, "sub\\a.txt", &len);
+    DTR_ASSERT_NOT_NULL(data);
+    DTR_ASSERT_EQ_INT((int32_t)len, 5);
+    // Ends in a zero byte, as SDL_LoadFile's data does
+    DTR_ASSERT_EQ_STR(data, "hello");
+    SDL_free(data);
+
+    // A file outside the cart is refused though it exists; so are folders and missing files
+    len  = 99;
+    data = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, "../test_cart_fs_outside.txt", &len);
+    DTR_ASSERT_NULL(data);
+    DTR_ASSERT_EQ_INT((int32_t)len, 0);
+    DTR_ASSERT_NULL(dtr_cart_fs_load(cart, DTR_CART_FS_CART, "sub", NULL));
+    DTR_ASSERT_NULL(dtr_cart_fs_load(cart, DTR_CART_FS_CART, "missing.txt", NULL));
+    DTR_ASSERT_NULL(dtr_cart_fs_load(NULL, DTR_CART_FS_CART, "sub/a.txt", NULL));
+
+    (void)SDL_RemovePath("test_cart_fs_outside.txt");
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
+static void test_load_code_folder(void)
+{
+    dtr_cart_t *cart = prv_cart();
+    char       *data;
+
+    DTR_ASSERT(SDL_CreateDirectory(TEST_CODE));
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE "/main.js", "code", 4));
+    DTR_ASSERT(SDL_SaveFile(TEST_DIR "/main.js", "cart", 4));
+
+    // The code comes from the cart's folder, unless the code has its own
+    data = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CODE, "main.js", NULL);
+    DTR_ASSERT_EQ_STR(data, "cart");
+    SDL_free(data);
+    SDL_strlcpy(cart->code_dir, TEST_CODE, sizeof(cart->code_dir));
+    data = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CODE, "main.js", NULL);
+    DTR_ASSERT_EQ_STR(data, "code");
+    SDL_free(data);
+    // ...and the cart's other files still from the cart's
+    data = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, "main.js", NULL);
+    DTR_ASSERT_EQ_STR(data, "cart");
+    SDL_free(data);
+    // The code folder is checked the same way
+    DTR_ASSERT_NULL(dtr_cart_fs_load(cart, DTR_CART_FS_CODE, "../" TEST_DIR "/main.js", NULL));
+
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
+static void test_load_size_limit(void)
+{
+    dtr_cart_t *cart = prv_cart();
+    char       *big;
+    void       *data;
+    size_t      len;
+
+    big = (char *)SDL_calloc(1, (size_t)CONSOLE_MAX_CART_FILE_BYTES + 1);
+    DTR_ASSERT_NOT_NULL(big);
+
+    // Exactly the limit is read; one byte more is refused
+    DTR_ASSERT(SDL_SaveFile(TEST_DIR "/limit.bin", big, CONSOLE_MAX_CART_FILE_BYTES));
+    data = dtr_cart_fs_load(cart, DTR_CART_FS_CART, "limit.bin", &len);
+    DTR_ASSERT_NOT_NULL(data);
+    DTR_ASSERT_EQ_INT((int32_t)(len == CONSOLE_MAX_CART_FILE_BYTES), 1);
+    SDL_free(data);
+    DTR_ASSERT(SDL_SaveFile(TEST_DIR "/over.bin", big, (size_t)CONSOLE_MAX_CART_FILE_BYTES + 1));
+    DTR_ASSERT_NULL(dtr_cart_fs_load(cart, DTR_CART_FS_CART, "over.bin", &len));
+    DTR_ASSERT_EQ_INT((int32_t)len, 0);
+
+    (void)SDL_RemovePath(TEST_DIR "/limit.bin");
+    (void)SDL_RemovePath(TEST_DIR "/over.bin");
+    SDL_free(big);
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Images decoded from memory, as cart files are read
+// ------------------------------------------------------------------
+
+static void test_png_from_memory(void)
+{
+    SDL_Surface  *src;
+    SDL_IOStream *io;
+    void         *file;
+    size_t        len;
+    uint8_t      *pixels;
+    int32_t       w;
+    int32_t       h;
+
+    src = SDL_CreateSurface(3, 2, SDL_PIXELFORMAT_RGBA32);
+    DTR_ASSERT_NOT_NULL(src);
+    DTR_ASSERT(SDL_FillSurfaceRect(src, NULL, SDL_MapSurfaceRGBA(src, 10, 20, 30, 255)));
+    io = SDL_IOFromDynamicMem();
+    DTR_ASSERT_NOT_NULL(io);
+    DTR_ASSERT(SDL_SavePNG_IO(src, io, false));
+    len  = (size_t)SDL_GetIOSize(io);
+    file = SDL_GetPointerProperty(
+        SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, NULL);
+    DTR_ASSERT_NOT_NULL(file);
+
+    pixels = dtr_import_png_mem(file, len, &w, &h);
+    DTR_ASSERT_NOT_NULL(pixels);
+    DTR_ASSERT_EQ_INT(w, 3);
+    DTR_ASSERT_EQ_INT(h, 2);
+    DTR_ASSERT_EQ_INT(pixels[0], 10);
+    DTR_ASSERT_EQ_INT(pixels[(5 * 4) + 2], 30);
+    DTR_FREE(pixels);
+
+    // Not an image, or nothing at all: no pixels and no size
+    w = 7;
+    DTR_ASSERT_NULL(dtr_import_png_mem("not a png", 9, &w, &h));
+    DTR_ASSERT_EQ_INT(w, 0);
+    DTR_ASSERT_NULL(dtr_import_png_mem(NULL, 0, &w, &h));
+
+    SDL_CloseIO(io);
+    SDL_DestroySurface(src);
+    DTR_PASS();
+}
+
+int main(void)
+{
+    DTR_TEST_BEGIN("cart_fs");
+
+    DTR_RUN_TEST(test_path_ok);
+    DTR_RUN_TEST(test_resolve);
+    DTR_RUN_TEST(test_load);
+    DTR_RUN_TEST(test_load_code_folder);
+    DTR_RUN_TEST(test_load_size_limit);
+    DTR_RUN_TEST(test_png_from_memory);
+
+    (void)SDL_RemovePath(TEST_DIR "/sub/a.txt");
+    (void)SDL_RemovePath(TEST_DIR "/sub");
+    (void)SDL_RemovePath(TEST_DIR "/main.js");
+    (void)SDL_RemovePath(TEST_DIR);
+    (void)SDL_RemovePath(TEST_CODE "/main.js");
+    (void)SDL_RemovePath(TEST_CODE);
+    DTR_TEST_END();
+}

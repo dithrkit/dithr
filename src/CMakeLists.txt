@@ -16,6 +16,7 @@ set(DITHR_CORE_SOURCES
     gamepad.c
     event.c
     cart.c
+    cart_fs.c
     cart_import.c
     map_json.c
     json_read.c

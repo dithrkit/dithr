@@ -250,24 +250,6 @@ static void test_normalize_collapses_inner_dot_dot(void)
     DTR_PASS();
 }
 
-static void test_module_name_safe(void)
-{
-    DTR_ASSERT(prv_module_name_safe("main.js"));
-    DTR_ASSERT(prv_module_name_safe("src/lib/util.js"));
-    DTR_ASSERT(prv_module_name_safe("lodash"));
-    DTR_ASSERT(prv_module_name_safe("a..b.js"));
-
-    DTR_ASSERT(!prv_module_name_safe(""));
-    DTR_ASSERT(!prv_module_name_safe("/etc/passwd"));
-    DTR_ASSERT(!prv_module_name_safe("\\server\\share.js"));
-    DTR_ASSERT(!prv_module_name_safe("C:/x.js"));
-    DTR_ASSERT(!prv_module_name_safe(".."));
-    DTR_ASSERT(!prv_module_name_safe("../x.js"));
-    DTR_ASSERT(!prv_module_name_safe("a/../../x.js"));
-    DTR_ASSERT(!prv_module_name_safe("a\\..\\..\\x.js"));
-    DTR_PASS();
-}
-
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -298,7 +280,6 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_is_not_module_importmap);
 
     DTR_RUN_TEST(test_normalize_collapses_inner_dot_dot);
-    DTR_RUN_TEST(test_module_name_safe);
 
     DTR_TEST_END();
 }

@@ -8,6 +8,7 @@
 #include "api/api_common.h"
 #include "audio.h"
 #include "cart.h"
+#include "cart_fs.h"
 #include "cart_import.h"
 #include "event.h"
 #include "gamepad.h"
@@ -40,56 +41,6 @@ static void             prv_reload_note(dtr_console_t *con, bool failed, const c
 static SDL_EnumerationResult
     SDLCALL prv_scan_src_cb(void *userdata, const char *dirname, const char *fname);
 #endif
-
-/**
- * \brief           Validate that a relative asset path stays within the cart
- *                  base directory.  Rejects absolute paths, ".." traversal,
- *                  and any resolved result that escapes \p base.
- * \param[in]       rel: Relative path from cart.json
- * \param[in]       base: Cart base directory (must end with '/' or '\\')
- * \param[out]      full: Buffer to receive the resolved path
- * \param[in]       full_size: Size of \p full buffer
- * \return          true if the path is safe; \p full is populated
- */
-static bool prv_validate_asset_path(const char *rel, const char *base, char *full, size_t full_size)
-{
-    char   norm_base[1024];
-    size_t base_len;
-    char  *pos;
-
-    // Reject absolute paths and explicit traversal
-    if (rel[0] == '/' || rel[0] == '\\') {
-        return false;
-    }
-    if (SDL_strstr(rel, "..") != NULL) {
-        return false;
-    }
-
-    SDL_snprintf(full, full_size, "%s%s", base, rel);
-
-    // Normalise backslashes to forward slashes
-    for (pos = full; *pos != '\0'; ++pos) {
-        if (*pos == '\\') {
-            *pos = '/';
-        }
-    }
-
-    // Normalise base_path the same way for comparison
-    SDL_strlcpy(norm_base, base, sizeof(norm_base));
-    for (pos = norm_base; *pos != '\0'; ++pos) {
-        if (*pos == '\\') {
-            *pos = '/';
-        }
-    }
-
-    // Final check: resolved path must start with base_path
-    base_len = SDL_strlen(norm_base);
-    if (SDL_strncmp(full, norm_base, base_len) != 0) {
-        return false;
-    }
-
-    return true;
-}
 
 /**
  * \brief           Free all subsystem resources without event emission or
@@ -1082,8 +1033,7 @@ bool dtr_console_reload(dtr_console_t *con)
     char          *saved_json = NULL;
     char          *new_code   = NULL;
     size_t         new_len    = 0;
-    char           code_full[1024];
-    dtr_runtime_t *new_rt = NULL;
+    dtr_runtime_t *new_rt     = NULL;
     uint64_t       t_start;
 
     // Camera / draw state snapshot
@@ -1120,11 +1070,10 @@ bool dtr_console_reload(dtr_console_t *con)
     t_start = SDL_GetPerformanceCounter();
 
     // ---- 1. Read new JS source from disk (before destroying anything) ----
-    SDL_snprintf(
-        code_full, sizeof(code_full), "%s/%s", dtr_cart_code_dir(con->cart), con->cart->code_path);
-    new_code = (char *)SDL_LoadFile(code_full, &new_len);
+    new_code =
+        (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CODE, con->cart->code_path, &new_len);
     if (new_code == NULL) {
-        prv_reload_note(con, true, "Code reload failed: cannot read %s", code_full);
+        prv_reload_note(con, true, "Code reload failed: cannot read %s", con->cart->code_path);
 #if DEV_BUILD
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
@@ -1410,6 +1359,7 @@ void dtr_console_destroy(dtr_console_t *con)
  */
 /**
  * \brief           Read a map in the editor's map.json format, named for slot \p idx
+ * \param[in]       path: Relative to the cart
  * \return          The level, or NULL if it could not be read or parsed
  */
 static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path, int32_t idx)
@@ -1418,7 +1368,7 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
     size_t           len;
     dtr_map_level_t *level;
 
-    json = (char *)SDL_LoadFile(path, &len);
+    json = (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, path, &len);
     if (json == NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read map: %s", path);
         return NULL;
@@ -1447,20 +1397,16 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
  */
 static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
 {
-    char   path[1024];
-    char  *json;
-    size_t len;
-    void  *out;
-    bool   loaded;
+    const char *path = src;
+    char       *json;
+    size_t      len;
+    void       *out;
+    bool        loaded;
 
     if (src[0] == '\0') {
         return;
     }
-    if (!prv_validate_asset_path(src, con->cart->base_path, path, sizeof(path))) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected audio path: %s", src);
-        return;
-    }
-    json = (char *)SDL_LoadFile(path, &len);
+    json = (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, src, &len);
     if (json == NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read %s", path);
         return;
@@ -1497,20 +1443,14 @@ static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
  */
 static void prv_load_palette(dtr_console_t *con)
 {
-    char   path[1024];
-    char  *text;
-    size_t len;
+    const char *path = con->cart->palette_path;
+    char       *text;
+    size_t      len;
 
-    if (con->cart->palette_path[0] == '\0') {
+    if (path[0] == '\0') {
         return;
     }
-    if (!prv_validate_asset_path(
-            con->cart->palette_path, con->cart->base_path, path, sizeof(path))) {
-        SDL_LogError(
-            SDL_LOG_CATEGORY_APPLICATION, "Rejected palette path: %s", con->cart->palette_path);
-        return;
-    }
-    text = (char *)SDL_LoadFile(path, &len);
+    text = (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, path, &len);
     if (text == NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read %s", path);
         return;
@@ -1531,48 +1471,47 @@ static void prv_load_palette(dtr_console_t *con)
 static bool prv_load_sheet(dtr_console_t *con)
 {
     dtr_cart_t *cart = con->cart;
-    char        path_buf[1024];
     size_t      path_len;
+    size_t      len;
+    void       *data;
     int32_t     w;
     int32_t     h;
 
     if (cart->sprite_sheet_path[0] == '\0') {
         return false;
     }
-    if (!prv_validate_asset_path(
-            cart->sprite_sheet_path, cart->base_path, path_buf, sizeof(path_buf))) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "Rejected sprite sheet path: %s",
-                     cart->sprite_sheet_path);
+    // A sheet that can't be read leaves no image behind from the last one
+    DTR_FREE(cart->sprite_rgba);
+    cart->sprite_rgba   = NULL;
+    cart->sprite_rgba_w = 0;
+    cart->sprite_rgba_h = 0;
+    data                = dtr_cart_fs_load(cart, DTR_CART_FS_CART, cart->sprite_sheet_path, &len);
+    if (data == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read %s", cart->sprite_sheet_path);
         return false;
     }
     path_len = SDL_strlen(cart->sprite_sheet_path);
 
     if (path_len > 4 && SDL_strcasecmp(cart->sprite_sheet_path + path_len - 4, ".hex") == 0) {
         // Hex-encoded palette-indexed sheet
-        size_t hex_len = 0;
-        char  *hex     = (char *)SDL_LoadFile(path_buf, &hex_len);
-        bool   loaded;
+        bool loaded;
 
-        if (hex == NULL) {
-            return false;
-        }
         loaded = dtr_gfx_load_sheet_hex(con->graphics,
-                                        hex,
-                                        hex_len,
+                                        (const char *)data,
+                                        len,
                                         cart->sprites.sheet_w,
                                         cart->sprites.sheet_h,
                                         cart->sprites.tile_w,
                                         cart->sprites.tile_h);
-        SDL_free(hex);
+        SDL_free(data);
         return loaded;
     }
 
     // PNG → RGBA → quantise to palette sheet
-    w = 0;
-    h = 0;
-    DTR_FREE(cart->sprite_rgba);
-    cart->sprite_rgba   = dtr_import_png(path_buf, &w, &h);
+    w                 = 0;
+    h                 = 0;
+    cart->sprite_rgba = dtr_import_png_mem(data, len, &w, &h);
+    SDL_free(data);
     cart->sprite_rgba_w = w;
     cart->sprite_rgba_h = h;
     if (cart->sprite_rgba == NULL) {
@@ -1589,7 +1528,6 @@ static bool prv_load_sheet(dtr_console_t *con)
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
     dtr_cart_t *cart;
-    char        path_buf[1024];
 
     cart = con->cart;
 
@@ -1604,21 +1542,13 @@ static bool prv_load_cart_assets(dtr_console_t *con)
         size_t flags_len = 0;
         char  *flags_hex;
 
-        if (!prv_validate_asset_path(
-                cart->sprite_flags_path, cart->base_path, path_buf, sizeof(path_buf))) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                         "Rejected sprite flags path: %s",
-                         cart->sprite_flags_path);
-            goto skip_flags;
-        }
-        flags_hex = (char *)SDL_LoadFile(path_buf, &flags_len);
+        flags_hex =
+            (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, cart->sprite_flags_path, &flags_len);
         if (flags_hex != NULL) {
             dtr_gfx_load_flags_hex(con->graphics, flags_hex, flags_len);
             SDL_free(flags_hex);
         }
     }
-
-skip_flags:
 
     // Maps: the editor's map.json format
     for (int32_t idx = 0; idx < cart->map_count; ++idx) {
@@ -1628,14 +1558,8 @@ skip_flags:
         src     = cart->map_paths[idx];
         src_len = SDL_strlen(src);
 
-        // Validate and build full path
-        if (!prv_validate_asset_path(src, cart->base_path, path_buf, sizeof(path_buf))) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map path: %s", src);
-            continue;
-        }
-
         if (src_len > 5 && SDL_strcmp(src + src_len - 5, ".json") == 0) {
-            con->cart->maps[idx] = prv_parse_map_file(con, path_buf, idx);
+            con->cart->maps[idx] = prv_parse_map_file(con, src, idx);
         } else {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unsupported map format: %s", src);
         }
@@ -1649,16 +1573,11 @@ skip_flags:
     if (cart->code == NULL && cart->code_path[0] != '\0') {
         size_t len;
 
-        if (!prv_validate_asset_path(
-                cart->code_path, dtr_cart_code_dir(cart), path_buf, sizeof(path_buf))) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected code path: %s", cart->code_path);
-            return true;
-        }
-        cart->code = (char *)SDL_LoadFile(path_buf, &len);
+        cart->code = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CODE, cart->code_path, &len);
         if (cart->code != NULL) {
             cart->code_len = len;
         } else {
-            SDL_Log("Failed to load code: %s", path_buf);
+            SDL_Log("Failed to load code: %s", cart->code_path);
         }
     }
 
@@ -1720,15 +1639,13 @@ bool dtr_console_reload_sheet(dtr_console_t *con)
 
 bool dtr_console_reload_map(dtr_console_t *con, const char *path)
 {
-    char             full[1024];
     dtr_map_level_t *level;
 
-    if (con == NULL || con->cart == NULL || path == NULL ||
-        !prv_validate_asset_path(path, con->cart->base_path, full, sizeof(full))) {
+    if (con == NULL || con->cart == NULL || path == NULL || !dtr_cart_fs_path_ok(path)) {
         return false;
     }
     // The map in use stays if the file cannot be read
-    level = prv_parse_map_file(con, full, 0);
+    level = prv_parse_map_file(con, path, 0);
     if (level == NULL) {
         return false;
     }
