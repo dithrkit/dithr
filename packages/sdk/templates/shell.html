@@ -141,11 +141,61 @@
                 background: #6cf;
                 transition: width 0.2s;
             }
-            #touch-start {
+            #start-prompt {
                 display: none;
                 margin-top: 16px;
                 color: #ccc;
                 font-size: 0.9rem;
+            }
+            #dithr-selector {
+                position: fixed;
+                inset: 0;
+                z-index: 20;
+                overflow: auto;
+                padding: 2rem 1rem;
+                background: #111;
+                color: #eee;
+                font: 1rem monospace;
+            }
+            #dithr-selector[hidden] {
+                display: none;
+            }
+            #dithr-selector h1 {
+                margin: 0 auto 1.5rem;
+                max-width: 960px;
+                font-size: 1.5rem;
+            }
+            #dithr-selector [data-dithr-carts] {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+                gap: 1rem;
+                max-width: 960px;
+                margin: 0 auto;
+            }
+            .dithr-cart {
+                display: flex;
+                flex-direction: column;
+                gap: 0.35rem;
+                padding: 1.25rem;
+                border: 1px solid #333;
+                border-radius: 8px;
+                background: #1a1a1a;
+                color: #eee;
+                font: inherit;
+                text-align: left;
+                cursor: pointer;
+            }
+            .dithr-cart:hover,
+            .dithr-cart:focus-visible {
+                border-color: #6cf;
+                background: #222;
+            }
+            .dithr-cart-title {
+                font-weight: bold;
+            }
+            .dithr-cart-description {
+                color: #999;
+                font-size: 0.85rem;
             }
         </style>
     </head>
@@ -153,7 +203,11 @@
         <div id="splash">
             <div id="splash-status">loading…</div>
             <div id="progress-bar"><div id="progress-fill"></div></div>
-            <div id="touch-start">tap to start</div>
+            <div id="start-prompt">click or press a key to start</div>
+        </div>
+        <div id="dithr-selector" hidden>
+            <h1>{{{ DITHR_TITLE }}}</h1>
+            <div data-dithr-carts></div>
         </div>
         <main id="dithr-container">
             <canvas
@@ -171,6 +225,7 @@
                 >
                     <span data-dithr-fullscreen-label>Fullscreen</span>
                 </button>
+                <button type="button" data-dithr-back hidden>All carts</button>
                 <a href="https://github.com/dithrkit/dithr" target="_blank" rel="noopener"
                     >Made with Dithr</a
                 >
@@ -199,21 +254,14 @@
                 var pct = ((event.detail.loaded / event.detail.total) * 100).toFixed(0);
                 if (fill) fill.style.width = pct + "%";
             });
+            window.addEventListener("dithr:waiting", function () {
+                var prompt = document.getElementById("start-prompt");
+                if ("ontouchstart" in window) prompt.textContent = "tap to start";
+                prompt.style.display = "block";
+                document.getElementById("progress-fill").style.width = "100%";
+            });
             window.addEventListener("dithr:ready", function () {
-                var fill = document.getElementById("progress-fill");
-                var splash = document.getElementById("splash");
-                if (fill) fill.style.width = "100%";
-                if ("ontouchstart" in window) {
-                    document.getElementById("touch-start").style.display = "block";
-                    splash.addEventListener("click", function () {
-                        splash.classList.add("hidden");
-                    });
-                    splash.addEventListener("touchend", function () {
-                        splash.classList.add("hidden");
-                    });
-                } else {
-                    splash.classList.add("hidden");
-                }
+                document.getElementById("splash").classList.add("hidden");
             });
         </script>
 

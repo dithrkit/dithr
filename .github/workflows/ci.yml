@@ -613,6 +613,18 @@ jobs:
               working-directory: tests/wasm-browser
               run: npx playwright test
 
+            - name: Download cart-free player
+              uses: actions/download-artifact@v8
+              with:
+                  name: wasm-package-build
+                  path: build/wasm-player
+
+            - name: Test the cartridge selector
+              working-directory: tests/wasm-browser
+              env:
+                  DTR_WASM_PLAYER_DIR: ${{ github.workspace }}/build/wasm-player
+              run: npx playwright test selector.spec.js
+
             - name: Download touch browser build
               uses: actions/download-artifact@v8
               with:
@@ -666,7 +678,7 @@ jobs:
               run: npm test --prefix packages/sdk
 
             - name: Test Pages cart staging and WASM dev servers
-              run: node --test tools/stage-cart.test.js tools/embed-page.test.js tools/changelog-notes.test.js tools/stage-wasm-package.test.js
+              run: node --test tools/stage-cart.test.js tools/embed-page.test.js tools/changelog-notes.test.js tools/stage-wasm-package.test.js tools/generate-pages-index.test.js
 
             - name: Pack all packages
               run: |

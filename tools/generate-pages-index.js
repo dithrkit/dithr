@@ -1,103 +1,98 @@
 #!/usr/bin/env node
 /**
  * @file  generate-pages-index.js
- * @brief Generates an index.html for GitHub Pages linking to every built
- *        example. Reads cart.json from each example directory in the repo
- *        and checks that the corresponding build output exists in the
- *        site directory.
+ * @brief Makes the GitHub Pages site's cartridge selector: one player page
+ *        that lists every cart file in <siteDir>/carts/, by the title in its
+ *        cart.json, and plays the one chosen. It plays no other cart.
  *
  * Usage:  node tools/generate-pages-index.js <siteDir>
+ *
+ * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr.
+ * Writes index.html and dithr-web.js beside them.
  */
+
+"use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { readCartFile } = require("../packages/sdk/lib/cart-reader.js");
+const { webConfigScript } = require("../packages/sdk/lib/web-config.js");
+const { renderShell } = require("../packages/sdk/lib/web-shell.js");
 
-const siteDir = process.argv[2];
-if (!siteDir) {
-    console.error("Usage: generate-pages-index.js <siteDir>");
-    process.exit(1);
+const TEMPLATES = path.resolve(__dirname, "..", "packages", "sdk", "templates");
+
+/**
+ * The carts in <siteDir>/carts, each with the title and description from
+ * its cart.json, sorted by title.
+ *
+ * @param {string} siteDir
+ * @returns {{ url: string, title: string, description?: string }[]}
+ */
+function listCarts(siteDir) {
+    const cartsDir = path.join(siteDir, "carts");
+    const names = fs.existsSync(cartsDir)
+        ? fs.readdirSync(cartsDir).filter((name) => name.toLowerCase().endsWith(".dithr"))
+        : [];
+    const carts = names.map((name) => {
+        let manifest;
+        try {
+            const entries = readCartFile(fs.readFileSync(path.join(cartsDir, name)));
+            const entry = entries.find((e) => e.name === "cart.json" && !e.isDir);
+            if (!entry) throw new Error("it has no cart.json");
+            manifest = JSON.parse(entry.data.toString("utf-8"));
+        } catch (error) {
+            throw new Error(`carts/${name}: ${error.message}`);
+        }
+        const title = typeof manifest.title === "string" && manifest.title ? manifest.title : name;
+        const cart = { url: `carts/${encodeURIComponent(name)}`, title };
+        if (typeof manifest.description === "string" && manifest.description) {
+            cart.description = manifest.description;
+        }
+        return cart;
+    });
+    return carts.sort((a, b) => a.title.localeCompare(b.title) || a.url.localeCompare(b.url));
 }
 
-const examplesDir = path.resolve(__dirname, "..", "examples");
-const entries = [];
-
-for (const name of fs.readdirSync(examplesDir, { withFileTypes: true })) {
-    if (!name.isDirectory()) continue;
-    const cartPath = path.join(examplesDir, name.name, "cart.json");
-    if (!fs.existsSync(cartPath)) continue;
-
-    const builtDir = path.join(siteDir, name.name);
-    if (!fs.existsSync(path.join(builtDir, "index.html"))) {
-        console.warn(`Skipping ${name.name} — no build output found`);
-        continue;
+/**
+ * Write the selector page and its helper into <siteDir>.
+ *
+ * @param {string} siteDir
+ * @param {{ title?: string }} [options]
+ * @returns {number} How many carts it lists
+ */
+function generateSelector(siteDir, { title = "dithr" } = {}) {
+    for (const file of ["dithr.js", "dithr.wasm"]) {
+        if (!fs.existsSync(path.join(siteDir, file))) {
+            throw new Error(`${siteDir} has no ${file}: copy the cart-free player there first.`);
+        }
     }
+    const carts = listCarts(siteDir);
+    if (carts.length === 0) throw new Error(`${siteDir}/carts has no cart files.`);
 
-    const cart = JSON.parse(fs.readFileSync(cartPath, "utf-8"));
-    const title = cart.title || (cart.meta && cart.meta.title) || name.name;
-    const desc = cart.description || (cart.meta && cart.meta.description) || "";
-    entries.push({ dir: name.name, title, desc });
+    const scripts = [
+        webConfigScript({ toolbar: "auto", carts }),
+        '<script src="dithr-web.js"></script>',
+        '<script async src="dithr.js"></script>',
+    ].join("\n");
+    const html = renderShell(path.join(TEMPLATES, "shell.html"), title, scripts);
+    fs.writeFileSync(path.join(siteDir, "index.html"), html);
+    fs.copyFileSync(path.join(TEMPLATES, "dithr-web.js"), path.join(siteDir, "dithr-web.js"));
+    return carts.length;
 }
 
-entries.sort((a, b) => a.title.localeCompare(b.title));
-
-const cards = entries
-    .map(
-        (e) => `      <a class="card" href="${e.dir}/">
-        <span class="title">${escapeHtml(e.title)}</span>
-        ${e.desc ? `<span class="desc">${escapeHtml(e.desc)}</span>` : ""}
-      </a>`,
-    )
-    .join("\n");
-
-const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dithr — Examples</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #111; color: #eee;
-      display: flex; flex-direction: column; align-items: center;
-      min-height: 100vh; padding: 2rem 1rem;
+if (require.main === module) {
+    const siteDir = process.argv[2];
+    if (!siteDir) {
+        console.error("Usage: generate-pages-index.js <siteDir>");
+        process.exit(1);
     }
-    h1 { font-size: 2rem; margin-bottom: .25rem; }
-    .subtitle { color: #888; margin-bottom: 2rem; font-size: .95rem; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 1rem; width: 100%; max-width: 960px;
+    try {
+        const count = generateSelector(siteDir, { title: "dithr — Example carts" });
+        console.log(`Generated the selector with ${count} carts`);
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
     }
-    .card {
-      display: flex; flex-direction: column; gap: .25rem;
-      background: #1a1a1a; border: 1px solid #333; border-radius: 8px;
-      padding: 1.25rem; text-decoration: none; color: #eee;
-      transition: border-color .15s, background .15s;
-    }
-    .card:hover { border-color: #6cf; background: #222; }
-    .title { font-weight: 600; font-size: 1.05rem; }
-    .desc { color: #999; font-size: .85rem; }
-  </style>
-</head>
-<body>
-  <h1>dithr</h1>
-  <p class="subtitle">${entries.length} example carts</p>
-  <div class="grid">
-${cards}
-  </div>
-</body>
-</html>
-`;
-
-fs.writeFileSync(path.join(siteDir, "index.html"), html);
-console.log(`Generated index.html with ${entries.length} examples`);
-
-function escapeHtml(str) {
-    return str
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
 }
+
+module.exports = { generateSelector, listCarts };

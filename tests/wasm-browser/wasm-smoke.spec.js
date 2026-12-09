@@ -47,6 +47,23 @@ test.afterAll(async () => {
     }
 });
 
+/**
+ * Wait for the game to run. A player page waits for a click or key press
+ * before it starts, so sound can play; a build with its cart preloaded
+ * starts on its own.
+ */
+async function startGame(target) {
+    await target.waitForFunction(
+        () => window.__dithrReady === true || window.__dithrWaitingForStart === true,
+        null,
+        { timeout: 30000 },
+    );
+    if (await target.evaluate(() => window.__dithrReady !== true)) {
+        await target.locator("#splash").click();
+    }
+    await target.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+}
+
 test("WASM build loads and renders a frame", async ({ page }) => {
     const errors = [];
     const consoleLogs = [];
@@ -71,7 +88,7 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     // Wait for the canvas element to appear
     const canvas = page.locator("canvas#canvas");
     await expect(canvas).toBeVisible({ timeout: 15000 });
-    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await startGame(page);
     expect(await page.evaluate(() => window.__dithrAudioReady)).toBe(true);
     await page.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
 
@@ -290,7 +307,7 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     }, persistenceToken);
 
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await startGame(page);
     expect(
         await page.evaluate(() => {
             return new TextDecoder().decode(Module.FS.readFile("/libsdl/browser-smoke.txt"));
@@ -318,7 +335,7 @@ test("canvas buffer matches its fitted size at startup without a resize", async 
     });
     const page = await context.newPage();
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await startGame(page);
 
     await expect
         .poll(
@@ -346,7 +363,7 @@ test("an iframe embed fills the frame past the window size and hides the toolbar
         `<body style="margin:0"><iframe src="${BASE_URL}" style="border:0;width:1400px;height:800px"></iframe></body>`,
     );
     const frame = await (await page.waitForSelector("iframe")).contentFrame();
-    await frame.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await startGame(frame);
     await frame.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
 
     const layout = await frame.evaluate(() => ({
@@ -374,7 +391,7 @@ test("the /__embed preview page hosts the game cross-origin and sizes the iframe
     await page.goto(`${BASE_URL}/__embed?size=1400x800`, { waitUntil: "domcontentloaded" });
     const frameElement = await page.waitForSelector("#frame");
     const frame = await frameElement.contentFrame();
-    await frame.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await startGame(frame);
     await frame.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
 
     expect(new URL(frame.url()).hostname).toBe("127.0.0.1");
@@ -402,7 +419,18 @@ test("a player page plays only the one cart it lists", async ({ page }) => {
     // Engine builds with a cart preloaded list none
     test.skip(listed.length === 0, "this page has its cart preloaded");
     expect(listed.length).toBe(1);
+    // The cart has loaded, but waits for a click or key before it starts
+    await page.waitForFunction(() => window.__dithrWaitingForStart === true, null, {
+        timeout: 30000,
+    });
+    await expect(page.locator("#start-prompt")).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.__dithrReady === true)).toBe(false);
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
+    await expect(page.locator("#splash")).toBeHidden();
+    expect(await page.evaluate(() => window.__dithrAudioReady)).toBe(true);
+    await expect(page.locator("[data-dithr-back]")).toBeHidden();
 
     const refusals = await page.evaluate(async () => {
         const reasons = [];
