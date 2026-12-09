@@ -1,6 +1,40 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
+
+### Migrating from 0.9
+
+0.10 narrows dithr to an all-in-one TypeScript console: code, sprites, maps,
+sound and music are made in the editor, and a game ships as one cart file.
+Most carts need some of these changes. Each is described in full below,
+marked **Breaking**.
+
+- **Palette.** A cart without `display.palette` now has only black and white.
+  Add a `palette.hex`: the 16-colour starter palette that new projects get has
+  the old colours 0 to 15.
+- **Sound.** Audio files no longer play. Make sound effects and music in the
+  editor, name their files in `cart.json` as `audio.sfx` and `audio.music`, and
+  play them with `sfx.play(n)` and `mus.play(n)`. Remove the `sfx` and `music`
+  file lists, and calls that pass `loops`, `fade_ms` or `channel_mask` or set
+  `sfx` and `mus` volumes (use `sys.volume`).
+- **Maps and sheets.** `maps` reads only the editor's `map.json`. Tiled and
+  LDtk maps and Aseprite sheets no longer load; PNG sheets still do.
+- **Effects.** `postfx`, `gfx.fade`, `gfx.wipe`, `gfx.dissolve` and
+  `gfx.transitioning` are gone. Fade by changing colours with `gfx.palSet` or
+  `gfx.pal`.
+- **TypeScript.** Projects in plain JavaScript must move to `src/main.ts`.
+  `buildCommand` in `cart.json` is ignored: `dithrkit` builds the code.
+- **Tools.** `dithrkit dev` opens the editor (F5 plays the game), and
+  `dithrkit watch` is gone: to try a game in a browser, run
+  `dithrkit export --web` and `dithrkit serve`. The editor's Vim mode is gone.
+- **Exports.** Export again rather than reusing an old export folder. A web
+  export is a player page beside `<title>.dithr`, not `dithr.data`; a desktop
+  export is the player beside `<title>.dithr`, not a `cart/` folder. Custom web
+  shells keep working through `{{{ DITHR_SCRIPTS }}}`.
+- **Saves.** A cart's saves are kept by where the cart is, in
+  `<title>-<hash>` rather than `<title>`, so saves from 0.9 are not found. A
+  player who wants them can copy the old folder's files into the new one (see
+  Persistence in `docs/cart-format.md`).
 
 ### Added
 
@@ -44,69 +78,6 @@
   run `npm install`.
 - `dithr-dev --editor` refuses a sealed cart, from a folder or a cart file. It
   still plays without `--editor`.
-
-### Changed
-
-- `dithrkit export` builds the code first, with the same esbuild call as
-  `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
-  build left in `dist/`. A failed build stops the export; type errors don't.
-- The web player starts a cart on the first click or key press, so it can
-  play sound from the start, and a page that lists several carts shows a
-  cartridge selector: each cart's title, to choose from, with a button beside
-  the game that goes back to it. The project's GitHub Pages site is now that
-  selector, playing every example from its cart file with one player, instead
-  of a page per example.
-- **Breaking:** `dithrkit export --web` writes a player page with the cart
-  file beside it (`<title>.dithr`) instead of `dithr.data` and
-  `dithr.data.js`. The page fetches the one cart it lists and opens it with
-  the new `dtr_web_open` entry point; it never plays another. In the browser,
-  a cart's saves are keyed by the cart file's address. Custom shells keep
-  working through `{{{ DITHR_SCRIPTS }}}`; `DithrWeb` gains `carts()` and
-  `openCart()`, and the default shell hides its splash on `dithr:ready`.
-- **Breaking:** a cart's saves are kept by where it is, not by its title: in
-  the folder `<title>-<hash>`, the hash being of the cart's absolute path. Two
-  carts with the same title no longer share saves, and a cart can't read
-  another's by taking its title. Saves made by earlier versions, kept under
-  the title alone, are not carried over, and moving a cart starts it with
-  none.
-- **Breaking:** `dithrkit export --desktop` writes the player beside the cart
-  file (`<title>.dithr`) instead of a `cart/` folder, and the player started
-  with no cart named runs the one `.dithr` file in its folder. With several
-  there it runs none and says why; export refuses a folder that already holds a
-  cart file under another name. A `cart/` folder beside the player is no
-  longer run.
-- `dithr-dev --editor` given an open cart file, and `dithrkit dev` given any
-  file, say to run `dithrkit unpack`.
-- Every export's `cart.json` gains `"cartFormat": 1`. `dithrkit export` refuses
-  an option it doesn't know, and `--out` with more than one target.
-
-- Every file a cart reads goes through one check: the sprite sheet, palette,
-  maps, sound, code, imported modules and `sys` file calls. A path must stay
-  inside the cart. A `:` (drive letter), control character or `..` anywhere in
-  it is refused, where some reads only refused a `..` path segment before.
-  `\` and `/` both separate folders on every system. `gfx.exportPNG` and
-  `synth.exportWav` write under the same rule.
-- A file in a cart over 16 MiB is not read, and the reason is logged.
-
-### Fixed
-
-- Code read on hot reload was not checked to stay inside the cart.
-- `dithr-dev`'s undo key (F4) wrote the code back by joining paths without
-  checking them.
-- The fuzz build instrumented only the fuzz harnesses, not the engine code
-  they test, so the fuzzers ran without coverage feedback. The palette fuzz
-  target also expected the palette size from before 0.10.
-- Sprite flags stored as hex with a bad digit were loaded up to that digit and
-  then refused. They are now refused whole, leaving the flags as they were.
-- A text field with a maximum length could go over it when typed text joined
-  broken UTF-8 already in the field into more characters.
-- An `import` in a runtime with no cart, such as in the engine's own tests,
-  crashed rather than throwing an error.
-
-## 0.10.0
-
-### Added
-
 - `touch_demo` example: each finger draws a coloured trail, and taps are
   logged with their position. The browser smoke test now checks touch
   positions on this cart.
@@ -202,6 +173,46 @@
 
 ### Changed
 
+- `dithrkit export` builds the code first, with the same esbuild call as
+  `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
+  build left in `dist/`. A failed build stops the export; type errors don't.
+- The web player starts a cart on the first click or key press, so it can
+  play sound from the start, and a page that lists several carts shows a
+  cartridge selector: each cart's title, to choose from, with a button beside
+  the game that goes back to it. The project's GitHub Pages site is now that
+  selector, playing every example from its cart file with one player, instead
+  of a page per example.
+- **Breaking:** `dithrkit export --web` writes a player page with the cart
+  file beside it (`<title>.dithr`) instead of `dithr.data` and
+  `dithr.data.js`. The page fetches the one cart it lists and opens it with
+  the new `dtr_web_open` entry point; it never plays another. In the browser,
+  a cart's saves are keyed by the cart file's address. Custom shells keep
+  working through `{{{ DITHR_SCRIPTS }}}`; `DithrWeb` gains `carts()` and
+  `openCart()`, and the default shell hides its splash on `dithr:ready`.
+- **Breaking:** a cart's saves are kept by where it is, not by its title: in
+  the folder `<title>-<hash>`, the hash being of the cart's absolute path. Two
+  carts with the same title no longer share saves, and a cart can't read
+  another's by taking its title. Saves made by earlier versions, kept under
+  the title alone, are not carried over, and moving a cart starts it with
+  none.
+- **Breaking:** `dithrkit export --desktop` writes the player beside the cart
+  file (`<title>.dithr`) instead of a `cart/` folder, and the player started
+  with no cart named runs the one `.dithr` file in its folder. With several
+  there it runs none and says why; export refuses a folder that already holds a
+  cart file under another name. A `cart/` folder beside the player is no
+  longer run.
+- `dithr-dev --editor` given an open cart file, and `dithrkit dev` given any
+  file, say to run `dithrkit unpack`.
+- Every export's `cart.json` gains `"cartFormat": 1`. `dithrkit export` refuses
+  an option it doesn't know, and `--out` with more than one target.
+
+- Every file a cart reads goes through one check: the sprite sheet, palette,
+  maps, sound, code, imported modules and `sys` file calls. A path must stay
+  inside the cart. A `:` (drive letter), control character or `..` anywhere in
+  it is refused, where some reads only refused a `..` path segment before.
+  `\` and `/` both separate folders on every system. `gfx.exportPNG` and
+  `synth.exportWav` write under the same rule.
+- A file in a cart over 16 MiB is not read, and the reason is logged.
 - Each example cart has its own `palette.hex` holding only the colours it
   uses, and its code uses the new colour numbers. The editor's `palette.hex`
   holds the 256 colours of the former built-in palette.
@@ -352,6 +363,18 @@
 
 ### Fixed
 
+- Code read on hot reload was not checked to stay inside the cart.
+- `dithr-dev`'s undo key (F4) wrote the code back by joining paths without
+  checking them.
+- The fuzz build instrumented only the fuzz harnesses, not the engine code
+  they test, so the fuzzers ran without coverage feedback. The palette fuzz
+  target also expected the palette size from before 0.10.
+- Sprite flags stored as hex with a bad digit were loaded up to that digit and
+  then refused. They are now refused whole, leaving the flags as they were.
+- A text field with a maximum length could go over it when typed text joined
+  broken UTF-8 already in the field into more characters.
+- An `import` in a runtime with no cart, such as in the engine's own tests,
+  crashed rather than throwing an error.
 - `key.COMMA`, `key.PERIOD`, `key.SEMICOLON`, `key.APOSTROPHE` and
   `key.BACKSLASH` were in the types but not in the engine, so they were
   `undefined` and a game checking them never saw the key. They now work, and
