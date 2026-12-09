@@ -511,11 +511,8 @@ static void prv_watch_project(dtr_host_t *host)
     if (!editor->is_editor) {
         return;
     }
-    (void)SDL_snprintf(dir,
-                       sizeof(dir),
-                       "%s%s.dithr",
-                       editor->cart->base_path,
-                       editor->cart->base_path[0] != '\0' ? "/" : "");
+    // base_path ends in a separator
+    (void)SDL_snprintf(dir, sizeof(dir), "%s.dithr", editor->cart->base_path);
     if (!SDL_CreateDirectory(dir)) {
         SDL_Log("Could not create %s: %s", dir, SDL_GetError());
     }
