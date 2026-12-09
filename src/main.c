@@ -7,6 +7,7 @@
 
 #include "audio.h"
 #include "cart.h"
+#include "cart_fs.h"
 #include "console.h"
 #include "host.h"
 
@@ -209,27 +210,14 @@ static bool prv_parse_cli(int argc, char **argv, cli_opts_t *opts)
 /**
  * \brief           Find the cart of a desktop export when none was given.
  *
- * `dithrkit export --desktop` puts the cart in a `cart/` folder next to the
- * executable. Use it when no cart was passed, ahead of `./cart.json`, so the
- * exported game starts when double-clicked and always runs its own cart.
+ * `dithrkit export --desktop` puts the cart file next to the executable. Use
+ * it when no cart was passed, ahead of `./cart.json`, so the exported game
+ * starts when double-clicked and always runs its own cart.
  * \return          Path to free with SDL_free, or NULL to keep the default.
  */
 static char *prv_find_bundled_cart(void)
 {
-    const char *base = SDL_GetBasePath();
-    char       *path = NULL;
-
-    if (base == NULL) {
-        return NULL;
-    }
-    if (SDL_asprintf(&path, "%scart/cart.json", base) < 0) {
-        return NULL;
-    }
-    if (!SDL_GetPathInfo(path, NULL)) {
-        SDL_free(path);
-        return NULL;
-    }
-    return path;
+    return dtr_cart_fs_find_cart_file(SDL_GetBasePath());
 }
 #endif // DTR_WASM_CART_PATH
 

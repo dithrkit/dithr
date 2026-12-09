@@ -1,0 +1,55 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { cartFileName, writeCartFile } = require("./cart-writer.js");
+
+/**
+ * The cart files already in a folder, other than `keep`: the player beside
+ * them would find several and run none.
+ *
+ * @param {string} out
+ * @param {string} keep  The cart file's name this export writes
+ * @returns {string[]}
+ */
+function otherCartFiles(out, keep) {
+    if (!fs.existsSync(out)) return [];
+    return fs
+        .readdirSync(out, { withFileTypes: true })
+        .filter((entry) => !entry.isDirectory() && entry.name.toLowerCase().endsWith(".dithr"))
+        .map((entry) => entry.name)
+        .filter((name) => name.toLowerCase() !== keep.toLowerCase());
+}
+
+/**
+ * Write a desktop export: the player, and beside it the cart file it runs
+ * when started with no cart named.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {string} out  The export's folder
+ * @param {string} binary  The player to copy
+ * @param {{ title?: unknown, sealed?: boolean }} [options]
+ * @returns {{ binaryName: string, cartName: string }}
+ */
+function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}) {
+    const cartName = cartFileName(title);
+    const others = otherCartFiles(out, cartName);
+    if (others.length > 0) {
+        throw new Error(
+            `${out} already holds ${others.join(", ")}: the player runs its folder's only ` +
+                "cart file. Delete it, or choose another --out folder.",
+        );
+    }
+    // Check and write the whole cart before anything in out changes
+    const data = writeCartFile(cartDir, { sealed });
+
+    fs.mkdirSync(out, { recursive: true });
+    const binaryName = path.basename(binary);
+    const destBinary = path.join(out, binaryName);
+    fs.copyFileSync(binary, destBinary);
+    if (process.platform !== "win32") fs.chmodSync(destBinary, 0o755);
+    fs.writeFileSync(path.join(out, cartName), data);
+    return { binaryName, cartName };
+}
+
+module.exports = { otherCartFiles, writeDesktopExport };

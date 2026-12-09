@@ -38,6 +38,12 @@
 - `dithrkit export` builds the code first, with the same esbuild call as
   `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
   build left in `dist/`. A failed build stops the export; type errors don't.
+- **Breaking:** `dithrkit export --desktop` writes the player beside the cart
+  file (`<title>.dithr`) instead of a `cart/` folder, and the player started
+  with no cart named runs the one `.dithr` file in its folder. With several
+  there it runs none and says why; export refuses a folder that already holds a
+  cart file under another name. A `cart/` folder beside the player is no
+  longer run.
 - `dithr-dev --editor` given an open cart file, and `dithrkit dev` given any
   file, say to run `dithrkit unpack`.
 - Every export's `cart.json` gains `"cartFormat": 1`. `dithrkit export` refuses

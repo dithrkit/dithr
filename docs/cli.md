@@ -157,6 +157,12 @@ files, `node_modules/`, `build/` or symbolic links. Export refuses a cart the
 player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
 
+**The desktop export** (`--desktop`) writes the `dithr` player for the system
+export runs on, and beside it the cart file, in `build/desktop/`. Started with
+no cart named, as by a double-click, the player runs the one `.dithr` file in
+its own folder. With several there it runs none, so export refuses a folder
+that already holds a cart file under another name.
+
 **`--sealed`** applies to every target. It leaves out `src/`, `tsconfig.json`
 and the package files, builds the code with `--minify`, and writes
 `"sealed": true` into the exported `cart.json`. A sealed cart still plays.
