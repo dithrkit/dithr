@@ -66,20 +66,23 @@ function treeFiles(root, dir) {
 }
 
 /**
- * The files an open cart file holds: the runtime files, and the project's
- * source (src/) and package files. Sorted, without the files a cart file
- * never holds.
+ * The files a cart file holds: the runtime files, and for an open cart the
+ * project's source (src/) and package files too. Sorted, without the files a
+ * cart file never holds.
  *
  * @param {string} cartDir  Directory containing cart.json
+ * @param {{ sealed?: boolean }} [options]
  * @returns {string[]}
  */
-function cartFileList(cartDir) {
+function cartFileList(cartDir, { sealed = false } = {}) {
     const root = path.resolve(cartDir);
     const files = new Set(runtimeFiles(root));
-    for (const rel of treeFiles(root, path.join(root, "src"))) files.add(rel);
-    for (const name of SOURCE_ROOT_FILES) {
-        const full = path.join(root, name);
-        if (fs.existsSync(full) && fs.lstatSync(full).isFile()) files.add(name);
+    if (!sealed) {
+        for (const rel of treeFiles(root, path.join(root, "src"))) files.add(rel);
+        for (const name of SOURCE_ROOT_FILES) {
+            const full = path.join(root, name);
+            if (fs.existsSync(full) && fs.lstatSync(full).isFile()) files.add(name);
+        }
     }
     return [...files].filter((rel) => !isExcluded(rel)).sort();
 }
@@ -191,19 +194,20 @@ function writeZip(entries) {
 }
 
 /**
- * Make a cart project's cart file: its exported cart.json, runtime files,
- * source and package files.
+ * Make a cart project's cart file: its exported cart.json and runtime files,
+ * and unless sealed its source and package files.
  *
  * @param {string} cartDir  Directory containing cart.json
+ * @param {{ sealed?: boolean }} [options]
  * @returns {Buffer}
  */
-function writeCartFile(cartDir) {
+function writeCartFile(cartDir, options = {}) {
     const root = path.resolve(cartDir);
-    const entries = cartFileList(root).map((name) => ({
+    const entries = cartFileList(root, options).map((name) => ({
         name,
         data:
             name === "cart.json"
-                ? Buffer.from(exportedCartJson(root), "utf-8")
+                ? Buffer.from(exportedCartJson(root, options), "utf-8")
                 : fs.readFileSync(path.join(root, ...name.split("/"))),
     }));
     return writeZip(entries);

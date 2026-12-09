@@ -46,26 +46,33 @@ function esbuildCommand(esbuildBin, esbuildArgs, platform = process.platform) {
 
 /**
  * The one esbuild call every command makes for a cart: `dithrkit build`,
- * `dev`, `run` and `export` bundle the code the same way.
+ * `dev`, `run` and `export` bundle the code the same way. A sealed export
+ * also minifies it.
  *
  * @param {{ srcEntry: string, outFile: string }} info  From detectBuild
+ * @param {{ minify?: boolean }} [options]
  * @returns {string[]}
  */
-function esbuildArgs(info) {
-    return [
+function esbuildArgs(info, { minify = false } = {}) {
+    const args = [
         info.srcEntry,
         "--bundle",
         "--format=esm",
         "--target=es2020",
         `--outfile=${info.outFile}`,
     ];
+    if (minify) args.push("--minify");
+    return args;
 }
 
 /**
  * Run a synchronous esbuild build.
  * Returns true on success, false on failure.
+ *
+ * @param {string} cartDir
+ * @param {{ minify?: boolean }} [options]
  */
-function buildSync(cartDir) {
+function buildSync(cartDir, options = {}) {
     const info = detectBuild(cartDir);
     if (!info) return true; // no build needed
 
@@ -77,7 +84,7 @@ function buildSync(cartDir) {
 
     fs.mkdirSync(path.dirname(info.outFile), { recursive: true });
 
-    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs(info));
+    const { command, args } = esbuildCommand(esbuildBin, esbuildArgs(info, options));
     const result = spawnSync(command, args, {
         stdio: "inherit",
         cwd: cartDir,

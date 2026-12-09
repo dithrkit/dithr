@@ -263,7 +263,9 @@ npx dithrkit export --cart
 
 Writes the whole cart as one file, `build/<title>.dithr`, which anyone with
 dithr can run with `dithr game.dithr`. It holds your source too, so others can
-learn from it. See [Cart files](cart-format.md#cart-files-dithr).
+learn from it. To share it without the source, add `--sealed`: the code is
+minified and the editor won't open it. See
+[Cart files](cart-format.md#cart-files-dithr).
 
 ### Web (browser)
 

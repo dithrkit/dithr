@@ -123,6 +123,7 @@ Build the cart's code, then export the cart for distribution.
 ```bash
 dithrkit export                    # all three: cart file, web, and desktop
 dithrkit export --cart             # one cart file: build/<title>.dithr
+dithrkit export --cart --sealed    # without the source, code minified
 dithrkit export --web              # browser-ready build
 dithrkit export --web --out dist   # custom output directory
 dithrkit export --web --init-shell # opt in to an editable web shell
@@ -135,6 +136,7 @@ dithrkit export --desktop          # standalone executable
 | `--cart`             | Export as one cart file (`.dithr`)                                              |
 | `--web`              | Export for web (WASM)                                                           |
 | `--desktop`          | Export as standalone desktop executable                                         |
+| `--sealed`           | Leave out the source and minify the code, for every target                      |
 | `--out`              | Output folder, with one target (default: `build`, `build/web`, `build/desktop`) |
 | `--web-shell <path>` | Override the cart's web shell for this export                                   |
 | `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart               |
@@ -154,6 +156,11 @@ system it runs on.
 files, `node_modules/`, `build/` or symbolic links. Export refuses a cart the
 player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
+
+**`--sealed`** applies to every target. It leaves out `src/`, `tsconfig.json`
+and the package files, builds the code with `--minify`, and writes
+`"sealed": true` into the exported `cart.json`. A sealed cart still plays.
+Sealing is a request, not protection: the minified code is still in the file.
 
 Every export's `cart.json` leaves out the `editor` section and gains
 `"cartFormat": 1`.

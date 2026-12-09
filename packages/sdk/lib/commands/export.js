@@ -29,6 +29,7 @@ function usage(exitCode = 1) {
     console.log("  --desktop          Export as standalone desktop app");
     console.log("");
     console.log("Options:");
+    console.log("  --sealed           Leave out the source and minify the code");
     console.log("  --out, -o <dir>    Output folder, with one target (default: build,");
     console.log("                     build/web or build/desktop)");
     console.log("  --web-shell <path> Use a custom HTML shell for one web export");
@@ -46,6 +47,7 @@ let outDir = null;
 let webShell = null;
 let initShell = false;
 let force = false;
+let sealed = false;
 
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--cart") targets.add("cart");
@@ -59,6 +61,7 @@ for (let i = 0; i < args.length; i++) {
         if (!webShell) usage();
     } else if (args[i] === "--init-shell") initShell = true;
     else if (args[i] === "--force") force = true;
+    else if (args[i] === "--sealed") sealed = true;
     else {
         console.error(`Unknown option: ${args[i]}`);
         usage();
@@ -105,7 +108,7 @@ if (initShell) {
 }
 
 // Export the code as it is in src/ now, not whatever an earlier build left in dist/
-if (!buildSync(path.dirname(cartJson))) {
+if (!buildSync(path.dirname(cartJson), { minify: sealed })) {
     console.error("The build failed, so nothing was exported.");
     process.exit(1);
 }
@@ -117,7 +120,7 @@ if (targets.has("desktop")) exportDesktop(cart, outDir || path.resolve("build", 
 function exportCart(cart, out) {
     let data;
     try {
-        data = writeCartFile(path.dirname(cartJson));
+        data = writeCartFile(path.dirname(cartJson), { sealed });
     } catch (error) {
         console.error(error.message);
         if (/entry point|Runtime path/.test(error.message)) {
@@ -167,7 +170,7 @@ function exportWeb(cart, out, shellOverride) {
     // Pack the cart's runtime files into .data file
     const cartDir = path.dirname(cartJson);
     const { dataBuffer, files } = packFiles(cartDir, listRuntimeFiles(cartDir), "/cart", {
-        "cart.json": exportedCartJson(cartDir),
+        "cart.json": exportedCartJson(cartDir, { sealed }),
     });
 
     fs.writeFileSync(path.join(out, "dithr.data"), dataBuffer);
@@ -233,7 +236,7 @@ function exportDesktop(cart, out) {
         const destPath = path.join(destCart, ...relPath.split("/"));
         fs.mkdirSync(path.dirname(destPath), { recursive: true });
         if (relPath === "cart.json") {
-            fs.writeFileSync(destPath, exportedCartJson(cartDir));
+            fs.writeFileSync(destPath, exportedCartJson(cartDir, { sealed }));
         } else {
             fs.copyFileSync(path.join(cartDir, ...relPath.split("/")), destPath);
         }

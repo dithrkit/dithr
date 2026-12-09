@@ -23,6 +23,9 @@
   refuses a cart the player would refuse, naming the file. `dithrkit export`
   with no target writes the cart file, the web export and the desktop export
   for the system it runs on.
+- `dithrkit export --sealed`, for every target, leaves out the source,
+  `tsconfig.json` and the package files, minifies the code, and writes
+  `"sealed": true` into the exported `cart.json`.
 
 ### Changed
 
