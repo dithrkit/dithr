@@ -114,9 +114,12 @@ export function _draw(): void {
 Package your game for distribution:
 
 ```bash
+npx dithrkit export --cart      # one cart file: run it with `dithr game.dithr`
 npx dithrkit export --web       # browser-ready build
 npx dithrkit export --desktop   # standalone executable
 ```
+
+Export builds the code first. With no target it writes all three.
 
 Web exports include a responsive pixel-art shell, user-controlled fullscreen
 button, and Dithr attribution. The canvas follows `display.scaleMode`

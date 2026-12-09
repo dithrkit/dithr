@@ -50,7 +50,7 @@ function printUsage(exitCode = 1) {
     console.log("  run               Launch the native dithr runtime");
     console.log("  dev               Build --watch + run (native dev loop)");
     console.log("  serve [port]      Serve a web export in the browser");
-    console.log("  export            Export cart for distribution");
+    console.log("  export            Build, then export as a cart file, web or desktop");
     console.log("");
     console.log("Options:");
     console.log("  --help, -h        Show help");

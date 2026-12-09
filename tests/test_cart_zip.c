@@ -517,6 +517,40 @@ static void test_open_file(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// A cart file the SDK wrote (packages/sdk/test/cart-writer.test.js
+// checks its writer still writes this file byte for byte)
+// ------------------------------------------------------------------
+
+static void test_sdk_fixture(void)
+{
+    dtr_cart_zip_t *zip;
+    char            why[160];
+    char           *data;
+    size_t          len;
+
+    zip = dtr_cart_zip_open(DTR_SOURCE_DIR "/tests/fixtures/sdk-cart.dithr", why, sizeof(why));
+    if (zip == NULL) {
+        printf("    %s\n", why);
+    }
+    DTR_ASSERT_NOT_NULL(zip);
+    DTR_ASSERT_EQ_INT(dtr_cart_zip_count(zip), 3);
+
+    data = (char *)dtr_cart_zip_load(zip, "cart.json", &len);
+    DTR_ASSERT_EQ_STR(data, "{\"title\":\"Fixture\",\"code\":\"main.js\",\"cartFormat\":1}\n");
+    SDL_free(data);
+    data = (char *)dtr_cart_zip_load(zip, "main.js", &len);
+    DTR_ASSERT_EQ_STR(data, "globalThis.fixture = 1;\n");
+    SDL_free(data);
+    // A UTF-8 name, in a folder the archive has no entry for
+    data = (char *)dtr_cart_zip_load(zip, "assets/snd/\xc3\xa9.txt", &len);
+    DTR_ASSERT_EQ_STR(data, "unicode\n");
+    SDL_free(data);
+
+    dtr_cart_zip_close(zip);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("cart_zip");
@@ -532,6 +566,7 @@ int main(void)
     DTR_RUN_TEST(test_refuse_over_limits);
     DTR_RUN_TEST(test_damaged_data);
     DTR_RUN_TEST(test_open_file);
+    DTR_RUN_TEST(test_sdk_fixture);
 
     DTR_TEST_END();
 }

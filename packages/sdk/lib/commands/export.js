@@ -4,7 +4,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath } = require("../binary.js");
+const { buildSync } = require("../build-helper.js");
 const { exportedCartJson, runtimeFiles } = require("../cart-files.js");
+const { cartFileName, writeCartFile } = require("../cart-writer.js");
 const { packFiles, generatePackageLoader } = require("../packager.js");
 const {
     initializeShell,
@@ -16,16 +18,19 @@ const { resolveWebConfig, webConfigScript } = require("../web-config.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
-    console.log("Usage: dithrkit export <--web | --desktop> [options]");
+    console.log("Usage: dithrkit export [--cart] [--web] [--desktop] [options]");
     console.log("");
-    console.log("Export the current cart for distribution.");
+    console.log("Build the cart's code, then export the cart for distribution.");
+    console.log("With no target, export all three (desktop for this system).");
     console.log("");
     console.log("Targets:");
+    console.log("  --cart             Export as one cart file (build/<title>.dithr)");
     console.log("  --web              Export as self-contained web app (WASM)");
     console.log("  --desktop          Export as standalone desktop app");
     console.log("");
     console.log("Options:");
-    console.log("  --out, -o <dir>    Output directory (default: build/web or build/desktop)");
+    console.log("  --out, -o <dir>    Output folder, with one target (default: build,");
+    console.log("                     build/web or build/desktop)");
     console.log("  --web-shell <path> Use a custom HTML shell for one web export");
     console.log("  --init-shell       Copy the editable default shell into the cart");
     console.log("  --force            Overwrite web/shell.html during --init-shell");
@@ -35,17 +40,17 @@ function usage(exitCode = 1) {
 
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) usage(0);
-if (args.length === 0) usage();
 
-let target = null;
+const targets = new Set();
 let outDir = null;
 let webShell = null;
 let initShell = false;
 let force = false;
 
 for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--web") target = "web";
-    else if (args[i] === "--desktop") target = "desktop";
+    if (args[i] === "--cart") targets.add("cart");
+    else if (args[i] === "--web") targets.add("web");
+    else if (args[i] === "--desktop") targets.add("desktop");
     else if (args[i] === "--out" || args[i] === "-o") {
         outDir = args[++i];
         if (!outDir) usage();
@@ -54,10 +59,22 @@ for (let i = 0; i < args.length; i++) {
         if (!webShell) usage();
     } else if (args[i] === "--init-shell") initShell = true;
     else if (args[i] === "--force") force = true;
+    else {
+        console.error(`Unknown option: ${args[i]}`);
+        usage();
+    }
 }
 
-if (!target) {
-    console.error("Must specify --web or --desktop");
+if (targets.size === 0) {
+    if (initShell) targets.add("web");
+    else for (const target of ["cart", "web", "desktop"]) targets.add(target);
+}
+if (outDir && targets.size > 1) {
+    console.error("--out needs one target: --cart, --web or --desktop.");
+    process.exit(1);
+}
+if ((webShell || initShell || force) && !targets.has("web")) {
+    console.error("--web-shell, --init-shell, and --force require --web.");
     process.exit(1);
 }
 
@@ -69,31 +86,50 @@ if (!fs.existsSync(cartJson)) {
 
 let cart = JSON.parse(fs.readFileSync(cartJson, "utf-8"));
 
-if (target === "web") {
-    if (initShell) {
-        if (webShell) {
-            console.error("--init-shell cannot be combined with --web-shell.");
-            process.exit(1);
-        }
-        try {
-            cart = initializeShell(cartJson, cart, force);
-        } catch (error) {
-            console.error(error.message);
-            process.exit(1);
-        }
-        console.log("Web shell ready at web/shell.html and configured as web.shell");
-        process.exit(0);
-    } else if (force) {
-        console.error("--force requires --init-shell.");
+if (initShell) {
+    if (webShell) {
+        console.error("--init-shell cannot be combined with --web-shell.");
         process.exit(1);
     }
-    exportWeb(cart, outDir || path.resolve("build", "web"), webShell);
-} else {
-    if (webShell || initShell || force) {
-        console.error("--web-shell, --init-shell, and --force require --web.");
+    try {
+        cart = initializeShell(cartJson, cart, force);
+    } catch (error) {
+        console.error(error.message);
         process.exit(1);
     }
-    exportDesktop(cart, outDir || path.resolve("build", "desktop"));
+    console.log("Web shell ready at web/shell.html and configured as web.shell");
+    process.exit(0);
+} else if (force) {
+    console.error("--force requires --init-shell.");
+    process.exit(1);
+}
+
+// Export the code as it is in src/ now, not whatever an earlier build left in dist/
+if (!buildSync(path.dirname(cartJson))) {
+    console.error("The build failed, so nothing was exported.");
+    process.exit(1);
+}
+
+if (targets.has("cart")) exportCart(cart, outDir || path.resolve("build"));
+if (targets.has("web")) exportWeb(cart, outDir || path.resolve("build", "web"), webShell);
+if (targets.has("desktop")) exportDesktop(cart, outDir || path.resolve("build", "desktop"));
+
+function exportCart(cart, out) {
+    let data;
+    try {
+        data = writeCartFile(path.dirname(cartJson));
+    } catch (error) {
+        console.error(error.message);
+        if (/entry point|Runtime path/.test(error.message)) {
+            console.error('If the entry point is a build output, run "dithrkit build" first.');
+        }
+        process.exit(1);
+    }
+    fs.mkdirSync(out, { recursive: true });
+    const file = path.join(out, cartFileName(cart.title));
+    fs.writeFileSync(file, data);
+    const shown = path.relative(process.cwd(), file);
+    console.log(`Cart file created: ${shown.startsWith("..") ? file : shown}`);
 }
 
 function exportWeb(cart, out, shellOverride) {
