@@ -219,7 +219,10 @@ static bool prv_read_entry(const uint8_t *data,
         for (size_t idx = 0; idx < shown_len; ++idx) {
             unsigned char chr = (unsigned char)name[idx];
 
-            shown[idx] = (chr < 0x20u || chr == 0x7Fu) ? '?' : (char)chr;
+            shown[idx] = (char)chr;
+            if (chr < 0x20u || chr == 0x7Fu) {
+                shown[idx] = '?';
+            }
         }
         shown[shown_len] = '\0';
     }
