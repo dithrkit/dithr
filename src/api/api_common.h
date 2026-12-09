@@ -7,6 +7,7 @@
 #define DTR_API_COMMON_H
 
 #include "../console.h"
+#include "../graphics.h"
 #include "../runtime.h"
 #include "../synth.h"
 #include "quickjs_compat.h"
@@ -21,6 +22,31 @@ extern "C" {
 static inline dtr_console_t *dtr_api_get_console(JSContext *ctx)
 {
     return (dtr_console_t *)JS_GetContextOpaque(ctx);
+}
+
+/**
+ * \brief           Graphics that drawing calls go to
+ *
+ * The screen, except in the editor (dev runtime), which chooses with
+ * dev.layer whether shapes and text go to the content layer (the screen, in
+ * the project's palette) or the interface layer above it, in the editor's
+ * palette. Sprites, the sheet, the palette and custom fonts always use the
+ * screen; the built-in font's size is the layer's own.
+ */
+static inline dtr_graphics_t *dtr_api_draw_target(JSContext *ctx)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+
+#if DEV_BUILD
+    if (con->draw_ui) {
+        dtr_graphics_t *layer = dtr_gfx_overlay(con->graphics);
+
+        if (layer != NULL) {
+            return layer;
+        }
+    }
+#endif
+    return con->graphics;
 }
 
 /**

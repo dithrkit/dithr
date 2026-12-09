@@ -9,32 +9,7 @@
 #include "api_common.h"
 
 #define GFX(ctx)  (dtr_api_get_console(ctx)->graphics)
-#define DRAW(ctx) prv_draw_target(ctx)
-
-/**
- * \brief           Graphics that drawing calls go to
- *
- * The screen, except in the editor (dev runtime), which chooses with
- * dev.layer whether shapes and text go to the content layer (the screen, in
- * the project's palette) or the interface layer above it, in the editor's
- * palette. Sprites, the sheet, the palette and custom fonts always use the
- * screen; the built-in font's size is the layer's own.
- */
-static dtr_graphics_t *prv_draw_target(JSContext *ctx)
-{
-    dtr_console_t *con = dtr_api_get_console(ctx);
-
-#if DEV_BUILD
-    if (con->draw_ui) {
-        dtr_graphics_t *layer = dtr_gfx_overlay(con->graphics);
-
-        if (layer != NULL) {
-            return layer;
-        }
-    }
-#endif
-    return con->graphics;
-}
+#define DRAW(ctx) dtr_api_draw_target(ctx)
 
 /**
  * \brief  Resolve an optional colour argument: -1 → current draw colour
@@ -777,8 +752,6 @@ static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     if (argc == 0) {
-        // The layer's built-in font at xs; a custom font is the screen's
-        GFX(ctx)->custom_font.active = false;
         dtr_gfx_font_reset(DRAW(ctx));
     } else if (JS_IsString(argv[0])) {
         const char     *name;

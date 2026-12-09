@@ -793,6 +793,44 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font(), gfx.textHeight('A')"), 6);
     DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
+    // A layout measures its text in the layer it is drawn in
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "gfx.font('md'), ui.layout(ui.rect(0, 0, 100, 50),"
+                                       " { align: 'start', children: [{ id: 'a', text: 'AB' }] })"
+                                       ".a.w * 100 + gfx.textWidth('AB')"),
+                      1616);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "ui.layout(ui.rect(0, 0, 100, 50),"
+                                       " { align: 'start', children: [{ id: 'a', text: 'AB' }] })"
+                                       ".a.h"),
+                      13);
+    // The FPS widget keeps to xs, and leaves the interface's size as it was
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.cls(0), gfx.font('xl'), sys.drawFps(), 0"), 0);
+    {
+        int32_t label = 0;
+        int32_t below = 0;
+
+        // White is only the label's: within its first 8 rows
+        for (int32_t y = 0; y < 40; ++y) {
+            for (int32_t x = 0; x < 200; ++x) {
+                if (con->graphics->overlay->framebuffer[(y * 200) + x] == DTR_OVERLAY_WHITE) {
+                    label += y < 8 ? 1 : 0;
+                    below += y < 8 ? 0 : 1;
+                }
+            }
+        }
+        DTR_ASSERT(label > 0);
+        DTR_ASSERT_EQ_INT(below, 0);
+    }
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.textHeight('A')"), 20);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font('md'), 0"), 0);
+    // The screen's custom font is the screen's: going back to xs in the interface leaves it
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "dev.layer('content'), gfx.font(0, 0, 8, 7),"
+                                       " dev.layer('ui'), gfx.font(), dev.layer('content'),"
+                                       " gfx.textHeight('A')"),
+                      7);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font(), dev.layer('ui'), gfx.textHeight('A')"), 6);
     // The editor reads, replaces and loads the project's palette
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.palette()[1]"), 0xFF004D);
     DTR_ASSERT_EQ_INT(
