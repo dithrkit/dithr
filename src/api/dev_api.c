@@ -385,6 +385,81 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 }
 
 // ------------------------------------------------------------------
+// dev.settings(text?) — the editor's personal settings file
+// ------------------------------------------------------------------
+
+/*
+ * The file the editor keeps its personal settings in, the same for every
+ * project: editor.json in the settings_dir option's folder, or else in dithr's
+ * folder in the operating system's user settings folder, beside the folders of
+ * the games' saves. False when there is none.
+ */
+static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
+{
+    const char *dir  = host->programs[DTR_HOST_MAIN].options.settings_dir;
+    char       *pref = NULL;
+    const char *sep;
+    size_t      len;
+    int         written;
+
+    if (dir == NULL) {
+        // With no organisation, the folder is <user settings>/dithr/
+        pref = SDL_GetPrefPath(NULL, "dithr");
+        if (pref == NULL) {
+            return false;
+        }
+        dir = pref;
+    }
+    len     = SDL_strlen(dir);
+    sep     = len > 0 && (dir[len - 1] == '/' || dir[len - 1] == '\\') ? "" : "/";
+    written = SDL_snprintf(out, out_sz, "%s%seditor.json", dir, sep);
+    SDL_free(pref);
+    return written > 0 && (size_t)written < out_sz;
+}
+
+/*
+ * No argument: the file's text, or undefined when there is none. A string:
+ * write it as the file's text; returns whether it was written.
+ */
+static JSValue js_dev_settings(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_host_t *host = prv_host(ctx);
+    bool              writing;
+    char              path[1024];
+    size_t            len;
+    void             *data;
+    JSValue           out;
+
+    (void)this_val;
+    writing = argc >= 1 && !JS_IsUndefined(argv[0]);
+    if (writing && !JS_IsString(argv[0])) {
+        return JS_ThrowTypeError(ctx, "dev.settings: expected a string");
+    }
+    if (host == NULL || !prv_settings_path(host, path, sizeof(path))) {
+        return writing ? JS_FALSE : JS_UNDEFINED;
+    }
+    if (writing) {
+        const char *text;
+        bool        saved;
+
+        text = JS_ToCStringLen(ctx, &len, argv[0]);
+        if (text == NULL) {
+            return JS_EXCEPTION;
+        }
+        saved = SDL_SaveFile(path, text, len);
+        JS_FreeCString(ctx, text);
+        return JS_NewBool(ctx, saved);
+    }
+    data = SDL_LoadFile(path, &len);
+    if (data == NULL) {
+        return JS_UNDEFINED;
+    }
+    out = JS_NewStringLen(ctx, (const char *)data, len);
+    SDL_free(data);
+    return out;
+}
+
+// ------------------------------------------------------------------
 // dev.messages() — new console panel messages
 // ------------------------------------------------------------------
 
@@ -452,6 +527,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
+    JS_CFUNC_DEF("settings", 1, js_dev_settings),
     JS_CFUNC_DEF("messages", 0, js_dev_messages),
 };
 

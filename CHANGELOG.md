@@ -47,6 +47,16 @@
   Palette edits save to `palette.hex` and reach a game that is playing. When a
   PNG sprite sheet changed on disk has colours the palette lacks, the editor
   offers to add them.
+- Editor settings in three places. The UI scale and the size of the code's
+  text are personal and the same in every project: they are kept in the
+  operating system's user settings folder, in `dithr/editor.json`. Ctrl+= and
+  Ctrl+- (Cmd on macOS) change the code's text through the five font sizes,
+  leaving the rest of the editor's text as it is, and Ctrl+0 puts it back;
+  with Shift they step the UI scale, and Ctrl+Shift+0 makes it automatic
+  again. Settings everyone working on a project should share go in a new
+  `editor` section of `cart.json`, which the runtime does not read and
+  `dithrkit export` leaves out. The first is `editor.indent`, the spaces Tab
+  indents code by (1 to 8, default 2).
 
 ### Changed
 

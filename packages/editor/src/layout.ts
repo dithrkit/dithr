@@ -1,8 +1,8 @@
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
 // Panel rects for every tab, computed with ui.layout. Each layout is cached
-// under a key and rebuilt only when the framebuffer size or a divider
-// changes, so callers can ask for it every frame.
+// under a key and rebuilt only when the framebuffer size, a divider or the
+// code font's size changes, so callers can ask for it every frame.
 
 import { st } from './state.js';
 import {
@@ -11,8 +11,8 @@ import {
     FOOT_H,
     LINE_H,
     GUTTER,
-    CW,
     CH,
+    CODE_CW,
     MINIMAP_W,
     SCROLLBAR_W,
     MIN_TABS_W,
@@ -29,6 +29,7 @@ let fbW = 0;
 let fbH = 0;
 let laidSideW = 0;
 let laidGameH = 0;
+let laidCodeCw = 0;
 let screen: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let side: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let cache: Record<string, Shell> = {};
@@ -58,11 +59,19 @@ function sync() {
     const h = sys.height();
     const sideW = sideWidth(st.sideW, w);
     const gameH = gameHeight(st.gameH, h);
-    if (w !== fbW || h !== fbH || sideW !== laidSideW || gameH !== laidGameH) {
+    if (
+        w !== fbW ||
+        h !== fbH ||
+        sideW !== laidSideW ||
+        gameH !== laidGameH ||
+        CODE_CW !== laidCodeCw
+    ) {
         fbW = w;
         fbH = h;
         laidSideW = sideW;
         laidGameH = gameH;
+        // The code's gutter is as wide as its font's digits
+        laidCodeCw = CODE_CW;
         // The tabs on the left, the game and console column on the right
         screen = ui.rect(0, 0, w - sideW, h);
         side = ui.rect(w - sideW, 0, sideW, h);
@@ -146,7 +155,7 @@ export function codeShell(): Shell {
                 dir: 'row',
                 grow: 1,
                 children: [
-                    { id: 'gutter', w: GUTTER * CW },
+                    { id: 'gutter', w: GUTTER * CODE_CW },
                     {
                         id: 'text',
                         grow: 1,
@@ -183,7 +192,7 @@ export function editRows(): number {
 
 /** Number of characters that fit across the code text area. */
 export function editCols(): number {
-    return Math.floor(codeShell().text.w / CW);
+    return Math.floor(codeShell().text.w / CODE_CW);
 }
 
 const DIALOG_PAD = 4; // inner margin of a dialog box

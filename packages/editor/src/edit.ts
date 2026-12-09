@@ -1,7 +1,7 @@
 // ─── Edit-mode update ────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { LINE_H, CW, TAB } from './config.js';
+import { LINE_H, CODE_CW, TAB } from './config.js';
 import { codeShell, editRows, screenRect } from './layout.js';
 import {
     clamp,
@@ -264,7 +264,7 @@ export function updateEdit() {
                     st.acIdx = 0;
                     st.acPrefix = prefix;
                     const { edit, text } = codeShell();
-                    st.acX = text.x + (st.cx - st.ox) * CW;
+                    st.acX = text.x + (st.cx - st.ox) * CODE_CW;
                     st.acY = edit.y + (st.cy - st.oy) * LINE_H + LINE_H;
                 }
             }
