@@ -186,6 +186,33 @@ is:
 
 ## Typical workflows
 
+### `dithrkit unpack`
+
+Make a project folder from an open cart file, to work on it in the editor.
+
+```bash
+dithrkit unpack game.dithr          # into ./game/
+dithrkit unpack game.dithr my-copy  # into ./my-copy/
+```
+
+The folder must be new or empty. Unpack checks the whole file as the player
+does before writing anything, writes the cart's files, and creates `.dithr/`
+for the editor. It refuses a sealed cart, a cart with a newer `cartFormat` than
+this `dithrkit` knows, and a folder with anything in it.
+
+Unpack does not run `npm install`: a stranger's `package.json` can run scripts
+when installed. Read it first, then:
+
+```bash
+cd game
+npm install
+npx dithrkit dev
+```
+
+`dithrkit dev` and `dithr-dev --editor` open project folders only. Given a
+cart file, they say to unpack it; given a sealed cart, `dithr-dev --editor`
+refuses it, though `dithr-dev` without `--editor` still plays it.
+
 ### Native
 
 ```bash

@@ -1195,9 +1195,32 @@ static void test_console_refuses_cart_files(void)
         DTR_ASSERT_NOT_NULL(con);
         dtr_console_destroy(con);
 
+        // "sealed": false is an open cart
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"sealed\":false}");
+        con = dtr_console_open("test_console_folder.json", &options);
+        DTR_ASSERT_NOT_NULL(con);
+        DTR_ASSERT(!con->cart->sealed);
+        dtr_console_destroy(con);
+
         ents[0] = tzip_text("cart.json", "{\"code\":\"main.js\"}");
         DTR_ASSERT(prv_save_cart_file(ents, 2));
         DTR_ASSERT_NULL(dtr_console_open(TEST_CART_FILE, &options));
+
+        // A sealed cart plays, from a folder or a cart file, but never opens
+        // in the editor
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"sealed\":true}");
+        DTR_ASSERT_NULL(dtr_console_open("test_console_folder.json", &options));
+        con = dtr_console_create("test_console_folder.json");
+        DTR_ASSERT_NOT_NULL(con);
+        DTR_ASSERT(con->cart->sealed);
+        dtr_console_destroy(con);
+        ents[0] = tzip_text("cart.json", "{\"code\":\"main.js\",\"sealed\":true}");
+        DTR_ASSERT(prv_save_cart_file(ents, 2));
+        DTR_ASSERT_NULL(dtr_console_open(TEST_CART_FILE, &options));
+        con = dtr_console_create(TEST_CART_FILE);
+        DTR_ASSERT_NOT_NULL(con);
+        DTR_ASSERT(con->cart->sealed);
+        dtr_console_destroy(con);
         (void)SDL_RemovePath(TEST_CART_FILE);
         (void)SDL_RemovePath("test_console_folder.json");
         (void)SDL_RemovePath("test_console_bundle/cart.json");

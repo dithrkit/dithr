@@ -26,12 +26,20 @@
 - `dithrkit export --sealed`, for every target, leaves out the source,
   `tsconfig.json` and the package files, minifies the code, and writes
   `"sealed": true` into the exported `cart.json`.
+- `dithrkit unpack game.dithr [folder]` makes a project folder from an open
+  cart file, checking the whole file as the player does first. It refuses a
+  sealed cart, a newer `cartFormat` and a folder that isn't empty, and doesn't
+  run `npm install`.
+- `dithr-dev --editor` refuses a sealed cart, from a folder or a cart file. It
+  still plays without `--editor`.
 
 ### Changed
 
 - `dithrkit export` builds the code first, with the same esbuild call as
   `dithrkit dev` and `dithrkit build`, instead of exporting whatever an earlier
   build left in `dist/`. A failed build stops the export; type errors don't.
+- `dithr-dev --editor` given an open cart file, and `dithrkit dev` given any
+  file, say to run `dithrkit unpack`.
 - Every export's `cart.json` gains `"cartFormat": 1`. `dithrkit export` refuses
   an option it doesn't know, and `--out` with more than one target.
 

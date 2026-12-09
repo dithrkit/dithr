@@ -39,6 +39,7 @@ const COMMANDS = {
     dev: "./commands/dev.js",
     serve: "./commands/serve.js",
     export: "./commands/export.js",
+    unpack: "./commands/unpack.js",
 };
 
 function printUsage(exitCode = 1) {
@@ -51,6 +52,7 @@ function printUsage(exitCode = 1) {
     console.log("  dev               Build --watch + run (native dev loop)");
     console.log("  serve [port]      Serve a web export in the browser");
     console.log("  export            Build, then export as a cart file, web or desktop");
+    console.log("  unpack <file>     Make a project folder from an open cart file");
     console.log("");
     console.log("Options:");
     console.log("  --help, -h        Show help");

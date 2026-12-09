@@ -46,6 +46,13 @@ for (let i = 0; i < args.length; i++) {
 const resolvedCartDir = path.resolve(cartDir);
 const cartJson = path.join(resolvedCartDir, "cart.json");
 
+if (fs.existsSync(resolvedCartDir) && fs.statSync(resolvedCartDir).isFile()) {
+    console.error(`dithrkit dev opens project folders, not files: ${resolvedCartDir}`);
+    if (resolvedCartDir.toLowerCase().endsWith(".dithr")) {
+        console.error(`To edit a cart file, run: dithrkit unpack ${cartDir}`);
+    }
+    process.exit(1);
+}
 if (!fs.existsSync(cartJson)) {
     console.error(`No cart.json found in ${resolvedCartDir}`);
     console.error(
