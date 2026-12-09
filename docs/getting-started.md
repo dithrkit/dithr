@@ -296,6 +296,11 @@ to edit. Carts that do not need web customization require no extra files.
 npx dithrkit export --desktop
 ```
 
+Writes the `dithr` player and your cart file side by side in
+`build/desktop/`. Started with no cart named, the player runs the cart file
+beside it. Share the folder as it is: the player and the cart file go
+together.
+
 ## Available scripts
 
 | Script              | Description                            |

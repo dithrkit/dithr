@@ -67,12 +67,13 @@ test -s build/web/dithr.wasm
 test -s build/web/dithr.data
 test -s build/web/dithr.data.js
 test -x build/desktop/dithr
-test -s build/desktop/cart/cart.json
+test "$(ls build/desktop/*.dithr | wc -l)" -eq 1
+test ! -e build/desktop/cart
 
+# With no cart named, the player runs the cart file beside it
 ./build/desktop/dithr \
     --headless \
-    --frames 2 \
-    build/desktop/cart/cart.json
+    --frames 2
 
 # The dev runtime ships beside the player but never in an export
 dev_binary=$(node -p "require('@dithrkit/$runtime_name/dev.js')")

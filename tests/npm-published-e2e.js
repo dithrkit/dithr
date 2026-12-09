@@ -91,7 +91,7 @@ function assertFile(file) {
     }
 }
 
-// Source code and tooling config must not ship in either export
+// Source code and tooling config must not ship in the web export
 function assertExportsExcludeProjectFiles(projectDir) {
     const projectOnly = [
         ".editorconfig",
@@ -103,9 +103,6 @@ function assertExportsExcludeProjectFiles(projectDir) {
     ];
     const loader = fs.readFileSync(path.join(projectDir, "build/web/dithr.data.js"), "utf-8");
     for (const relPath of projectOnly) {
-        if (fs.existsSync(path.join(projectDir, "build/desktop/cart", relPath))) {
-            throw new Error(`Desktop export includes project file: ${relPath}`);
-        }
         if (loader.includes(`"/cart/${relPath}`)) {
             throw new Error(`Web export includes project file: ${relPath}`);
         }
@@ -205,21 +202,25 @@ async function main() {
         "build/web/dithr.wasm",
         "build/web/dithr.data",
         "build/web/dithr.data.js",
-        "build/desktop/cart/cart.json",
     ]) {
         assertFile(path.join(projectDir, file));
     }
+    // The desktop export: the player beside one cart file
+    const desktopCarts = fs
+        .readdirSync(path.join(projectDir, "build/desktop"))
+        .filter((name) => name.endsWith(".dithr"));
+    if (desktopCarts.length !== 1) {
+        throw new Error(`Desktop export has ${desktopCarts.length} cart files`);
+    }
+    assertFile(path.join(projectDir, "build/desktop", desktopCarts[0]));
     assertExportsExcludeProjectFiles(projectDir);
 
     const binary = isWindows
         ? path.join(projectDir, "build/desktop/dithr.exe")
         : path.join(projectDir, "build/desktop/dithr");
     assertFile(binary);
-    run(
-        binary,
-        ["--headless", "--frames", "2", path.join("build", "desktop", "cart", "cart.json")],
-        projectDir,
-    );
+    // With no cart named, the player runs the cart file beside it
+    run(binary, ["--headless", "--frames", "2"], projectDir);
 
     // The dev runtime ships beside the player but never in an export
     const devBinary = require(

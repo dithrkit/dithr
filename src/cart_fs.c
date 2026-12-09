@@ -140,3 +140,59 @@ dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *re
     }
     return SDL_LoadFile_IO(io, size, true);
 }
+
+typedef struct prv_find_state {
+    const char *dir;
+    char       *found;
+    int32_t     count;
+} prv_find_state_t;
+
+static SDL_EnumerationResult SDLCALL prv_find_entry(void       *userdata,
+                                                    const char *dirname,
+                                                    const char *fname)
+{
+    prv_find_state_t *state = (prv_find_state_t *)userdata;
+    size_t            len   = SDL_strlen(fname);
+    SDL_PathInfo      info;
+    char             *path;
+
+    (void)dirname;
+    if (len <= 6 || SDL_strcasecmp(fname + len - 6, ".dithr") != 0) {
+        return SDL_ENUM_CONTINUE;
+    }
+    if (SDL_asprintf(&path, "%s%s", state->dir, fname) < 0) {
+        return SDL_ENUM_CONTINUE;
+    }
+    if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE) {
+        SDL_free(path);
+        return SDL_ENUM_CONTINUE;
+    }
+    state->count++;
+    if (state->found == NULL) {
+        state->found = path;
+    } else {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Several cart files beside the player, so none is run: %s, %s",
+                     state->found,
+                     path);
+        SDL_free(path);
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+char *dtr_cart_fs_find_cart_file(const char *dir)
+{
+    prv_find_state_t state;
+
+    if (dir == NULL) {
+        return NULL;
+    }
+    state.dir   = dir;
+    state.found = NULL;
+    state.count = 0;
+    if (!SDL_EnumerateDirectory(dir, prv_find_entry, &state) || state.count != 1) {
+        SDL_free(state.found);
+        return NULL;
+    }
+    return state.found;
+}
