@@ -122,6 +122,7 @@ my-game/
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                 |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
 | `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused   |
+| `sealed`                 | bool   | —            | Written by `dithrkit export --sealed`: the cart holds no source     |
 
 ### Scaling and window size
 

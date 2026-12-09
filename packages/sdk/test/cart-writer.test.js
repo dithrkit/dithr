@@ -183,3 +183,32 @@ test("cartFileName makes a file name from the title", () => {
     assert.equal(cartFileName(undefined), "cart.dithr");
     assert.equal(cartFileName("a".repeat(100)), `${"a".repeat(64)}.dithr`);
 });
+
+test("a sealed cart file holds the runtime files only, and says it is sealed", (t) => {
+    const dir = makeProject(t, {
+        "cart.json": JSON.stringify({ title: "T", code: "dist/main.js", sealed: true }),
+        "dist/main.js": "game",
+        "src/main.ts": "source",
+        "assets/a.png": "png",
+        "package.json": "{}",
+        "tsconfig.json": "{}",
+    });
+
+    assert.deepEqual(cartFileList(dir, { sealed: true }), [
+        "assets/a.png",
+        "cart.json",
+        "dist/main.js",
+    ]);
+    const sealedCart = readZip(writeCartFile(dir, { sealed: true }));
+    assert.deepEqual(
+        sealedCart.map((e) => e.name),
+        ["assets/a.png", "cart.json", "dist/main.js"],
+    );
+    assert.equal(JSON.parse(sealedCart[1].data.toString("utf-8")).sealed, true);
+
+    // An open export never says it is sealed, whatever the project's cart.json says
+    const open = readZip(writeCartFile(dir));
+    assert.ok(open.some((e) => e.name === "src/main.ts"));
+    const openCart = JSON.parse(open.find((e) => e.name === "cart.json").data.toString("utf-8"));
+    assert.equal(openCart.sealed, undefined);
+});

@@ -140,12 +140,14 @@ const CART_FORMAT = 1;
  * The text of cart.json as an export carries it: without its `editor`
  * section, the editor's settings shared with the project, which a player
  * never reads, and with `cartFormat`, so a player too old for the cart can say
- * so rather than run it wrongly.
+ * so rather than run it wrongly. A sealed export also says `"sealed": true`;
+ * an open one never does.
  *
  * @param {string} cartDir  Directory containing cart.json
+ * @param {{ sealed?: boolean }} [options]
  * @returns {string}
  */
-function exportedCartJson(cartDir) {
+function exportedCartJson(cartDir, { sealed = false } = {}) {
     const text = fs.readFileSync(path.join(path.resolve(cartDir), "cart.json"), "utf-8");
     const cart = JSON.parse(text);
     if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
@@ -153,6 +155,8 @@ function exportedCartJson(cartDir) {
     }
     delete cart.editor;
     cart.cartFormat = CART_FORMAT;
+    if (sealed) cart.sealed = true;
+    else delete cart.sealed;
     return formatJson(cart);
 }
 
