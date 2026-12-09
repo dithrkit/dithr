@@ -386,6 +386,19 @@ static void prv_click(dtr_console_t *con, int pos_x, int pos_y)
     prv_frames(con, 1);
 }
 
+// Press at one point, move to another a frame later, and let go there
+static void prv_drag(dtr_console_t *con, int from_x, int from_y, int to_x, int to_y)
+{
+    prv_move(con, from_x, from_y);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, to_x, to_y);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+}
+
 // ------------------------------------------------------------------
 // Start-up and tabs
 // ------------------------------------------------------------------
@@ -1255,7 +1268,8 @@ static void test_saving(void)
     // The editor's settings go in .dithr: the game panel's scale too
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"), "{\"tab\":3,\"gameScale\":2}");
+    DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
+                      "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -1714,6 +1728,71 @@ static void prv_resize_window(dtr_host_t *host, int width, int height)
     prv_host_frames(host, 1);
 }
 
+static void test_dividers(void)
+{
+    const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR};
+    dtr_console_t              *con     = prv_open();
+
+    // The host makes .dithr, where the settings go; there is no host here
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+
+    // The tabs take 480 pixels and the right column 320; the game panel is
+    // 200 tall below the column's 16-pixel header
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.dividerSide.x, areas.dividerGame.y].join()"), "480,214");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.consoleClear.y"), "216");
+
+    // Dragging the column's edge left widens the column
+    prv_drag(con, 481, 300, 431, 300);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "370");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerSide.x"), "430");
+    // ... up to where the tabs keep 400 pixels, and the column at least 200
+    prv_drag(con, 431, 300, 10, 300);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "400");
+    prv_drag(con, 401, 300, 790, 300);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "200");
+
+    // The game panel's lower edge: up to a game panel 64 tall, down to a
+    // console panel 48 tall
+    prv_drag(con, 700, 215, 700, 150);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gameH, areas.consoleClear.y].join()"), "135,151");
+    prv_drag(con, 700, 150, 700, 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "64");
+    prv_drag(con, 700, 80, 700, 449);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "386");
+
+    // A double click puts a divider back
+    prv_move(con, 601, 100);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "320,386");
+
+    // A divider dragged over the sprite canvas paints nothing
+    (void)prv_js(con, "st.activeTab = 1; 0");
+    prv_frames(con, 1);
+    prv_drag(con, 481, 300, 300, 300);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.sprDirty].join()"), "400,false");
+
+    // Where they were left is kept with the project's editor settings
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":400,\"gameH\":386") != NULL);
+    prv_close(con);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "400,386");
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_screen_follows_window(void)
 {
     const dtr_console_options_t options = {.editor_dir = EDITOR_UI_EDITOR_DIR, .mute = true};
@@ -1986,6 +2065,7 @@ int main(void)
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_png_sheet_new_colors);
+    DTR_RUN_TEST(test_dividers);
     DTR_RUN_TEST(test_screen_follows_window);
     DTR_RUN_TEST(test_saving);
     DTR_RUN_TEST(test_saving_edge_cases);
