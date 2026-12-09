@@ -155,6 +155,9 @@ function prefsJson(): string {
         gameScale: st.gameScale,
         sideW: st.sideW,
         gameH: st.gameH,
+        // The game's own window: whether it is used, and where it was last
+        popOut: dev.popOut(),
+        gameWindow: dev.gameWindow(),
     });
 }
 
@@ -171,6 +174,15 @@ export function loadPrefs(): void {
         // Divider positions; kept within the window as it is laid out
         if (Number.isInteger(prefs.sideW) && prefs.sideW > 0) st.sideW = prefs.sideW;
         if (Number.isInteger(prefs.gameH) && prefs.gameH > 0) st.gameH = prefs.gameH;
+        // Where the game's window was, before it is opened
+        const win = prefs.gameWindow;
+        if (
+            win &&
+            ['x', 'y', 'w', 'h'].every((k) => Number.isInteger(win[k]) && Math.abs(win[k]) < 1e6)
+        ) {
+            dev.gameWindow(win);
+        }
+        if (prefs.popOut === true) dev.popOut(true);
     } catch {
         // Settings that cannot be read are replaced at the next save
     }

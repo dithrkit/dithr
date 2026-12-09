@@ -10,7 +10,9 @@
  * Program 0, the main program, fills the window using its cart's display
  * settings. It is the cart in the player and the editor in the dev runtime.
  * Other programs, such as the game the editor plays, are views drawn over it
- * in a panel the main program reserves, at a fit or fixed scale.
+ * in a panel the main program reserves, at a fit or fixed scale. The game can
+ * instead have a window of its own (dtr_host_pop_out), with its own renderer,
+ * where it fills the window at the same scale choices.
  */
 #ifndef DTR_HOST_H
 #define DTR_HOST_H
@@ -44,10 +46,12 @@ extern "C" {
 /**
  * \brief           Where and how a program other than the main one is shown
  *
- * Rectangles are in the main program's screen pixels.
+ * Rectangles are in the main program's screen pixels, or in the physical
+ * pixels of the program's own window when it has one.
  */
 typedef struct dtr_host_view {
-    SDL_FRect panel;  /**< Room the main program reserved for this program */
+    SDL_FRect panel;  /**< Room for the program: its panel, or its own window */
+    SDL_FRect docked; /**< The panel the main program reserved, kept while in its own window */
     SDL_FRect rect;   /**< Where the program's screen is drawn (may exceed the panel) */
     int32_t   scale;  /**< 0 = fit; n > 0 = exactly n physical pixels per program pixel */
     bool      shrunk; /**< Fit scale below 1x: drawn smaller, with smooth filtering */
@@ -62,6 +66,8 @@ typedef struct dtr_host_program {
     SDL_Texture          *texture;     /**< ARGB, the program's screen size */
     dtr_console_options_t options;     /**< Kept to recreate the program on restart */
     dtr_host_view_t       view;        /**< Unused for the main program, which fills the window */
+    SDL_Window           *window;      /**< Its own window (dtr_host_pop_out), or NULL */
+    SDL_Renderer         *renderer;    /**< ...and that window's renderer */
     uint64_t              next_due_ns; /**< When its next frame is due (SDL_GetTicksNS) */
     bool                  wants_text;  /**< It asked for text input (sys.textInput) */
 } dtr_host_program_t;
@@ -85,6 +91,8 @@ typedef struct dtr_host {
     uint32_t pushes;       /**< dtr_asset_kind_t flags to copy into the game next frame */
     int32_t  game_request; /**< 1 = play, -1 = stop, after this frame (dtr_host_request_game) */
     uint32_t game_assets;  /**< The game's assets_loaded when it last got the main program's */
+    bool     pop_out;      /**< The game is shown in a window of its own (dtr_host_pop_out) */
+    SDL_Rect pop_rect; /**< Where that window was last, in desktop coordinates; w = 0: unknown */
 
     int32_t  rate;          /**< Host frames per second: the fastest program's target */
     uint64_t last_frame_ns; /**< When the last host frame ran */
@@ -173,7 +181,9 @@ int32_t dtr_host_program_index(const dtr_host_t *host, const dtr_console_t *con)
  * \param[in]       scale: 0 to fit the panel; n > 0 for exactly n physical
  *                  pixels per program pixel, cropped to the panel
  * \return          The rectangle the program covers, in the main program's
- *                  pixels; empty for a bad index
+ *                  pixels; empty for a bad index. A program in its own window
+ *                  keeps the panel for its return and takes only the scale:
+ *                  the rectangle is then in that window's physical pixels.
  */
 SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, int32_t scale);
 
@@ -212,6 +222,26 @@ void dtr_host_request_game(dtr_host_t *host, bool play);
  * \brief           The game program, or NULL when none is playing
  */
 dtr_console_t *dtr_host_game(const dtr_host_t *host);
+
+/**
+ * \brief           Show the game in a window of its own (true) or in its panel (false)
+ *
+ * The choice is kept: it applies at once to a game playing, and to every game
+ * played after. The window opens where pop_rect says, if that is on a
+ * display, else centred on the main window's display, at the game cart's
+ * window size. Closing the window brings the game back to its panel.
+ *
+ * \return          false when the window could not be opened; the game stays
+ *                  in its panel and the choice is \p out = false
+ */
+bool dtr_host_pop_out(dtr_host_t *host, bool out);
+
+/**
+ * \brief           Set where the game's window opens: pop_rect, in desktop coordinates
+ * \return          false, changing nothing, for a size below 1 or above
+ *                  CONSOLE_MAX_WINDOW_SIZE
+ */
+bool dtr_host_set_pop_rect(dtr_host_t *host, SDL_Rect rect);
 
 /**
  * \brief           Copy assets from the main program into the game
@@ -350,14 +380,32 @@ bool dtr_host_iterate(dtr_host_t *host);
 
 /**
  * \brief           Enter or leave fullscreen, at a program's request
- * \return          true on success; false when the program is not the main one
+ *
+ * The main program changes the main window; a program in its own window
+ * changes that window. Other programs are refused.
+ * \return          true on success; false on failure or a refused program
  */
 bool dtr_host_set_fullscreen(dtr_host_t *host, const dtr_console_t *con, bool fullscreen);
 
 /**
+ * \brief           Whether the window a program is shown in is fullscreen
+ */
+bool dtr_host_fullscreen(const dtr_host_t *host, const dtr_console_t *con);
+
+/**
+ * \brief           The size of the window a program is shown in, in window coordinates
+ */
+void dtr_host_window_size(const dtr_host_t    *host,
+                          const dtr_console_t *con,
+                          int32_t             *width,
+                          int32_t             *height);
+
+/**
  * \brief           Resize the window, at a program's request
+ *
+ * As with dtr_host_set_fullscreen, the main window or the program's own one.
  * \return          false for a size out of range, a failed resize, or a
- *                  program that is not the main one
+ *                  refused program
  */
 bool dtr_host_set_window_size(dtr_host_t          *host,
                               const dtr_console_t *con,

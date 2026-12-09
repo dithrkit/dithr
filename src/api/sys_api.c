@@ -286,14 +286,22 @@ static JSValue js_sys_paused(JSContext *ctx, JSValueConst this_val, int argc, JS
 
 #ifndef __EMSCRIPTEN__
 /**
- * \brief           Whether a program is the one shown in, and controlling, its window
+ * \brief           Whether a program controls the window it is shown in: the
+ *                  main program, or one in a window of its own
  *
- * Other programs (the game in the dev runtime) may not change the window, so
- * their refused requests are not errors.
+ * Other programs (the game in the editor's panel) may not change the window,
+ * so their refused requests are not errors.
  */
 static bool prv_owns_window(const dtr_console_t *con)
 {
-    return con->host != NULL && dtr_host_main(con->host) == con;
+    int32_t index;
+
+    if (con->host == NULL) {
+        return false;
+    }
+    index = dtr_host_program_index(con->host, con);
+    return index == DTR_HOST_MAIN ||
+           (index > DTR_HOST_MAIN && con->host->programs[index].window != NULL);
 }
 #endif
 
@@ -319,7 +327,7 @@ js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         }
     }
 #endif
-    return JS_NewBool(ctx, con->host != NULL && con->host->fullscreen);
+    return JS_NewBool(ctx, dtr_host_fullscreen(con->host, con));
 }
 
 static JSValue
@@ -355,21 +363,18 @@ js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 
     if (argc == 0) {
         JSValue size;
+        int32_t width;
+        int32_t height;
 
         // Without a window, the size cart.json asks for
+        width  = con->cart->display.window_width;
+        height = con->cart->display.window_height;
+        if (con->host != NULL) {
+            dtr_host_window_size(con->host, con, &width, &height);
+        }
         size = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx,
-                          size,
-                          "width",
-                          JS_NewInt32(ctx,
-                                      con->host != NULL ? con->host->win_width :
-                                                          con->cart->display.window_width));
-        JS_SetPropertyStr(ctx,
-                          size,
-                          "height",
-                          JS_NewInt32(ctx,
-                                      con->host != NULL ? con->host->win_height :
-                                                          con->cart->display.window_height));
+        JS_SetPropertyStr(ctx, size, "width", JS_NewInt32(ctx, width));
+        JS_SetPropertyStr(ctx, size, "height", JS_NewInt32(ctx, height));
         return size;
     }
 

@@ -70,11 +70,22 @@ a console with its own texture.
   1× shrinks with smooth filtering. A **fixed** scale is centred and cropped to
   the panel. One that quits is stopped; one that restarts is replaced in its
   slot.
+- **The game's own window** (`dtr_host_pop_out`): the game can instead have a
+  second SDL window with its own renderer, where it fills the window at the
+  same scale choices. Its texture is recreated for that renderer, and the
+  editor's panel is kept for its return (`view.docked`). The choice is kept for
+  every game after. The window opens where it was last (`pop_rect`) if that is
+  still on a display, else centred on the editor's display, and it survives
+  `sys.restart()`. Closing it brings the game back to its panel, still
+  playing. Closing the main window quits, which SDL does not do on its own
+  while another window is open.
 - **Input:** keys and text go to the focused program. Clicking in a program's
   view gives it focus, and clicking anywhere else gives it back to the main
   program. The mouse goes to the program under the pointer, or to the one a
   held button went to, in that program's pixels. A touch point stays with the
-  program it went down in. Key releases and window focus go to every program.
+  program it went down in. Key releases go to every program. A program in its
+  own window gets that window's pointer, touch and window events, and takes
+  focus when its window does; the main window taking focus gives it back.
   Gamepad input goes to the newest program, which is the game while it runs,
   and each new program is handed the pads already connected.
 - **Pacing:** each program steps when its frame is due, by its own
@@ -89,8 +100,9 @@ their requests to hot-reload or restart.
 
 The console never touches the window: `sys.setFullscreen`, `sys.windowSize`
 and `sys.textInput` go through `con->host`, which is NULL for a console created
-without one (as in most tests). Only the main program may change the window;
-the window has text input while the focused program asks for it.
+without one (as in most tests). Only the main program may change the main
+window, and a program in its own window that window (F11 too, while it has the
+keys); text input is on in the focused program's window while it asks for it.
 
 ## Console (`console.h` / `console.c`)
 
@@ -309,6 +321,8 @@ reference.
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
+| `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                |
+| `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                   |
 | `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`) into the game |
 | `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, or 1 to 8); returns the scale in use                               |
@@ -380,7 +394,12 @@ pushes them, as an asset reload would stop the game's sounds on every save.
   Stop button destroys the game program. Only its copies changed, so nothing
   it did survives. `sys.quit()` in the game stops it too, and `sys.restart()`
   plays it again from the start. Its fullscreen and window-size calls are
-  ignored with a note in the console panel, as only the editor owns the window.
+  ignored with a note in the console panel while it is in its panel, as only
+  the editor owns that window. In its own window they change that window.
+- **Its own window.** POP OUT in the game panel's header, or the settings
+  screen, calls `dev.popOut(true)`; DOCK, or closing the window, brings the
+  game back. The panel then says where the game is, and its scale button
+  still sets the scale the window shows the game at.
 
 ### The console panel
 
@@ -422,11 +441,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                        | Where                                                                                                                                                                                      |
-| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, divider positions, game panel's scale | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                  | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                          | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                | Where                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, divider positions, game panel's scale, the game's own window and where it was | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                          | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                  | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
