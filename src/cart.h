@@ -200,7 +200,8 @@ struct dtr_cart {
     char    kv_values[DTR_CART_MAX_KV][DTR_CART_VAL_LEN];
     int32_t kv_count;
 
-    // Path for resolving relative asset paths
+    // Folder of cart.json, ending in a separator ("./" for the working folder),
+    // for resolving relative asset paths
     char base_path[512];
 
     // Folder the code path is relative to, when not base_path (the editor bundle)

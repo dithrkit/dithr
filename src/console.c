@@ -469,11 +469,13 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
                 SDL_memcpy(con->cart->base_path, cart_path, base_len);
                 con->cart->base_path[base_len] = '\0';
             } else {
-                con->cart->base_path[0] = '\0';
+                // A cart.json named without a folder is in the working folder
+                SDL_strlcpy(con->cart->base_path, "./", sizeof(con->cart->base_path));
             }
         }
     } else {
         SDL_Log("No cart file at '%s', using defaults", cart_path);
+        SDL_strlcpy(con->cart->base_path, "./", sizeof(con->cart->base_path));
     }
 
 #if DEV_BUILD
@@ -665,9 +667,7 @@ void dtr_console_boot(dtr_console_t *con)
              * assets sit beside cart.json. TypeScript sources are not code
              * here; `dithrkit dev` rebuilds them into the .js the cart runs.
              */
-            SDL_strlcpy(con->watch_dir,
-                        con->cart->base_path[0] != '\0' ? con->cart->base_path : "./",
-                        sizeof(con->watch_dir));
+            SDL_strlcpy(con->watch_dir, con->cart->base_path, sizeof(con->watch_dir));
 
             /*
              * Scan all source files so watch_mtime covers the whole directory,

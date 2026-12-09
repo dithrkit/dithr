@@ -87,6 +87,10 @@
 
 ### Fixed
 
+- A cart opened as `cart.json` from inside its folder, with no folder in the
+  path, read and wrote its files at the root of the file system: hot reload
+  looked for `/main.js`, and `sys.readFile`, `sys.writeFile`, `gfx.exportPNG`
+  and `synth.exportWav` used `/<file>`. They now use the working folder.
 - A PNG sprite sheet pixel whose colour is in the palette loads as that
   colour. Two palette colours that differed only in the lowest three bits of
   each channel could load as the same number.
