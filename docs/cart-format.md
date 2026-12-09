@@ -324,19 +324,22 @@ A cart file is the whole cart in one file, for sharing and running:
   one.
 - **The player checks the whole file before running it.** It refuses
   compressed or encrypted entries, entries that overlap or lie outside the
-  file, duplicate names (also names that differ only in case), names with
+  file, duplicate names (also names that differ only in case), a file and a
+  folder of one name, a folder spelt two ways (`A/` and `a/`), names with
   `..`, `\`, `:`, a leading `/` or control characters, symbolic links, Zip64,
   and a cart over its limits: 16 MiB a file, 64 MiB in all and 4096 entries. An
   entry whose data doesn't match its CRC-32 is refused when it is read.
 - **Names match exactly**, as on Linux and the web: `Sheet.png` doesn't name
   `sheet.png`.
-- **`cartFormat`** in its `cart.json` is the format version. A player refuses
-  a newer one than it knows.
+- **`cartFormat`** in its `cart.json` is the format version, a whole number. A
+  player refuses a newer one than it knows, and one that isn't a whole number
+  of 0 or more. A cart file whose `cart.json` can't be read is refused too.
 - **It is read-only.** `sys.writeFile`, `sys.deleteFile`, `gfx.exportPNG` and
   `synth.exportWav` return `false`. Saves (`cart.save()`) still work: they are
   kept in the save folder, not in the cart.
-- **It is a finished cart:** it isn't watched for changes, and the editor opens
-  project folders only.
+- **It is a finished cart:** it isn't watched for changes, `dithr-dev`'s
+  reload keys (F4, F5, F6) do nothing, and the editor opens project folders
+  only.
 
 A cart re-zipped with compression is refused, with a message saying to export
 it again.

@@ -284,6 +284,80 @@ static bool prv_read_entry(const uint8_t *data,
 }
 
 /**
+ * \brief           Find an entry whose name matches, ignoring case
+ */
+static const prv_entry_t *prv_find_folded(const dtr_cart_zip_t *zip, const char *name)
+{
+    int32_t low  = 0;
+    int32_t high = zip->count - 1;
+
+    // Sorted ignoring case first, so a match ignoring case is found by halving
+    while (low <= high) {
+        int32_t mid = low + ((high - low) / 2);
+        int     cmp = SDL_strcasecmp(name, zip->entries[mid].name);
+
+        if (cmp == 0) {
+            return &zip->entries[mid];
+        }
+        if (cmp < 0) {
+            high = mid - 1;
+        } else {
+            low = mid + 1;
+        }
+    }
+    return NULL;
+}
+
+/**
+ * \brief           Check the folders entries' paths go through, against each
+ *                  other and the entries: no folder may be a file too ("a" and
+ *                  "a/b"), nor be spelt two ways ("A/x" and "a/y")
+ *
+ * Entries must be sorted (prv_entry_cmp).
+ */
+static bool prv_check_folders(const dtr_cart_zip_t *zip, char *why, size_t why_size)
+{
+    char folder[DTR_CART_ZIP_MAX_NAME + 1];
+
+    for (int32_t idx = 0; idx < zip->count; ++idx) {
+        const char *name = zip->entries[idx].name;
+
+        for (size_t at = 0; name[at] != '\0'; ++at) {
+            const prv_entry_t *same;
+
+            if (name[at] != '/') {
+                continue;
+            }
+            SDL_memcpy(folder, name, at);
+            folder[at] = '\0';
+            // Any entry of that name ignoring case: a file, or the folder's own
+            // entry spelt another way
+            same = prv_find_folded(zip, folder);
+            if (same != NULL && (!same->is_dir || SDL_strcmp(same->name, folder) != 0)) {
+                prv_why(why, why_size, "A file and a folder share a name", folder);
+                return false;
+            }
+            // Another entry under the folder spelt another way: the entries
+            // just before and after this one hold the nearest names
+            for (int32_t near = idx - 1; near <= idx + 1; near += 2) {
+                const char *other;
+
+                if (near < 0 || near >= zip->count) {
+                    continue;
+                }
+                other = zip->entries[near].name;
+                if (SDL_strncasecmp(other, folder, at) == 0 && other[at] == '/' &&
+                    SDL_strncmp(other, folder, at) != 0) {
+                    prv_why(why, why_size, "A folder spelt two ways", folder);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+/**
  * \brief           Check the entries after they are read: overlaps and duplicates
  */
 static bool prv_check_entries(dtr_cart_zip_t *zip, char *why, size_t why_size)
@@ -305,7 +379,7 @@ static bool prv_check_entries(dtr_cart_zip_t *zip, char *why, size_t why_size)
             return false;
         }
     }
-    return true;
+    return prv_check_folders(zip, why, why_size);
 }
 
 dtr_cart_zip_t *dtr_cart_zip_open_mem(const void                  *data,

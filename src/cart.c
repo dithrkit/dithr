@@ -75,6 +75,30 @@ void dtr_cart_defaults(dtr_cart_t *cart)
 /**
  * \brief           Read an integer from a JSON object property
  */
+/**
+ * \brief           cartFormat: 0 when absent; -1, which no player runs, unless a
+ *                  whole number from 0 to INT32_MAX (not wrapped round as an int32)
+ */
+static int32_t prv_json_format(JSContext *ctx, JSValue root)
+{
+    JSValue val;
+    double  num;
+    int32_t format;
+
+    val = JS_GetPropertyStr(ctx, root, "cartFormat");
+    if (JS_IsUndefined(val)) {
+        JS_FreeValue(ctx, val);
+        return 0;
+    }
+    format = -1;
+    if (JS_IsNumber(val) && JS_ToFloat64(ctx, &num, val) == 0 && num >= 0.0 &&
+        num <= (double)INT32_MAX && SDL_floor(num) == num) {
+        format = (int32_t)num;
+    }
+    JS_FreeValue(ctx, val);
+    return format;
+}
+
 static int32_t prv_json_int(JSContext *ctx, JSValue obj, const char *key, int32_t dflt)
 {
     JSValue val;
@@ -166,7 +190,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     prv_json_str(
         ctx, root, "description", cart->meta.description, sizeof(cart->meta.description), "");
     prv_json_str(ctx, root, "id", cart->meta.id, sizeof(cart->meta.id), "");
-    cart->cart_format = prv_json_int(ctx, root, "cartFormat", 0);
+    cart->cart_format = prv_json_format(ctx, root);
 
     // --- display ---
     sub = JS_GetPropertyStr(ctx, root, "display");

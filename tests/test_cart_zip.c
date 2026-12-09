@@ -399,6 +399,31 @@ static void test_refuse_overlap_and_duplicates(void)
     ents[1] = tzip_text("b.txt", "2");
     ents[2] = tzip_text("dir/", "");
     DTR_ASSERT(prv_refused(tzip_build(ents, 3, g_buf, sizeof(g_buf), &g_lay), NULL, "Duplicate"));
+
+    // ...or a file and a folder of one name further down, or a folder spelt two ways
+    ents[0] = tzip_text("sprites", "1");
+    ents[1] = tzip_text("sprites/a.png", "2");
+    DTR_ASSERT(prv_refused(tzip_build(ents, 2, g_buf, sizeof(g_buf), &g_lay),
+                           NULL,
+                           "A file and a folder share a name"));
+    ents[0] = tzip_text("Sprites", "1");
+    DTR_ASSERT(prv_refused(tzip_build(ents, 2, g_buf, sizeof(g_buf), &g_lay),
+                           NULL,
+                           "A file and a folder share a name"));
+    ents[0] = tzip_text("SPRITES/", "");
+    DTR_ASSERT(prv_refused(tzip_build(ents, 2, g_buf, sizeof(g_buf), &g_lay),
+                           NULL,
+                           "A file and a folder share a name"));
+    ents[0] = tzip_text("a/b/x.txt", "1");
+    ents[1] = tzip_text("a/B/y.txt", "2");
+    ents[2] = tzip_text("a/b/z.txt", "3");
+    DTR_ASSERT(prv_refused(
+        tzip_build(ents, 3, g_buf, sizeof(g_buf), &g_lay), NULL, "A folder spelt two ways"));
+    // Names that only start alike are fine
+    ents[0] = tzip_text("a/x", "1");
+    ents[1] = tzip_text("a.txt", "2");
+    ents[2] = tzip_text("ab/y", "3");
+    DTR_ASSERT(prv_opens(tzip_build(ents, 3, g_buf, sizeof(g_buf), &g_lay)));
     DTR_PASS();
 }
 

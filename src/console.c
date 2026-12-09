@@ -454,6 +454,16 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     }
     if (json_data != NULL) {
         if (!dtr_cart_parse(con->cart, con->runtime->ctx, json_data, json_len)) {
+            if (archive != NULL) {
+                // A cart file is a finished cart: running it on defaults runs nothing
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                             "Cannot run %s: its cart.json can't be read",
+                             cart_path);
+                SDL_free(json_data);
+                dtr_cart_zip_close(archive);
+                prv_console_cleanup(con);
+                return NULL;
+            }
             SDL_Log("Warning: cart parse failed, using defaults");
         }
         SDL_free(json_data);
@@ -485,9 +495,9 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     }
     // Parsing cart.json reset the cart: the cart file is attached after it
     con->cart->archive = archive;
-    if (con->cart->cart_format > CONSOLE_CART_FORMAT) {
+    if (con->cart->cart_format < 0 || con->cart->cart_format > CONSOLE_CART_FORMAT) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "Cannot run %s: it needs a newer dithr (cart format %d; this one runs %d)",
+                     "Cannot run %s: it needs a newer dithr (cartFormat %d; this one runs %d)",
                      cart_path,
                      (int)con->cart->cart_format,
                      (int)CONSOLE_CART_FORMAT);
@@ -710,6 +720,17 @@ void dtr_console_boot(dtr_console_t *con)
 // Per-event handler (called by SDL_AppEvent)
 // ------------------------------------------------------------------
 
+#if DEV_BUILD
+/**
+ * \brief           Whether F4, F5 and F6 reload or undo the game's code here:
+ *                  not in the editor, whose keys are its own, and not for a cart file
+ */
+static bool prv_reload_keys(const dtr_console_t *con)
+{
+    return !con->is_editor && !dtr_cart_fs_is_archive(con->cart);
+}
+#endif
+
 void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 {
     switch (event->type) {
@@ -744,19 +765,20 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 break;
             }
 #if DEV_BUILD
-            // Manual hot-reload: F5 (the editor's keys are its own)
-            if (event->key.scancode == SDL_SCANCODE_F5 && !con->is_editor) {
+            // Manual hot-reload: F5 (the editor's keys are its own). A cart
+            // file is a finished cart: none of these keys apply to it
+            if (event->key.scancode == SDL_SCANCODE_F5 && prv_reload_keys(con)) {
                 con->reload = true;
                 break;
             }
             // Manual asset-reload: F6
-            if (event->key.scancode == SDL_SCANCODE_F6 && !con->is_editor) {
+            if (event->key.scancode == SDL_SCANCODE_F6 && prv_reload_keys(con)) {
                 SDL_Log("asset-reload: F6 pressed");
                 dtr_console_reload_assets(con);
                 break;
             }
             // Undo last reload: F4
-            if (event->key.scancode == SDL_SCANCODE_F4 && !con->is_editor) {
+            if (event->key.scancode == SDL_SCANCODE_F4 && prv_reload_keys(con)) {
                 if (con->prev_code != NULL) {
                     // Swap current and previous code, then force a reload
                     char  *tmp_code;
@@ -775,12 +797,11 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                     {
                         char full[1024];
 
-                        SDL_snprintf(full,
-                                     sizeof(full),
-                                     "%s/%s",
-                                     dtr_cart_code_dir(con->cart),
-                                     con->cart->code_path);
-                        if (!SDL_SaveFile(full, con->cart->code, con->cart->code_len)) {
+                        if (!dtr_cart_fs_resolve(dtr_cart_code_dir(con->cart),
+                                                 con->cart->code_path,
+                                                 full,
+                                                 sizeof(full)) ||
+                            !SDL_SaveFile(full, con->cart->code, con->cart->code_len)) {
                             SDL_Log(
                                 "hot-reload: undo — failed to write %s: %s", full, SDL_GetError());
                         }

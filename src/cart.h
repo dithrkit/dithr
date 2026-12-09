@@ -210,7 +210,8 @@ struct dtr_cart {
     // The cart file the cart is read from, or NULL for a folder (cart_zip.h)
     struct dtr_cart_zip *archive;
 
-    // cartFormat in cart.json: 0 when absent (a project folder)
+    // cartFormat in cart.json: 0 when absent (a project folder), -1 when not a
+    // whole number of 0 or more
     int32_t cart_format;
 
     // JS context ref (for object properties in map objects)
