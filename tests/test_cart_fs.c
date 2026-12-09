@@ -250,6 +250,54 @@ static void test_find_cart_file(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Absolute paths, which key a cart's saves
+// ------------------------------------------------------------------
+
+#define TEST_ABS "test_cart_fs_abs"
+
+static void test_absolute(void)
+{
+    char  plain[1024];
+    char  other[1024];
+    char  tiny[4];
+    char *cwd;
+
+    DTR_ASSERT(SDL_CreateDirectory(TEST_ABS "/sub"));
+    DTR_ASSERT(SDL_SaveFile(TEST_ABS "/cart.json", "{}", 2));
+
+    DTR_ASSERT(dtr_cart_fs_absolute(TEST_ABS "/cart.json", plain, sizeof(plain)));
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    DTR_ASSERT(SDL_strlen(plain) > SDL_strlen(TEST_ABS));
+    DTR_ASSERT_EQ_STR(plain + SDL_strlen(plain) - SDL_strlen("cart.json"), "cart.json");
+#ifndef _WIN32
+    DTR_ASSERT(plain[0] == '/');
+#endif
+    // One file, however its path is spelt
+    DTR_ASSERT(dtr_cart_fs_absolute("./" TEST_ABS "/sub/../cart.json", other, sizeof(other)));
+    DTR_ASSERT_EQ_STR(other, plain);
+    DTR_ASSERT(dtr_cart_fs_absolute(plain, other, sizeof(other)));
+    DTR_ASSERT_EQ_STR(other, plain);
+
+    // A missing file is joined to the working folder as it is
+    DTR_ASSERT(dtr_cart_fs_absolute("test_cart_fs_none/x.json", other, sizeof(other)));
+    DTR_ASSERT(SDL_strstr(other, "test_cart_fs_none") != NULL);
+    DTR_ASSERT_EQ_STR(other + SDL_strlen(other) - SDL_strlen("x.json"), "x.json");
+    DTR_ASSERT(SDL_strncmp(other, cwd, SDL_strlen(cwd)) == 0);
+
+    DTR_ASSERT(!dtr_cart_fs_absolute(TEST_ABS "/cart.json", tiny, sizeof(tiny)));
+    DTR_ASSERT(!dtr_cart_fs_absolute("test_cart_fs_none/x.json", tiny, sizeof(tiny)));
+    DTR_ASSERT(!dtr_cart_fs_absolute(NULL, other, sizeof(other)));
+    DTR_ASSERT(!dtr_cart_fs_absolute("x", NULL, 1));
+
+    SDL_free(cwd);
+    (void)SDL_RemovePath(TEST_ABS "/cart.json");
+    (void)SDL_RemovePath(TEST_ABS "/sub");
+    (void)SDL_RemovePath(TEST_ABS);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("cart_fs");
@@ -261,6 +309,7 @@ int main(void)
     DTR_RUN_TEST(test_load_size_limit);
     DTR_RUN_TEST(test_png_from_memory);
     DTR_RUN_TEST(test_find_cart_file);
+    DTR_RUN_TEST(test_absolute);
 
     (void)SDL_RemovePath(TEST_DIR "/sub/a.txt");
     (void)SDL_RemovePath(TEST_DIR "/sub");
