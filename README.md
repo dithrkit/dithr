@@ -226,14 +226,15 @@ docs/          Documentation
 
 The `examples/` directory contains playable demo carts:
 
-| Example       | Description                                        |
-| ------------- | -------------------------------------------------- |
-| `hello_world` | Minimal starter — prints text on screen            |
-| `tilemap`     | Multi-layer tilemap with camera scrolling          |
-| `platformer`  | Side-scrolling platformer with tile collision      |
-| `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout) |
-| `synth_demo`  | Procedural sound synthesis with the synth API      |
-| `touch_demo`  | Multi-touch input — finger trails and taps         |
+| Example       | Description                                           |
+| ------------- | ----------------------------------------------------- |
+| `lamplighter` | Flagship game, its art, map and sound in editor files |
+| `hello_world` | Minimal starter — prints text on screen               |
+| `tilemap`     | Multi-layer tilemap with camera scrolling             |
+| `platformer`  | Side-scrolling platformer with tile collision         |
+| `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout)    |
+| `synth_demo`  | Procedural sound synthesis with the synth API         |
+| `touch_demo`  | Multi-touch input — finger trails and taps            |
 
 Run any example after building:
 

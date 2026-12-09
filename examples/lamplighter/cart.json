@@ -1,0 +1,38 @@
+{
+  "title": "Lamplighter",
+  "author": "dithr",
+  "version": "1.0.0",
+  "description": "Light every lamp in the cavern before your oil runs out. Moths are drawn to your light.",
+  "display": {
+    "palette": "palette.hex",
+    "width": 320,
+    "height": 180,
+    "windowWidth": 960,
+    "windowHeight": 540
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "flags": "flags.hex",
+    "tileW": 8,
+    "tileH": 8
+  },
+  "audio": {
+    "channels": 4,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "input": {
+    "default_mappings": {
+      "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
+      "up": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "start": ["KEY_Z", "KEY_SPACE", "KEY_ENTER", "PAD_A", "PAD_START"]
+    }
+  },
+  "code": "dist/main.js",
+  "maps": ["map.json"]
+}

@@ -100,7 +100,10 @@ console, on a project the way `dithr-dev --editor` does. Each test starts the
 editor on a fresh project in the build folder, sends SDL keyboard and mouse
 events, runs frames, and reads the editor's state back with JavaScript. It covers the text prompts, find and
 replace, tab switching, and clicks and drags in the
-code, the sprite palette and canvas, and the map.
+code, the sprite palette and canvas, and the map. It also opens the flagship
+example, `examples/lamplighter`, and checks that the editor reads all its files
+and saves them back unchanged, so the example stays a project the editor can
+edit.
 
 The suite needs the editor bundled, so it is built only when esbuild is
 installed for the editor:
