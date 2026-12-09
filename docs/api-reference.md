@@ -140,9 +140,9 @@ gfx.print("HP: 100", 2, 5, 7);
 
 | Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                        |
 | ---------------- | -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `print`          | `text, x?, y?, col?`                         | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line                                                                                                                                                                                                   |
-| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line)                                                                                                                                                                                                                                                |
-| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines)                                                                                                                                                                                                                                                               |
+| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                                             |
+| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                             |
+| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                            |
 | `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                   |
 | `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                         |
 | `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in 4×6 font |
@@ -152,6 +152,9 @@ gfx.print("HP: 100", 2, 5, 7);
 const msg = "GAME OVER";
 const w = gfx.textWidth(msg);
 gfx.print(msg, (320 - w) / 2, 87, 7);
+
+// The same label at three times the size
+gfx.print(msg, (320 - w * 3) / 2, 81, 7, 3);
 ```
 
 ### Sprites

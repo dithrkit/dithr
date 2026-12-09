@@ -1555,10 +1555,15 @@ void dtr_gfx_polyfill(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, ui
 // ------------------------------------------------------------------
 
 /**
- * \\brief           Print a single character using the custom sprite-sheet font
+ * \brief           Print a single character using the custom sprite-sheet font,
+ *                  each font pixel drawn as \p scale by \p scale pixels
  */
-static void
-prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, uint8_t col)
+static void prv_print_custom_char(dtr_graphics_t *gfx,
+                                  uint8_t         chr,
+                                  int32_t         x,
+                                  int32_t         y,
+                                  uint8_t         col,
+                                  int32_t         scale)
 {
     dtr_custom_font_t  *font;
     dtr_sprite_sheet_t *sht;
@@ -1591,8 +1596,8 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
     {
         int32_t scr_x0 = prv_screen_x(gfx, x);
         int32_t scr_y0 = prv_screen_y(gfx, y);
-        int32_t scr_x1 = scr_x0 + font->char_w - 1;
-        int32_t scr_y1 = scr_y0 + font->char_h - 1;
+        int32_t scr_x1 = scr_x0 + (font->char_w * scale) - 1;
+        int32_t scr_y1 = scr_y0 + (font->char_h * scale) - 1;
 
         if (scr_x1 < clip_l || scr_x0 > clip_r || scr_y1 < clip_t || scr_y0 > clip_b) {
             return;
@@ -1608,10 +1613,12 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
         pat        = gfx->fill_pattern;
         mapped_col = gfx->draw_pal[col];
 
-        for (int32_t row = 0; row < font->char_h; ++row) {
-            int32_t scr_y = prv_screen_y(gfx, (int64_t)y + row);
+        // Each font pixel is a scale-by-scale block
+        for (int32_t out_y = 0; out_y < font->char_h * scale; ++out_y) {
+            int32_t scr_y = prv_screen_y(gfx, (int64_t)y + out_y);
+            int32_t src_y = gy + (out_y / scale);
 
-            if (scr_y < clip_t || scr_y > clip_b) {
+            if (scr_y < clip_t || scr_y > clip_b || src_y < 0 || src_y >= sht->height) {
                 continue;
             }
 
@@ -1620,27 +1627,141 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
                 uint16_t row_pat = prv_row_pattern(pat, scr_y);
 
                 for (int32_t px = 0; px < font->char_w; ++px) {
-                    int32_t src_x;
-                    int32_t src_y;
+                    int32_t src_x = gx + px;
+
+                    if (src_x < 0 || src_x >= sht->width ||
+                        gfx->transparent[sht->pixels[src_y * sht->width + src_x]]) {
+                        continue;
+                    }
+                    for (int32_t sub_x = 0; sub_x < scale; ++sub_x) {
+                        int32_t scr_x =
+                            prv_screen_x(gfx, (int64_t)x + ((int64_t)px * scale) + sub_x);
+
+                        if (scr_x < clip_l || scr_x > clip_r) {
+                            continue;
+                        }
+                        if (pat == 0 || (row_pat & (1 << (scr_x & 3)))) {
+                            dst_row[scr_x] = mapped_col;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What drawing one string's glyphs needs: the clip in screen pixels (inclusive) and more */
+typedef struct prv_text_ctx {
+    int32_t  left;
+    int32_t  top;
+    int32_t  right;
+    int32_t  bottom;
+    int32_t  fb_w;
+    uint16_t pat;
+    uint8_t  col; /**< Already through the draw palette */
+} prv_text_ctx_t;
+
+/**
+ * \brief           Draw a built-in font glyph at a screen position, one pixel per font pixel
+ */
+static void prv_draw_glyph(const dtr_graphics_t *gfx,
+                           const prv_text_ctx_t *txt,
+                           const unsigned char  *glyph,
+                           int32_t               scr_x0,
+                           int32_t               scr_y0)
+{
+    // Copies: a store through a uint8_t pointer could change *txt, so its
+    // fields would be read again for every pixel
+    const int32_t  left   = txt->left;
+    const int32_t  top    = txt->top;
+    const int32_t  right  = txt->right;
+    const int32_t  bottom = txt->bottom;
+    const uint16_t pat    = txt->pat;
+    const uint8_t  col    = txt->col;
+    uint8_t *const fbuf   = gfx->framebuffer;
+    const int32_t  fb_w   = txt->fb_w;
+
+    for (int32_t row = 0; row < DTR_FONT_H; ++row) {
+        int32_t  scr_y;
+        uint8_t *dst_row;
+        uint16_t row_pat;
+
+        scr_y = scr_y0 + row;
+        if (scr_y < top || scr_y > bottom) {
+            continue;
+        }
+
+        dst_row = &fbuf[(ptrdiff_t)scr_y * fb_w];
+        row_pat = prv_row_pattern(pat, scr_y);
+
+        for (int32_t bit = 0; bit < DTR_FONT_W; ++bit) {
+            int32_t scr_x;
+
+            if (!(glyph[row] & (0x8 >> bit))) {
+                continue;
+            }
+            scr_x = scr_x0 + bit;
+            if (scr_x < left || scr_x > right) {
+                continue;
+            }
+            if (pat == 0 || (row_pat & (1 << (scr_x & 3)))) {
+                dst_row[scr_x] = col;
+            }
+        }
+    }
+}
+
+/**
+ * \brief           Draw a built-in font glyph with each font pixel a scale-by-scale block
+ */
+static void prv_draw_glyph_scaled(const dtr_graphics_t *gfx,
+                                  const prv_text_ctx_t *txt,
+                                  const unsigned char  *glyph,
+                                  int32_t               scr_x0,
+                                  int32_t               scr_y0,
+                                  int32_t               scale)
+{
+    // Copies: a store through a uint8_t pointer could change *txt, so its
+    // fields would be read again for every pixel
+    const int32_t  left   = txt->left;
+    const int32_t  top    = txt->top;
+    const int32_t  right  = txt->right;
+    const int32_t  bottom = txt->bottom;
+    const uint16_t pat    = txt->pat;
+    const uint8_t  col    = txt->col;
+    uint8_t *const fbuf   = gfx->framebuffer;
+    const int32_t  fb_w   = txt->fb_w;
+
+    for (int32_t row = 0; row < DTR_FONT_H; ++row) {
+        if (glyph[row] == 0) {
+            continue;
+        }
+        for (int32_t sub_y = 0; sub_y < scale; ++sub_y) {
+            int32_t  scr_y;
+            uint8_t *dst_row;
+            uint16_t row_pat;
+
+            scr_y = scr_y0 + (row * scale) + sub_y;
+            if (scr_y < top || scr_y > bottom) {
+                continue;
+            }
+
+            dst_row = &fbuf[(ptrdiff_t)scr_y * fb_w];
+            row_pat = prv_row_pattern(pat, scr_y);
+
+            for (int32_t bit = 0; bit < DTR_FONT_W; ++bit) {
+                if (!(glyph[row] & (0x8 >> bit))) {
+                    continue;
+                }
+                for (int32_t sub_x = 0; sub_x < scale; ++sub_x) {
                     int32_t scr_x;
 
-                    scr_x = prv_screen_x(gfx, (int64_t)x + px);
-                    if (scr_x < clip_l || scr_x > clip_r) {
+                    scr_x = scr_x0 + (bit * scale) + sub_x;
+                    if (scr_x < left || scr_x > right) {
                         continue;
                     }
-
-                    src_x = gx + px;
-                    src_y = gy + row;
-                    if (src_x < 0 || src_x >= sht->width || src_y < 0 || src_y >= sht->height) {
-                        continue;
-                    }
-
-                    if (gfx->transparent[sht->pixels[src_y * sht->width + src_x]]) {
-                        continue;
-                    }
-
                     if (pat == 0 || (row_pat & (1 << (scr_x & 3)))) {
-                        dst_row[scr_x] = mapped_col;
+                        dst_row[scr_x] = col;
                     }
                 }
             }
@@ -1650,25 +1771,35 @@ prv_print_custom_char(dtr_graphics_t *gfx, uint8_t chr, int32_t x, int32_t y, ui
 
 int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y, uint8_t col)
 {
-    int32_t     ox;
-    const char *ptr;
-    int32_t     cw;
-    int32_t     ch;
-    int32_t     clip_l;
-    int32_t     clip_t;
-    int32_t     clip_r;
-    int32_t     clip_b;
-    int32_t     fb_w;
-    uint16_t    pat;
-    uint8_t     mapped_col;
+    return dtr_gfx_print_scaled(gfx, str, x, y, col, 1);
+}
 
+int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
+                             const char     *str,
+                             int32_t         x,
+                             int32_t         y,
+                             uint8_t         col,
+                             int32_t         scale)
+{
+    int32_t        ox;
+    const char    *ptr;
+    int32_t        cw;
+    int32_t        ch;
+    prv_text_ctx_t txt;
+
+    if (scale < 1) {
+        scale = 1;
+    } else if (scale > DTR_GFX_MAX_TEXT_SCALE) {
+        scale = DTR_GFX_MAX_TEXT_SCALE;
+    }
     ox = x;
-    cw = gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W;
-    ch = gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H;
-    prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
-    fb_w       = gfx->width;
-    pat        = gfx->fill_pattern;
-    mapped_col = gfx->draw_pal[col];
+    // The advance and the line height, at the scale
+    cw = ((gfx->custom_font.active ? gfx->custom_font.char_w : DTR_FONT_W) + 1) * scale;
+    ch = (gfx->custom_font.active ? gfx->custom_font.char_h : DTR_FONT_H) * scale;
+    prv_get_clip_bounds(gfx, &txt.left, &txt.top, &txt.right, &txt.bottom);
+    txt.fb_w = gfx->width;
+    txt.pat  = gfx->fill_pattern;
+    txt.col  = gfx->draw_pal[col];
 
     for (ptr = str; *ptr != '\0'; ++ptr) {
         uint8_t chr;
@@ -1685,25 +1816,25 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
 
             glyph_idx = (int32_t)chr - (int32_t)gfx->custom_font.first;
             if (glyph_idx < 0 || glyph_idx >= gfx->custom_font.count) {
-                x = prv_add_sat(x, cw + 1);
+                x = prv_add_sat(x, cw);
                 continue;
             }
-            prv_print_custom_char(gfx, chr, x, y, col);
+            prv_print_custom_char(gfx, chr, x, y, col, scale);
         } else {
             int32_t scr_x0;
             int32_t scr_y0;
 
             if (chr < DTR_FONT_FIRST || chr > DTR_FONT_LAST) {
-                x = prv_add_sat(x, cw + 1);
+                x = prv_add_sat(x, cw);
                 continue;
             }
 
             // Early reject entire glyph
             scr_x0 = prv_screen_x(gfx, x);
             scr_y0 = prv_screen_y(gfx, y);
-            if (scr_x0 + DTR_FONT_W - 1 < clip_l || scr_x0 > clip_r ||
-                scr_y0 + DTR_FONT_H - 1 < clip_t || scr_y0 > clip_b) {
-                x = prv_add_sat(x, cw + 1);
+            if (scr_x0 + (DTR_FONT_W * scale) - 1 < txt.left || scr_x0 > txt.right ||
+                scr_y0 + (DTR_FONT_H * scale) - 1 < txt.top || scr_y0 > txt.bottom) {
+                x = prv_add_sat(x, cw);
                 continue;
             }
 
@@ -1714,38 +1845,15 @@ int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y
                 glyph_idx = chr - DTR_FONT_FIRST;
                 glyph     = DTR_FONT_DATA[glyph_idx];
 
-                for (int32_t row = 0; row < DTR_FONT_H; ++row) {
-                    int32_t  scr_y;
-                    uint8_t *dst_row;
-                    uint16_t row_pat;
-
-                    scr_y = scr_y0 + row;
-                    if (scr_y < clip_t || scr_y > clip_b) {
-                        continue;
-                    }
-
-                    dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
-                    row_pat = prv_row_pattern(pat, scr_y);
-
-                    for (int32_t bit = 0; bit < DTR_FONT_W; ++bit) {
-                        int32_t scr_x;
-
-                        if (!(glyph[row] & (0x8 >> bit))) {
-                            continue;
-                        }
-                        scr_x = scr_x0 + bit;
-                        if (scr_x < clip_l || scr_x > clip_r) {
-                            continue;
-                        }
-                        if (pat == 0 || (row_pat & (1 << (scr_x & 3)))) {
-                            dst_row[scr_x] = mapped_col;
-                        }
-                    }
+                if (scale == 1) {
+                    prv_draw_glyph(gfx, &txt, glyph, scr_x0, scr_y0);
+                } else {
+                    prv_draw_glyph_scaled(gfx, &txt, glyph, scr_x0, scr_y0, scale);
                 }
             }
         }
 
-        x = prv_add_sat(x, cw + 1);
+        x = prv_add_sat(x, cw);
     }
 
     // Update cursor

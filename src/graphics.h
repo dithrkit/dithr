@@ -316,10 +316,29 @@ void dtr_gfx_polyfill(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, ui
 // Text
 // ------------------------------------------------------------------------
 
+/** \brief          Largest scale dtr_gfx_print_scaled draws text at */
+#define DTR_GFX_MAX_TEXT_SCALE 16
+
 /**
  * \brief           Print a string and return the x advance in pixels
  */
 int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y, uint8_t col);
+
+/**
+ * \brief           Print a string at a whole-number scale and return the x advance in pixels
+ *
+ * Each font pixel is drawn as \p scale by \p scale pixels, and the advance
+ * and line height grow with it, so the text is dtr_gfx_text_width and
+ * dtr_gfx_text_height times \p scale in size.
+ *
+ * \param[in]       scale: 1 to DTR_GFX_MAX_TEXT_SCALE; clamped to that range
+ */
+int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
+                             const char     *str,
+                             int32_t         x,
+                             int32_t         y,
+                             uint8_t         col,
+                             int32_t         scale);
 
 /**
  * \brief           Measure the pixel width of a string (widest line)

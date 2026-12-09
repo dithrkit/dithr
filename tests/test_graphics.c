@@ -1436,6 +1436,88 @@ static void test_gfx_print_empty(void)
     DTR_PASS();
 }
 
+DTR_GFX_TEST(test_gfx_print_scaled, 64, 64)
+{
+    uint8_t one[64 * 64];
+    int32_t advance;
+
+    // Scale 1 is dtr_gfx_print
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "AB", 0, 0, 7, 1), 10);
+    memcpy(one, gfx->framebuffer, sizeof(one));
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "AB", 0, 0, 7), 10);
+    DTR_ASSERT(memcmp(one, gfx->framebuffer, sizeof(one)) == 0);
+
+    // At 3 each font pixel is a 3x3 block, and the advance is three times as far
+    dtr_gfx_cls(gfx, 0);
+    advance = dtr_gfx_print_scaled(gfx, "AB", 2, 1, 7, 3);
+    DTR_ASSERT_EQ_INT(advance, 30);
+    for (int32_t y = 0; y < 64; ++y) {
+        for (int32_t x = 0; x < 64; ++x) {
+            bool    in_text = x >= 2 && y >= 1 && x < 2 + 30 && y < 1 + 18;
+            uint8_t want    = in_text ? one[(((y - 1) / 3) * 64) + ((x - 2) / 3)] : 0;
+
+            DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], want);
+        }
+    }
+
+    // A new line is three lines of font pixels down
+    dtr_gfx_print_scaled(gfx, "A\nB", 0, 0, 7, 3);
+    DTR_ASSERT_EQ_INT(gfx->cursor_y, 18);
+
+    // Out of range: the nearest scale allowed
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "A", 0, 0, 7, 0), 5);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "A", 0, 0, 7, 99), 5 * DTR_GFX_MAX_TEXT_SCALE);
+
+    // Clipped as other drawing is, partly off the screen too
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_clip(gfx, 0, 0, 4, 4);
+    dtr_gfx_print_scaled(gfx, "AAAA", -3, -3, 7, 4);
+    for (int32_t y = 0; y < 64; ++y) {
+        for (int32_t x = 0; x < 64; ++x) {
+            if (x >= 4 || y >= 4) {
+                DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], 0);
+            }
+        }
+    }
+    dtr_gfx_clip_reset(gfx);
+    DTR_PASS();
+}
+
+DTR_GFX_TEST(test_gfx_print_scaled_custom_font, 32, 32)
+{
+    // A 2x2 font of one glyph, '!': a diagonal
+    uint8_t sheet_data[2 * 2] = {5, 0, 0, 5};
+
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = 2;
+    gfx->sheet.height = 2;
+    dtr_gfx_font(gfx, 0, 0, 2, 2, '!', 1);
+
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, "!!", 1, 1, 9, 2), 12);
+    for (int32_t y = 0; y < 32; ++y) {
+        for (int32_t x = 0; x < 32; ++x) {
+            int32_t gx   = x - 1;
+            int32_t gy   = y - 1;
+            bool    lit  = false;
+            int32_t cell = gx >= 0 ? gx % 6 : -1;
+
+            // Glyphs at 1 and 7, each 4x4 with a 2-pixel gap after it
+            if (gx >= 0 && gx < 12 && gy >= 0 && gy < 4 && cell < 4) {
+                lit = (cell / 2) == (gy / 2);
+            }
+            DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 32) + x], lit ? 9 : 0);
+        }
+    }
+
+    dtr_gfx_font_reset(gfx);
+    gfx->sheet.pixels = NULL;
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Sprite drawing
 // ------------------------------------------------------------------
@@ -3714,6 +3796,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_print_basic);
     DTR_RUN_TEST(test_gfx_print_newline);
     DTR_RUN_TEST(test_gfx_print_empty);
+    DTR_RUN_TEST(test_gfx_print_scaled);
+    DTR_RUN_TEST(test_gfx_print_scaled_custom_font);
     DTR_RUN_TEST(test_gfx_spr_basic);
     DTR_RUN_TEST(test_gfx_spr_null_sheet);
     DTR_RUN_TEST(test_gfx_spr_out_of_range);
