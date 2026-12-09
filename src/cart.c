@@ -595,28 +595,6 @@ const char *dtr_cart_code_dir(const dtr_cart_t *cart)
     return (cart->code_dir[0] != '\0') ? cart->code_dir : cart->base_path;
 }
 
-char *dtr_cart_load_code(dtr_cart_t *cart)
-{
-    char   full_path[1024];
-    char  *code;
-    size_t len;
-
-    if (cart->code_path[0] == '\0') {
-        SDL_Log("Cart has no code path");
-        return NULL;
-    }
-
-    // Build full path relative to the code's folder
-    SDL_snprintf(full_path, sizeof(full_path), "%s/%s", dtr_cart_code_dir(cart), cart->code_path);
-
-    code = (char *)SDL_LoadFile(full_path, &len);
-    if (code == NULL) {
-        SDL_Log("Failed to load code: %s", full_path);
-    }
-
-    return code;
-}
-
 // ------------------------------------------------------------------
 // Persistence (key-value)
 // ------------------------------------------------------------------

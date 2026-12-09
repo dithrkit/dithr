@@ -14,20 +14,14 @@
 // PNG / BMP image loading via SDL
 // ------------------------------------------------------------------
 
-uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
+/**
+ * \brief           RGBA pixels from a decoded image, which this frees
+ */
+static uint8_t *prv_import_surface(SDL_Surface *surface, int32_t *out_w, int32_t *out_h)
 {
-    SDL_Surface *surface;
     SDL_Surface *rgba;
     uint8_t     *pixels;
     size_t       size;
-
-    surface = SDL_LoadSurface(path);
-    if (surface == NULL) {
-        SDL_Log("dtr_import_png: failed to load '%s': %s", path, SDL_GetError());
-        *out_w = 0;
-        *out_h = 0;
-        return NULL;
-    }
 
     // Convert to RGBA32
     rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
@@ -65,4 +59,37 @@ uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
     SDL_DestroySurface(rgba);
 
     return pixels;
+}
+
+uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
+{
+    SDL_Surface *surface;
+
+    surface = SDL_LoadSurface(path);
+    if (surface == NULL) {
+        SDL_Log("dtr_import_png: failed to load '%s': %s", path, SDL_GetError());
+        *out_w = 0;
+        *out_h = 0;
+        return NULL;
+    }
+    return prv_import_surface(surface, out_w, out_h);
+}
+
+uint8_t *dtr_import_png_mem(const void *data, size_t len, int32_t *out_w, int32_t *out_h)
+{
+    SDL_IOStream *io;
+    SDL_Surface  *surface;
+
+    *out_w = 0;
+    *out_h = 0;
+    io     = (data != NULL && len > 0) ? SDL_IOFromConstMem(data, len) : NULL;
+    if (io == NULL) {
+        return NULL;
+    }
+    surface = SDL_LoadSurface_IO(io, true);
+    if (surface == NULL) {
+        SDL_Log("dtr_import_png: failed to decode the image: %s", SDL_GetError());
+        return NULL;
+    }
+    return prv_import_surface(surface, out_w, out_h);
 }

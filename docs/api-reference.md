@@ -901,8 +901,10 @@ falls back to an immersive fixed-layout mode sized to the visual viewport.
 | `listFiles`  | `dir?`          | `string[]` | List files in a directory (relative to cart). Defaults to root |
 | `listDirs`   | `dir?`          | `string[]` | List subdirectories in a directory (relative to cart)          |
 
-All paths are relative to the cart directory. Absolute paths and `..`
-traversal are rejected with a `RangeError`.
+All paths are relative to the cart directory, with `/` or `\` between
+folders. Absolute paths, `:` (drive letters), control characters and `..`
+anywhere in the path are rejected with a `RangeError`. `readFile` returns
+`undefined` for a file over 16 MiB.
 
 ### Configuration
 

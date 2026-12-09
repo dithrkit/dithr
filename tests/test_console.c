@@ -206,12 +206,32 @@ static void test_console_reload_assets_empty(void)
 // reload: full round-trip with on-disk JS file
 // ------------------------------------------------------------------
 
+#if DEV_BUILD
+// The name of the folder a path ends in, with or without a trailing separator
+static void prv_folder_name(const char *path, char *out, size_t out_size)
+{
+    size_t end   = SDL_strlen(path);
+    size_t start = 0;
+
+    while (end > 0 && (path[end - 1] == '/' || path[end - 1] == '\\')) {
+        --end;
+    }
+    for (size_t i = 0; i < end; ++i) {
+        if (path[i] == '/' || path[i] == '\\') {
+            start = i + 1;
+        }
+    }
+    SDL_strlcpy(out, path + start, SDL_min(out_size, end - start + 1));
+}
+#endif
+
 static void test_console_reload_roundtrip(void)
 {
 #if DEV_BUILD
     dtr_console_t *con;
     char          *cwd;
     char           js_path[1024];
+    char           folder[256];
     const char    *src1 = "globalThis.__rl = 1;";
     const char    *src2 = "globalThis.__rl = 2; gfx.font('sm');";
     bool           ok;
@@ -242,6 +262,14 @@ static void test_console_reload_roundtrip(void)
     // The font size the game had set is kept, as the custom font is, over
     // one set as the new code loads
     DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
+
+    // Code outside the cart is not read on reload, as it is not at start
+    // (a path that does reach the file: up, and back into the folder by name)
+    prv_folder_name(con->cart->base_path, folder, sizeof(folder));
+    SDL_snprintf(
+        con->cart->code_path, sizeof(con->cart->code_path), "../%s/__dtr_reload_test.js", folder);
+    DTR_ASSERT(SDL_GetPathInfo(js_path, NULL));
+    DTR_ASSERT(!dtr_console_reload(con));
 
     // Cleanup test file
     SDL_RemovePath(js_path);
@@ -854,6 +882,22 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.paletteSize()"), 2);
     // No PNG sheet was loaded: it has no colours to add
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.sheetNewColors().length"), 0);
+    // A sheet that can't be read again leaves none of the last one's image behind
+    {
+        char saved[sizeof(con->cart->sprite_sheet_path)];
+
+        SDL_strlcpy(saved, con->cart->sprite_sheet_path, sizeof(saved));
+        con->cart->sprite_rgba   = DTR_CALLOC(4, 1);
+        con->cart->sprite_rgba_w = 1;
+        con->cart->sprite_rgba_h = 1;
+        SDL_strlcpy(con->cart->sprite_sheet_path,
+                    "missing-sheet.png",
+                    sizeof(con->cart->sprite_sheet_path));
+        DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.loadSheet() ? 1 : 0"), 0);
+        DTR_ASSERT_NULL(con->cart->sprite_rgba);
+        DTR_ASSERT_EQ_INT(con->cart->sprite_rgba_w, 0);
+        SDL_strlcpy(con->cart->sprite_sheet_path, saved, sizeof(con->cart->sprite_sheet_path));
+    }
     // Without a host there is no game to play or push into
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.play(), dev.playing() ? 1 : 0"), 0);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameView(0, 0, 100, 100) === null ? 1 : 0"), 1);
