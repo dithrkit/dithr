@@ -156,3 +156,23 @@ test("export --cart refuses a cart the player would refuse, naming the file", (t
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Level\.json and level\.json/);
 });
+
+test("export --sealed leaves out the source and minifies the code", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Sealed","code":"dist/main.js"}\n',
+        "src/main.ts":
+            "const longVariableName: number = 42;\n(globalThis as any).answer = longVariableName;\n",
+        "package.json": "{}\n",
+        "tsconfig.json": "{}\n",
+    });
+
+    const result = runExport(dir, "--cart", "--sealed");
+    assert.equal(result.status, 0, result.stderr);
+    const text = fs.readFileSync(path.join(dir, "build", "sealed.dithr")).toString("latin1");
+    assert.match(text, /"sealed": true/);
+    assert.match(text, /dist\/main\.js/);
+    assert.doesNotMatch(text, /src\/main\.ts|package\.json|tsconfig\.json/);
+    // Minified: the long local name is gone, the value kept
+    assert.doesNotMatch(text, /longVariableName/);
+    assert.match(text, /answer/);
+});
