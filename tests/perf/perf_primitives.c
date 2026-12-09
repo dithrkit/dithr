@@ -31,6 +31,13 @@ int main(void)
 
     DTR_BENCH("circfill r=20", 20000, 100, { dtr_gfx_circfill(gfx, 100, 90, 20, 7); });
 
+    DTR_BENCH("print 40 chars", 20000, 100, {
+        dtr_gfx_print(gfx, "The quick brown fox jumps over the lazy", 4, 80, 7);
+    });
+    DTR_BENCH("print 40 chars at 2x", 20000, 100, {
+        dtr_gfx_print_scaled(gfx, "The quick brown fox jumps over the lazy", 4, 80, 7, 2);
+    });
+
     DTR_BENCH("flip_to (320x180 palette->RGBA)", 5000, 50, { dtr_gfx_flip_to(gfx, out); });
 
     // The engine's FPS widget drawn on the overlay, as sys.drawFps does
