@@ -649,13 +649,27 @@ static void prv_remember_window(dtr_host_t *host, const dtr_host_program_t *prog
  */
 static bool prv_on_display(const SDL_Rect *rect)
 {
-    SDL_DisplayID display;
-    SDL_Rect      bounds;
+    SDL_DisplayID *displays;
+    SDL_Rect       bounds;
+    int            count;
+    bool           found;
 
-    // The closest display, which may not hold it
-    display = SDL_GetDisplayForRect(rect);
-    return display != 0 && SDL_GetDisplayBounds(display, &bounds) &&
-           SDL_HasRectIntersection(rect, &bounds);
+    /*
+     * Each display's bounds, not SDL_GetDisplayForRect: that squares the
+     * distance to the closest display in an int, which overflows for a
+     * rectangle far off every display (as one saved before a monitor went).
+     */
+    displays = SDL_GetDisplays(&count);
+    if (displays == NULL) {
+        return false;
+    }
+    found = false;
+    for (int idx = 0; idx < count && !found; ++idx) {
+        found =
+            SDL_GetDisplayBounds(displays[idx], &bounds) && SDL_HasRectIntersection(rect, &bounds);
+    }
+    SDL_free(displays);
+    return found;
 }
 
 /**
