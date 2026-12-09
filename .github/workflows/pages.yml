@@ -33,7 +33,7 @@ jobs:
             - name: Export each example as a cart file
               run: |
                   mkdir -p site/carts
-                  for example in hello_world tilemap platformer spritemark synth_demo touch_demo; do
+                  for example in lamplighter hello_world tilemap platformer spritemark synth_demo touch_demo; do
                     (
                       cd "examples/$example"
                       npm ci --ignore-scripts

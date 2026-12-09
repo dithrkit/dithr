@@ -1,9 +1,10 @@
 # Example carts are JS-only and loaded at runtime by the dithr engine.
 # No build targets are needed; run them with:
-#   dithr <cart-folder>
-# e.g.  dithr examples/hello_world
+#   dithr <cart-folder>/cart.json
+# e.g.  dithr examples/lamplighter/cart.json
 #
 # Available examples:
+#   lamplighter        - The flagship: a small game made of editor files
 #   hello_world        - Minimal starter cart
 #   tilemap            - Tile map rendering & scrolling
 #   platformer         - Simple side-scrolling platformer
@@ -13,6 +14,7 @@
 
 # Install example carts alongside the executable
 install(DIRECTORY
+    lamplighter
     hello_world
     tilemap
     platformer
@@ -21,4 +23,5 @@ install(DIRECTORY
     touch_demo
     DESTINATION examples
     PATTERN "node_modules" EXCLUDE
+    PATTERN "build" EXCLUDE
 )

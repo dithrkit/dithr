@@ -191,6 +191,7 @@
       "type": "pickString",
       "description": "Select example cart",
       "options": [
+        "examples/lamplighter",
         "examples/hello_world",
         "examples/tilemap",
         "examples/platformer",

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 tarball_dir=${1:?usage: npm-e2e.sh <tarball-directory>}
+repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 if [ -n "${E2E_WORK_DIR:-}" ]; then
     work_dir=$E2E_WORK_DIR
     mkdir -p "$work_dir"
@@ -87,5 +88,24 @@ if ls build/desktop | grep -q dev; then
 fi
 
 cd ..
+
+# The flagship example, made of the editor's files, exports to the web and the
+# desktop from the packaged SDK, with no node_modules of its own
+flagship="$work_dir/lamplighter"
+rm -rf "$flagship"
+mkdir -p "$flagship/src"
+for file in cart.json palette.hex sprites.hex flags.hex map.json sfx.json music.json; do
+    cp "$repo_dir/examples/lamplighter/$file" "$flagship/"
+done
+cp "$repo_dir"/examples/lamplighter/src/*.ts "$flagship/src/"
+(
+    cd "$flagship"
+    npx dithrkit export --web --out build/web
+    npx dithrkit export --desktop --out build/desktop
+    test -s build/web/index.html
+    test "$(ls build/web/*.dithr | wc -l)" -eq 1
+    test "$(ls build/desktop/*.dithr | wc -l)" -eq 1
+    ./build/desktop/dithr --headless --frames 120
+)
 
 echo "Packaged E2E checks passed in $work_dir."

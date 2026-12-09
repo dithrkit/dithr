@@ -4,6 +4,12 @@
 
 ### Added
 
+- `lamplighter`, the flagship example: a small cave game whose sprites, flags,
+  map, sound effects and music are all in the editor's own files
+  (`sprites.hex`, `flags.hex`, `map.json`, `sfx.json`, `music.json`), so it
+  opens in `dithr-dev --editor` and saves back unchanged. It is on the Pages
+  site, and the packaged end-to-end tests export it to the web and the desktop
+  on Linux in CI, and on Windows, Linux and macOS when a release is checked.
 - Cart files: `dithr game.dithr` and `dithr-dev game.dithr` run a whole cart
   from one `.dithr` file, a zip of uncompressed entries with the project's
   paths. The player checks the whole file before running it, and refuses
