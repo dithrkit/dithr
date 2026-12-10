@@ -261,11 +261,8 @@ could not safely accept it.
 ### Exports
 
 `dithrkit export` produces the cart file, alongside the existing web export and
-the desktop export for the operating system it is run on. `--desktop
---target` exports for other systems too, with no cross-compiling: the
-runtimes are prebuilt, so it takes the other systems' player from the npm
-registry (checked against the registry's integrity hash, then cached) and
-writes one archive per system, so executable permissions survive.
+the desktop export for the operating system it is run on. Exports for other
+systems came later (see "Shipped after the plan").
 
 ### Web player
 
@@ -306,6 +303,18 @@ A page that takes a visitor's own cart is deferred (see below).
 - The helper namespaces `col`, `cam`, `evt`, `math` and `ui`, as the milestone 1
   API audit left them.
 
+## Shipped after the plan
+
+- **Cross-OS desktop export.** `dithrkit export --desktop --target` exports for
+  other systems with no cross-compiling: the runtimes are prebuilt, so it takes
+  the other systems' player from the npm registry (checked against the
+  registry's integrity hash, then cached) and writes one archive per system, so
+  executable permissions survive. See `docs/cli.md`.
+- **A Pico-8 asset converter.** `dithrkit import-p8 game.p8` makes a new project
+  from a text-format cartridge: its colours, sprites, flags, map, sound effects
+  and music. The Lua code is kept as a text file to port by hand. Picture
+  cartridges (`.p8.png`) are not read. See `docs/cli.md`.
+
 ## Deferred
 
 These were discussed and set aside. The notes record what was already worked
@@ -328,10 +337,6 @@ out.
 - **More fonts.** Additional font families, font files as cart assets and
   variable-width fonts. TrueType fonts are not planned, because smooth edges do
   not fit a fixed colour palette.
-- **A Pico-8 asset converter.** A Node-side `dithrkit import-p8` command could
-  convert sprites, flags, map, sound effects and music from a `.p8` file, since
-  dithr's synth already matches Pico-8's layout. Code cannot be converted
-  reliably and would be ported by hand.
 - **PNG cartridge images.** A cart stored inside a picture of its label.
 - **A standalone app** that needs no Node. It requires stripping TypeScript
   types and bundling inside the engine.
