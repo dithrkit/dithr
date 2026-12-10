@@ -290,13 +290,28 @@ export function trackBlockState(line: string, inBlock: boolean) {
 
 // ─── Cache rebuilders ────────────────────────────────────────────────────────
 
-function rebuildBracketDepthCache(upTo: number) {
-    st._bracketDepthCache = new Array(upTo);
-    let depth = 0;
-    for (let r = 0; r < upTo; r++) {
+/**
+ * Bring the block-comment state and bracket depth of each line (as it starts)
+ * up to line `upTo`. An entry depends only on the lines before it, so those
+ * from the first line that is not as it was when they were made on are kept.
+ */
+function rebuildCaches(upTo: number) {
+    const lines = st._cacheLines;
+    const have = Math.min(st._blockStateCache.length, st._bracketDepthCache.length, lines.length);
+    let same = 0;
+    while (same < have && same < upTo && lines[same] === st.buf[same]) same++;
+    // Entry `same` depends on lines before it, which are unchanged
+    const start = Math.min(same, Math.max(0, have - 1), upTo);
+    let inBlock = start < have ? st._blockStateCache[start] : false;
+    let depth = start < have ? st._bracketDepthCache[start] : 0;
+    st._blockStateCache.length = start;
+    st._bracketDepthCache.length = start;
+    lines.length = start;
+    for (let r = start; r < upTo; r++) {
+        st._blockStateCache[r] = inBlock;
         st._bracketDepthCache[r] = depth;
         const line = st.buf[r];
-        const inBlock = r < st._blockStateCache.length ? st._blockStateCache[r] : false;
+        lines[r] = line;
         const mask = buildContextMask(line, inBlock);
         for (let c = 0; c < line.length; c++) {
             if (mask[c]) continue;
@@ -304,23 +319,14 @@ function rebuildBracketDepthCache(upTo: number) {
             if (ch === '(' || ch === '[' || ch === '{') depth++;
             else if (ch === ')' || ch === ']' || ch === '}') depth--;
         }
-    }
-}
-
-function rebuildBlockStateCache(upTo: number) {
-    st._blockStateCache = new Array(upTo);
-    let inBlock = false;
-    for (let i = 0; i < upTo; i++) {
-        st._blockStateCache[i] = inBlock;
-        inBlock = trackBlockState(st.buf[i], inBlock);
+        inBlock = trackBlockState(line, inBlock);
     }
 }
 
 export function ensureCaches() {
     const needed = Math.min(st.oy + editRows() + 1, st.buf.length);
     if (st._lastCacheVersion !== st._bufVersion || needed > st._blockStateCache.length) {
-        rebuildBlockStateCache(needed);
-        rebuildBracketDepthCache(needed);
+        rebuildCaches(needed);
         st._bracketMatchCache = null;
         st._lastCacheVersion = st._bufVersion;
     }
