@@ -14,6 +14,9 @@ import { openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
+import { musNames } from "../../packages/editor/src/music_editor.js";
+import { files } from "../../packages/editor/src/project.js";
+import { loadSfxFromDisk } from "../../packages/editor/src/sfx_editor.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
@@ -41,4 +44,7 @@ Object.assign(globalThis, {
     openFile,
     setEditorNumber,
     settleSprites,
+    musNames,
+    files,
+    loadSfxFromDisk,
 });

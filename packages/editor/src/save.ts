@@ -12,15 +12,15 @@
 
 import { readText, writeText } from './fileio.js';
 import { st } from './state.js';
-import { files, sheetIsHex } from './project.js';
+import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { CH, CW, FG, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
 import { status } from './helpers.js';
 import { dialog, fillRect } from './layout.js';
 import { lastEditOf, pushAsset } from './live.js';
-import { loadFileState, storeFileState } from './buffer.js';
+import { lineEnding, loadFileState, storeFileState } from './buffer.js';
 import { disarm, ready } from './question.js';
 import { saveFlagsToDisk, saveSheetToDisk, settleSprites } from './sprite_editor.js';
-import { currentLevelFile } from './levels.js';
+import { currentLevelFile, resetLevelFiles } from './levels.js';
 import { saveMapToDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
@@ -326,6 +326,7 @@ function reloadCode(idx: number): void {
     let buf = text.replace(/\r\n/g, '\n').split('\n');
     if (!buf.length) buf = [''];
     f.buf = buf;
+    f.eol = lineEnding(text);
     f.savedBuf = buf.map((line: string) => line);
     f.dirty = false;
     f.anchor = null;
@@ -339,7 +340,12 @@ function reloadCode(idx: number): void {
 function onFilesChanged(paths: string[]): void {
     for (const path of paths) {
         // Its editor section holds the settings shared with the project
-        if (normalPath(path) === 'cart.json') loadSharedSettings();
+        if (normalPath(path) === 'cart.json') {
+            loadSharedSettings();
+            // The files it names for the assets may have changed too
+            loadProjectFiles();
+            resetLevelFiles();
+        }
         if (conflicts.includes(path)) continue;
         const kind = assetOf(path);
         if (kind) {
@@ -401,6 +407,11 @@ function answer(load: boolean): void {
     // The editor's version: an asset is written now, code at the next Ctrl+S
     if (kind) saveKind(kind, false);
     else status(`Kept your edits to ${path}: Ctrl+S writes them`);
+}
+
+/** Whether the editor is waiting to be told what to do about a change on disk to a file. */
+export function hasConflict(path: string): boolean {
+    return conflicts.some((p) => normalPath(p) === normalPath(path));
 }
 
 /** Whether a question about a change on disk is open: it takes the keyboard. */

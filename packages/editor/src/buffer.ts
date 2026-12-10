@@ -4,6 +4,9 @@ import { listFolders, listNames, readText, removeText, writeText } from './filei
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { loadSharedSettings } from './settings.js';
+import { loadProjectFiles } from './project.js';
+import { resetLevelFiles } from './levels.js';
+import { checkFiles, hasConflict } from './save.js';
 
 export function selOrdered() {
     if (!st.anchor) return null;
@@ -128,10 +131,16 @@ export function openFile(path: string) {
         redoStack: [],
         dirty: restored,
         savedBuf: saved,
+        eol: lineEnding(data),
     });
     st.fileIdx = st.openFiles.length - 1;
     loadFileState(st.fileIdx);
     status(restored ? `Opened ${path} with the edits kept from last time` : `Opened ${path}`);
+}
+
+/** The line ending a file's text uses: CRLF if it has any, else LF. */
+export function lineEnding(text: string): string {
+    return text.includes('\r\n') ? '\r\n' : '\n';
 }
 
 /** Where the unsaved edits of a code file are kept when the editor closes: .dithr/unsaved-<file>. */
@@ -155,7 +164,18 @@ export function saveOpenFile(idx: number): boolean {
     if (idx === st.fileIdx) storeFileState();
     const f = st.openFiles[idx];
     if (idx === st.fileIdx && st.fname) f.path = st.fname;
-    if (!writeText(f.path, f.buf.join('\n'))) {
+    // A file with nothing to save is not written: its timestamp and bytes stay
+    if (!f.dirty) {
+        status(`No changes to save in ${f.path}`);
+        return true;
+    }
+    // A change on disk since the editor looked is asked about, not overwritten
+    checkFiles(true);
+    if (hasConflict(f.path)) {
+        status(`${f.path} changed on disk: answer the question first`);
+        return false;
+    }
+    if (!writeText(f.path, f.buf.join(f.eol === '\r\n' ? '\r\n' : '\n'))) {
         status(`Write failed: ${f.path}`);
         return false;
     }
@@ -171,6 +191,8 @@ export function saveOpenFile(idx: number): boolean {
     // The host does not report the editor's own writes as changes on disk
     if (f.path.replace(/\\/g, '/').replace(/^(\.\/)+/, '') === 'cart.json') {
         loadSharedSettings();
+        loadProjectFiles();
+        resetLevelFiles();
     }
     return true;
 }
@@ -229,8 +251,18 @@ export function refreshBrowser() {
     if (st.brDir) {
         st.brEntries.push({ name: '..', isDir: true });
     }
-    for (const name of dirs) st.brEntries.push({ name, isDir: true });
-    for (const name of files) st.brEntries.push({ name, isDir: false });
+    // Tool folders are not browsed; sys.listFiles lists the whole tree below, with
+    // its folders: only the files of this folder are files here
+    const hidden = new Set(['node_modules', 'build', 'dist']);
+    const folders = new Set(dirs);
+    for (const name of dirs) {
+        if (!name.startsWith('.') && !hidden.has(name)) st.brEntries.push({ name, isDir: true });
+    }
+    for (const name of files) {
+        if (!name.includes('/') && !name.includes('\\') && !folders.has(name)) {
+            st.brEntries.push({ name, isDir: false });
+        }
+    }
     st.brIdx = 0;
     st.brScroll = 0;
 }

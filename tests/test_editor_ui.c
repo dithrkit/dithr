@@ -80,6 +80,7 @@ static const char *const CART_FILES[] = {
     ".dithr/unsaved-src-main.ts",
     "a.json",
     "level_1.json",
+    "sounds.json",
     ".dithr",
     "palette.hex",
     "sheet.png",
@@ -2282,6 +2283,7 @@ static void test_editor_settings(void)
     // ... and when the editor itself saves cart.json, which the host does not report
     (void)prv_js(editor,
                  "st.fname = 'cart.json';"
+                 "st.dirty = true;"
                  "st.buf = ['{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 4}}']; 0");
     prv_host_ctrl(host, SDL_SCANCODE_S, false);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.indentSetting(), st.msg].join()"),
@@ -2864,6 +2866,164 @@ static void test_conflict_is_not_answered_by_typing(void)
 }
 
 // ------------------------------------------------------------------
+// Other editor bugs (0.10.1)
+// ------------------------------------------------------------------
+
+// The file browser lists a folder's files, not the tree below it, and not tool folders
+static void test_browser_lists_the_folder(void)
+{
+    dtr_console_t *con = prv_open();
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/node_modules"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.hidden"));
+    prv_save("node_modules/dep.js", "x");
+    prv_save(".hidden/h.txt", "x");
+    prv_save("dist/main.js", "x");
+    prv_ctrl(con, SDL_SCANCODE_O);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.brMode"), "true");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "const n = st.brEntries.map(e => e.name + (e.isDir ? '/' : '')); "
+               "[n.includes('src/'), n.includes('cart.json'), n.includes('node_modules/'), "
+               "n.includes('.hidden/'), n.includes('dist/'), n.some(x => x.includes('src/') && "
+               "x !== 'src/')].join()"),
+        "true,true,false,false,false,false");
+    // A file in a folder is opened from inside the folder
+    DTR_ASSERT_EQ_STR(prv_js(con, "n.some(x => x === 'main.ts')"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Backspace and the arrows never split a surrogate pair
+static void test_non_ascii_text(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "st.buf[0] = 'a\\uD83D\\uDE00b'; st.cy = 0; st.cx = 3; 0");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cx"), "1");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0] + ',' + st.cx"), "ab,1");
+    (void)prv_js(con, "st.buf[0] = 'a\\uD83D\\uDE00b'; st.cx = 1; 0");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "ab");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A removed layer comes back as it was, where it was
+static void test_layer_removal_undo(void)
+{
+    dtr_console_t *con = prv_open();
+    char           code[512];
+    int            row_h;
+    int            btn_x;
+    int            btn_y;
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerType(1)"), "objectgroup");
+    (void)prv_js(con,
+                 "map.addObject(1, {name: 'door', x: 8, y: 8, w: 8, h: 8}); "
+                 "map.addLayer('Top'); st.mapLayer = 1; 0");
+    prv_frames(con, 2);
+    row_h = SDL_atoi(prv_js(con, "config.CH + 2"));
+    btn_x = SDL_atoi(prv_js(con, "areas.mapLayers.x + 2 + config.CW * 5"));
+    snprintf(code, sizeof(code), "areas.mapLayers.y + %d * %d + 3", 3, row_h);
+    btn_y = SDL_atoi(prv_js(con, code));
+    prv_click(con, btn_x, btn_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Top");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Objects 1,Top");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "map.layerType(1) + ',' + map.layerObjects(1).length + ',' + "
+                             "map.layerObjects(1)[0].name"),
+                      "objectgroup,1,door");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Saving a clean file writes nothing; a CRLF file keeps its line endings
+static void test_save_keeps_line_endings(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_save("src/darkness.ts", "let a = 1;\r\nlet b = 2;\r\n");
+    (void)prv_js(con, "openFile('src/darkness.ts'); 0");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "No changes to save in src/darkness.ts");
+    DTR_ASSERT_EQ_STR(prv_file("src/darkness.ts"), "let a = 1;\r\nlet b = 2;\r\n");
+    prv_type(con, "x");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("src/darkness.ts"), "xlet a = 1;\r\nlet b = 2;\r\n");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Music rows take their names along; Ctrl+Shift+Delete deletes the row
+static void test_music_rows_and_names(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    (void)prv_js(con, "st.musPatterns[3].ch[0] = 7; musNames[3] = 'verse'; st.musSel = 2; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "musNames[4] + ',' + st.musPatterns[4].ch[0] + ',' + "
+                             "(musNames[3] === '')"),
+                      "verse,7,true");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[3] + ',' + st.musPatterns[3].ch[0]"), "verse,7");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A reload from disk does not make sfx.json grow to every slot
+static void test_sfx_reload_does_not_grow(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project(CART_JSON);
+    prv_save("sfx.json", "[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]");
+    con = dtr_console_create_ex(
+        EDITOR_UI_CART_DIR "/cart.json",
+        &(const dtr_console_options_t){.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                       .settings_dir = EDITOR_UI_SETTINGS_DIR});
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    (void)prv_js(con, "loadSfxFromDisk(true); st.sfxDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":5") != NULL);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":6") == NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The files cart.json names for the assets are read again when it changes
+static void test_cart_json_renames_assets(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "files.sfx"), "sfx.json");
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"audio\": {\"sfx\": \"sounds.json\"}}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "files.sfx"), "sounds.json");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 
 int main(void)
 {
@@ -2917,6 +3077,13 @@ int main(void)
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
+    DTR_RUN_TEST(test_browser_lists_the_folder);
+    DTR_RUN_TEST(test_non_ascii_text);
+    DTR_RUN_TEST(test_layer_removal_undo);
+    DTR_RUN_TEST(test_save_keeps_line_endings);
+    DTR_RUN_TEST(test_music_rows_and_names);
+    DTR_RUN_TEST(test_sfx_reload_does_not_grow);
+    DTR_RUN_TEST(test_cart_json_renames_assets);
 
     SDL_Quit();
     DTR_TEST_END();

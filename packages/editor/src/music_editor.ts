@@ -399,8 +399,8 @@ export function updateMusicEditor(_dt: number) {
         return;
     }
 
-    // Delete: clear channel slot
-    if (key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) {
+    // Delete: clear channel slot (Ctrl+Shift+Delete deletes the row, below)
+    if ((key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) && !(ctrl && shift)) {
         pushMusUndo();
         st.musPatterns[st.musSel].ch[st.musCol] = -1;
         st.musDirty = true;
@@ -528,6 +528,9 @@ export function updateMusicEditor(_dt: number) {
             };
         }
         st.musPatterns[st.musSel] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
+        // Names go with their rows
+        musNames.splice(st.musSel, 0, '');
+        musNames.length = NUM_PATTERNS;
         st.musDirty = true;
         status(`Inserted row at ${st.musSel}`);
         return;
@@ -544,6 +547,8 @@ export function updateMusicEditor(_dt: number) {
             };
         }
         st.musPatterns[63] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
+        musNames.splice(st.musSel, 1);
+        musNames.push('');
         st.musDirty = true;
         status(`Deleted row ${st.musSel}`);
         return;

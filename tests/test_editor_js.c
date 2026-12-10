@@ -58,15 +58,9 @@ static char *prv_read_file(const char *path)
     return buf;
 }
 
-/** Evaluate a JS test file and assert zero failures. */
-static void prv_run_js_test(const char *filename)
+/** Run a script of test code (freed) and assert zero failures. */
+static void prv_run_js_code(const char *filename, char *code)
 {
-    char path[1024];
-    snprintf(path, sizeof(path), "%s/%s", JS_TEST_DIR, filename);
-
-    char *code = prv_read_file(path);
-    DTR_ASSERT_NOT_NULL(code);
-
     dtr_runtime_t *rt = dtr_runtime_create(NULL, 8, TEST_STACK_KB);
     DTR_ASSERT_NOT_NULL(rt);
 
@@ -99,6 +93,48 @@ static void prv_run_js_test(const char *filename)
     dtr_runtime_destroy(rt);
 
     DTR_ASSERT_EQ_INT(fail_count, 0);
+}
+
+/** Evaluate a JS test file and assert zero failures. */
+static void prv_run_js_test(const char *filename)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%s", JS_TEST_DIR, filename);
+
+    char *code = prv_read_file(path);
+    DTR_ASSERT_NOT_NULL(code);
+    prv_run_js_code(filename, code);
+}
+
+/*
+ * As above for a test of the editor's own source: `module` is bundled by
+ * CMake into JS_REAL_DIR and runs before the test file. Skipped without it.
+ */
+static void prv_run_js_test_with(const char *filename, const char *module)
+{
+#ifdef JS_REAL_DIR
+    char  path[1024];
+    char *test;
+    char *prelude;
+    char *code;
+
+    snprintf(path, sizeof(path), "%s/%s", JS_TEST_DIR, filename);
+    test = prv_read_file(path);
+    DTR_ASSERT_NOT_NULL(test);
+    snprintf(path, sizeof(path), "%s/%s.js", JS_REAL_DIR, module);
+    prelude = prv_read_file(path);
+    DTR_ASSERT_NOT_NULL(prelude);
+    code = (char *)malloc(strlen(prelude) + strlen(test) + 2);
+    DTR_ASSERT_NOT_NULL(code);
+    sprintf(code, "%s\n%s", prelude, test);
+    free(test);
+    free(prelude);
+    prv_run_js_code(filename, code);
+#else
+    (void)filename;
+    (void)module;
+    printf("  SKIP %s: needs esbuild\n", filename);
+#endif
 }
 
 // ------------------------------------------------------------------
@@ -143,7 +179,7 @@ static void test_tokenizer(void)
 
 static void test_find_replace(void)
 {
-    prv_run_js_test("test_find_replace.js");
+    prv_run_js_test_with("test_find_replace.js", "find_match");
     DTR_PASS();
 }
 

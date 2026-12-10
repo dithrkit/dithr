@@ -159,6 +159,58 @@ function mapCommit() {
     pushAsset('map');
 }
 
+/** A layer as the history keeps it: its kind, name and contents. */
+interface LayerSpec {
+    name: string;
+    tile: boolean;
+    data: number[];
+    objects: any[];
+}
+
+function layerSpec(idx: number): LayerSpec | null {
+    const layer = map.data()?.layers[idx];
+    if (!layer) return null;
+    const tile = layer.type === 'tilelayer';
+    return {
+        name: layer.name,
+        tile,
+        data: tile && Array.isArray(layer.data) ? layer.data : [],
+        objects: !tile && Array.isArray(layer.objects) ? layer.objects : [],
+    };
+}
+
+/** Add a layer made from a spec after the last; its index, or -1. */
+function appendLayer(spec: LayerSpec): number {
+    const idx = spec.tile ? map.addLayer(spec.name) : map.addObjectLayer(spec.name);
+    if (idx < 0) return idx;
+    if (spec.tile) {
+        const w = map.width();
+        for (let i = 0; i < spec.data.length; i++) {
+            if (spec.data[i] !== 0) map.set(i % w, Math.floor(i / w), spec.data[i], idx);
+        }
+    } else {
+        for (const obj of spec.objects) map.addObject(idx, obj);
+    }
+    return idx;
+}
+
+/**
+ * Put a layer back at index `at`. The map can only add layers at the end, so
+ * the layers that were above it are taken off and added again behind it.
+ */
+function insertLayer(at: number, spec: LayerSpec): number {
+    const count = map.layers().length;
+    const above: LayerSpec[] = [];
+    for (let i = at; i < count; i++) {
+        const above1 = layerSpec(i);
+        if (above1) above.push(above1);
+    }
+    for (let i = count - 1; i >= at; i--) map.removeLayer(i);
+    const idx = appendLayer(spec);
+    for (const layer of above) appendLayer(layer);
+    return idx;
+}
+
 /** The map's size and every tile layer's tiles (null for an object layer), for the history. */
 function snapshotTiles(): MapOp {
     const data = map.data();
@@ -472,28 +524,15 @@ function applyMapOp(op: MapOp): MapOp {
     }
     if (op.type === 'addLayer') {
         const { idx } = op;
-        const mw = map.width();
-        const mh = map.height();
-        const tiles = [];
-        for (let ty = 0; ty < mh; ty++)
-            for (let tx = 0; tx < mw; tx++) tiles.push(map.get(tx, ty, idx));
-        const lrs = map.layers();
-        const name = lrs[idx] || 'Layer';
+        const spec = layerSpec(idx);
         map.removeLayer(idx);
         if (idx < st.mapLayerVis.length) st.mapLayerVis.splice(idx, 1);
         if (st.mapLayer >= map.layers().length) st.mapLayer = Math.max(0, map.layers().length - 1);
-        return { type: 'removeLayer', idx, name, tiles };
+        return { type: 'removeLayer', idx, name: spec?.name ?? 'Layer', spec };
     }
     if (op.type === 'removeLayer') {
-        const newIdx = map.addLayer(op.name);
+        const newIdx = op.spec ? insertLayer(op.idx, op.spec) : map.addLayer(op.name);
         if (newIdx >= 0) {
-            const mw = map.width();
-            const mh = map.height();
-            for (let ty = 0; ty < mh; ty++)
-                for (let tx = 0; tx < mw; tx++) {
-                    const t = op.tiles[ty * mw + tx];
-                    if (t !== 0) map.set(tx, ty, t, newIdx);
-                }
             ensureLayerVis(map.layers().length);
             st.mapLayer = newIdx;
         }
@@ -799,14 +838,10 @@ export function updateMapEditor() {
                 layers.length > 1
             ) {
                 const ri = st.mapLayer;
-                const mw2 = map.width();
-                const mh2 = map.height();
-                const tiles = [];
-                for (let ty = 0; ty < mh2; ty++)
-                    for (let tx = 0; tx < mw2; tx++) tiles.push(map.get(tx, ty, ri));
                 const lname = layers[ri] || `Layer ${ri}`;
+                const spec = layerSpec(ri);
                 map.removeLayer(ri);
-                record(mapHist, { type: 'removeLayer', idx: ri, name: lname, tiles });
+                record(mapHist, { type: 'removeLayer', idx: ri, name: lname, spec });
                 mapCommit();
                 if (ri < st.mapLayerVis.length) st.mapLayerVis.splice(ri, 1);
                 if (st.mapLayer >= layers.length - 1) st.mapLayer = Math.max(0, layers.length - 2);
@@ -1054,11 +1089,11 @@ export function updateMapEditor() {
         const name = `Objects ${layers.length}`;
         const newIdx = map.addObjectLayer(name);
         if (newIdx >= 0) {
+            record(mapHist, { type: 'addLayer', idx: newIdx, name });
+            mapCommit();
             ensureLayerVis(layers.length + 1);
             st.mapLayer = newIdx;
             st.mapTool = TOOL_OBJ;
-            st.mapDirty = true;
-            pushAsset('map');
             status('Object layer added');
         }
     }
