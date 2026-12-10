@@ -44,6 +44,19 @@ static SDL_EnumerationResult
 #endif
 
 /**
+ * \brief           Flush the event bus with the script time limit on
+ *
+ * A handler that outlives the limit is stopped, and the error screen shows.
+ */
+static void prv_flush_events(dtr_console_t *con)
+{
+    dtr_runtime_watch_begin(con->runtime);
+    dtr_event_flush(con->events);
+    dtr_runtime_watch_end(con->runtime);
+    dtr_runtime_check_timeout(con->runtime);
+}
+
+/**
  * \brief           Free all subsystem resources without event emission or
  *                  persistence save.  Safe to call when any subset of fields
  *                  is still NULL (e.g. during a partially-constructed console).
@@ -681,7 +694,7 @@ void dtr_console_boot(dtr_console_t *con)
 
     // --- Fire sys:cart_load ---
     dtr_event_emit(con->events, "sys:cart_load", JS_UNDEFINED);
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
 
     // --- Call _init() ---
     dtr_runtime_call(con->runtime, con->runtime->atom_init);
@@ -1078,7 +1091,7 @@ void dtr_console_iterate(dtr_console_t *con)
 #endif
 
     // Event bus flush
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
 
     /*
      * Virtual input update — runs BEFORE JS callbacks so that
@@ -1263,6 +1276,7 @@ bool dtr_console_reload(dtr_console_t *con)
         if (JS_IsFunction(con->runtime->ctx, func)) {
             JSValue result;
 
+            dtr_runtime_watch_begin(con->runtime);
             result = JS_Call(con->runtime->ctx, func, global, 0, NULL);
             if (JS_IsException(result)) {
                 SDL_Log("hot-reload: _save() threw an exception, state not preserved");
@@ -1288,6 +1302,7 @@ bool dtr_console_reload(dtr_console_t *con)
                 JS_FreeValue(con->runtime->ctx, stringify);
                 JS_FreeValue(con->runtime->ctx, json_obj);
             }
+            dtr_runtime_watch_end(con->runtime);
             JS_FreeValue(con->runtime->ctx, result);
         }
 
@@ -1379,7 +1394,7 @@ bool dtr_console_reload(dtr_console_t *con)
     // ---- 5. Eval succeeded — commit: tear down old runtime, keep event bus ----
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:cart_unload", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     dtr_event_clear(con->events, new_rt->ctx);
@@ -1418,6 +1433,7 @@ bool dtr_console_reload(dtr_console_t *con)
             JSValue json_obj;
             JSValue parse_fn;
 
+            dtr_runtime_watch_begin(con->runtime);
             json_obj = JS_GetPropertyStr(con->runtime->ctx, global, "JSON");
             parse_fn = JS_GetPropertyStr(con->runtime->ctx, json_obj, "parse");
             {
@@ -1438,6 +1454,7 @@ bool dtr_console_reload(dtr_console_t *con)
                 JS_FreeValue(con->runtime->ctx, res);
             }
 
+            dtr_runtime_watch_end(con->runtime);
             JS_FreeValue(con->runtime->ctx, parsed);
             JS_FreeValue(con->runtime->ctx, parse_fn);
             JS_FreeValue(con->runtime->ctx, json_obj);
@@ -1487,7 +1504,7 @@ bool dtr_console_reload(dtr_console_t *con)
 
     // ---- 8. Fire sys:cart_load ----
     dtr_event_emit(con->events, "sys:cart_load", JS_UNDEFINED);
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
 
     // ---- 9. Update watch mtime ----
 
@@ -1532,13 +1549,13 @@ void dtr_console_destroy(dtr_console_t *con)
     // Fire sys:quit before any cleanup
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:quit", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     // Fire sys:cart_unload
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:cart_unload", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     // Persist before teardown
@@ -1830,7 +1847,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
 
     if (con->events != NULL) {
         dtr_event_emit(con->events, "sys:assets_reloaded", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     return true;

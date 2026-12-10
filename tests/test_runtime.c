@@ -683,6 +683,8 @@ static void test_time_budget_stops_loops(void)
     DTR_ASSERT(SDL_GetTicks() - start < 4000);
     DTR_ASSERT(rt->error_active);
     DTR_ASSERT(strstr(rt->error_msg, "without returning") != NULL);
+    // The stack stays after the message
+    DTR_ASSERT(strstr(rt->error_msg, "\n") != NULL);
 
     // A callback that never returns; try/catch does not get in the way
     dtr_runtime_clear_error(rt);
@@ -703,6 +705,37 @@ static void test_time_budget_stops_loops(void)
     dtr_runtime_set_time_budget(rt, 0);
     code = "var n = 0; while (n < 3000000) { n++; }";
     DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<free>"));
+
+    dtr_runtime_destroy(rt);
+    DTR_PASS();
+}
+
+static void test_module_late_failures_reported(void)
+{
+    dtr_runtime_t *rt;
+    const char    *code;
+
+    rt = prv_make_rt();
+    DTR_ASSERT_NOT_NULL(rt);
+
+    // A throw after a top-level await
+    code = "export const a = 1;\nawait Promise.resolve();\nthrow new Error('late failure');";
+    DTR_ASSERT(!dtr_runtime_eval(rt, code, strlen(code), "<tla>"));
+    DTR_ASSERT(rt->error_active);
+    DTR_ASSERT(strstr(rt->error_msg, "late failure") != NULL);
+
+    // A job that throws while the pending jobs run
+    dtr_runtime_clear_error(rt);
+    code = "export const b = 1;\nqueueMicrotask(() => { throw new Error('job failure'); });";
+    DTR_ASSERT(!dtr_runtime_eval(rt, code, strlen(code), "<job>"));
+    DTR_ASSERT(rt->error_active);
+    DTR_ASSERT(strstr(rt->error_msg, "job failure") != NULL);
+
+    // A module that finishes after its await is fine
+    dtr_runtime_clear_error(rt);
+    code = "export const c = 1;\nawait Promise.resolve();";
+    DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<fine>"));
+    DTR_ASSERT(!rt->error_active);
 
     dtr_runtime_destroy(rt);
     DTR_PASS();
@@ -802,6 +835,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_memory_limit);
     DTR_RUN_TEST(test_stack_overflow);
     DTR_RUN_TEST(test_time_budget_stops_loops);
+    DTR_RUN_TEST(test_module_late_failures_reported);
 
     // Bytecode cache
     DTR_RUN_TEST(test_bc_cache_clear_idempotent);

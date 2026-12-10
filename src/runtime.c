@@ -134,6 +134,26 @@ void dtr_runtime_bc_cache_clear(void)
 // ------------------------------------------------------------------
 
 /**
+ * \brief           Replace the first line of the error with the time limit message
+ *
+ * The stack lines after it stay: they show where the script was stopped.
+ */
+static void prv_timeout_message(dtr_runtime_t *rt)
+{
+    char        rest[DTR_ERROR_MSG_LEN];
+    const char *nl;
+
+    nl = SDL_strchr(rt->error_msg, '\n');
+    SDL_strlcpy(rest, (nl != NULL) ? nl : "", sizeof(rest));
+    SDL_snprintf(rt->error_msg,
+                 DTR_ERROR_MSG_LEN,
+                 "Script ran for more than %u seconds without returning%s",
+                 (unsigned)((rt->budget_ms + 999) / 1000),
+                 rest);
+    rt->timed_out = false;
+}
+
+/**
  * \brief           Extract exception message + line from context
  */
 void dtr_runtime_capture_exception(dtr_runtime_t *rt)
@@ -181,11 +201,7 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
 
     JS_FreeValue(rt->ctx, exc);
     if (rt->timed_out) {
-        SDL_snprintf(rt->error_msg,
-                     DTR_ERROR_MSG_LEN,
-                     "Script ran for more than %u seconds without returning",
-                     (unsigned)((rt->budget_ms + 999) / 1000));
-        rt->timed_out = false;
+        prv_timeout_message(rt);
     }
     rt->error_active = true;
 
@@ -484,6 +500,23 @@ static int prv_interrupt(JSContext *jsctx, void *opaque)
     return 0;
 }
 
+void dtr_runtime_check_timeout(dtr_runtime_t *rt)
+{
+    if (rt == NULL || !rt->timed_out) {
+        return;
+    }
+    rt->error_msg[0] = '\0';
+    prv_timeout_message(rt);
+    rt->error_line   = 0;
+    rt->error_active = true;
+    SDL_Log("JS Error: %s", rt->error_msg);
+#if DEV_BUILD
+    if (rt->console != NULL) {
+        dtr_host_log(rt->console->host, rt->console, DTR_DEV_ERROR, rt->error_msg);
+    }
+#endif
+}
+
 void dtr_runtime_set_time_budget(dtr_runtime_t *rt, uint32_t budget_ms)
 {
     if (rt != NULL) {
@@ -603,10 +636,25 @@ void dtr_runtime_destroy(dtr_runtime_t *rt)
 // Eval
 // ------------------------------------------------------------------
 
+/**
+ * \brief           Report a module evaluation promise that was rejected as the error
+ * \return          true if it was rejected
+ */
+static bool prv_module_rejected(dtr_runtime_t *rt, JSValueConst promise)
+{
+    if (JS_PromiseState(rt->ctx, promise) != JS_PROMISE_REJECTED) {
+        return false;
+    }
+    JS_Throw(rt->ctx, JS_PromiseResult(rt->ctx, promise));
+    dtr_runtime_capture_exception(rt);
+    return true;
+}
+
 static bool prv_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const char *filename)
 {
     JSValue result;
     bool    is_module;
+    bool    was_active;
 
     is_module = prv_code_is_module(code, len);
 
@@ -632,16 +680,20 @@ static bool prv_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, co
             return false;
         }
         // A module's evaluation is a promise: a throw (or the time limit) rejects it
-        if (JS_PromiseState(rt->ctx, result) == JS_PROMISE_REJECTED) {
-            JS_Throw(rt->ctx, JS_PromiseResult(rt->ctx, result));
-            dtr_runtime_capture_exception(rt);
+        if (prv_module_rejected(rt, result)) {
+            JS_FreeValue(rt->ctx, result);
+            return false;
+        }
+
+        // Drain pending jobs (module execution may create promises); a module with a
+        // top-level await finishes here, so look at the promise again afterwards
+        was_active = rt->error_active;
+        dtr_runtime_drain_jobs(rt);
+        if ((rt->error_active && !was_active) || prv_module_rejected(rt, result)) {
             JS_FreeValue(rt->ctx, result);
             return false;
         }
         JS_FreeValue(rt->ctx, result);
-
-        // Drain pending jobs (module execution may create promises)
-        dtr_runtime_drain_jobs(rt);
 
         // Promote exported lifecycle functions to the global object
         {

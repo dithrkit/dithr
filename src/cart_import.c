@@ -1,6 +1,6 @@
 /**
  * \file            cart_import.c
- * \brief           Sprite sheet image loading (PNG / BMP)
+ * \brief           Sprite sheet image loading (PNG)
  */
 
 #include "cart_import.h"
@@ -11,7 +11,7 @@
 #define IMPORT_MAX_IMAGE_DIM 4096
 
 // ------------------------------------------------------------------
-// PNG / BMP image loading via SDL
+// PNG image loading via SDL
 // ------------------------------------------------------------------
 
 /**
@@ -23,7 +23,7 @@ static bool prv_png_header_ok(const uint8_t *data, size_t len)
     uint32_t             wid;
     uint32_t             hgt;
 
-    if (len < 24 || SDL_memcmp(data, sig, sizeof(sig)) != 0) {
+    if (len < 25 || SDL_memcmp(data, sig, sizeof(sig)) != 0) {
         return false;
     }
     // The first chunk must be IHDR, with big-endian width and height after it
@@ -34,6 +34,10 @@ static bool prv_png_header_ok(const uint8_t *data, size_t len)
           (uint32_t)data[19];
     hgt = ((uint32_t)data[20] << 24) | ((uint32_t)data[21] << 16) | ((uint32_t)data[22] << 8) |
           (uint32_t)data[23];
+    // 16 bits a channel doubles the memory the decoder needs, for colours a palette drops
+    if (data[24] > 8) {
+        return false;
+    }
     return wid > 0 && hgt > 0 && wid <= IMPORT_MAX_IMAGE_DIM && hgt <= IMPORT_MAX_IMAGE_DIM;
 }
 
@@ -88,7 +92,7 @@ uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h)
 {
     SDL_Surface  *surface;
     SDL_IOStream *io;
-    uint8_t       head[24];
+    uint8_t       head[25];
     size_t        got;
 
     // Read the header first so an oversized or non-PNG file is refused before decoding

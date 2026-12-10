@@ -153,6 +153,15 @@ static void test_png_header_oversize_refused(void)
     DTR_ASSERT_EQ_INT(w, 0);
     DTR_ASSERT_EQ_INT(h, 0);
 
+    // A small PNG header of 16 bits a channel
+    {
+        static const uint8_t deep[25] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0,
+                                         0,    0,   13,  'I', 'H',  'D',  'R',  0,    0,
+                                         0,    8,   0,   0,   0,    8,    16};
+
+        DTR_ASSERT(dtr_import_png_mem(deep, sizeof(deep), &w, &h) == NULL);
+    }
+
     // The same bytes with BMP content in memory
     pixels = dtr_import_png_mem("BM\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 24, &w, &h);
     DTR_ASSERT(pixels == NULL);

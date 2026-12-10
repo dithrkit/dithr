@@ -261,3 +261,13 @@ option(DTR_BUILD_PERF "Build the tests/perf/ benchmark suite" OFF)
 if (DTR_BUILD_PERF AND NOT EMSCRIPTEN)
     add_subdirectory(perf)
 endif()
+
+# --- A cart that stops on an error fails a --frames run, instead of hanging ---
+if (NOT EMSCRIPTEN)
+    add_test(NAME dithr_frames_error_cart
+        COMMAND dithr --headless --frames 5 ${PROJECT_SOURCE_DIR}/tests/fixtures/error-cart/cart.json)
+    set_tests_properties(dithr_frames_error_cart PROPERTIES
+        WILL_FAIL TRUE
+        TIMEOUT 30
+        ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
+endif()

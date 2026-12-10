@@ -8,6 +8,7 @@
 
 #include "cart.h"
 #include "console.h"
+#include "event.h"
 #include "runtime.h"
 #include "test_harness.h"
 
@@ -54,6 +55,42 @@ static void test_stuck_update_shows_error(void)
     dtr_console_destroy(con);
     (void)SDL_RemovePath("test_limits_stuck.json");
     (void)SDL_RemovePath("test_limits_stuck.js");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// An event handler that never returns ends in the error state too
+// ------------------------------------------------------------------
+
+static void test_stuck_event_handler_shows_error(void)
+{
+    dtr_console_t *con;
+    JSValue        val;
+    const char    *code = "evt.on('limits:ping', () => { for (;;) {} });";
+    uint64_t       start;
+
+    prv_save_text("test_limits_evt.json", "{\"code\":\"test_limits_evt.js\"}");
+    prv_save_text("test_limits_evt.js", "globalThis._update = () => {};");
+
+    con = dtr_console_create("test_limits_evt.json");
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    dtr_runtime_set_time_budget(con->runtime, 150);
+
+    val = JS_Eval(con->runtime->ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    JS_FreeValue(con->runtime->ctx, val);
+    dtr_event_emit(con->events, "limits:ping", JS_UNDEFINED);
+
+    // The bus is flushed at the start of the frame
+    start = SDL_GetTicks();
+    dtr_console_iterate(con);
+    DTR_ASSERT(SDL_GetTicks() - start < 4000);
+    DTR_ASSERT(con->runtime->error_active);
+    DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_limits_evt.json");
+    (void)SDL_RemovePath("test_limits_evt.js");
     DTR_PASS();
 }
 
@@ -124,6 +161,7 @@ int main(void)
     }
 
     DTR_RUN_TEST(test_stuck_update_shows_error);
+    DTR_RUN_TEST(test_stuck_event_handler_shows_error);
     DTR_RUN_TEST(test_long_cart_path_refused);
     DTR_RUN_TEST(test_map_list_over_budget);
 

@@ -153,6 +153,14 @@ void dtr_runtime_set_time_budget(dtr_runtime_t *rt, uint32_t budget_ms);
 void dtr_runtime_watch_begin(dtr_runtime_t *rt);
 
 /**
+ * \brief           Show the error screen if the time limit stopped script code run outside
+ *                  the calls above (event handlers, which log and carry on)
+ *
+ * Call after dtr_runtime_watch_end. Does nothing if the limit was not hit.
+ */
+void dtr_runtime_check_timeout(dtr_runtime_t *rt);
+
+/**
  * \brief           Stop timing started by dtr_runtime_watch_begin
  */
 void dtr_runtime_watch_end(dtr_runtime_t *rt);

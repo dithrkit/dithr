@@ -10,6 +10,7 @@
 #include "cart_fs.h"
 #include "console.h"
 #include "host.h"
+#include "runtime.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -497,6 +498,16 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     if (!dtr_host_iterate(app->host)) {
         // No main program left means sys.restart() could not recreate it
         return dtr_host_main(app->host) != NULL ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+    }
+
+    // --frames N: a cart that has stopped on an error fails the run now, since an error
+    // screen draws no frames to count
+    if (app->max_frames > 0 && dtr_host_main(app->host)->runtime != NULL &&
+        dtr_host_main(app->host)->runtime->error_active) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "The cart stopped on an error: %s",
+                     dtr_host_main(app->host)->runtime->error_msg);
+        return SDL_APP_FAILURE;
     }
 
     // --frames N: exit after N frames (headless smoke testing)

@@ -556,6 +556,11 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
         status('Map save failed: no file for this level');
         return false;
     }
+    if (target === mapLoadFailedFile) {
+        // The map in memory is part of that file: saving it would drop the rest
+        status(`${target} did not load whole: not saved`);
+        return false;
+    }
     const ok = writeText(target, JSON.stringify(data));
     if (!quiet || !ok) status(ok ? 'Map saved' : 'Map save failed');
     if (ok && target === own) {
@@ -565,8 +570,12 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     return ok;
 }
 
+/** The map file that could not be loaded whole, so that it is not saved over */
+let mapLoadFailedFile: string | null = null;
+
 /** Load map data from disk JSON saved by saveMapToDisk(). */
 export function loadMapFromDisk() {
+    mapLoadFailedFile = null;
     const json = readText(files.map);
     if (!json) return;
     let data;
@@ -579,7 +588,11 @@ export function loadMapFromDisk() {
     if (!data || !data.width || !data.height) return;
 
     // Create the level (includes one default tile layer)
-    map.create(data.width, data.height, data.name || 'map_0');
+    if (!map.create(data.width, data.height, data.name || 'map_0')) {
+        mapLoadFailedFile = files.map;
+        status(`${files.map} is too large to load`);
+        return;
+    }
 
     const { layers } = data;
     if (!layers || !layers.length) return;
@@ -591,11 +604,18 @@ export function loadMapFromDisk() {
         if (li === 0) {
             // Rename the default layer created by map.create
             if (layer.name) map.renameLayer(0, layer.name);
-        } else if (layer.type === 'objectgroup') {
-            // Add additional layers
-            map.addObjectLayer(layer.name || `Objects ${li + 1}`);
         } else {
-            map.addLayer(layer.name || `Layer ${li + 1}`);
+            // Add additional layers
+            const added =
+                layer.type === 'objectgroup'
+                    ? map.addObjectLayer(layer.name || `Objects ${li + 1}`)
+                    : map.addLayer(layer.name || `Layer ${li + 1}`);
+            if (added < 0) {
+                // Out of room (too many layers, or too many tiles): keep nothing half-loaded
+                mapLoadFailedFile = files.map;
+                status(`${files.map} has more than fits: layer ${li + 1} not loaded`, 8);
+                return;
+            }
         }
 
         // Populate tile data
