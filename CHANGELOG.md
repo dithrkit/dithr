@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- `dithrkit export --desktop --target <key>` exports a desktop build for
+  another operating system. Keys are `win32-x64`, `linux-x64`, `linux-arm64`
+  and `darwin` (a universal build, also spelled `darwin-arm64` or
+  `darwin-x64`); repeat `--target` or give a comma list. It writes one archive
+  per target in `build/desktop/`: `<name>-<target>.zip` for Windows and
+  `<name>-<target>.tar.gz` for the rest, so the player keeps its executable
+  bit. The player comes from the installed `@dithrkit/<target>` package when
+  it is the SDK's version, or else is downloaded from the npm registry at that
+  version (`npm_config_registry` is honoured), checked against the registry's
+  sha512 integrity hash before use, and kept in your own user cache folder
+  (`DITHRKIT_CACHE_DIR` moves it). A cached copy is checked against the
+  recorded integrity for corruption; the folder is trusted as yours, and
+  one that is a link or writable by others is not used. With no
+  `--target`, the export is the folder for this system, as before.
+
 ### Fixed
 
 - On Windows, a cart in a OneDrive folder (or other cloud, dedup or app-alias

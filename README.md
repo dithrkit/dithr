@@ -117,7 +117,7 @@ Package your game for distribution:
 ```bash
 npx dithrkit export --cart      # one cart file: run it with `dithr game.dithr`
 npx dithrkit export --web       # browser-ready build
-npx dithrkit export --desktop   # standalone executable
+npx dithrkit export --desktop   # standalone executable (--target win32-x64,linux-x64,darwin for other systems)
 ```
 
 Export builds the code first. With no target it writes all three.

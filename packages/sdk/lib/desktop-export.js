@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeTarGz, writeZipDeflated } = require("./archive.js");
 const { cartFileName, writeCartFile } = require("./cart-writer.js");
 const { checkOutDir, copyFileSafe, prepareOutDir, writeFileSafe } = require("./safe-path.js");
 
@@ -53,4 +54,36 @@ function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}
     return { binaryName, cartName };
 }
 
-module.exports = { otherCartFiles, writeDesktopExport };
+/**
+ * Write a desktop export for another operating system as one archive in
+ * `out`: `<name>-<target>.zip` for Windows, `<name>-<target>.tar.gz` for the
+ * rest (so the player keeps its executable bit). Inside is one folder,
+ * `<name>-<target>/`, holding the player and the cart file.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {string} out  The export's folder
+ * @param {{ key: string, binaryName: string, zip: boolean }} target
+ * @param {Buffer} binary  The target's player
+ * @param {{ title?: unknown, sealed?: boolean }} [options]
+ * @returns {{ file: string, folder: string, binaryName: string, cartName: string }}
+ */
+function writeDesktopArchive(cartDir, out, target, binary, { title, sealed = false } = {}) {
+    const cartName = cartFileName(title);
+    const stem = cartName.slice(0, -".dithr".length);
+    const folder = `${stem}-${target.key}`;
+    const file = path.join(out, `${folder}${target.zip ? ".zip" : ".tar.gz"}`);
+    checkOutDir(cartDir, out);
+    // Check and write the whole cart before anything in out changes
+    const data = writeCartFile(cartDir, { sealed });
+    const entries = [
+        { name: `${folder}/`, mode: 0o755 },
+        { name: `${folder}/${target.binaryName}`, data: binary, mode: 0o755 },
+        { name: `${folder}/${cartName}`, data, mode: 0o644 },
+    ];
+    const archive = target.zip ? writeZipDeflated(entries) : writeTarGz(entries);
+    prepareOutDir(cartDir, out);
+    writeFileSafe(file, archive);
+    return { file, folder, binaryName: target.binaryName, cartName };
+}
+
+module.exports = { otherCartFiles, writeDesktopArchive, writeDesktopExport };
