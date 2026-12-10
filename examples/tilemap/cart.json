@@ -2,7 +2,7 @@
   "title": "Tilemap Demo",
   "author": "dithr",
   "version": "1.0.0",
-  "description": "Demonstrates tile map drawing, camera scrolling, and tile queries",
+  "description": "Walk a meadow map: layered tilemap drawing, a scrolling camera and tile queries.",
   "display": {
     "palette": "palette.hex",
     "width": 320,
@@ -14,7 +14,8 @@
     "fps": 60
   },
   "sprites": {
-    "sheet": "assets/sprites/spritesheet.png",
+    "sheet": "sprites.hex",
+    "flags": "flags.hex",
     "tileW": 8,
     "tileH": 8
   },
@@ -30,5 +31,5 @@
     }
   },
   "code": "dist/main.js",
-  "maps": []
+  "maps": ["map.json"]
 }

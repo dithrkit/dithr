@@ -1,162 +1,165 @@
 // Tilemap Demo
 //
-// Shows how to:
-//   - Draw a tilemap with map.draw()
-//   - Scroll the camera to follow a cursor
-//   - Query tiles with map.get() / map.set()
-//   - Use map.flag() for collision detection
+// Walk a small meadow to see how a tilemap is used:
+//   - map.draw() draws each layer of map.json
+//   - the camera follows the player and stops at the edge of the map
+//   - map.get() and sprite flags decide what blocks the player
+//   - map.set() picks a flower (Z), clearing its cell
 //
-// This demo generates a procedural tile grid in _init() since no map file
-// is loaded. Draw a real map in the editor (it saves map.json) for a game.
-//
-// When a real map is loaded via cart.json "maps", map.draw() renders
-// tiles from the spritesheet automatically.
+// Everything on screen is in the editor's files beside cart.json, so
+// `dithr-dev --editor` can change the tiles, the flags and the map:
+//   - sprites.hex, flags.hex: the 8x8 terrain set, flag 0 marking solid tiles
+//   - map.json: a Ground layer and a Decor layer of trees, flowers and rocks
 
-// --- Constants -------------------------------------------------------
+// =====================================================================
+// Constants
+// =====================================================================
 
-const MAP_W = 40; // tiles wide
-const MAP_H = 23; // tiles tall
-const TILE = 8; // tile size in pixels
+const TILE = 8;
+const SCREEN_W = 320;
+const SCREEN_H = 180;
+const SPEED = 56; // pixels per second
 
-// Camera position (top-left)
+// Map layers, in map.json order
+const LAYER_GROUND = 0;
+const LAYER_DECOR = 1;
+
+// Sprite flag 0 marks a tile you cannot walk through
+const FLAG_SOLID = 0;
+
+// Sprites on the sheet. Map cells hold a sprite's number plus one, and 0 is empty
+const S_FLOWER = 8;
+const S_PLAYER = 16;
+const T_FLOWER = S_FLOWER + 1;
+
+const TILE_NAMES = [
+    'nothing',
+    'grass',
+    'grass',
+    'path',
+    'water',
+    'water',
+    'wall',
+    'tree',
+    'flower',
+    'rock',
+    'bridge',
+];
+
+// Colours from palette.hex
+const COL_BLACK = 0;
+const COL_LIGHT_GREY = 6;
+const COL_WHITE = 7;
+const COL_RED = 8;
+
+// =====================================================================
+// State
+// =====================================================================
+
+let mapW = 0;
+let mapH = 0;
+let px = 0; // player position in pixels, the top-left of its sprite
+let py = 0;
 let camX = 0;
 let camY = 0;
+let picked = 0;
 
-// Cursor position in tiles
-let curCx = 5;
-let curCy = 5;
+// =====================================================================
+// Tile queries
+// =====================================================================
 
-// Fake tile data (since we have no map loaded)
-// We'll draw our own grid using pset/rectfill as a placeholder.
-const tiles: number[] = [];
-
-// --- Helpers ---------------------------------------------------------
-
-function tileAt(cx: number, cy: number) {
-    if (cx < 0 || cy < 0 || cx >= MAP_W || cy >= MAP_H) return 0;
-    return tiles[cy * MAP_W + cx];
+function tileName(cell: number): string {
+    return TILE_NAMES[cell] ?? `tile ${cell - 1}`;
 }
 
-function setTile(cx: number, cy: number, t: number) {
-    if (cx < 0 || cy < 0 || cx >= MAP_W || cy >= MAP_H) return;
-    tiles[cy * MAP_W + cx] = t;
+// Whether the tile at a pixel position blocks movement. The ground layer is
+// asked with map.flag(); a decoration needs its sprite's flag read by hand
+function solidAt(x: number, y: number): boolean {
+    const cx = math.flr(x / TILE);
+    const cy = math.flr(y / TILE);
+    if (cx < 0 || cy < 0 || cx >= mapW || cy >= mapH) return true;
+    if (map.flag(cx, cy, FLAG_SOLID)) return true;
+    const decor = map.get(cx, cy, LAYER_DECOR);
+    return decor > 0 && gfx.fget(decor - 1, FLAG_SOLID);
 }
 
-// Procedural map: border walls + random scatter
-function generateMap() {
-    for (let y = 0; y < MAP_H; ++y) {
-        for (let x = 0; x < MAP_W; ++x) {
-            if (x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1) {
-                tiles.push(1); // wall
-            } else if (math.rnd() < 0.08) {
-                tiles.push(2); // decoration
-            } else {
-                tiles.push(0); // floor
-            }
-        }
-    }
+// The player's feet, a 6x4 box, against the map
+function blockedAt(x: number, y: number): boolean {
+    return (
+        solidAt(x + 1, y + 3) ||
+        solidAt(x + 6, y + 3) ||
+        solidAt(x + 1, y + 7) ||
+        solidAt(x + 6, y + 7)
+    );
 }
 
-// Tile colours for placeholder rendering
-const tileColors = [1, 3, 2]; // floor=dark blue, wall=dark grey, deco=green
+// The cell under the player's feet
+function feetCx(): number {
+    return math.flr((px + 4) / TILE);
+}
 
-// --- Callbacks -------------------------------------------------------
+function feetCy(): number {
+    return math.flr((py + 6) / TILE);
+}
+
+// =====================================================================
+// Callbacks
+// =====================================================================
 
 export function _init(): void {
-    math.seed(42);
-    generateMap();
+    mapW = map.width();
+    mapH = map.height();
+    // The start, on the path
+    px = 5 * TILE;
+    py = 8 * TILE;
 }
 
-export function _update(_dt: number): void {
-    // Move cursor with input actions
-    if (input.btnp('left') && curCx > 0) --curCx;
-    if (input.btnp('right') && curCx < MAP_W - 1) ++curCx;
-    if (input.btnp('up') && curCy > 0) --curCy;
-    if (input.btnp('down') && curCy < MAP_H - 1) ++curCy;
+export function _update(dt: number): void {
+    let dx = 0;
+    let dy = 0;
+    if (input.btn('left')) dx -= 1;
+    if (input.btn('right')) dx += 1;
+    if (input.btn('up')) dy -= 1;
+    if (input.btn('down')) dy += 1;
 
-    // Toggle tile under cursor with Z
-    if (key.btnp(key.Z)) {
-        const t = tileAt(curCx, curCy);
-        setTile(curCx, curCy, t === 0 ? 1 : 0);
+    // Each axis on its own, so you slide along walls
+    const step = SPEED * dt;
+    if (dx !== 0 && !blockedAt(px + dx * step, py)) px += dx * step;
+    if (dy !== 0 && !blockedAt(px, py + dy * step)) py += dy * step;
+
+    // Pick the flower underfoot: map.set() writes an empty cell on the Decor layer
+    const cx = feetCx();
+    const cy = feetCy();
+    if (key.btnp(key.Z) && map.get(cx, cy, LAYER_DECOR) === T_FLOWER) {
+        map.set(cx, cy, 0, LAYER_DECOR);
+        ++picked;
     }
 
-    // Smooth camera follow
-    const targetX = curCx * TILE - 160 + 4;
-    const targetY = curCy * TILE - 90 + 4;
-    camX += (targetX - camX) * 0.1;
-    camY += (targetY - camY) * 0.1;
-
-    // Clamp camera
-    const maxCx = MAP_W * TILE - 320;
-    const maxCy = MAP_H * TILE - 180;
-    if (camX < 0) camX = 0;
-    if (camY < 0) camY = 0;
-    if (camX > maxCx) camX = maxCx;
-    if (camY > maxCy) camY = maxCy;
+    // Centre the camera on the player, but never show past the map
+    camX = math.clamp(px + 4 - SCREEN_W / 2, 0, Math.max(0, mapW * TILE - SCREEN_W));
+    camY = math.clamp(py + 4 - SCREEN_H / 2, 0, Math.max(0, mapH * TILE - SCREEN_H));
 }
 
 export function _draw(): void {
-    gfx.cls(0);
+    gfx.cls(COL_BLACK);
 
-    // Apply camera offset
-    const ox = -math.flr(camX);
-    const oy = -math.flr(camY);
-    gfx.camera(-ox, -oy);
+    // The camera moves the world; the HUD is drawn after it is reset
+    gfx.camera(math.flr(camX), math.flr(camY));
+    map.draw(0, 0, 0, 0, mapW, mapH, LAYER_GROUND);
+    gfx.spr(S_PLAYER, math.flr(px), math.flr(py));
+    map.draw(0, 0, 0, 0, mapW, mapH, LAYER_DECOR);
 
-    // NOTE: With a map loaded from cart.json "maps", you would call:
-    //   map.draw(0, 0, 0, 0);
-    // and the engine draws the tilemap from the spritesheet automatically.
-    // Since we have no map loaded, we draw placeholder tiles manually:
+    // The cell under the player's feet
+    const cx = feetCx();
+    const cy = feetCy();
+    gfx.rect(cx * TILE, cy * TILE, cx * TILE + TILE - 1, cy * TILE + TILE - 1, COL_WHITE);
 
-    // Batch-draw the entire visible tilemap in one native call
-    gfx.tilemap(tiles, MAP_W, MAP_H, tileColors);
-
-    // Overlay details on special tiles (only walls/deco, not every tile)
-    let startTx = math.flr(camX / TILE);
-    let startTy = math.flr(camY / TILE);
-    let endTx = startTx + 41;
-    let endTy = startTy + 24;
-
-    if (endTx > MAP_W) endTx = MAP_W;
-    if (endTy > MAP_H) endTy = MAP_H;
-    if (startTx < 0) startTx = 0;
-    if (startTy < 0) startTy = 0;
-
-    for (let ty = startTy; ty < endTy; ++ty) {
-        for (let tx = startTx; tx < endTx; ++tx) {
-            const t = tileAt(tx, ty);
-            if (t === 1) {
-                const px = tx * TILE;
-                const py = ty * TILE;
-                gfx.rect(px, py, px + TILE - 1, py + TILE - 1, 4);
-            } else if (t === 2) {
-                const px = tx * TILE;
-                const py = ty * TILE;
-                gfx.pset(px + 3, py + 3, 7);
-                gfx.pset(px + 4, py + 3, 7);
-                gfx.pset(px + 3, py + 4, 7);
-                gfx.pset(px + 4, py + 4, 7);
-            }
-        }
-    }
-
-    // Draw cursor
-    const cxPx = curCx * TILE;
-    const cyPx = curCy * TILE;
-    gfx.rect(cxPx - 1, cyPx - 1, cxPx + TILE, cyPx + TILE, 6);
-
-    // Reset camera for HUD
     gfx.camera(0, 0);
-
-    // HUD
-    gfx.rectfill(0, 0, 319, 10, 0);
-    gfx.print(
-        `tilemap demo  cursor:${curCx},${curCy}  tile:${tileAt(curCx, curCy)}  Z=toggle`,
-        2,
-        2,
-        5,
-    );
-
-    // FPS widget
-    sys.drawFps();
+    gfx.rectfill(0, 0, SCREEN_W - 1, 10, COL_BLACK);
+    const ground = tileName(map.get(cx, cy, LAYER_GROUND));
+    const decor = map.get(cx, cy, LAYER_DECOR);
+    const under = decor > 0 ? `${ground} + ${tileName(decor)}` : ground;
+    gfx.print(`cell ${cx},${cy}: ${under}`, 3, 3, COL_LIGHT_GREY);
+    gfx.print(`flowers ${picked}`, SCREEN_W - 52, 3, COL_RED);
+    gfx.print('arrows/WASD move   Z pick flower', 3, SCREEN_H - 10, COL_LIGHT_GREY);
 }
