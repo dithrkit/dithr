@@ -10,17 +10,17 @@
 // into the game. One with unsaved edits brings up a question: keep the
 // editor's version, or load the one on disk.
 
-import { readText, writeText } from './fileio.js';
+import { readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { CH, CW, FG, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
 import { status } from './helpers.js';
 import { dialog, fillRect } from './layout.js';
 import { lastEditOf, pushAsset } from './live.js';
-import { lineEnding, loadFileState, storeFileState } from './buffer.js';
+import { lineEnding, loadFileState, storeFileState, textHash } from './buffer.js';
 import { disarm, ready } from './question.js';
 import { saveFlagsToDisk, saveSheetToDisk, settleSprites } from './sprite_editor.js';
-import { currentLevelFile, resetLevelFiles } from './levels.js';
+import { currentLevelFile, resetLevelFiles, setLevelFile } from './levels.js';
 import { saveMapToDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
@@ -250,9 +250,10 @@ function normalPath(path: string): string {
         .join('/');
 }
 
-/** The asset a project file holds, if it is one. */
+/** The asset a project file holds, if it is one: any of the project's map files is a level. */
 function assetOf(path: string): SaveKind | null {
     const norm = normalPath(path);
+    if (files.maps.some((mapPath) => normalPath(mapPath) === norm)) return 'map';
     return KINDS.find((kind) => normalPath(fileOf(kind)) === norm) ?? null;
 }
 
@@ -267,8 +268,8 @@ function codeDirty(idx: number): boolean {
     return idx === st.fileIdx ? st.dirty : st.openFiles[idx].dirty;
 }
 
-/** Read an asset file into the editor; false if it could not be. */
-function loadKind(kind: SaveKind, text: string): boolean {
+/** Read an asset file (at path) into the editor; false if it could not be. */
+function loadKind(kind: SaveKind, text: string, path: string): boolean {
     switch (kind) {
         case 'palette':
             return loadPaletteText(text);
@@ -278,7 +279,7 @@ function loadKind(kind: SaveKind, text: string): boolean {
         case 'flags':
             return gfx.flagsLoad(text);
         case 'map':
-            return dev.loadMap(files.map);
+            return loadLevel(text, path);
         case 'sfx':
             return loadSfxFromDisk(true);
         case 'music':
@@ -287,15 +288,39 @@ function loadKind(kind: SaveKind, text: string): boolean {
     }
 }
 
-/** Load an asset file again and push it; false if it is gone or could not be read. */
-function reloadAsset(kind: SaveKind): boolean {
-    const path = normalPath(fileOf(kind));
+/**
+ * Replace the level in the slot a map file is listed at, as the file now is.
+ * The names the levels are saved under are read again: it may have been renamed.
+ */
+function loadLevel(text: string, path: string): boolean {
+    const norm = normalPath(path);
+    const slot = Math.max(
+        0,
+        files.maps.findIndex((mapPath) => normalPath(mapPath) === norm),
+    );
+    if (!dev.loadMap(path, slot)) return false;
+    resetLevelFiles();
+    try {
+        const name = JSON.parse(text)?.name;
+        setLevelFile(typeof name === 'string' && name !== '' ? name : `map_${slot}`, path);
+    } catch {
+        // The engine took it, so it is a map; the names are read from the files
+    }
+    return true;
+}
+
+/**
+ * Load an asset file again and push it; false if it is gone or could not be
+ * read. path: the file, for an asset of several (the levels).
+ */
+function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
+    const path = normalPath(file);
     const text = readText(path);
     if (text === undefined) {
         status(`${path} was removed`);
         return false;
     }
-    if (!loadKind(kind, text)) {
+    if (!loadKind(kind, text, path)) {
         status(`Could not load ${path}`);
         return false;
     }
@@ -327,6 +352,9 @@ function reloadCode(idx: number): void {
     if (!buf.length) buf = [''];
     f.buf = buf;
     f.eol = lineEnding(text);
+    f.baseHash = textHash(text);
+    // What was kept from an earlier session was made to a file that has changed since
+    removeText(keptName(path));
     f.savedBuf = buf.map((line: string) => line);
     f.dirty = false;
     f.anchor = null;
@@ -350,7 +378,7 @@ function onFilesChanged(paths: string[]): void {
         const kind = assetOf(path);
         if (kind) {
             if (holdsEdits(kind, path)) conflicts.push(path);
-            else reloadAsset(kind);
+            else reloadAsset(kind, path);
             continue;
         }
         const idx = openFileIndex(path);
@@ -398,15 +426,46 @@ function answer(load: boolean): void {
     if (path === undefined) return;
     const kind = assetOf(path);
     const idx = kind ? -1 : openFileIndex(path);
+    const offered = keptOffers.get(normalPath(path));
+    if (offered !== undefined) {
+        keptOffers.delete(normalPath(path));
+        if (load) {
+            removeText(keptName(path));
+        } else if (idx >= 0) {
+            // The kept edits come back over the disk's text, unsaved
+            storeFileState();
+            const f = st.openFiles[idx];
+            f.buf = offered.replace(/\r\n/g, '\n').split('\n');
+            f.dirty = true;
+            f.cx = 0;
+            f.cy = 0;
+            f.anchor = null;
+            if (idx === st.fileIdx) loadFileState(idx);
+            status(`Brought back your kept edits to ${path}`);
+        }
+        return;
+    }
     if (load) {
         // An asset that could not be loaded keeps the editor's version, which autosave writes
-        if (kind) reloadAsset(kind);
+        if (kind) reloadAsset(kind, path);
         else if (idx >= 0) reloadCode(idx);
         return;
     }
     // The editor's version: an asset is written now, code at the next Ctrl+S
     if (kind) saveKind(kind, false);
     else status(`Kept your edits to ${path}: Ctrl+S writes them`);
+}
+
+/** Edits kept from an earlier session that the person is asked about, by path. */
+const keptOffers = new Map<string, string>();
+
+/**
+ * Ask whether to bring back the edits kept for a file that has changed on disk
+ * since: K brings them back, L keeps the disk's text.
+ */
+export function offerKept(path: string, text: string): void {
+    keptOffers.set(normalPath(path), text);
+    if (!conflicts.includes(path)) conflicts.push(path);
 }
 
 /** Whether the editor is waiting to be told what to do about a change on disk to a file. */

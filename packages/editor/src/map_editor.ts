@@ -8,7 +8,13 @@
 //
 
 import { readText, writeText } from './fileio.js';
-import { MAX_LEVELS, currentLevelFile, reserveLevelFile, setLevelFile } from './levels.js';
+import {
+    currentLevelFile,
+    maxLevels,
+    releaseLevelFile,
+    reserveLevelFile,
+    setLevelFile,
+} from './levels.js';
 import { files } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
@@ -163,7 +169,9 @@ function mapCommit() {
 interface LayerSpec {
     name: string;
     tile: boolean;
+    /** The tiles; rows are `w` long, as a layer can be of another width than the map. */
     data: number[];
+    w: number;
     objects: any[];
 }
 
@@ -175,6 +183,7 @@ function layerSpec(idx: number): LayerSpec | null {
         name: layer.name,
         tile,
         data: tile && Array.isArray(layer.data) ? layer.data : [],
+        w: layer.width > 0 ? layer.width : map.width(),
         objects: !tile && Array.isArray(layer.objects) ? layer.objects : [],
     };
 }
@@ -184,7 +193,7 @@ function appendLayer(spec: LayerSpec): number {
     const idx = spec.tile ? map.addLayer(spec.name) : map.addObjectLayer(spec.name);
     if (idx < 0) return idx;
     if (spec.tile) {
-        const w = map.width();
+        const w = spec.w;
         for (let i = 0; i < spec.data.length; i++) {
             if (spec.data[i] !== 0) map.set(i % w, Math.floor(i / w), spec.data[i], idx);
         }
@@ -215,10 +224,13 @@ function insertLayer(at: number, spec: LayerSpec): number {
 function snapshotTiles(): MapOp {
     const data = map.data();
     const layers: (number[] | null)[] = [];
+    const widths: number[] = [];
     for (const layer of data?.layers ?? []) {
         layers.push(layer.type === 'tilelayer' && Array.isArray(layer.data) ? layer.data : null);
+        // A layer's rows are as long as it is wide, which may not be the map's width
+        widths.push(layer.width > 0 ? layer.width : map.width());
     }
-    return { type: 'resize', w: map.width(), h: map.height(), layers };
+    return { type: 'resize', w: map.width(), h: map.height(), layers, widths };
 }
 
 /** Undo the stroke being drawn, which is not yet in the history. */
@@ -514,8 +526,9 @@ function applyMapOp(op: MapOp): MapOp {
         for (let li = 0; li < op.layers.length; li++) {
             const data: number[] | null = op.layers[li];
             if (!data) continue;
+            const lw: number = op.widths?.[li] ?? op.w;
             for (let idx = 0; idx < data.length; idx++) {
-                if (data[idx] !== 0) map.set(idx % op.w, Math.floor(idx / op.w), data[idx], li);
+                if (data[idx] !== 0) map.set(idx % lw, Math.floor(idx / lw), data[idx], li);
             }
         }
         st.mapCamX = clamp(st.mapCamX, 0, Math.max(0, map.width() - 1));
@@ -525,14 +538,18 @@ function applyMapOp(op: MapOp): MapOp {
     if (op.type === 'addLayer') {
         const { idx } = op;
         const spec = layerSpec(idx);
+        const vis = isLayerVisible(idx);
         map.removeLayer(idx);
         if (idx < st.mapLayerVis.length) st.mapLayerVis.splice(idx, 1);
         if (st.mapLayer >= map.layers().length) st.mapLayer = Math.max(0, map.layers().length - 1);
-        return { type: 'removeLayer', idx, name: spec?.name ?? 'Layer', spec };
+        return { type: 'removeLayer', idx, name: spec?.name ?? 'Layer', spec, vis };
     }
     if (op.type === 'removeLayer') {
         const newIdx = op.spec ? insertLayer(op.idx, op.spec) : map.addLayer(op.name);
         if (newIdx >= 0) {
+            // The layer is shown or hidden as it was, and the ones above keep theirs
+            ensureLayerVis(newIdx);
+            st.mapLayerVis.splice(newIdx, 0, op.vis ?? true);
             ensureLayerVis(map.layers().length);
             st.mapLayer = newIdx;
         }
@@ -840,8 +857,9 @@ export function updateMapEditor() {
                 const ri = st.mapLayer;
                 const lname = layers[ri] || `Layer ${ri}`;
                 const spec = layerSpec(ri);
+                const vis = isLayerVisible(ri);
                 map.removeLayer(ri);
-                record(mapHist, { type: 'removeLayer', idx: ri, name: lname, spec });
+                record(mapHist, { type: 'removeLayer', idx: ri, name: lname, spec, vis });
                 mapCommit();
                 if (ri < st.mapLayerVis.length) st.mapLayerVis.splice(ri, 1);
                 if (st.mapLayer >= layers.length - 1) st.mapLayer = Math.max(0, layers.length - 2);
@@ -1540,8 +1558,8 @@ function updateLevelPicker() {
         if (st.mapLevelIdx < levels.length) {
             map.load(levels[st.mapLevelIdx]);
             status(`Loaded ${levels[st.mapLevelIdx]}`);
-        } else if (levels.length >= MAX_LEVELS) {
-            status(`A cart has at most ${MAX_LEVELS} maps`);
+        } else if (levels.length >= maxLevels()) {
+            status(`A cart has at most ${maxLevels()} maps`);
         } else {
             let n = levels.length;
             while (levels.includes(`level_${n}`)) n++;
@@ -1551,6 +1569,8 @@ function updateLevelPicker() {
             if (path === null) {
                 status('Could not add a level: cart.json has unsaved edits or cannot be written');
             } else if (!map.create(64, 64, name)) {
+                // No level was made: its file is not left listed in cart.json
+                releaseLevelFile(name, path);
                 status(`Could not create ${name}`);
             } else {
                 saveMapToDisk(true);

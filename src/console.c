@@ -1858,25 +1858,29 @@ bool dtr_console_reload_sheet(dtr_console_t *con)
     return con != NULL && con->cart != NULL && prv_load_sheet(con);
 }
 
-bool dtr_console_reload_map(dtr_console_t *con, const char *path)
+bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)
 {
     dtr_map_level_t *level;
 
     if (con == NULL || con->cart == NULL || path == NULL || !dtr_cart_fs_path_ok(path)) {
         return false;
     }
+    // A slot the cart has, or the first of a cart with none
+    if (slot < 0 || (slot >= con->cart->map_count && !(slot == 0 && con->cart->map_count == 0))) {
+        return false;
+    }
     // The map in use stays if the file cannot be read
-    level = prv_parse_map_file(con, path, 0);
+    level = prv_parse_map_file(con, path, slot);
     if (level == NULL) {
         return false;
     }
     if (con->cart->map_count > 0) {
-        dtr_cart_free_map(con->cart, 0);
+        dtr_cart_free_map(con->cart, slot);
     } else {
         con->cart->map_count   = 1;
         con->cart->current_map = 0;
     }
-    con->cart->maps[0] = level;
+    con->cart->maps[slot] = level;
     return true;
 }
 

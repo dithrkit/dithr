@@ -6,7 +6,7 @@ import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { loadSharedSettings } from './settings.js';
 import { loadProjectFiles } from './project.js';
 import { resetLevelFiles } from './levels.js';
-import { checkFiles, hasConflict } from './save.js';
+import { checkFiles, hasConflict, offerKept } from './save.js';
 
 export function selOrdered() {
     if (!st.anchor) return null;
@@ -114,10 +114,12 @@ export function openFile(path: string) {
     let buf = data.replace(/\r\n/g, '\n').split('\n');
     if (!buf.length) buf = [''];
     const saved = buf.map((l) => l);
-    // Edits kept when the editor last closed with this file unsaved come back
-    const kept = readText(keptName(path));
-    const restored = kept !== undefined && kept.replace(/\r\n/g, '\n') !== buf.join('\n');
-    if (restored) buf = kept.replace(/\r\n/g, '\n').split('\n');
+    // Edits kept when the editor last closed with this file unsaved come back, if the
+    // file on disk is still the one they were made to; if not, the person is asked
+    const kept = readKept(path);
+    const stale = kept !== null && kept.base !== undefined && kept.base !== textHash(data);
+    const restored = kept !== null && !stale && kept.text.replace(/\r\n/g, '\n') !== buf.join('\n');
+    if (restored) buf = kept.text.replace(/\r\n/g, '\n').split('\n');
     st.openFiles.push({
         path,
         buf,
@@ -132,10 +134,39 @@ export function openFile(path: string) {
         dirty: restored,
         savedBuf: saved,
         eol: lineEnding(data),
+        baseHash: textHash(data),
     });
     st.fileIdx = st.openFiles.length - 1;
     loadFileState(st.fileIdx);
+    if (stale && kept) {
+        offerKept(path, kept.text);
+        status(`${path} changed since your edits were kept`);
+        return;
+    }
     status(restored ? `Opened ${path} with the edits kept from last time` : `Opened ${path}`);
+}
+
+/** A 32-bit hash of a text (FNV-1a), to tell whether a file is the one edits were made to. */
+export function textHash(text: string): string {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16);
+}
+
+/** Edits kept for a file: the text, and the hash of the file's text they were made to. */
+function readKept(path: string): { text: string; base?: string } | null {
+    const raw = readText(keptName(path));
+    if (raw === undefined) return null;
+    try {
+        const kept = JSON.parse(raw);
+        if (typeof kept?.text === 'string' && typeof kept.base === 'string') return kept;
+    } catch {
+        // Kept before the base was recorded: the text alone
+    }
+    return { text: raw };
 }
 
 /** The line ending a file's text uses: CRLF if it has any, else LF. */
@@ -165,7 +196,7 @@ export function saveOpenFile(idx: number): boolean {
     const f = st.openFiles[idx];
     if (idx === st.fileIdx && st.fname) f.path = st.fname;
     // A file with nothing to save is not written: its timestamp and bytes stay
-    if (!f.dirty) {
+    if (!f.dirty && readText(f.path) !== undefined) {
         status(`No changes to save in ${f.path}`);
         return true;
     }
@@ -175,11 +206,13 @@ export function saveOpenFile(idx: number): boolean {
         status(`${f.path} changed on disk: answer the question first`);
         return false;
     }
-    if (!writeText(f.path, f.buf.join(f.eol === '\r\n' ? '\r\n' : '\n'))) {
+    const out = f.buf.join(f.eol === '\r\n' ? '\r\n' : '\n');
+    if (!writeText(f.path, out)) {
         status(`Write failed: ${f.path}`);
         return false;
     }
     f.dirty = false;
+    f.baseHash = textHash(out);
     f.savedBuf = f.buf.map((l: string) => l);
     if (idx === st.fileIdx) {
         st.dirty = false;
@@ -224,7 +257,10 @@ export function keepUnsavedCode(): void {
     storeFileState();
     for (let i = 0; i < st.openFiles.length; i++) {
         const f = st.openFiles[i];
-        if (f.dirty) writeText(keptName(f.path), f.buf.join('\n'));
+        if (f.dirty) {
+            const kept = { base: f.baseHash, text: f.buf.join(f.eol === '\r\n' ? '\r\n' : '\n') };
+            writeText(keptName(f.path), JSON.stringify(kept));
+        }
     }
 }
 
@@ -312,6 +348,8 @@ export function switchToFile(idx: number) {
 
 export function closeFile(idx: number) {
     if (idx < 0 || idx >= st.openFiles.length) return;
+    // Closed clean, saved or let go: edits kept from an earlier session are no longer wanted
+    removeText(keptName(st.openFiles[idx].path));
     if (st.openFiles.length === 1) {
         st.openFiles = [];
         st.fileIdx = -1;
