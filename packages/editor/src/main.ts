@@ -27,6 +27,8 @@ import {
     modKey,
     IS_MAC,
     MOD_NAME,
+    tileW,
+    tileH,
 } from './helpers.js';
 import {
     deleteSel,
@@ -163,7 +165,8 @@ function initEditor(): void {
     // Create a default spritesheet if none was loaded from cart
     const noSheet = gfx.sheetW() === 0 || gfx.sheetH() === 0;
     if (noSheet) {
-        gfx.sheetCreate(128, 128, 8, 8);
+        // Cut into the cart's tiles, as the game's own sheet is: map.draw cuts by the sheet's
+        gfx.sheetCreate(128, 128, tileW(), tileH());
     }
 
     // Load the project. The engine loaded what its cart.json names; files it
@@ -348,7 +351,10 @@ export function _restore(s: any): void {
     if (s.sheetHex) gfx.sheetLoad(s.sheetHex);
     if (s.flagsHex) gfx.flagsLoad(s.flagsHex);
     // Clamp sprite editor values to valid range for current sheet
-    const sprMax = Math.max(0, Math.floor(gfx.sheetW() / 8) * Math.floor(gfx.sheetH() / 8) - 1);
+    const sprMax = Math.max(
+        0,
+        Math.floor(gfx.sheetW() / tileW()) * Math.floor(gfx.sheetH() / tileH()) - 1,
+    );
     st.sprSel = Math.min(st.sprSel, sprMax);
     st.sprAnimFrom = Math.min(st.sprAnimFrom, sprMax);
     st.sprAnimTo = Math.min(st.sprAnimTo, sprMax);
