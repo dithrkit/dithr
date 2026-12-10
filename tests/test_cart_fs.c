@@ -462,6 +462,19 @@ static void test_no_links(void)
     DTR_PASS();
 }
 
+static void test_reparse_tag_is_link(void)
+{
+    DTR_ASSERT(dtr_cart_fs_reparse_tag_is_link(0xA000000Cu));  // symlink
+    DTR_ASSERT(dtr_cart_fs_reparse_tag_is_link(0xA0000003u));  // junction
+    DTR_ASSERT(dtr_cart_fs_reparse_tag_is_link(0xA000001Du));  // WSL symlink
+    DTR_ASSERT(!dtr_cart_fs_reparse_tag_is_link(0x9000001Au)); // cloud files
+    DTR_ASSERT(!dtr_cart_fs_reparse_tag_is_link(0x9000101Au)); // cloud files
+    DTR_ASSERT(!dtr_cart_fs_reparse_tag_is_link(0x80000013u)); // dedup
+    DTR_ASSERT(!dtr_cart_fs_reparse_tag_is_link(0x8000001Bu)); // app exec alias
+    DTR_ASSERT(!dtr_cart_fs_reparse_tag_is_link(0x80000017u)); // WOF
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("cart_fs");
@@ -477,6 +490,7 @@ int main(void)
     DTR_RUN_TEST(test_write_ok);
     DTR_RUN_TEST(test_save_atomic);
     DTR_RUN_TEST(test_no_links);
+    DTR_RUN_TEST(test_reparse_tag_is_link);
 
     (void)SDL_RemovePath(TEST_DIR "/sub/a.txt");
     (void)SDL_RemovePath(TEST_DIR "/sub");

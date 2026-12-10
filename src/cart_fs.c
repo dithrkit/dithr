@@ -62,6 +62,11 @@ bool dtr_cart_fs_resolve(const char *base, const char *rel, char *full, size_t f
     return true;
 }
 
+bool dtr_cart_fs_reparse_tag_is_link(uint32_t tag)
+{
+    return (tag & 0x20000000u) != 0;
+}
+
 /**
  * \brief           Whether a path is a link, or can't be examined
  * \param[out]      exists: Whether anything is at the path
@@ -69,8 +74,10 @@ bool dtr_cart_fs_resolve(const char *base, const char *rel, char *full, size_t f
 static bool prv_is_link(const char *path, bool *exists)
 {
 #if defined(_WIN32)
-    wchar_t wide[1024];
-    DWORD   attrs;
+    wchar_t          wide[1024];
+    DWORD            attrs;
+    WIN32_FIND_DATAW find;
+    HANDLE           hfind;
 
     if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, (int)(sizeof(wide) / sizeof(wide[0]))) ==
         0) {
@@ -85,7 +92,20 @@ static bool prv_is_link(const char *path, bool *exists)
         return *exists;
     }
     *exists = true;
-    return (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+        return false;
+    }
+    // Only name surrogates are links; if the tag can't be read, fail safe.
+    // FindFirstFileW takes '*' and '?' as wildcards and would report another file.
+    if (wcspbrk(wide, L"*?") != NULL) {
+        return true;
+    }
+    hfind = FindFirstFileW(wide, &find);
+    if (hfind == INVALID_HANDLE_VALUE) {
+        return true;
+    }
+    FindClose(hfind);
+    return dtr_cart_fs_reparse_tag_is_link((uint32_t)find.dwReserved0);
 #else
     struct stat info;
 

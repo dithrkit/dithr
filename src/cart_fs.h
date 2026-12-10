@@ -70,6 +70,18 @@ bool dtr_cart_fs_no_links(const char *base, const char *rel);
 bool dtr_cart_fs_is_link(const char *path);
 
 /**
+ * \brief           Whether a Windows reparse tag marks a link
+ *
+ * Only name-surrogate tags (symbolic links, junctions, WSL links) are links. Cloud
+ * placeholders (OneDrive), dedup, compression and app execution aliases are not.
+ * Platform independent, so it can be tested everywhere.
+ *
+ * \param[in]       tag: The reparse tag (WIN32_FIND_DATAW.dwReserved0)
+ * \return          true if the tag has the name-surrogate bit (0x20000000)
+ */
+bool dtr_cart_fs_reparse_tag_is_link(uint32_t tag);
+
+/**
  * \brief           Fix the random part of dtr_cart_fs_save_atomic's temporary name
  *
  * For tests. 0 returns to a random one.
