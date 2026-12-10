@@ -147,6 +147,12 @@ void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id)
             return;
         }
 
+        // Nothing a pad in this slot pressed before carries over to this one
+        SDL_memset(pad->btn_current, 0, sizeof(pad->btn_current));
+        SDL_memset(pad->btn_previous, 0, sizeof(pad->btn_previous));
+        SDL_memset(pad->btn_pressed, 0, sizeof(pad->btn_pressed));
+        SDL_memset(pad->pending_pressed, 0, sizeof(pad->pending_pressed));
+
         pad->joy_id                  = id;
         pad->connected               = true;
         pad->supports_rumble         = SDL_RumbleGamepad(pad->handle, 0, 0, 0);
@@ -294,7 +300,29 @@ bool dtr_gamepad_btnp(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index)
     if (!gp->pads[index].connected || (int32_t)b < 0 || b >= DTR_PAD_BTN_COUNT) {
         return false;
     }
+    if (gp->in_fixed_update) {
+        return gp->pads[index].pending_pressed[b];
+    }
     return gp->pads[index].btn_pressed[b];
+}
+
+void dtr_gamepad_latch_presses(dtr_gamepad_state_t *gp)
+{
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        dtr_gamepad_t *pad;
+
+        pad = &gp->pads[idx];
+        for (int32_t btn = 0; btn < DTR_PAD_BTN_COUNT; ++btn) {
+            pad->pending_pressed[btn] = pad->pending_pressed[btn] || pad->btn_pressed[btn];
+        }
+    }
+}
+
+void dtr_gamepad_consume_presses(dtr_gamepad_state_t *gp)
+{
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        SDL_memset(gp->pads[idx].pending_pressed, 0, sizeof(gp->pads[idx].pending_pressed));
+    }
 }
 
 float dtr_gamepad_axis(dtr_gamepad_state_t *gp, dtr_pad_axis_t a, int32_t index)

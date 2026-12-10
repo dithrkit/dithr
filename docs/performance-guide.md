@@ -37,8 +37,10 @@ characteristics:
 | `_update(dt)`      | Variable (real elapsed) | Input handling, camera, animations    |
 
 `_fixedUpdate` fires 0–N times per frame at a fixed rate set by
-`timing.ups` in `cart.json` (default 60). The accumulator is capped at
-8 ticks to prevent a spiral of death after long pauses.
+`timing.ups` in `cart.json` (default 60). Each frame runs the nearest
+whole number of ticks, so with `ups` equal to `fps` it is one a frame on
+any display. A frame runs at most 8 ticks to prevent a spiral of death
+after long pauses.
 
 ```js
 // cart.json: { "timing": { "fps": 60, "ups": 50 } }

@@ -55,9 +55,24 @@ bool dtr_mouse_btn(dtr_mouse_state_t *mouse, dtr_mouse_btn_t b)
 bool dtr_mouse_btnp(dtr_mouse_state_t *mouse, dtr_mouse_btn_t b)
 {
     if (b >= 0 && b < DTR_MOUSE_BTN_COUNT) {
+        if (mouse->in_fixed_update) {
+            return mouse->pending_pressed[b];
+        }
         return mouse->btn_pressed[b];
     }
     return false;
+}
+
+void dtr_mouse_latch_presses(dtr_mouse_state_t *mouse)
+{
+    for (int32_t idx = 0; idx < DTR_MOUSE_BTN_COUNT; ++idx) {
+        mouse->pending_pressed[idx] = mouse->pending_pressed[idx] || mouse->btn_pressed[idx];
+    }
+}
+
+void dtr_mouse_consume_presses(dtr_mouse_state_t *mouse)
+{
+    SDL_memset(mouse->pending_pressed, 0, sizeof(mouse->pending_pressed));
 }
 
 void dtr_mouse_show(dtr_mouse_state_t *mouse)
