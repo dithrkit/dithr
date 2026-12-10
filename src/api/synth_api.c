@@ -504,7 +504,10 @@ static void SDLCALL prv_voice_get(void            *userdata,
         for (ci = 0; ci < chunk; ++ci) {
             // A pattern readied late starts at once; one readied in time already has
             prv_voice_music_tick(v);
-            tmp[ci] = v->playing ? prv_voice_out(v) : 0;
+            tmp[ci] = 0;
+            if (v->playing) {
+                tmp[ci] = prv_voice_out(v);
+            }
             if (v->mus_on) {
                 // Below zero, the next pattern is overdue: the count lines the channels up again
                 if (v->mus_left > INT32_MIN / 2) {
@@ -1862,8 +1865,11 @@ static void prv_music_ready_next(dtr_synth_store_t *store)
         dtr_synth_voice_t *voice;
         int8_t             sfx;
 
-        voice                 = &store->play[ci];
-        sfx                   = next >= 0 ? pat.sfx[ci] : (int8_t)-1;
+        voice = &store->play[ci];
+        sfx   = -1;
+        if (next >= 0) {
+            sfx = pat.sfx[ci];
+        }
         voice->mus_next_def   = sfx >= 0 ? &store->defs[sfx] : NULL;
         voice->mus_next_muted = store->mus_mute[ci];
         voice->mus_next_len   = len;
