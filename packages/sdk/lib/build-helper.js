@@ -134,7 +134,8 @@ function makeMetafile() {
 
 /**
  * Whether `real` is a file of a package installed in `<root or a folder above
- * it>/node_modules`, with no dot folder or file on the way in (.cache, .bin).
+ * it>/node_modules`, with no dot folder or file on the way in (.cache, .bin),
+ * except pnpm's and bun's own `.pnpm/<pkg>/node_modules/` layout.
  *
  * @param {string} root  The project's real path
  * @param {string} real  The input's real path
@@ -143,10 +144,16 @@ function inInstalledPackages(root, real) {
     for (let dir = root; ; dir = path.dirname(dir)) {
         const modules = path.join(dir, "node_modules");
         if (isInsideDir(modules, real) && real !== modules) {
-            return !path
-                .relative(modules, real)
-                .split(path.sep)
-                .some((segment) => segment.startsWith("."));
+            const segments = path.relative(modules, real).split(path.sep);
+            // pnpm and bun keep packages in node_modules/.pnpm/<pkg>/node_modules/<pkg>;
+            // other dot folders (.cache, .vite, .prisma) hold generated files
+            return segments.every(
+                (segment, index) =>
+                    !segment.startsWith(".") ||
+                    (index === 0 &&
+                        (segment === ".pnpm" || segment === ".bun") &&
+                        segments.slice(1).includes("node_modules")),
+            );
         }
         if (path.dirname(dir) === dir) return false;
     }

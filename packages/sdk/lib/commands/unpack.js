@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { CART_FORMAT, isExcluded } = require("../cart-files.js");
+const { packageProblem } = require("../package-check.js");
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -87,6 +88,16 @@ for (const entry of entries) {
     }
 }
 
+// An install must fetch from the npm registry only, never the cart's own files
+// or another host, or it would install code the cart brought
+const badPackages = packageProblem(entries);
+if (badPackages) {
+    stop(
+        `Cannot unpack ${cartFile}: ${badPackages}. ` +
+            "A cart's packages must come from the npm registry.",
+    );
+}
+
 let outStat = null;
 try {
     outStat = fs.lstatSync(outDir);
@@ -104,7 +115,16 @@ if (outStat) {
 // disk before moving it into place: a file system may treat two spellings of a
 // name as one (a case-insensitive one reads "node_moduleſ" as "node_modules")
 fs.mkdirSync(path.dirname(outDir), { recursive: true });
-const staging = fs.mkdtempSync(path.join(path.dirname(outDir), ".dithr-unpack-"));
+// (inside an existing destination, so a parent we cannot write to is no obstacle)
+const staging = fs.mkdtempSync(
+    path.join(outStat ? outDir : path.dirname(outDir), ".dithr-unpack-"),
+);
+for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+        fs.rmSync(staging, { recursive: true, force: true });
+        process.exit(signal === "SIGINT" ? 130 : 143);
+    });
+}
 
 function refuse(message) {
     fs.rmSync(staging, { recursive: true, force: true });
@@ -153,8 +173,18 @@ try {
     // The editor keeps its own state for the project here
     fs.mkdirSync(path.join(staging, ".dithr"), { recursive: true });
 
-    if (fs.existsSync(outDir)) fs.rmdirSync(outDir); // empty, checked above
-    fs.renameSync(staging, outDir);
+    // Folders made by mkdtemp are private (0700); a new project folder gets the
+    // mode mkdir would give it
+    fs.chmodSync(staging, 0o777 & ~process.umask());
+    if (outStat) {
+        // An existing folder (even the current one) stays: its contents move in
+        for (const name of fs.readdirSync(staging)) {
+            fs.renameSync(path.join(staging, name), path.join(outDir, name));
+        }
+        fs.rmdirSync(staging);
+    } else {
+        fs.renameSync(staging, outDir);
+    }
 } catch (error) {
     fs.rmSync(staging, { recursive: true, force: true });
     throw error;
@@ -163,7 +193,9 @@ try {
 const shown = path.relative(process.cwd(), outDir) || ".";
 console.log(`Unpacked ${entries.filter((e) => !e.isDir).length} files into ${shown}/`);
 console.log("");
-console.log("Before installing anything, read package.json: an install can run its scripts.");
+console.log(
+    "Before installing anything, read package.json and package-lock.json: an install can run scripts.",
+);
 console.log("Then:");
 console.log(`  cd ${shown.includes(" ") ? JSON.stringify(shown) : shown}`);
 console.log("  npm install");

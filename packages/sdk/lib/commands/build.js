@@ -79,7 +79,7 @@ if (watchMode) {
         process.on(signal, () => {
             child.kill();
             meta.dispose();
-            process.exit(0);
+            process.exit(signal === "SIGINT" ? 130 : 143);
         });
     }
     child.stderr.on("data", (data) => process.stderr.write(data));

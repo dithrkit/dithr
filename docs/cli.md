@@ -222,13 +222,19 @@ dithrkit unpack game.dithr          # into ./game/
 dithrkit unpack game.dithr my-copy  # into ./my-copy/
 ```
 
-The folder must be new or empty. Unpack checks the whole file as the player
-does before writing anything, writes the cart's files, and creates `.dithr/`
-for the editor. It refuses a sealed cart, a cart with a newer `cartFormat` than
-this `dithrkit` knows, and a folder with anything in it.
+The folder must be new or empty (an empty folder, even `.`, is filled in
+place). Unpack checks the whole file as the player does before writing
+anything, writes the cart's files, and creates `.dithr/` for the editor. It
+refuses a sealed cart, a cart with a newer `cartFormat` than this `dithrkit`
+knows, a cart that holds dot files, `node_modules/` or `build/`, a
+destination that is a symbolic link, and a folder with anything in it. It also
+refuses a cart whose `package.json` or `package-lock.json` would install
+anything from outside the npm registry (a `file:`, git or other URL, or link
+dependency, or a resolved address that is not `https://registry.npmjs.org/`),
+naming the entry.
 
 Unpack does not run `npm install`: a stranger's `package.json` can run scripts
-when installed. Read it first, then:
+when installed. Read `package.json` and `package-lock.json` first, then:
 
 ```bash
 cd game
