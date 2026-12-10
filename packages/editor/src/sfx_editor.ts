@@ -265,7 +265,9 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
                 break;
             }
         }
-        if (!hasNotes && !data.speed && !data.loopStart && !data.loopEnd) continue;
+        // A slot that is as a new one is (no notes, the default speed, no loop, no name) is not saved
+        const plain = !data.speed || data.speed === emptySfx().speed;
+        if (!hasNotes && plain && !data.loopStart && !data.loopEnd && !sfxNames[i]) continue;
         const notes = [];
         for (let n = 0; n < 32; n++) {
             const nt = data.notes[n];

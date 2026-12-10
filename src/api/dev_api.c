@@ -189,21 +189,27 @@ js_dev_load_sheet(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewBool(ctx, dtr_console_reload_sheet(dtr_api_get_console(ctx)));
 }
 
-// dev.loadMap(path) — replace the first map with the project file, as it changed on disk
+// dev.loadMap(path, slot?) — replace the map in a slot (the first) with the project file,
+// as it changed on disk
 static JSValue js_dev_load_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char *path;
     bool        loaded;
+    int32_t     slot;
 
     (void)this_val;
     if (argc < 1) {
         return JS_FALSE;
     }
+    slot = 0;
+    if (argc >= 2 && !JS_IsUndefined(argv[1]) && JS_ToInt32(ctx, &slot, argv[1]) < 0) {
+        return JS_EXCEPTION;
+    }
     path = JS_ToCString(ctx, argv[0]);
     if (path == NULL) {
         return JS_EXCEPTION;
     }
-    loaded = dtr_console_reload_map(dtr_api_get_console(ctx), path);
+    loaded = dtr_console_reload_map(dtr_api_get_console(ctx), path, slot);
     JS_FreeCString(ctx, path);
     return JS_NewBool(ctx, loaded);
 }

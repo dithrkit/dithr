@@ -87,10 +87,11 @@ declare const dev: {
      */
     loadSheet(): boolean;
     /**
-     * Replace the first map with the project file at path, in the editor's
-     * map.json format. false, keeping the map, if it could not be read.
+     * Replace the map in a slot (the first) with the project file at path, in
+     * the editor's map.json format. false, keeping the map, if the slot is
+     * not one the cart has or the file could not be read.
      */
-    loadMap(path: string): boolean;
+    loadMap(path: string, slot?: number): boolean;
     /**
      * Project files changed on disk since the last call, relative to the
      * project folder: not the editor's own writes, nor dist/, node_modules/,

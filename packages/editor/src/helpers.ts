@@ -105,6 +105,21 @@ export function isWordChar(c: string) {
     );
 }
 
+/** How many UTF-16 units the character before col is: 2 for a surrogate pair, else 1. */
+export function unitsBefore(line: string, col: number): number {
+    if (col < 2) return 1;
+    const lo = line.charCodeAt(col - 1);
+    const hi = line.charCodeAt(col - 2);
+    return lo >= 0xdc00 && lo <= 0xdfff && hi >= 0xd800 && hi <= 0xdbff ? 2 : 1;
+}
+
+/** How many UTF-16 units the character at col is: 2 for a surrogate pair, else 1. */
+export function unitsAt(line: string, col: number): number {
+    const hi = line.charCodeAt(col);
+    const lo = line.charCodeAt(col + 1);
+    return hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff ? 2 : 1;
+}
+
 export function wordBoundaryLeft(line: string, col: number) {
     let c = col;
     if (c <= 0) return 0;

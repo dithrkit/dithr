@@ -115,9 +115,16 @@ function clonePatterns() {
     const out = [];
     for (let i = 0; i < 64; i++) {
         const p = st.musPatterns[i];
-        out.push({ ch: [p.ch[0], p.ch[1], p.ch[2], p.ch[3]], flags: p.flags });
+        // The name goes with its row, as rows can be inserted and deleted
+        out.push({ ch: [p.ch[0], p.ch[1], p.ch[2], p.ch[3]], flags: p.flags, nm: musNames[i] });
     }
     return out;
+}
+
+/** Make a snapshot the patterns and names. */
+function restorePatterns(snap: { ch: number[]; flags: number; nm?: string }[]) {
+    st.musPatterns = snap;
+    for (let i = 0; i < 64; i++) musNames[i] = snap[i].nm ?? '';
 }
 
 function pushMusUndo() {
@@ -135,7 +142,7 @@ function musUndo() {
     }
     if (!st.musRedoStack) st.musRedoStack = [];
     st.musRedoStack.push(clonePatterns());
-    st.musPatterns = st.musUndoStack.pop();
+    restorePatterns(st.musUndoStack.pop());
     st.musDirty = true;
     status('Undo');
 }
@@ -147,7 +154,7 @@ function musRedo() {
     }
     if (!st.musUndoStack) st.musUndoStack = [];
     st.musUndoStack.push(clonePatterns());
-    st.musPatterns = st.musRedoStack.pop();
+    restorePatterns(st.musRedoStack.pop());
     st.musDirty = true;
     status('Redo');
 }
@@ -399,8 +406,8 @@ export function updateMusicEditor(_dt: number) {
         return;
     }
 
-    // Delete: clear channel slot
-    if (key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) {
+    // Delete: clear channel slot (Ctrl+Shift+Delete deletes the row, below)
+    if ((key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) && !(ctrl && shift)) {
         pushMusUndo();
         st.musPatterns[st.musSel].ch[st.musCol] = -1;
         st.musDirty = true;
@@ -528,6 +535,9 @@ export function updateMusicEditor(_dt: number) {
             };
         }
         st.musPatterns[st.musSel] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
+        // Names go with their rows
+        musNames.splice(st.musSel, 0, '');
+        musNames.length = NUM_PATTERNS;
         st.musDirty = true;
         status(`Inserted row at ${st.musSel}`);
         return;
@@ -544,6 +554,8 @@ export function updateMusicEditor(_dt: number) {
             };
         }
         st.musPatterns[63] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
+        musNames.splice(st.musSel, 1);
+        musNames.push('');
         st.musDirty = true;
         status(`Deleted row ${st.musSel}`);
         return;

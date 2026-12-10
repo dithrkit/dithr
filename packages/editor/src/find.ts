@@ -6,6 +6,7 @@ import { codeShell, fillRect } from './layout.js';
 import { clamp, ensureVisible, resetBlink, status, modKey, MOD_NAME } from './helpers.js';
 import { selOrdered, pushUndo } from './buffer.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
+import { findMatch } from './find_match.js';
 
 export function updateFind() {
     const ctrl = modKey();
@@ -43,38 +44,17 @@ export function updateFind() {
 
 export function findNext(dir: number) {
     if (!st.findText) return;
-    const total = st.buf.length;
-    const startCol = st.cx + (dir > 0 ? 1 : 0);
-    const startRow = st.cy;
-
-    for (let i = 0; i < total; i++) {
-        const li = (st.cy + i * dir + total) % total;
-        const line = st.buf[li];
-        let col;
-
-        if (i === 0) {
-            col =
-                dir > 0
-                    ? line.indexOf(st.findText, startCol)
-                    : line.lastIndexOf(st.findText, Math.max(0, startCol - 1));
-        } else {
-            col = dir > 0 ? line.indexOf(st.findText) : line.lastIndexOf(st.findText);
-        }
-
-        if (col >= 0) {
-            st.cy = li;
-            st.cx = col;
-            st.anchor = { x: col, y: li };
-            st.cx = col + st.findText.length;
-            ensureVisible();
-            resetBlink();
-            // Detect wrap-around
-            const wrapped = dir > 0 ? li < startRow : li > startRow;
-            if (wrapped) status('Search wrapped');
-            return;
-        }
+    const found = findMatch(st.buf, st.findText, st.cy, st.cx, st.anchor, dir);
+    if (!found) {
+        status(`Not found: ${st.findText}`);
+        return;
     }
-    status(`Not found: ${st.findText}`);
+    st.cy = found.y;
+    st.anchor = { x: found.x, y: found.y };
+    st.cx = found.x + st.findText.length;
+    ensureVisible();
+    resetBlink();
+    if (found.wrapped) status('Search wrapped');
 }
 
 export function replaceCurrent() {

@@ -614,6 +614,40 @@ static void test_map_add_object(void)
     DTR_PASS();
 }
 
+// addObject keeps the object's props, so a copy made from layerObjects loses nothing
+static void test_map_add_object_keeps_props(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+    // The cart's context owns the props, as in a running cart
+    tc->con.cart->ctx = tc->rt->ctx;
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    DTR_ASSERT(prv_eval_i32(tc,
+                            "map.addObject(1, {name:'door', x:1, y:2, w:8, h:8,"
+                            " props:{to:'lvl2', n:3}})") == 0);
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[0].props.to === 'lvl2'"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[0].props.n === 3"));
+    // Copy it to another layer through the objects the API hands out
+    prv_eval_void(tc, "map.addObjectLayer('more')");
+    prv_eval_void(tc, "map.addObject(2, map.layerObjects(1)[0])");
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(2)[0].props.to === 'lvl2'"));
+    // No props, or props that are not an object, give an empty object
+    prv_eval_void(tc, "map.addObject(2, {name:'bare'})");
+    prv_eval_void(tc, "map.addObject(2, {name:'odd', props: 5})");
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(map.layerObjects(2)[1].props).length === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(map.layerObjects(2)[2].props).length === 0"));
+    // An object that is not added (bad layer) leaves nothing behind
+    DTR_ASSERT(prv_eval_i32(tc, "map.addObject(9, {name:'x', props:{a:1}})") == -1);
+
+    // The props are freed with the map, while the context is still there
+    dtr_cart_free_map(tc->con.cart, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_map_remove_object(void)
 {
     test_ctx_t *tc;
@@ -1044,6 +1078,7 @@ int main(void)
 
     // map.addObject / removeObject / setObject — 3 tests
     DTR_RUN_TEST(test_map_add_object);
+    DTR_RUN_TEST(test_map_add_object_keeps_props);
     DTR_RUN_TEST(test_map_remove_object);
     DTR_RUN_TEST(test_map_set_object);
 

@@ -326,6 +326,10 @@ export function drawEditor() {
                 if (ch === '\t') {
                     charCol = GUIDECOL;
                     ch = '\x1a';
+                } else if (ch > '~' || ch < ' ') {
+                    // The font draws 32-126 and the cursor counts UTF-16 units: one cell each
+                    charCol = GUIDECOL;
+                    ch = '?';
                 }
 
                 if (vc >= 0 && vc < cols) {

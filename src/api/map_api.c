@@ -1335,8 +1335,49 @@ static void prv_read_obj_fields(JSContext *ctx, JSValueConst jobj, prv_obj_field
     }
 }
 
+/*
+ * Read the object's `props`, a JSON-like value kept with it. It becomes a
+ * value of the cart's context, which owns every object's props. A getter can
+ * run cart code here, so this is done with the other fields, before any map
+ * pointer is looked up.
+ */
+static void prv_read_obj_props(JSContext *ctx, JSValueConst jobj, prv_obj_fields_t *fields)
+{
+    JSValue    val;
+    JSContext *owner;
+
+    fields->val.props = JS_UNDEFINED;
+    if (!JS_IsObject(jobj)) {
+        return;
+    }
+    val = JS_GetPropertyStr(ctx, jobj, "props");
+    if (!JS_IsObject(val)) {
+        JS_FreeValue(ctx, val);
+        return;
+    }
+    owner = dtr_api_get_console(ctx)->cart->ctx;
+    if (owner == ctx || owner == NULL) {
+        fields->val.props = val;
+        return;
+    }
+    fields->val.props = dtr_cart_copy_json_value(ctx, owner, val);
+    JS_FreeValue(ctx, val);
+}
+
+// Release props read by prv_read_obj_props when the object is not added
+static void prv_free_fields_props(JSContext *ctx, prv_obj_fields_t *fields)
+{
+    JSContext *owner;
+
+    owner = dtr_api_get_console(ctx)->cart->ctx;
+    if (!JS_IsUndefined(fields->val.props)) {
+        JS_FreeValue(owner != NULL ? owner : ctx, fields->val.props);
+        fields->val.props = JS_UNDEFINED;
+    }
+}
+
 // ------------------------------------------------------------------
-// map.add_object(layerIdx, {name,type,x,y,w,h}, slot?)
+// map.add_object(layerIdx, {name,type,x,y,w,h,gid,props}, slot?)
 // ------------------------------------------------------------------
 
 static JSValue
@@ -1355,19 +1396,23 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     // Read the object first: this can run cart code (see above)
     prv_read_obj_fields(ctx, argv[1], &fields);
+    prv_read_obj_props(ctx, argv[1], &fields);
 
     level = prv_get_level(ctx, argc, argv, 2);
     if (level == NULL) {
+        prv_free_fields_props(ctx, &fields);
         return JS_NewInt32(ctx, -1);
     }
 
     lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
+        prv_free_fields_props(ctx, &fields);
         return JS_NewInt32(ctx, -1);
     }
 
     layer = &level->layers[lay_idx];
     if (layer->object_count >= CONSOLE_MAX_MAP_OBJECTS) {
+        prv_free_fields_props(ctx, &fields);
         return JS_NewInt32(ctx, -1);
     }
 
@@ -1380,6 +1425,7 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         }
         new_objs = DTR_REALLOC(layer->objects, (size_t)new_cap * sizeof(dtr_map_object_t));
         if (new_objs == NULL) {
+            prv_free_fields_props(ctx, &fields);
             return JS_NewInt32(ctx, -1);
         }
         layer->objects         = new_objs;

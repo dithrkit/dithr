@@ -1086,6 +1086,16 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.levels().length === 2"));
     DTR_ASSERT(prv_true(main_con, "map.load(map.levels()[0]) && map.width() === 4"));
 
+    // A slot of the cart's maps is replaced in place; one it does not have is not
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('map2.json', JSON.stringify({name: 'two', width: 6, "
+                        "height: 1, layers: [{name: 'c', type: 'tilelayer', "
+                        "data: [0, 0, 0, 0, 0, 0]}]}))"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 1)"));
+    DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.levels()[1] === 'two'"));
+    DTR_ASSERT(prv_true(main_con, "map.load('two') && map.width() === 6"));
+    DTR_ASSERT(prv_true(main_con, "!dev.loadMap('map2.json', 2) && !dev.loadMap('map2.json', -1)"));
+
     dtr_host_destroy(host);
     prv_remove_watch_files();
     DTR_PASS();

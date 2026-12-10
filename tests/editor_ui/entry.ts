@@ -9,11 +9,16 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
+// `currentLevelFile` and `reserveLevelFile` are the level files of the map editor.
 
 import { openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
+import { currentLevelFile, reserveLevelFile } from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
+import { musNames } from "../../packages/editor/src/music_editor.js";
+import { files } from "../../packages/editor/src/project.js";
+import { loadSfxFromDisk } from "../../packages/editor/src/sfx_editor.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
@@ -39,6 +44,11 @@ Object.assign(globalThis, {
     conflictOpen,
     newColorsOpen,
     openFile,
+    currentLevelFile,
+    reserveLevelFile,
     setEditorNumber,
     settleSprites,
+    musNames,
+    files,
+    loadSfxFromDisk,
 });

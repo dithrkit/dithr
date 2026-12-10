@@ -171,6 +171,41 @@ if (NOT EMSCRIPTEN)
     )
 endif()
 
+# --- Editor JS tests that run the editor's own source ---
+# Each module listed is bundled by esbuild into a script that defines a global
+# (name = file name in CamelCase), loaded before the test file that uses it.
+# Without esbuild those tests are skipped.
+if (NOT EMSCRIPTEN)
+    find_program(DTR_ESBUILD_JS esbuild
+        PATHS "${PROJECT_SOURCE_DIR}/packages/editor/node_modules/.bin"
+        NO_DEFAULT_PATH
+    )
+    if (DTR_ESBUILD_JS)
+        set(_js_real_dir "${CMAKE_CURRENT_BINARY_DIR}/js_real")
+        set(_js_real_outputs "")
+        foreach (_pair "find_match=FindMatch")
+            string(REPLACE "=" ";" _parts "${_pair}")
+            list(GET _parts 0 _mod)
+            list(GET _parts 1 _global)
+            add_custom_command(
+                OUTPUT "${_js_real_dir}/${_mod}.js"
+                COMMAND "${DTR_ESBUILD_JS}" "${PROJECT_SOURCE_DIR}/packages/editor/src/${_mod}.ts"
+                        --bundle --format=iife "--global-name=${_global}" --target=es2020
+                        --log-level=warning "--outfile=${_js_real_dir}/${_mod}.js"
+                DEPENDS "${PROJECT_SOURCE_DIR}/packages/editor/src/${_mod}.ts"
+                COMMENT "Bundling ${_mod} for test_editor_js"
+                VERBATIM
+            )
+            list(APPEND _js_real_outputs "${_js_real_dir}/${_mod}.js")
+        endforeach()
+        add_custom_target(editor_js_real DEPENDS ${_js_real_outputs})
+        add_dependencies(test_editor_js editor_js_real)
+        target_compile_definitions(test_editor_js PRIVATE JS_REAL_DIR="${_js_real_dir}")
+    else()
+        message(STATUS "test_editor_js: tests of the editor's own source skipped (no esbuild)")
+    endif()
+endif()
+
 # --- Editor UI tests: the editor driven by scripted keys and mouse ---
 # They load the editor bundled by esbuild, which `npm ci` in packages/editor
 # installs. Under ASan the editor also needs a larger JS stack than the default,

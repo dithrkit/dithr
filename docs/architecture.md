@@ -337,7 +337,7 @@ reference.
 | `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too        |
 | `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
 | `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
-| `dev.loadMap(path)`                  | Replace the first map with a project file in the editor's `map.json` format                         |
+| `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |

@@ -11,8 +11,14 @@ import { files } from './project.js';
 import { setMaps } from './json_edit.js';
 import { rewriteFile } from './save.js';
 
-/** The most map files a cart can list (CONSOLE_MAP_SLOTS in the engine). */
-export const MAX_LEVELS = 32;
+/** The most map files a cart can list, if the engine does not say (its max_maps limit). */
+const DEFAULT_MAX_LEVELS = 32;
+
+/** The most levels a cart can have: the engine's limit. */
+export function maxLevels(): number {
+    const limit = typeof sys !== 'undefined' ? sys.limit('max_maps') : 0;
+    return limit > 0 ? limit : DEFAULT_MAX_LEVELS;
+}
 
 /** Level name to the project file it is saved to. */
 const levelFiles = new Map<string, string>();
@@ -74,8 +80,19 @@ export function currentLevelFile(): string | null {
 /** A file name no map of the project has, from a level's name. */
 function freshPath(name: string): string {
     const base = name.replace(/[^A-Za-z0-9_-]/g, '_') || 'level';
+    // The files of the project's other assets and cart.json are not a level's, even if absent
+    const taken = [
+        'cart.json',
+        files.palette,
+        files.sheet,
+        files.flags,
+        files.sfx,
+        files.music,
+        ...files.maps,
+        ...levelFiles.values(),
+    ].map((path) => path.toLowerCase());
     let path = `${base}.json`;
-    for (let n = 2; files.maps.includes(path) || readText(path) !== undefined; n++) {
+    for (let n = 2; taken.includes(path.toLowerCase()) || readText(path) !== undefined; n++) {
         path = `${base}_${n}.json`;
     }
     return path;
@@ -83,13 +100,20 @@ function freshPath(name: string): string {
 
 /** Give a level a new file, and list it in cart.json; null if that is not possible. */
 function addLevelFile(name: string): string | null {
-    if (files.maps.length >= MAX_LEVELS) return null;
+    if (files.maps.length >= maxLevels()) return null;
     const path = freshPath(name);
     const list = [...files.maps, path];
     if (!rewriteFile('cart.json', (text) => setMaps(text, list))) return null;
     files.maps = list;
     levelFiles.set(name, path);
     return path;
+}
+
+/** Take a level's file back out of cart.json, as the level could not be made. */
+export function releaseLevelFile(name: string, path: string): void {
+    const list = files.maps.filter((listed) => listed !== path);
+    if (rewriteFile('cart.json', (text) => setMaps(text, list))) files.maps = list;
+    levelFiles.delete(name);
 }
 
 /** Whether a new level can be added: there is room, and cart.json can be written. */
