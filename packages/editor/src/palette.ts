@@ -10,10 +10,12 @@
 // again with colours the palette does not have brings up a question: add
 // them to the palette, or use the nearest colours.
 
+import { writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, sheetIsHex } from './project.js';
 import { pushAsset } from './live.js';
 import { status } from './helpers.js';
+import { disarm, ready } from './question.js';
 import { dialog, fillRect } from './layout.js';
 import { CH, CW, FG, PANELBG, TABHOV, UI_LIGHT_GREY } from './config.js';
 
@@ -73,6 +75,8 @@ export function setColor(idx: number, rgb: number): boolean {
  */
 export function removeColor(idx: number, replacement: number): boolean {
     if (!dev.removeColor(idx, replacement)) return false;
+    // The sheet's numbers are written before the palette that has fewer colours
+    st.palRemoved = true;
     paletteEdited(true);
     return true;
 }
@@ -85,8 +89,11 @@ export function renumber(col: number, idx: number, replacement: number): number 
 
 /** Save the palette; quiet and path as saveSheetToDisk. */
 export function savePaletteToDisk(quiet = false, path = files.palette): boolean {
-    const ok = sys.writeFile(path, paletteText(dev.palette()));
-    if (ok && path === files.palette) st.palDirty = false;
+    const ok = writeText(path, paletteText(dev.palette()));
+    if (ok && path === files.palette) {
+        st.palDirty = false;
+        st.palRemoved = false;
+    }
     if (!quiet || !ok) status(ok ? 'Palette saved' : `Could not save ${path}`);
     return ok;
 }
@@ -126,6 +133,7 @@ function newColorsFit(): number {
 
 /** Add the new colours that fit, and load the sheet again to use them; or keep the nearest. */
 function answerNewColors(add: boolean): void {
+    disarm('newColors');
     const fit = newColorsFit();
     if (add && fit > 0) {
         if (!dev.setPalette([...dev.palette(), ...newColors.slice(0, fit)])) {
@@ -143,6 +151,7 @@ function answerNewColors(add: boolean): void {
 
 /** Answer the question: A adds the colours, N keeps the nearest. */
 export function updateNewColors(): void {
+    if (!ready('newColors', [key.A, key.N])) return;
     if (key.btnp(key.A)) answerNewColors(true);
     else if (key.btnp(key.N)) answerNewColors(false);
 }

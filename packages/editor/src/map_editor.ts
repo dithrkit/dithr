@@ -7,6 +7,8 @@
 //   Bottom strip  : layer selector, info, grid toggle
 //
 
+import { readText, writeText } from './fileio.js';
+import { MAX_LEVELS, currentLevelFile, reserveLevelFile, setLevelFile } from './levels.js';
 import { files } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
@@ -155,6 +157,34 @@ function mapCommit() {
     commit(mapHist);
     st.mapDirty = true;
     pushAsset('map');
+}
+
+/** The map's size and every tile layer's tiles (null for an object layer), for the history. */
+function snapshotTiles(): MapOp {
+    const data = map.data();
+    const layers: (number[] | null)[] = [];
+    for (const layer of data?.layers ?? []) {
+        layers.push(layer.type === 'tilelayer' && Array.isArray(layer.data) ? layer.data : null);
+    }
+    return { type: 'resize', w: map.width(), h: map.height(), layers };
+}
+
+/** Undo the stroke being drawn, which is not yet in the history. */
+function revertStroke() {
+    const { pending } = mapHist;
+    if (pending.length === 0) return;
+    mapHist.pending = [];
+    for (let i = pending.length - 1; i >= 0; i--) applyMapOp(pending[i]);
+    pushAsset('map');
+}
+
+/**
+ * Put a floating selection back on the map and commit the stroke in
+ * progress. Before the map is saved on quit, Play or leaving the tab.
+ */
+export function settleMap(): void {
+    if (st.mapSelFloat) dropSelection();
+    if (mapHist.pending.length > 0) mapCommit();
 }
 
 /** Paint a single tile, recording undo. Tile is a 1-based map ID (0=empty). */
@@ -426,6 +456,20 @@ function isLayerVisible(idx: number) {
 
 /** Apply a single undo/redo op — handles tile ops and layer structural ops. */
 function applyMapOp(op: MapOp): MapOp {
+    if (op.type === 'resize') {
+        const now = snapshotTiles();
+        map.resize(op.w, op.h);
+        for (let li = 0; li < op.layers.length; li++) {
+            const data: number[] | null = op.layers[li];
+            if (!data) continue;
+            for (let idx = 0; idx < data.length; idx++) {
+                if (data[idx] !== 0) map.set(idx % op.w, Math.floor(idx / op.w), data[idx], li);
+            }
+        }
+        st.mapCamX = clamp(st.mapCamX, 0, Math.max(0, map.width() - 1));
+        st.mapCamY = clamp(st.mapCamY, 0, Math.max(0, map.height() - 1));
+        return now;
+    }
     if (op.type === 'addLayer') {
         const { idx } = op;
         const mw = map.width();
@@ -500,21 +544,30 @@ function clearSel() {
 }
 
 /**
- * Save map data to disk as JSON. quiet: say so only if it fails, as autosave
- * does. path: write a copy there instead.
+ * Save the level on screen to its own file as JSON. quiet: say so only if it
+ * fails, as autosave does. path: write a copy there instead.
  */
-export function saveMapToDisk(quiet = false, path = files.map): boolean {
+export function saveMapToDisk(quiet = false, path?: string): boolean {
     const data = map.data();
     if (!data) return false;
-    const ok = sys.writeFile(path, JSON.stringify(data));
+    const own = currentLevelFile();
+    const target = path ?? own;
+    if (target === null) {
+        status('Map save failed: no file for this level');
+        return false;
+    }
+    const ok = writeText(target, JSON.stringify(data));
     if (!quiet || !ok) status(ok ? 'Map saved' : 'Map save failed');
-    if (ok && path === files.map) st.mapDirty = false;
+    if (ok && target === own) {
+        st.mapDirty = false;
+        setLevelFile(data.name, target);
+    }
     return ok;
 }
 
 /** Load map data from disk JSON saved by saveMapToDisk(). */
 export function loadMapFromDisk() {
-    const json = sys.readFile(files.map);
+    const json = readText(files.map);
     if (!json) return;
     let data;
     try {
@@ -685,7 +738,7 @@ export function updateMapEditor() {
             st.mapRectAnchor = null;
             st.mapStampRect = null;
             st.mapStampAnchor = null;
-            if (mapHist.pending.length > 0) mapHist.pending = [];
+            revertStroke();
         }
     }
 
@@ -1375,10 +1428,15 @@ function updateResizeDialog() {
         const w = parseInt(st.mapResizeW, 10) || 0;
         const h = parseInt(st.mapResizeH, 10) || 0;
         if (w >= 1 && w <= 4096 && h >= 1 && h <= 4096) {
-            map.resize(w, h);
-            st.mapDirty = true;
-            pushAsset('map');
-            status(`Resized to ${w}x${h}`);
+            // Cropping drops tiles: the history keeps them, so the resize can be undone
+            record(mapHist, snapshotTiles());
+            if (map.resize(w, h)) {
+                mapCommit();
+                status(`Resized to ${w}x${h}`);
+            } else {
+                mapHist.pending = [];
+                status('Could not resize the map');
+            }
         } else {
             status('Invalid size (1-4096)');
         }
@@ -1415,16 +1473,46 @@ function updateLevelPicker() {
     if (key.btnp(key.UP) && st.mapLevelIdx > 0) st.mapLevelIdx--;
     if (key.btnp(key.DOWN) && st.mapLevelIdx < levels.length) st.mapLevelIdx++;
     if (key.btnp(key.ENTER)) {
+        // The level on screen is written to its own file before another is shown
+        clearSel();
+        const file = currentLevelFile();
+        if (st.mapDirty || (file !== null && readText(file) === undefined)) {
+            if (!saveMapToDisk(true)) {
+                st.mapLevelMode = false;
+                return;
+            }
+        }
         if (st.mapLevelIdx < levels.length) {
             map.load(levels[st.mapLevelIdx]);
             status(`Loaded ${levels[st.mapLevelIdx]}`);
+        } else if (levels.length >= MAX_LEVELS) {
+            status(`A cart has at most ${MAX_LEVELS} maps`);
         } else {
-            const name = `level_${levels.length}`;
-            map.create(64, 64, name);
-            status(`Created ${name}`);
+            let n = levels.length;
+            while (levels.includes(`level_${n}`)) n++;
+            const name = `level_${n}`;
+            // The new level's file is listed in cart.json first: if that fails, no level
+            const path = reserveLevelFile(name);
+            if (path === null) {
+                status('Could not add a level: cart.json has unsaved edits or cannot be written');
+            } else if (!map.create(64, 64, name)) {
+                status(`Could not create ${name}`);
+            } else {
+                saveMapToDisk(true);
+                status(`Created ${name} in ${path}`);
+            }
         }
+        // What is on screen is another level: its history and selection are not this one's
         st.mapLevelMode = false;
-        st.mapDirty = true;
+        st.mapLayer = 0;
+        st.mapCamX = 0;
+        st.mapCamY = 0;
+        st.mapSelRect = null;
+        st.mapSelFloat = null;
+        st.mapObjSel = -1;
+        mapHist.undoStack.length = 0;
+        mapHist.redoStack.length = 0;
+        mapHist.pending.length = 0;
         pushAsset('map');
     }
 }

@@ -10,6 +10,7 @@
 // into the game. One with unsaved edits brings up a question: keep the
 // editor's version, or load the one on disk.
 
+import { readText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, sheetIsHex } from './project.js';
 import { CH, CW, FG, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
@@ -17,8 +18,10 @@ import { status } from './helpers.js';
 import { dialog, fillRect } from './layout.js';
 import { lastEditOf, pushAsset } from './live.js';
 import { loadFileState, storeFileState } from './buffer.js';
-import { saveFlagsToDisk, saveSheetToDisk } from './sprite_editor.js';
-import { saveMapToDisk } from './map_editor.js';
+import { disarm, ready } from './question.js';
+import { saveFlagsToDisk, saveSheetToDisk, settleSprites } from './sprite_editor.js';
+import { currentLevelFile } from './levels.js';
+import { saveMapToDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
@@ -67,13 +70,24 @@ function setClean(kind: SaveKind): void {
 }
 
 /** Save an asset to its file, or a copy to \p path. */
-function saveKind(kind: SaveKind, quiet: boolean, path = fileOf(kind)): boolean {
+function saveKind(kind: SaveKind, quiet: boolean, path?: string): boolean {
+    if (kind === 'map') return saveMapToDisk(quiet, path);
+    path ??= fileOf(kind);
     if (kind === 'palette') return savePaletteToDisk(quiet, path);
     if (kind === 'sheet') return saveSheetToDisk(quiet, path);
     if (kind === 'flags') return saveFlagsToDisk(quiet, path);
-    if (kind === 'map') return saveMapToDisk(quiet, path);
     if (kind === 'sfx') return saveSfxToDisk(quiet, path);
     return saveMusToDisk(quiet, path);
+}
+
+/**
+ * The order assets are written in. After a colour was removed the sheet goes
+ * first: stopped between the two files, the sheet's numbers still all lie in
+ * the palette, which would not be so the other way round.
+ */
+function inSaveOrder(kinds: SaveKind[]): SaveKind[] {
+    if (!st.palRemoved) return kinds;
+    return [...kinds].sort((a, b) => Number(b === 'sheet') - Number(a === 'sheet'));
 }
 
 /** When autosave first saw each asset with unsaved edits, for edits not pushed. */
@@ -91,7 +105,18 @@ const conflicts: string[] = [];
 
 /** Whether an asset waits on a question about a change on disk. */
 function waiting(kind: SaveKind): boolean {
-    return conflicts.some((path) => assetOf(path) === kind);
+    return conflicts.some((path) => assetOf(path) === kind && holdsEdits(kind, path));
+}
+
+/**
+ * Whether the editor's unsaved edits of an asset are to the file at a path. The
+ * map editor holds one level, so edits to it are to that level's file only.
+ */
+function holdsEdits(kind: SaveKind, path: string): boolean {
+    if (!isDirty(kind)) return false;
+    if (kind !== 'map') return true;
+    const own = currentLevelFile();
+    return own !== null && normalPath(own) === normalPath(path);
 }
 
 /** Take in the files changed on disk; now: look at once, as before a save. */
@@ -116,8 +141,10 @@ export function autosave(): void {
     if (due.length > 0) {
         // A change on disk since the host last looked is asked about, not overwritten
         checkFiles(true);
-        for (const kind of due) {
+        for (const kind of inSaveOrder(due)) {
             if (!isDirty(kind) || waiting(kind)) continue;
+            // A palette with a colour fewer is not written while the sheet still counts it
+            if (kind === 'palette' && st.palRemoved && isDirty('sheet')) continue;
             saveKind(kind, true);
             // A save that failed is tried again after another delay
             dirtySince[kind] = isDirty(kind) ? now : null;
@@ -126,9 +153,15 @@ export function autosave(): void {
     savePrefs();
 }
 
+/** Where the unsaved edits of the project file at a path are kept: .dithr/unsaved-<file>. */
+function keptName(path: string): string {
+    return `.dithr/unsaved-${normalPath(path).replace(/\//g, '-')}`;
+}
+
 /** The copy kept in .dithr of an asset's unsaved edits. */
 function keptPath(kind: SaveKind): string {
-    return `.dithr/unsaved-${normalPath(fileOf(kind)).replace(/\//g, '-')}`;
+    const file = kind === 'map' ? (currentLevelFile() ?? fileOf(kind)) : fileOf(kind);
+    return keptName(file);
 }
 
 /**
@@ -137,9 +170,16 @@ function keptPath(kind: SaveKind): string {
  * its edits are kept in .dithr/ instead, as unsaved-<file>.
  */
 export function saveAssets(quitting = false): void {
+    // A selection being moved is put down first, or it would be saved lifted
+    settleSprites();
+    settleMap();
     checkFiles(true);
-    for (const kind of KINDS) {
+    for (const kind of inSaveOrder(KINDS)) {
         if (!isDirty(kind)) continue;
+        if (kind === 'palette' && st.palRemoved && isDirty('sheet')) {
+            if (quitting) saveKind(kind, true, keptPath(kind));
+            continue;
+        }
         if (!waiting(kind)) saveKind(kind, true);
         else if (quitting) saveKind(kind, true, keptPath(kind));
     }
@@ -163,7 +203,7 @@ function prefsJson(): string {
 
 /** Read the editor's settings for this project. */
 export function loadPrefs(): void {
-    const raw = sys.readFile(PREFS_FILE);
+    const raw = readText(PREFS_FILE);
     if (!raw) return;
     try {
         const prefs = JSON.parse(raw);
@@ -195,7 +235,7 @@ export function savePrefs(): void {
     // Not while a divider is dragged: once it is let go
     if (json === prefsSaved || st.dividerHeld) return;
     // Tried once per change: a folder that cannot be written is not tried every frame
-    sys.writeFile(PREFS_FILE, json);
+    writeText(PREFS_FILE, json);
     prefsSaved = json;
 }
 
@@ -250,7 +290,7 @@ function loadKind(kind: SaveKind, text: string): boolean {
 /** Load an asset file again and push it; false if it is gone or could not be read. */
 function reloadAsset(kind: SaveKind): boolean {
     const path = normalPath(fileOf(kind));
-    const text = sys.readFile(path);
+    const text = readText(path);
     if (text === undefined) {
         status(`${path} was removed`);
         return false;
@@ -260,7 +300,8 @@ function reloadAsset(kind: SaveKind): boolean {
         return false;
     }
     if (kind !== 'music') pushAsset(kind);
-    setClean(kind);
+    // The edits of a level other than the one reloaded are still to be saved
+    if (kind !== 'map' || holdsEdits(kind, path) || !isDirty(kind)) setClean(kind);
     st.invalidateCaches();
     status(`Loaded ${path} again: it changed on disk`);
     // A PNG sheet is quantised to the palette: load it again with the new colours,
@@ -275,7 +316,7 @@ function reloadAsset(kind: SaveKind): boolean {
 /** Load open code file idx again, as it is on disk. */
 function reloadCode(idx: number): void {
     const path = st.openFiles[idx].path;
-    const text = sys.readFile(path);
+    const text = readText(path);
     if (text === undefined) {
         status(`${path} was removed`);
         return;
@@ -302,7 +343,7 @@ function onFilesChanged(paths: string[]): void {
         if (conflicts.includes(path)) continue;
         const kind = assetOf(path);
         if (kind) {
-            if (isDirty(kind)) conflicts.push(path);
+            if (holdsEdits(kind, path)) conflicts.push(path);
             else reloadAsset(kind);
             continue;
         }
@@ -326,13 +367,13 @@ export function rewriteFile(path: string, edit: (text: string) => string | null)
         status(`${path} has edits that are not saved: save it first`);
         return false;
     }
-    const text = sys.readFile(path);
+    const text = readText(path);
     const changed = text === undefined ? null : edit(text);
     if (changed === null) {
         status(`Could not read ${path}`);
         return false;
     }
-    if (!sys.writeFile(path, changed)) {
+    if (!writeText(path, changed)) {
         status(`Could not write ${path}`);
         return false;
     }
@@ -345,6 +386,8 @@ export function rewriteFile(path: string, edit: (text: string) => string | null)
 
 /** Keep the editor's version of the first path asked about, or load the disk's. */
 function answer(load: boolean): void {
+    // The key that answered is still down: the next question waits for it
+    disarm('conflict');
     const path = conflicts.shift();
     if (path === undefined) return;
     const kind = assetOf(path);
@@ -367,6 +410,7 @@ export function conflictOpen(): boolean {
 
 /** Answer the open question: K keeps the editor's version, L loads the disk's. */
 export function updateConflict(): void {
+    if (!ready('conflict', [key.K, key.L])) return;
     if (key.btnp(key.K)) answer(false);
     else if (key.btnp(key.L)) answer(true);
 }

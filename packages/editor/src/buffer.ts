@@ -1,5 +1,6 @@
 // ─── Selection helpers ───────────────────────────────────────────────────────
 
+import { listFolders, listNames, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { loadSharedSettings } from './settings.js';
@@ -101,7 +102,7 @@ export function openFile(path: string) {
             return;
         }
     }
-    const data = sys.readFile(path);
+    const data = readText(path);
     if (data === undefined) {
         status(`Cannot read: ${path}`);
         return;
@@ -110,6 +111,10 @@ export function openFile(path: string) {
     let buf = data.replace(/\r\n/g, '\n').split('\n');
     if (!buf.length) buf = [''];
     const saved = buf.map((l) => l);
+    // Edits kept when the editor last closed with this file unsaved come back
+    const kept = readText(keptName(path));
+    const restored = kept !== undefined && kept.replace(/\r\n/g, '\n') !== buf.join('\n');
+    if (restored) buf = kept.replace(/\r\n/g, '\n').split('\n');
     st.openFiles.push({
         path,
         buf,
@@ -121,12 +126,53 @@ export function openFile(path: string) {
         anchor: null,
         undoStack: [],
         redoStack: [],
-        dirty: false,
+        dirty: restored,
         savedBuf: saved,
     });
     st.fileIdx = st.openFiles.length - 1;
     loadFileState(st.fileIdx);
-    status(`Opened ${path}`);
+    status(restored ? `Opened ${path} with the edits kept from last time` : `Opened ${path}`);
+}
+
+/** Where the unsaved edits of a code file are kept when the editor closes: .dithr/unsaved-<file>. */
+export function keptName(path: string): string {
+    const norm = path
+        .replace(/\\/g, '/')
+        .split('/')
+        .filter((name) => name !== '' && name !== '.')
+        .join('/');
+    return `.dithr/unsaved-${norm.replace(/\//g, '-')}`;
+}
+
+/** Whether open file idx has unsaved edits. */
+export function fileDirty(idx: number): boolean {
+    return idx === st.fileIdx ? st.dirty : !!st.openFiles[idx]?.dirty;
+}
+
+/** Write open file idx to its path; false, with a message, if it cannot be. */
+export function saveOpenFile(idx: number): boolean {
+    if (idx < 0 || idx >= st.openFiles.length) return false;
+    if (idx === st.fileIdx) storeFileState();
+    const f = st.openFiles[idx];
+    if (idx === st.fileIdx && st.fname) f.path = st.fname;
+    if (!writeText(f.path, f.buf.join('\n'))) {
+        status(`Write failed: ${f.path}`);
+        return false;
+    }
+    f.dirty = false;
+    f.savedBuf = f.buf.map((l: string) => l);
+    if (idx === st.fileIdx) {
+        st.dirty = false;
+        st.savedBuf = f.savedBuf;
+    }
+    // Edits kept from an earlier session are saved now
+    removeText(keptName(f.path));
+    status(`Saved ${f.path}`);
+    // The host does not report the editor's own writes as changes on disk
+    if (f.path.replace(/\\/g, '/').replace(/^(\.\/)+/, '') === 'cart.json') {
+        loadSharedSettings();
+    }
+    return true;
 }
 
 export function saveFile() {
@@ -134,22 +180,40 @@ export function saveFile() {
         status(`No file — open one first (${MOD_NAME}+O)`);
         return;
     }
-    const ok = sys.writeFile(st.fname, st.buf.join('\n'));
-    if (ok) {
-        st.dirty = false;
-        st.savedBuf = st.buf.map((l) => l);
-        if (st.fileIdx >= 0 && st.fileIdx < st.openFiles.length) {
-            st.openFiles[st.fileIdx].dirty = false;
-            st.openFiles[st.fileIdx].savedBuf = st.savedBuf;
-        }
-        status(`Saved ${st.fname}`);
-        // The host does not report the editor's own writes as changes on disk
-        if (st.fname.replace(/\\/g, '/').replace(/^(\.\/)+/, '') === 'cart.json') {
-            loadSharedSettings();
-        }
-    } else {
-        status(`Write failed: ${st.fname}`);
+    saveOpenFile(st.fileIdx);
+}
+
+/** Save every code file with unsaved edits; the number saved, or -1 if one could not be. */
+export function saveAllCode(): number {
+    let saved = 0;
+    for (let i = 0; i < st.openFiles.length; i++) {
+        if (!fileDirty(i)) continue;
+        if (!saveOpenFile(i)) return -1;
+        saved++;
     }
+    return saved;
+}
+
+/**
+ * Keep the unsaved edits of every code file in .dithr, as the editor closes.
+ * They come back when the file is opened again.
+ */
+export function keepUnsavedCode(): void {
+    storeFileState();
+    for (let i = 0; i < st.openFiles.length; i++) {
+        const f = st.openFiles[i];
+        if (f.dirty) writeText(keptName(f.path), f.buf.join('\n'));
+    }
+}
+
+/**
+ * Close open file idx; one with unsaved edits is asked about first (the
+ * answer is in close_ask.ts).
+ */
+export function requestClose(idx: number) {
+    if (idx < 0 || idx >= st.openFiles.length) return;
+    if (fileDirty(idx)) st.closeAsk = st.openFiles[idx].path;
+    else closeFile(idx);
 }
 
 export function openBrowser() {
@@ -159,22 +223,14 @@ export function openBrowser() {
 }
 
 export function refreshBrowser() {
-    const dirs = sys.listDirs(st.brDir);
-    const files = sys.listFiles(st.brDir);
+    const dirs = listFolders(st.brDir);
+    const files = listNames(st.brDir);
     st.brEntries = [];
     if (st.brDir) {
         st.brEntries.push({ name: '..', isDir: true });
     }
-    if (dirs) {
-        for (let i = 0; i < dirs.length; i++) {
-            st.brEntries.push({ name: dirs[i], isDir: true });
-        }
-    }
-    if (files) {
-        for (let i = 0; i < files.length; i++) {
-            st.brEntries.push({ name: files[i], isDir: false });
-        }
-    }
+    for (const name of dirs) st.brEntries.push({ name, isDir: true });
+    for (const name of files) st.brEntries.push({ name, isDir: false });
     st.brIdx = 0;
     st.brScroll = 0;
 }
