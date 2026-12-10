@@ -76,6 +76,22 @@ test("create rejects unknown options, including the removed --ts", (t) => {
     }
 });
 
+test("create shows help after a project name too", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    for (const args of [["--help"], ["game", "--help"], ["game", "-t", "platformer", "-h"]]) {
+        const result = spawnSync(process.execPath, [DITHRKIT, "create", ...args], {
+            cwd: root,
+            encoding: "utf-8",
+        });
+        assert.equal(result.status, 0, args.join(" "));
+        assert.match(result.stdout, /Usage: dithrkit create/);
+        assert.equal(result.stderr, "");
+        assert.equal(fs.existsSync(path.join(root, "game")), false);
+    }
+});
+
 test("new projects declare every package the shared ESLint config loads", (t) => {
     const config = fs.readFileSync(
         path.join(__dirname, "..", "configs", "eslint.config.js"),
