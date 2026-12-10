@@ -1898,6 +1898,29 @@ static void test_gfx_spr_batch_matches_individual(void)
         DTR_ASSERT_EQ_INT(gfx->framebuffer[i], expected[i]);
     }
 
+    // With a fill pattern set a batch is masked as single sprites are
+    {
+        int masked = 0;
+
+        dtr_gfx_fillp(gfx, 0x5A5A);
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_spr(gfx, 0, 0, 0, 1, 1, false, false);
+        dtr_gfx_spr(gfx, 0, 10, 0, 1, 1, true, false);
+        dtr_gfx_spr(gfx, 0, 20, 5, 1, 1, false, true);
+        for (int i = 0; i < 32 * 16; ++i) {
+            masked += (gfx->framebuffer[i] != expected[i]) ? 1 : 0;
+        }
+        DTR_ASSERT(masked > 0);
+        memcpy(expected, gfx->framebuffer, sizeof(expected));
+
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_spr_batch(gfx, batch_data, 3);
+        for (int i = 0; i < 32 * 16; ++i) {
+            DTR_ASSERT_EQ_INT(gfx->framebuffer[i], expected[i]);
+        }
+        dtr_gfx_fillp(gfx, 0);
+    }
+
     gfx->sheet.pixels = NULL;
     dtr_gfx_destroy(gfx);
     DTR_PASS();

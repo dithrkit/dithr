@@ -4,6 +4,12 @@
 
 ### Security
 
+- **Breaking:** on desktop, `sys.clipboardGet` hands a game the system
+  clipboard only in the frame the player presses V with Ctrl or Cmd held. At
+  any other time it returns the text the game last passed to
+  `sys.clipboardSet`. A game could read whatever the player last copied (a
+  password, say) on every frame. Read it when `key.btnp(key.V)` is true. The
+  editor is not affected.
 - `dithrkit export` and `export --init-shell` no longer write through
   symbolic links. A project folder from someone else could hold a link where
   an output file belongs (`build/web/index.html` pointing at a file in your
@@ -67,6 +73,11 @@
 
 ### Fixed
 
+- `gfx.sprBatch` ignored the `gfx.fillp` pattern, so a batch drew solid where
+  `gfx.spr` drew the pattern. A batch under a fill pattern now draws like
+  `gfx.spr`, at that speed.
+- Two carts running in one page shared the text of `sys.clipboardSet`. Each
+  cart now gets back only its own.
 - The editor no longer saves over a project file it could not load. A
   `map.json`, `sfx.json` or `music.json` that is not valid JSON (a merge
   marker, a trailing comma), or a `sprites.hex`, `flags.hex` or `palette.hex`

@@ -713,50 +713,70 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 // Clipboard
 // ------------------------------------------------------------------
 
-#if defined(__EMSCRIPTEN__)
-// The last text the cart set; the browser's clipboard is never read
-static char *prv_web_clipboard;
+#if !defined(__EMSCRIPTEN__)
+/*
+ * True in the frame the player presses V with Ctrl or Cmd held: the paste
+ * shortcut. A cart can't set key state, so this is the player asking for a
+ * paste. Holding the keys down is one paste, not one per frame.
+ */
+static bool prv_paste_pressed(dtr_console_t *con)
+{
+    if (con->keys == NULL || !dtr_key_btnp(con->keys, DTR_KEY_V)) {
+        return false;
+    }
+    return dtr_key_btn(con->keys, DTR_KEY_LCTRL) || dtr_key_btn(con->keys, DTR_KEY_RCTRL) ||
+           dtr_key_btn(con->keys, DTR_KEY_LGUI) || dtr_key_btn(con->keys, DTR_KEY_RGUI);
+}
 #endif
 
+/*
+ * A cart reads the system clipboard only in the frame the player presses the
+ * paste shortcut; at any other time it gets back the text it last set itself. The
+ * editor always reads the system clipboard. On the web the browser's
+ * clipboard is never read.
+ */
 static JSValue
 js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    dtr_console_t *con;
+
     (void)this_val;
     (void)argc;
     (void)argv;
-#if defined(__EMSCRIPTEN__)
-    // A web cart can't read the browser's clipboard, only the text it set itself
-    return JS_NewString(ctx, prv_web_clipboard != NULL ? prv_web_clipboard : "");
-#else
-    char   *text;
-    JSValue result;
+    con = dtr_api_get_console(ctx);
+#if !defined(__EMSCRIPTEN__)
+    if (con->is_editor || prv_paste_pressed(con)) {
+        char   *text;
+        JSValue result;
 
-    text = SDL_GetClipboardText();
-    if (text == NULL) {
-        return JS_NewString(ctx, "");
+        text = SDL_GetClipboardText();
+        if (text == NULL) {
+            return JS_NewString(ctx, "");
+        }
+        result = JS_NewString(ctx, text);
+        SDL_free(text);
+        return result;
     }
-    result = JS_NewString(ctx, text);
-    SDL_free(text);
-    return result;
 #endif
+    return JS_NewString(ctx, con->clipboard != NULL ? con->clipboard : "");
 }
 
 static JSValue
 js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    const char *text;
+    dtr_console_t *con;
+    const char    *text;
 
     (void)this_val;
     if (argc < 1) {
         return JS_UNDEFINED;
     }
+    con  = dtr_api_get_console(ctx);
     text = JS_ToCString(ctx, argv[0]);
     if (text != NULL) {
         SDL_SetClipboardText(text);
-#if defined(__EMSCRIPTEN__)
-        SDL_free(prv_web_clipboard);
-        prv_web_clipboard = SDL_strdup(text);
-#endif
+        SDL_free(con->clipboard);
+        con->clipboard = SDL_strdup(text);
         JS_FreeCString(ctx, text);
     }
     return JS_UNDEFINED;

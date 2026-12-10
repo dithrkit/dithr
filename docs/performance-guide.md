@@ -95,6 +95,8 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
   batch and remaps each tile through the palette once per call, so every
   sprite row is a 16-pixel SIMD masked copy (flipped or not). Keep sprite
   positions in the batch array itself so `_draw` doesn't repack it.
+  With a `gfx.fillp` pattern set, a batch draws each sprite as `gfx.spr`
+  does, pixel by pixel.
 - A sprite wholly outside the clip rectangle is rejected before any pixel
   is touched, so you don't need to cull single sprites. A partly visible
   one is clipped to its visible rows and columns. With thousands of
