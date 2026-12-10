@@ -1661,9 +1661,13 @@ export function drawMapEditor() {
     const visRows = Math.ceil(view.h / ts) + 1;
 
     // ── Map viewport: tiles in the content layer ──
+    // map.draw cuts tiles of the cart's tile size from the sheet: only the editor's own size will do
+    const engineDraws =
+        sys.config('sprites.tile_w') === MAP_TILE_PX &&
+        sys.config('sprites.tile_h') === MAP_TILE_PX;
     const drawTiles = (li: number) => {
         // At one pixel to a pixel the engine draws the whole layer in one call
-        if (ts === MAP_TILE_PX && sheetCols > 0) {
+        if (engineDraws && ts === MAP_TILE_PX && sheetCols > 0) {
             map.draw(st.mapCamX, st.mapCamY, view.x, view.y, visCols, visRows, li);
             return;
         }

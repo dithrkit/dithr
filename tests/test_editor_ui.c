@@ -2985,6 +2985,32 @@ static void test_resize_undo_with_a_narrow_layer(void)
     DTR_PASS();
 }
 
+// At zoom 1 the map is drawn by the engine, but only for tiles of the editor's size
+static void test_map_draw_needs_the_editor_tile_size(void)
+{
+    static const char *const COUNT =
+        "globalThis.drawn = 0; const orig = map.draw; "
+        "map.draw = (...a) => { globalThis.drawn++; return orig(...a); }; 0";
+    dtr_console_t *con;
+
+    con = prv_open();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con, COUNT);
+    prv_frames(con, 2);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "globalThis.drawn")) > 0);
+    prv_close(con);
+
+    // A cart whose tiles are 16 pixels is drawn tile by tile by the editor
+    con = prv_open_project(
+        "{\"code\": \"dist/main.js\", \"sprites\": {\"tileW\": 16, \"tileH\": 16}}");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con, COUNT);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "globalThis.drawn"), "0");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A level that cannot be made does not stay listed in cart.json
 static void test_failed_level_is_not_listed(void)
 {
@@ -3358,6 +3384,7 @@ int main(void)
     DTR_RUN_TEST(test_level_file_changes_on_disk);
     DTR_RUN_TEST(test_resize_undo_with_a_narrow_layer);
     DTR_RUN_TEST(test_failed_level_is_not_listed);
+    DTR_RUN_TEST(test_map_draw_needs_the_editor_tile_size);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_close_asks_and_save_all);
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);

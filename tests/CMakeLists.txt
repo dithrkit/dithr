@@ -171,6 +171,9 @@ if (NOT EMSCRIPTEN)
     )
 endif()
 
+# CI sets this: the editor suites it names must build, not be left out
+option(DTR_REQUIRE_EDITOR_UI_TESTS "Fail the configure step when test_editor_ui cannot be built" OFF)
+
 # --- Editor JS tests that run the editor's own source ---
 # Each module listed is bundled by esbuild into a script that defines a global
 # (name = file name in CamelCase), loaded before the test file that uses it.
@@ -201,6 +204,8 @@ if (NOT EMSCRIPTEN)
         add_custom_target(editor_js_real DEPENDS ${_js_real_outputs})
         add_dependencies(test_editor_js editor_js_real)
         target_compile_definitions(test_editor_js PRIVATE JS_REAL_DIR="${_js_real_dir}")
+    elseif (DTR_REQUIRE_EDITOR_UI_TESTS)
+        message(FATAL_ERROR "test_editor_js cannot bundle the editor's source: run `npm ci` in packages/editor")
     else()
         message(STATUS "test_editor_js: tests of the editor's own source skipped (no esbuild)")
     endif()
@@ -214,7 +219,6 @@ endif()
 # links the dev core library. When any of these is missing the
 # suite is left out, unless DTR_REQUIRE_EDITOR_UI_TESTS makes that an error
 # (CI sets it).
-option(DTR_REQUIRE_EDITOR_UI_TESTS "Fail the configure step when test_editor_ui cannot be built" OFF)
 set(DTR_EDITOR_UI_TESTS OFF)
 if (NOT EMSCRIPTEN)
     find_program(DTR_ESBUILD esbuild
