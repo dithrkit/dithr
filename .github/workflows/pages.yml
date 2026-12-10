@@ -26,11 +26,15 @@ jobs:
               with:
                   node-version: 26
                   cache: npm
-                  cache-dependency-path: examples/*/package-lock.json
+                  cache-dependency-path: |
+                      examples/*/package-lock.json
+                      packages/sdk/package-lock.json
 
             - name: Export each example as a cart file
               run: |
                   mkdir -p site/carts
+                  # The SDK bundles with its own esbuild, not the example's
+                  npm ci --ignore-scripts --prefix packages/sdk
                   for example in lamplighter hello_world tilemap platformer spritemark synth_demo touch_demo; do
                     (
                       cd "examples/$example"
