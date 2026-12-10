@@ -11,6 +11,7 @@
 #include "event.h"
 #include "runtime.h"
 #include "test_harness.h"
+#include "test_save_dir.h"
 
 #include <SDL3/SDL.h>
 
@@ -269,6 +270,70 @@ static void test_event_error_leaves_nothing_pending(void)
 }
 
 // ------------------------------------------------------------------
+// A binding that carries on after the cart's code threw inside it
+// ------------------------------------------------------------------
+
+/*
+ * The limit stops a valueOf or a getter that never returns, but the binding
+ * that called it reads a default and returns: a loop of such calls must end.
+ */
+static void test_stuck_argument_is_stopped(void)
+{
+    static const char *const CARTS[] = {
+        "globalThis._update = () => {"
+        "  for (;;) gfx.pset({ valueOf() { for (;;) {} } }, 0, 0);"
+        "};",
+        "globalThis._update = () => {"
+        "  for (;;) ui.press('a', { get x() { for (;;) {} }, y: 0, w: 1, h: 1 });"
+        "};",
+        "globalThis._update = () => {"
+        "  for (;;) { try { math.flr({ valueOf() { for (;;) {} } }); } catch (err) {} }"
+        "};",
+        // The binding goes on to another argument, which throws what a catch can take
+        "globalThis._update = () => {"
+        "  for (;;) {"
+        "    try {"
+        "      ui.press({ toString() { throw 1; } }, { x: 0, y: 0, w: 1, h: 1 },"
+        "               { valueOf() { for (;;) {} } });"
+        "    } catch (err) {}"
+        "  }"
+        "};",
+    };
+
+    for (size_t idx = 0; idx < SDL_arraysize(CARTS); ++idx) {
+        dtr_console_t *con;
+        uint64_t       took;
+
+        con = prv_run_frame(CARTS[idx], 150, &took);
+        DTR_ASSERT(con->runtime->error_active);
+        DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
+        DTR_ASSERT(took < 4000);
+        dtr_console_destroy(con);
+    }
+    DTR_PASS();
+}
+
+/** What an argument threw inside one binding does not come out of a later one */
+static void test_binding_leaves_no_exception(void)
+{
+    dtr_console_t *con;
+    uint64_t       took;
+
+    con = prv_run_frame("globalThis._update = () => {"
+                        "  const bad = { valueOf() { throw new Error('old'); } };"
+                        "  ui.press('a', { x: bad, y: 0, w: 1, h: 1 });"
+                        "  globalThis.left = mus.set(0, 5) === false ? 1 : 0;"
+                        "};",
+                        2000,
+                        &took);
+    DTR_ASSERT(!con->runtime->error_active);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "left"), 1);
+    DTR_ASSERT(!JS_HasException(con->runtime->ctx));
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Paths that do not fit are refused, not cut short
 // ------------------------------------------------------------------
 
@@ -328,6 +393,7 @@ static void test_map_list_over_budget(void)
 int main(void)
 {
     DTR_TEST_BEGIN("limits");
+    dtr_test_use_save_dir();
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         fprintf(stderr, "  SKIP SDL_Init failed (no dummy drivers?): %s\n", SDL_GetError());
@@ -340,6 +406,8 @@ int main(void)
     DTR_RUN_TEST(test_particle_burst_is_bounded);
     DTR_RUN_TEST(test_sprite_batch_is_stopped);
     DTR_RUN_TEST(test_event_error_leaves_nothing_pending);
+    DTR_RUN_TEST(test_stuck_argument_is_stopped);
+    DTR_RUN_TEST(test_binding_leaves_no_exception);
     DTR_RUN_TEST(test_long_cart_path_refused);
     DTR_RUN_TEST(test_map_list_over_budget);
 

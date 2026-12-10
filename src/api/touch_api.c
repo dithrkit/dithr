@@ -84,7 +84,7 @@ void dtr_touch_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_touch_funcs, countof(js_touch_funcs));
+    dtr_api_set_functions(ctx, ns, js_touch_funcs, (int32_t)countof(js_touch_funcs));
 
     JS_SetPropertyStr(ctx, ns, "MAX_FINGERS", JS_NewInt32(ctx, DTR_MAX_FINGERS));
 

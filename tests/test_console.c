@@ -14,6 +14,7 @@
 #include "mouse.h"
 #include "runtime.h"
 #include "test_harness.h"
+#include "test_save_dir.h"
 #include "test_zip_writer.h"
 
 #include <SDL3/SDL.h>
@@ -2086,7 +2087,7 @@ static void test_console_quit_keeps_unreadable_save(void)
     DTR_ASSERT_NOT_NULL(con);
     dtr_cart_save_folder(con->cart, folder, sizeof(folder));
     dtr_console_destroy(con);
-    dir = SDL_GetPrefPath("dithr", folder);
+    dir = dtr_cart_save_root(folder);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     (void)SDL_RemovePath(file);
@@ -2587,6 +2588,7 @@ static void test_console_cart_fullscreen(void)
 int main(void)
 {
     DTR_TEST_BEGIN("console");
+    dtr_test_use_save_dir();
 
     // NULL safety — no SDL init required
     DTR_RUN_TEST(test_console_destroy_null);

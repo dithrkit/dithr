@@ -173,7 +173,7 @@ void dtr_input_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_input_funcs, countof(js_input_funcs));
+    dtr_api_set_functions(ctx, ns, js_input_funcs, (int32_t)countof(js_input_funcs));
 
     JS_SetPropertyStr(ctx, ns, "KEY", JS_NewInt32(ctx, DTR_BIND_KEY));
     JS_SetPropertyStr(ctx, ns, "PAD_BTN", JS_NewInt32(ctx, DTR_BIND_PAD_BTN));

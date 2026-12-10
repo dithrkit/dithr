@@ -1644,6 +1644,6 @@ void dtr_ui_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_ui_funcs, countof(js_ui_funcs));
+    dtr_api_set_functions(ctx, ns, js_ui_funcs, (int32_t)countof(js_ui_funcs));
     JS_SetPropertyStr(ctx, global, "ui", ns);
 }
