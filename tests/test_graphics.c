@@ -1486,6 +1486,86 @@ DTR_GFX_TEST(test_gfx_print_scaled, 64, 64)
     DTR_PASS();
 }
 
+/*
+ * Scaled text against a model: the text at scale 1, each of its pixels made
+ * a block, cut by the clip rectangle and by the fill pattern as a filled
+ * rectangle is.
+ */
+static void test_gfx_print_scaled_matches_model(void)
+{
+    enum { TXT_W = 160, TXT_H = 96 };
+    static const int32_t SCALES[] = {2, 3, 4, 5, 7, 16};
+    static const char    TEXT[]   = "Ag#\nq1";
+    dtr_graphics_t      *gfx      = dtr_gfx_create(TXT_W, TXT_H);
+    dtr_graphics_t      *one      = dtr_gfx_create(TXT_W, TXT_H);
+    dtr_graphics_t      *fill     = dtr_gfx_create(TXT_W, TXT_H);
+
+    DTR_ASSERT(gfx != NULL && one != NULL && fill != NULL);
+    for (int32_t size = 0; size < DTR_FONT_SIZE_COUNT; ++size) {
+        dtr_gfx_font_size(gfx, (dtr_font_size_t)size);
+        dtr_gfx_font_size(one, (dtr_font_size_t)size);
+        dtr_gfx_cls(one, 0);
+        dtr_gfx_print(one, TEXT, 0, 0, 1);
+
+        for (size_t pick = 0; pick < sizeof(SCALES) / sizeof(SCALES[0]); ++pick) {
+            int32_t scale = SCALES[pick];
+
+            for (int32_t pass = 0; pass < 6; ++pass) {
+                int32_t  pos_x   = (pass == 3) ? -7 : 3;
+                int32_t  pos_y   = (pass == 3) ? -5 : 2;
+                int32_t  cam_x   = (pass == 1 || pass == 5) ? 5 : 0;
+                int32_t  cam_y   = (pass == 1 || pass == 5) ? -3 : 0;
+                int32_t  clip_x  = 0;
+                int32_t  clip_y  = 0;
+                int32_t  clip_w  = TXT_W;
+                int32_t  clip_h  = TXT_H;
+                uint16_t pattern = (pass == 2 || pass >= 4) ? 0xA5C3u : 0;
+
+                if (pass == 1 || pass == 4) {
+                    clip_x = 11;
+                    clip_y = 6;
+                    clip_w = 57;
+                    clip_h = 31;
+                }
+                dtr_gfx_clip(gfx, clip_x, clip_y, clip_w, clip_h);
+                dtr_gfx_camera(gfx, cam_x, cam_y);
+                dtr_gfx_fillp(gfx, 0);
+                dtr_gfx_clip_reset(gfx);
+                dtr_gfx_cls(gfx, 13);
+                dtr_gfx_clip(gfx, clip_x, clip_y, clip_w, clip_h);
+                dtr_gfx_fillp(gfx, pattern);
+                dtr_gfx_print_scaled(gfx, TEXT, pos_x, pos_y, 7, scale);
+
+                // Where the pattern lets a pixel through
+                dtr_gfx_cls(fill, 0);
+                dtr_gfx_fillp(fill, pattern);
+                dtr_gfx_rectfill(fill, 0, 0, TXT_W - 1, TXT_H - 1, 1);
+
+                for (int32_t scr_y = 0; scr_y < TXT_H; ++scr_y) {
+                    for (int32_t scr_x = 0; scr_x < TXT_W; ++scr_x) {
+                        int32_t off_x = scr_x + cam_x - pos_x;
+                        int32_t off_y = scr_y + cam_y - pos_y;
+                        uint8_t want  = 13;
+
+                        if (off_x >= 0 && off_y >= 0 && off_x / scale < TXT_W &&
+                            off_y / scale < TXT_H && scr_x >= clip_x && scr_x < clip_x + clip_w &&
+                            scr_y >= clip_y && scr_y < clip_y + clip_h &&
+                            one->framebuffer[((off_y / scale) * TXT_W) + (off_x / scale)] != 0 &&
+                            fill->framebuffer[(scr_y * TXT_W) + scr_x] != 0) {
+                            want = 7;
+                        }
+                        DTR_ASSERT_EQ_INT(gfx->framebuffer[(scr_y * TXT_W) + scr_x], want);
+                    }
+                }
+            }
+        }
+    }
+    dtr_gfx_destroy(fill);
+    dtr_gfx_destroy(one);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 DTR_GFX_TEST(test_gfx_print_scaled_custom_font, 32, 32)
 {
     // A 2x2 font of one glyph, '!': a diagonal
@@ -4364,6 +4444,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_print_newline);
     DTR_RUN_TEST(test_gfx_print_empty);
     DTR_RUN_TEST(test_gfx_print_scaled);
+    DTR_RUN_TEST(test_gfx_print_scaled_matches_model);
     DTR_RUN_TEST(test_gfx_print_scaled_custom_font);
     DTR_RUN_TEST(test_gfx_font_sizes);
     DTR_RUN_TEST(test_gfx_spr_basic);

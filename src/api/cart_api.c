@@ -24,8 +24,10 @@ static JSValue js_cart_save(JSContext *ctx, JSValueConst this_val, int argc, JSV
     value = JS_ToCString(ctx, argv[1]);
 
     if (key != NULL && value != NULL) {
-        dtr_cart_save(CART(ctx), key, value);
-        CART(ctx)->save_dirty = true; // written once per frame, see dtr_cart_persist_flush
+        // Written once per frame, and only when something changed: see dtr_cart_persist_flush
+        if (dtr_cart_save(CART(ctx), key, value)) {
+            CART(ctx)->save_dirty = true;
+        }
     }
 
     if (key != NULL) {
@@ -95,8 +97,9 @@ static JSValue js_cart_delete(JSContext *ctx, JSValueConst this_val, int argc, J
         return JS_UNDEFINED;
     }
 
-    dtr_cart_delete_key(CART(ctx), key);
-    CART(ctx)->save_dirty = true;
+    if (dtr_cart_delete_key(CART(ctx), key)) {
+        CART(ctx)->save_dirty = true;
+    }
     JS_FreeCString(ctx, key);
     return JS_UNDEFINED;
 }
@@ -112,8 +115,9 @@ static JSValue js_cart_dset(JSContext *ctx, JSValueConst this_val, int argc, JSV
     slot  = dtr_api_opt_int(ctx, argc, argv, 0, 0);
     value = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
 
-    dtr_cart_dset(CART(ctx), slot, value);
-    CART(ctx)->save_dirty = true;
+    if (dtr_cart_dset(CART(ctx), slot, value)) {
+        CART(ctx)->save_dirty = true;
+    }
     return JS_UNDEFINED;
 }
 

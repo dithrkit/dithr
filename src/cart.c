@@ -643,19 +643,25 @@ static int32_t prv_find_key(dtr_cart_t *cart, const char *key)
     return -1;
 }
 
-void dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
+bool dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
 {
+    char    stored[DTR_CART_VAL_LEN];
     int32_t idx;
 
     idx = prv_find_key(cart, key);
     if (idx >= 0) {
-        SDL_utf8strlcpy(cart->kv_values[idx], value, sizeof(cart->kv_values[idx]));
-        return;
+        // Compare the value as it would be stored: a long one is cut short
+        SDL_utf8strlcpy(stored, value, sizeof(stored));
+        if (SDL_strcmp(cart->kv_values[idx], stored) == 0) {
+            return false;
+        }
+        SDL_strlcpy(cart->kv_values[idx], stored, sizeof(cart->kv_values[idx]));
+        return true;
     }
 
     if (cart->kv_count >= DTR_CART_MAX_KV) {
         SDL_Log("Cart persistence: max keys reached");
-        return;
+        return false;
     }
 
     // Truncate on a character boundary: a split UTF-8 sequence would make
@@ -664,6 +670,7 @@ void dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
     SDL_utf8strlcpy(
         cart->kv_values[cart->kv_count], value, sizeof(cart->kv_values[cart->kv_count]));
     ++cart->kv_count;
+    return true;
 }
 
 const char *dtr_cart_load_key(dtr_cart_t *cart, const char *key)
@@ -682,13 +689,13 @@ bool dtr_cart_has_key(dtr_cart_t *cart, const char *key)
     return prv_find_key(cart, key) >= 0;
 }
 
-void dtr_cart_delete_key(dtr_cart_t *cart, const char *key)
+bool dtr_cart_delete_key(dtr_cart_t *cart, const char *key)
 {
     int32_t idx;
 
     idx = prv_find_key(cart, key);
     if (idx < 0) {
-        return;
+        return false;
     }
 
     // Compact: move last entry into removed slot
@@ -698,17 +705,24 @@ void dtr_cart_delete_key(dtr_cart_t *cart, const char *key)
         SDL_strlcpy(
             cart->kv_values[idx], cart->kv_values[cart->kv_count], sizeof(cart->kv_values[idx]));
     }
+    return true;
 }
 
 // ------------------------------------------------------------------
 // Data-slot persistence (dset/dget)
 // ------------------------------------------------------------------
 
-void dtr_cart_dset(dtr_cart_t *cart, int32_t slot, double value)
+bool dtr_cart_dset(dtr_cart_t *cart, int32_t slot, double value)
 {
-    if (slot >= 0 && slot < DTR_CART_MAX_DSLOTS) {
-        cart->dslots[slot] = value;
+    if (slot < 0 || slot >= DTR_CART_MAX_DSLOTS) {
+        return false;
     }
+    // By its bytes: NaN is then equal to itself, and -0 differs from 0 as it does in the file
+    if (SDL_memcmp(&cart->dslots[slot], &value, sizeof(value)) == 0) {
+        return false;
+    }
+    cart->dslots[slot] = value;
+    return true;
 }
 
 double dtr_cart_dget(dtr_cart_t *cart, int32_t slot)
@@ -940,8 +954,9 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     bool wrote;
 
     /*
-     * A failed write is not retried every frame: the next cart.save/dset marks
-     * the data dirty again, and closing the cart tries once more
+     * A failed write is not retried every frame. It is tried again when a
+     * cart.save/dset next changes the data, when the app goes to the
+     * background, and when the cart closes: see dtr_cart_persist_close.
      */
     cart->save_dirty     = false;
     wrote                = prv_persist_write(cart);

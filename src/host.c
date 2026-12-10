@@ -1648,12 +1648,13 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
              * Under SDL main callbacks only TERMINATING and the background events are
              * dispatched at once; WINDOW_HIDDEN is queued and arrives with the next event
              * pass, so the end-of-frame flush is what covers a tab hidden right after a save.
+             * A write that failed earlier is tried again here, as it is when the cart closes.
              */
             for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
                 dtr_console_t *prog_con = host->programs[idx].con;
 
                 if (prog_con != NULL && !prog_con->is_editor) {
-                    dtr_cart_persist_flush(prog_con->cart);
+                    dtr_cart_persist_close(prog_con->cart);
                 }
             }
             break;

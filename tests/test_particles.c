@@ -113,6 +113,64 @@ static void test_pool_full(void)
     DTR_PASS();
 }
 
+static void test_emit_takes_lowest_free_slot(void)
+{
+    dtr_particles_t     *p = dtr_particles_create();
+    dtr_particle_spawn_t spawn;
+    uint32_t             seed = 3u;
+
+    memset(&spawn, 0, sizeof(spawn));
+    spawn.size = 1;
+
+    /*
+     * Random bursts and lifetimes, checked against a plain scan from slot 0:
+     * every emit lands in the lowest inactive slot, whatever died before it.
+     */
+    for (int32_t round = 0; round < 400; ++round) {
+        int32_t burst;
+
+        seed  = seed * 1664525u + 1013904223u;
+        burst = (int32_t)((seed >> 16) % 90u);
+        for (int32_t n = 0; n < burst; ++n) {
+            int32_t want = -1;
+            int32_t got;
+
+            for (int32_t i = 0; i < CONSOLE_MAX_PARTICLES; ++i) {
+                if (!p->pool[i].active) {
+                    want = i;
+                    break;
+                }
+            }
+            seed       = seed * 1664525u + 1013904223u;
+            spawn.life = 0.05f + (float)((seed >> 16) % 40u) * 0.1f;
+            got        = dtr_particles_emit(p, &spawn);
+            DTR_ASSERT_EQ_INT(got, want);
+        }
+        dtr_particles_tick(p, 0.1f);
+        if (round == 250) {
+            dtr_particles_clear(p);
+            DTR_ASSERT_EQ_INT(dtr_particles_emit(p, &spawn), 0);
+        }
+    }
+
+    // Fill it, be turned away, then free one slot in the middle
+    while (dtr_particles_emit(p, &spawn) >= 0) {}
+    DTR_ASSERT_EQ_INT(dtr_particles_count(p), CONSOLE_MAX_PARTICLES);
+    DTR_ASSERT_EQ_INT(dtr_particles_emit(p, &spawn), -1);
+    p->pool[500].life = 0.01f;
+    for (int32_t i = 0; i < CONSOLE_MAX_PARTICLES; ++i) {
+        if (i != 500) {
+            p->pool[i].life = 50.0f;
+        }
+    }
+    dtr_particles_tick(p, 0.02f);
+    DTR_ASSERT_EQ_INT(dtr_particles_emit(p, &spawn), 500);
+    DTR_ASSERT_EQ_INT(dtr_particles_emit(p, &spawn), -1);
+
+    dtr_particles_destroy(p);
+    DTR_PASS();
+}
+
 static void test_clear(void)
 {
     dtr_particles_t     *p;
@@ -187,6 +245,7 @@ int main(void)
     DTR_RUN_TEST(test_tick_integration);
     DTR_RUN_TEST(test_tick_expires);
     DTR_RUN_TEST(test_pool_full);
+    DTR_RUN_TEST(test_emit_takes_lowest_free_slot);
     DTR_RUN_TEST(test_clear);
     DTR_RUN_TEST(test_lerp_color);
     DTR_RUN_TEST(test_drag_decays_velocity);
