@@ -203,6 +203,7 @@ static void prv_layout_views(dtr_host_t *host)
 }
 
 static SDL_Texture *prv_new_texture(SDL_Renderer *renderer, int32_t width, int32_t height);
+static void         prv_upload(dtr_host_program_t *prog);
 
 #if DEV_BUILD
 int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h)
@@ -292,6 +293,9 @@ static void prv_fit_editor(dtr_host_t *host)
     if (texture != NULL) {
         SDL_DestroyTexture(prog->texture);
         prog->texture = texture;
+        // A new streaming texture holds nothing defined until it is written: the editor
+        // may not run (and upload) before another program's frame presents the window
+        prv_upload(prog);
     }
     host->ui_scale_now = scale;
     dtr_event_emit(con->events, "sys:resize", JS_UNDEFINED);
@@ -1636,6 +1640,24 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
     }
 
     switch (event->type) {
+        case SDL_EVENT_WINDOW_HIDDEN:
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        case SDL_EVENT_TERMINATING:
+            /*
+             * A hidden tab or a backgrounded app may never run another frame: save now.
+             * Under SDL main callbacks only TERMINATING and the background events are
+             * dispatched at once; WINDOW_HIDDEN is queued and arrives with the next event
+             * pass, so the end-of-frame flush is what covers a tab hidden right after a save.
+             */
+            for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+                dtr_console_t *prog_con = host->programs[idx].con;
+
+                if (prog_con != NULL && !prog_con->is_editor) {
+                    dtr_cart_persist_flush(prog_con->cart);
+                }
+            }
+            break;
+
         case SDL_EVENT_QUIT:
 #ifdef __APPLE__
             /*

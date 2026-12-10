@@ -1038,10 +1038,9 @@ js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 // ------------------------------------------------------------------
 
 typedef struct {
-    JSContext  *ctx;
-    JSValue     arr;
-    uint32_t    idx;
-    const char *base;
+    JSContext *ctx;
+    JSValue    arr;
+    uint32_t   idx;
 } prv_list_dirs_ctx_t;
 
 static SDL_EnumerationResult
@@ -1101,10 +1100,9 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
         JS_FreeCString(ctx, rel);
     }
 
-    ld.ctx  = ctx;
-    ld.arr  = JS_NewArray(ctx);
-    ld.idx  = 0;
-    ld.base = full;
+    ld.ctx = ctx;
+    ld.arr = JS_NewArray(ctx);
+    ld.idx = 0;
 
     SDL_EnumerateDirectory(full, prv_list_dirs_cb, &ld);
     return ld.arr;

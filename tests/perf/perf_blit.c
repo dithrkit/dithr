@@ -4,7 +4,8 @@
  *
  * Measures \c dtr_gfx_spr in three scenarios that exercise the
  * 8-wide unrolled blit-span code path: forward, flipped, and a
- * mixed batch.  Run with `ctest -L perf` after a Release build.
+ * mixed batch, plus the rotated and affine sprite paths.  Run with `ctest -L perf` after a Release
+ * build.
  */
 
 #include "graphics.h"
@@ -58,6 +59,17 @@ int main(void)
             int32_t y = (i * 11) & (FB_H - 1);
             dtr_gfx_spr(gfx, i & 0xFF, x, y, 1, 1, (i & 1) != 0, false);
         }
+    });
+
+    DTR_BENCH(
+        "sprRot 8x8 (single)", 100000, 500, { dtr_gfx_spr_rot(gfx, 1, 100, 80, 0.7f, 4, 4); });
+
+    DTR_BENCH("sprAffine 8x8 scale 2 (single)", 100000, 500, {
+        dtr_gfx_spr_affine(gfx, 1, 100, 80, 0.0f, 0.0f, 2.0f, 0.0f);
+    });
+
+    DTR_BENCH("sprAffine 8x8 shrunk and skewed (single)", 100000, 500, {
+        dtr_gfx_spr_affine(gfx, 1, 100, 80, 4.0f, 4.0f, 0.5f, 0.2f);
     });
 
     dtr_gfx_destroy(gfx);

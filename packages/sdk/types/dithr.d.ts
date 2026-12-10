@@ -195,10 +195,10 @@ interface DithrGfx {
 
     // Indexed tilemap
     tilemap(
-        tiles: number[],
+        tiles: number[] | Uint8Array,
         mapW: number,
         mapH: number,
-        colors: number[],
+        colors: number[] | Uint8Array,
         tileW?: number,
         tileH?: number,
     ): void;

@@ -43,7 +43,30 @@ bool dtr_ui_group_push(dtr_ui_t *ui, dtr_ui_rect_t rect, bool clip)
     ui->depth++;
 
     if (clip && ui->gfx != NULL) {
-        dtr_gfx_clip(ui->gfx, rect.pos_x, rect.pos_y, rect.width, rect.height);
+        int64_t x0;
+        int64_t y0;
+        int64_t x1;
+        int64_t y1;
+
+        entry->saved_clip =
+            dtr_ui_rect(ui->gfx->clip_x, ui->gfx->clip_y, ui->gfx->clip_w, ui->gfx->clip_h);
+
+        // Only ever narrow the clip in force, never widen it
+        x0 = rect.pos_x > ui->gfx->clip_x ? rect.pos_x : ui->gfx->clip_x;
+        y0 = rect.pos_y > ui->gfx->clip_y ? rect.pos_y : ui->gfx->clip_y;
+        x1 = (int64_t)rect.pos_x + rect.width;
+        y1 = (int64_t)rect.pos_y + rect.height;
+        if (x1 > (int64_t)ui->gfx->clip_x + ui->gfx->clip_w) {
+            x1 = (int64_t)ui->gfx->clip_x + ui->gfx->clip_w;
+        }
+        if (y1 > (int64_t)ui->gfx->clip_y + ui->gfx->clip_h) {
+            y1 = (int64_t)ui->gfx->clip_y + ui->gfx->clip_h;
+        }
+        dtr_gfx_clip(ui->gfx,
+                     (int32_t)x0,
+                     (int32_t)y0,
+                     (int32_t)(x1 > x0 ? x1 - x0 : 0),
+                     (int32_t)(y1 > y0 ? y1 - y0 : 0));
     }
     return true;
 }
@@ -60,13 +83,12 @@ void dtr_ui_group_pop(dtr_ui_t *ui)
     entry = &ui->stack[ui->depth];
 
     if (entry->clip_applied && ui->gfx != NULL) {
-        if (ui->depth > 0) {
-            // Restore parent clip
-            dtr_ui_rect_t pr = ui->stack[ui->depth - 1].rect;
-            dtr_gfx_clip(ui->gfx, pr.pos_x, pr.pos_y, pr.width, pr.height);
-        } else {
-            dtr_gfx_clip_reset(ui->gfx);
-        }
+        // Put back exactly the clip that was in force at push
+        dtr_gfx_clip(ui->gfx,
+                     entry->saved_clip.pos_x,
+                     entry->saved_clip.pos_y,
+                     entry->saved_clip.width,
+                     entry->saved_clip.height);
     }
 }
 

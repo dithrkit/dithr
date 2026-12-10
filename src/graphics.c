@@ -2623,6 +2623,15 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
     }
 }
 
+/** Clamp a 64-bit value into the int32 range. */
+static int32_t prv_clamp_i32(int64_t val)
+{
+    if (val < INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (val > INT32_MAX) ? INT32_MAX : (int32_t)val;
+}
+
 void dtr_gfx_sspr(dtr_graphics_t *gfx,
                   int32_t         sx,
                   int32_t         sy,
@@ -2648,8 +2657,8 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
     {
         int32_t        dst_x0;
         int32_t        dst_y0;
-        int32_t        dst_x1;
-        int32_t        dst_y1;
+        int64_t        dst_x1;
+        int64_t        dst_y1;
         int32_t        clip_l;
         int32_t        clip_t;
         int32_t        clip_r;
@@ -2658,8 +2667,8 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
         int32_t        vis_y0;
         int32_t        vis_x1;
         int32_t        vis_y1;
-        int32_t        step_x;
-        int32_t        step_y;
+        int64_t        step_x;
+        int64_t        step_y;
         int32_t        fb_w;
         uint16_t       pat;
         const bool    *transp;
@@ -2667,8 +2676,8 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
 
         dst_x0 = prv_screen_x(gfx, dx);
         dst_y0 = prv_screen_y(gfx, dy);
-        dst_x1 = dst_x0 + dw - 1;
-        dst_y1 = dst_y0 + dh - 1;
+        dst_x1 = (int64_t)dst_x0 + dw - 1;
+        dst_y1 = (int64_t)dst_y0 + dh - 1;
 
         prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
@@ -2678,12 +2687,12 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
 
         vis_x0 = (dst_x0 > clip_l) ? dst_x0 : clip_l;
         vis_y0 = (dst_y0 > clip_t) ? dst_y0 : clip_t;
-        vis_x1 = (dst_x1 < clip_r) ? dst_x1 : clip_r;
-        vis_y1 = (dst_y1 < clip_b) ? dst_y1 : clip_b;
+        vis_x1 = (dst_x1 < clip_r) ? (int32_t)dst_x1 : clip_r;
+        vis_y1 = (dst_y1 < clip_b) ? (int32_t)dst_y1 : clip_b;
 
-        // Fixed-point 16.16 stepping
-        step_x = (sw << 16) / dw;
-        step_y = (sh << 16) / dh;
+        // Fixed-point 16.16 stepping, in 64 bits so a large source rectangle cannot overflow
+        step_x = ((int64_t)sw << 16) / dw;
+        step_y = ((int64_t)sh << 16) / dh;
         fb_w   = gfx->width;
         pat    = gfx->fill_pattern;
         transp = gfx->transparent;
@@ -2695,10 +2704,10 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
             uint8_t *src_row_ptr;
             uint8_t *dst_row;
             uint16_t row_pat;
-            int32_t  x_acc;
+            int64_t  x_acc;
 
             row   = scr_y - dst_y0;
-            src_y = sy + ((row * step_y) >> 16);
+            src_y = (int32_t)prv_clamp_i32((int64_t)sy + ((row * step_y) >> 16));
             if (src_y < 0 || src_y >= sht->height) {
                 continue;
             }
@@ -2706,10 +2715,10 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
             src_row_ptr = sht->pixels + (ptrdiff_t)src_y * sht->width;
             dst_row     = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
             row_pat     = prv_row_pattern(pat, scr_y);
-            x_acc       = (vis_x0 - dst_x0) * step_x;
+            x_acc       = ((int64_t)vis_x0 - dst_x0) * step_x;
 
             for (int32_t scr_x = vis_x0; scr_x <= vis_x1; ++scr_x) {
-                int32_t src_x;
+                int64_t src_x;
                 uint8_t col;
 
                 src_x = sx + (x_acc >> 16);
@@ -2869,10 +2878,14 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
     int32_t        d_y1;
     int32_t        vis_x0;
     int32_t        vis_y0;
+    float          tile_wf;
+    float          tile_hf;
 
-    sht_w = gfx->sheet.width;
-    cam_x = gfx->camera_x;
-    cam_y = gfx->camera_y;
+    sht_w   = gfx->sheet.width;
+    tile_wf = (float)tile_w;
+    tile_hf = (float)tile_h;
+    cam_x   = gfx->camera_x;
+    cam_y   = gfx->camera_y;
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
     fb_w   = gfx->width;
     pat    = gfx->fill_pattern;
@@ -2893,8 +2906,9 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
         float sx_f;
         float sy_f;
 
-        sx_f = (c & 1) ? (float)(tile_w - 1) : 0.0f;
-        sy_f = (c & 2) ? (float)(tile_h - 1) : 0.0f;
+        // The sprite covers the source range 0..tile_w, so the far edge is tile_w itself
+        sx_f = (c & 1) ? (float)tile_w : 0.0f;
+        sy_f = (c & 2) ? (float)tile_h : 0.0f;
         rx   = sx_f - ox;
         ry   = sy_f - oy;
         od_x = fwd_a * rx - fwd_b * ry;
@@ -2916,9 +2930,9 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
 
     // Clamped so a huge scale can't make the int32 conversion undefined
     d_x0 = (int32_t)floorf(prv_clamp_screen_f(min_dx));
-    d_x1 = (int32_t)ceilf(prv_clamp_screen_f(max_dx));
+    d_x1 = (int32_t)ceilf(prv_clamp_screen_f(max_dx)) - 1;
     d_y0 = (int32_t)floorf(prv_clamp_screen_f(min_dy));
-    d_y1 = (int32_t)ceilf(prv_clamp_screen_f(max_dy));
+    d_y1 = (int32_t)ceilf(prv_clamp_screen_f(max_dy)) - 1;
 
     /*
      * Clip to screen. Exact (not saturated) screen coordinates: the offsets
@@ -2962,8 +2976,9 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
         row_pat = prv_row_pattern(pat, scr_y);
 
         // Precompute the dy_val contribution to the inverse transform
-        base_fx = inv_b * (float)dy_val + ox;
-        base_fy = inv_a * (float)dy_val + oy;
+        // Sample at each destination pixel's centre, so a right angle never lands on an edge
+        base_fx = inv_b * ((float)dy_val + 0.5f) + 0.5f * inv_a + ox;
+        base_fy = inv_a * ((float)dy_val + 0.5f) - 0.5f * inv_b + oy;
 
         for (int32_t dx_val = d_x0; dx_val <= d_x1; ++dx_val) {
             int32_t src_x;
@@ -2976,12 +2991,12 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
             fx = inv_a * (float)dx_val + base_fx;
             fy = -inv_b * (float)dx_val + base_fy;
 
-            src_x = (int32_t)fx;
-            src_y = (int32_t)fy;
-
-            if (src_x < 0 || src_x >= tile_w || src_y < 0 || src_y >= tile_h) {
+            // Inside the sprite, tested in float: also rejects NaN before the conversion
+            if (!(fx >= 0.0f && fy >= 0.0f && fx < tile_wf && fy < tile_hf)) {
                 continue;
             }
+            src_x = (int32_t)fx;
+            src_y = (int32_t)fy;
 
             col = gfx->sheet.pixels[(sy0 + src_y) * sht_w + (sx0 + src_x)];
             if (transp[col]) {
@@ -3009,6 +3024,8 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
     int32_t             tile_h;
     float               cos_a;
     float               sin_a;
+    float               pivot_x;
+    float               pivot_y;
 
     sht = &gfx->sheet;
     if (sht->pixels == NULL || idx < 0 || idx >= sht->count) {
@@ -3019,6 +3036,10 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
     tile_h = sht->tile_h;
     cos_a  = cosf(angle);
     sin_a  = sinf(angle);
+
+    // A pivot of -1 is the sprite's centre
+    pivot_x = (cx == -1) ? (float)tile_w * 0.5f : (float)cx;
+    pivot_y = (cy == -1) ? (float)tile_h * 0.5f : (float)cy;
 
     // Rotation is orthonormal: forward = (cos, sin), inverse = (cos, sin)
     prv_spr_xform(gfx,
@@ -3032,8 +3053,8 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
                   sin_a,
                   cos_a,
                   sin_a,
-                  (float)cx,
-                  (float)cy);
+                  pivot_x,
+                  pivot_y);
 }
 
 void dtr_gfx_spr_affine(dtr_graphics_t *gfx,

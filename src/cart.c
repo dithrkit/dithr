@@ -846,6 +846,14 @@ static void prv_append_json_str(char *buf, size_t cap, size_t *pos, const char *
     prv_append(buf, cap, pos, "\"");
 }
 
+bool dtr_cart_persist_flush(dtr_cart_t *cart)
+{
+    if (cart == NULL || !cart->save_dirty) {
+        return true;
+    }
+    return dtr_cart_persist_save(cart);
+}
+
 bool dtr_cart_persist_save(dtr_cart_t *cart)
 {
     char    path[512];
@@ -854,6 +862,9 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     size_t  pos;
     int32_t idx;
     bool    first;
+
+    // A failed write is not retried every frame: the next cart.save/dset marks the data dirty again
+    cart->save_dirty = false;
 
     if (!prv_save_path(cart, path, sizeof(path))) {
         return false;

@@ -32,6 +32,7 @@ typedef struct dtr_ui_rect {
 
 typedef struct dtr_ui_group_entry {
     dtr_ui_rect_t rect;
+    dtr_ui_rect_t saved_clip; /**< Clip in force before the push, restored on pop */
     bool          clip_applied;
 } dtr_ui_group_entry_t;
 

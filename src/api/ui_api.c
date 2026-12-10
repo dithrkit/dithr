@@ -347,6 +347,7 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
     dtr_console_t *con;
     dtr_ui_rect_t  rect;
     bool           clip;
+    bool           pushed;
     JSValue        opts_clip;
     JSValue        result;
 
@@ -368,9 +369,12 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
         JS_FreeValue(ctx, opts_clip);
     }
 
-    dtr_ui_group_push(con->ui, rect, clip);
+    // At the depth limit the push fails; popping then would remove the caller's own group
+    pushed = dtr_ui_group_push(con->ui, rect, clip);
     result = JS_Call(ctx, argv[1], JS_UNDEFINED, 0, NULL);
-    dtr_ui_group_pop(con->ui);
+    if (pushed) {
+        dtr_ui_group_pop(con->ui);
+    }
 
     if (JS_IsException(result)) {
         // Propagate the callback's exception to the caller.
