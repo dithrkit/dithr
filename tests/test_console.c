@@ -1524,6 +1524,20 @@ static void test_console_draw_fps_uneven_frames(void)
         DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.drawFps(), 0"), 0);
     }
     DTR_ASSERT_NEAR(con->fps_smooth, 60.0f, 1.0f);
+    DTR_ASSERT_NEAR(con->fps_label, 60.0f, 0.5f);
+
+    // The label holds between windows: one slow frame does not move it
+    con->delta             = 0.1f;
+    con->fps_window_time   = 0.0f;
+    con->fps_window_frames = 0;
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.drawFps(), 0"), 0);
+    DTR_ASSERT_NEAR(con->fps_label, 60.0f, 0.5f);
+    // ...and the next window takes it in: 1 frame of 0.1 s and 24 of 1/60 s
+    con->delta = 1.0f / 60.0f;
+    for (int32_t idx = 0; idx < 24; ++idx) {
+        DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.drawFps(), 0"), 0);
+    }
+    DTR_ASSERT_NEAR(con->fps_label, 25.0f / 0.5f, 0.5f);
 
     dtr_console_destroy(con);
     DTR_PASS();

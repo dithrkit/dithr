@@ -1158,6 +1158,9 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
 
 #define FPS_HIST_LEN 50
 
+// The label counts frames over windows this long, and changes only between them
+#define FPS_LABEL_WINDOW 0.5f
+
 static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t  *con;
@@ -1182,10 +1185,19 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
      * length, as 60 fps does on a 144 Hz display (2 and 3 refreshes a frame).
      */
     cur_dt = con->delta > 0.0f ? con->delta : 1.0f / 60.0f;
-    con->frame_time_smooth += (cur_dt - con->frame_time_smooth) * 0.05f;
+    con->frame_time_smooth += (cur_dt - con->frame_time_smooth) * 0.03f;
     con->fps_smooth                     = 1.0f / con->frame_time_smooth;
     con->fps_history[con->fps_hist_idx] = con->fps_smooth;
     con->fps_hist_idx                   = (con->fps_hist_idx + 1) % FPS_HIST_LEN;
+
+    // The label: frames counted over the last half second, so it holds still between
+    con->fps_window_time += cur_dt;
+    ++con->fps_window_frames;
+    if (con->fps_window_time >= FPS_LABEL_WINDOW) {
+        con->fps_label         = (float)con->fps_window_frames / con->fps_window_time;
+        con->fps_window_time   = 0.0f;
+        con->fps_window_frames = 0;
+    }
 
     // Drawn on the engine's overlay, in screen space and its own colours
     g = dtr_gfx_overlay(con->graphics);
@@ -1203,7 +1215,7 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     dtr_gfx_rectfill(g, wx, wy, wx + ww - 1, wy + 8 + gh + 1, DTR_OVERLAY_BLACK);
 
     // FPS label, in the xs font whatever size the editor draws its interface in
-    SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)(con->fps_smooth + 0.5f));
+    SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)(con->fps_label + 0.5f));
     font_size = g->font_size;
     dtr_gfx_font_size(g, DTR_FONT_SIZE_XS);
     dtr_gfx_print(g, buf, wx + 2, wy + 1, DTR_OVERLAY_WHITE);
