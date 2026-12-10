@@ -1640,6 +1640,19 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
     }
 
     switch (event->type) {
+        case SDL_EVENT_WINDOW_HIDDEN:
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        case SDL_EVENT_TERMINATING:
+            // A hidden tab or a backgrounded app may never run another frame: save now
+            for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+                dtr_console_t *prog_con = host->programs[idx].con;
+
+                if (prog_con != NULL && !prog_con->is_editor) {
+                    dtr_cart_persist_flush(prog_con->cart);
+                }
+            }
+            break;
+
         case SDL_EVENT_QUIT:
 #ifdef __APPLE__
             /*

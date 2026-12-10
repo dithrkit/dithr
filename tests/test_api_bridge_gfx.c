@@ -496,6 +496,31 @@ static void test_ui_vsplit(void)
 // Runner
 // ==================================================================
 
+static void test_ui_with_group_at_depth_limit(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.ui = dtr_ui_create(tc->con.graphics);
+    DTR_ASSERT_NOT_NULL(tc->con.ui);
+    prv_register(tc, dtr_ui_api_register);
+
+    // withGroup at the depth limit: the failed push must not pop the caller's group
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(function(){"
+                             "  var pushed = 0;"
+                             "  while (ui.groupPush({x:0,y:0,w:10,h:10})) pushed++;"
+                             "  ui.withGroup({x:0,y:0,w:5,h:5}, function(){});"
+                             "  var r = ui.groupRect();"
+                             "  var ok = r.w === 10;"
+                             "  for (var i = 0; i < pushed; i++) ui.groupPop();"
+                             "  return ok && pushed > 0;"
+                             "})()"));
+    dtr_ui_destroy(tc->con.ui);
+    tc->con.ui = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_tilemap_leaves_no_pending_exception(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -530,6 +555,44 @@ static void test_gfx_tilemap_leaves_no_pending_exception(void)
     prv_eval_void(tc, "gfx.tilemap(new Uint8Array(4), 2, 2, 7)");
     DTR_ASSERT(!JS_HasException(ctx));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_gfx_tilemap_buffer_freed_by_cart_js(void)
+{
+    test_ctx_t *tc = prv_setup();
+    JSContext  *ctx;
+
+    prv_register(tc, dtr_gfx_api_register);
+    ctx = tc->rt->ctx;
+
+    // Converting the plain colours array runs cart JS that frees the tiles' buffer:
+    // the draw must not read it afterwards (AddressSanitizer catches the old order)
+    prv_eval_void(tc,
+                  "gfx.cls(0);"
+                  "var tiles = new Uint8Array(1 << 20).fill(1);"
+                  "var cols = [0, { valueOf() { tiles.buffer.transfer(); return 5; } }];"
+                  "gfx.tilemap(tiles, 4, 4, cols, 8, 8)");
+    DTR_ASSERT(!JS_HasException(ctx));
+
+    // Same through a typed colours array and a plain tiles array
+    prv_eval_void(tc,
+                  "var cbuf = new Uint8Array([0, 7]);"
+                  "var tl = [1, { valueOf() { cbuf.buffer.transfer(); return 1; } }, 1, 1];"
+                  "gfx.tilemap(tl, 2, 2, cbuf, 8, 8)");
+    DTR_ASSERT(!JS_HasException(ctx));
+
+    // A throwing element reaches the caller as an exception, none left pending
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "(function(){"
+                      "  try { gfx.tilemap([{valueOf(){ throw 7; }}, 1, 1, 1], 2, 2, [0, 5]);"
+                      "        return false; } catch (e) { if (e !== 7) return false; }"
+                      "  try { gfx.tilemap([1, 1, 1, 1], 2, 2, [0, {valueOf(){ throw 8; }}]);"
+                      "        return false; } catch (e) { return e === 8; }"
+                      "})()"));
+    DTR_ASSERT(!JS_HasException(ctx));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1696,6 +1759,8 @@ int main(void)
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
     DTR_RUN_TEST(test_gfx_tilemap_leaves_no_pending_exception);
+    DTR_RUN_TEST(test_gfx_tilemap_buffer_freed_by_cart_js);
+    DTR_RUN_TEST(test_ui_with_group_at_depth_limit);
 
     DTR_TEST_END();
 }

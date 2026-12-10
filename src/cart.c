@@ -863,6 +863,9 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     int32_t idx;
     bool    first;
 
+    // A failed write is not retried every frame: the next cart.save/dset marks the data dirty again
+    cart->save_dirty = false;
+
     if (!prv_save_path(cart, path, sizeof(path))) {
         return false;
     }
@@ -912,9 +915,6 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         bool ok;
 
         ok = SDL_SaveFile(path, buf, pos);
-        if (ok) {
-            cart->save_dirty = false;
-        }
         if (!ok) {
             SDL_Log("persist: failed to write %s: %s", path, SDL_GetError());
         }

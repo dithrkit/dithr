@@ -3024,6 +3024,8 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
     int32_t             tile_h;
     float               cos_a;
     float               sin_a;
+    float               pivot_x;
+    float               pivot_y;
 
     sht = &gfx->sheet;
     if (sht->pixels == NULL || idx < 0 || idx >= sht->count) {
@@ -3034,6 +3036,10 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
     tile_h = sht->tile_h;
     cos_a  = cosf(angle);
     sin_a  = sinf(angle);
+
+    // A pivot of -1 is the sprite's centre
+    pivot_x = (cx == -1) ? (float)tile_w * 0.5f : (float)cx;
+    pivot_y = (cy == -1) ? (float)tile_h * 0.5f : (float)cy;
 
     // Rotation is orthonormal: forward = (cos, sin), inverse = (cos, sin)
     prv_spr_xform(gfx,
@@ -3047,8 +3053,8 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
                   sin_a,
                   cos_a,
                   sin_a,
-                  (float)cx,
-                  (float)cy);
+                  pivot_x,
+                  pivot_y);
 }
 
 void dtr_gfx_spr_affine(dtr_graphics_t *gfx,

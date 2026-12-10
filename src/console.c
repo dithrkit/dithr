@@ -654,7 +654,6 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
 
     // --- Load persisted save data (dslots + kv); the editor leaves the game's alone ---
     if (!con->is_editor) {
-        dtr_cart_persist_flush(con->cart); // a reload must not read back older data
         dtr_cart_persist_load(con->cart);
     }
 
@@ -1034,7 +1033,7 @@ void dtr_console_iterate(dtr_console_t *con)
     float    freq;
     float    max_delta;
 
-    // Save data the cart changed in the last frame (or while paused): one write, not one per call
+    // Anything left over from between frames (events, a pause): one write, not one per call
     dtr_cart_persist_flush(con->cart);
 
     // Timing
@@ -1200,6 +1199,9 @@ void dtr_console_iterate(dtr_console_t *con)
     prv_end_frame_input(con);
 
     ++con->frame_count;
+
+    // The frame's cart.save/dset/delete calls, written now: a tab may be hidden before the next
+    dtr_cart_persist_flush(con->cart);
 
 #if DEV_BUILD
     // Hot-reload: poll JS source directory for changes (every 200 ms)

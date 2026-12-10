@@ -212,7 +212,7 @@ gfx.font("xs");
 | `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`                                                                |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                    |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 = center                                                               |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 (the default) = centre of the sprite                                   |
 | `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity)                                                           |
 
 ```js
@@ -1625,7 +1625,9 @@ all active tweens.
 The pool supports up to **64** concurrent tweens. A finished tween keeps its slot
 (and `tween.val` keeps returning its end value) until the pool is full; then a new
 tween takes the slot that finished longest ago. Sequences and parallels work the
-same way.
+same way. An `id` is opaque (a small integer that is not the slot number): keep the
+handle, and once its slot has been reused `val` returns its default, `done` returns
+`true` and `cancel` does nothing.
 
 ```js
 let fadeIn;

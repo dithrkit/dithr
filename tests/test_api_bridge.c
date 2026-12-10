@@ -1340,11 +1340,72 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
                   "tween.tick(0.2);"
                   "for (var i = 1; i < 64; i++) tween.start(0, 1, 100).done.catch(function(){});"
                   "var again = tween.start(0, 1, 1);"
-                  "globalThis.reused = again.id; again.done.catch(function(){});");
+                  "globalThis.reused = again.id & 255; globalThis.stale = first.id === again.id;"
+                  "again.done.catch(function(){});");
     dtr_runtime_drain_jobs(tc->rt);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "n"), 1);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "reused"), 0);
+    DTR_ASSERT(!prv_eval_bool(tc, "stale")); // same slot, but a different handle
     prv_eval_void(tc, "tween.cancelAll()");
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_stale_handle_is_not_the_new_tween(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "(function(){"
+                      "  var old = tween.start(0, 255, 0.1);"
+                      "  tween.tick(1);"
+                      "  if (tween.val(old, -1) !== 255) return false;"
+                      "  for (var i = 0; i < 63; i++) tween.start(0, 1, 0.1);"
+                      "  tween.tick(1);"
+                      "  var fresh = tween.start(1000, 2000, 10);"
+                      "  if (fresh.id === old.id) return false;"
+                      "  if (tween.val(fresh, -1) !== 1000) return false;"
+                      // The old handle is unknown now: default value, done, cancel is a no-op
+                      "  if (tween.val(old, -1) !== -1) return false;"
+                      "  if (!tween.done(old)) return false;"
+                      "  tween.cancel(old);"
+                      "  if (tween.done(fresh)) return false;"
+                      "  if (tween.val(fresh, -1) !== 1000) return false;"
+                      "  if (tween.seqVal(old) !== 0 || !tween.seqDone(old)) return false;"
+                      "  tween.seqCancel(old);"
+                      "  if (tween.done(fresh)) return false;"
+                      "  tween.cancelAll();"
+                      "  return true;"
+                      "})()"));
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_stale_sequence_handle(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "(function(){"
+                      "  var steps = [{from:0,to:1,dur:0.1}];"
+                      "  var old = tween.sequence(steps);"
+                      "  tween.tick(1);"
+                      "  for (var i = 0; i < 15; i++) tween.sequence(steps);"
+                      "  tween.tick(1);"
+                      "  var live = tween.sequence([{from:0,to:1,dur:5},{from:1,to:2,dur:5}]);"
+                      "  if (live.id === old.id) return false;"
+                      "  tween.seqCancel(old);"
+                      "  if (tween.seqDone(live)) return false;"
+                      "  if (tween.seqVal(old) !== 0 || !tween.seqDone(old)) return false;"
+                      "  tween.cancelAll();"
+                      "  return true;"
+                      "})()"));
     dtr_runtime_drain_jobs(tc->rt);
     prv_teardown(tc);
     DTR_PASS();
@@ -2743,6 +2804,8 @@ int main(void)
     DTR_RUN_TEST(test_tween_release_runtime_frees_promises);
     DTR_RUN_TEST(test_tween_sequence_basic);
     DTR_RUN_TEST(test_tween_sequential_never_runs_out);
+    DTR_RUN_TEST(test_tween_stale_handle_is_not_the_new_tween);
+    DTR_RUN_TEST(test_tween_stale_sequence_handle);
     DTR_RUN_TEST(test_tween_finished_promise_resolves_before_reuse);
     DTR_RUN_TEST(test_tween_sequence_invalid);
     DTR_RUN_TEST(test_tween_parallel_basic);

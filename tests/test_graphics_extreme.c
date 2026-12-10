@@ -364,6 +364,22 @@ static void test_spr_rot_right_angles_are_exact(void)
     DTR_PASS();
 }
 
+static void test_spr_rot_pivot_minus_one_is_centre(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+    uint8_t         expected[TW * TH];
+
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, 4, 4);
+    memcpy(expected, gfx->framebuffer, sizeof(expected));
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, -1, -1);
+    DTR_ASSERT(memcmp(expected, gfx->framebuffer, sizeof(expected)) == 0);
+    DTR_ASSERT(prv_count_drawn(gfx) > 0);
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_spr_affine_scale_footprint(void)
 {
     dtr_graphics_t *gfx = prv_create();
@@ -391,5 +407,6 @@ int main(void)
     DTR_RUN_TEST(test_spr_rot_footprint);
     DTR_RUN_TEST(test_spr_rot_right_angles_are_exact);
     DTR_RUN_TEST(test_spr_affine_scale_footprint);
+    DTR_RUN_TEST(test_spr_rot_pivot_minus_one_is_centre);
     DTR_TEST_END();
 }

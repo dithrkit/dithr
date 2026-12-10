@@ -245,7 +245,7 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
 
     // Return {id: number, done: Promise}
     result = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, idx));
+    JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, dtr_tween_handle(TWN(ctx), idx)));
     JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
     JS_FreeValue(ctx, promise);
     return result;
@@ -274,7 +274,7 @@ static JSValue js_tween_val(JSContext *ctx, JSValueConst this_val, int argc, JSV
     double  dflt;
 
     (void)this_val;
-    idx  = prv_get_id(ctx, argc, argv, 0);
+    idx  = dtr_tween_resolve(TWN(ctx), prv_get_id(ctx, argc, argv, 0));
     dflt = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
 
     if (idx < 0 || idx >= CONSOLE_MAX_TWEENS || !TWN(ctx)->pool[idx].active) {
@@ -290,7 +290,9 @@ static JSValue js_tween_val(JSContext *ctx, JSValueConst this_val, int argc, JSV
 static JSValue js_tween_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    return JS_NewBool(ctx, dtr_tween_done(TWN(ctx), prv_get_id(ctx, argc, argv, 0)));
+    // A handle whose slot went to another tween counts as done
+    return JS_NewBool(
+        ctx, dtr_tween_done(TWN(ctx), dtr_tween_resolve(TWN(ctx), prv_get_id(ctx, argc, argv, 0))));
 }
 
 // ------------------------------------------------------------------
@@ -302,7 +304,7 @@ static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, 
     int32_t idx;
 
     (void)this_val;
-    idx = prv_get_id(ctx, argc, argv, 0);
+    idx = dtr_tween_resolve(TWN(ctx), prv_get_id(ctx, argc, argv, 0));
 
     // Reject the Promise if any
     if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has(ctx, idx)) {
@@ -470,7 +472,7 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     JS_FreeValue(ctx, resolve_funcs[1]);
 
     // Return {id: seq_index (negative to distinguish), done: Promise}
-    JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -(si + 1)));
+    JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, dtr_tween_seq_handle(TWN(ctx), si)));
     JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
     JS_FreeValue(ctx, promise);
     return result;
@@ -541,7 +543,7 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         JS_FreeValue(ctx, resolve_funcs[0]);
         JS_FreeValue(ctx, resolve_funcs[1]);
 
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -(si + 1)));
+        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, dtr_tween_seq_handle(TWN(ctx), si)));
         JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
         JS_FreeValue(ctx, promise);
     }
@@ -561,9 +563,9 @@ static JSValue js_tween_seq_val(JSContext *ctx, JSValueConst this_val, int argc,
     raw_id = prv_get_id(ctx, argc, argv, 0);
     if (raw_id >= 0) {
         // Plain tween id — delegate to val
-        return JS_NewFloat64(ctx, dtr_tween_val(TWN(ctx), raw_id));
+        return JS_NewFloat64(ctx, dtr_tween_val(TWN(ctx), dtr_tween_resolve(TWN(ctx), raw_id)));
     }
-    seq_idx = -(raw_id + 1);
+    seq_idx = dtr_tween_seq_resolve(TWN(ctx), raw_id);
     return JS_NewFloat64(ctx, dtr_tween_seq_val(TWN(ctx), seq_idx));
 }
 
@@ -580,9 +582,9 @@ js_tween_seq_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     (void)this_val;
     raw_id = prv_get_id(ctx, argc, argv, 0);
     if (raw_id >= 0) {
-        return JS_NewBool(ctx, dtr_tween_done(TWN(ctx), raw_id));
+        return JS_NewBool(ctx, dtr_tween_done(TWN(ctx), dtr_tween_resolve(TWN(ctx), raw_id)));
     }
-    seq_idx = -(raw_id + 1);
+    seq_idx = dtr_tween_seq_resolve(TWN(ctx), raw_id);
     return JS_NewBool(ctx, dtr_tween_seq_done(TWN(ctx), seq_idx));
 }
 
@@ -599,10 +601,11 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 
     (void)this_val;
     raw_id = prv_get_id(ctx, argc, argv, 0);
-    if (raw_id >= CONSOLE_MAX_TWEENS) {
-        return JS_UNDEFINED;
-    }
     if (raw_id >= 0) {
+        raw_id = dtr_tween_resolve(TWN(ctx), raw_id);
+        if (raw_id < 0) {
+            return JS_UNDEFINED;
+        }
         if (prv_has(ctx, raw_id)) {
             JSValue reason;
             JSValue ret;
@@ -620,7 +623,7 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         return JS_UNDEFINED;
     }
 
-    seq_idx = -(raw_id + 1);
+    seq_idx = dtr_tween_seq_resolve(TWN(ctx), raw_id);
     if (seq_idx >= 0 && seq_idx < CONSOLE_MAX_TWEEN_SEQS && TWN(ctx)->seqs[seq_idx].active) {
         for (step = 0; step < TWN(ctx)->seqs[seq_idx].step_count; ++step) {
             int32_t ti;

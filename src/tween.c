@@ -124,6 +124,9 @@ dtr_ease_t dtr_ease_from_name(const char *name)
     return DTR_EASE_LINEAR;
 }
 
+// Generations are kept to 22 bits so a handle (idx | gen << 8) stays a positive int32
+#define PRV_GEN_MASK 0x3FFFFFu
+
 // ---- Managed tween pool ------------------------------------------------
 
 void dtr_tween_init(dtr_tween_t *twn)
@@ -134,11 +137,13 @@ void dtr_tween_init(dtr_tween_t *twn)
         twn->pool[idx].active     = false;
         twn->pool[idx].resolved   = false;
         twn->pool[idx].done_stamp = 0;
+        twn->pool[idx].gen        = 0;
     }
     twn->count = 0;
     twn->stamp = 0;
     for (idx = 0; idx < CONSOLE_MAX_TWEEN_SEQS; ++idx) {
         twn->seqs[idx].active = false;
+        twn->seqs[idx].gen    = 0;
     }
     twn->seq_count = 0;
 }
@@ -224,6 +229,7 @@ int32_t dtr_tween_add(dtr_tween_t *twn,
                 twn->pool[idx].active     = true;
                 twn->pool[idx].resolved   = false;
                 twn->pool[idx].done_stamp = 0;
+                twn->pool[idx].gen        = (twn->pool[idx].gen + 1u) & PRV_GEN_MASK;
 
                 if (idx >= twn->count) {
                     twn->count = idx + 1;
@@ -333,6 +339,7 @@ static int32_t prv_seq_alloc(dtr_tween_t *twn)
             if (idx >= twn->seq_count) {
                 twn->seq_count = idx + 1;
             }
+            twn->seqs[idx].gen = (twn->seqs[idx].gen + 1u) & PRV_GEN_MASK;
             return idx;
         }
     }
@@ -363,6 +370,7 @@ static int32_t prv_seq_alloc(dtr_tween_t *twn)
     }
     if (best >= 0) {
         twn->seqs[best].active = false;
+        twn->seqs[best].gen    = (twn->seqs[best].gen + 1u) & PRV_GEN_MASK;
     }
     return best;
 }
@@ -498,4 +506,52 @@ void dtr_tween_seq_cancel(dtr_tween_t *twn, int32_t seq_idx)
         dtr_tween_cancel(twn, twn->seqs[seq_idx].steps[step]);
     }
     twn->seqs[seq_idx].active = false;
+}
+
+// ---- Handles -------------------------------------------------------------
+
+int32_t dtr_tween_handle(const dtr_tween_t *twn, int32_t idx)
+{
+    if (idx < 0 || idx >= CONSOLE_MAX_TWEENS) {
+        return -1;
+    }
+    return (int32_t)((twn->pool[idx].gen << 8) | (uint32_t)idx);
+}
+
+int32_t dtr_tween_resolve(const dtr_tween_t *twn, int32_t handle)
+{
+    int32_t idx;
+
+    if (handle < 0) {
+        return -1;
+    }
+    idx = handle & 0xFF;
+    if (idx >= CONSOLE_MAX_TWEENS || twn->pool[idx].gen != ((uint32_t)handle >> 8)) {
+        return -1;
+    }
+    return idx;
+}
+
+int32_t dtr_tween_seq_handle(const dtr_tween_t *twn, int32_t seq_idx)
+{
+    if (seq_idx < 0 || seq_idx >= CONSOLE_MAX_TWEEN_SEQS) {
+        return -1;
+    }
+    return -(int32_t)((twn->seqs[seq_idx].gen << 8) | (uint32_t)seq_idx) - 1;
+}
+
+int32_t dtr_tween_seq_resolve(const dtr_tween_t *twn, int32_t handle)
+{
+    uint32_t val;
+    int32_t  idx;
+
+    if (handle >= 0) {
+        return -1;
+    }
+    val = (uint32_t)(-(handle + 1));
+    idx = (int32_t)(val & 0xFFu);
+    if (idx >= CONSOLE_MAX_TWEEN_SEQS || twn->seqs[idx].gen != (val >> 8)) {
+        return -1;
+    }
+    return idx;
 }
