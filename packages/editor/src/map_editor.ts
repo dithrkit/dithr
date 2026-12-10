@@ -406,6 +406,14 @@ function tileUnderPointer() {
     return at ? { x: at.col, y: at.row } : null;
 }
 
+/**
+ * The sprite a cell of the stamp rectangle is. The rectangle is of picker cells, the grid the
+ * person dragged over (pickCols() wide), not of the sheet's own columns.
+ */
+function stampIndex(col: number, row: number): number {
+    return row * pickCols() + col;
+}
+
 /** Paint stamp pattern at tile position (tx,ty). Uses mapStampRect for multi-tile. */
 function paintStamp(tx: number, ty: number) {
     const sr = st.mapStampRect;
@@ -414,13 +422,14 @@ function paintStamp(tx: number, ty: number) {
         return;
     }
     const sw = gfx.sheetW();
-    const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
-    if (sheetCols <= 0) return;
+    const sheetCount = sw > 0 ? sheetTileCount() : 0;
     const stampW = sr.x1 - sr.x0 + 1;
     const stampH = sr.y1 - sr.y0 + 1;
     for (let dy = 0; dy < stampH; dy++) {
         for (let dx = 0; dx < stampW; dx++) {
-            const sprIdx = (sr.y0 + dy) * sheetCols + (sr.x0 + dx);
+            const sprIdx = stampIndex(sr.x0 + dx, sr.y0 + dy);
+            // The picker's last row may stop short of the stamp
+            if (sprIdx >= sheetCount) continue;
             paintTile(tx + dx, ty + dy, sprToTile(sprIdx));
         }
     }
@@ -1031,8 +1040,8 @@ export function updateMapEditor() {
     if (pick.pressed && picked) {
         const idx = picked.index;
         if (shift && sheetCols > 0) {
-            const col = idx % sheetCols;
-            const row = Math.floor(idx / sheetCols);
+            const col = idx % pickCols();
+            const row = Math.floor(idx / pickCols());
             st.mapStampAnchor = { x: col, y: row };
         } else {
             st.mapTile = idx;
@@ -1043,8 +1052,8 @@ export function updateMapEditor() {
 
     // Stamp drag
     if (pick.held && st.mapStampAnchor && sheetCols > 0 && picked) {
-        const col = picked.index % sheetCols;
-        const row = Math.floor(picked.index / sheetCols);
+        const col = picked.index % pickCols();
+        const row = Math.floor(picked.index / pickCols());
         st.mapStampRect = {
             x0: Math.min(st.mapStampAnchor.x, col),
             y0: Math.min(st.mapStampAnchor.y, row),
@@ -1054,7 +1063,7 @@ export function updateMapEditor() {
     }
     if (!pick.held && st.mapStampAnchor) {
         if (st.mapStampRect && sheetCols > 0) {
-            st.mapTile = st.mapStampRect.y0 * sheetCols + st.mapStampRect.x0;
+            st.mapTile = stampIndex(st.mapStampRect.x0, st.mapStampRect.y0);
             const stampW = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
             const stampH = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
             status(`Stamp ${stampW}x${stampH}`);
@@ -1867,7 +1876,8 @@ export function drawMapEditor() {
                 const sr = st.mapStampRect;
                 for (let dy = sr.y0; dy <= sr.y1; dy++) {
                     for (let dx = sr.x0; dx <= sr.x1; dx++) {
-                        const sprIdx = dy * sheetCols + dx;
+                        const sprIdx = stampIndex(dx, dy);
+                        if (sprIdx >= sheetCount) continue;
                         const srcX = (sprIdx % sheetCols) * tw;
                         const srcY = Math.floor(sprIdx / sheetCols) * th;
                         const px = hx + (dx - sr.x0) * tsw;
@@ -2092,8 +2102,8 @@ export function drawMapEditor() {
                 // Highlight current tile or stamp selection
                 let inStamp = false;
                 if (st.mapStampRect && sheetCols > 0) {
-                    const col = idx % sheetCols;
-                    const row = Math.floor(idx / sheetCols);
+                    const col = idx % pcols;
+                    const row = Math.floor(idx / pcols);
                     inStamp =
                         col >= st.mapStampRect.x0 &&
                         col <= st.mapStampRect.x1 &&
