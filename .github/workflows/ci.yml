@@ -6,6 +6,9 @@ on:
     pull_request:
         branches: [main]
 
+permissions:
+    contents: read
+
 jobs:
     # ---------------------------------------------------------------------------
     #  Formatting — clang-format and Prettier checks
@@ -93,7 +96,7 @@ jobs:
                   extra-packages: clang-tidy
 
             - name: Setup ccache
-              uses: hendrikmuhs/ccache-action@v1.2
+              uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
               with:
                   key: linux-tidy-ccache
                   max-size: 500M
@@ -203,7 +206,7 @@ jobs:
                   extra-packages: ${{ matrix.extra-packages || '' }}
 
             - name: Setup ccache
-              uses: hendrikmuhs/ccache-action@v1.2
+              uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
               with:
                   key: ${{ matrix.cache-key }}-ccache
                   max-size: 500M
@@ -278,7 +281,7 @@ jobs:
                   extra-packages: lcov
 
             - name: Setup ccache
-              uses: hendrikmuhs/ccache-action@v1.2
+              uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
               with:
                   key: linux-cov-ccache
                   max-size: 500M
@@ -423,10 +426,12 @@ jobs:
                   restore-keys: fuzz-corpus-${{ matrix.target }}-
 
             - name: Fuzz for 60 seconds
+              env:
+                  FUZZ_TARGET: ${{ matrix.target }}
               run: |
-                  chmod +x "fuzz-bin/${{ matrix.target }}"
+                  chmod +x "fuzz-bin/$FUZZ_TARGET"
                   mkdir -p fuzz-corpus fuzz-crashes
-                  "fuzz-bin/${{ matrix.target }}" fuzz-corpus \
+                  "fuzz-bin/$FUZZ_TARGET" fuzz-corpus \
                     -max_total_time=60 -max_len=65536 -rss_limit_mb=2048 \
                     -artifact_prefix=fuzz-crashes/
 
@@ -484,7 +489,7 @@ jobs:
                   restore-keys: ${{ matrix.cache-key }}-
 
             - name: Setup ccache
-              uses: hendrikmuhs/ccache-action@v1.2
+              uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
               with:
                   key: ${{ matrix.cache-key }}-ccache
                   max-size: 500M
@@ -575,7 +580,7 @@ jobs:
                   restore-keys: wasm-ci-deps-
 
             - name: Setup ccache
-              uses: hendrikmuhs/ccache-action@v1.2
+              uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
               with:
                   key: wasm-ci-ccache
                   max-size: 500M
@@ -770,7 +775,7 @@ jobs:
                   cache-dependency-path: packages/sdk/package-lock.json
 
             - name: Install package dependencies
-              run: npm install --prefix packages/sdk
+              run: npm ci --ignore-scripts --prefix packages/sdk
 
             - name: Download cart-free WASM package build
               uses: actions/download-artifact@v8
