@@ -122,8 +122,8 @@
   running. It used to be dropped at the end of the reload, and its handle
   then answered for the next tween started. A reload that fails drops the
   tweens the failed code started.
-- `tween.cancel` and `tween.cancelAll` called by reloaded code at top level
-  settle the Promises of the old code's tweens in the runtime that made
+- `tween.cancel`, `tween.cancelAll` and `tween.seqCancel` called by reloaded
+  code at top level settle the Promises of the old code's tweens in the runtime that made
   them. They were called through the new one.
 
 ### Changed

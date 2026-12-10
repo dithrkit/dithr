@@ -1467,11 +1467,12 @@ static const char *prv_copy_of(JSContext *src, JSContext *dst, const char *scrip
 
 static void test_cart_copies_plain_data_without_running_code(void)
 {
-    JSRuntime *rt_a;
-    JSRuntime *rt_b;
-    JSContext *src;
-    JSContext *dst;
-    JSValue    val;
+    JSRuntime  *rt_a;
+    JSRuntime  *rt_b;
+    JSContext  *src;
+    JSContext  *dst;
+    JSValue     val;
+    const char *latin = "({ '\\u00c3\\u00a9': 1, '\\u00c3\\u00a9x': 2 })";
 
     rt_a = JS_NewRuntime();
     rt_b = JS_NewRuntime();
@@ -1489,6 +1490,12 @@ static void test_cart_copies_plain_data_without_running_code(void)
                       "\"z\":null,\"nan\":null,\"inf\":null,"
                       "\"arr\":[1,null,null,null,[2],\"x\"],\"o\":{\"k\":\"v\"},\"\":0}");
     DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "'text'"), "\"text\"");
+
+    // A name keeps its letters where the other side has one with the same bytes as Latin-1
+    val = JS_Eval(dst, latin, SDL_strlen(latin), "<t>", 0);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "({ '\\u00e9': 1, '\\u00e9x': 2 })"),
+                      "{\"\xC3\xA9\":1,\"\xC3\xA9x\":2}");
+    JS_FreeValue(dst, val);
     DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "[]"), "[]");
     DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "(function () {})"), "none");
     DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "undefined"), "none");
@@ -1618,6 +1625,8 @@ static void test_console_reload_keeps_tweens_of_new_code(void)
 {
 #if DEV_BUILD
     dtr_console_t *con;
+    int32_t        handle;
+    char           code[64];
 
     con = prv_reload_console("__dtr_tween_test.js");
     DTR_ASSERT(prv_reload_with(con, "globalThis.__a = tween.start(0, 10, 5);"));
@@ -1654,6 +1663,17 @@ static void test_console_reload_keeps_tweens_of_new_code(void)
     // So does code that loads
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "globalThis.__d = tween.start(0, 1, 5); 1"), 1);
     DTR_ASSERT(prv_reload_with(con, "tween.cancelAll(); globalThis.__e = tween.start(0, 1, 5);"));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 1);
+    dtr_console_iterate(con);
+    DTR_ASSERT(!con->runtime->error_active);
+
+    // New code cancelling an old tween by its number, as a sequence is cancelled
+    handle = prv_eval_int(con,
+                          "globalThis.__f = tween.start(0, 1, 5);"
+                          "__f.done.then(function () {}, function () {}); __f.id");
+    DTR_ASSERT(handle > 0);
+    SDL_snprintf(code, sizeof(code), "tween.seqCancel(%d);", (int)handle);
+    DTR_ASSERT(prv_reload_with(con, code));
     DTR_ASSERT_EQ_INT(prv_active_tweens(con), 1);
     dtr_console_iterate(con);
     DTR_ASSERT(!con->runtime->error_active);
@@ -1724,6 +1744,35 @@ static void test_console_own_writes_are_not_asset_changes(void)
     prv_watch_save("test_console_own/save.json", "{\"n\":3}");
     prv_watch_poll(con);
     DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_ASSET);
+    con->reload_pending      = false;
+    con->reload_pending_kind = DTR_RELOAD_PENDING_NONE;
+    (void)dtr_console_reload_assets(con);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    // More files than the console keeps track of: the ones it forgets are no change either
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con,
+                                   "var n = 0;"
+                                   "for (var i = 0; i < 300; ++i) {"
+                                   "  if (sys.writeFile('many' + i + '.json', '{}')) ++n;"
+                                   "}"
+                                   "n"),
+                      300);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('many300.json', '{}') ? 1 : 0"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    DTR_ASSERT(!con->reload_assets);
+    DTR_ASSERT_EQ_INT(
+        prv_eval_int(con,
+                     "for (var i = 0; i <= 300; ++i) sys.deleteFile('many' + i + '.json');"
+                     "1"),
+        1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
 
     dtr_console_destroy(con);
     SDL_RemovePath("test_console_own/save.json");

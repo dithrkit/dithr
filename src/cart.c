@@ -1297,6 +1297,7 @@ static bool prv_copy_attach(prv_copy_t *cpy, JSValue item)
     const char       *name;
     size_t            name_len;
     JSAtom            key;
+    JSValue           text;
     int               res;
 
     frm = &cpy->stack[cpy->depth - 1];
@@ -1322,8 +1323,14 @@ static bool prv_copy_attach(prv_copy_t *cpy, JSValue item)
         JS_FreeValue(cpy->dst, item);
         return false;
     }
-    key = JS_NewAtomLen(cpy->dst, name, name_len);
+    /*
+     * Through a string: JS_NewAtomLen looks the UTF-8 bytes up among the
+     * Latin-1 names the context already has, and "\xC3\xA9" finds another name
+     */
+    text = JS_NewStringLen(cpy->dst, name, name_len);
     JS_FreeCString(cpy->src, name);
+    key = JS_IsException(text) ? JS_ATOM_NULL : JS_ValueToAtom(cpy->dst, text);
+    JS_FreeValue(cpy->dst, text);
     if (key == JS_ATOM_NULL) {
         prv_copy_clear(cpy->dst);
         JS_FreeValue(cpy->dst, item);

@@ -197,10 +197,23 @@ void dtr_console_wrote(dtr_console_t *con, const char *full)
     }
     if (slot < 0) {
         // A file not written before may have been the newest: see prv_poll_file_changes
-        slot                       = con->own_write_next;
-        con->own_write_next        = (con->own_write_next + 1) % DTR_CONSOLE_OWN_WRITES;
-        con->watch_own_change      = true;
-        con->own_writes[slot].hash = hash;
+        slot                = con->own_write_next;
+        con->own_write_next = (con->own_write_next + 1) % DTR_CONSOLE_OWN_WRITES;
+        /*
+         * The file this slot held is forgotten and the scan counts it again.
+         * It is no change either: take its time as seen.
+         */
+        if (con->own_writes[slot].hash != 0) {
+            int64_t *seen;
+
+            seen = con->own_writes[slot].is_code ? &con->watch_mtime : &con->watch_asset_mtime;
+            if (con->own_writes[slot].mtime > *seen) {
+                *seen = con->own_writes[slot].mtime;
+            }
+        }
+        con->watch_own_change         = true;
+        con->own_writes[slot].hash    = hash;
+        con->own_writes[slot].is_code = prv_is_code_ext(ext);
     }
     con->own_writes[slot].mtime = info.modify_time;
 }

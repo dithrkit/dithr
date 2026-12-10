@@ -142,6 +142,7 @@ typedef struct dtr_console {
     struct {
         uint64_t hash;
         int64_t  mtime;
+        bool     is_code; /**< A script, not an asset */
     } own_writes[DTR_CONSOLE_OWN_WRITES];
     int32_t                   own_write_next;      /**< Slot the next new file takes */
     uint64_t                  watch_last_poll;     /**< SDL_GetPerformanceCounter at last poll */
