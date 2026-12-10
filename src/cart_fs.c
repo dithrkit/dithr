@@ -169,14 +169,19 @@ static bool prv_under(const char *norm, const char *prefix)
  */
 static bool prv_reserved_name(const char *seg, size_t len)
 {
-    static const char *const devices[] = {"CON", "PRN", "AUX", "NUL"};
-    size_t                   stem      = 0;
+    static const char *const devices[] = {
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"};
+    size_t stem = 0;
 
+    // Windows drops spaces before the extension too: "nul .txt" is "nul"
     while (stem < len && seg[stem] != '.') {
         ++stem;
     }
+    while (stem > 0 && seg[stem - 1] == ' ') {
+        --stem;
+    }
     for (size_t idx = 0; idx < SDL_arraysize(devices); ++idx) {
-        if (stem == 3 && SDL_strncasecmp(seg, devices[idx], 3) == 0) {
+        if (stem == SDL_strlen(devices[idx]) && SDL_strncasecmp(seg, devices[idx], stem) == 0) {
             return true;
         }
     }
@@ -320,6 +325,7 @@ static bool prv_write_all(HANDLE file, const void *data, size_t size)
         DWORD written = 0;
 
         if (!WriteFile(file, bytes, chunk, &written, NULL) || written == 0) {
+            SDL_SetError("Couldn't write the file");
             return false;
         }
         bytes += written;
@@ -346,6 +352,7 @@ static bool prv_write_all(int fd, const void *data, size_t size)
             continue;
         }
         if (written <= 0) {
+            SDL_SetError("Couldn't write the file");
             return false;
         }
         bytes += written;
@@ -392,12 +399,14 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
         }
 #endif
         if (!exists) {
+            SDL_SetError("Couldn't create the temporary file for %s", path);
             SDL_free(temp);
             return false;
         }
     }
 #if defined(_WIN32)
     if (file == INVALID_HANDLE_VALUE) {
+        SDL_SetError("Couldn't create a temporary file for %s", path);
         SDL_free(temp);
         return false;
     }
@@ -405,13 +414,14 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
     ok = CloseHandle(file) && ok;
 #else
     if (fd < 0) {
+        SDL_SetError("Couldn't create a temporary file for %s", path);
         SDL_free(temp);
         return false;
     }
     // The file replaced keeps its permissions (links, ACLs and extended
     // attributes on it are replaced, not kept)
     if (lstat(path, &old) == 0 && S_ISREG(old.st_mode)) {
-        (void)fchmod(fd, old.st_mode & 07777);
+        (void)fchmod(fd, old.st_mode & 0777);
     }
     ok = prv_write_all(fd, data, size);
     ok = close(fd) == 0 && ok;

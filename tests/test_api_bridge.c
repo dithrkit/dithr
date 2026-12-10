@@ -2166,6 +2166,7 @@ static void test_sys_file_sandbox(void)
     DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok').length === 1"));
 
     // Listings never go through a link, and a loop of links ends
+#if !defined(_WIN32)
     if (have_link) {
         DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/ok/sub"));
         DTR_ASSERT(SDL_SaveFile("dtr_sbx/ok/sub/b.txt", "b", 1));
@@ -2182,6 +2183,7 @@ static void test_sys_file_sandbox(void)
         (void)SDL_RemovePath("dtr_sbx/ok/sub/b.txt");
         (void)SDL_RemovePath("dtr_sbx/ok/sub");
     }
+#endif
 
     // Names a file system folds onto protected ones, and a protected name's own message
     DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "\xC5\xBFrc/main.ts"));

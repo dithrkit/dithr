@@ -343,6 +343,11 @@ static void test_write_ok(void)
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "prn"));
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "com1"));
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "x/LPT9.log"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "CONIN$"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "d/conout$.txt"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "Clock$"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "nul .txt"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "com1  .x"));
     DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "com0.txt"));
     DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "console.txt"));
     DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "com10"));
