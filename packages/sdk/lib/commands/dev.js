@@ -5,7 +5,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { getBinaryPath } = require("../binary.js");
-const { detectBuild, findEsbuild, esbuildCommand } = require("../build-helper.js");
+const {
+    checkInputs,
+    detectBuild,
+    esbuildCommand,
+    findEsbuild,
+    makeMetafile,
+    reportOutsideInputs,
+} = require("../build-helper.js");
 const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
 const { devRuntimeArgs, editorBundle } = require("../editor.js");
 const {
@@ -70,7 +77,16 @@ if (!editorDir) {
     process.exit(1);
 }
 
-const buildInfo = detectBuild(resolvedCartDir);
+let buildInfo;
+try {
+    buildInfo = detectBuild(resolvedCartDir);
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
+// Where esbuild lists the files each build read, to keep them inside the project
+const meta = buildInfo ? makeMetafile() : null;
+process.on("exit", () => meta?.dispose());
 // Build results and type errors for the editor's console panel
 const channel = createDevChannel();
 let esbuildProc = null;
@@ -129,7 +145,10 @@ if (buildInfo) {
     fs.mkdirSync(path.dirname(buildInfo.outFile), { recursive: true });
 
     console.log("[dev] Starting esbuild in watch mode…");
-    const { command, args: commandArgs } = esbuildCommand(esbuildBin, esbuildWatchArgs(buildInfo));
+    const { command, args: commandArgs } = esbuildCommand(
+        esbuildBin,
+        esbuildWatchArgs(buildInfo, { metafile: meta.file }),
+    );
     esbuildProc = spawn(command, commandArgs, {
         stdio: ["pipe", "inherit", "pipe"],
         cwd: resolvedCartDir,
@@ -142,6 +161,20 @@ if (buildInfo) {
     esbuildProc.stdin.on("error", () => {});
     esbuildProc.stderr.on("data", (data) => process.stderr.write(data));
     onEsbuildBuild(esbuildProc.stderr, (ok, messages) => {
+        if (ok) {
+            const outside = checkInputs(meta.file, resolvedCartDir, buildInfo.outFile);
+            if (outside.length > 0) {
+                reportOutsideInputs(outside);
+                ok = false;
+                messages = [
+                    ...messages,
+                    {
+                        level: "error",
+                        text: `The build read files outside the project: ${outside.join(", ")}`,
+                    },
+                ];
+            }
+        }
         channel.send("build", messageBatch("build", messages));
         if (launched) return;
         if (!ok) {

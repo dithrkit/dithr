@@ -27,11 +27,12 @@ function childExitCode(code, signal) {
  * Arguments for an esbuild watch build of a cart.
  *
  * @param {{ srcEntry: string, outFile: string }} buildInfo  From detectBuild()
+ * @param {{ metafile?: string }} [options]  See esbuildArgs
  * @returns {string[]}
  */
-function esbuildWatchArgs(buildInfo) {
+function esbuildWatchArgs(buildInfo, options) {
     return [
-        ...esbuildArgs(buildInfo),
+        ...esbuildArgs(buildInfo, options),
         // Runs until stdin closes: spawn with stdin "pipe" and end it to stop.
         // That works whether esbuild runs natively or via its Node wrapper
         // (killing the wrapper can leave the native watcher running).

@@ -49,8 +49,8 @@ function printUsage(exitCode = 1) {
     console.log("  create <name>     Scaffold a new dithr project");
     console.log("  build             Bundle cart source via esbuild");
     console.log("  run               Launch the native dithr runtime");
-    console.log("  dev               Build --watch + run (native dev loop)");
-    console.log("  serve [port]      Serve a web export in the browser");
+    console.log("  dev               Open the project in the editor, rebuilding on save");
+    console.log("  serve [port]      Serve a web export (build/web) in the browser");
     console.log("  export            Build, then export as a cart file, web or desktop");
     console.log("  unpack <file>     Make a project folder from an open cart file");
     console.log("");
@@ -76,7 +76,7 @@ if (args[0] === "--version" || args[0] === "-v") {
 }
 
 const command = args[0];
-const handler = COMMANDS[command];
+const handler = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 
 if (!handler) {
     console.error(`Unknown command: ${command}`);

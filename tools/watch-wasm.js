@@ -280,7 +280,11 @@ function rebuild(openBrowser) {
     const proc = spawn("cmake", ["--build", BUILD_DIR], {
         cwd: ROOT,
         stdio: "inherit",
-        shell: true,
+    });
+
+    // Without a shell, a missing cmake is an error event, not an exit code
+    proc.on("error", (err) => {
+        console.error(`[watch] Could not run cmake: ${err.message}`);
     });
 
     proc.on("close", (code) => {

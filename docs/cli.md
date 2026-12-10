@@ -74,7 +74,10 @@ macOS) changes them all, and shows where each is kept. `dithrkit run` and
 exports use `dithr`, the player runtime, which has no editor or hot reload.
 
 The project's own TypeScript compiler checks types in the background
-(`tsc --noEmit --watch`, using the project's `tsconfig.json`). The editor's
+(`tsc --noEmit --watch`, using the project's `tsconfig.json`). It must be
+installed in the project's own `node_modules`: a compiler hoisted to a folder
+above the project (as in a monorepo) is not run, and type checking is off with
+a message. The editor's
 console panel lists type errors and esbuild's errors and warnings, beside the
 game's logs and uncaught errors; the terminal shows them too. Type errors do
 not stop the build or the game. `dithrkit dev` sends these to the runtime on
@@ -90,6 +93,12 @@ Bundle the cart's TypeScript via esbuild. Reads `cart.json` in the current
 directory: a `code` of `dist/<name>.js` is built from `src/<name>.ts`. If `code`
 does not start with `dist/`, or there is no matching `.ts` file, nothing is
 built and the command exits cleanly.
+
+The build (here, and in `dev`, `run` and `export`) fails when it reads a file
+from outside the project folder, other than a package in the `node_modules` of
+the project or of a folder above it. A local package linked into
+`node_modules` from elsewhere (a workspace link) resolves to a path outside
+both, so it fails too: copy it into the project, or install it as a package.
 
 ```bash
 dithrkit build
@@ -110,11 +119,14 @@ dithrkit serve
 dithrkit serve 3000
 ```
 
-| Option          | Description                                                   |
-| --------------- | ------------------------------------------------------------- |
-| `--port, -p`    | Port to serve on (default: 8080)                              |
-| `--dir <path>`  | Directory to serve (default: `build/web`)                     |
-| `--host <addr>` | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
+| Option           | Description                                                   |
+| ---------------- | ------------------------------------------------------------- |
+| `--port, -p <n>` | Port to serve on (default: 8080); `--port=<n>` also works     |
+| `--dir <path>`   | Directory to serve (default: `build/web`)                     |
+| `--host <addr>`  | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
+
+An option with no value, an unknown option or a port outside 1-65535 is an
+error; `serve` never falls back to a default address.
 
 ### `dithrkit export`
 
@@ -151,9 +163,13 @@ system it runs on.
 
 **The cart file** (`--cart`) is named from the cart's title (`My Game!` gives
 `my-game.dithr`) and runs with `dithr game.dithr`. It holds the exported
-`cart.json`, the built code, the runtime files, and the project's `src/`,
-`tsconfig.json`, `package.json` and `package-lock.json`. It never holds dot
-files, `node_modules/`, `build/` or symbolic links. Export refuses a cart the
+`cart.json`, the built code, the files `cart.json` names (the palette, sprite
+sheet, map and sound files) and everything under `assets/`, and the project's
+`src/`, `tsconfig.json`, `package.json` and `package-lock.json`. A file beside
+`cart.json` that it doesn't name is left out: reference it from `cart.json` or
+move it under `assets/` to ship it. Export prints the list of files it ships.
+It never holds dot files, `node_modules/`, `build/` or symbolic links, and the
+exported `cart.json` has no `editor` section or `buildCommand`. Export refuses a cart the
 player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
 
@@ -206,18 +222,46 @@ dithrkit unpack game.dithr          # into ./game/
 dithrkit unpack game.dithr my-copy  # into ./my-copy/
 ```
 
-The folder must be new or empty. Unpack checks the whole file as the player
-does before writing anything, writes the cart's files, and creates `.dithr/`
-for the editor. It refuses a sealed cart, a cart with a newer `cartFormat` than
-this `dithrkit` knows, and a folder with anything in it.
+The folder must be new or empty (an empty folder, even `.`, is filled in
+place; stopping unpack with Ctrl+C part way through that can leave some of the
+files moved in). Unpack checks the whole file as the player does before writing
+anything, writes the cart's files, and creates `.dithr/` for the editor. It
+refuses a sealed cart, a cart with a newer `cartFormat` than this `dithrkit`
+knows, a cart that holds dot files, `node_modules/` or `build/`, a
+destination that is a symbolic link, and a folder with anything in it.
 
-Unpack does not run `npm install`: a stranger's `package.json` can run scripts
-when installed. Read it first, then:
+What `npm install` fetches and runs is set by `package.json` and the lock file,
+so unpack trusts neither. It never writes a lock file (`package-lock.json`,
+`npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`): `npm install`
+makes a new one from the registry. It writes `package.json` rebuilt from the
+cart's: it keeps `name`, `version`, `description`, `private`, `type`, `license`
+and `author`; the `scripts` that are exactly the ones `dithrkit create` writes;
+`allowScripts` when it is exactly the template's; and the entries of
+`dependencies` and `devDependencies` whose value is a plain registry version
+range or dist-tag (a tag has no `.`, and nothing that ends in `.tgz` or `.tar`).
+It writes `"gypfile": false`, and adds `@dithrkit/sdk` to `devDependencies` when
+the cart names none, so `npx dithrkit` can only be this SDK. Everything else is
+left out, such as `workspaces`, `overrides`, `peerDependencies`,
+`optionalDependencies`, `bin`, other scripts, and dependencies that name a URL,
+path, tarball, git repository or `npm:` alias. At the project's root unpack
+writes only `cart.json`, `package.json`, `tsconfig.json`, README, LICENSE and
+similar notes, files ending in `.json`, `.hex`, `.png`, `.wav` or `.ogg`, and the
+`.js` file `cart.json` names as the code; any other root file is left out.
+Unpack prints what it left out. It refuses a cart that holds a tool
+configuration, `eslint.config.*`, `prettier.config.*`, `package.yaml`,
+`package.json5`, `binding.gyp`, `pnpm-workspace.yaml` or `bunfig.toml`, anywhere, and names that a file system
+could read as another name (ending in `.` or a space, or holding an invisible
+character). A cart made by `dithrkit create` and exported with
+`dithrkit export` unpacks to the same `package.json` (add your own scripts
+back if you need them).
+
+Unpack does not run `npm install`: a stranger's dependencies can still run
+install scripts. Read `package.json` first, then:
 
 ```bash
 cd game
 npm install
-npx dithrkit dev
+npm start
 ```
 
 `dithrkit dev` and `dithr-dev --editor` open project folders only. Given a

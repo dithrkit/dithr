@@ -27,15 +27,21 @@ function makeCart(t, cart, files) {
     return { root, dir };
 }
 
-test("runtimeFiles keeps runtime files and drops source and tooling", (t) => {
+test("runtimeFiles keeps runtime files and drops source, tooling and strays", (t) => {
     const { dir } = makeCart(
         t,
-        { code: "dist/main.js" },
+        { code: "dist/main.js", sprites: "sprites.hex" },
         {
             "dist/main.js": "game",
             "src/main.ts": "source",
+            "sprites.hex": "00",
+            "credentials.json": '{"token":"x"}',
+            "notes.txt": "private",
+            "extra.png": "image",
             "assets/sound/sfx.json": "{}",
             "assets/sprites/sheet.png": "image",
+            "assets/.hidden": "dot file",
+            "assets/.git/config": "dot folder",
             "node_modules/pkg/index.js": "dependency",
             "build/web/index.html": "generated",
             "map.json": "{}",
@@ -56,8 +62,7 @@ test("runtimeFiles keeps runtime files and drops source and tooling", (t) => {
         "assets/sprites/sheet.png",
         "cart.json",
         "dist/main.js",
-        "map.json",
-        "save.txt",
+        "sprites.hex",
     ]);
 });
 

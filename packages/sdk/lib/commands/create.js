@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { formatJson } = require("../json-format.js");
+const { TEMPLATE_ALLOW_SCRIPTS, TEMPLATE_SCRIPTS } = require("../package-rewrite.js");
 const { version: SDK_VERSION } = require("../../package.json");
 
 const TEMPLATES_DIR = path.join(__dirname, "..", "..", "templates");
@@ -125,7 +126,7 @@ fs.writeFileSync(
         "",
         "```bash",
         "npm install",
-        "npm start  # builds in watch mode and runs dithr",
+        "npm start  # opens the editor, rebuilding your code on save",
         "```",
         "",
     ].join("\n"),
@@ -137,16 +138,7 @@ const pkg = {
     version: "1.0.0",
     private: true,
     description: `${name} — dithr cart`,
-    scripts: {
-        start: "dithrkit dev",
-        build: "dithrkit build",
-        serve: "dithrkit serve",
-        lint: "eslint src/",
-        "lint:fix": "eslint src/ --fix",
-        format: "prettier --write .",
-        "format:check": "prettier --check .",
-        typecheck: "tsc --noEmit",
-    },
+    scripts: { ...TEMPLATE_SCRIPTS },
     devDependencies: {
         "@dithrkit/sdk": `^${SDK_VERSION}`,
         // The SDK's shared ESLint config loads @eslint/js, which ESLint 10 no
@@ -160,7 +152,7 @@ const pkg = {
     },
     // npm 11 blocks dependency install scripts unless approved. esbuild (used by
     // the SDK) needs its postinstall step to verify its platform binary.
-    allowScripts: { esbuild: true },
+    allowScripts: { ...TEMPLATE_ALLOW_SCRIPTS },
 };
 fs.writeFileSync(path.join(dir, "package.json"), formatJson(pkg));
 

@@ -17,11 +17,11 @@ const {
 test("default web shell renders title and runtime script hooks", () => {
     const html = renderShell(
         defaultShellPath,
-        'My <Game> "Demo"',
+        'My <Game> "Demo" O\'Neil',
         '<script src="dithr.js"></script>',
     );
 
-    assert.match(html, /<title>My &lt;Game&gt; &quot;Demo&quot;<\/title>/);
+    assert.match(html, /<title>My &lt;Game&gt; &quot;Demo&quot; O&#39;Neil<\/title>/);
     assert.match(html, /id="canvas"/);
     assert.match(html, /data-dithr-fit/);
     assert.match(html, /data-dithr-fullscreen/);
@@ -117,7 +117,7 @@ test("export --init-shell creates configuration without requiring WASM export", 
 
 test("web shell keeps `$` sequences in the title and scripts literal", () => {
     const html = renderShell(defaultShellPath, "Cash $& $$ $'", "<script>a = '$1';</script>");
-    assert.ok(html.includes("<title>Cash $&amp; $$ $'</title>"));
+    assert.ok(html.includes("<title>Cash $&amp; $$ $&#39;</title>"));
     assert.ok(html.includes("<script>a = '$1';</script>"));
 });
 
