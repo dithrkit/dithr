@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `dithrkit create my-game --help` (and `npm create @dithrkit my-game -- --help`)
+  shows the usage text. It printed "Unknown option: --help" when `--help` or
+  `-h` came after the project name.
+
 ## 0.11.0
 
 ### Security
