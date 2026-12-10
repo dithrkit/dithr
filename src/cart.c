@@ -896,7 +896,31 @@ bool dtr_cart_persist_flush(dtr_cart_t *cart)
     return dtr_cart_persist_save(cart);
 }
 
+bool dtr_cart_persist_close(dtr_cart_t *cart)
+{
+    if (cart == NULL || (!cart->save_dirty && !cart->save_unwritten)) {
+        return true;
+    }
+    return dtr_cart_persist_save(cart);
+}
+
+static bool prv_persist_write(dtr_cart_t *cart);
+
 bool dtr_cart_persist_save(dtr_cart_t *cart)
+{
+    bool wrote;
+
+    /*
+     * A failed write is not retried every frame: the next cart.save/dset marks
+     * the data dirty again, and closing the cart tries once more
+     */
+    cart->save_dirty     = false;
+    wrote                = prv_persist_write(cart);
+    cart->save_unwritten = !wrote;
+    return wrote;
+}
+
+static bool prv_persist_write(dtr_cart_t *cart)
 {
     char    path[512];
     char   *buf;
@@ -904,9 +928,6 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     size_t  pos;
     int32_t idx;
     bool    first;
-
-    // A failed write is not retried every frame: the next cart.save/dset marks the data dirty again
-    cart->save_dirty = false;
 
     if (!prv_save_path(cart, path, sizeof(path))) {
         return false;
@@ -960,7 +981,6 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         if (cart->save_load_failed) {
             if (!prv_keep_damaged_save(path)) {
                 DTR_FREE(buf);
-                cart->save_dirty = true; // not written: try again at the next flush
                 return false;
             }
             cart->save_load_failed = false;

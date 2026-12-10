@@ -134,7 +134,8 @@
   data when the game quits. It is kept beside the new one as
   `save.json.damaged-<time>`, and nothing is written at quit unless the cart
   changed its data. Saves are written whole or not at all, so a crash during
-  a write no longer leaves a file cut short.
+  a write no longer leaves a file cut short. A write that fails is tried once
+  more when the game quits.
 - On the web, when the browser's storage fails to load at start-up (or takes
   over 15 seconds), the game runs without saving for that session. Before,
   its first save could erase every game's saved data on the site.

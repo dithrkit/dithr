@@ -1773,7 +1773,7 @@ void dtr_console_destroy(dtr_console_t *con)
 
     // Persist before teardown: only what the cart changed (a save that did not load stays)
     if (!con->is_editor) {
-        dtr_cart_persist_flush(con->cart);
+        dtr_cart_persist_close(con->cart);
     }
 
     prv_console_cleanup(con);

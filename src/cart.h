@@ -198,6 +198,9 @@ struct dtr_cart {
     // Save data changed since the last write to disk (see dtr_cart_persist_flush)
     bool save_dirty;
 
+    // The last write of the save file failed (see dtr_cart_persist_close)
+    bool save_unwritten;
+
     // The save file on disk was there but could not be loaded: it is kept aside, not overwritten
     bool save_load_failed;
 
@@ -384,6 +387,13 @@ bool dtr_cart_persist_save(dtr_cart_t *cart);
  * \return          true if nothing was pending or the write succeeded
  */
 bool dtr_cart_persist_flush(dtr_cart_t *cart);
+
+/**
+ * \brief           Write the save file as the cart closes: what changed since the last
+ *                  write, and what a write that failed left unwritten
+ * \return          true if nothing was pending or the write succeeded
+ */
+bool dtr_cart_persist_close(dtr_cart_t *cart);
 bool dtr_cart_persist_load(dtr_cart_t *cart);
 
 /**

@@ -1344,6 +1344,50 @@ static void test_cart_persist_keeps_damaged_save(void)
     DTR_PASS();
 }
 
+// A write that fails is not tried again each frame, but once more as the cart closes
+static void test_cart_persist_retries_failed_write_at_close(void)
+{
+    dtr_cart_t *cart;
+    char       *dir;
+    char        file[1100];
+    char        inner[1200];
+
+    dir = SDL_GetPrefPath("dithr", "dithr_test_retry_save-0000000000000000");
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    SDL_snprintf(inner, sizeof(inner), "%ssave.json/keep", dir);
+
+    // A folder in the save file's place: nothing can be written over it
+    DTR_ASSERT(SDL_CreateDirectory(file));
+    DTR_ASSERT(SDL_SaveFile(inner, "x", 1));
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_retry_save", sizeof(cart->meta.title));
+    dtr_cart_dset(cart, 0, 7.0);
+    cart->save_dirty = true;
+    DTR_ASSERT(!dtr_cart_persist_flush(cart));
+    DTR_ASSERT(!cart->save_dirty);
+    DTR_ASSERT(cart->save_unwritten);
+    // The next frame has nothing to write
+    DTR_ASSERT(dtr_cart_persist_flush(cart));
+    DTR_ASSERT(cart->save_unwritten);
+
+    // The way is clear by the time the cart closes
+    DTR_ASSERT(SDL_RemovePath(inner));
+    DTR_ASSERT(SDL_RemovePath(file));
+    DTR_ASSERT(dtr_cart_persist_close(cart));
+    DTR_ASSERT(!cart->save_unwritten);
+    // Written once: closing again has nothing to do
+    DTR_ASSERT(SDL_RemovePath(file));
+    DTR_ASSERT(dtr_cart_persist_close(cart));
+    DTR_ASSERT(!SDL_GetPathInfo(file, NULL));
+    dtr_cart_destroy(cart);
+
+    prv_remove_dir(dir);
+    SDL_free(dir);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
@@ -1399,6 +1443,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);
     DTR_RUN_TEST(test_cart_persist_keeps_damaged_save);
+    DTR_RUN_TEST(test_cart_persist_retries_failed_write_at_close);
     DTR_RUN_TEST(test_cart_persist_keyed_by_origin);
     DTR_RUN_TEST(test_cart_persist_overwrite);
 

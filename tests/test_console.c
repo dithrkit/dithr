@@ -2146,7 +2146,7 @@ static void test_console_refuses_huge_cart_json(void)
     text = (char *)SDL_malloc(size + 1);
     DTR_ASSERT_NOT_NULL(text);
     SDL_memset(text, ' ', size);
-    SDL_memcpy(text, "{\"title\":\"hugejson\"}", 18);
+    SDL_memcpy(text, "{\"title\":\"hugejson\"}", 20);
     DTR_ASSERT(SDL_CreateDirectory("test_console_huge"));
     DTR_ASSERT(SDL_SaveFile("test_console_huge/cart.json", text, size));
     SDL_free(text);
