@@ -3,7 +3,7 @@
 import { st } from './state.js';
 import { CW, FG, GUTFG, HEADBG, textMid } from './config.js';
 import { codeShell, fillRect } from './layout.js';
-import { clamp, ensureVisible, resetBlink, status, modKey, MOD_NAME } from './helpers.js';
+import { clamp, ensureVisible, resetBlink, snapCol, status, modKey, MOD_NAME } from './helpers.js';
 import { selOrdered, pushUndo } from './buffer.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import { findMatch } from './find_match.js';
@@ -50,8 +50,8 @@ export function findNext(dir: number) {
         return;
     }
     st.cy = found.y;
-    st.anchor = { x: found.x, y: found.y };
-    st.cx = found.x + st.findText.length;
+    st.anchor = { x: snapCol(st.buf[found.y], found.x), y: found.y };
+    st.cx = snapCol(st.buf[found.y], found.x + st.findText.length);
     ensureVisible();
     resetBlink();
     if (found.wrapped) status('Search wrapped');
@@ -87,7 +87,7 @@ export function replaceAll() {
     }
     st.anchor = null;
     st.cy = clamp(st.cy, 0, st.buf.length - 1);
-    st.cx = clamp(st.cx, 0, Math.max(0, st.buf[st.cy].length));
+    st.cx = snapCol(st.buf[st.cy], st.cx);
     if (count) {
         st.dirty = true;
         status(`Replaced ${count} occurrences`);

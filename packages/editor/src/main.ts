@@ -755,7 +755,7 @@ function drawHelpOverlay() {
             '-/=         Speed down/up',
             `${MOD}+L      Set loop start`,
             `${MOD}+Sh+L   Set loop end`,
-            'N           Rename SFX',
+            'F2          Rename SFX',
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)

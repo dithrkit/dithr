@@ -53,9 +53,22 @@ function snapshot() {
     return { buf: st.buf.map((l) => l), cx: st.cx, cy: st.cy };
 }
 
+/**
+ * The most line slots all the undo snapshots of a file hold together. A snapshot
+ * shares the line strings but has its own array, a slot of some 16 bytes per
+ * line, so this is some 6 MB of the 64 MB heap per open file: a file of 20000
+ * lines keeps 20 steps, not 200. The newest snapshot is kept even if it alone is over.
+ */
+export const UNDO_MAX_SLOTS = 400000;
+
 export function pushUndo() {
     st.undoStack.push(snapshot());
     if (st.undoStack.length > st.MAXUNDO) st.undoStack.shift();
+    let slots = 0;
+    for (const snap of st.undoStack) slots += snap.buf.length;
+    while (slots > UNDO_MAX_SLOTS && st.undoStack.length > 1) {
+        slots -= st.undoStack.shift().buf.length;
+    }
     st.redoStack = [];
     st.invalidateCaches();
 }

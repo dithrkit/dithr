@@ -9,12 +9,18 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
-// `currentLevelFile` and `reserveLevelFile` are the level files of the map editor.
+// `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
+// `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
+// bound of a code file's undo history.
 
-import { openFile } from "../../packages/editor/src/buffer.js";
+import { UNDO_MAX_SLOTS, openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
-import { currentLevelFile, reserveLevelFile } from "../../packages/editor/src/levels.js";
+import {
+    currentLevelFile,
+    engineLevelName,
+    reserveLevelFile,
+} from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import { musNames } from "../../packages/editor/src/music_editor.js";
 import { files } from "../../packages/editor/src/project.js";
@@ -45,6 +51,8 @@ Object.assign(globalThis, {
     newColorsOpen,
     openFile,
     currentLevelFile,
+    engineLevelName,
+    UNDO_MAX_SLOTS,
     reserveLevelFile,
     setEditorNumber,
     settleSprites,

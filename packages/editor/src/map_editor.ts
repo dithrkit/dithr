@@ -78,7 +78,24 @@ const layerRowH = (): number => CH + 2; // a row of the layer list, in the edito
 
 const ZOOM_LEVELS = [1, 2, 3, 4];
 
-const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(100);
+/**
+ * The most the undo history keeps in all, in tile edits; an edit is an object of
+ * about 100 bytes, so this is some 10 MB of the 64 MB heap. The newest stroke
+ * is kept even if it is over: filling a big layer can still be undone.
+ */
+const MAP_HIST_MAX_WEIGHT = 100000;
+
+/** What an undo step weighs: a tile edit is one, a snapshot of layers is a slot per tile. */
+function mapOpWeight(op: MapOp): number {
+    let total = 1;
+    if (Array.isArray(op.layers)) {
+        for (const data of op.layers) if (Array.isArray(data)) total += data.length;
+    }
+    if (Array.isArray(op.spec?.data)) total += op.spec.data.length;
+    return total;
+}
+
+const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(100, MAP_HIST_MAX_WEIGHT, mapOpWeight);
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
@@ -218,6 +235,30 @@ function insertLayer(at: number, spec: LayerSpec): number {
     for (let i = count - 1; i >= at; i--) map.removeLayer(i);
     const idx = appendLayer(spec);
     for (const layer of above) appendLayer(layer);
+    return idx;
+}
+
+/** A copy of an object with every field and its props, as the history keeps it. */
+function objectSpec(layer: number, idx: number): any {
+    const o = map.layerObjects(layer)[idx];
+    if (!o) return null;
+    const copy = JSON.parse(JSON.stringify(o));
+    delete copy.idx;
+    return copy;
+}
+
+/**
+ * Put an object back at index `at` of a layer. The map can only add objects at
+ * the end, so the ones after it are taken off and added again behind it.
+ */
+function insertObject(layer: number, at: number, obj: any): number {
+    const count = map.layerObjects(layer).length;
+    const start = Math.min(at, count);
+    const after: any[] = [];
+    for (let i = start; i < count; i++) after.push(objectSpec(layer, i));
+    for (let i = count - 1; i >= start; i--) map.removeObject(layer, i);
+    const idx = map.addObject(layer, obj);
+    for (const o of after) map.addObject(layer, o);
     return idx;
 }
 
@@ -370,13 +411,67 @@ function paintStamp(tx: number, ty: number) {
     }
 }
 
+/** Where the floating selection was lifted from, to put it back if it is cancelled. */
+interface LiftSource {
+    layer: number;
+    rect: { x0: number; y0: number; x1: number; y1: number };
+    tiles: number[];
+    /** The stroke of the lift: it is in the history or still being drawn. */
+    stroke: MapOp[];
+}
+let liftSource: LiftSource | null = null;
+
+/** Forget every undo and redo step and any floating selection, as the level was loaded again. */
+export function clearMapHistory(): void {
+    mapHist.undoStack = [];
+    mapHist.redoStack = [];
+    mapHist.pending = [];
+    st.mapSelFloat = null;
+    st.mapSelDrag = null;
+    st.mapSelRect = null;
+    st.mapObjSel = -1;
+    liftSource = null;
+}
+
+/** Whether a selection floats above the map, which has a hole where it was lifted from. */
+export function mapFloating(): boolean {
+    return st.mapSelFloat !== null;
+}
+
+/**
+ * Take a floating selection back to where it was lifted from, and its lift out
+ * of the history: Ctrl+Z then returns to before the lift, not to a map with
+ * the selection both there and floating. A pasted selection is just dropped:
+ * it is not on the map yet. True if there was a float.
+ */
+function cancelFloat(): boolean {
+    if (!st.mapSelFloat) return false;
+    const src = liftSource;
+    liftSource = null;
+    st.mapSelFloat = null;
+    st.mapSelDrag = null;
+    if (!src) return true;
+    const w = src.rect.x1 - src.rect.x0 + 1;
+    for (let i = 0; i < src.tiles.length; i++) {
+        map.set(src.rect.x0 + (i % w), src.rect.y0 + Math.floor(i / w), src.tiles[i], src.layer);
+    }
+    if (mapHist.pending === src.stroke) mapHist.pending = [];
+    else if (mapHist.undoStack[mapHist.undoStack.length - 1] === src.stroke)
+        mapHist.undoStack.pop();
+    st.mapSelRect = { ...src.rect };
+    st.mapDirty = true;
+    pushAsset('map');
+    return true;
+}
+
 /** Lift tiles from selection rect into a floating selection. */
 function liftSelection() {
     const r = st.mapSelRect;
     if (!r) return;
     const w = r.x1 - r.x0 + 1;
     const h = r.y1 - r.y0 + 1;
-    const tiles = [];
+    const tiles: number[] = [];
+    liftSource = { layer: st.mapLayer, rect: { ...r }, tiles, stroke: mapHist.pending };
     for (let ty = r.y0; ty <= r.y1; ty++) {
         for (let tx = r.x0; tx <= r.x1; tx++) {
             const t = map.get(tx, ty, st.mapLayer);
@@ -385,7 +480,7 @@ function liftSelection() {
         }
     }
     if (mapHist.pending.length > 0) mapCommit();
-    st.mapSelFloat = { x: r.x0, y: r.y0, w, h, tiles };
+    st.mapSelFloat = { x: r.x0, y: r.y0, w, h, tiles: tiles.slice() };
     st.mapSelRect = null;
 }
 
@@ -557,12 +652,15 @@ function applyMapOp(op: MapOp): MapOp {
         return { type: 'addLayer', idx: newIdx >= 0 ? newIdx : 0, name: op.name };
     }
     if (op.type === 'addObj') {
+        // The whole object as it is now, so undoing the removal brings all of it back
+        const obj = objectSpec(op.layer, op.idx) ?? op.obj;
         map.removeObject(op.layer, op.idx);
         st.mapObjSel = -1;
-        return { type: 'removeObj', layer: op.layer, idx: op.idx, obj: op.obj };
+        return { type: 'removeObj', layer: op.layer, idx: op.idx, obj };
     }
     if (op.type === 'removeObj') {
-        const idx = map.addObject(op.layer, op.obj);
+        const idx = insertObject(op.layer, op.idx, op.obj);
+        st.mapObjSel = idx;
         return { type: 'addObj', layer: op.layer, idx: idx >= 0 ? idx : 0, obj: op.obj };
     }
     if (op.type === 'moveObj') {
@@ -987,7 +1085,9 @@ export function updateMapEditor() {
     }
 
     // Undo (Ctrl+Z)
-    if (ctrl && key.btnp(key.Z) && !shift) {
+    if (ctrl && key.btnp(key.Z) && !shift && st.mapSelFloat) {
+        cancelFloat();
+    } else if (ctrl && key.btnp(key.Z) && !shift) {
         // With nothing to undo the map is as it was: it is not saved again
         if (undo(mapHist, applyMapOp)) {
             st.mapDirty = true;
@@ -996,7 +1096,9 @@ export function updateMapEditor() {
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
-    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
+    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z))) && st.mapSelFloat) {
+        cancelFloat();
+    } else if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
         if (redo(mapHist, applyMapOp)) {
             st.mapDirty = true;
             pushAsset('map');
@@ -1037,6 +1139,7 @@ export function updateMapEditor() {
         const px = st.mapHoverX >= 0 ? st.mapHoverX : st.mapCamX;
         const py = st.mapHoverY >= 0 ? st.mapHoverY : st.mapCamY;
         st.mapSelFloat = { x: px, y: py, w: c.w, h: c.h, tiles: c.tiles.slice() };
+        liftSource = null;
         st.mapSelRect = null;
         st.mapTool = TOOL_SEL;
         status(`Pasted ${c.w}x${c.h}`);
@@ -1466,8 +1569,8 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
 
     // Delete selected object
     if (key.btnp(key.DELETE) && st.mapObjSel >= 0 && st.mapObjSel < objs.length) {
-        const o = objs[st.mapObjSel];
-        const obj = { name: o.name, type: o.type, x: o.x, y: o.y, w: o.w, h: o.h, gid: o.gid };
+        // Every field and the props: undo puts the object back as it was
+        const obj = objectSpec(st.mapLayer, st.mapObjSel);
         map.removeObject(st.mapLayer, st.mapObjSel);
         record(mapHist, {
             type: 'removeObj',

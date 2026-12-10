@@ -30,13 +30,35 @@ function assertEq(a, b, msg) {
 
 // ─── Functions under test (inlined from stroke_history.js) ───────────────────
 
-function createHistory(maxEntries) {
+function createHistory(maxEntries, maxWeight, weigh) {
     return {
         undoStack: [],
         redoStack: [],
         pending: [],
         max: maxEntries || 100,
+        maxWeight: maxWeight || 0,
+        weigh:
+            weigh ||
+            function () {
+                return 1;
+            },
     };
+}
+
+function strokeWeight(hist, stroke) {
+    var total = 0;
+    for (var i = 0; i < stroke.length; i++) total += hist.weigh(stroke[i]);
+    return total;
+}
+
+function trim(hist) {
+    while (hist.undoStack.length > hist.max) hist.undoStack.shift();
+    if (hist.maxWeight <= 0) return;
+    var total = 0;
+    for (var i = 0; i < hist.undoStack.length; i++) total += strokeWeight(hist, hist.undoStack[i]);
+    while (hist.undoStack.length > 1 && total > hist.maxWeight) {
+        total -= strokeWeight(hist, hist.undoStack.shift());
+    }
 }
 
 function record(hist, op) {
@@ -48,7 +70,7 @@ function commit(hist) {
     hist.undoStack.push(hist.pending);
     hist.pending = [];
     hist.redoStack.length = 0;
-    if (hist.undoStack.length > hist.max) hist.undoStack.shift();
+    trim(hist);
 }
 
 function undo(hist, applyOp) {
@@ -71,6 +93,7 @@ function redo(hist, applyOp) {
         undoOps.push(applyOp(stroke[i]));
     }
     hist.undoStack.push(undoOps);
+    trim(hist);
     return true;
 }
 
@@ -236,4 +259,60 @@ function redo(hist, applyOp) {
     });
     assertEq(h.undoStack.length, 2, "2 strokes fully restored");
     assertEq(h.redoStack.length, 0, "no redo left");
+})();
+
+// ─── weight bound ────────────────────────────────────────────────────────────
+
+// The oldest strokes go when the kept ones weigh too much, the newest stays
+(function () {
+    var h = createHistory(100, 10);
+    for (var i = 0; i < 4; i++) {
+        for (var k = 0; k < 4; k++) record(h, { val: i });
+        commit(h);
+    }
+    assertEq(h.undoStack.length, 2, "two strokes of four ops fit in ten");
+    assertEq(h.undoStack[0][0].val, 2, "the oldest were dropped");
+})();
+
+// One stroke over the bound is kept: it can still be undone
+(function () {
+    var h = createHistory(100, 5);
+    record(h, { val: 1 });
+    commit(h);
+    for (var k = 0; k < 50; k++) record(h, { val: 2 });
+    commit(h);
+    assertEq(h.undoStack.length, 1, "only the big stroke is left");
+    assertEq(h.undoStack[0].length, 50, "the big stroke is whole");
+    var n = 0;
+    undo(h, function (op) {
+        n++;
+        return op;
+    });
+    assertEq(n, 50, "the big stroke undoes");
+    redo(h, function (op) {
+        return op;
+    });
+    assertEq(h.undoStack.length, 1, "and redoes");
+})();
+
+// An op can weigh more than one
+(function () {
+    var h = createHistory(100, 100, function (op) {
+        return op.size;
+    });
+    record(h, { size: 60 });
+    commit(h);
+    record(h, { size: 60 });
+    commit(h);
+    assertEq(h.undoStack.length, 1, "two 60s do not fit in 100");
+})();
+
+// No weight bound: only the count
+(function () {
+    var h = createHistory(100);
+    for (var i = 0; i < 3; i++) {
+        for (var k = 0; k < 1000; k++) record(h, { val: i });
+        commit(h);
+    }
+    assertEq(h.undoStack.length, 3, "unbounded by weight");
 })();

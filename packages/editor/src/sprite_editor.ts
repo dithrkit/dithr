@@ -121,7 +121,68 @@ const SIZE_PRESETS = [
     [3, 3],
 ];
 
-const sprHist: StrokeHistory<SpriteOp> = createHistory<SpriteOp>(100);
+/**
+ * The most pixel edits the undo history keeps in all. An edit is an object of
+ * about 100 bytes, so this is some 10 MB of the 64 MB heap: a few fills of a
+ * big sheet fit, many do not. The newest stroke is kept even if it is over.
+ */
+const SPR_HIST_MAX_OPS = 100000;
+
+const sprHist: StrokeHistory<SpriteOp> = createHistory<SpriteOp>(100, SPR_HIST_MAX_OPS);
+
+/** Where the floating selection was lifted from, to put it back if it is cancelled. */
+interface LiftSource {
+    base: { x: number; y: number };
+    rect: { x0: number; y0: number; x1: number; y1: number };
+    pixels: number[];
+    /** The stroke of the lift: it is in the history or still being drawn. */
+    stroke: SpriteOp[];
+}
+let liftSource: LiftSource | null = null;
+
+/** Forget every undo and redo step and any floating selection, as the sheet was loaded again. */
+export function clearSpriteHistory(): void {
+    sprHist.undoStack = [];
+    sprHist.redoStack = [];
+    sprHist.pending = [];
+    st.sprSelFloat = null;
+    st.sprSelDrag = null;
+    st.sprSelRect = null;
+    liftSource = null;
+}
+
+/** Whether a selection floats above the sheet, which has a hole where it was lifted from. */
+export function spritesFloating(): boolean {
+    return st.sprSelFloat !== null;
+}
+
+/**
+ * Take a floating selection back to where it was lifted from, and its lift out
+ * of the history: Ctrl+Z then returns to before the lift, not to a sheet with
+ * the selection both there and floating. A float with no known source is just
+ * dropped. True if there was a float.
+ */
+function cancelFloat(): boolean {
+    if (!st.sprSelFloat) return false;
+    const src = liftSource;
+    liftSource = null;
+    st.sprSelFloat = null;
+    st.sprSelDrag = null;
+    if (!src) return true;
+    const w = src.rect.x1 - src.rect.x0 + 1;
+    for (let i = 0; i < src.pixels.length; i++) {
+        const sx = src.base.x + src.rect.x0 + (i % w);
+        const sy = src.base.y + src.rect.y0 + Math.floor(i / w);
+        gfx.sset(sx, sy, src.pixels[i]);
+    }
+    if (sprHist.pending === src.stroke) sprHist.pending = [];
+    else if (sprHist.undoStack[sprHist.undoStack.length - 1] === src.stroke)
+        sprHist.undoStack.pop();
+    st.sprSelRect = { ...src.rect };
+    st.sprDirty = true;
+    pushAsset('sheet');
+    return true;
+}
 
 /** Undo the stroke being drawn, which is not yet in the history. */
 function revertStroke() {
@@ -147,6 +208,7 @@ export function settleSprites(): void {
     }
     st.sprSelFloat = null;
     st.sprSelDrag = null;
+    liftSource = null;
     if (sprHist.pending.length > 0) sprCommit();
 }
 
@@ -686,6 +748,7 @@ function confirmColorRemove() {
             op.next = map(op.next);
         }
     }
+    if (liftSource) liftSource.pixels = liftSource.pixels.map(map);
     if (st.sprClipboard) st.sprClipboard.pixels = st.sprClipboard.pixels.map(map);
     if (st.sprSelFloat) st.sprSelFloat.pixels = st.sprSelFloat.pixels.map(map);
     st.sprCol = map(st.sprCol);
@@ -1009,7 +1072,9 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Undo (Ctrl+Z)
-    if (ctrl && key.btnp(key.Z) && !shift) {
+    if (ctrl && key.btnp(key.Z) && !shift && st.sprSelFloat) {
+        cancelFloat();
+    } else if (ctrl && key.btnp(key.Z) && !shift) {
         const undone = undo(sprHist, (op) => {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
@@ -1022,7 +1087,9 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
-    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
+    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z))) && st.sprSelFloat) {
+        cancelFloat();
+    } else if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
         const redone = redo(sprHist, (op) => {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
@@ -1365,7 +1432,9 @@ function liftSelection(
 ) {
     const w = sr.x1 - sr.x0 + 1;
     const h = sr.y1 - sr.y0 + 1;
-    const pixels = [];
+    const pixels: number[] = [];
+    // The lift's ops go to the stroke in progress, which is told apart from the rest by identity
+    liftSource = { base: { ...base }, rect: { ...sr }, pixels, stroke: sprHist.pending };
     for (let py = 0; py < h; py++) {
         for (let px = 0; px < w; px++) {
             const sx = base.x + sr.x0 + px;
@@ -1379,7 +1448,7 @@ function liftSelection(
             }
         }
     }
-    st.sprSelFloat = { x: sr.x0, y: sr.y0, w, h, pixels };
+    st.sprSelFloat = { x: sr.x0, y: sr.y0, w, h, pixels: pixels.slice() };
     st.sprSelRect = null;
 }
 
