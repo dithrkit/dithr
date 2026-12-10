@@ -11,3 +11,4 @@ tests/editor_ui/project/sfx.json
 examples/lamplighter/map.json
 examples/lamplighter/music.json
 examples/lamplighter/sfx.json
+examples/tilemap/map.json
