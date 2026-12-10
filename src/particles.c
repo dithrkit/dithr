@@ -32,6 +32,7 @@ void dtr_particles_clear(dtr_particles_t *p)
     }
     memset(p->pool, 0, sizeof(p->pool));
     p->high_water = 0;
+    p->first_free = 0;
     p->alive      = 0;
 }
 
@@ -43,8 +44,12 @@ int32_t dtr_particles_emit(dtr_particles_t *p, const dtr_particle_spawn_t *spawn
         return -1;
     }
 
-    // Linear scan for first inactive slot.
-    for (i = 0; i < CONSOLE_MAX_PARTICLES; ++i) {
+    /*
+     * The first inactive slot. The scan starts where the last one ended (or
+     * at the lowest slot freed since), so a burst costs one pass over the
+     * pool and not one per particle.
+     */
+    for (i = p->first_free; i < CONSOLE_MAX_PARTICLES; ++i) {
         dtr_particle_t *pt;
 
         pt = &p->pool[i];
@@ -70,10 +75,12 @@ int32_t dtr_particles_emit(dtr_particles_t *p, const dtr_particle_spawn_t *spawn
         if (i + 1 > p->high_water) {
             p->high_water = i + 1;
         }
+        p->first_free = i + 1;
         ++p->alive;
         return i;
     }
 
+    p->first_free = CONSOLE_MAX_PARTICLES;
     return -1;
 }
 
@@ -117,6 +124,9 @@ void dtr_particles_tick(dtr_particles_t *p, float dt)
         if (pt->life <= 0.0f) {
             pt->active = false;
             --p->alive;
+            if (i < p->first_free) {
+                p->first_free = i;
+            }
             continue;
         }
         new_high = i + 1;

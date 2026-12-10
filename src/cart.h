@@ -355,14 +355,17 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path);
  */
 const char *dtr_cart_code_dir(const dtr_cart_t *cart);
 
-// Persistence (key-value)
-void        dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);
+/*
+ * Persistence (key-value). The functions that write return whether the
+ * stored data changed, which is when the save file has to be written.
+ */
+bool        dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);
 const char *dtr_cart_load_key(dtr_cart_t *cart, const char *key);
-void        dtr_cart_delete_key(dtr_cart_t *cart, const char *key);
+bool        dtr_cart_delete_key(dtr_cart_t *cart, const char *key);
 bool        dtr_cart_has_key(dtr_cart_t *cart, const char *key);
 
 // Persistence (numeric slots)
-void   dtr_cart_dset(dtr_cart_t *cart, int32_t index, double value);
+bool   dtr_cart_dset(dtr_cart_t *cart, int32_t index, double value);
 double dtr_cart_dget(dtr_cart_t *cart, int32_t index);
 
 /**

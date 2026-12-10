@@ -810,6 +810,10 @@ hp = math.clamp(hp - dmg, 0, maxHp);
 Saves are kept by where the cart is, not by its title: see
 [Persistence](cart-format.md#persistence).
 
+The save file is written at the end of a frame in which a value changed,
+once however many changed. Writing a value that is already stored (a high
+score set every frame) costs no file write.
+
 ### Numeric data slots
 
 | Function | Parameters    | Returns | Description                                                  |

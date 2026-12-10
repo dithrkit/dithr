@@ -4,6 +4,7 @@
  */
 
 #include "api/api_common.h"
+#include "cart.h"
 #include "console.h"
 #include "gamepad.h"
 #include "graphics.h"
@@ -521,6 +522,34 @@ static int32_t prv_eval(dtr_console_t *con, const char *code)
     }
     JS_FreeValue(ctx, val);
     return out;
+}
+
+// Going to the background writes a save whose last write failed
+static void test_host_background_retries_save(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *con;
+    SDL_Event                   event;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    con = dtr_host_main(host);
+    DTR_ASSERT(!con->is_editor);
+
+    // Nothing changed since, so no frame would write it
+    con->cart->save_unwritten = true;
+    DTR_ASSERT(dtr_cart_persist_flush(con->cart));
+    DTR_ASSERT(con->cart->save_unwritten);
+
+    SDL_zero(event);
+    event.type = SDL_EVENT_WILL_ENTER_BACKGROUND;
+    dtr_host_event(host, &event);
+    DTR_ASSERT(!con->cart->save_unwritten);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
 }
 
 static void test_host_play_push_and_stop(void)
@@ -1172,6 +1201,7 @@ int main(void)
     DTR_RUN_TEST(test_host_routes_keys_touch_and_text);
     DTR_RUN_TEST(test_host_game_window_calls_and_lifecycle);
     DTR_RUN_TEST(test_host_new_program_takes_gamepads);
+    DTR_RUN_TEST(test_host_background_retries_save);
     DTR_RUN_TEST(test_host_play_push_and_stop);
     DTR_RUN_TEST(test_host_game_window);
     DTR_RUN_TEST(test_host_game_keeps_main_assets);

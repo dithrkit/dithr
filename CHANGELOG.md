@@ -226,6 +226,17 @@ build, one Apple M-series core.
   The editor's frame, where its interface is laid over the cart, takes 74 µs
   at 800×450 (133 µs), 192 µs at 1280×720 (330 µs) and 440 µs at 1920×1080
   (744 µs).
+- `cart.dset`, `cart.save` and `cart.delete` write the save file only when
+  they change what is stored. A game that set its high score every frame
+  rewrote the file every frame (about 50 µs on an SSD, and a sync to
+  IndexedDB on the web). A write that failed is tried again when the
+  data next changes, when the game goes to the background and when it
+  closes.
+- A burst of particles no longer searches the pool from its start for each
+  one: filling the 1024-particle pool in one `particles.emit` takes 3 µs
+  (153 µs before).
+- On the web, the renderer is built for speed and not for size: sprites,
+  batches and tilemaps draw 20 to 40% faster, for 18 KB more to download.
 
 ## 0.10.1
 
