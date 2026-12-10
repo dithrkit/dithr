@@ -668,6 +668,12 @@ moves on to the next pattern when its slowest sound effect ends. A pattern
 flagged loop-back jumps back to the nearest earlier loop-start pattern (or
 pattern 0), and one flagged stop ends the music.
 
+The audio keeps the music's time, not the frame rate. The next pattern
+starts on the sample the last one ends, on all four channels at once, so
+the music keeps its tempo whatever the frame rate. `mus.current()` reports
+the new pattern from the frame after it starts. A `mus.set` on the pattern
+that plays next is heard when it starts.
+
 | Function  | Parameters        | Returns  | Description                                                                                                             |
 | --------- | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `play`    | `n?`              | `bool`   | Play from pattern `n` (0–63), stopping any music already playing. `false` if that pattern is empty or there is no audio |

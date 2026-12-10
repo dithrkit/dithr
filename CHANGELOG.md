@@ -36,6 +36,11 @@
 
 ### Fixed
 
+- Music moves on to the next pattern on the sample the last one ends, counted
+  by the audio, on all four channels at once. It used to move on at the first
+  frame after the end, which left a gap of up to a frame at every pattern
+  change. Over a song those gaps added up, so the music ran slow, and the four
+  channels could start a pattern a few milliseconds apart.
 - Inside `_fixedUpdate`, `mouse.btnp`, `pad.btnp`, `touch.pressed`,
   `touch.released` and `key.btnr` repeats now work as `key.btnp` and
   `input.btnp` already did. A press on a frame that runs no fixed step is
