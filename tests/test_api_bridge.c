@@ -19,6 +19,7 @@
 #include "particles.h"
 #include "runtime.h"
 #include "test_harness.h"
+#include "test_save_dir.h"
 #include "touch.h"
 
 #include <SDL3/SDL.h>
@@ -2160,6 +2161,33 @@ static void test_sys_clipboard_is_per_cart(void)
     DTR_PASS();
 }
 
+// An argument whose valueOf throws reads as the default, and leaves no exception behind
+static void test_api_throwing_argument_leaves_no_exception(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    prv_register(tc, dtr_math_api_register);
+    prv_eval_void(tc,
+                  "globalThis.bad = { valueOf: function () { throw new Error('no number'); } };"
+                  "sys.setTargetFps(30); sys.setTargetFps(bad);");
+    DTR_ASSERT(!JS_HasException(tc->rt->ctx));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetFps()"), CONSOLE_TARGET_FPS);
+
+    // A float argument too
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.flr(bad)"), 0.0, 0.001);
+    DTR_ASSERT(!JS_HasException(tc->rt->ctx));
+
+    // The exception is not handed to the next thing that fails
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "var seen = '';"
+                      "try { sys.setTargetFps(bad); null.x; } catch (err) { seen = err.message; }"
+                      "seen !== 'no number'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sys_pause_resume(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2887,6 +2915,7 @@ static void test_sfx_skips_silent_music_channel(void)
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge");
+    dtr_test_use_save_dir();
 
     // Math API — 22 tests
     DTR_RUN_TEST(test_math_flr);
@@ -3010,6 +3039,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_pause_resume);
     DTR_RUN_TEST(test_sys_clipboard_needs_paste_shortcut);
     DTR_RUN_TEST(test_sys_clipboard_is_per_cart);
+    DTR_RUN_TEST(test_api_throwing_argument_leaves_no_exception);
     DTR_RUN_TEST(test_sys_time_delta);
     DTR_RUN_TEST(test_sys_log_no_crash);
     DTR_RUN_TEST(test_sys_file_io_roundtrip);

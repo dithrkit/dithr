@@ -1270,6 +1270,6 @@ void dtr_sys_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_sys_funcs, countof(js_sys_funcs));
+    dtr_api_set_functions(ctx, ns, js_sys_funcs, (int32_t)countof(js_sys_funcs));
     JS_SetPropertyStr(ctx, global, "sys", ns);
 }

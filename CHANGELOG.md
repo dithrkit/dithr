@@ -70,6 +70,13 @@
   `jsconfig.json`, `eslint.config.*`, `prettier.config.*` and the others
   listed under `sys.writeFile`. Before, only those at the top
   of the project were refused, and `data/eslint.config.mjs` was not.
+- A cart could run past the 5 second script limit, and hang the player for
+  good, by looping on an engine call whose argument never finished
+  converting (`gfx.pset({ valueOf() { for (;;) {} } })`): the limit stopped
+  the `valueOf`, the engine call went on with a default, and the loop went
+  round again. Every engine call now ends the script once it is out of time.
+  The check adds about 1 ns to an engine call (`math.flr` 18.2 to 19.1 ns on
+  an M-series Mac).
 
 ### Fixed
 
@@ -162,9 +169,18 @@
 - A project's `cart.json` over 16 MiB is refused, as a cart file's is,
   instead of read whole into memory, and the engine stops cleanly when it
   runs out of memory while starting a cart.
+- An argument whose `valueOf`, `toString` or getter throws
+  (`sys.setTargetFps(obj)`) reads as the argument's default, as it did, but
+  the error no longer stays behind in the engine. It surfaced later from an
+  unrelated call, `gfx.tilemap` or `mus.set`.
 
 ### Changed
 
+- The environment variable `DITHR_SAVE_DIR` names a folder for every cart's
+  saves, in place of the user settings folder. The engine's own tests set it,
+  so running them no longer leaves save folders in
+  `~/Library/Application Support/dithr` (or its Linux and Windows
+  equivalents).
 - Save All (Ctrl+Shift+S) in the editor writes only the assets that have
   edits, and those with no file yet. It no longer rewrites unchanged files,
   which re-exported a PNG sheet in the palette's colours and could write over

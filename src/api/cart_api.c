@@ -179,6 +179,6 @@ void dtr_cart_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_cart_funcs, countof(js_cart_funcs));
+    dtr_api_set_functions(ctx, ns, js_cart_funcs, (int32_t)countof(js_cart_funcs));
     JS_SetPropertyStr(ctx, global, "cart", ns);
 }

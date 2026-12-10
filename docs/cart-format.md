@@ -432,6 +432,11 @@ title keep separate saves, and a cart can't read another's by taking its title.
 Moving or renaming a cart starts it with no saves. A desktop export's saves
 follow its cart file beside the player.
 
+Setting the environment variable `DITHR_SAVE_DIR` to a folder keeps every
+cart's save folder there instead (`<DITHR_SAVE_DIR>/<title>-<hash>/save.json`),
+for a portable copy of the player. The engine's tests use it to keep their
+saves in the build folder.
+
 On the web, saves go to the browser's IndexedDB and are kept when the tab closes. A
 cart's saves are keyed by the address of its cart file, so a cart served from a
 different address starts with no saves.

@@ -237,6 +237,14 @@ jobs:
               env:
                   LSAN_OPTIONS: ${{ matrix.name == 'GCC ASan/UBSan' && format('suppressions={0}/tests/lsan_suppressions.txt', github.workspace) || '' }}
 
+            # The npm job has no engine build, so the test skips there
+            - name: Check that the SDK and the engine read cart files alike
+              run: node --test packages/sdk/test/cart-reader-parity.test.js
+              env:
+                  DTR_CART_ZIP_CHECK: ${{ github.workspace }}/${{ matrix.build-dir }}/tests/cart_zip_check
+                  DTR_CART_ZIP_CHECK_REQUIRED: "1"
+                  LSAN_OPTIONS: ${{ matrix.name == 'GCC ASan/UBSan' && format('suppressions={0}/tests/lsan_suppressions.txt', github.workspace) || '' }}
+
             - name: Stage Linux x64 npm package
               if: matrix.name == 'GCC Debug'
               run: |

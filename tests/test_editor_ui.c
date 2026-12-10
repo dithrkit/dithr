@@ -16,6 +16,7 @@
 #include "mouse.h"
 #include "runtime.h"
 #include "test_harness.h"
+#include "test_save_dir.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -4067,6 +4068,7 @@ static void test_perf_report(void)
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
+    dtr_test_use_save_dir();
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         fprintf(stderr, "  SKIP SDL_Init failed (no dummy drivers?): %s\n", SDL_GetError());

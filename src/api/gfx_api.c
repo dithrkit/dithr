@@ -184,12 +184,11 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
         return JS_UNDEFINED;
     }
 
-    map_w  = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    map_h  = dtr_api_opt_int(ctx, argc, argv, 2, 0);
-    tile_w = dtr_api_opt_int(ctx, argc, argv, 4, 8);
-    tile_h = dtr_api_opt_int(ctx, argc, argv, 5, 8);
-    // A throwing valueOf on a size leaves its exception pending: hand it to the caller
-    if (JS_HasException(ctx)) {
+    // A throwing valueOf on a size is the caller's to catch
+    if (!dtr_api_arg_int(ctx, argc, argv, 1, 0, &map_w) ||
+        !dtr_api_arg_int(ctx, argc, argv, 2, 0, &map_h) ||
+        !dtr_api_arg_int(ctx, argc, argv, 4, 8, &tile_w) ||
+        !dtr_api_arg_int(ctx, argc, argv, 5, 8, &tile_h)) {
         return JS_EXCEPTION;
     }
 
@@ -1422,6 +1421,6 @@ void dtr_gfx_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_gfx_funcs, countof(js_gfx_funcs));
+    dtr_api_set_functions(ctx, ns, js_gfx_funcs, (int32_t)countof(js_gfx_funcs));
     JS_SetPropertyStr(ctx, global, "gfx", ns);
 }

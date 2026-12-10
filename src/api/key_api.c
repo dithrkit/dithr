@@ -49,7 +49,7 @@ void dtr_key_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_key_funcs, countof(js_key_funcs));
+    dtr_api_set_functions(ctx, ns, js_key_funcs, (int32_t)countof(js_key_funcs));
 
     // Expose key constants: key.UP, key.DOWN, etc.
     JS_SetPropertyStr(ctx, ns, "UP", JS_NewInt32(ctx, DTR_KEY_UP));

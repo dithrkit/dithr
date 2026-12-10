@@ -292,7 +292,8 @@ endif()
 set_tests_properties(${DTR_TEST_TARGETS}
     PROPERTIES
         TIMEOUT 120
-        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy"
+        # DITHR_SAVE_DIR: saves the suites' carts write stay in the build folder
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy;DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
 )
 
 # --- Optional micro-benchmarks (LABELS perf, opt-in) ---
@@ -308,5 +309,5 @@ if (NOT EMSCRIPTEN)
     set_tests_properties(dithr_frames_error_cart PROPERTIES
         WILL_FAIL TRUE
         TIMEOUT 30
-        ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
+        ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy;DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves")
 endif()

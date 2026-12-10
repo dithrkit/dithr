@@ -12,6 +12,7 @@
 #include "mouse.h"
 #include "runtime.h"
 #include "test_harness.h"
+#include "test_save_dir.h"
 #include "touch.h"
 
 #include <SDL3/SDL.h>
@@ -1152,6 +1153,7 @@ static void test_host_new_program_takes_gamepads(void)
 int main(void)
 {
     DTR_TEST_BEGIN("host");
+    dtr_test_use_save_dir();
 
     DTR_RUN_TEST(test_host_layout_fit);
     DTR_RUN_TEST(test_host_layout_shrinks_below_1x);

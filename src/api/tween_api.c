@@ -644,6 +644,6 @@ void dtr_tween_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_tween_funcs, countof(js_tween_funcs));
+    dtr_api_set_functions(ctx, ns, js_tween_funcs, (int32_t)countof(js_tween_funcs));
     JS_SetPropertyStr(ctx, global, "tween", ns);
 }

@@ -97,7 +97,7 @@ void dtr_mouse_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_mouse_funcs, countof(js_mouse_funcs));
+    dtr_api_set_functions(ctx, ns, js_mouse_funcs, (int32_t)countof(js_mouse_funcs));
 
     JS_SetPropertyStr(ctx, ns, "LEFT", JS_NewInt32(ctx, DTR_MOUSE_LEFT));
     JS_SetPropertyStr(ctx, ns, "MIDDLE", JS_NewInt32(ctx, DTR_MOUSE_MIDDLE));

@@ -6,6 +6,7 @@
 #include "cart.h"
 #include "quickjs_compat.h"
 #include "test_harness.h"
+#include "test_save_dir.h"
 
 #include <assert.h>
 #include <math.h>
@@ -955,7 +956,7 @@ static void test_cart_persist_title_cannot_escape_pref_dir(void)
     DTR_ASSERT(dtr_cart_persist_save(cart));
     dtr_cart_destroy(cart);
 
-    safe_dir = SDL_GetPrefPath("dithr", "_._dithr_test_escape-0000000000000000");
+    safe_dir = dtr_cart_save_root("_._dithr_test_escape-0000000000000000");
     DTR_ASSERT_NOT_NULL(safe_dir);
     SDL_snprintf(safe_file, sizeof(safe_file), "%ssave.json", safe_dir);
     DTR_ASSERT(SDL_GetPathInfo(safe_file, NULL));
@@ -996,7 +997,7 @@ static void test_cart_persist_escapes_values(void)
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 2), 7.5, 0.001);
     dtr_cart_destroy(cart);
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_escape-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_persist_escape-0000000000000000");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1052,7 +1053,7 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
     dtr_cart_destroy(cart);
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_persist_utf8-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_persist_utf8-0000000000000000");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1245,14 +1246,14 @@ static void test_cart_persist_keyed_by_origin(void)
     DTR_ASSERT(cart->origin == 0);
     dtr_cart_destroy(cart);
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_origin-0431135276d28808");
+    dir = dtr_cart_save_root("dithr_test_origin-0431135276d28808");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
     SDL_RemovePath(dir);
     SDL_free(dir);
     // Loading made the other cart's folder too
-    dir = SDL_GetPrefPath("dithr", "dithr_test_origin-5275a8b9f599fb55");
+    dir = dtr_cart_save_root("dithr_test_origin-5275a8b9f599fb55");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_RemovePath(dir);
     SDL_free(dir);
@@ -1305,7 +1306,7 @@ static void test_cart_persist_keeps_damaged_save(void)
     DTR_ASSERT(dtr_cart_persist_save(cart));
     dtr_cart_destroy(cart);
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_damaged_save-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_damaged_save-0000000000000000");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     DTR_ASSERT_EQ_INT(prv_count_prefixed(dir, "save.json.tmp"), 0);
@@ -1352,7 +1353,7 @@ static void test_cart_persist_retries_failed_write_at_close(void)
     char        file[1100];
     char        inner[1200];
 
-    dir = SDL_GetPrefPath("dithr", "dithr_test_retry_save-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_retry_save-0000000000000000");
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_snprintf(inner, sizeof(inner), "%ssave.json/keep", dir);
@@ -1388,6 +1389,31 @@ static void test_cart_persist_retries_failed_write_at_close(void)
     DTR_PASS();
 }
 
+// DITHR_SAVE_DIR moves the saves out of the user's settings folder
+static void test_cart_save_root_follows_env(void)
+{
+    SDL_PathInfo info;
+    const char  *was;
+    char         before[1024];
+    char        *dir;
+
+    was = SDL_getenv_unsafe("DITHR_SAVE_DIR");
+    SDL_strlcpy(before, was != NULL ? was : "", sizeof(before));
+
+    DTR_ASSERT(SDL_setenv_unsafe("DITHR_SAVE_DIR", "dithr_test_moved", 1) == 0);
+    dir = dtr_cart_save_root("abc-0000000000000000");
+    DTR_ASSERT_NOT_NULL(dir);
+    DTR_ASSERT_EQ_STR(dir, "dithr_test_moved/abc-0000000000000000/");
+    DTR_ASSERT(SDL_GetPathInfo(dir, &info));
+    DTR_ASSERT(info.type == SDL_PATHTYPE_DIRECTORY);
+    (void)SDL_RemovePath("dithr_test_moved/abc-0000000000000000");
+    (void)SDL_RemovePath("dithr_test_moved");
+    SDL_free(dir);
+
+    DTR_ASSERT(SDL_setenv_unsafe("DITHR_SAVE_DIR", before, 1) == 0);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
@@ -1398,6 +1424,7 @@ int main(int argc, char *argv[])
     (void)argv;
 
     DTR_TEST_BEGIN("test_cart");
+    dtr_test_use_save_dir();
 
     DTR_RUN_TEST(test_cart_defaults);
     DTR_RUN_TEST(test_cart_parse_minimal);
@@ -1444,6 +1471,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_persist_load_missing);
     DTR_RUN_TEST(test_cart_persist_keeps_damaged_save);
     DTR_RUN_TEST(test_cart_persist_retries_failed_write_at_close);
+    DTR_RUN_TEST(test_cart_save_root_follows_env);
     DTR_RUN_TEST(test_cart_persist_keyed_by_origin);
     DTR_RUN_TEST(test_cart_persist_overwrite);
 

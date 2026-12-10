@@ -172,6 +172,6 @@ void dtr_mus_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_mus_funcs, countof(js_mus_funcs));
+    dtr_api_set_functions(ctx, ns, js_mus_funcs, (int32_t)countof(js_mus_funcs));
     JS_SetPropertyStr(ctx, global, "mus", ns);
 }

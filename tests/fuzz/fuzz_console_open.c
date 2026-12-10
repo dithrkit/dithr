@@ -16,6 +16,7 @@
 
 static bool s_ready;
 static char s_path[512];
+static char s_saves[512];
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
@@ -34,6 +35,12 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
                  "%s/fuzz_console_open_%d.dithr",
                  (tmp != NULL && tmp[0] != '\0') ? tmp : "/tmp",
                  (int)getpid());
+    // Saves of the carts opened stay out of the user's own folder
+    SDL_snprintf(s_saves,
+                 sizeof(s_saves),
+                 "%s/fuzz_console_open_saves",
+                 (tmp != NULL && tmp[0] != '\0') ? tmp : "/tmp");
+    SDL_setenv_unsafe("DITHR_SAVE_DIR", s_saves, 1);
     return 0;
 }
 

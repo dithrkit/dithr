@@ -285,7 +285,7 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_particles_funcs, countof(js_particles_funcs));
+    dtr_api_set_functions(ctx, ns, js_particles_funcs, (int32_t)countof(js_particles_funcs));
 
     // Render-kind constants for ergonomics
     JS_SetPropertyStr(ctx, ns, "PIXEL", JS_NewInt32(ctx, DTR_PARTICLE_PIXEL));

@@ -773,8 +773,32 @@ void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz)
     SDL_snprintf(out, out_sz, "%s-%016" SDL_PRIx64, title, cart->origin);
 }
 
+char *dtr_cart_save_root(const char *folder)
+{
+#if !defined(__EMSCRIPTEN__)
+    const char *root;
+
+    // DITHR_SAVE_DIR moves every cart's saves, for a portable copy and for the tests
+    root = SDL_getenv_unsafe("DITHR_SAVE_DIR");
+    if (root != NULL && root[0] != '\0') {
+        char *dir;
+
+        dir = NULL;
+        if (SDL_asprintf(&dir, "%s/%s/", root, folder) < 0) {
+            return NULL;
+        }
+        if (!SDL_CreateDirectory(dir)) {
+            SDL_free(dir);
+            return NULL;
+        }
+        return dir;
+    }
+#endif
+    return SDL_GetPrefPath("dithr", folder);
+}
+
 /**
- * \brief           Build the save-file path: SDL_GetPrefPath("dithr", <title>-<hash>)/save.json
+ * \brief           Build the save-file path: <save root of "<title>-<hash>">/save.json
  *
  * The hash comes from where the cart is (dtr_cart_set_origin), not from its title.
  */
@@ -782,17 +806,22 @@ static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
 {
     char  folder[sizeof(cart->meta.title) + 17];
     char *pref;
+    int   written;
 
     out[0] = '\0';
 
     dtr_cart_save_folder(cart, folder, sizeof(folder));
-    pref = SDL_GetPrefPath("dithr", folder);
+    pref = dtr_cart_save_root(folder);
     if (pref == NULL) {
         return false;
     }
 
-    SDL_snprintf(out, out_sz, "%ssave.json", pref);
+    written = SDL_snprintf(out, out_sz, "%ssave.json", pref);
     SDL_free(pref);
+    if (written < 0 || (size_t)written >= out_sz) {
+        out[0] = '\0';
+        return false;
+    }
     return true;
 }
 

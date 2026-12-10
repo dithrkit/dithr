@@ -50,7 +50,31 @@ static inline dtr_graphics_t *dtr_api_draw_target(JSContext *ctx)
 }
 
 /**
+ * \brief           Define a namespace's bindings on \p obj, each called through a
+ *                  guard (see prv_guarded in api_register.c)
+ *
+ * In place of JS_SetPropertyFunctionList. \p list must last for the process.
+ */
+void dtr_api_set_functions(JSContext                  *ctx,
+                           JSValueConst                obj,
+                           const JSCFunctionListEntry *list,
+                           int32_t                     count);
+
+/**
+ * \brief           Drop the exception a failed conversion left pending
+ *
+ * An argument whose valueOf or toString throws reads as the default. The
+ * exception must not stay behind: the binding returns normally, and the
+ * engine would hand it to whatever fails next.
+ */
+static inline void dtr_api_drop_exception(JSContext *ctx)
+{
+    JS_FreeValue(ctx, JS_GetException(ctx));
+}
+
+/**
  * \brief           Read an optional int32 argument, returning dflt if absent
+ *                  or not convertible
  */
 static inline int32_t
 dtr_api_opt_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt)
@@ -61,9 +85,25 @@ dtr_api_opt_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t d
         return dflt;
     }
     if (JS_ToInt32(ctx, &val, argv[idx]) != 0) {
+        dtr_api_drop_exception(ctx);
         return dflt;
     }
     return val;
+}
+
+/**
+ * \brief           Read an optional int32 argument for a binding that throws what
+ *                  the conversion threw
+ * \return          false with the exception pending: return JS_EXCEPTION
+ */
+static inline bool
+dtr_api_arg_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt, int32_t *out)
+{
+    *out = dflt;
+    if (idx >= argc) {
+        return true;
+    }
+    return JS_ToInt32(ctx, out, argv[idx]) == 0;
 }
 
 /**
@@ -87,6 +127,7 @@ dtr_api_opt_float(JSContext *ctx, int argc, JSValueConst *argv, int idx, double 
         return dflt;
     }
     if (JS_ToFloat64(ctx, &val, argv[idx]) != 0) {
+        dtr_api_drop_exception(ctx);
         return dflt;
     }
     return val;
