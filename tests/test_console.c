@@ -593,6 +593,8 @@ static void test_console_display_overrides(void)
     DTR_ASSERT_EQ_INT(con->cart->display.window_height, 700);
     DTR_ASSERT(!con->cart->display.fullscreen);
     DTR_ASSERT(!host->fullscreen);
+    DTR_ASSERT(con->cart->display.vsync);
+    DTR_ASSERT(con->vsync);
     DTR_ASSERT_EQ_INT(host->win_width, 1000);
     DTR_ASSERT_EQ_INT(host->win_height, 700);
 
@@ -1417,7 +1419,7 @@ static void test_console_snap_delta_jitter(void)
     for (int32_t idx = 0; idx < 600; ++idx) {
         float raw = period + ((idx % 3 == 0) ? 0.0012f : -0.0006f);
 
-        out = dtr_console_snap_delta(raw, 60, &residue);
+        out = dtr_console_snap_delta(raw, 60.0f, &residue);
         DTR_ASSERT_NEAR(out, period, 0.00001f);
         raw_sum += raw;
         out_sum += out;
@@ -1436,22 +1438,22 @@ static void test_console_snap_delta_whole_frames(void)
 
     // A missed frame is two whole frames
     residue = 0.0f;
-    out     = dtr_console_snap_delta((2.0f * period) + 0.0008f, 60, &residue);
+    out     = dtr_console_snap_delta((2.0f * period) + 0.0008f, 60.0f, &residue);
     DTR_ASSERT_NEAR(out, 2.0f * period, 0.00001f);
     DTR_ASSERT_NEAR(residue, 0.0008f, 0.00001f);
 
     // A frame far from whole frames is handed out whole, with what was carried
-    out = dtr_console_snap_delta(0.025f, 60, &residue);
+    out = dtr_console_snap_delta(0.025f, 60.0f, &residue);
     DTR_ASSERT_NEAR(out, 0.0258f, 0.00001f);
     DTR_ASSERT_NEAR(residue, 0.0f, 0.000001f);
 
     // A long gap is not rounded (the console clamps it)
-    out = dtr_console_snap_delta(5.0f, 60, &residue);
+    out = dtr_console_snap_delta(5.0f, 60.0f, &residue);
     DTR_ASSERT_NEAR(out, 5.0f, 0.00001f);
 
     // No target rate: untouched
     residue = 0.001f;
-    out     = dtr_console_snap_delta(0.0173f, 0, &residue);
+    out     = dtr_console_snap_delta(0.0173f, 0.0f, &residue);
     DTR_ASSERT_NEAR(out, 0.0173f, 0.000001f);
     DTR_ASSERT_NEAR(residue, 0.0f, 0.000001f);
     DTR_PASS();
@@ -1473,7 +1475,7 @@ static void test_console_snap_delta_slow_clock(void)
     out_sum = 0.0f;
     exact   = 0;
     for (int32_t idx = 0; idx < 600; ++idx) {
-        float out = dtr_console_snap_delta(raw, 60, &residue);
+        float out = dtr_console_snap_delta(raw, 60.0f, &residue);
 
         if (out > period - 0.00001f && out < period + 0.00001f) {
             ++exact;
@@ -1483,6 +1485,47 @@ static void test_console_snap_delta_slow_clock(void)
     }
     DTR_ASSERT(exact >= 590);
     DTR_ASSERT_NEAR(out_sum + residue, raw_sum, 0.001f);
+    DTR_PASS();
+}
+
+static void test_console_snap_delta_refresh(void)
+{
+    const float refresh = 1.0f / 144.0f;
+    float       residue;
+    float       out;
+
+    // 60 fps shown on a 144 Hz display: frames last two or three refreshes
+    residue = 0.0f;
+    out     = dtr_console_snap_delta((2.0f * refresh) + 0.0004f, 144.0f, &residue);
+    DTR_ASSERT_NEAR(out, 2.0f * refresh, 0.00001f);
+    out = dtr_console_snap_delta((3.0f * refresh) - 0.0007f, 144.0f, &residue);
+    DTR_ASSERT_NEAR(out, 3.0f * refresh, 0.00001f);
+    // 10 fps on 240 Hz: 24 refreshes a frame
+    residue = 0.0f;
+    out     = dtr_console_snap_delta(0.1f + 0.0006f, 240.0f, &residue);
+    DTR_ASSERT_NEAR(out, 0.1f, 0.00001f);
+    // The tolerance is at most a quarter refresh
+    residue = 0.0f;
+    out     = dtr_console_snap_delta(refresh + 0.0019f, 144.0f, &residue);
+    DTR_ASSERT_NEAR(out, refresh + 0.0019f, 0.00001f);
+    DTR_PASS();
+}
+
+static void test_console_draw_fps_uneven_frames(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    // 60 fps on 144 Hz: frames of 2 and 3 refreshes read as 60, not 62 and up
+    for (int32_t idx = 0; idx < 500; ++idx) {
+        con->delta = ((idx % 5) % 2 == 0 ? 2.0f : 3.0f) / 144.0f;
+        DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.drawFps(), 0"), 0);
+    }
+    DTR_ASSERT_NEAR(con->fps_smooth, 60.0f, 1.0f);
+
+    dtr_console_destroy(con);
     DTR_PASS();
 }
 
@@ -2696,6 +2739,26 @@ static void test_console_cart_fullscreen(void)
     DTR_PASS();
 }
 
+static void test_console_cart_vsync_off(void)
+{
+    const char *cart_path = "test_console_vsync_cart.json";
+    const char *json      = "{\"display\":{\"vsync\":false}}";
+    dtr_host_t *host;
+
+    DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
+    host = dtr_host_create(cart_path, NULL);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(!dtr_host_main(host)->cart->display.vsync);
+    DTR_ASSERT(!dtr_host_main(host)->vsync);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->vsync_on);
+    DTR_ASSERT_EQ_INT(host->rate, dtr_host_main(host)->target_fps);
+    dtr_host_destroy(host);
+
+    SDL_RemovePath(cart_path);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
@@ -2755,6 +2818,8 @@ int main(void)
     DTR_RUN_TEST(test_console_snap_delta_jitter);
     DTR_RUN_TEST(test_console_snap_delta_whole_frames);
     DTR_RUN_TEST(test_console_snap_delta_slow_clock);
+    DTR_RUN_TEST(test_console_snap_delta_refresh);
+    DTR_RUN_TEST(test_console_draw_fps_uneven_frames);
     DTR_RUN_TEST(test_console_delta_snapped);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
     DTR_RUN_TEST(test_console_reload_queries_map_objects_at_top_level);
@@ -2770,6 +2835,7 @@ int main(void)
     DTR_RUN_TEST(test_console_cart_window_size);
     DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);
+    DTR_RUN_TEST(test_console_cart_vsync_off);
 
     SDL_Quit();
     DTR_TEST_END();

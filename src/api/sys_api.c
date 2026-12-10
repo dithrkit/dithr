@@ -355,6 +355,28 @@ js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return JS_UNDEFINED;
 }
 
+static JSValue js_sys_vsync(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        dtr_host_set_vsync(con->host, con, JS_ToBool(ctx, argv[0]) != 0);
+    }
+    return JS_NewBool(ctx, dtr_host_vsync(con->host, con));
+}
+
+static JSValue js_sys_set_vsync(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+    dtr_host_set_vsync(con->host, con, argc >= 1 && JS_ToBool(ctx, argv[0]) != 0);
+    return JS_UNDEFINED;
+}
+
 static JSValue
 js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1140,7 +1162,7 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
 {
     dtr_console_t  *con;
     dtr_graphics_t *g;
-    float           cur_fps;
+    float           cur_dt;
     float           target;
     int32_t         wx;
     int32_t         wy;
@@ -1154,9 +1176,14 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     (void)argv;
     con = dtr_api_get_console(ctx);
 
-    // Update smoothed FPS
-    cur_fps = con->delta > 0.0f ? 1.0f / con->delta : 60.0f;
-    con->fps_smooth += (cur_fps - con->fps_smooth) * 0.05f;
+    /*
+     * Frames per second over the recent past: the inverse of the average frame
+     * time. Averaging 1 / delta instead reads high whenever frames differ in
+     * length, as 60 fps does on a 144 Hz display (2 and 3 refreshes a frame).
+     */
+    cur_dt = con->delta > 0.0f ? con->delta : 1.0f / 60.0f;
+    con->frame_time_smooth += (cur_dt - con->frame_time_smooth) * 0.05f;
+    con->fps_smooth                     = 1.0f / con->frame_time_smooth;
     con->fps_history[con->fps_hist_idx] = con->fps_smooth;
     con->fps_hist_idx                   = (con->fps_hist_idx + 1) % FPS_HIST_LEN;
 
@@ -1246,6 +1273,8 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("paused", 0, js_sys_paused),
     JS_CFUNC_DEF("fullscreen", 1, js_sys_fullscreen),
     JS_CFUNC_DEF("setFullscreen", 1, js_sys_set_fullscreen),
+    JS_CFUNC_DEF("vsync", 1, js_sys_vsync),
+    JS_CFUNC_DEF("setVsync", 1, js_sys_set_vsync),
     JS_CFUNC_DEF("windowSize", 2, js_sys_window_size),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),

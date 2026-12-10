@@ -1987,6 +1987,25 @@ static void test_sys_dimensions(void)
     DTR_PASS();
 }
 
+static void test_sys_vsync(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    // Without a window nothing waits, but the program's choice is kept
+    tc->con.vsync = true;
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.vsync()"));
+    DTR_ASSERT(tc->con.vsync);
+    (void)prv_eval_bool(tc, "sys.setVsync(false), true");
+    DTR_ASSERT(!tc->con.vsync);
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.vsync(true)"));
+    DTR_ASSERT(tc->con.vsync);
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.vsync(undefined)"));
+    DTR_ASSERT(tc->con.vsync);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sys_window_size(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -3072,6 +3091,7 @@ int main(void)
 
     // Sys API — 7 tests
     DTR_RUN_TEST(test_sys_dimensions);
+    DTR_RUN_TEST(test_sys_vsync);
     DTR_RUN_TEST(test_sys_window_size);
     DTR_RUN_TEST(test_sys_config_audio);
     DTR_RUN_TEST(test_sys_target_fps);

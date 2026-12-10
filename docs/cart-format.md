@@ -37,6 +37,7 @@ my-game/
         "windowWidth": 960, // initial window / web size cap (default width x 3)
         "windowHeight": 540, // initial window / web size cap (default height x 3)
         "fullscreen": false, // start fullscreen on native platforms
+        "vsync": true, // show frames on the display's refresh (default true)
         "scaleMode": "integer", // "integer", "letterbox", "stretch", or "overscan"
         "pauseKey": true, // Esc pauses and resumes the game (default true)
         "palette": "palette.hex", // the cart's colours (see Palette below)
@@ -117,6 +118,7 @@ my-game/
 | `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                        |
 | `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`                 |
 | `display.fullscreen`     | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                  |
+| `display.vsync`          | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does   |
 | `display.pauseKey`       | bool   | `true`       | Whether Esc pauses and resumes the game                                  |
 | `display.palette`        | string | —            | Palette file (see [Palette](#palette))                                   |
 | `timing.fps`             | int    | 60           | Target frames per second                                                 |
