@@ -218,7 +218,8 @@ Draw maps in the editor, which saves them as `map.json`, and reference them in
 Draw and query the map in code:
 
 ```js
-map.draw(cam.get().x, cam.get().y, 0, 0);
+// The first two arguments are the first cell to draw, not pixels
+map.draw(math.flr(cam.get().x / 8), math.flr(cam.get().y / 8), 0, 0);
 const spawn = map.object("player_spawn");
 ```
 
