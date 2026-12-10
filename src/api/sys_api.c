@@ -1159,7 +1159,7 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
 #define FPS_HIST_LEN 50
 
 // The label counts frames over windows this long, and changes only between them
-#define FPS_LABEL_WINDOW 0.5f
+#define FPS_LABEL_WINDOW 1.0f
 
 static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1190,7 +1190,7 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     con->fps_history[con->fps_hist_idx] = con->fps_smooth;
     con->fps_hist_idx                   = (con->fps_hist_idx + 1) % FPS_HIST_LEN;
 
-    // The label: frames counted over the last half second, so it holds still between
+    // The label: frames counted over the last second, so it holds still between
     con->fps_window_time += cur_dt;
     ++con->fps_window_frames;
     if (con->fps_window_time >= FPS_LABEL_WINDOW) {

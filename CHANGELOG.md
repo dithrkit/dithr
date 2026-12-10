@@ -90,7 +90,7 @@
 - `sys.drawFps` rounds the frame rate instead of truncating it.
 - `sys.drawFps` averaged 1 / frame time, which reads high whenever frames
   differ in length: 60 fps on a 144 Hz display, where frames last 2 or 3
-  refreshes, showed 62 or more. Its label now counts frames over each half
+  refreshes, showed 62 or more. Its label now counts frames over each
   second and changes only between them, and its graph follows the inverse
   of the average frame time.
 - `gfx.sprBatch` ignored the `gfx.fillp` pattern, so a batch drew solid where
