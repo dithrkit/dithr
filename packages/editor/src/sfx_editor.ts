@@ -551,8 +551,8 @@ export function updateSfxEditor(_dt: number) {
         return;
     }
 
-    // ── Rename SFX (N) ──
-    if (!ctrl && key.btnp(key.N)) {
+    // ── Rename SFX (F2): N is a piano key ──
+    if (!ctrl && key.btnp(key.F2)) {
         st.sfxRenaming = true;
         st.sfxRenameTxt = sfxNames[st.sfxSel] || '';
         return;

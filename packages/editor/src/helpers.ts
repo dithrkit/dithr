@@ -120,6 +120,16 @@ export function unitsAt(line: string, col: number): number {
     return hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff ? 2 : 1;
 }
 
+/**
+ * The column of a cursor placed at col in a line: not past the line's end, and
+ * not between the two halves of a character outside the BMP, where typing or
+ * deleting would leave a lone surrogate (saved as invalid UTF-8). Moves left.
+ */
+export function snapCol(line: string, col: number): number {
+    const c = Math.max(0, Math.min(col, line.length));
+    return c > 0 && c < line.length && unitsAt(line, c - 1) === 2 ? c - 1 : c;
+}
+
 export function wordBoundaryLeft(line: string, col: number) {
     let c = col;
     if (c <= 0) return 0;

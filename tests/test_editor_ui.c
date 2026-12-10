@@ -682,8 +682,8 @@ static void test_sfx_rename(void)
     dtr_console_t *con = prv_open();
 
     prv_ctrl(con, SDL_SCANCODE_4);
-    prv_tap(con, SDL_SCANCODE_N);
-    // The N that opens the prompt is not typed into it
+    prv_tap(con, SDL_SCANCODE_F2);
+    // The key that opens the prompt is not typed into it
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRenaming, st.sfxRenameTxt].join()"), "true,");
 
     prv_type(con, "abc");
@@ -698,14 +698,14 @@ static void test_sfx_rename(void)
     // Enter keeps the name
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRenaming, st.sfxDirty].join()"), "false,true");
-    prv_tap(con, SDL_SCANCODE_N);
+    prv_tap(con, SDL_SCANCODE_F2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abcdef");
 
     // Escape drops the change
     prv_type(con, "x");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenaming"), "false");
-    prv_tap(con, SDL_SCANCODE_N);
+    prv_tap(con, SDL_SCANCODE_F2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abcdef");
 
     // A shortcut types nothing
@@ -724,7 +724,7 @@ static void test_prompt_caret(void)
     dtr_console_t *con = prv_open();
 
     prv_ctrl(con, SDL_SCANCODE_4);
-    prv_tap(con, SDL_SCANCODE_N);
+    prv_tap(con, SDL_SCANCODE_F2);
     prv_type(con, "abcd");
 
     // Typing and deleting happen at the caret
@@ -746,10 +746,10 @@ static void test_prompt_caret(void)
     prv_tap(con, SDL_SCANCODE_RETURN);
 
     // A prompt that opens again has its caret at the end, not where it was left
-    prv_tap(con, SDL_SCANCODE_N);
+    prv_tap(con, SDL_SCANCODE_F2);
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    prv_tap(con, SDL_SCANCODE_N);
+    prv_tap(con, SDL_SCANCODE_F2);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "12bXd");
 
@@ -2983,6 +2983,486 @@ static void test_sprite_undo_escape_and_float(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Undo and code editing fixes
+// ------------------------------------------------------------------
+
+// Write a.json as an empty level of the size given, and open the editor on it
+static dtr_console_t *prv_open_level(const char *name, int width, int height)
+{
+    static char json[8192];
+    int         len;
+    int         idx;
+
+    len = snprintf(json,
+                   sizeof(json),
+                   "{\"name\":\"%s\",\"width\":%d,\"height\":%d,\"tileW\":8,\"tileH\":8,"
+                   "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\",\"data\":[",
+                   name,
+                   width,
+                   height);
+    for (idx = 0; idx < width * height && len < (int)sizeof(json) - 16; ++idx) {
+        len += snprintf(json + len, sizeof(json) - (size_t)len, idx > 0 ? ",0" : "0");
+    }
+    snprintf(json + len, sizeof(json) - (size_t)len, "]}]}");
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    prv_save("a.json", json);
+    return prv_open_written();
+}
+
+// Where the mouse has to be to point at a pixel of the sprite canvas
+static void prv_sprite_pixel_pos(dtr_console_t *con, int pix_x, int pix_y, int pos[2])
+{
+    int canvas[4];
+    int mid_x;
+    int mid_y;
+    int edge[2];
+    int found;
+    int base_x;
+    int base_y;
+    int step;
+
+    prv_area(con, "sprCanvas", canvas);
+    mid_x = canvas[0] + canvas[2] / 2;
+    mid_y = canvas[1] + canvas[3] / 2;
+    prv_move(con, mid_x, mid_y);
+    prv_frames(con, 1);
+    base_x = SDL_atoi(prv_js(con, "st.sprHoverX"));
+    base_y = SDL_atoi(prv_js(con, "st.sprHoverY"));
+    // The pixel's width on screen: the distance between two of its edges
+    found = 0;
+    for (step = 1; step < 128 && found < 2; ++step) {
+        prv_move(con, mid_x + step, mid_y);
+        prv_frames(con, 1);
+        if (SDL_atoi(prv_js(con, "st.sprHoverX")) == base_x + found + 1) {
+            edge[found++] = step;
+        }
+    }
+    DTR_ASSERT_EQ_INT(found, 2);
+    pos[0] = mid_x + (pix_x - base_x) * (edge[1] - edge[0]);
+    pos[1] = mid_y + (pix_y - base_y) * (edge[1] - edge[0]);
+}
+
+// Undoing the delete of an object brings it back whole and in its place
+static void test_map_object_delete_undo(void)
+{
+    dtr_console_t *con = prv_open_level("t", 20, 12);
+    int            view[4];
+    const char    *objs = "JSON.stringify(map.layerObjects(1).map(function (o) { return "
+                          "[o.name, o.x, o.gid, o.props.k]; }))";
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    (void)prv_js(con,
+                 "map.addObject(1, {name: 'A', x: 16, y: 16, w: 16, h: 16, gid: 3, "
+                 "props: {k: 'v'}}); "
+                 "map.addObject(1, {name: 'B', x: 64, y: 16, w: 16, h: 16}); "
+                 "st.mapLayer = 1; st.mapTool = 5; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+
+    // Move A, delete it
+    prv_drag(con, view[0] + 20, view[1] + 20, view[0] + 36, view[1] + 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"A\",32,3,\"v\"],[\"B\",64,0,null]]");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"B\",64,0,null]]");
+
+    // A is back at the front with all of it
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"A\",32,3,\"v\"],[\"B\",64,0,null]]");
+    // The step before it moves A, not B
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"A\",16,3,\"v\"],[\"B\",64,0,null]]");
+
+    // Redoing goes forward the same way, to the delete again
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"A\",32,3,\"v\"],[\"B\",64,0,null]]");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"B\",64,0,null]]");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, objs), "[[\"A\",16,3,\"v\"],[\"B\",64,0,null]]");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Undo with a selection floating takes it back to where it was lifted from
+static void test_map_float_undo(void)
+{
+    dtr_console_t *con = prv_open_level("t", 20, 12);
+    int            view[4];
+    int            x_2;
+    int            x_3;
+    int            x_6;
+    int            y_2;
+    int            y_5;
+    const char    *tiles = "[map.get(2, 2, 0), map.get(3, 2, 0), map.get(6, 5, 0), "
+                           "map.get(7, 5, 0)].join()";
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+    x_2 = view[0] + 2 * 8 + 4;
+    x_3 = view[0] + 3 * 8 + 4;
+    x_6 = view[0] + 6 * 8 + 4;
+    y_2 = view[1] + 2 * 8 + 4;
+    y_5 = view[1] + 5 * 8 + 4;
+    (void)prv_js(con, "map.set(2, 2, 5, 0); map.set(3, 2, 6, 0); st.mapTool = 4; 0");
+
+    // Select two tiles, then lift them and move them
+    prv_drag(con, x_2, y_2, x_3, y_2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.mapSelRect)"),
+                      "{\"x0\":2,\"y0\":2,\"x1\":3,\"y1\":2}");
+    prv_drag(con, x_2, y_2, x_6, y_5);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "!!st.mapSelFloat + ',' + st.mapSelFloat.x + ',' + st.mapSelFloat.y"),
+        "true,6,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "0,0,0,0");
+
+    // A float is not saved: its source is a hole in the map
+    SDL_Delay(600);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "true");
+    DTR_ASSERT(strstr(prv_file("a.json"), "5,6") == NULL);
+
+    // One undo is the state before the lift: the tiles are back, nothing floats, and
+    // a click elsewhere puts nothing down
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "5,6,0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "!!st.mapSelFloat + ',' + JSON.stringify(st.mapSelRect)"),
+                      "false,{\"x0\":2,\"y0\":2,\"x1\":3,\"y1\":2}");
+    prv_click(con, view[0] + 10 * 8 + 4, view[1] + 8 * 8 + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "5,6,0,0");
+    // and there is no step left to undo
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "5,6,0,0");
+
+    // A float put down is saved, and is a step of its own
+    prv_drag(con, x_2, y_2, x_3, y_2);
+    prv_drag(con, x_2, y_2, x_6, y_5);
+    prv_click(con, view[0] + 12 * 8 + 4, view[1] + 8 * 8 + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "0,0,5,6");
+    SDL_Delay(600);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "false");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "0,0,0,0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "0,0,5,6");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The same for the sprite sheet
+static void test_sprite_float_undo(void)
+{
+    dtr_console_t *con = prv_open();
+    int            pos[2];
+    int            dst[2];
+    const char *pixels = "[gfx.sget(1, 1), gfx.sget(2, 1), gfx.sget(5, 5), gfx.sget(6, 5)].join()";
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    (void)prv_js(con, "gfx.sset(1, 1, 5); gfx.sset(2, 1, 6); st.sprDirty = false; 0");
+    prv_tap(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprTool"), "6");
+
+    prv_sprite_pixel_pos(con, 1, 1, pos);
+    prv_sprite_pixel_pos(con, 2, 1, dst);
+    prv_drag(con, pos[0], pos[1], dst[0], dst[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.sprSelRect)"),
+                      "{\"x0\":1,\"y0\":1,\"x1\":2,\"y1\":1}");
+    prv_sprite_pixel_pos(con, 5, 5, dst);
+    prv_drag(con, pos[0], pos[1], dst[0], dst[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "!!st.sprSelFloat + ',' + st.sprSelFloat.x"), "true,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, pixels), "0,0,0,0");
+
+    // Not saved while it floats
+    SDL_Delay(600);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "true");
+    DTR_ASSERT_EQ_STR(prv_file("sprites.hex"), "");
+
+    // One undo is the state before the lift, and a click elsewhere stamps nothing
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, pixels), "5,6,0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "!!st.sprSelFloat + ',' + JSON.stringify(st.sprSelRect)"),
+                      "false,{\"x0\":1,\"y0\":1,\"x1\":2,\"y1\":1}");
+    prv_sprite_pixel_pos(con, 3, 6, dst);
+    prv_click(con, dst[0], dst[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, pixels), "5,6,0,0");
+
+    // A float put down is saved, and is one step
+    (void)prv_js(con, "st.sprSelRect = null; 0");
+    prv_sprite_pixel_pos(con, 1, 1, pos);
+    prv_sprite_pixel_pos(con, 2, 1, dst);
+    prv_drag(con, pos[0], pos[1], dst[0], dst[1]);
+    prv_sprite_pixel_pos(con, 5, 5, dst);
+    prv_drag(con, pos[0], pos[1], dst[0], dst[1]);
+    prv_sprite_pixel_pos(con, 3, 6, dst);
+    prv_click(con, dst[0], dst[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, pixels), "0,0,5,6");
+    SDL_Delay(600);
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_file("sprites.hex")[0] != '\0');
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, pixels), "0,0,0,0");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A file loaded again from disk is not undone into: its history is dropped
+static void test_reload_clears_undo(void)
+{
+    static const char           SFX[]   = "[{\"i\": 0, \"n\": [[40, 1, 7, 0]], \"s\": 8}]";
+    static const char           MUSIC[] = "[{\"i\": 0, \"ch\": [5, -1, -1, -1], \"f\": 0}]";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    char           path[1024];
+    char          *sheet;
+    size_t         len;
+    int            pos[2];
+    int            view[4];
+
+    prv_close(prv_open_level("t", 20, 12));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+
+    // Sprites: a pixel drawn, saved, then the file changed by another program
+    prv_ctrl(editor, SDL_SCANCODE_2);
+    prv_frames(editor, 1);
+    prv_sprite_pixel_pos(editor, 3, 3, pos);
+    prv_click(editor, pos[0], pos[1]);
+    DTR_ASSERT(SDL_atoi(prv_js(editor, "gfx.sget(3, 3)")) != 0);
+    prv_ctrl(editor, SDL_SCANCODE_S);
+    snprintf(path, sizeof(path), "%s/sprites.hex", EDITOR_UI_CART_DIR);
+    sheet = (char *)SDL_LoadFile(path, &len);
+    DTR_ASSERT_NOT_NULL(sheet);
+    DTR_ASSERT(sheet[0] == '0' && sheet[1] == '0');
+    sheet[1] = '3';
+    SDL_Delay(20);
+    DTR_ASSERT(SDL_SaveFile(path, sheet, len));
+    SDL_free(sheet);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sget(0, 0)"), "3");
+    prv_ctrl(editor, SDL_SCANCODE_Z);
+    DTR_ASSERT(SDL_atoi(prv_js(editor, "gfx.sget(3, 3)")) != 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sget(0, 0)"), "3");
+
+    // Map: a tile drawn, saved, the level file changed
+    prv_ctrl(editor, SDL_SCANCODE_3);
+    prv_frames(editor, 1);
+    prv_area(editor, "mapView", view);
+    (void)prv_js(editor, "st.mapTool = 0; st.mapTile = 4; 0");
+    prv_click(editor, view[0] + 2 * 8 + 4, view[1] + 1 * 8 + 4);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.get(2, 1, 0)"), "5");
+    prv_ctrl(editor, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.mapDirty"), "false");
+    SDL_Delay(20);
+    prv_save("a.json",
+             "{\"name\":\"t\",\"width\":4,\"height\":2,\"tileW\":8,\"tileH\":8,"
+             "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\","
+             "\"data\":[0,0,0,0,0,0,7,0]}]}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.width() + ',' + map.get(2, 1, 0)"), "4,7");
+    prv_ctrl(editor, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.get(2, 1, 0) + ',' + st.mapDirty"), "7,false");
+
+    // Sounds: an edit saved, the file changed
+    prv_ctrl(editor, SDL_SCANCODE_4);
+    prv_frames(editor, 1);
+    prv_tap(editor, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxUndoStack.length"), "1");
+    prv_ctrl(editor, SDL_SCANCODE_S);
+    SDL_Delay(20);
+    prv_save("sfx.json", SFX);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(0).notes[0].pitch"), "40");
+    prv_ctrl(editor, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(0).notes[0].pitch"), "40");
+
+    // Music: the same
+    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_frames(editor, 1);
+    prv_tap(editor, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musUndoStack.length"), "1");
+    prv_ctrl(editor, SDL_SCANCODE_S);
+    SDL_Delay(20);
+    prv_save("music.json", MUSIC);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musPatterns[0].ch[0]"), "5");
+    prv_ctrl(editor, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musPatterns[0].ch[0]"), "5");
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// A file of very many lines keeps fewer steps, a layer filled twice keeps one
+static void test_undo_history_is_bounded(void)
+{
+    dtr_console_t *con = prv_open_level("t", 300, 200);
+    int            view[4];
+
+    // Code: 20000 lines and a step for each key
+    (void)prv_js(con,
+                 "st.buf = new Array(20000).fill('x'); st.undoStack = []; st.cx = 0; st.cy = 0; 0");
+    prv_type(con, "abcdefghijklmnopqrstuvwxyz");
+    DTR_ASSERT(SDL_atoi(prv_js(con, "st.undoStack.length")) >= 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.undoStack.length * 20000 <= UNDO_MAX_SLOTS + 20000"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.undoStack.length < 26"), "true");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.redoStack.length"), "1");
+    (void)prv_js(con, "st.buf = ['']; st.undoStack = []; st.redoStack = []; 0");
+
+    // Map: a fill of the whole layer is 60000 edits; two do not both stay
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+    prv_tap(con, SDL_SCANCODE_F);
+    (void)prv_js(con, "st.mapTile = 1; 0");
+    prv_click(con, view[0] + 4, view[1] + 4);
+    (void)prv_js(con, "st.mapTile = 2; 0");
+    prv_click(con, view[0] + 4, view[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "3,3");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "2,2");
+    // The older fill was dropped; the newer stays
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "2,2");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A cursor is never left between the two halves of a character outside the BMP
+static void test_cursor_stays_off_split_characters(void)
+{
+    dtr_console_t *con = prv_open();
+    int            pos_x;
+    int            pos_y;
+
+    prv_save("src/darkness.ts",
+             "abcd\nabcd\na\xF0\x9F\x98\x80"
+             "b\nabcd");
+    (void)prv_js(con, "openFile('src/darkness.ts'); st.cy = 1; st.cx = 2; 0");
+
+    // Down onto the line with the emoji, from the column in its middle
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.cx"), "2,1");
+    prv_type(con, "x");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("src/darkness.ts"),
+                      "abcd\nabcd\nax\xF0\x9F\x98\x80"
+                      "b\nabcd");
+    // and Up
+    (void)prv_js(con, "st.cy = 3; st.cx = 3; 0");
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.cx"), "2,2");
+    (void)prv_js(con,
+                 "st.buf[3] = 'abcd'; st.buf[2] = 'a\\ud83d\\ude00b'; st.cy = 3; st.cx = 2; 0");
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.cx"), "2,1");
+
+    // Page Down and Page Up
+    (void)prv_js(con, "st.buf = ['abcd', 'x', 'y', 'a\\ud83d\\ude00b']; st.cy = 0; st.cx = 2; 0");
+    prv_tap(con, SDL_SCANCODE_PAGEDOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.cx"), "3,1");
+    (void)prv_js(con, "st.buf = ['a\\ud83d\\ude00b', 'x', 'y', 'abcd']; st.cy = 3; st.cx = 2; 0");
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.cx"), "0,1");
+
+    // A click on the second half of the character
+    (void)prv_js(con, "st.cy = 3; st.cx = 0; 0");
+    prv_frames(con, 2);
+    pos_x = SDL_atoi(prv_js(con, "areas.codeText.x + config.CODE_CW * 2 + 1"));
+    pos_y = SDL_atoi(prv_js(con, "areas.codeText.y + 2"));
+    prv_click(con, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.cx"), "0,1");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Moving lines keeps a selection made upwards, so a second press moves it again
+static void test_move_lines_with_an_upward_selection(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_save("src/darkness.ts", "a\nb\nc\nd\ne\nf");
+    (void)prv_js(con, "openFile('src/darkness.ts'); st.cy = 4; st.cx = 0; 0");
+    // Shift+Up twice: lines c to e, the cursor at the top end
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UP);
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.anchor.y"), "2,4");
+
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UP);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('')"), "cdeabf");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.anchor.y"), "0,2");
+    // and down again
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_DOWN);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('')"), "abcdef");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy + ',' + st.anchor.y"), "2,4");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// N is a piano key in the sounds tab; F2 renames
+static void test_sfx_n_is_a_note(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_tap(con, SDL_SCANCODE_N);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenaming"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[0].pitch > 0"), "true");
+    prv_tap(con, SDL_SCANCODE_F2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenaming"), "true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A level whose name is 64 bytes or more is found by the name the engine keeps
+static void test_long_level_name_keeps_its_file(void)
+{
+    char           name[128];
+    dtr_console_t *con;
+    int            idx;
+
+    for (idx = 0; idx < 70; ++idx) {
+        name[idx] = 'n';
+    }
+    name[70] = '\0';
+    con      = prv_open_level(name, 20, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel().length"), "63");
+    DTR_ASSERT_EQ_STR(prv_js(con, "currentLevelFile()"), "a.json");
+    prv_close(con);
+
+    // Cut inside a character of two bytes: the half of it reads as U+FFFD
+    for (idx = 0; idx < 40; ++idx) {
+        memcpy(name + 2 * idx, "\xC3\xA9", 2);
+    }
+    name[80] = '\0';
+    con      = prv_open_level(name, 20, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "engineLevelName('\\u00e9'.repeat(40)) === map.currentLevel()"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "currentLevelFile()"), "a.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, "files.maps.length"), "1");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Closing a file with unsaved edits asks; Save All saves every file
 static void test_close_asks_and_save_all(void)
 {
@@ -3640,6 +4120,15 @@ int main(void)
     DTR_RUN_TEST(test_failed_level_is_not_listed);
     DTR_RUN_TEST(test_map_draw_needs_the_editor_tile_size);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
+    DTR_RUN_TEST(test_map_object_delete_undo);
+    DTR_RUN_TEST(test_map_float_undo);
+    DTR_RUN_TEST(test_sprite_float_undo);
+    DTR_RUN_TEST(test_reload_clears_undo);
+    DTR_RUN_TEST(test_undo_history_is_bounded);
+    DTR_RUN_TEST(test_cursor_stays_off_split_characters);
+    DTR_RUN_TEST(test_move_lines_with_an_upward_selection);
+    DTR_RUN_TEST(test_sfx_n_is_a_note);
+    DTR_RUN_TEST(test_long_level_name_keeps_its_file);
     DTR_RUN_TEST(test_close_asks_and_save_all);
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);
     DTR_RUN_TEST(test_exceptions_and_questions);

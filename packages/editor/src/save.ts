@@ -19,9 +19,15 @@ import { dialog, fillRect } from './layout.js';
 import { lastEditOf, pushAsset } from './live.js';
 import { lineEnding, loadFileState, storeFileState, textHash } from './buffer.js';
 import { disarm, ready } from './question.js';
-import { saveFlagsToDisk, saveSheetToDisk, settleSprites } from './sprite_editor.js';
+import {
+    clearSpriteHistory,
+    saveFlagsToDisk,
+    saveSheetToDisk,
+    settleSprites,
+    spritesFloating,
+} from './sprite_editor.js';
 import { currentLevelFile, resetLevelFiles, setLevelFile } from './levels.js';
-import { saveMapToDisk, settleMap } from './map_editor.js';
+import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
@@ -135,6 +141,11 @@ export function autosave(): void {
             dirtySince[kind] = null;
             continue;
         }
+        // A selection floats: its source is a hole in the sheet or map, which is not written.
+        // Autosave skips it (the edit stays dirty and is written once the selection is put
+        // down) rather than putting it down: that would drop it under the pointer mid-drag.
+        // Save, Play, quit and leaving the tab settle it first.
+        if ((kind === 'sheet' && spritesFloating()) || (kind === 'map' && mapFloating())) continue;
         if (dirtySince[kind] === null) dirtySince[kind] = now;
         const since = Math.max(lastEditOf(kind), dirtySince[kind] ?? now);
         if (now - since >= AUTOSAVE_DELAY) due.push(kind);
@@ -344,6 +355,17 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
         return false;
     }
     clearUnloaded(path);
+    // The steps in the history are of the content that was replaced: applied to the new they
+    // would write a mixture. The map keeps the history of the level on screen only.
+    if (kind === 'sheet') clearSpriteHistory();
+    else if (kind === 'map' && normalPath(currentLevelFile() ?? '') === path) clearMapHistory();
+    else if (kind === 'sfx') {
+        st.sfxUndoStack = [];
+        st.sfxRedoStack = [];
+    } else if (kind === 'music') {
+        st.musUndoStack = [];
+        st.musRedoStack = [];
+    }
     if (kind !== 'music') pushAsset(kind);
     // The edits of a level other than the one reloaded are still to be saved
     if (kind !== 'map' || holdsEdits(kind, path) || !isDirty(kind)) setClean(kind);

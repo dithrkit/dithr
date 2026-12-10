@@ -9,15 +9,48 @@ export interface StrokeHistory<T> {
     redoStack: T[][];
     pending: T[];
     max: number;
+    /** The most weight the undo stack may hold in all; 0 for no limit. */
+    maxWeight: number;
+    /** What one op weighs: its share of the memory a stroke takes. */
+    weigh: (op: T) => number;
 }
 
-export function createHistory<T>(maxEntries: number): StrokeHistory<T> {
+/**
+ * maxEntries: the most strokes kept. maxWeight: the most the kept strokes may
+ * weigh in all (the oldest are dropped first, the newest stays even if it alone
+ * is over), as a few huge strokes (a fill of a big layer) must not fill the
+ * heap. weigh: the weight of an op, 1 each by default.
+ */
+export function createHistory<T>(
+    maxEntries: number,
+    maxWeight = 0,
+    weigh: (op: T) => number = () => 1,
+): StrokeHistory<T> {
     return {
         undoStack: [],
         redoStack: [],
         pending: [],
         max: maxEntries || 100,
+        maxWeight,
+        weigh,
     };
+}
+
+function strokeWeight<T>(hist: StrokeHistory<T>, stroke: T[]): number {
+    let total = 0;
+    for (const op of stroke) total += hist.weigh(op);
+    return total;
+}
+
+/** Drop the oldest strokes while the undo stack is too many or too heavy; the newest stays. */
+function trim<T>(hist: StrokeHistory<T>) {
+    while (hist.undoStack.length > hist.max) hist.undoStack.shift();
+    if (hist.maxWeight <= 0) return;
+    let total = 0;
+    for (const stroke of hist.undoStack) total += strokeWeight(hist, stroke);
+    while (hist.undoStack.length > 1 && total > hist.maxWeight) {
+        total -= strokeWeight(hist, hist.undoStack.shift()!);
+    }
 }
 
 /** Record a single op within the current stroke. */
@@ -31,7 +64,7 @@ export function commit<T>(hist: StrokeHistory<T>) {
     hist.undoStack.push(hist.pending);
     hist.pending = [];
     hist.redoStack.length = 0; // new edit clears redo
-    if (hist.undoStack.length > hist.max) hist.undoStack.shift();
+    trim(hist);
 }
 
 /**
@@ -66,5 +99,6 @@ export function redo<T>(hist: StrokeHistory<T>, applyOp: (op: T) => T) {
         undoOps.push(applyOp(stroke[i]));
     }
     hist.undoStack.push(undoOps);
+    trim(hist);
     return true;
 }

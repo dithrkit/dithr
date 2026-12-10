@@ -71,6 +71,28 @@
   at once, as one changed by another program is.
 - `dithrkit serve` and the WASM dev servers answer 500 when a file cannot be
   read, instead of stopping with an unhandled error.
+- Undoing the deletion of a map object in the editor brings back the whole
+  object, `props` included, at its old place in the layer. Before, it came
+  back without its props at the end of the layer, and earlier undo steps
+  then changed the wrong object.
+- Undo or redo while a sprite or map selection floats puts the selection back
+  where it was lifted from, instead of leaving it both there and floating.
+  Autosave waits until a floating selection is put down: it used to write
+  the sheet or map with a hole where the selection came from.
+- Loading a sheet, level, sounds or music file that changed on disk clears
+  that asset's undo history in the editor. Its steps belonged to the old
+  content, and undoing one wrote a mixture of the two.
+- The editor's undo histories are bounded by size as well as by count: a few
+  fills of a large map, or edits to a file of 20000 lines, could use up the
+  editor's memory. The newest step is always kept.
+- The code cursor no longer lands between the two halves of an emoji (or any
+  character outside the BMP) after Up, Down, Page Up, Page Down, a mouse
+  click, a find or a deleted line. Typing there saved invalid UTF-8.
+- Ctrl+Shift+Up and Ctrl+Shift+Down in the code editor move every line of a
+  selection made upwards, not all but one.
+- A level whose name is 64 bytes or longer is saved to its own file again.
+  The editor did not recognise the shortened name the engine keeps and wrote
+  the level to a new file.
 
 ### Changed
 
@@ -80,6 +102,8 @@
   a file that had just changed on disk.
 - Undo and redo with nothing to undo no longer mark the sheet or map as
   edited.
+- **Breaking:** renaming a sound in the editor's SFX tab is F2, not N. N is
+  a piano key, and now plays and enters its note like the others.
 
 ## 0.10.1
 
