@@ -117,6 +117,11 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         return JS_NewInt32(ctx, dtr_particles_emit(con->particles, &spawn) >= 0 ? 1 : 0);
     }
 
+    // No more than the pool holds: the loop below is not one a cart's number may size
+    if (count > CONSOLE_MAX_PARTICLES) {
+        count = CONSOLE_MAX_PARTICLES;
+    }
+
     // Burst mode: derive direction & speed from base velocity.
     base_speed = sqrt(base_vx * base_vx + base_vy * base_vy);
     base_angle = (base_speed > 0.0) ? atan2(base_vy, base_vx) : 0.0;
@@ -154,6 +159,8 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         spawn.vx = (float)(cos(angle) * speed);
         spawn.vy = (float)(sin(angle) * speed);
 
+        // A full pool makes none, but the loop goes on: the random numbers a burst
+        // draws do not depend on how many of its particles fitted
         if (dtr_particles_emit(con->particles, &spawn) >= 0) {
             ++spawned;
         }

@@ -1277,12 +1277,13 @@ bool dtr_console_reload(dtr_console_t *con)
         JSValue func;
 
         global = JS_GetGlobalObject(con->runtime->ctx);
-        func   = JS_GetProperty(con->runtime->ctx, global, con->runtime->atom_save);
+        // Timed from the lookup: _save may be a getter
+        dtr_runtime_watch_begin(con->runtime);
+        func = JS_GetProperty(con->runtime->ctx, global, con->runtime->atom_save);
 
         if (JS_IsFunction(con->runtime->ctx, func)) {
             JSValue result;
 
-            dtr_runtime_watch_begin(con->runtime);
             result = JS_Call(con->runtime->ctx, func, global, 0, NULL);
             if (JS_IsException(result)) {
                 SDL_Log("hot-reload: _save() threw an exception, state not preserved");
@@ -1308,8 +1309,12 @@ bool dtr_console_reload(dtr_console_t *con)
                 JS_FreeValue(con->runtime->ctx, stringify);
                 JS_FreeValue(con->runtime->ctx, json_obj);
             }
-            dtr_runtime_watch_end(con->runtime);
             JS_FreeValue(con->runtime->ctx, result);
+        }
+        dtr_runtime_watch_end(con->runtime);
+        // What the getter, _save or JSON.stringify threw is not left for a later call
+        if (JS_HasException(con->runtime->ctx)) {
+            JS_FreeValue(con->runtime->ctx, JS_GetException(con->runtime->ctx));
         }
 
         JS_FreeValue(con->runtime->ctx, func);
@@ -1432,14 +1437,15 @@ bool dtr_console_reload(dtr_console_t *con)
         JSValue func;
 
         global = JS_GetGlobalObject(con->runtime->ctx);
-        func   = JS_GetProperty(con->runtime->ctx, global, con->runtime->atom_restore);
+        // Timed from the lookup: _restore may be a getter
+        dtr_runtime_watch_begin(con->runtime);
+        func = JS_GetProperty(con->runtime->ctx, global, con->runtime->atom_restore);
 
         if (JS_IsFunction(con->runtime->ctx, func)) {
             JSValue parsed;
             JSValue json_obj;
             JSValue parse_fn;
 
-            dtr_runtime_watch_begin(con->runtime);
             json_obj = JS_GetPropertyStr(con->runtime->ctx, global, "JSON");
             parse_fn = JS_GetPropertyStr(con->runtime->ctx, json_obj, "parse");
             {
@@ -1460,10 +1466,14 @@ bool dtr_console_reload(dtr_console_t *con)
                 JS_FreeValue(con->runtime->ctx, res);
             }
 
-            dtr_runtime_watch_end(con->runtime);
             JS_FreeValue(con->runtime->ctx, parsed);
             JS_FreeValue(con->runtime->ctx, parse_fn);
             JS_FreeValue(con->runtime->ctx, json_obj);
+        }
+        dtr_runtime_watch_end(con->runtime);
+        // What the getter, JSON.parse or _restore threw is not left for a later call
+        if (JS_HasException(con->runtime->ctx)) {
+            JS_FreeValue(con->runtime->ctx, JS_GetException(con->runtime->ctx));
         }
 
         JS_FreeValue(con->runtime->ctx, func);

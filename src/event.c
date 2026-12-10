@@ -325,6 +325,10 @@ void dtr_event_flush(dtr_event_bus_t *bus)
                 if (msg != NULL) {
                     SDL_Log("Event '%s' handler exception: %s", ev->name, msg);
                     JS_FreeCString(bus->ctx, msg);
+                } else {
+                    // Its toString threw: that is not left for a later call to find
+                    JS_FreeValue(bus->ctx, JS_GetException(bus->ctx));
+                    SDL_Log("Event '%s' handler exception", ev->name);
                 }
                 JS_FreeValue(bus->ctx, exc);
             }

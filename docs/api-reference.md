@@ -246,13 +246,13 @@ gfx.tilemap(tiles, 4, 2, colors);
 
 ### Spritesheet pixel access
 
-| Function      | Parameters               | Returns | Description                              |
-| ------------- | ------------------------ | ------- | ---------------------------------------- |
-| `sget`        | `x?, y?`                 | `int`   | Get palette index at spritesheet pixel   |
-| `sset`        | `x?, y?, col?`           | —       | Set palette index at spritesheet pixel   |
-| `sheetW`      |                          | `int`   | Spritesheet width in pixels              |
-| `sheetH`      |                          | `int`   | Spritesheet height in pixels             |
-| `sheetCreate` | `w?, h?, tileW?, tileH?` | `bool`  | Create empty sheet (default 128×128 8×8) |
+| Function      | Parameters               | Returns | Description                                                                          |
+| ------------- | ------------------------ | ------- | ------------------------------------------------------------------------------------ |
+| `sget`        | `x?, y?`                 | `int`   | Get palette index at spritesheet pixel                                               |
+| `sset`        | `x?, y?, col?`           | —       | Set palette index at spritesheet pixel                                               |
+| `sheetW`      |                          | `int`   | Spritesheet width in pixels                                                          |
+| `sheetH`      |                          | `int`   | Spritesheet height in pixels                                                         |
+| `sheetCreate` | `w?, h?, tileW?, tileH?` | `bool`  | Create empty sheet (default 128×128 8×8). `false` for a sheet or tile side over 4096 |
 
 ```js
 // Create a sheet at runtime if none was loaded
@@ -1029,13 +1029,13 @@ const data = sys.readFile("save.json");
 Fixed-pool particles with velocity, acceleration, drag, color interpolation,
 and pixel/rectangle/circle rendering.
 
-| Function | Parameters | Returns | Description                                   |
-| -------- | ---------- | ------- | --------------------------------------------- |
-| `emit`   | `config`   | `int`   | Spawn particles and return the number emitted |
-| `update` | `dt?`      | —       | Advance particles; defaults to `sys.delta()`  |
-| `draw`   |            | —       | Render all active particles                   |
-| `clear`  |            | —       | Remove all active particles                   |
-| `count`  |            | `int`   | Return the active particle count              |
+| Function | Parameters | Returns | Description                                                                         |
+| -------- | ---------- | ------- | ----------------------------------------------------------------------------------- |
+| `emit`   | `config`   | `int`   | Spawn particles and return the number emitted: at most as many as the pool has free |
+| `update` | `dt?`      | —       | Advance particles; defaults to `sys.delta()`                                        |
+| `draw`   |            | —       | Render all active particles                                                         |
+| `clear`  |            | —       | Remove all active particles                                                         |
+| `count`  |            | `int`   | Return the active particle count                                                    |
 
 Constants for the `kind` field: `particles.PIXEL` (0), `particles.RECT` (1)
 and `particles.CIRCLE` (2).
