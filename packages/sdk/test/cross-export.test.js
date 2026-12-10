@@ -23,6 +23,7 @@ const {
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
 const VERSION = require("../package.json").version;
+const { platformPackage } = require("../lib/binary.js");
 
 function tempDir(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-cross-"));
@@ -534,6 +535,7 @@ test("getRuntimeBinary refuses metadata with no usable sha512 integrity", async 
                 registry: url,
                 cacheDir,
                 load: noInstall,
+                hostPackage: "@dithrkit/darwin-arm64",
             }),
             /no sha512 integrity.*npm install --no-save --force @dithrkit\/linux-x64@1\.2\.3/,
         );
@@ -911,11 +913,16 @@ test("export --target fails clearly: unknown key, no --desktop, integrity, offli
     assert.equal(result.status, 1);
     assert.match(result.stdout, /Usage/);
 
-    result = await runCli(dir, env, "--desktop", "--target", "linux-x64");
+    // A target other than this system, so the hint is the cross-system one
+    const foreign = platformPackage() === "@dithrkit/win32-x64" ? "linux-x64" : "win32-x64";
+    result = await runCli(dir, env, "--desktop", "--target", foreign);
     assert.equal(result.status, 1);
     assert.match(
         result.stderr,
-        /Could not download @dithrkit\/linux-x64@\S+ .*npm install --no-save --force @dithrkit\/linux-x64@/,
+        new RegExp(
+            `Could not download @dithrkit/${foreign}@\\S+ .*` +
+                `npm install --no-save --force @dithrkit/${foreign}@`,
+        ),
     );
     assert.ok(!fs.existsSync(path.join(dir, "build")), "nothing was built or written");
     assert.ok(!fs.existsSync(path.join(dir, "dist")), "nothing was built");
