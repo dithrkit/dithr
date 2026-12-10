@@ -939,11 +939,11 @@ falls back to an immersive fixed-layout mode sized to the visual viewport.
 
 ### Text Input
 
-| Function       | Parameters | Returns  | Description                                                 |
-| -------------- | ---------- | -------- | ----------------------------------------------------------- |
-| `textInput`    | `enabled?` | —        | Enable/disable OS text input (triggers `text:input` events) |
-| `clipboardGet` |            | `string` | Read the system clipboard. On the web it returns `""`       |
-| `clipboardSet` | `text`     | —        | Write to the system clipboard                               |
+| Function       | Parameters | Returns  | Description                                                   |
+| -------------- | ---------- | -------- | ------------------------------------------------------------- |
+| `textInput`    | `enabled?` | —        | Enable/disable OS text input (triggers `text:input` events)   |
+| `clipboardGet` |            | `string` | Read the system clipboard. On the web, only what the cart set |
+| `clipboardSet` | `text`     | —        | Write to the system clipboard                                 |
 
 ### File I/O (sandboxed to cart directory)
 

@@ -713,6 +713,11 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 // Clipboard
 // ------------------------------------------------------------------
 
+#if defined(__EMSCRIPTEN__)
+// The last text the cart set; the browser's clipboard is never read
+static char *prv_web_clipboard;
+#endif
+
 static JSValue
 js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -720,8 +725,8 @@ js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     (void)argc;
     (void)argv;
 #if defined(__EMSCRIPTEN__)
-    // A web cart can't read the clipboard
-    return JS_NewString(ctx, "");
+    // A web cart can't read the browser's clipboard, only the text it set itself
+    return JS_NewString(ctx, prv_web_clipboard != NULL ? prv_web_clipboard : "");
 #else
     char   *text;
     JSValue result;
@@ -748,6 +753,10 @@ js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     text = JS_ToCString(ctx, argv[0]);
     if (text != NULL) {
         SDL_SetClipboardText(text);
+#if defined(__EMSCRIPTEN__)
+        SDL_free(prv_web_clipboard);
+        prv_web_clipboard = SDL_strdup(text);
+#endif
         JS_FreeCString(ctx, text);
     }
     return JS_UNDEFINED;
