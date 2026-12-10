@@ -1350,6 +1350,7 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     // The editor's own save is not a change on disk to tell it about
     if (ok) {
         dtr_host_wrote(con->host, con, rel);
+        dtr_console_wrote(con, full);
     }
 #endif
     JS_FreeCString(ctx, rel);

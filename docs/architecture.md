@@ -399,6 +399,25 @@ restarts, or on F6. Under the editor the game's file watcher reloads code
 only (`watch_assets` is off): the editor reloads assets changed on disk and
 pushes them, as an asset reload would stop the game's sounds on every save.
 
+Both watchers (the game's in `console.c`, the editor's in `dev_watch.c`) stay
+out of a folder that is a symbolic link, which could lead out of the project
+or back into it without end, and go at most 16 folders deep. The game's
+watcher leaves out a file the game wrote itself (`dtr_console_wrote`: a save,
+a screenshot) until another program changes it, so a game that saves to its
+folder does not reload its assets, or its code, with every save. It keeps
+track of the last 256 such files.
+
+Object `props` are JS values of the runtime that owns the maps. When they
+cross to another runtime (a hot reload, `map.objects` called by the new code
+during one, Play in the editor) `dtr_cart_copy_json_value` copies their plain
+data in C: what JSON would keep, read from own data properties only. It runs
+none of the cart's code, as `JSON.stringify` would through a `toJSON`, a
+getter or a Proxy: the engine holds pointers into the maps during a copy, and
+during a reload the old runtime's code must not run against a bus and props
+that already belong to the new one. A copy is bounded
+(`DTR_PROPS_MAX_NODES`, `DTR_PROPS_MAX_DEPTH`); props over the bound are
+dropped.
+
 - **The panel.** Each frame the editor passes its game panel to
   `dev.gameView`. The host lays the game out in it (`dtr_host_layout_view`:
   fit or a fixed scale) and draws the game's own texture there, over the

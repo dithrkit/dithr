@@ -5,6 +5,8 @@
 
 #include "dev_watch.h"
 
+#include "cart_fs.h"
+
 #if DEV_BUILD
 
 /** A listing of the project folder in progress */
@@ -122,8 +124,9 @@ static SDL_EnumerationResult SDLCALL prv_scan_cb(void       *userdata,
     if (info.type == SDL_PATHTYPE_DIRECTORY) {
         size_t rel_len;
 
+        // Not through a link: a linked folder can lead out of the project, or loop
         if (prv_skip_dir(fname, scan->depth) || scan->depth >= DTR_DEV_WATCH_MAX_DEPTH ||
-            (size_t)len + 1 >= sizeof(scan->rel)) {
+            (size_t)len + 1 >= sizeof(scan->rel) || dtr_cart_fs_is_link(full)) {
             return SDL_ENUM_CONTINUE;
         }
         rel_len = SDL_strlen(scan->rel);

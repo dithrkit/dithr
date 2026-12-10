@@ -190,18 +190,62 @@ static bool prv_reserved_name(const char *seg, size_t len)
            seg[3] >= '1' && seg[3] <= '9';
 }
 
-bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel)
+/**
+ * \brief           Whether a file name is one a development tool takes its settings or
+ *                  code from, in whichever folder it lies
+ *
+ * The linter and the formatter load their config from the nearest folder up
+ * from the file they work on, TypeScript and editors read a tsconfig.json or
+ * jsconfig.json beside the sources, and package managers read package and
+ * lock files. They are what `dithrkit unpack` refuses or leaves out of a cart file.
+ */
+static bool prv_tool_config_name(const char *name)
 {
-    static const char *const protected_files[] = {
-        "cart.json",
+    static const char *const names[] = {
         "package.json",
         "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "package.yaml",
+        "package.json5",
         "tsconfig.json",
-        "eslint.config.js",
+        "jsconfig.json",
+        "binding.gyp",
+        "bunfig.toml",
+        "pnpm-workspace.yaml",
     };
-    char  norm[1024];
-    char  code[512];
-    char *slash;
+    static const char *const stems[] = {"eslint.config.", "prettier.config."};
+    static const char *const exts[]  = {"js", "mjs", "cjs", "ts", "mts", "cts"};
+
+    for (size_t idx = 0; idx < SDL_arraysize(names); ++idx) {
+        if (SDL_strcasecmp(name, names[idx]) == 0) {
+            return true;
+        }
+    }
+    for (size_t idx = 0; idx < SDL_arraysize(stems); ++idx) {
+        size_t len = SDL_strlen(stems[idx]);
+
+        if (SDL_strncasecmp(name, stems[idx], len) != 0) {
+            continue;
+        }
+        for (size_t ext = 0; ext < SDL_arraysize(exts); ++ext) {
+            if (SDL_strcasecmp(name + len, exts[ext]) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel)
+{
+    char        norm[1024];
+    char        code[512];
+    char       *slash;
+    const char *base;
 
     if (cart == NULL || !dtr_cart_fs_entry_name(rel, norm, sizeof(norm)) || norm[0] == '\0') {
         return false;
@@ -234,10 +278,11 @@ bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel)
     if (prv_under(norm, "node_modules") || prv_under(norm, "src")) {
         return false;
     }
-    for (size_t idx = 0; idx < SDL_arraysize(protected_files); ++idx) {
-        if (SDL_strcasecmp(norm, protected_files[idx]) == 0) {
-            return false;
-        }
+    // The cart's own description, and a tool's settings in any folder
+    base = SDL_strrchr(norm, '/');
+    base = base != NULL ? base + 1 : norm;
+    if (SDL_strcasecmp(norm, "cart.json") == 0 || prv_tool_config_name(base)) {
+        return false;
     }
     if (dtr_cart_fs_entry_name(cart->code_path, code, sizeof(code)) && code[0] != '\0') {
         slash = SDL_strrchr(code, '/');

@@ -870,8 +870,9 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 #if DEV_BUILD
-    // The editor's own save is not a change on disk to tell it about
+    // The editor's own save is not a change on disk to tell it about, nor a game's to reload for
     dtr_host_wrote(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), rel);
+    dtr_console_wrote(dtr_api_get_console(ctx), full);
 #endif
 
     JS_FreeCString(ctx, content);
@@ -909,6 +910,7 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 #if DEV_BUILD
     if (removed) {
         dtr_host_wrote(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), rel);
+        dtr_console_wrote(dtr_api_get_console(ctx), full);
     }
 #endif
     JS_FreeCString(ctx, rel);

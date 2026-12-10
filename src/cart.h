@@ -274,9 +274,26 @@ size_t dtr_cart_map_tile_bytes(const dtr_cart_t *cart, int32_t skip_idx);
  */
 void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx);
 
+/** \brief Most values (array items and properties) one copy of object props may hold */
+#define DTR_PROPS_MAX_NODES 65536
+
+/** \brief Deepest nesting of arrays and objects in object props that is copied */
+#define DTR_PROPS_MAX_DEPTH 32
+
 /**
- * \brief           Copy a JSON-safe value from one context to another
- * \return          The copy in \p dst, or JS_UNDEFINED if it can't be copied
+ * \brief           Copy a value's plain data from one context to another
+ *
+ * What JSON would keep, read without running any code of \p src: null,
+ * booleans, numbers (one that is not finite becomes null), strings, arrays,
+ * and of an object its own enumerable properties that hold a value. A getter
+ * is not called and a toJSON is not asked: such a property, a function, a
+ * symbol and a Proxy are left out (null in an array). So a caller may hold
+ * pointers into the cart's maps across the call, and may call it for a
+ * runtime that is being replaced.
+ *
+ * \return          The copy in \p dst, or JS_UNDEFINED if \p val is no such value,
+ *                  nests deeper than DTR_PROPS_MAX_DEPTH or holds more than
+ *                  DTR_PROPS_MAX_NODES values (a cycle does)
  */
 JSValue dtr_cart_copy_json_value(JSContext *src, JSContext *dst, JSValueConst val);
 

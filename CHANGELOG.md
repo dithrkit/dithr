@@ -44,6 +44,26 @@
 - `gfx.sheetCreate` refuses a tile side over 4096, and a tile over 128×128
   pixels is batched straight from the sheet: `sprBatch` kept remapped copies
   of tiles, 512 MiB of them for a tile the size of the largest sheet.
+- The dev runtime (`dithrkit dev`) could read freed memory, or hang, when a
+  project's code was reloaded. A map object's `props` were copied to the new
+  code through `JSON.stringify`, which runs the project's own code when they
+  have a `toJSON`, a getter or a Proxy, and that code could remove the object
+  being copied, loop for good, or leave values of the old code with the new.
+  Props are now copied as plain data without running any code.
+- **Breaking:** following from that, a map object's `props` that cross a hot
+  reload (or Play in the editor) keep only what is plain data: a getter's
+  value and what a `toJSON` returns are no longer copied, a `Date` arrives as
+  an empty object, and props nested deeper than 32 levels or holding more
+  than 65536 values are dropped.
+- The dev runtime's file watchers stay out of a folder that is a symbolic
+  link. A project with two links to its own folder kept the runtime scanning
+  without end, and a link out of the project had it watch whatever was there.
+- **Breaking:** a game may not write or delete, in any folder, a file a
+  development tool takes its settings or code from: `package.json`, the lock
+  files (`npm-shrinkwrap.json`, `yarn.lock`, ...), `tsconfig.json`,
+  `jsconfig.json`, `eslint.config.*`, `prettier.config.*` and the others
+  listed under `sys.writeFile`. Before, only those at the top
+  of the project were refused, and `data/eslint.config.mjs` was not.
 
 ### Fixed
 
@@ -93,6 +113,18 @@
 - A level whose name is 64 bytes or longer is saved to its own file again.
   The editor did not recognise the shortened name the engine keeps and wrote
   the level to a new file.
+- A game that writes a file in its own folder (`sys.writeFile` of a save,
+  `gfx.exportPNG` of a screenshot) no longer has its assets reloaded by the
+  dev runtime, which stopped its music and put back its maps with every
+  save, nor its code when the file is a `.js`. A change another program makes
+  to the same file still reloads.
+- A tween that reloaded code starts at top level or in `_restore` keeps
+  running. It used to be dropped at the end of the reload, and its handle
+  then answered for the next tween started. A reload that fails drops the
+  tweens the failed code started.
+- `tween.cancel`, `tween.cancelAll` and `tween.seqCancel` called by reloaded
+  code at top level settle the Promises of the old code's tweens in the runtime that made
+  them. They were called through the new one.
 
 ### Changed
 
