@@ -1162,7 +1162,7 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
 {
     dtr_console_t  *con;
     dtr_graphics_t *g;
-    float           cur_fps;
+    float           cur_dt;
     float           target;
     int32_t         wx;
     int32_t         wy;
@@ -1176,9 +1176,14 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     (void)argv;
     con = dtr_api_get_console(ctx);
 
-    // Update smoothed FPS
-    cur_fps = con->delta > 0.0f ? 1.0f / con->delta : 60.0f;
-    con->fps_smooth += (cur_fps - con->fps_smooth) * 0.05f;
+    /*
+     * Frames per second over the recent past: the inverse of the average frame
+     * time. Averaging 1 / delta instead reads high whenever frames differ in
+     * length, as 60 fps does on a 144 Hz display (2 and 3 refreshes a frame).
+     */
+    cur_dt = con->delta > 0.0f ? con->delta : 1.0f / 60.0f;
+    con->frame_time_smooth += (cur_dt - con->frame_time_smooth) * 0.05f;
+    con->fps_smooth                     = 1.0f / con->frame_time_smooth;
     con->fps_history[con->fps_hist_idx] = con->fps_smooth;
     con->fps_hist_idx                   = (con->fps_hist_idx + 1) % FPS_HIST_LEN;
 

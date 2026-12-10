@@ -891,8 +891,9 @@ void dtr_console_boot(dtr_console_t *con)
     con->time_prev   = SDL_GetPerformanceCounter();
 
     // Initialise built-in FPS widget state
-    con->fps_smooth   = 60.0f;
-    con->fps_hist_idx = 0;
+    con->fps_smooth        = 60.0f;
+    con->frame_time_smooth = 1.0f / 60.0f;
+    con->fps_hist_idx      = 0;
     for (int32_t fi = 0; fi < 50; ++fi) {
         con->fps_history[fi] = 60.0f;
     }

@@ -114,6 +114,7 @@ typedef struct dtr_console {
 
     // Built-in FPS widget state (sys.drawFps)
     float   fps_smooth;
+    float   frame_time_smooth; /**< Smoothed frame time; fps_smooth is its inverse */
     float   fps_history[50];
     int32_t fps_hist_idx;
     int32_t perf_marker_count;

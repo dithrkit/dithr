@@ -1511,6 +1511,24 @@ static void test_console_snap_delta_refresh(void)
     DTR_PASS();
 }
 
+static void test_console_draw_fps_uneven_frames(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    // 60 fps on 144 Hz: frames of 2 and 3 refreshes read as 60, not 62 and up
+    for (int32_t idx = 0; idx < 500; ++idx) {
+        con->delta = ((idx % 5) % 2 == 0 ? 2.0f : 3.0f) / 144.0f;
+        DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "sys.drawFps(), 0"), 0);
+    }
+    DTR_ASSERT_NEAR(con->fps_smooth, 60.0f, 1.0f);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
 static void test_console_delta_snapped(void)
 {
     dtr_console_t *con;
@@ -2801,6 +2819,7 @@ int main(void)
     DTR_RUN_TEST(test_console_snap_delta_whole_frames);
     DTR_RUN_TEST(test_console_snap_delta_slow_clock);
     DTR_RUN_TEST(test_console_snap_delta_refresh);
+    DTR_RUN_TEST(test_console_draw_fps_uneven_frames);
     DTR_RUN_TEST(test_console_delta_snapped);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
     DTR_RUN_TEST(test_console_reload_queries_map_objects_at_top_level);

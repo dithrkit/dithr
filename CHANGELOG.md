@@ -88,6 +88,10 @@
   still follows the clock. `_fixedUpdate` at the same rate as the frames now
   runs once per frame instead of 0 or 2 times on a late or early one.
 - `sys.drawFps` rounds the frame rate instead of truncating it.
+- `sys.drawFps` averaged 1 / frame time, which reads high whenever frames
+  differ in length: 60 fps on a 144 Hz display, where frames last 2 or 3
+  refreshes, showed 62 or more. It now shows the inverse of the average
+  frame time.
 - `gfx.sprBatch` ignored the `gfx.fillp` pattern, so a batch drew solid where
   `gfx.spr` drew the pattern. A batch under a fill pattern now draws like
   `gfx.spr`, at that speed.
