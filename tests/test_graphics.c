@@ -1848,6 +1848,331 @@ static void test_gfx_spr_flip_x_wide(void)
 // ------------------------------------------------------------------
 
 // Verify that spr_batch produces the same output as individual spr calls
+// ------------------------------------------------------------------
+// Row copies: gfx.spr and map.draw against a pixel-by-pixel model
+// ------------------------------------------------------------------
+
+#define COPY_FB_W 67
+#define COPY_FB_H 41
+
+/** A next value of a small generator, so the cases are the same on every run */
+static uint32_t prv_copy_rand(uint32_t *seed)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return *seed >> 8;
+}
+
+/** A sheet of 6x4 tiles with colour 0 in runs and singly, and every other colour below 12 */
+static dtr_graphics_t *prv_copy_gfx(int32_t tile_w, int32_t tile_h)
+{
+    dtr_graphics_t *gfx  = dtr_gfx_create(COPY_FB_W, COPY_FB_H);
+    uint32_t        seed = (uint32_t)(tile_w * 131 + tile_h);
+
+    if (gfx == NULL || !dtr_gfx_create_sheet(gfx, tile_w * 6, tile_h * 4, tile_w, tile_h)) {
+        dtr_gfx_destroy(gfx);
+        return NULL;
+    }
+    for (int32_t idx = 0; idx < tile_w * 6 * tile_h * 4; ++idx) {
+        uint32_t val = prv_copy_rand(&seed);
+
+        gfx->sheet.pixels[idx] = ((val & 7u) < 3u) ? 0 : (uint8_t)(1u + (val >> 4) % 11u);
+    }
+    return gfx;
+}
+
+/** What one single-tile sprite leaves in \p out, by the rules alone */
+static void prv_copy_model(const dtr_graphics_t *gfx,
+                           uint8_t              *out,
+                           int32_t               idx,
+                           int32_t               x,
+                           int32_t               y,
+                           bool                  flip_x,
+                           bool                  flip_y)
+{
+    const dtr_sprite_sheet_t *sht = &gfx->sheet;
+
+    if (idx < 0 || idx >= sht->count) {
+        return;
+    }
+    for (int32_t row = 0; row < sht->tile_h; ++row) {
+        for (int32_t col = 0; col < sht->tile_w; ++col) {
+            int32_t scr_x = x - gfx->camera_x + col;
+            int32_t scr_y = y - gfx->camera_y + row;
+            int32_t src_x =
+                (idx % sht->cols) * sht->tile_w + (flip_x ? sht->tile_w - 1 - col : col);
+            int32_t src_y =
+                (idx / sht->cols) * sht->tile_h + (flip_y ? sht->tile_h - 1 - row : row);
+            uint8_t pix = sht->pixels[src_y * sht->width + src_x];
+
+            if (scr_x < gfx->clip_x || scr_x >= gfx->clip_x + gfx->clip_w || scr_y < gfx->clip_y ||
+                scr_y >= gfx->clip_y + gfx->clip_h || gfx->transparent[pix]) {
+                continue;
+            }
+            out[scr_y * COPY_FB_W + scr_x] = gfx->draw_pal[pix];
+        }
+    }
+}
+
+/** Put the palette state in one of the kinds the row copies tell apart */
+static void prv_copy_state(dtr_graphics_t *gfx, int32_t state)
+{
+    dtr_gfx_pal_reset(gfx);
+    dtr_gfx_palt_reset(gfx);
+    switch (state) {
+        case 1: // nothing transparent
+            dtr_gfx_palt(gfx, 0, false);
+            break;
+        case 2: // a second transparent colour
+            dtr_gfx_palt(gfx, 4, true);
+            break;
+        case 3: // another colour transparent in place of 0
+            dtr_gfx_palt(gfx, 0, false);
+            dtr_gfx_palt(gfx, 5, true);
+            break;
+        case 4: // a colour remapped
+            dtr_gfx_pal(gfx, 2, 9, false);
+            break;
+        case 5: // colour 0 remapped and drawn
+            dtr_gfx_pal(gfx, 0, 7, false);
+            dtr_gfx_palt(gfx, 0, false);
+            break;
+        case 6: // remapped and put back: the default again
+            dtr_gfx_pal(gfx, 3, 8, false);
+            dtr_gfx_pal(gfx, 3, 3, false);
+            dtr_gfx_palt(gfx, 0, false);
+            dtr_gfx_palt(gfx, 0, true);
+            break;
+        default:
+            break;
+    }
+}
+
+#define COPY_STATES 7
+
+static void test_gfx_spr_rows_match_model(void)
+{
+    static const int32_t SIZES[][2] = {{8, 8}, {16, 16}, {5, 7}, {24, 9}, {33, 3}};
+    static uint8_t       expect[COPY_FB_W * COPY_FB_H];
+
+    for (size_t size = 0; size < sizeof(SIZES) / sizeof(SIZES[0]); ++size) {
+        dtr_graphics_t *gfx  = prv_copy_gfx(SIZES[size][0], SIZES[size][1]);
+        uint32_t        seed = 77u + (uint32_t)size;
+
+        DTR_ASSERT(gfx != NULL);
+        for (int32_t state = 0; state < COPY_STATES; ++state) {
+            prv_copy_state(gfx, state);
+            for (int32_t pass = 0; pass < 3; ++pass) {
+                dtr_gfx_clip_reset(gfx);
+                dtr_gfx_camera(gfx, 0, 0);
+                if (pass == 1) {
+                    dtr_gfx_clip(gfx, 9, 5, 41, 23);
+                } else if (pass == 2) {
+                    dtr_gfx_camera(gfx, -6, 3);
+                }
+                dtr_gfx_cls(gfx, 13);
+                memset(expect, 13, sizeof(expect));
+                for (int32_t draw = 0; draw < 60; ++draw) {
+                    int32_t idx    = (int32_t)(prv_copy_rand(&seed) % 26u) - 1;
+                    int32_t x      = (int32_t)(prv_copy_rand(&seed) % 120u) - 40;
+                    int32_t y      = (int32_t)(prv_copy_rand(&seed) % 80u) - 25;
+                    bool    flip_x = (prv_copy_rand(&seed) & 1u) != 0;
+                    bool    flip_y = (prv_copy_rand(&seed) & 1u) != 0;
+
+                    dtr_gfx_spr(gfx, idx, x, y, 1, 1, flip_x, flip_y);
+                    prv_copy_model(gfx, expect, idx, x, y, flip_x, flip_y);
+                }
+                DTR_ASSERT(memcmp(gfx->framebuffer, expect, sizeof(expect)) == 0);
+            }
+        }
+        dtr_gfx_destroy(gfx);
+    }
+    DTR_PASS();
+}
+
+static void test_gfx_map_rows_match_model(void)
+{
+    static const int32_t SIZES[][2] = {{8, 8}, {16, 16}, {5, 7}, {24, 9}};
+    static const int32_t batch[]    = {1, 3, 2, 0, 0, 2, 20, 9, 1, 0, 1, 30, 4, 0, 1};
+    static uint8_t       expect[COPY_FB_W * COPY_FB_H];
+    static int32_t       cells[12 * 9];
+
+    for (size_t size = 0; size < sizeof(SIZES) / sizeof(SIZES[0]); ++size) {
+        int32_t         tile_w = SIZES[size][0];
+        int32_t         tile_h = SIZES[size][1];
+        dtr_graphics_t *gfx    = prv_copy_gfx(tile_w, tile_h);
+        uint32_t        seed   = 5u + (uint32_t)size;
+
+        DTR_ASSERT(gfx != NULL);
+        // Some tiles once, some many times, some cells empty or past the sheet
+        for (int32_t idx = 0; idx < 12 * 9; ++idx) {
+            uint32_t val = prv_copy_rand(&seed) % 40u;
+
+            cells[idx] = (val < 28u) ? (int32_t)val : (val < 36u ? 3 : 0);
+        }
+        for (int32_t state = 0; state < COPY_STATES; ++state) {
+            prv_copy_state(gfx, state);
+            for (int32_t pass = 0; pass < 4; ++pass) {
+                int32_t dst_x  = (pass == 2) ? -11 : 2;
+                int32_t dst_y  = (pass == 2) ? -4 : 1;
+                int32_t step_x = tile_w;
+                int32_t step_y = tile_h;
+
+                dtr_gfx_clip_reset(gfx);
+                dtr_gfx_camera(gfx, 0, 0);
+                if (pass == 1) {
+                    dtr_gfx_clip(gfx, 9, 5, 41, 23);
+                    dtr_gfx_camera(gfx, 4, -2);
+                }
+                if (pass == 3) {
+                    // Cells closer together than a tile is wide, so tiles overlap,
+                    // and a batch has used the tile cache just before
+                    step_x = tile_w - 2;
+                    step_y = tile_h + 1;
+                    dtr_gfx_spr_batch(gfx, batch, 3);
+                }
+                dtr_gfx_cls(gfx, 13);
+                memset(expect, 13, sizeof(expect));
+                dtr_gfx_map_draw(gfx, cells, 12, 9, 0, 0, 12, 9, dst_x, dst_y, step_x, step_y);
+                for (int32_t cell = 0; cell < 12 * 9; ++cell) {
+                    prv_copy_model(gfx,
+                                   expect,
+                                   cells[cell] - 1,
+                                   dst_x + (cell % 12) * step_x,
+                                   dst_y + (cell / 12) * step_y,
+                                   false,
+                                   false);
+                }
+                DTR_ASSERT(memcmp(gfx->framebuffer, expect, sizeof(expect)) == 0);
+            }
+        }
+        dtr_gfx_destroy(gfx);
+    }
+    DTR_PASS();
+}
+
+// The counts that pick a row copy follow every way of changing the tables
+static void test_gfx_pal_counts_follow_state(void)
+{
+    dtr_graphics_t *gfx   = dtr_gfx_create(8, 8);
+    uint32_t        seed  = 9u;
+    int32_t         count = 0;
+
+    DTR_ASSERT(gfx != NULL);
+    DTR_ASSERT_EQ_INT(gfx->pal_remapped, 0);
+    DTR_ASSERT_EQ_INT(gfx->transp_count, 1);
+    for (int32_t step = 0; step < 4000; ++step) {
+        uint32_t val = prv_copy_rand(&seed);
+        int32_t  remapped;
+        int32_t  transp;
+
+        switch (val % 13u) {
+            case 0:
+                dtr_gfx_pal_reset(gfx);
+                break;
+            case 1:
+                dtr_gfx_palt_reset(gfx);
+                break;
+            case 2:
+                dtr_gfx_reset(gfx);
+                break;
+            case 3:
+            case 4:
+            case 5:
+                dtr_gfx_palt(gfx, (uint8_t)(val >> 8), ((val >> 4) & 1u) != 0);
+                break;
+            case 6: // the screen palette is not the draw palette
+                dtr_gfx_pal(gfx, (uint8_t)(val >> 8), (uint8_t)(val >> 16), true);
+                break;
+            case 7: // back to its own index
+                dtr_gfx_pal(gfx, (uint8_t)(val >> 8), (uint8_t)(val >> 8), false);
+                break;
+            default:
+                dtr_gfx_pal(gfx, (uint8_t)(val >> 8), (uint8_t)(val >> 16), false);
+                break;
+        }
+        remapped = gfx->pal_remapped;
+        transp   = gfx->transp_count;
+        dtr_gfx_pal_sync(gfx);
+        DTR_ASSERT_EQ_INT(gfx->pal_remapped, remapped);
+        DTR_ASSERT_EQ_INT(gfx->transp_count, transp);
+    }
+
+    // Tables written directly are picked up by the recount
+    gfx->draw_pal[3]    = 4;
+    gfx->transparent[9] = !gfx->transparent[9];
+    dtr_gfx_pal_sync(gfx);
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        count += gfx->draw_pal[idx] != (uint8_t)idx;
+    }
+    DTR_ASSERT_EQ_INT(gfx->pal_remapped, count);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// The flip in both byte orders, with and without the interface layer, at sizes that
+// leave a tail after the eight-pixel steps
+static void test_gfx_flip_matches_model(void)
+{
+    static const int32_t SIZES[][2] = {{13, 7}, {16, 4}, {1, 1}, {31, 3}};
+
+    for (size_t size = 0; size < sizeof(SIZES) / sizeof(SIZES[0]); ++size) {
+        int32_t         width  = SIZES[size][0];
+        int32_t         height = SIZES[size][1];
+        int32_t         total  = width * height;
+        dtr_graphics_t *gfx    = dtr_gfx_create(width, height);
+        uint32_t       *out    = (uint32_t *)malloc((size_t)total * sizeof(uint32_t));
+        uint32_t        seed   = 3u + (uint32_t)size;
+
+        DTR_ASSERT(gfx != NULL && out != NULL);
+        for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+            gfx->colors[idx] = 0x01020300u * (uint32_t)(idx + 1) + 0xFFu;
+        }
+        dtr_gfx_pal(gfx, 5, 200, true);
+        for (int32_t idx = 0; idx < total; ++idx) {
+            gfx->framebuffer[idx] = (uint8_t)prv_copy_rand(&seed);
+        }
+        for (int32_t layered = 0; layered < 3; ++layered) {
+            const dtr_graphics_t *layer = NULL;
+
+            if (layered > 0) {
+                dtr_graphics_t *over = dtr_gfx_overlay(gfx);
+
+                DTR_ASSERT(over != NULL);
+                // Mostly empty, then mostly drawn
+                for (int32_t idx = 0; idx < total; ++idx) {
+                    uint32_t val = prv_copy_rand(&seed);
+
+                    over->framebuffer[idx] = ((val & 15u) < (layered == 1 ? 14u : 3u)) ?
+                                                 0 :
+                                                 (uint8_t)(1u + (val >> 4) % 3u);
+                }
+                layer = over;
+            }
+            for (int32_t argb = 0; argb < 2; ++argb) {
+                if (argb != 0) {
+                    dtr_gfx_flip_argb_to(gfx, out);
+                } else {
+                    dtr_gfx_flip_to(gfx, out);
+                }
+                for (int32_t idx = 0; idx < total; ++idx) {
+                    uint32_t want = gfx->colors[gfx->screen_pal[gfx->framebuffer[idx]]];
+
+                    if (layer != NULL && layer->framebuffer[idx] != 0) {
+                        want = layer->colors[layer->framebuffer[idx]];
+                    }
+                    if (argb != 0) {
+                        want = (want >> 8) | (want << 24);
+                    }
+                    DTR_ASSERT(out[idx] == want);
+                }
+            }
+        }
+        free(out);
+        dtr_gfx_destroy(gfx);
+    }
+    DTR_PASS();
+}
+
 static void test_gfx_spr_batch_matches_individual(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(32, 16);
@@ -1980,7 +2305,7 @@ static void test_gfx_spr_batch_wide_matches_individual(void)
     gfx->sheet.count  = 2;
 
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
-        gfx->draw_pal[idx] = (uint8_t)(CONSOLE_PALETTE_SIZE - 1 - idx);
+        dtr_gfx_pal(gfx, (uint8_t)idx, (uint8_t)(CONSOLE_PALETTE_SIZE - 1 - idx), false);
     }
 
     for (int32_t i = 0; i < WIDE_SPRITES; ++i) {
@@ -1997,7 +2322,7 @@ static void test_gfx_spr_batch_wide_matches_individual(void)
     prv_check_wide_batch(gfx, batch_data);
 
     // An extra transparent colour must also be masked out
-    gfx->transparent[7] = true;
+    dtr_gfx_palt(gfx, 7, true);
     prv_check_wide_batch(gfx, batch_data);
 
     gfx->sheet.pixels = NULL;
@@ -2067,7 +2392,7 @@ static void test_gfx_spr_batch_refreshes_tiles(void)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 6);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 5);
 
-    gfx->transparent[6] = true;
+    dtr_gfx_palt(gfx, 6, true);
     dtr_gfx_cls(gfx, 2);
     dtr_gfx_spr_batch(gfx, batch_data, 1);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 2);
@@ -4051,6 +4376,10 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_spr_batch_many_tiles);
     DTR_RUN_TEST(test_gfx_spr_batch_refreshes_tiles);
     DTR_RUN_TEST(test_gfx_spr_batch_empty);
+    DTR_RUN_TEST(test_gfx_spr_rows_match_model);
+    DTR_RUN_TEST(test_gfx_map_rows_match_model);
+    DTR_RUN_TEST(test_gfx_pal_counts_follow_state);
+    DTR_RUN_TEST(test_gfx_flip_matches_model);
     DTR_RUN_TEST(test_gfx_sspr_basic);
     DTR_RUN_TEST(test_gfx_sspr_null_sheet);
     DTR_RUN_TEST(test_gfx_spr_rot_basic);

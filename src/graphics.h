@@ -193,6 +193,14 @@ struct dtr_graphics {
     // Transparency flags (one per palette slot)
     bool transparent[CONSOLE_PALETTE_SIZE];
 
+    /*
+     * How far draw_pal and transparent are from their defaults, which decides
+     * how sprites are copied. dtr_gfx_pal, dtr_gfx_palt and their resets keep
+     * these; after writing either table directly, call dtr_gfx_pal_sync.
+     */
+    int32_t pal_remapped; /**< Entries of draw_pal that are not their own index */
+    int32_t transp_count; /**< Entries of transparent that are set */
+
     // Current drawing colour index
     uint8_t color;
 
@@ -520,6 +528,12 @@ void dtr_gfx_pal(dtr_graphics_t *gfx, uint8_t src, uint8_t dst, bool screen);
 void dtr_gfx_pal_reset(dtr_graphics_t *gfx);
 void dtr_gfx_palt(dtr_graphics_t *gfx, uint8_t col, bool trans);
 void dtr_gfx_palt_reset(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Recount pal_remapped and transp_count from draw_pal and transparent,
+ *                  after code that wrote the tables directly
+ */
+void dtr_gfx_pal_sync(dtr_graphics_t *gfx);
 
 // ------------------------------------------------------------------------
 // State

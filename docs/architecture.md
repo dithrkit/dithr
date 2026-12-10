@@ -198,10 +198,17 @@ colour parameter uses whatever was last set with `gfx.color()`.
 
 ### Sprite rendering fast path
 
-`dtr_gfx_spr` has two code paths:
+`dtr_gfx_spr` has three code paths:
 
-- **Fast path** — for the common case of a single-tile (1×1) sprite with no
-  fill pattern. Source coordinates are guaranteed in-range by the clipping
+- **Default-state path** — a single-tile (1×1) sprite with no fill pattern,
+  no colour remapped in the draw palette and only colour 0 transparent (or
+  none). Rows are copied from the sheet 16 or 8 pixels at once
+  (`prv_blit_key0`, or `memcpy` when nothing is transparent), with no table
+  lookup. The graphics state counts remapped and transparent colours as
+  `gfx.pal` / `gfx.palt` change them, so choosing this path costs two
+  compares. `dtr_gfx_map_draw` uses the same row copies.
+- **Fast path** — a single-tile sprite with no fill pattern in any other
+  palette state. Source coordinates are guaranteed in-range by the clipping
   math, so per-pixel bounds checks are eliminated. Transparency and palette
   remap use local pointers for better code generation.
 - **General path** — for multi-tile sprites and/or when a fill pattern is
@@ -212,8 +219,9 @@ colour parameter uses whatever was last set with `gfx.color()`.
 
 `dtr_gfx_flip_to` converts the 8-bit indexed framebuffer to RGBA for
 texture upload. A 256-entry LUT is built once per frame from the screen
-palette, then applied in a 4×-unrolled loop for reduced overhead on the
-320×180 (57 600 pixel) default framebuffer.
+palette, then applied 8 pixels at a time: one 64-bit load of the framebuffer
+gives 8 indices, each looked up and stored. On the 320×180 (57 600 pixel)
+default framebuffer that takes about 7 µs on an Apple M-series core.
 
 The engine's own screens (the runtime error screen, the pause screen, the
 hot-reload toast and `sys.drawFps`) are drawn into a separate overlay layer
@@ -645,7 +653,7 @@ src/
 ├── graphics_sheet.c    Sprite sheet loading and quantising
 ├── graphics_sprite_meta.c  Sprite flags and sheet pixel access
 ├── graphics_state.c    Palette, camera, clip, fill pattern, colour and cursor state
-├── simd.h              SIMD layer: SSE2, NEON, wasm-simd128 and a scalar fallback
+├── simd.h              16-byte SIMD row ops: SSE2, NEON, wasm-simd128; callers hold the scalar fallback
 ├── audio.c/h           Synth playback device and master volume
 ├── synth.c/h           Chip-tune synth: waveforms, effects and the envelope
 ├── input.c/h           Virtual input mapping
