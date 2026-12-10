@@ -59,8 +59,8 @@ int main(void)
 
     /*
      * The editor's frame at the sizes its screen takes as the window grows:
-     * palette to RGBA, with the interface layer composited over the content.
-     * Half the interface is colour 0, where the content shows through.
+     * palette to ARGB, as the host uploads it, with the interface layer composited over the
+     * content. Half the interface is colour 0, where the content shows through.
      */
     {
         static const int32_t SIZES[][2] = {{800, 450}, {1280, 720}, {1920, 1080}};
@@ -76,10 +76,7 @@ int main(void)
             dtr_gfx_cls(screen, 5);
             dtr_gfx_rectfill(layer, 0, 0, width / 2 - 1, height - 1, DTR_OVERLAY_PANEL);
             snprintf(name, sizeof(name), "editor frame %dx%d (flip + layer)", width, height);
-            DTR_BENCH(name, 500, 20, {
-                dtr_gfx_flip_to(screen, argb);
-                dtr_gfx_rgba_to_argb(argb, (size_t)width * (size_t)height);
-            });
+            DTR_BENCH(name, 500, 20, { dtr_gfx_flip_argb_to(screen, argb); });
             free(argb);
             dtr_gfx_destroy(screen);
         }

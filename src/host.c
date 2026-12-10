@@ -464,20 +464,17 @@ static void prv_upload(dtr_host_program_t *prog)
     void          *locked;
     int            pitch;
     int32_t        row_bytes;
-    size_t         count;
     uint32_t      *dst;
 
     con       = prog->con;
     row_bytes = con->fb_width * (int32_t)sizeof(uint32_t);
-    count     = (size_t)con->fb_width * (size_t)con->fb_height;
     if (prog->texture == NULL || !SDL_LockTexture(prog->texture, NULL, &locked, &pitch)) {
         return;
     }
     // Render straight into the texture when its rows are contiguous
     dst = (pitch == row_bytes) ? (uint32_t *)locked : con->graphics->pixels;
 
-    dtr_gfx_flip_to(con->graphics, dst);
-    dtr_gfx_rgba_to_argb(dst, count);
+    dtr_gfx_flip_argb_to(con->graphics, dst);
 
     if (dst != (uint32_t *)locked) {
         for (int32_t y = 0; y < con->fb_height; ++y) {
