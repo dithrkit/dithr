@@ -4,18 +4,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { formatJson } = require("./json-format.js");
 
-// Root-level project files that are never needed by the runtime
-const DEV_ROOT_FILES = new Set([
-    "eslint.config.js",
-    "package-lock.json",
-    "package.json",
-    "tsconfig.json",
-]);
-
-// Root-level files with these extensions are treated as runtime data (for
-// example save files or editor output read with sys.readFile)
-const RUNTIME_DATA_EXTENSIONS = new Set([".hex", ".json", ".png", ".txt"]);
-
 // cart.json keys whose values are not runtime file references. Carts made
 // before 0.10 may still carry a buildCommand, which nothing runs any more.
 // The editor section holds the editor's settings shared with the project.
@@ -49,6 +37,8 @@ function addFile(root, files, relativePath) {
 
 function addTree(root, files, dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        // Dot files (.env, .git, editor leftovers) are never part of a cart
+        if (entry.name.startsWith(".")) continue;
         const fullPath = path.join(dir, entry.name);
         // Symlinks are skipped so nothing outside the cart is included
         if (entry.isDirectory()) {
@@ -74,10 +64,10 @@ function addReferencedFiles(root, files, value) {
 /**
  * List the files a cart needs at runtime, relative to the cart directory.
  *
- * Includes cart.json, the `code` entry point, everything under `assets/`,
- * files referenced from cart.json (sprite sheets, sound data, maps), and
- * root-level data files. Source code, tooling config, dotfiles and
- * dependencies are left out.
+ * Includes cart.json, the `code` entry point, everything under `assets/`
+ * except dot files, and the files cart.json names (sprite sheets, sound data,
+ * maps). Any other file beside cart.json, and source code, tooling config,
+ * dot files and dependencies, are left out.
  *
  * @param {string} cartDir  Directory containing cart.json
  * @returns {string[]}  Sorted POSIX-style relative paths
@@ -101,15 +91,6 @@ function runtimeFiles(cartDir) {
     }
 
     addReferencedFiles(root, files, cart);
-
-    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-        if (!entry.isFile() || entry.name.startsWith(".") || DEV_ROOT_FILES.has(entry.name)) {
-            continue;
-        }
-        if (RUNTIME_DATA_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
-            files.add(entry.name);
-        }
-    }
 
     return [...files].sort();
 }
@@ -139,7 +120,7 @@ const CART_FORMAT = 1;
 /**
  * The text of cart.json as an export carries it: without its `editor`
  * section, the editor's settings shared with the project, which a player
- * never reads, and with `cartFormat`, so a player too old for the cart can say
+ * never reads, nor a leftover `buildCommand`, and with `cartFormat`, so a player too old for the cart can say
  * so rather than run it wrongly. A sealed export also says `"sealed": true`;
  * an open one never does.
  *
@@ -154,6 +135,8 @@ function exportedCartJson(cartDir, { sealed = false } = {}) {
         throw new Error("cart.json must hold an object");
     }
     delete cart.editor;
+    // Nothing runs it any more; older carts may still carry one
+    delete cart.buildCommand;
     cart.cartFormat = CART_FORMAT;
     if (sealed) cart.sealed = true;
     else delete cart.sealed;

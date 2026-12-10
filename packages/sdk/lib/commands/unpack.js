@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { CART_FORMAT } = require("../cart-files.js");
+const { isExcluded } = require("../cart-writer.js");
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -75,8 +76,27 @@ if (!Number.isInteger(format) || format < 0 || format > CART_FORMAT) {
     stop(`Cannot unpack ${cartFile}: it needs a newer dithrkit (cartFormat ${format}).`);
 }
 
-if (fs.existsSync(outDir)) {
-    if (!fs.statSync(outDir).isDirectory() || fs.readdirSync(outDir).length > 0) {
+// A cart file never holds dot files, node_modules/ or build/ (the SDK's own
+// exports leave them out), so a cart that does is refused, not trimmed
+for (const entry of entries) {
+    // Folded to lower case: on many systems Node_Modules/ is node_modules/
+    if (isExcluded(entry.name.replace(/\/$/, "").toLowerCase())) {
+        stop(
+            `Cannot unpack ${cartFile}: it holds ${JSON.stringify(entry.name)}, ` +
+                "which a cart file never does (dot files, node_modules/ and build/).",
+        );
+    }
+}
+
+let outStat = null;
+try {
+    outStat = fs.lstatSync(outDir);
+} catch {
+    // Does not exist yet: fine
+}
+if (outStat) {
+    if (outStat.isSymbolicLink()) stop(`${outDir} is a link. Give a new or empty folder.`);
+    if (!outStat.isDirectory() || fs.readdirSync(outDir).length > 0) {
         stop(`${outDir} is not empty. Give a new or empty folder.`);
     }
 }

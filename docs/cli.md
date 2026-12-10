@@ -110,11 +110,14 @@ dithrkit serve
 dithrkit serve 3000
 ```
 
-| Option          | Description                                                   |
-| --------------- | ------------------------------------------------------------- |
-| `--port, -p`    | Port to serve on (default: 8080)                              |
-| `--dir <path>`  | Directory to serve (default: `build/web`)                     |
-| `--host <addr>` | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
+| Option           | Description                                                   |
+| ---------------- | ------------------------------------------------------------- |
+| `--port, -p <n>` | Port to serve on (default: 8080); `--port=<n>` also works     |
+| `--dir <path>`   | Directory to serve (default: `build/web`)                     |
+| `--host <addr>`  | Address to bind (default: `127.0.0.1`; `0.0.0.0` exposes LAN) |
+
+An option with no value, an unknown option or a port outside 1-65535 is an
+error; `serve` never falls back to a default address.
 
 ### `dithrkit export`
 
@@ -151,9 +154,13 @@ system it runs on.
 
 **The cart file** (`--cart`) is named from the cart's title (`My Game!` gives
 `my-game.dithr`) and runs with `dithr game.dithr`. It holds the exported
-`cart.json`, the built code, the runtime files, and the project's `src/`,
-`tsconfig.json`, `package.json` and `package-lock.json`. It never holds dot
-files, `node_modules/`, `build/` or symbolic links. Export refuses a cart the
+`cart.json`, the built code, the files `cart.json` names (the palette, sprite
+sheet, map and sound files) and everything under `assets/`, and the project's
+`src/`, `tsconfig.json`, `package.json` and `package-lock.json`. A file beside
+`cart.json` that it doesn't name is left out: reference it from `cart.json` or
+move it under `assets/` to ship it. Export prints the list of files it ships.
+It never holds dot files, `node_modules/`, `build/` or symbolic links, and the
+exported `cart.json` has no `editor` section or `buildCommand`. Export refuses a cart the
 player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
 

@@ -400,7 +400,8 @@ A cart file is the whole cart in one file, for sharing and running:
 - **It is a finished cart:** it isn't watched for changes, `dithr-dev`'s
   reload keys (F4, F5, F6) do nothing, and the editor opens project folders
   only. `dithrkit unpack game.dithr` makes a project folder from an open cart
-  file; a sealed cart (`"sealed": true`) is never unpacked or opened in the
+  file, and refuses one that holds dot files, `node_modules/` or `build/`,
+  naming the entry, or a destination that is a symbolic link; a sealed cart (`"sealed": true`) is never unpacked or opened in the
   editor, from a cart file or a folder, though it still plays.
 
 A cart re-zipped with compression is refused, with a message saying to export

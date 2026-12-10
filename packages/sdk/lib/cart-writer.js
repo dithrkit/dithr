@@ -236,6 +236,7 @@ module.exports = {
     CART_FORMAT,
     cartFileList,
     cartFileName,
+    isExcluded,
     nameProblem,
     writeCartFile,
     writeZip,

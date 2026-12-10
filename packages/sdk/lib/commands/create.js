@@ -125,7 +125,7 @@ fs.writeFileSync(
         "",
         "```bash",
         "npm install",
-        "npm start  # builds in watch mode and runs dithr",
+        "npm start  # opens the editor, rebuilding your code on save",
         "```",
         "",
     ].join("\n"),

@@ -3,14 +3,23 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-const { detectBuild, esbuildArgs, findEsbuild, esbuildCommand } = require("../build-helper.js");
+const { spawn, spawnSync } = require("node:child_process");
+const {
+    checkInputs,
+    detectBuild,
+    esbuildArgs,
+    esbuildCommand,
+    findEsbuild,
+    makeMetafile,
+    reportOutsideInputs,
+} = require("../build-helper.js");
+const { childExitCode, onEsbuildBuild } = require("../child-process.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
     console.log("Usage: dithrkit build [options]");
     console.log("");
-    console.log("Bundle cart TypeScript/JavaScript source via esbuild.");
+    console.log("Bundle the cart's TypeScript (src/) into its dist/ folder via esbuild.");
     console.log("Reads cart.json in the current directory to determine the entry point.");
     console.log("");
     console.log("Options:");
@@ -31,7 +40,13 @@ if (!fs.existsSync(cartPath)) {
     process.exit(1);
 }
 
-const buildInfo = detectBuild(".");
+let buildInfo;
+try {
+    buildInfo = detectBuild(".");
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
 
 if (!buildInfo) {
     console.log("Cart code entry does not use dist/. No build required.");
@@ -43,12 +58,6 @@ const { outFile } = buildInfo;
 // Ensure output directory exists
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
-const buildArgs = esbuildArgs(buildInfo);
-
-if (watchMode) {
-    buildArgs.push("--watch");
-}
-
 // Find esbuild binary
 const esbuildBin = findEsbuild();
 if (!esbuildBin) {
@@ -56,19 +65,46 @@ if (!esbuildBin) {
     process.exit(1);
 }
 
-try {
-    const { command, args } = esbuildCommand(esbuildBin, buildArgs);
-    const result = spawnSync(command, args, {
-        stdio: "inherit",
-        cwd: process.cwd(),
+// esbuild lists the files it read here; they must all be inside the project
+const meta = makeMetafile();
+process.on("exit", () => meta.dispose());
+const buildArgs = esbuildArgs(buildInfo, { metafile: meta.file });
+
+if (watchMode) {
+    buildArgs.push("--watch");
+    const { command, args: commandArgs } = esbuildCommand(esbuildBin, buildArgs);
+    const child = spawn(command, commandArgs, { stdio: ["inherit", "inherit", "pipe"] });
+    child.stderr.on("data", (data) => process.stderr.write(data));
+    onEsbuildBuild(child.stderr, (ok) => {
+        if (!ok) return;
+        const outside = checkInputs(meta.file, process.cwd(), outFile);
+        if (outside.length > 0) reportOutsideInputs(outside);
     });
-    if (result.error) {
-        throw result.error;
+    child.on("error", (err) => {
+        console.error(`Failed to run esbuild: ${err.message}`);
+        process.exit(1);
+    });
+    child.on("close", (code, signal) => process.exit(childExitCode(code, signal)));
+} else {
+    try {
+        const { command, args: commandArgs } = esbuildCommand(esbuildBin, buildArgs);
+        const result = spawnSync(command, commandArgs, {
+            stdio: "inherit",
+            cwd: process.cwd(),
+        });
+        if (result.error) {
+            throw result.error;
+        }
+        if (result.status !== 0) {
+            process.exit(result.status || 1);
+        }
+        const outside = checkInputs(meta.file, process.cwd(), outFile);
+        if (outside.length > 0) {
+            reportOutsideInputs(outside);
+            process.exit(1);
+        }
+    } catch (err) {
+        console.error(`Failed to run esbuild: ${err.message}`);
+        process.exit(err.status || 1);
     }
-    if (result.status !== 0) {
-        process.exit(result.status || 1);
-    }
-} catch (err) {
-    console.error(`Failed to run esbuild: ${err.message}`);
-    process.exit(err.status || 1);
 }
