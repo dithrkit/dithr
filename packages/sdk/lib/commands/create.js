@@ -25,7 +25,7 @@ function usage(exitCode = 1) {
 }
 
 const args = process.argv.slice(2);
-if (args[0] === "--help" || args[0] === "-h") usage(0);
+if (args.includes("--help") || args.includes("-h")) usage(0);
 if (args.length === 0) usage();
 
 let name = null;
