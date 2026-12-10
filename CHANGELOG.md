@@ -7,6 +7,10 @@
 - On Windows, a cart in a OneDrive folder (or other cloud, dedup or app-alias
   reparse point) no longer has its files refused as links. Only symbolic links,
   junctions and WSL links count.
+- The editor saves a code file with the line ending most of its lines have.
+  A file of LF lines with one CRLF line was saved with CRLF on every line once
+  it was edited, so the whole file showed as changed. A file with as many of
+  each keeps the first kind; a file with no line break is saved with LF.
 - `dithrkit create my-game --help` (and `npm create @dithrkit my-game -- --help`)
   shows the usage text. It printed "Unknown option: --help" when `--help` or
   `-h` came after the project name.

@@ -3875,6 +3875,194 @@ static void test_map_tile_ids_follow_the_tile_size(void)
     DTR_PASS();
 }
 
+// The tile size the next three tests use: wide tiles, and a sheet of seven of them in a row
+// (the tile picker's width)
+enum { WIDE_W = 16, WIDE_H = 8, WIDE_SHEET_W = 112, WIDE_SHEET_H = 32 };
+
+// Start the editor on a project of 16 by 8 tiles with a blank sprites.hex
+static dtr_console_t *prv_open_wide(void)
+{
+    return prv_open_tiled(WIDE_W, WIDE_H, WIDE_SHEET_W, WIDE_SHEET_H);
+}
+
+// The same project with its blank sheet as a PNG file
+static dtr_console_t *prv_open_wide_png(void)
+{
+    char           cart[256];
+    dtr_console_t *con = prv_open_wide();
+
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.exportPNG('sheet.png')"), "true");
+    prv_close(con);
+    snprintf(cart,
+             sizeof(cart),
+             "{\"code\": \"dist/main.js\", \"sprites\": {\"sheet\": \"sheet.png\", "
+             "\"tileW\": %d, \"tileH\": %d}}",
+             WIDE_W,
+             WIDE_H);
+    prv_save("cart.json", cart);
+    return prv_open_written();
+}
+
+/*
+ * A PNG sheet of 16 by 8 tiles: the map's tiles, the sprite's pixels and the picture saved as
+ * the PNG are those of the tile size, and the PNG loads again as it was drawn
+ */
+static void test_png_sheet_follows_the_tile_size(void)
+{
+    enum { CHOSEN = 9 };
+    dtr_console_t *con;
+    int            canvas[4];
+    int            tiles[4];
+    int            view[4];
+    int            hover_x;
+    int            hover_y;
+    char           want[64];
+    char           code[256];
+
+    con = prv_open_wide_png();
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetW() + 'x' + gfx.sheetH()"), "112x32");
+
+    // The map: the picker's cell of tile 9 is the second of the second row of seven
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_area(con, "mapTiles", tiles);
+    prv_area(con, "mapView", view);
+    prv_click(con,
+              tiles[0] + 2 * (WIDE_W + 2) + (WIDE_W + 2) / 2,
+              tiles[1] + 1 * (WIDE_H + 2) + (WIDE_H + 2) / 2);
+    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.mapTile")), CHOSEN);
+    prv_click(con, view[0] + 3 * WIDE_W + WIDE_W / 2, view[1] + 2 * WIDE_H + WIDE_H / 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(3, 2, 0)"), "10");
+
+    // The sprite editor: a pixel lands in tile 9, which is at column 2, row 1 of the sheet
+    prv_ctrl(con, SDL_SCANCODE_2);
+    (void)prv_js(con, "st.sprSel = 9; st.sprCol = 7; 0");
+    prv_frames(con, 1);
+    prv_area(con, "sprCanvas", canvas);
+    prv_move(con, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    prv_frames(con, 1);
+    hover_x = SDL_atoi(prv_js(con, "st.sprHoverX"));
+    hover_y = SDL_atoi(prv_js(con, "st.sprHoverY"));
+    DTR_ASSERT(hover_x >= 0 && hover_x < WIDE_W);
+    DTR_ASSERT(hover_y >= 0 && hover_y < WIDE_H);
+    prv_click(con, canvas[0] + canvas[2] / 2, canvas[1] + canvas[3] / 2);
+    DTR_ASSERT(snprintf(want, sizeof(want), "%d,%d,7", 2 * WIDE_W + hover_x, WIDE_H + hover_y) > 0);
+    snprintf(code,
+             sizeof(code),
+             "let lit = []; for (let y = 0; y < gfx.sheetH(); y++) "
+             "for (let x = 0; x < gfx.sheetW(); x++) "
+             "if (gfx.sget(x, y)) lit.push(x + ',' + y + ',' + gfx.sget(x, y)); lit.join(';')");
+    DTR_ASSERT_EQ_STR(prv_js(con, code), want);
+
+    // Saved as a PNG of the same size and loaded again by the engine, the pixel is in its place
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetW() + 'x' + gfx.sheetH()"), "112x32");
+    DTR_ASSERT_EQ_STR(prv_js(con, code), want);
+    prv_close(con);
+    prv_remove_project_dir("sheet.png");
+    DTR_PASS();
+}
+
+// Pick a stamp in the tile picker, from the cell of one sheet tile to the cell of another
+static void prv_pick_stamp(dtr_console_t *con, int from, int to)
+{
+    const int cell_w = WIDE_W + 2;
+    const int cell_h = WIDE_H + 2;
+    const int cols   = WIDE_SHEET_W / WIDE_W;
+    int       tiles[4];
+
+    prv_area(con, "mapTiles", tiles);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_drag(con,
+             tiles[0] + (from % cols) * cell_w + cell_w / 2,
+             tiles[1] + (from / cols) * cell_h + cell_h / 2,
+             tiles[0] + (to % cols) * cell_w + cell_w / 2,
+             tiles[1] + (to / cols) * cell_h + cell_h / 2);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 1);
+}
+
+// A stamp of tiles 8 and 9 over 15 and 16 (2 by 2 of the sheet's 7 by 4) paints whole, at the
+// cell clicked, and a tile is as wide and high as the cart's
+static void test_map_stamps_follow_the_tile_size(void)
+{
+    dtr_console_t *con;
+    int            view[4];
+
+    con = prv_open_wide();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+
+    prv_pick_stamp(con, 8, 16);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.mapStampRect)"),
+                      "{\"x0\":1,\"y0\":1,\"x1\":2,\"y1\":2}");
+    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.mapTile")), 8);
+
+    prv_click(con, view[0] + 2 * WIDE_W + 3, view[1] + 1 * WIDE_H + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "let n = 0; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) "
+                             "n += map.get(x, y, 0) ? 1 : 0; "
+                             "n + ',' + map.get(2, 1, 0) + ',' + map.get(3, 1, 0) + ',' + "
+                             "map.get(2, 2, 0) + ',' + map.get(3, 2, 0)"),
+                      "4,9,10,16,17");
+
+    // Zoomed in and scrolled: the same stamp at the cell under the pointer
+    (void)prv_js(con, "st.mapZoom = 2; st.mapCamX = 1; st.mapCamY = 2; 0");
+    prv_frames(con, 1);
+    prv_click(con, view[0] + 2 * WIDE_W * 2 + 3, view[1] + 1 * WIDE_H * 2 + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "map.get(3, 3, 0) + ',' + map.get(4, 3, 0) + ',' + "
+                             "map.get(3, 4, 0) + ',' + map.get(4, 4, 0)"),
+                      "9,10,16,17");
+
+    // Right-click picks one tile back, and ends the stamp
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_move(con, view[0] + 2 * WIDE_W * 2 + 3, view[1] + 1 * WIDE_H * 2 + 2);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTile + ',' + st.mapStampRect"), "8,null");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Shift-clicking in an object layer adds an object at the corner of the tile under the pointer,
+// of two tiles' size, at zoom 1 and zoomed and scrolled
+static void test_map_objects_snap_to_the_tile_size(void)
+{
+    static const char *const OBJS = "JSON.stringify(map.layerObjects(1).map(function (o) { "
+                                    "return [o.x, o.y, o.w, o.h]; }))";
+    dtr_console_t           *con;
+    int                      view[4];
+
+    con = prv_open_wide();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    (void)prv_js(con, "st.mapLayer = 1; st.mapTool = 5; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_click(con, view[0] + 3 * WIDE_W + 5, view[1] + 2 * WIDE_H + 3);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJS), "[[48,16,32,16]]");
+
+    // Zoom 2, the view scrolled one tile across and two down: pixel 53,43 of the map
+    (void)prv_js(con, "st.mapZoom = 2; st.mapCamX = 1; st.mapCamY = 2; st.mapObjSel = -1; 0");
+    prv_frames(con, 1);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_click(con, view[0] + (53 - WIDE_W) * 2, view[1] + (43 - 2 * WIDE_H) * 2);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJS), "[[48,16,32,16],[48,40,32,16]]");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Choosing a sprite and a flag in the sprite editor changes that sprite's flag, and no other
 static void test_sprite_flags_follow_the_tile_size(void)
 {
@@ -4174,6 +4362,54 @@ static void test_save_keeps_line_endings(void)
     DTR_PASS();
 }
 
+/*
+ * A file's line ending is the one most of its lines have, and a save keeps it: a stray line of
+ * the other kind does not turn the whole file over
+ */
+static void test_save_keeps_the_majority_line_ending(void)
+{
+    static const struct {
+        const char *text;
+        const char *saved;
+    } CASES[] = {
+        // Mostly LF with one CRLF
+        {"let a = 1;\nlet b = 2;\r\nlet c = 3;\n", "xlet a = 1;\nlet b = 2;\nlet c = 3;\n"},
+        // Mostly CRLF with one LF
+        {"let a = 1;\r\nlet b = 2;\nlet c = 3;\r\n", "xlet a = 1;\r\nlet b = 2;\r\nlet c = 3;\r\n"},
+        // As many of each: the first one found
+        {"let a = 1;\r\nlet b = 2;\n", "xlet a = 1;\r\nlet b = 2;\r\n"},
+        {"let a = 1;\nlet b = 2;\r\n", "xlet a = 1;\nlet b = 2;\n"},
+        // No line break at all: LF
+        {"let a = 1;", "xlet a = 1;"},
+        // A carriage return alone is not a line ending, and stays where it is
+        {"let a = 1;\r\nlet b\r= 2;\r\n", "xlet a = 1;\r\nlet b\r= 2;\r\n"},
+        {"let a = 1;\nlet b\r= 2;\r", "xlet a = 1;\nlet b\r= 2;\r"},
+    };
+    size_t         idx;
+    dtr_console_t *con = prv_open();
+
+    for (idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
+        char name[64];
+        char code[128];
+        char want[64];
+
+        snprintf(name, sizeof(name), "src/mixed%d.ts", (int)idx);
+        snprintf(code, sizeof(code), "openFile('%s'); 0", name);
+        snprintf(want, sizeof(want), "No changes to save in %s", name);
+        prv_save(name, CASES[idx].text);
+        (void)prv_js(con, code);
+        // Opened and not changed: saving writes nothing
+        prv_ctrl(con, SDL_SCANCODE_S);
+        DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), want);
+        DTR_ASSERT_EQ_STR(prv_file(name), CASES[idx].text);
+        prv_type(con, "x");
+        prv_ctrl(con, SDL_SCANCODE_S);
+        DTR_ASSERT_EQ_STR(prv_file(name), CASES[idx].saved);
+    }
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Music rows take their names along; Ctrl+Shift+Delete deletes the row
 static void test_music_rows_and_names(void)
 {
@@ -4426,6 +4662,9 @@ int main(void)
     DTR_RUN_TEST(test_map_tile_ids_follow_the_tile_size);
     DTR_RUN_TEST(test_sprite_flags_follow_the_tile_size);
     DTR_RUN_TEST(test_sprite_pixels_follow_the_tile_size);
+    DTR_RUN_TEST(test_png_sheet_follows_the_tile_size);
+    DTR_RUN_TEST(test_map_stamps_follow_the_tile_size);
+    DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
     DTR_RUN_TEST(test_sprite_overview_wraps_before_the_sheet);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
@@ -4446,6 +4685,7 @@ int main(void)
     DTR_RUN_TEST(test_non_ascii_text);
     DTR_RUN_TEST(test_layer_removal_undo);
     DTR_RUN_TEST(test_save_keeps_line_endings);
+    DTR_RUN_TEST(test_save_keeps_the_majority_line_ending);
     DTR_RUN_TEST(test_music_rows_and_names);
     DTR_RUN_TEST(test_sfx_reload_does_not_grow);
     DTR_RUN_TEST(test_cart_json_renames_assets);
