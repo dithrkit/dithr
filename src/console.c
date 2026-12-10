@@ -1016,7 +1016,10 @@ void dtr_console_iterate(dtr_console_t *con)
     con->delta     = (float)(now - con->time_prev) / freq;
     con->time_prev = now;
 
-    // A hidden tab, a sleep or a reload must not hand the cart the whole gap
+    /*
+     * A hidden tab, a sleep or a reload must not hand the cart the whole gap.
+     * The editor keeps wall-clock time: its autosave counts real seconds.
+     */
     max_delta = con->fixed_dt * 8.0f;
     if (con->target_fps > 0 && 4.0f / (float)con->target_fps > max_delta) {
         max_delta = 4.0f / (float)con->target_fps;
@@ -1024,7 +1027,7 @@ void dtr_console_iterate(dtr_console_t *con)
     if (max_delta < 0.1f) {
         max_delta = 0.1f;
     }
-    if (con->delta > max_delta) {
+    if (!con->is_editor && con->delta > max_delta) {
         con->delta = max_delta;
     }
     con->time += (double)con->delta;
