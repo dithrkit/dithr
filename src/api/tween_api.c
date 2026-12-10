@@ -53,6 +53,34 @@ static void prv_clear_promise(JSContext *ctx, int32_t idx)
     prm->owner[idx]   = NULL;
 }
 
+/**
+ * Resolve a tween's Promise with its handle, or reject it as cancelled, and
+ * forget it. The callbacks are called in the context that made them: during
+ * a hot reload that is not the caller's, and a value of one runtime must
+ * never be called or freed through another.
+ */
+static void prv_settle(JSContext *ctx, int32_t idx, bool resolve, int32_t handle)
+{
+    dtr_tween_promises_t *prm;
+    JSContext            *own;
+    JSValue               arg;
+    JSValue               ret;
+
+    if (!prv_has(ctx, idx)) {
+        return;
+    }
+    prm = prv_promises(ctx);
+    own = prm->owner[idx];
+    arg = resolve ? JS_NewInt32(own, handle) : JS_NewString(own, "tween cancelled");
+    ret = JS_Call(own, resolve ? prm->resolve[idx] : prm->reject[idx], JS_UNDEFINED, 1, &arg);
+    if (JS_IsException(ret)) {
+        JS_FreeValue(own, JS_GetException(own));
+    }
+    JS_FreeValue(own, ret);
+    JS_FreeValue(own, arg);
+    prv_clear_promise(ctx, idx);
+}
+
 /** Store a tween's Promise callbacks, replacing any left from an earlier use of the slot. */
 static void prv_set_promise(JSContext *ctx, int32_t idx, const JSValue resolve_funcs[2])
 {
@@ -184,17 +212,7 @@ static void prv_resolve_finished(JSContext *ctx)
         if (ent->elapsed >= ent->duration) {
             ent->resolved = true;
             if (prv_has(ctx, idx)) {
-                JSValue id_val;
-                JSValue ret;
-
-                id_val = JS_NewInt32(ctx, dtr_tween_handle(twn, idx));
-                ret    = JS_Call(ctx, prv_promises(ctx)->resolve[idx], JS_UNDEFINED, 1, &id_val);
-                if (JS_IsException(ret)) {
-                    JS_FreeValue(ctx, JS_GetException(ctx));
-                }
-                JS_FreeValue(ctx, ret);
-                JS_FreeValue(ctx, id_val);
-                prv_clear_promise(ctx, idx);
+                prv_settle(ctx, idx, true, dtr_tween_handle(twn, idx));
             }
         }
     }
@@ -308,17 +326,7 @@ static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, 
 
     // Reject the Promise if any
     if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has(ctx, idx)) {
-        JSValue reason;
-        JSValue ret;
-
-        reason = JS_NewString(ctx, "tween cancelled");
-        ret    = JS_Call(ctx, prv_promises(ctx)->reject[idx], JS_UNDEFINED, 1, &reason);
-        if (JS_IsException(ret)) {
-            JS_FreeValue(ctx, JS_GetException(ctx));
-        }
-        JS_FreeValue(ctx, ret);
-        JS_FreeValue(ctx, reason);
-        prv_clear_promise(ctx, idx);
+        prv_settle(ctx, idx, false, 0);
     }
     dtr_tween_cancel(TWN(ctx), idx);
     return JS_UNDEFINED;
@@ -342,17 +350,7 @@ js_tween_cancel_all(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     // Reject all pending Promises
     for (idx = 0; idx < twn->count; ++idx) {
         if (prv_has(ctx, idx)) {
-            JSValue reason;
-            JSValue ret;
-
-            reason = JS_NewString(ctx, "tween cancelled");
-            ret    = JS_Call(ctx, prv_promises(ctx)->reject[idx], JS_UNDEFINED, 1, &reason);
-            if (JS_IsException(ret)) {
-                JS_FreeValue(ctx, JS_GetException(ctx));
-            }
-            JS_FreeValue(ctx, ret);
-            JS_FreeValue(ctx, reason);
-            prv_clear_promise(ctx, idx);
+            prv_settle(ctx, idx, false, 0);
         }
     }
     dtr_tween_cancel_all(twn);
@@ -606,19 +604,7 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
         if (raw_id < 0) {
             return JS_UNDEFINED;
         }
-        if (prv_has(ctx, raw_id)) {
-            JSValue reason;
-            JSValue ret;
-
-            reason = JS_NewString(ctx, "tween cancelled");
-            ret    = JS_Call(ctx, prv_promises(ctx)->reject[raw_id], JS_UNDEFINED, 1, &reason);
-            if (JS_IsException(ret)) {
-                JS_FreeValue(ctx, JS_GetException(ctx));
-            }
-            JS_FreeValue(ctx, ret);
-            JS_FreeValue(ctx, reason);
-            prv_clear_promise(ctx, raw_id);
-        }
+        prv_settle(ctx, raw_id, false, 0);
         dtr_tween_cancel(TWN(ctx), raw_id);
         return JS_UNDEFINED;
     }
@@ -629,19 +615,7 @@ js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
             int32_t ti;
 
             ti = TWN(ctx)->seqs[seq_idx].steps[step];
-            if (prv_has(ctx, ti)) {
-                JSValue reason;
-                JSValue ret;
-
-                reason = JS_NewString(ctx, "tween cancelled");
-                ret    = JS_Call(ctx, prv_promises(ctx)->reject[ti], JS_UNDEFINED, 1, &reason);
-                if (JS_IsException(ret)) {
-                    JS_FreeValue(ctx, JS_GetException(ctx));
-                }
-                JS_FreeValue(ctx, ret);
-                JS_FreeValue(ctx, reason);
-                prv_clear_promise(ctx, ti);
-            }
+            prv_settle(ctx, ti, false, 0);
         }
         dtr_tween_seq_cancel(TWN(ctx), seq_idx);
     }

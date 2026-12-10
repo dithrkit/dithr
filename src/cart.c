@@ -1135,32 +1135,300 @@ void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
     cart->maps[idx] = NULL;
 }
 
-/**
- * \brief           Copy a JSON-safe value from one context to another
- * \return          The copy in \p dst, or JS_UNDEFINED if it can't be copied
+// An array or object a copy is working through
+typedef struct {
+    JSValue         src;      // What is read, held for the time it takes
+    JSValue         dst;      // Its copy, filled item by item
+    JSPropertyEnum *tab;      // An object's property names
+    uint32_t        count;    // Names, or the array's length
+    uint32_t        next;     // Item to read next
+    bool            is_array; // An array: items by index, none left out
+} prv_copy_frame_t;
+
+/*
+ * One copy of a value between contexts. The values nested in one another are
+ * worked through on a stack of its own, not by a function calling itself.
  */
+typedef struct {
+    JSContext       *src;
+    JSContext       *dst;
+    int32_t          nodes; // Items read so far
+    int32_t          depth; // Frames in use
+    prv_copy_frame_t stack[DTR_PROPS_MAX_DEPTH];
+} prv_copy_t;
+
+// What a value is to a copy: one that can't go on, a value by itself, one holding others
+typedef enum {
+    PRV_COPY_FAIL,
+    PRV_COPY_LEAF,
+    PRV_COPY_NEST,
+} prv_copy_kind_t;
+
+// Drop an error of a context: the copy fails, it does not throw
+static void prv_copy_clear(JSContext *ctx)
+{
+    if (JS_HasException(ctx)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+}
+
+/**
+ * \brief           Copy a value that holds no others
+ * \param[out]      out: The copy; JS_UNDEFINED for a value that is left out, and
+ *                  for an array or object, which prv_copy_enter starts on
+ */
+static prv_copy_kind_t prv_copy_leaf(prv_copy_t *cpy, JSValueConst val, JSValue *out)
+{
+    *out = JS_UNDEFINED;
+    if (JS_IsNull(val)) {
+        *out = JS_NULL;
+        return PRV_COPY_LEAF;
+    }
+    if (JS_IsBool(val)) {
+        *out = JS_NewBool(cpy->dst, JS_VALUE_GET_BOOL(val) != 0);
+        return PRV_COPY_LEAF;
+    }
+    if (JS_IsNumber(val)) {
+        double num = 0.0;
+
+        // Of a number: no code runs
+        (void)JS_ToFloat64(cpy->src, &num, val);
+        *out = isfinite(num) ? JS_NewNumber(cpy->dst, num) : JS_NULL;
+        return PRV_COPY_LEAF;
+    }
+    if (JS_IsString(val)) {
+        const char *str;
+        size_t      len;
+
+        str = JS_ToCStringLen(cpy->src, &len, val);
+        if (str == NULL) {
+            prv_copy_clear(cpy->src);
+            return PRV_COPY_FAIL;
+        }
+        *out = JS_NewStringLen(cpy->dst, str, len);
+        JS_FreeCString(cpy->src, str);
+        if (JS_IsException(*out)) {
+            prv_copy_clear(cpy->dst);
+            *out = JS_UNDEFINED;
+            return PRV_COPY_FAIL;
+        }
+        return PRV_COPY_LEAF;
+    }
+    // A Proxy answers every question with code; a function is no data
+    if (!JS_IsObject(val) || JS_IsProxy(val) || JS_IsFunction(cpy->src, val)) {
+        return PRV_COPY_LEAF;
+    }
+    return PRV_COPY_NEST;
+}
+
+/**
+ * \brief           Start on an array or object: a frame to read it, an empty copy to fill
+ * \return          false if it nests too deep, is too long or memory ran out
+ */
+static bool prv_copy_enter(prv_copy_t *cpy, JSValueConst val)
+{
+    prv_copy_frame_t *frm;
+
+    if (cpy->depth >= DTR_PROPS_MAX_DEPTH) {
+        return false;
+    }
+    frm           = &cpy->stack[cpy->depth];
+    frm->tab      = NULL;
+    frm->count    = 0;
+    frm->next     = 0;
+    frm->is_array = JS_IsArray(val);
+    if (frm->is_array) {
+        int64_t len;
+
+        if (JS_GetLength(cpy->src, val, &len) < 0) {
+            prv_copy_clear(cpy->src);
+            return false;
+        }
+        if (len > DTR_PROPS_MAX_NODES) {
+            return false;
+        }
+        frm->count = (uint32_t)len;
+        frm->dst   = JS_NewArray(cpy->dst);
+    } else {
+        if (JS_GetOwnPropertyNames(
+                cpy->src, &frm->tab, &frm->count, val, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
+            prv_copy_clear(cpy->src);
+            return false;
+        }
+        frm->dst = JS_NewObject(cpy->dst);
+    }
+    if (JS_IsException(frm->dst)) {
+        prv_copy_clear(cpy->dst);
+        if (frm->tab != NULL) {
+            JS_FreePropertyEnum(cpy->src, frm->tab, frm->count);
+        }
+        return false;
+    }
+    frm->src = JS_DupValue(cpy->src, val);
+    cpy->depth += 1;
+    return true;
+}
+
+/**
+ * \brief           Leave the innermost frame
+ * \return          Its copy, which is the caller's now
+ */
+static JSValue prv_copy_leave(prv_copy_t *cpy)
+{
+    prv_copy_frame_t *frm;
+
+    cpy->depth -= 1;
+    frm = &cpy->stack[cpy->depth];
+    if (frm->tab != NULL) {
+        JS_FreePropertyEnum(cpy->src, frm->tab, frm->count);
+    }
+    JS_FreeValue(cpy->src, frm->src);
+    return frm->dst;
+}
+
+/**
+ * \brief           Put a copied item into the innermost frame's copy, in the place of
+ *                  the item read last
+ * \param[in]       item: The copy, taken over; JS_UNDEFINED for an item left out
+ */
+static bool prv_copy_attach(prv_copy_t *cpy, JSValue item)
+{
+    prv_copy_frame_t *frm;
+    const char       *name;
+    size_t            name_len;
+    JSAtom            key;
+    JSValue           text;
+    int               res;
+
+    frm = &cpy->stack[cpy->depth - 1];
+    if (frm->is_array) {
+        // A hole, and what JSON leaves out, is null in an array
+        if (JS_IsUndefined(item)) {
+            item = JS_NULL;
+        }
+        if (JS_DefinePropertyValueUint32(cpy->dst, frm->dst, frm->next - 1, item, JS_PROP_C_W_E) <
+            0) {
+            prv_copy_clear(cpy->dst);
+            return false;
+        }
+        return true;
+    }
+    if (JS_IsUndefined(item)) {
+        return true;
+    }
+    // Atoms belong to a runtime: the name crosses as text
+    name = JS_AtomToCStringLen(cpy->src, &name_len, frm->tab[frm->next - 1].atom);
+    if (name == NULL) {
+        prv_copy_clear(cpy->src);
+        JS_FreeValue(cpy->dst, item);
+        return false;
+    }
+    /*
+     * Through a string: JS_NewAtomLen looks the UTF-8 bytes up among the
+     * Latin-1 names the context already has, and "\xC3\xA9" finds another name
+     */
+    text = JS_NewStringLen(cpy->dst, name, name_len);
+    JS_FreeCString(cpy->src, name);
+    key = JS_IsException(text) ? JS_ATOM_NULL : JS_ValueToAtom(cpy->dst, text);
+    JS_FreeValue(cpy->dst, text);
+    if (key == JS_ATOM_NULL) {
+        prv_copy_clear(cpy->dst);
+        JS_FreeValue(cpy->dst, item);
+        return false;
+    }
+    // Defined, not set: no setter of the other context's prototypes runs
+    res = JS_DefinePropertyValue(cpy->dst, frm->dst, key, item, JS_PROP_C_W_E);
+    JS_FreeAtom(cpy->dst, key);
+    if (res < 0) {
+        prv_copy_clear(cpy->dst);
+        return false;
+    }
+    return true;
+}
+
+/**
+ * \brief           Read the next item of the innermost frame: copy it into place, or
+ *                  start on it if it holds others
+ * \return          false if the copy must stop
+ */
+static bool prv_copy_step(prv_copy_t *cpy)
+{
+    prv_copy_frame_t    *frm;
+    JSPropertyDescriptor desc;
+    JSAtom               atom;
+    JSValue              item;
+    prv_copy_kind_t      kind;
+    int                  found;
+    bool                 done;
+
+    frm = &cpy->stack[cpy->depth - 1];
+    cpy->nodes += 1;
+    if (cpy->nodes > DTR_PROPS_MAX_NODES) {
+        return false;
+    }
+    atom = frm->is_array ? JS_NewAtomUInt32(cpy->src, frm->next) :
+                           JS_DupAtom(cpy->src, frm->tab[frm->next].atom);
+    frm->next += 1;
+    // The descriptor, not the value: reading the value would call a getter
+    found = JS_GetOwnProperty(cpy->src, &desc, frm->src, atom);
+    JS_FreeAtom(cpy->src, atom);
+    if (found < 0) {
+        prv_copy_clear(cpy->src);
+        return false;
+    }
+    if (found == 0) {
+        return prv_copy_attach(cpy, JS_UNDEFINED);
+    }
+    item = JS_UNDEFINED;
+    kind = PRV_COPY_LEAF;
+    if ((desc.flags & JS_PROP_GETSET) == 0) {
+        kind = prv_copy_leaf(cpy, desc.value, &item);
+    }
+    if (kind == PRV_COPY_LEAF) {
+        done = prv_copy_attach(cpy, item);
+    } else {
+        done = kind == PRV_COPY_NEST && prv_copy_enter(cpy, desc.value);
+    }
+    JS_FreeValue(cpy->src, desc.value);
+    JS_FreeValue(cpy->src, desc.getter);
+    JS_FreeValue(cpy->src, desc.setter);
+    return done;
+}
+
 JSValue dtr_cart_copy_json_value(JSContext *src, JSContext *dst, JSValueConst val)
 {
-    JSValue     json;
-    const char *str;
-    size_t      len;
-    JSValue     copy;
+    prv_copy_t      cpy;
+    prv_copy_kind_t kind;
+    JSValue         copy;
+    bool            done;
 
-    json = JS_JSONStringify(src, val, JS_UNDEFINED, JS_UNDEFINED);
-    if (JS_IsException(json)) {
-        JS_FreeValue(src, JS_GetException(src));
-        return JS_UNDEFINED;
+    cpy.src   = src;
+    cpy.dst   = dst;
+    cpy.nodes = 0;
+    cpy.depth = 0;
+    kind      = prv_copy_leaf(&cpy, val, &copy);
+    if (kind != PRV_COPY_NEST) {
+        return copy;
     }
-    str = JS_ToCStringLen(src, &len, json);
-    JS_FreeValue(src, json);
-    if (str == NULL) {
-        JS_FreeValue(src, JS_GetException(src));
-        return JS_UNDEFINED;
+    done = prv_copy_enter(&cpy, val);
+    while (done && cpy.depth > 0) {
+        const prv_copy_frame_t *frm = &cpy.stack[cpy.depth - 1];
+
+        if (frm->next < frm->count) {
+            done = prv_copy_step(&cpy);
+            continue;
+        }
+        // Read to its end: its copy goes into the one it was found in
+        copy = prv_copy_leave(&cpy);
+        if (cpy.depth > 0) {
+            done = prv_copy_attach(&cpy, copy);
+            copy = JS_UNDEFINED;
+        }
     }
-    copy = JS_ParseJSON(dst, str, len, "<props>");
-    JS_FreeCString(src, str);
-    if (JS_IsException(copy)) {
-        JS_FreeValue(dst, JS_GetException(dst));
+    if (!done) {
+        while (cpy.depth > 0) {
+            JS_FreeValue(dst, prv_copy_leave(&cpy));
+        }
         return JS_UNDEFINED;
     }
     return copy;

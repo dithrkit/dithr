@@ -1401,6 +1401,443 @@ static void test_console_reload_queries_map_objects_at_top_level(void)
     DTR_PASS();
 }
 
+#if DEV_BUILD
+// Run a line of script in the console's runtime and give its number
+static int32_t prv_eval_int(dtr_console_t *con, const char *src)
+{
+    JSContext *ctx;
+    JSValue    res;
+    int32_t    num;
+
+    ctx = con->runtime->ctx;
+    res = JS_Eval(ctx, src, SDL_strlen(src), "<t>", 0);
+    num = -1;
+    if (JS_IsException(res)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    } else if (JS_IsBool(res)) {
+        num = JS_ToBool(ctx, res);
+    } else {
+        JS_ToInt32(ctx, &num, res);
+    }
+    JS_FreeValue(ctx, res);
+    return num;
+}
+
+static void prv_remove_code(dtr_console_t *con)
+{
+    char path[1024];
+
+    SDL_snprintf(path, sizeof(path), "%s/%s", con->cart->base_path, con->cart->code_path);
+    SDL_RemovePath(path);
+}
+#endif
+
+// The text of a value of a bare context, as JSON; "" if it has none
+static const char *prv_json_of(JSContext *ctx, JSValueConst val)
+{
+    static char text[512];
+    JSValue     json;
+    const char *str;
+
+    text[0] = '\0';
+    json    = JS_JSONStringify(ctx, val, JS_UNDEFINED, JS_UNDEFINED);
+    str     = JS_ToCString(ctx, json);
+    if (str != NULL) {
+        SDL_strlcpy(text, str, sizeof(text));
+        JS_FreeCString(ctx, str);
+    }
+    JS_FreeValue(ctx, json);
+    return text;
+}
+
+// Copy what a script of one context gives into another, and give the copy's JSON text
+static const char *prv_copy_of(JSContext *src, JSContext *dst, const char *script)
+{
+    static char text[512];
+    JSValue     val;
+    JSValue     copy;
+
+    val  = JS_Eval(src, script, SDL_strlen(script), "<t>", 0);
+    copy = dtr_cart_copy_json_value(src, dst, val);
+    SDL_strlcpy(text, JS_IsUndefined(copy) ? "none" : prv_json_of(dst, copy), sizeof(text));
+    JS_FreeValue(dst, copy);
+    JS_FreeValue(src, val);
+    return text;
+}
+
+static void test_cart_copies_plain_data_without_running_code(void)
+{
+    JSRuntime  *rt_a;
+    JSRuntime  *rt_b;
+    JSContext  *src;
+    JSContext  *dst;
+    JSValue     val;
+    const char *latin = "({ '\\u00c3\\u00a9': 1, '\\u00c3\\u00a9x': 2 })";
+
+    rt_a = JS_NewRuntime();
+    rt_b = JS_NewRuntime();
+    src  = JS_NewContext(rt_a);
+    dst  = JS_NewContext(rt_b);
+
+    // What JSON keeps, with the holes and the left-out values JSON has
+    DTR_ASSERT_EQ_STR(prv_copy_of(src,
+                                  dst,
+                                  "({ n: 1.5, i: -3, s: 'h\\u00e9\\ud83d\\ude00', t: true, z: null,"
+                                  "   u: undefined, f: function () {}, nan: NaN, inf: -Infinity,"
+                                  "   arr: [1, , undefined, function () {}, [2], 'x'],"
+                                  "   o: { k: 'v' }, '': 0, sym: Symbol('s') })"),
+                      "{\"n\":1.5,\"i\":-3,\"s\":\"h\xC3\xA9\xF0\x9F\x98\x80\",\"t\":true,"
+                      "\"z\":null,\"nan\":null,\"inf\":null,"
+                      "\"arr\":[1,null,null,null,[2],\"x\"],\"o\":{\"k\":\"v\"},\"\":0}");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "'text'"), "\"text\"");
+
+    // A name keeps its letters where the other side has one with the same bytes as Latin-1
+    val = JS_Eval(dst, latin, SDL_strlen(latin), "<t>", 0);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "({ '\\u00e9': 1, '\\u00e9x': 2 })"),
+                      "{\"\xC3\xA9\":1,\"\xC3\xA9x\":2}");
+    JS_FreeValue(dst, val);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "[]"), "[]");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "(function () {})"), "none");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "undefined"), "none");
+
+    // An own property named __proto__ stays one: nothing is set through a prototype
+    DTR_ASSERT_EQ_STR(prv_copy_of(src,
+                                  dst,
+                                  "var p = {}; Object.defineProperty(p, '__proto__',"
+                                  "  { value: 5, enumerable: true }); p"),
+                      "{\"__proto__\":5}");
+
+    // No code of the source runs: not a getter, a toJSON (its own or inherited), or a Proxy
+    DTR_ASSERT_EQ_STR(
+        prv_copy_of(src,
+                    dst,
+                    "globalThis.ran = 0;"
+                    "function run() { globalThis.ran++; return 9; }"
+                    "Object.prototype.toJSON = run; Array.prototype.toJSON = run;"
+                    "var v = { hp: 7, toJSON: run, list: [1, { toJSON: run, a: 2 }],"
+                    "  px: new Proxy({ a: 1 }, { ownKeys: run, get: run,"
+                    "    getOwnPropertyDescriptor: run }) };"
+                    "Object.defineProperty(v, 'got', { get: run, enumerable: true });"
+                    "Object.defineProperty(v.list, 2, { get: run, enumerable: true });"
+                    "v"),
+        "{\"hp\":7,\"list\":[1,{\"a\":2},null]}");
+    val = JS_Eval(src, "globalThis.ran", 14, "<t>", 0);
+    DTR_ASSERT_EQ_INT(JS_VALUE_GET_INT(val), 0);
+    JS_FreeValue(src, val);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "new Proxy({}, {})"), "none");
+    val = JS_Eval(
+        src, "delete Object.prototype.toJSON; delete Array.prototype.toJSON;", 62, "<t>", 0);
+    JS_FreeValue(src, val);
+
+    // Bounded: a value that holds itself, nests too deep or is too long is not copied
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "var c = { k: 1 }; c.self = c; c"), "none");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "var d = 1; for (var i = 0; i < 40; i++) d = [d]; d"),
+                      "none");
+    DTR_ASSERT(
+        SDL_strcmp(prv_copy_of(src, dst, "var e = 1; for (var i = 0; i < 30; i++) e = [e]; e"),
+                   "none") != 0);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "new Array(70000).fill(0)"), "none");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "var s = []; s[4000000000] = 1; s"), "none");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "new Uint8Array(100000)"), "none");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "[new Array(3).fill(2)]"), "[[2,2,2]]");
+
+    // Freeing the runtimes asserts that neither kept a value of the other
+    JS_FreeContext(dst);
+    JS_FreeContext(src);
+    JS_FreeRuntime(rt_b);
+    JS_FreeRuntime(rt_a);
+    DTR_PASS();
+}
+
+static void test_console_reload_copies_props_without_running_them(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+    // Props that run code whichever way they are read. Run by the reload, that code could
+    // free the objects being copied, or leave the old runtime's values with the new one
+    const char *setup =
+        "map.create(4, 4, 'lvl');"
+        "globalThis.li = map.addObjectLayer('objs');"
+        "function bad() {"
+        "  map.removeObject(li, 0); map.removeLayer(li); map.create(8, 8, 'other');"
+        "  evt.on('ping', function () {}); evt.emit('ping', { a: 1 });"
+        "  var o = map.objects(); if (o[0]) { Object.keys(o[0].props); }"
+        "  for (;;) {}"
+        "}"
+        "Object.prototype.toJSON = bad;"
+        "var props = { hp: 7, list: [1, 'two', { deep: true }], toJSON: bad };"
+        "Object.defineProperty(props, 'got', { get: bad, enumerable: true });"
+        "map.addObject(li, { name: 'a', props: { hp: 3 } });"
+        "map.addObject(li, { name: 'b', props: props });"
+        "map.addObject(li, { name: 'c', props: new Proxy({}, { ownKeys: bad, get: bad }) });"
+        "map.layerObjects(li).length;";
+
+    con = prv_reload_console("__dtr_mapprops_test.js");
+    DTR_ASSERT(prv_reload_with(con, "globalThis.__x = 0;"));
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, setup), 3);
+
+    // The new code reads the objects while it is evaluated (one copy), and the reload
+    // then moves every object's props to it (another)
+    DTR_ASSERT(prv_reload_with(con,
+                               "var objs = map.objects();"
+                               "globalThis.__n = objs.length;"
+                               "globalThis.__hp = objs[1].props.hp;"
+                               "globalThis.__keys = Object.keys(objs[1].props).join() === 'hp,list'"
+                               "  ? 1 : 0;"
+                               "globalThis.__deep = objs[1].props.list[2].deep ? 1 : 0;"
+                               "globalThis.__px = Object.keys(objs[2].props).length;"));
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__n"), 3);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__hp"), 7);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__keys"), 1);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__deep"), 1);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__px"), 0);
+
+    // Nothing was freed or moved, and the plain data came across
+    DTR_ASSERT_EQ_INT(con->cart->map_count, 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "map.width()"), 4);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "map.layers().length"), 2);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "map.objects().length"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "map.objects()[0].props.hp"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "map.objects()[1].props.hp"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "map.objects()[1].props.list[1] === 'two' ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "Object.keys(map.objects()[1].props).length"), 2);
+    DTR_ASSERT(!con->runtime->error_active);
+
+    prv_remove_code(con);
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
+#if DEV_BUILD
+static int32_t prv_active_tweens(const dtr_console_t *con)
+{
+    int32_t count = 0;
+
+    for (int32_t idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
+        count += con->tween.pool[idx].active ? 1 : 0;
+    }
+    return count;
+}
+#endif
+
+static void test_console_reload_keeps_tweens_of_new_code(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+    int32_t        handle;
+    char           code[64];
+
+    con = prv_reload_console("__dtr_tween_test.js");
+    DTR_ASSERT(prv_reload_with(con, "globalThis.__a = tween.start(0, 10, 5);"));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 1);
+
+    // A tween the new code starts at top level runs on, beside the one in flight
+    DTR_ASSERT(prv_reload_with(con, "globalThis.__b = tween.start(0, 1, 5);"));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 2);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "tween.done(__b) ? 1 : 0"), 0);
+
+    // Its handle is its own: the next tween does not answer to it
+    DTR_ASSERT_EQ_INT(prv_eval_int(con,
+                                   "globalThis.__c = tween.start(0, 1, 5);"
+                                   "tween.cancel(__c); tween.done(__b) ? 1 : 0"),
+                      0);
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 2);
+
+    // Code that fails to load takes the tweens it started with it
+    DTR_ASSERT(!prv_reload_with(con,
+                                "tween.start(0, 1, 5); tween.start(0, 1, 5);"
+                                "throw new Error('broken');"));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 2);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "tween.done(__b) ? 1 : 0"), 0);
+
+    // Failing code that cancelled the tweens in flight and reused their slots: they
+    // stay cancelled, their Promises settled in the runtime that made them
+    DTR_ASSERT(!prv_reload_with(con,
+                                "tween.cancelAll(); tween.start(0, 1, 5); tween.start(0, 1, 5);"
+                                "throw new Error('broken');"));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 0);
+    dtr_console_iterate(con);
+    DTR_ASSERT(!con->runtime->error_active);
+
+    // So does code that loads
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "globalThis.__d = tween.start(0, 1, 5); 1"), 1);
+    DTR_ASSERT(prv_reload_with(con, "tween.cancelAll(); globalThis.__e = tween.start(0, 1, 5);"));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 1);
+    dtr_console_iterate(con);
+    DTR_ASSERT(!con->runtime->error_active);
+
+    // New code cancelling an old tween by its number, as a sequence is cancelled
+    handle = prv_eval_int(con,
+                          "globalThis.__f = tween.start(0, 1, 5);"
+                          "__f.done.then(function () {}, function () {}); __f.id");
+    DTR_ASSERT(handle > 0);
+    SDL_snprintf(code, sizeof(code), "tween.seqCancel(%d);", (int)handle);
+    DTR_ASSERT(prv_reload_with(con, code));
+    DTR_ASSERT_EQ_INT(prv_active_tweens(con), 1);
+    dtr_console_iterate(con);
+    DTR_ASSERT(!con->runtime->error_active);
+
+    prv_remove_code(con);
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
+static void test_console_own_writes_are_not_asset_changes(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_own"));
+    prv_watch_save("test_console_own/cart.json", "{\"code\":\"main.js\"}");
+    prv_watch_save("test_console_own/main.js", "globalThis.__w = 1;");
+    prv_watch_save("test_console_own/extra.hex", "00");
+    // The newest asset is one the game goes on to write itself
+    prv_watch_save("test_console_own/save.json", "{\"n\":0}");
+
+    con = dtr_console_create("test_console_own/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    // A game saving to its own folder does not reload its assets: an old file, a new one,
+    // either again, a screenshot, and one deleted
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('save.json', '{\"n\":1}')"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('level.json', '{}')"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('save.json', '{\"n\":2}')"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('./level.json', '{\"a\":1}')"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.deleteFile('level.json')"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    DTR_ASSERT(!con->reload_assets);
+
+    // A script it writes is not its code changing
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('gen.js', '1')"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    DTR_ASSERT(!con->reload);
+
+    // Another program's change is not lost when the game first writes a file just then
+    prv_watch_save("test_console_own/extra.hex", "01");
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('slot1.json', '{}')"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_ASSET);
+    con->reload_pending      = false;
+    con->reload_pending_kind = DTR_RELOAD_PENDING_NONE;
+    (void)dtr_console_reload_assets(con);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    // The same file changed by another program is a change
+    prv_watch_save("test_console_own/save.json", "{\"n\":3}");
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_ASSET);
+    con->reload_pending      = false;
+    con->reload_pending_kind = DTR_RELOAD_PENDING_NONE;
+    (void)dtr_console_reload_assets(con);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    // More files than the console keeps track of: the ones it forgets are no change either
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con,
+                                   "var n = 0;"
+                                   "for (var i = 0; i < 300; ++i) {"
+                                   "  if (sys.writeFile('many' + i + '.json', '{}')) ++n;"
+                                   "}"
+                                   "n"),
+                      300);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    SDL_Delay(20);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.writeFile('many300.json', '{}') ? 1 : 0"), 1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    DTR_ASSERT(!con->reload_assets);
+    DTR_ASSERT_EQ_INT(
+        prv_eval_int(con,
+                     "for (var i = 0; i <= 300; ++i) sys.deleteFile('many' + i + '.json');"
+                     "1"),
+        1);
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath("test_console_own/save.json");
+    SDL_RemovePath("test_console_own/level.json");
+    SDL_RemovePath("test_console_own/gen.js");
+    SDL_RemovePath("test_console_own/slot1.json");
+    SDL_RemovePath("test_console_own/extra.hex");
+    SDL_RemovePath("test_console_own/cart.json");
+    SDL_RemovePath("test_console_own/main.js");
+    SDL_RemovePath("test_console_own");
+#endif
+    DTR_PASS();
+}
+
+static void test_console_watch_stays_off_linked_folders(void)
+{
+#if DEV_BUILD && !defined(_WIN32)
+    dtr_console_t *con;
+    bool           made;
+    int32_t        before;
+    int32_t        after;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_links"));
+    DTR_ASSERT(SDL_CreateDirectory("test_console_linked"));
+    prv_watch_save("test_console_links/cart.json", "{\"code\":\"main.js\"}");
+    prv_watch_save("test_console_links/main.js", "globalThis.__w = 1;");
+    prv_watch_save("test_console_links/extra.hex", "00");
+    prv_watch_save("test_console_linked/far.hex", "00");
+    // Two folders linked back into the project (following them never ends) and one out of it
+    made = symlink(".", "test_console_links/loop_a") == 0 &&
+           symlink(".", "test_console_links/loop_b") == 0 &&
+           symlink("../test_console_linked", "test_console_links/out") == 0;
+
+    before = -1;
+    after  = -1;
+    con    = made ? dtr_console_create("test_console_links/cart.json") : NULL;
+    if (con != NULL) {
+        prv_watch_poll(con);
+        before = (int32_t)con->reload_pending_kind;
+        // A file reached only through the link is not the project's
+        prv_watch_save("test_console_linked/far.hex", "01");
+        prv_watch_poll(con);
+        // Pending, or already asked for where the scan itself took the wait
+        after = con->reload_assets ? (int32_t)DTR_RELOAD_PENDING_ASSET :
+                                     (int32_t)con->reload_pending_kind;
+        dtr_console_destroy(con);
+    }
+
+    (void)unlink("test_console_links/loop_a");
+    (void)unlink("test_console_links/loop_b");
+    (void)unlink("test_console_links/out");
+    SDL_RemovePath("test_console_linked/far.hex");
+    SDL_RemovePath("test_console_linked");
+    SDL_RemovePath("test_console_links/extra.hex");
+    SDL_RemovePath("test_console_links/cart.json");
+    SDL_RemovePath("test_console_links/main.js");
+    SDL_RemovePath("test_console_links");
+
+    DTR_ASSERT(made);
+    DTR_ASSERT_EQ_INT(before, DTR_RELOAD_PENDING_NONE);
+    DTR_ASSERT_EQ_INT(after, DTR_RELOAD_PENDING_NONE);
+#endif
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Cart files: a .dithr runs as its folder would, read-only
 // ------------------------------------------------------------------
@@ -2029,6 +2466,11 @@ int main(void)
     DTR_RUN_TEST(test_console_delta_not_clamped_for_slow_fps);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
     DTR_RUN_TEST(test_console_reload_queries_map_objects_at_top_level);
+    DTR_RUN_TEST(test_cart_copies_plain_data_without_running_code);
+    DTR_RUN_TEST(test_console_reload_copies_props_without_running_them);
+    DTR_RUN_TEST(test_console_reload_keeps_tweens_of_new_code);
+    DTR_RUN_TEST(test_console_own_writes_are_not_asset_changes);
+    DTR_RUN_TEST(test_console_watch_stays_off_linked_folders);
     DTR_RUN_TEST(test_console_two_programs_keep_own_state);
     DTR_RUN_TEST(test_console_runs_editor_on_project);
     DTR_RUN_TEST(test_console_loads_palette);

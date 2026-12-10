@@ -8,6 +8,9 @@
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #if DEV_BUILD
 
@@ -113,6 +116,47 @@ static void test_watch_lists_project_files(void)
     DTR_PASS();
 }
 
+static void test_watch_stays_off_linked_folders(void)
+{
+#ifndef _WIN32
+    dtr_dev_watch_t watch;
+    int32_t         count;
+    bool            made;
+    bool            started;
+    char            changed[64];
+
+    // Folders linked back into the project (two, so following them never ends) and out of it
+    prv_make_project();
+    DTR_ASSERT(SDL_CreateDirectory("dev_watch_outside"));
+    DTR_ASSERT(SDL_SaveFile("dev_watch_outside/far.hex", "00", 2));
+    made = symlink(".", ROOT "/loop_a") == 0 && symlink(".", ROOT "/loop_b") == 0 &&
+           symlink("../dev_watch_outside", ROOT "/outside") == 0;
+
+    started    = made && dtr_dev_watch_init(&watch, ROOT);
+    count      = started ? watch.count : -1;
+    changed[0] = '\0';
+    if (started) {
+        SDL_Delay(20);
+        (void)SDL_SaveFile("dev_watch_outside/far.hex", "0102", 4);
+        SDL_strlcpy(changed, prv_poll(&watch), sizeof(changed));
+        dtr_dev_watch_free(&watch);
+    }
+
+    // The links go before anything can fail: the clean-up would follow them too
+    (void)unlink(ROOT "/loop_a");
+    (void)unlink(ROOT "/loop_b");
+    (void)unlink(ROOT "/outside");
+    (void)SDL_RemovePath("dev_watch_outside/far.hex");
+    (void)SDL_RemovePath("dev_watch_outside");
+
+    DTR_ASSERT(made);
+    DTR_ASSERT(started);
+    DTR_ASSERT_EQ_INT(count, 4);
+    DTR_ASSERT_EQ_STR(changed, "");
+#endif
+    DTR_PASS();
+}
+
 static void test_watch_reports_changes(void)
 {
     dtr_dev_watch_t watch;
@@ -210,6 +254,7 @@ int main(void)
 
 #if DEV_BUILD
     DTR_RUN_TEST(test_watch_lists_project_files);
+    DTR_RUN_TEST(test_watch_stays_off_linked_folders);
     DTR_RUN_TEST(test_watch_reports_changes);
     DTR_RUN_TEST(test_watch_skips_own_writes);
     DTR_RUN_TEST(test_watch_missing_folder);

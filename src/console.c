@@ -99,11 +99,124 @@ static void prv_console_cleanup(dtr_console_t *con)
 
 #if DEV_BUILD
 
+/** Deepest folder scanned for changes, counting the watched folder as 0 */
+#define PRV_WATCH_MAX_DEPTH 16
+
 typedef struct {
-    const char *dir;
-    int64_t     max_code_mtime;
-    int64_t     max_asset_mtime;
+    const dtr_console_t *con;
+    int64_t              max_code_mtime;
+    int64_t              max_asset_mtime;
+    int32_t              depth;
 } prv_dir_scan_t;
+
+/** Scan the watched folder for its newest code and asset files */
+static void prv_scan_watch_dir(const dtr_console_t *con, prv_dir_scan_t *scan);
+
+/**
+ * A path as a number, the same for every spelling of it that names one file as
+ * far as its text tells: either separator, a run of them and "./" count as
+ * one "/", and ASCII case is ignored. Never 0.
+ */
+static uint64_t prv_path_hash(const char *path)
+{
+    uint64_t hash;
+    bool     at_start;
+
+    hash     = 14695981039346656037ULL;
+    at_start = true;
+    while (*path != '\0') {
+        char chr;
+
+        if (*path == '/' || *path == '\\') {
+            at_start = true;
+            ++path;
+            continue;
+        }
+        if (at_start && path[0] == '.' && (path[1] == '/' || path[1] == '\\')) {
+            path += 2;
+            continue;
+        }
+        if (at_start) {
+            hash     = (hash ^ (uint64_t)'/') * 1099511628211ULL;
+            at_start = false;
+        }
+        chr  = (char)SDL_tolower((unsigned char)*path);
+        hash = (hash ^ (uint64_t)(unsigned char)chr) * 1099511628211ULL;
+        ++path;
+    }
+    return hash != 0 ? hash : 1;
+}
+
+/** Whether a file is as the cart itself last wrote it: not a change to reload for */
+static bool prv_is_own_write(const dtr_console_t *con, const char *full, int64_t mtime)
+{
+    uint64_t hash;
+
+    hash = prv_path_hash(full);
+    for (int32_t idx = 0; idx < DTR_CONSOLE_OWN_WRITES; ++idx) {
+        if (con->own_writes[idx].hash == hash && con->own_writes[idx].mtime == mtime) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool prv_is_code_ext(const char *ext);
+static bool prv_is_asset_ext(const char *ext);
+
+void dtr_console_wrote(dtr_console_t *con, const char *full)
+{
+    SDL_PathInfo info;
+    const char  *ext;
+    uint64_t     hash;
+    int32_t      slot;
+
+    if (con == NULL || full == NULL || con->watch_dir[0] == '\0') {
+        return;
+    }
+    // Only files the watch looks at
+    ext = SDL_strrchr(full, '.');
+    if (!prv_is_code_ext(ext) && !prv_is_asset_ext(ext)) {
+        return;
+    }
+    hash = prv_path_hash(full);
+    slot = -1;
+    for (int32_t idx = 0; idx < DTR_CONSOLE_OWN_WRITES; ++idx) {
+        if (con->own_writes[idx].hash == hash) {
+            slot = idx;
+            break;
+        }
+    }
+    if (!SDL_GetPathInfo(full, &info) || info.type != SDL_PATHTYPE_FILE) {
+        // Deleted: the newest file left may be an older one, which is no change either
+        if (slot >= 0) {
+            con->own_writes[slot].hash = 0;
+        }
+        con->watch_own_change = true;
+        return;
+    }
+    if (slot < 0) {
+        // A file not written before may have been the newest: see prv_poll_file_changes
+        slot                = con->own_write_next;
+        con->own_write_next = (con->own_write_next + 1) % DTR_CONSOLE_OWN_WRITES;
+        /*
+         * The file this slot held is forgotten and the scan counts it again.
+         * It is no change either: take its time as seen.
+         */
+        if (con->own_writes[slot].hash != 0) {
+            int64_t *seen;
+
+            seen = con->own_writes[slot].is_code ? &con->watch_mtime : &con->watch_asset_mtime;
+            if (con->own_writes[slot].mtime > *seen) {
+                *seen = con->own_writes[slot].mtime;
+            }
+        }
+        con->watch_own_change         = true;
+        con->own_writes[slot].hash    = hash;
+        con->own_writes[slot].is_code = prv_is_code_ext(ext);
+    }
+    con->own_writes[slot].mtime = info.modify_time;
+}
 
 static bool prv_is_code_ext(const char *ext)
 {
@@ -125,10 +238,13 @@ static void prv_refresh_watch_mtimes(dtr_console_t *con);
 static void prv_refresh_code_mtime(dtr_console_t *con)
 {
     int64_t asset_mtime;
+    bool    own_change;
 
     asset_mtime = con->watch_asset_mtime;
+    own_change  = con->watch_own_change;
     prv_refresh_watch_mtimes(con);
     con->watch_asset_mtime = asset_mtime;
+    con->watch_own_change  = own_change;
 }
 
 static void prv_refresh_watch_mtimes(dtr_console_t *con)
@@ -136,10 +252,8 @@ static void prv_refresh_watch_mtimes(dtr_console_t *con)
     if (con->watch_dir[0] != '\0') {
         prv_dir_scan_t scan;
 
-        scan.dir             = con->watch_dir;
-        scan.max_code_mtime  = 0;
-        scan.max_asset_mtime = 0;
-        SDL_EnumerateDirectory(con->watch_dir, prv_scan_src_cb, &scan);
+        prv_scan_watch_dir(con, &scan);
+        con->watch_own_change  = false;
         con->watch_mtime       = scan.max_code_mtime;
         con->watch_asset_mtime = scan.max_asset_mtime;
     } else {
@@ -160,6 +274,7 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
     const char     *ext;
     char            full[1024];
     SDL_PathInfo    info;
+    int             len;
 
     scan = (prv_dir_scan_t *)userdata;
 
@@ -183,17 +298,26 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
         }
     }
 
-    SDL_snprintf(full, sizeof(full), "%s/%s", dirname, fname);
+    // A path too long to hold is not watched: cut short it would name another file
+    len = SDL_snprintf(full, sizeof(full), "%s/%s", dirname, fname);
+    if (len < 0 || (size_t)len + 1 >= sizeof(full)) {
+        return SDL_ENUM_CONTINUE;
+    }
 
-    // Recurse into subdirectories (skip node_modules)
+    /*
+     * Recurse into subdirectories (skip node_modules), but not through a link:
+     * a linked folder can lead out of the project, or back into it without end.
+     */
     if (SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
-        char subdir[1024];
-
-        if (SDL_strcmp(fname, "node_modules") == 0) {
+        if (SDL_strcmp(fname, "node_modules") == 0 || scan->depth >= PRV_WATCH_MAX_DEPTH ||
+            dtr_cart_fs_is_link(full)) {
             return SDL_ENUM_CONTINUE;
         }
-        SDL_snprintf(subdir, sizeof(subdir), "%s/", full);
-        SDL_EnumerateDirectory(subdir, prv_scan_src_cb, userdata);
+        full[len]     = '/';
+        full[len + 1] = '\0';
+        ++scan->depth;
+        SDL_EnumerateDirectory(full, prv_scan_src_cb, userdata);
+        --scan->depth;
         return SDL_ENUM_CONTINUE;
     }
 
@@ -205,7 +329,8 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
         return SDL_ENUM_CONTINUE;
     }
 
-    if (SDL_GetPathInfo(full, &info)) {
+    // A file the cart wrote itself (a save, a level it exports) is not one that changed
+    if (SDL_GetPathInfo(full, &info) && !prv_is_own_write(scan->con, full, info.modify_time)) {
         if (prv_is_code_ext(ext) && info.modify_time > scan->max_code_mtime) {
             scan->max_code_mtime = info.modify_time;
         }
@@ -215,6 +340,15 @@ static SDL_EnumerationResult SDLCALL prv_scan_src_cb(void       *userdata,
     }
 
     return SDL_ENUM_CONTINUE;
+}
+
+static void prv_scan_watch_dir(const dtr_console_t *con, prv_dir_scan_t *scan)
+{
+    scan->con             = con;
+    scan->max_code_mtime  = 0;
+    scan->max_asset_mtime = 0;
+    scan->depth           = 0;
+    SDL_EnumerateDirectory(con->watch_dir, prv_scan_src_cb, scan);
 }
 
 /**
@@ -248,10 +382,21 @@ static void prv_poll_file_changes(dtr_console_t *con)
         if (con->watch_dir[0] != '\0') {
             prv_dir_scan_t scan;
 
-            scan.dir             = con->watch_dir;
-            scan.max_code_mtime  = 0;
-            scan.max_asset_mtime = 0;
-            SDL_EnumerateDirectory(con->watch_dir, prv_scan_src_cb, &scan);
+            prv_scan_watch_dir(con, &scan);
+            /*
+             * The cart wrote or deleted the file that was the newest: the newest
+             * time steps back, which is no change. A step forward is another
+             * program's change and still counts.
+             */
+            if (con->watch_own_change) {
+                con->watch_own_change = false;
+                if (scan.max_asset_mtime < con->watch_asset_mtime) {
+                    con->watch_asset_mtime = scan.max_asset_mtime;
+                }
+                if (scan.max_code_mtime < con->watch_mtime) {
+                    con->watch_mtime = scan.max_code_mtime;
+                }
+            }
             code_changed  = (scan.max_code_mtime != con->watch_mtime);
             asset_changed = con->watch_assets && scan.max_asset_mtime != con->watch_asset_mtime;
         } else {
@@ -1240,7 +1385,7 @@ bool dtr_console_reload(dtr_console_t *con)
     // Fixed-update accumulator snapshot
     float saved_fixed_acc = 0.0f;
 
-    // Tween pool snapshot (in-flight tweens survive hot-reload)
+    // Tween pool snapshot: tells which tweens the new code started, if it fails to load
     dtr_tween_t saved_tween;
 
     // Palette state snapshot
@@ -1387,6 +1532,8 @@ bool dtr_console_reload(dtr_console_t *con)
         } else {
             prv_reload_note(con, true, "Code reload failed: the game keeps running its old code");
         }
+        // Tweens the failed code started go with it; what it did to the others stays
+        dtr_tween_drop_since(&con->tween, &saved_tween);
         // Free the staged handlers with the context that owns them
         dtr_event_destroy(staged_bus);
         dtr_api_release_runtime(new_rt);
@@ -1507,8 +1654,11 @@ bool dtr_console_reload(dtr_console_t *con)
     // ---- 6c. Restore fixed-update accumulator ----
     con->fixed_acc = saved_fixed_acc;
 
-    // ---- 6d. Restore tween pool (in-flight tweens survive hot-reload) ----
-    con->tween = saved_tween;
+    /*
+     * ---- 6d. The tween pool is left as it is: nothing in a reload clears it,
+     * so tweens in flight carry on, beside those the new code started at top
+     * level or in _restore (their handles stay good).
+     */
 
     /*
      * ---- 6e. Particle pool already survives — it's heap-allocated and the

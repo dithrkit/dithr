@@ -330,6 +330,30 @@ void dtr_tween_cancel_all(dtr_tween_t *twn)
     twn->seq_count = 0;
 }
 
+void dtr_tween_drop_since(dtr_tween_t *twn, const dtr_tween_t *before)
+{
+    for (int32_t idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
+        if (twn->pool[idx].gen != before->pool[idx].gen) {
+            // A tween that ran here then was cancelled, or given up, for the slot to go
+            twn->pool[idx]        = before->pool[idx];
+            twn->pool[idx].active = false;
+        }
+    }
+    for (int32_t idx = 0; idx < CONSOLE_MAX_TWEEN_SEQS; ++idx) {
+        if (twn->seqs[idx].gen != before->seqs[idx].gen) {
+            twn->seqs[idx]        = before->seqs[idx];
+            twn->seqs[idx].active = false;
+        }
+    }
+    // The scan ranges cover what either held
+    if (twn->count < before->count) {
+        twn->count = before->count;
+    }
+    if (twn->seq_count < before->seq_count) {
+        twn->seq_count = before->seq_count;
+    }
+}
+
 // ---- Sequences & parallels ---------------------------------------------
 
 static int32_t prv_seq_alloc(dtr_tween_t *twn)
