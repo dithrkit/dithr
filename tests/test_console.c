@@ -7,6 +7,7 @@
 #include "audio.h"
 #include "cart.h"
 #include "console.h"
+#include "event.h"
 #include "graphics.h"
 #include "host.h"
 #include "input.h"
@@ -1008,6 +1009,190 @@ static void test_console_watches_cart_folder(void)
 }
 
 // ------------------------------------------------------------------
+// reload: handlers registered at top level, failed reloads, one attempt per save
+// ------------------------------------------------------------------
+
+#if DEV_BUILD
+static int32_t prv_global_int(dtr_console_t *con, const char *name)
+{
+    JSContext *ctx;
+    JSValue    global;
+    JSValue    val;
+    int32_t    num;
+
+    ctx    = con->runtime->ctx;
+    global = JS_GetGlobalObject(ctx);
+    val    = JS_GetPropertyStr(ctx, global, name);
+    num    = 0;
+    if (JS_IsNumber(val)) {
+        JS_ToInt32(ctx, &num, val);
+    }
+    JS_FreeValue(ctx, val);
+    JS_FreeValue(ctx, global);
+    return num;
+}
+
+static void prv_ping(dtr_console_t *con)
+{
+    dtr_event_emit(con->events, "ping", JS_UNDEFINED);
+    dtr_event_flush(con->events);
+}
+#endif
+
+static void test_console_reload_top_level_evt_on(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+    char          *cwd;
+    char           js_path[1024];
+    const char    *src1 = "globalThis.__a = 0; evt.on('ping', function() { globalThis.__a++; });";
+    const char    *src2 = "globalThis.__b = 0; evt.on('ping', function() { globalThis.__b++; });";
+    const char *bad = "evt.on('ping', function() { globalThis.__c = 1; }); throw new Error('x');";
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT(con != NULL);
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_strlcpy(con->cart->base_path, cwd, sizeof(con->cart->base_path));
+    SDL_free(cwd);
+    SDL_strlcpy(con->cart->code_path, "__dtr_evt_test.js", sizeof(con->cart->code_path));
+    SDL_snprintf(js_path, sizeof(js_path), "%s/%s", con->cart->base_path, con->cart->code_path);
+
+    DTR_ASSERT(SDL_SaveFile(js_path, src1, SDL_strlen(src1)));
+    DTR_ASSERT(dtr_console_reload(con));
+    prv_ping(con);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__a"), 1);
+
+    // New code replaces the old handler; the old one is freed with its own context
+    DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
+    DTR_ASSERT(dtr_console_reload(con));
+    prv_ping(con);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__b"), 1);
+
+    // A reload that registers a handler and then throws changes nothing
+    DTR_ASSERT(SDL_SaveFile(js_path, bad, SDL_strlen(bad)));
+    DTR_ASSERT(!dtr_console_reload(con));
+    prv_ping(con);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__b"), 2);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__c"), 0);
+
+    SDL_RemovePath(js_path);
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
+static void test_console_failed_reload_is_one_attempt(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_once"));
+    prv_watch_save("test_console_once/cart.json", "{\"code\":\"main.js\"}");
+    prv_watch_save("test_console_once/main.js", "globalThis.__w = 1;");
+
+    con = dtr_console_create("test_console_once/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    prv_watch_save("test_console_once/main.js", "throw new Error('broken');");
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_CODE);
+    DTR_ASSERT(!dtr_console_reload(con));
+    con->reload_pending      = false;
+    con->reload_pending_kind = DTR_RELOAD_PENDING_NONE;
+
+    // The failed attempt recorded the file's time: no second attempt without a new save
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
+    DTR_ASSERT(!con->reload_pending);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath("test_console_once/cart.json");
+    SDL_RemovePath("test_console_once/main.js");
+    SDL_RemovePath("test_console_once");
+#endif
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Frame timing, and events and input while paused
+// ------------------------------------------------------------------
+
+static void test_console_delta_clamped(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    dtr_console_iterate(con);
+
+    // A five second gap (hidden tab, sleep)
+    con->time_prev -= 5 * SDL_GetPerformanceFrequency();
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->delta <= con->fixed_dt * 8.0f + 0.0001f);
+    DTR_ASSERT(con->time < 1.0);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+static void test_console_paused_flushes_events_and_input(void)
+{
+    dtr_console_t *con;
+    JSContext     *ctx;
+    JSValue        res;
+    int32_t        hit;
+    const char    *src = "globalThis.__e = 0; evt.on('t', () => { globalThis.__e++; });";
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    ctx = con->runtime->ctx;
+    res = JS_Eval(ctx, src, SDL_strlen(src), "<t>", 0);
+    JS_FreeValue(ctx, res);
+    dtr_console_iterate(con);
+
+    con->paused = true;
+    dtr_event_emit(con->events, "t", JS_UNDEFINED);
+    dtr_key_set(con->keys, DTR_KEY_W, true);
+    dtr_console_iterate(con);
+    dtr_console_iterate(con);
+
+    res = JS_Eval(ctx, "globalThis.__e", 14, "<t>", 0);
+    hit = JS_VALUE_GET_INT(res);
+    JS_FreeValue(ctx, res);
+    DTR_ASSERT_EQ_INT(hit, 1);
+
+    // Held through the pause: not a fresh press on the first frame after it
+    con->paused = false;
+    DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_W));
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+static void test_console_event_name_range_error(void)
+{
+    dtr_console_t *con;
+    JSContext     *ctx;
+    JSValue        res;
+    const char    *src = "var n = 'x'.repeat(48); var r = 0;"
+                         "try { evt.on(n, function(){}); } catch (e) { r += (e instanceof "
+                         "RangeError) ? 1 : 0; }"
+                         "try { evt.once(n, function(){}); } catch (e) { r += 1; }"
+                         "try { evt.emit(n); } catch (e) { r += 1; }"
+                         "evt.on('x'.repeat(47), function(){}); r;";
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    ctx = con->runtime->ctx;
+    res = JS_Eval(ctx, src, SDL_strlen(src), "<t>", 0);
+    DTR_ASSERT_EQ_INT(JS_VALUE_GET_INT(res), 3);
+    JS_FreeValue(ctx, res);
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Cart files: a .dithr runs as its folder would, read-only
 // ------------------------------------------------------------------
 
@@ -1625,6 +1810,11 @@ int main(void)
     DTR_RUN_TEST(test_console_loads_map_json);
     DTR_RUN_TEST(test_console_loads_synth_data);
     DTR_RUN_TEST(test_console_watches_cart_folder);
+    DTR_RUN_TEST(test_console_reload_top_level_evt_on);
+    DTR_RUN_TEST(test_console_failed_reload_is_one_attempt);
+    DTR_RUN_TEST(test_console_delta_clamped);
+    DTR_RUN_TEST(test_console_paused_flushes_events_and_input);
+    DTR_RUN_TEST(test_console_event_name_range_error);
     DTR_RUN_TEST(test_console_two_programs_keep_own_state);
     DTR_RUN_TEST(test_console_runs_editor_on_project);
     DTR_RUN_TEST(test_console_loads_palette);

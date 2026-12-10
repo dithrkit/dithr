@@ -62,6 +62,18 @@ void             dtr_event_destroy(dtr_event_bus_t *bus);
 void dtr_event_clear(dtr_event_bus_t *bus, JSContext *new_ctx);
 
 /**
+ * \brief           Check that an event name fits (shorter than DTR_EVENT_NAME_LEN bytes)
+ */
+bool dtr_event_name_fits(const char *name);
+
+/**
+ * \brief           Move every handler and queued event of `staged` into `bus` and free
+ *                  `staged` (without freeing its callbacks). `bus` must be cleared and
+ *                  bound to the context `staged` was created with. Used by hot reload.
+ */
+void dtr_event_adopt(dtr_event_bus_t *bus, dtr_event_bus_t *staged);
+
+/**
  * \brief           Register a handler, returns a unique handle
  */
 int32_t dtr_event_on(dtr_event_bus_t *bus, const char *name, JSValue callback);

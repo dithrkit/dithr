@@ -89,7 +89,7 @@ typedef struct dtr_console {
 
     uint64_t frame_count;
     uint64_t time_prev;
-    float    time;
+    double   time;
     float    delta;
     int32_t  target_fps;
 
@@ -106,6 +106,7 @@ typedef struct dtr_console {
     float   fps_smooth;
     float   fps_history[50];
     int32_t fps_hist_idx;
+    int32_t perf_marker_count;
 
     // User perf markers (sys.perfBegin / sys.perfEnd)
     struct {
@@ -114,7 +115,6 @@ typedef struct dtr_console {
         float    elapsed_ms;
         bool     active;
     } perf_markers[CONSOLE_MAX_PERF_MARKERS];
-    int32_t perf_marker_count;
 
     // Framebuffer dimensions from cart or compiled default
     int32_t fb_width;
