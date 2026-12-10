@@ -103,6 +103,21 @@ static bool prv_is_asset_ext(const char *ext)
                            SDL_strcasecmp(ext, ".json") == 0);
 }
 
+static void prv_refresh_watch_mtimes(dtr_console_t *con);
+
+/**
+ * \brief           Record the code time only: a failed code reload must not swallow an asset
+ *                  change saved in the same window
+ */
+static void prv_refresh_code_mtime(dtr_console_t *con)
+{
+    int64_t asset_mtime;
+
+    asset_mtime = con->watch_asset_mtime;
+    prv_refresh_watch_mtimes(con);
+    con->watch_asset_mtime = asset_mtime;
+}
+
 static void prv_refresh_watch_mtimes(dtr_console_t *con)
 {
     if (con->watch_dir[0] != '\0') {
@@ -665,7 +680,7 @@ void dtr_console_boot(dtr_console_t *con)
     con->running     = true;
     con->paused      = false;
     con->frame_count = 0;
-    con->time        = 0.0f;
+    con->time        = 0.0;
     con->delta       = 0.0f;
     con->time_prev   = SDL_GetPerformanceCounter();
 
@@ -774,6 +789,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 if (con->paused) {
                     dtr_event_emit(con->events, "sys:pause", JS_UNDEFINED);
                 } else {
+                    con->time_prev = SDL_GetPerformanceCounter();
                     dtr_event_emit(con->events, "sys:resume", JS_UNDEFINED);
                 }
                 break;
@@ -958,17 +974,63 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 // Per-frame iteration (called by SDL_AppIterate)
 // ------------------------------------------------------------------
 
+/**
+ * \brief           End-of-frame input bookkeeping: edge state and per-frame deltas
+ */
+static void prv_end_frame_input(dtr_console_t *con)
+{
+    dtr_key_update(con->keys, con->delta);
+    dtr_mouse_update(con->mouse);
+    con->text_typed_len = 0;
+
+    // Reset per-frame mouse deltas after JS has consumed them
+    con->mouse->dx      = 0.0f;
+    con->mouse->dy      = 0.0f;
+    con->mouse->wheel_x = 0.0f;
+    con->mouse->wheel   = 0.0f;
+    dtr_touch_update(con->touch);
+    dtr_gamepad_update(con->gamepads);
+}
+
+/**
+ * \brief           A frame the cart does not run (paused, or the error screen): still deliver
+ *                  events and age the input, so nothing pressed meanwhile reads as new on resume
+ */
+static void prv_idle_frame_input(dtr_console_t *con)
+{
+    dtr_event_flush(con->events);
+    dtr_runtime_drain_jobs(con->runtime);
+    dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
+    prv_end_frame_input(con);
+}
+
 void dtr_console_iterate(dtr_console_t *con)
 {
     uint64_t now;
     float    freq;
+    float    max_delta;
 
     // Timing
     freq           = (float)SDL_GetPerformanceFrequency();
     now            = SDL_GetPerformanceCounter();
     con->delta     = (float)(now - con->time_prev) / freq;
     con->time_prev = now;
-    con->time += con->delta;
+
+    /*
+     * A hidden tab, a sleep or a reload must not hand the cart the whole gap.
+     * The editor keeps wall-clock time: its autosave counts real seconds.
+     */
+    max_delta = con->fixed_dt * 8.0f;
+    if (con->target_fps > 0 && 4.0f / (float)con->target_fps > max_delta) {
+        max_delta = 4.0f / (float)con->target_fps;
+    }
+    if (max_delta < 0.1f) {
+        max_delta = 0.1f;
+    }
+    if (!con->is_editor && con->delta > max_delta) {
+        con->delta = max_delta;
+    }
+    con->time += (double)con->delta;
 
     // Music timing follows the voices, which play on while paused or on an error
     dtr_synth_music_update(con->synth, con->audio, (double)con->delta);
@@ -982,11 +1044,13 @@ void dtr_console_iterate(dtr_console_t *con)
 
     if (con->paused) {
         prv_render_pause_overlay(con);
+        prv_idle_frame_input(con);
         return;
     }
 
     if (con->runtime->error_active) {
         prv_render_error_overlay(con);
+        prv_idle_frame_input(con);
 
 #if DEV_BUILD
         // Keep polling for file changes so auto-reload works during errors
@@ -1106,17 +1170,7 @@ void dtr_console_iterate(dtr_console_t *con)
      * Input update — must happen AFTER JS _update/_draw so that btnp()
      * edge detection (current && !previous) is visible during the frame.
      */
-    dtr_key_update(con->keys, con->delta);
-    dtr_mouse_update(con->mouse);
-    con->text_typed_len = 0;
-
-    // Reset per-frame mouse deltas after JS has consumed them
-    con->mouse->dx      = 0.0f;
-    con->mouse->dy      = 0.0f;
-    con->mouse->wheel_x = 0.0f;
-    con->mouse->wheel   = 0.0f;
-    dtr_touch_update(con->touch);
-    dtr_gamepad_update(con->gamepads);
+    prv_end_frame_input(con);
 
     ++con->frame_count;
 
@@ -1137,6 +1191,10 @@ bool dtr_console_reload(dtr_console_t *con)
     size_t         new_len    = 0;
     dtr_runtime_t *new_rt     = NULL;
     uint64_t       t_start;
+
+    dtr_event_bus_t *old_events;
+    dtr_event_bus_t *staged_bus;
+    bool             eval_ok;
 
     // Camera / draw state snapshot
     int32_t  saved_cam_x    = 0;
@@ -1177,6 +1235,7 @@ bool dtr_console_reload(dtr_console_t *con)
     if (new_code == NULL) {
         prv_reload_note(con, true, "Code reload failed: cannot read %s", con->cart->code_path);
 #if DEV_BUILD
+        prv_refresh_code_mtime(con); // one save, one attempt
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif
@@ -1260,6 +1319,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_free(new_code);
         SDL_free(saved_json);
 #if DEV_BUILD
+        prv_refresh_code_mtime(con);
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif
@@ -1269,13 +1329,36 @@ bool dtr_console_reload(dtr_console_t *con)
     // ---- 4. Register APIs and evaluate new code on temp runtime ----
     dtr_api_register_all(new_rt);
 
-    if (!dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path)) {
-        prv_reload_note(con, true, "Code reload failed: the game keeps running its old code");
+    /*
+     * The new code runs against a staging bus bound to the new context, so the
+     * handlers it registers at top level belong to the new runtime. The live bus
+     * (old context) is swapped back before anything else touches it.
+     */
+    old_events = con->events;
+    staged_bus = dtr_event_create(new_rt->ctx);
+    eval_ok    = false;
+    if (staged_bus != NULL) {
+        // Handles stay unique across the swap: old code may keep a handle through _save
+        staged_bus->next_handle = old_events->next_handle;
+        con->events             = staged_bus;
+        eval_ok                 = dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path);
+        con->events             = old_events;
+    }
+
+    if (!eval_ok) {
+        if (staged_bus == NULL) {
+            prv_reload_note(con, true, "Code reload failed: no memory for a staging bus");
+        } else {
+            prv_reload_note(con, true, "Code reload failed: the game keeps running its old code");
+        }
+        // Free the staged handlers with the context that owns them
+        dtr_event_destroy(staged_bus);
         dtr_api_release_runtime(new_rt);
         dtr_runtime_destroy(new_rt);
         SDL_free(new_code);
         SDL_free(saved_json);
 #if DEV_BUILD
+        prv_refresh_code_mtime(con); // one save, one attempt
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif
@@ -1290,6 +1373,7 @@ bool dtr_console_reload(dtr_console_t *con)
     }
 
     dtr_event_clear(con->events, new_rt->ctx);
+    dtr_event_adopt(con->events, staged_bus);
     dtr_cart_rebind_ctx(con->cart, new_rt->ctx);
     dtr_api_release_runtime(con->runtime);
     dtr_runtime_destroy(con->runtime);
@@ -1402,6 +1486,9 @@ bool dtr_console_reload(dtr_console_t *con)
         prv_refresh_watch_mtimes(con);
     }
 #endif
+
+    // The reload's own cost is not a frame
+    con->time_prev = SDL_GetPerformanceCounter();
 
     // ---- 10. Log result with timing ----
     {

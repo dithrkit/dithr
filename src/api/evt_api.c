@@ -23,6 +23,12 @@ static JSValue js_evt_on(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         return JS_NewInt32(ctx, -1);
     }
 
+    if (!dtr_event_name_fits(name)) {
+        JS_FreeCString(ctx, name);
+        return JS_ThrowRangeError(
+            ctx, "event name must be shorter than %d bytes", DTR_EVENT_NAME_LEN);
+    }
+
     handle = dtr_event_on(EVT(ctx), name, argv[1]);
     JS_FreeCString(ctx, name);
     return JS_NewInt32(ctx, handle);
@@ -41,6 +47,12 @@ static JSValue js_evt_once(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     name = JS_ToCString(ctx, argv[0]);
     if (name == NULL) {
         return JS_NewInt32(ctx, -1);
+    }
+
+    if (!dtr_event_name_fits(name)) {
+        JS_FreeCString(ctx, name);
+        return JS_ThrowRangeError(
+            ctx, "event name must be shorter than %d bytes", DTR_EVENT_NAME_LEN);
     }
 
     handle = dtr_event_once(EVT(ctx), name, argv[1]);
@@ -68,6 +80,12 @@ static JSValue js_evt_emit(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     name = JS_ToCString(ctx, argv[0]);
     if (name == NULL) {
         return JS_UNDEFINED;
+    }
+
+    if (!dtr_event_name_fits(name)) {
+        JS_FreeCString(ctx, name);
+        return JS_ThrowRangeError(
+            ctx, "event name must be shorter than %d bytes", DTR_EVENT_NAME_LEN);
     }
 
     if (argc >= 2) {

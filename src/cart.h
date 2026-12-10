@@ -251,6 +251,12 @@ void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx);
 void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx);
 
 /**
+ * \brief           Copy a JSON-safe value from one context to another
+ * \return          The copy in \p dst, or JS_UNDEFINED if it can't be copied
+ */
+JSValue dtr_cart_copy_json_value(JSContext *src, JSContext *dst, JSValueConst val);
+
+/**
  * \brief           Copy a map level, with its objects' props moved to another context
  * \param[in]       src_ctx: Context that owns src's props, or NULL (props dropped)
  * \param[in]       dst_ctx: Context the copy's props belong to, or NULL (props dropped)
