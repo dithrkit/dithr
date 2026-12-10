@@ -1738,6 +1738,74 @@ function drawToolCursor(mx: number, my: number) {
 
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
+// The rects of one colour that fillSpritePixels has open, by their first column: the last
+// column, the colour and the first row. A rect is open while the rows below it repeat its run.
+const openLast: number[] = [];
+const openCol: number[] = [];
+const openRow: number[] = [];
+
+/**
+ * Draw the pixels `x`, `y`, `w` by `h` of the sprite sheet as squares of `zoom` pixels from
+ * `ox`, `oy`. A run of a colour along a row, repeated by the rows below, is one rectfill, so a
+ * sprite of a few flat areas takes a few calls and not one for every pixel.
+ */
+function fillSpritePixels(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    ox: number,
+    oy: number,
+    zoom: number,
+) {
+    if (w <= 0 || h <= 0) return;
+    const flush = (x0: number, row: number) => {
+        gfx.rectfill(
+            ox + x0 * zoom,
+            oy + openRow[x0] * zoom,
+            ox + (openLast[x0] + 1) * zoom - 1,
+            oy + row * zoom - 1,
+            openCol[x0],
+        );
+        openLast[x0] = -1;
+    };
+    for (let i = 0; i < w; i++) openLast[i] = -1;
+    for (let py = 0; py < h; py++) {
+        // The runs of this row; a run the rows above have open stays open
+        const runs: number[] = [];
+        let c = gfx.sget(x, y + py);
+        let first = 0;
+        for (let px = 1; px < w; px++) {
+            const next = gfx.sget(x + px, y + py);
+            if (next !== c) {
+                runs.push(first, px - 1, c);
+                first = px;
+                c = next;
+            }
+        }
+        runs.push(first, w - 1, c);
+        // Close the open rects this row does not continue
+        const kept: boolean[] = [];
+        for (let i = 0; i < runs.length; i += 3) {
+            const x0 = runs[i];
+            if (openLast[x0] === runs[i + 1] && openCol[x0] === runs[i + 2]) kept[x0] = true;
+        }
+        for (let x0 = 0; x0 < w; x0++) {
+            if (openLast[x0] >= 0 && !kept[x0]) flush(x0, py);
+        }
+        for (let i = 0; i < runs.length; i += 3) {
+            const x0 = runs[i];
+            if (kept[x0]) continue;
+            openLast[x0] = runs[i + 1];
+            openCol[x0] = runs[i + 2];
+            openRow[x0] = py;
+        }
+    }
+    for (let x0 = 0; x0 < w; x0++) {
+        if (openLast[x0] >= 0) flush(x0, h);
+    }
+}
+
 export function drawSpriteEditor() {
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
@@ -1850,18 +1918,7 @@ export function drawSpriteEditor() {
     const base = selBase(sheetCols);
     const pixels = { x: canvasOx, y: canvasOy, w: canvasPixW, h: canvasPixH };
     beginContent(clipRect(pixels, canvas));
-    for (let py = 0; py < ch; py++) {
-        for (let px = 0; px < cw; px++) {
-            const c = gfx.sget(base.x + px, base.y + py);
-            gfx.rectfill(
-                canvasOx + px * zoom,
-                canvasOy + py * zoom,
-                canvasOx + (px + 1) * zoom - 1,
-                canvasOy + (py + 1) * zoom - 1,
-                c,
-            );
-        }
-    }
+    fillSpritePixels(base.x, base.y, cw, ch, canvasOx, canvasOy, zoom);
     if (st.sprTool === TOOL_SEL && st.sprSelFloat) {
         // The floating selection's pixels
         const f = st.sprSelFloat;
