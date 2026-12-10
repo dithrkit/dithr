@@ -351,15 +351,16 @@ at runtime.
 
 ### SDK CLI (`@dithrkit/sdk`)
 
-| Command           | Usage                         | Description                                     |
-| ----------------- | ----------------------------- | ----------------------------------------------- |
-| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Build and run natively                          |
-| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Open the editor; play with hot reload           |
-| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild                 |
-| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser               |
-| `dithrkit export` | `npx dithrkit export --web`   | Export as a cart file, for web, or for desktop  |
-| `dithrkit create` | `npx dithrkit create <name>`  | Scaffold a new project                          |
-| `dithrkit unpack` | `npx dithrkit unpack <file>`  | Make a project folder from a `.dithr` cart file |
+| Command              | Usage                           | Description                                     |
+| -------------------- | ------------------------------- | ----------------------------------------------- |
+| `dithrkit run`       | `npx dithrkit run [cart-dir]`   | Build and run natively                          |
+| `dithrkit dev`       | `npx dithrkit dev [cart-dir]`   | Open the editor; play with hot reload           |
+| `dithrkit build`     | `npx dithrkit build`            | Bundle JS/TS source via esbuild                 |
+| `dithrkit serve`     | `npx dithrkit serve [port]`     | Serve a web export in the browser               |
+| `dithrkit export`    | `npx dithrkit export --web`     | Export as a cart file, for web, or for desktop  |
+| `dithrkit create`    | `npx dithrkit create <name>`    | Scaffold a new project                          |
+| `dithrkit unpack`    | `npx dithrkit unpack <file>`    | Make a project folder from a `.dithr` cart file |
+| `dithrkit import-p8` | `npx dithrkit import-p8 <file>` | Make a project from a PICO-8 `.p8` cartridge    |
 
 ### Engine development scripts
 

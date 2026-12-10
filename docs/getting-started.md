@@ -328,15 +328,16 @@ first time and cached.
 
 ### SDK commands
 
-| Command               | Description                                                           |
-| --------------------- | --------------------------------------------------------------------- |
-| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)         |
-| `npx dithrkit run`    | Build and run natively                                                |
-| `npx dithrkit dev`    | Open the editor; play with hot reload on save                         |
-| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
-| `npx dithrkit unpack` | Make a project folder from a `.dithr` cart file                       |
-| `npx dithrkit serve`  | Serve an existing web export in the browser                           |
-| `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
+| Command                  | Description                                                           |
+| ------------------------ | --------------------------------------------------------------------- |
+| `npx dithrkit create`    | Scaffold a new project (`npm create @dithrkit` does the same)         |
+| `npx dithrkit run`       | Build and run natively                                                |
+| `npx dithrkit dev`       | Open the editor; play with hot reload on save                         |
+| `npx dithrkit build`     | Bundle TypeScript source via esbuild                                  |
+| `npx dithrkit unpack`    | Make a project folder from a `.dithr` cart file                       |
+| `npx dithrkit import-p8` | Make a project from a PICO-8 `.p8` cartridge                          |
+| `npx dithrkit serve`     | Serve an existing web export in the browser                           |
+| `npx dithrkit export`    | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
 
 ## Next steps
 

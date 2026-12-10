@@ -32,6 +32,67 @@ Projects are TypeScript: `src/main.ts` is bundled to `dist/main.js`.
 | ---------------- | ----------------------------------- |
 | `--template, -t` | Template to use (blank, platformer) |
 
+### `dithrkit import-p8 <game.p8> [name]`
+
+Make a new project from a text-format PICO-8 cartridge.
+
+```bash
+dithrkit import-p8 game.p8           # into ./game/
+dithrkit import-p8 game.p8 my-port   # into ./my-port/
+```
+
+The project is the blank template's, so the folder must not exist. Only `.p8`
+files are read; save a `.p8.png` from PICO-8 as text first (`save game.p8`).
+The file may be up to 2 MiB. The command prints what it converted and a
+warning for anything that did not map. It converts:
+
+- **Palette:** PICO-8's 16 standard colours (the `palette.hex` every new
+  project has). The 16 secret colours are not imported.
+- **Sprites:** `__gfx__` into `sprites.hex`, a 128×128 sheet of 8×8 sprites,
+  and `__gff__` into `flags.hex`.
+- **Map:** `__map__` (rows 0 to 31) and the lower half of the sprite sheet
+  (rows 32 to 63, which PICO-8 shares with it) into `map.json`, one tile layer
+  of 128×64. A map cell holds the sprite number plus one, and 0 is empty, so
+  PICO-8's cell 0 stays empty and cell _n_ becomes tile _n_ + 1.
+- **Sound effects:** `__sfx__` into `sfx.json`. Waveforms and effects
+  have the same numbers in both. A note's pitch moves up 25 steps to keep its
+  frequency (PICO-8's A at 440 Hz is pitch 33, dithr's 58), and a note of
+  volume 0 becomes a rest. A volume or effect digit above 7 is set to 7, and a
+  speed above 32 is set to 32, each with a warning. PICO-8 loops notes from the
+  loop start up to, not including, the loop end; the converted loop end is the
+  last note looped, and a loop of the first note alone can't be expressed, so
+  it gets a warning and no loop. A sound in PICO-8's length mode (loop end 0,
+  loop start _N_) is _N_ notes long: the later notes become rests, with a
+  warning, but dithr's music times a pattern by its sounds' speed alone, so
+  the pattern still lasts as long as 32 notes would. A custom instrument (a
+  note that plays another sound effect) has no equivalent: the note uses the
+  first waveform the instrument sound effect plays, with a warning. Per-sound
+  filter settings (noiz, buzz, detune, reverb, dampen) are not converted, with
+  a warning. A silent sound without a loop is left out only when its speed is
+  16; at any other speed it is kept, because music times a pattern by it.
+- **Music:** `__music__` into `music.json`. A channel PICO-8 switched off is
+  `-1`. dithr's pattern flag holds one of loop start, loop back and stop, so
+  when PICO-8 combines them, stop wins, then loop back, with a warning. dithr
+  also loops back to the nearest loop start _above_ the pattern (or pattern 0),
+  where PICO-8 counts the pattern itself, so a pattern that is both loop start
+  and loop back loops on itself in PICO-8 but jumps back to an earlier pattern
+  in dithr. The command warns wherever the two differ, naming the pattern
+  dithr will pick. It also warns when a pattern's channels have different
+  speeds or a channel's sound loops: dithr times a pattern by its slowest
+  channel's speed (speed / 4 seconds), and PICO-8 by its first channel that
+  doesn't loop.
+- **Tempo:** dithr's note lasts 44100 / 128 samples at speed 1 and PICO-8's
+  183 samples at 22050 Hz, so imported sound and music play about 6% faster.
+  Speeds are not rescaled.
+- **Code:** the `__lua__` section is saved as `src/pico8.lua.txt`, which
+  nothing builds or checks. `src/main.ts` is the blank template's. `__label__`
+  is dropped.
+
+Missing or short sections read as empty, a character that is not a hex digit
+reads as 0 (with a warning) and unknown sections are skipped. The project
+holds a `.prettierignore` naming `map.json`, `sfx.json` and `music.json`, which
+the editor saves as compact JSON.
+
 ### `dithrkit run [cart-dir]`
 
 Launch the native dithr runtime with the cart in the current (or specified)

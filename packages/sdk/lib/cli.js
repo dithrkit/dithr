@@ -40,6 +40,7 @@ const COMMANDS = {
     serve: "./commands/serve.js",
     export: "./commands/export.js",
     unpack: "./commands/unpack.js",
+    "import-p8": "./commands/import-p8.js",
 };
 
 function printUsage(exitCode = 1) {
@@ -53,6 +54,7 @@ function printUsage(exitCode = 1) {
     console.log("  serve [port]      Serve a web export (build/web) in the browser");
     console.log("  export            Build, then export as a cart file, web or desktop");
     console.log("  unpack <file>     Make a project folder from an open cart file");
+    console.log("  import-p8 <file>  Make a project from a PICO-8 .p8 cartridge");
     console.log("");
     console.log("Options:");
     console.log("  --help, -h        Show help");

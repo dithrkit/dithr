@@ -18,6 +18,12 @@
   recorded integrity for corruption; the folder is trusted as yours, and
   one that is a link or writable by others is not used. With no
   `--target`, the export is the folder for this system, as before.
+- **`dithrkit import-p8 game.p8 [name]`** makes a new project from a PICO-8
+  text cartridge: its 16 colours, sprites, sprite flags, map (with the sheet's
+  shared lower half), sound effects and music. The Lua code is saved as
+  `src/pico8.lua.txt` to port by hand. It warns about what does not convert,
+  such as custom instruments, filter settings and sound effect speeds above
+  32, and refuses `.p8.png` pictures.
 
 ### Fixed
 
