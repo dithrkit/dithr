@@ -1658,6 +1658,92 @@ static void test_synth_set_clamps_speed(void)
     DTR_PASS();
 }
 
+// With a device, patterns change on the sample the last one ends, however the frames fall
+static void test_synth_music_audio_clock(void)
+{
+    static const int8_t LOOP[][2] = {
+        {0, DTR_MUS_FLAG_NONE},       // 0: intro
+        {1, DTR_MUS_FLAG_LOOP_START}, // 1
+        {0, DTR_MUS_FLAG_NONE},       // 2
+        {1, DTR_MUS_FLAG_LOOP_BACK},  // 3: back to 1
+    };
+    static const int8_t STOP[][2] = {{0, DTR_MUS_FLAG_STOP}};
+    const int32_t       len       = DTR_SYNTH_SAMPLE_RATE / 4; // speed 1
+    dtr_synth_pattern_t pat;
+    test_ctx_t         *tc;
+    dtr_audio_t        *aud;
+
+    aud = dtr_audio_create();
+    if (aud == NULL) {
+        fprintf(stderr, "  SKIP no audio device\n");
+        DTR_PASS();
+        return;
+    }
+    SDL_PauseAudioDevice(aud->synth_device); // the test renders the voices itself
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    prv_set_short_sfx(tc);
+    prv_load_patterns(tc, LOOP, 4);
+
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    dtr_synth_music_pump(tc->con.synth, len - 1);
+    dtr_synth_music_update(tc->con.synth, aud, 1.0); // frame time plays no part
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 0);
+    dtr_synth_music_pump(tc->con.synth, 1);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 1);
+
+    // A pull that crosses the end carries on into the next pattern: nothing is dropped
+    dtr_synth_music_pump(tc->con.synth, len - 100);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    dtr_synth_music_pump(tc->con.synth, 200);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+    dtr_synth_music_pump(tc->con.synth, len - 101);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+    dtr_synth_music_pump(tc->con.synth, 1);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 3);
+    dtr_synth_music_pump(tc->con.synth, len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 1); // loop back
+
+    // A stalled main thread: the voices move on once, then wait for the next to be readied
+    dtr_synth_music_pump(tc->con.synth, 3 * len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+    dtr_synth_music_pump(tc->con.synth, 1);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 3);
+
+    // mus.set on the readied pattern is heard: an empty next pattern ends the music
+    SDL_memset(&pat, 0, sizeof(pat));
+    SDL_memset(pat.sfx, -1, sizeof(pat.sfx));
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    DTR_ASSERT(dtr_synth_music_set(tc->con.synth, 1, &pat));
+    dtr_synth_music_pump(tc->con.synth, len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
+
+    // A stop flag ends it on the sample, and mus.stop stops the clock
+    prv_load_patterns(tc, STOP, 1);
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    dtr_synth_music_pump(tc->con.synth, len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
+    prv_load_patterns(tc, LOOP, 4);
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    dtr_synth_music_stop(tc->con.synth);
+    dtr_synth_music_pump(tc->con.synth, 2 * len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
+
+    prv_teardown(tc);
+    dtr_audio_destroy(aud);
+    DTR_PASS();
+}
+
 static void test_synth_music_sequence(void)
 {
     static const int8_t LOOP[][2] = {
@@ -3083,6 +3169,7 @@ int main(void)
     DTR_RUN_TEST(test_synth_load_sfx_bank);
     DTR_RUN_TEST(test_synth_set_clamps_speed);
     DTR_RUN_TEST(test_synth_music_sequence);
+    DTR_RUN_TEST(test_synth_music_audio_clock);
     DTR_RUN_TEST(test_mus_set_get);
     DTR_RUN_TEST(test_mus_mute);
     DTR_RUN_TEST(test_synth_music_plays_voices);

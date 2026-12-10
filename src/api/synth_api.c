@@ -53,6 +53,19 @@ typedef struct dtr_synth_voice {
     // Muted music channel (mus.mute): it plays on silently, to stay in time
     bool  muted;
     float mute_gain; // 1 = heard, 0 = silent; ramps to the muted state
+    /*
+     * Music clock, counted on the audio thread so the next pattern starts on the sample the
+     * last one ends, in every channel alike. The main thread readies the next pattern
+     * (mus_next_*) under the stream lock; the voice moves on to it itself
+     */
+    bool                   mus_on;         // counting a music pattern
+    bool                   mus_cur;        // the playing pattern has an SFX on this channel
+    bool                   mus_next_set;   // the next pattern is ready
+    bool                   mus_next_muted; // the channel is muted in it
+    const dtr_synth_sfx_t *mus_next_def;   // its SFX on this channel; NULL = none
+    int32_t                mus_left;       // samples until the playing pattern ends
+    int32_t                mus_next_len;   // samples the next pattern lasts; 0 = the music stops
+    uint32_t               mus_gen;        // patterns moved on since the music started
 } dtr_synth_voice_t;
 
 /**
@@ -87,8 +100,12 @@ struct dtr_synth_store {
     dtr_synth_pattern_t patterns[DTR_SYNTH_MAX_PATTERNS];
     int32_t             mus_pattern;                  // playing pattern, -1 = stopped
     dtr_synth_pattern_t mus_started;                  // the playing pattern as it started
-    double              mus_elapsed;                  // seconds into the playing pattern
+    double              mus_elapsed;                  // seconds into it (no device: frame time)
     bool                mus_mute[DTR_SYNTH_CHANNELS]; // music channels muted (mus.mute)
+    bool                mus_clock;                    // the voices keep the time (a device)
+    int32_t             mus_next;                     // the pattern readied next, -1 = stop
+    dtr_synth_pattern_t mus_next_pat;                 // it, as readied
+    uint32_t            mus_gen;                      // voices' mus_gen as last seen
 };
 
 dtr_synth_store_t *dtr_synth_store_create(void)
@@ -414,6 +431,46 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
     return (int16_t)output;
 }
 
+/** The voice's next sample, after its mute and fade-out ramps */
+static int16_t prv_voice_out(dtr_synth_voice_t *v)
+{
+    int16_t s;
+
+    s = prv_voice_sample(v);
+
+    // A muted music channel ramps to silence and back, without a click
+    if (v->muted && v->mute_gain > 0.0f) {
+        v->mute_gain -= 1.0f / (float)FADE_SAMPLES;
+        if (v->mute_gain < 0.0f) {
+            v->mute_gain = 0.0f;
+        }
+    } else if (!v->muted && v->mute_gain < 1.0f) {
+        v->mute_gain += 1.0f / (float)FADE_SAMPLES;
+        if (v->mute_gain > 1.0f) {
+            v->mute_gain = 1.0f;
+        }
+    }
+    s = (int16_t)((float)s * v->mute_gain);
+
+    // Apply fade-out if requested
+    if (v->fade_out && v->fade_rem > 0) {
+        float t;
+
+        t = (float)v->fade_rem / (float)FADE_SAMPLES;
+        s = (int16_t)((float)s * t);
+        v->fade_rem--;
+        if (v->fade_rem <= 0) {
+            v->playing  = false;
+            v->fade_out = false;
+            s           = 0;
+        }
+    }
+
+    return s;
+}
+
+static void prv_voice_music_tick(dtr_synth_voice_t *v);
+
 /**
  * AudioStream get-callback for pattern playback (real-time synthesis).
  */
@@ -436,7 +493,7 @@ static void SDLCALL prv_voice_get(void            *userdata,
 
         chunk = need > 512 ? 512 : need;
 
-        if (!v->playing) {
+        if (!v->playing && !v->mus_on) {
             SDL_memset(tmp, 0, (size_t)chunk * sizeof(int16_t));
             SDL_PutAudioStreamData(stream, tmp, chunk * (int)sizeof(int16_t));
             need -= chunk;
@@ -444,44 +501,13 @@ static void SDLCALL prv_voice_get(void            *userdata,
         }
 
         for (ci = 0; ci < chunk; ++ci) {
-            int16_t s;
-
-            if (!v->playing) {
-                tmp[ci] = 0;
-                continue;
+            // A pattern readied late starts at once; one readied in time already has
+            prv_voice_music_tick(v);
+            tmp[ci] = v->playing ? prv_voice_out(v) : 0;
+            if (v->mus_on && v->mus_left > 0) {
+                --v->mus_left;
+                prv_voice_music_tick(v); // the next sample is the next pattern's first
             }
-
-            s = prv_voice_sample(v);
-
-            // A muted music channel ramps to silence and back, without a click
-            if (v->muted && v->mute_gain > 0.0f) {
-                v->mute_gain -= 1.0f / (float)FADE_SAMPLES;
-                if (v->mute_gain < 0.0f) {
-                    v->mute_gain = 0.0f;
-                }
-            } else if (!v->muted && v->mute_gain < 1.0f) {
-                v->mute_gain += 1.0f / (float)FADE_SAMPLES;
-                if (v->mute_gain > 1.0f) {
-                    v->mute_gain = 1.0f;
-                }
-            }
-            s = (int16_t)((float)s * v->mute_gain);
-
-            // Apply fade-out if requested
-            if (v->fade_out && v->fade_rem > 0) {
-                float t;
-
-                t = (float)v->fade_rem / (float)FADE_SAMPLES;
-                s = (int16_t)((float)s * t);
-                v->fade_rem--;
-                if (v->fade_rem <= 0) {
-                    v->playing  = false;
-                    v->fade_out = false;
-                    s           = 0;
-                }
-            }
-
-            tmp[ci] = s;
         }
 
         SDL_PutAudioStreamData(stream, tmp, chunk * (int)sizeof(int16_t));
@@ -703,8 +729,8 @@ static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
     nv->stream = prv_open_stream(aud, &spec, prv_note_get, nv);
 }
 
-/** Start \p def on a voice, muted (at once, for music) or not */
-static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
+/** Set a voice to play \p def from its start; the caller holds the stream lock */
+static void prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
 {
     int32_t start;
 
@@ -714,8 +740,6 @@ static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bo
         start = def->loop_start;
     }
 
-    SDL_LockAudioStream(v->stream);
-    SDL_ClearAudioStream(v->stream); // flush stale data
     v->def         = def;
     v->phase       = 0.0f;
     v->note_idx    = start;
@@ -737,7 +761,62 @@ static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bo
     v->xfade_rem   = 0;
     v->muted       = muted;
     v->mute_gain   = muted ? 0.0f : 1.0f;
+}
+
+/** Start \p def on a voice, muted (at once, for music) or not */
+static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
+{
+    SDL_LockAudioStream(v->stream);
+    /*
+     * Drop what is queued so the sound starts at once; not while the voice counts the music
+     * clock, which would then run ahead of the other channels by what was dropped
+     */
+    if (!v->mus_on) {
+        SDL_ClearAudioStream(v->stream);
+    }
+    prv_voice_reset(v, def, muted);
     SDL_UnlockAudioStream(v->stream);
+}
+
+/** Fade a playing voice out; the caller holds the stream lock */
+static void prv_voice_fade(dtr_synth_voice_t *v)
+{
+    if (v->playing) {
+        v->fade_out = true;
+        v->fade_rem = FADE_SAMPLES;
+    }
+}
+
+/*
+ * The playing pattern ends on this sample: move on to the readied one. Each channel does
+ * this on the same sample count, so they stay together. Not readied (the main thread
+ * stalled for a whole pattern): wait for it, a little late
+ */
+static void prv_voice_music_tick(dtr_synth_voice_t *v)
+{
+    if (!v->mus_on || v->mus_left > 0 || !v->mus_next_set) {
+        return;
+    }
+    if (v->mus_next_len <= 0) {
+        if (v->mus_cur) {
+            prv_voice_fade(v);
+        }
+        v->mus_on  = false;
+        v->mus_cur = false;
+    } else if (v->mus_next_def != NULL) {
+        prv_voice_reset(v, v->mus_next_def, v->mus_next_muted);
+        v->mus_cur  = true;
+        v->mus_left = v->mus_next_len;
+    } else {
+        // Free the channel if the last pattern had it; leave a sound effect alone
+        if (v->mus_cur) {
+            prv_voice_fade(v);
+        }
+        v->mus_cur  = false;
+        v->mus_left = v->mus_next_len;
+    }
+    v->mus_next_set = false;
+    ++v->mus_gen;
 }
 
 /** Mute or unmute a playing voice, ramping its gain */
@@ -757,10 +836,7 @@ static void prv_voice_stop(dtr_synth_voice_t *v)
         return;
     }
     SDL_LockAudioStream(v->stream);
-    if (v->playing) {
-        v->fade_out = true;
-        v->fade_rem = FADE_SAMPLES;
-    }
+    prv_voice_fade(v);
     SDL_UnlockAudioStream(v->stream);
 }
 
@@ -949,14 +1025,18 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
         bool locked = false;
 
         for (int32_t vi = 0; vi < 4; ++vi) {
-            if (store->play[vi].stream != NULL && store->play[vi].def == &store->defs[idx]) {
+            if (store->play[vi].stream != NULL &&
+                (store->play[vi].def == &store->defs[idx] ||
+                 store->play[vi].mus_next_def == &store->defs[idx])) {
                 SDL_LockAudioStream(store->play[vi].stream);
                 locked = true;
             }
         }
         SDL_memcpy(&store->defs[idx], &tmp, sizeof(dtr_synth_sfx_t));
         for (int32_t vi = 0; vi < 4; ++vi) {
-            if (store->play[vi].stream != NULL && store->play[vi].def == &store->defs[idx]) {
+            if (store->play[vi].stream != NULL &&
+                (store->play[vi].def == &store->defs[idx] ||
+                 store->play[vi].mus_next_def == &store->defs[idx])) {
                 SDL_UnlockAudioStream(store->play[vi].stream);
             }
         }
@@ -1570,10 +1650,13 @@ void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *def
     }
 }
 
+static void prv_music_ready_next(dtr_synth_store_t *store);
+
 void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_t *patterns)
 {
     if (store != NULL && patterns != NULL) {
         SDL_memcpy(store->patterns, patterns, sizeof(store->patterns));
+        prv_music_ready_next(store); // the next pattern comes from the new ones
     }
 }
 
@@ -1639,30 +1722,149 @@ static bool prv_music_uses(const dtr_synth_store_t *store, int32_t channel)
     return store->mus_pattern >= 0 && store->mus_started.sfx[channel] >= 0;
 }
 
+/** The pattern after the playing one \p cur, following its flag; -1 to stop. */
+static int32_t prv_next_pattern(const dtr_synth_store_t *store, int32_t cur)
+{
+    uint8_t flags;
+
+    flags = store->mus_started.flags;
+    if (flags == DTR_MUS_FLAG_STOP) {
+        return -1;
+    }
+    if (flags == DTR_MUS_FLAG_LOOP_BACK) {
+        for (int32_t idx = cur - 1; idx >= 0; --idx) {
+            if (store->patterns[idx].flags == DTR_MUS_FLAG_LOOP_START) {
+                return idx;
+            }
+        }
+        return 0;
+    }
+    return (cur + 1 < DTR_SYNTH_MAX_PATTERNS) ? cur + 1 : -1;
+}
+
+/** Samples a pattern lasts at the synth's rate */
+static int32_t prv_pattern_samples(const dtr_synth_store_t *store, const dtr_synth_pattern_t *pat)
+{
+    return (int32_t)((prv_pattern_seconds(store, pat) * (double)DTR_SYNTH_SAMPLE_RATE) + 0.5);
+}
+
+/*
+ * Lock every music voice's stream, in channel order: the audio thread then reads none of
+ * them until all are unlocked, so changes made meanwhile land on the same sample in each
+ */
+static void prv_lock_voices(dtr_synth_store_t *store)
+{
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        if (store->play[ci].stream != NULL) {
+            SDL_LockAudioStream(store->play[ci].stream);
+        }
+    }
+}
+
+static void prv_unlock_voices(dtr_synth_store_t *store)
+{
+    for (int32_t ci = DTR_SYNTH_CHANNELS - 1; ci >= 0; --ci) {
+        if (store->play[ci].stream != NULL) {
+            SDL_UnlockAudioStream(store->play[ci].stream);
+        }
+    }
+}
+
+/*
+ * Ready the pattern after the playing one in every voice, for them to move on to on the
+ * sample it ends. Not once any voice has moved on: the next update readies the one after.
+ */
+static void prv_music_ready_next(dtr_synth_store_t *store)
+{
+    dtr_synth_pattern_t pat;
+    int32_t             next;
+    int32_t             len;
+
+    if (!store->mus_clock || store->mus_pattern < 0) {
+        return;
+    }
+    next = prv_next_pattern(store, store->mus_pattern);
+    if (next >= 0 && !prv_pattern_has_sfx(&store->patterns[next])) {
+        next = -1;
+    }
+    len = 0;
+    SDL_memset(&pat, 0, sizeof(pat));
+    if (next >= 0) {
+        pat = store->patterns[next];
+        len = prv_pattern_samples(store, &pat);
+    }
+
+    prv_lock_voices(store);
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        if (store->play[ci].mus_gen != store->mus_gen) {
+            prv_unlock_voices(store);
+            return;
+        }
+    }
+    store->mus_next     = next;
+    store->mus_next_pat = pat;
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        dtr_synth_voice_t *voice;
+        int8_t             sfx;
+
+        voice                 = &store->play[ci];
+        sfx                   = next >= 0 ? pat.sfx[ci] : (int8_t)-1;
+        voice->mus_next_def   = sfx >= 0 ? &store->defs[sfx] : NULL;
+        voice->mus_next_muted = store->mus_mute[ci];
+        voice->mus_next_len   = len;
+        voice->mus_next_set   = true;
+    }
+    prv_unlock_voices(store);
+}
+
 static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern)
 {
     const dtr_synth_pattern_t *pat;
+    int32_t                    len;
 
     pat = &store->patterns[pattern];
+    len = prv_pattern_samples(store, pat);
+
+    // The clock needs every channel, also those this pattern leaves silent
+    store->mus_clock = true;
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        prv_ensure_voice(&store->play[ci], aud);
+        store->mus_clock = store->mus_clock && store->play[ci].stream != NULL;
+    }
+
+    // All channels start on the same sample
+    prv_lock_voices(store);
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
         dtr_synth_voice_t *voice;
 
         voice = &store->play[ci];
-        if (pat->sfx[ci] < 0) {
-            // Free the channel if the last pattern had it; leave a sound effect alone
-            if (prv_music_uses(store, ci)) {
-                prv_voice_stop(voice);
-            }
+        if (voice->stream == NULL) {
             continue;
         }
-        prv_ensure_voice(voice, aud);
-        if (voice->stream != NULL) {
-            prv_voice_start(voice, &store->defs[pat->sfx[ci]], store->mus_mute[ci]);
+        // Flush stale data: a channel that starts plays at once, and every channel counts from here
+        if (pat->sfx[ci] >= 0 || store->mus_clock) {
+            SDL_ClearAudioStream(voice->stream);
         }
+        if (pat->sfx[ci] >= 0) {
+            prv_voice_reset(voice, &store->defs[pat->sfx[ci]], store->mus_mute[ci]);
+        } else if (prv_music_uses(store, ci)) {
+            // Free the channel if the last pattern had it; leave a sound effect alone
+            prv_voice_fade(voice);
+        }
+        voice->mus_on       = store->mus_clock;
+        voice->mus_cur      = pat->sfx[ci] >= 0;
+        voice->mus_left     = len;
+        voice->mus_next_set = false;
+        voice->mus_gen      = 0;
     }
+    prv_unlock_voices(store);
+
+    store->mus_gen     = 0;
+    store->mus_next    = -1;
     store->mus_started = *pat;
     store->mus_pattern = pattern;
     store->mus_elapsed = 0.0;
+    prv_music_ready_next(store);
 }
 
 bool dtr_synth_music_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern)
@@ -1684,11 +1886,19 @@ void dtr_synth_music_stop(dtr_synth_store_t *store)
     if (store == NULL || store->mus_pattern < 0) {
         return;
     }
+    prv_lock_voices(store);
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
-        if (prv_music_uses(store, ci)) {
-            prv_voice_stop(&store->play[ci]);
+        dtr_synth_voice_t *voice;
+
+        voice = &store->play[ci];
+        if (prv_music_uses(store, ci) && voice->stream != NULL) {
+            prv_voice_fade(voice);
         }
+        voice->mus_on       = false;
+        voice->mus_cur      = false;
+        voice->mus_next_set = false;
     }
+    prv_unlock_voices(store);
     store->mus_pattern = -1;
     store->mus_elapsed = 0.0;
 }
@@ -1712,6 +1922,8 @@ bool dtr_synth_music_set(dtr_synth_store_t *store, int32_t idx, const dtr_synth_
     // The music player reads patterns on this thread only. A playing pattern
     // goes on as it started (mus_started): the change is heard when it next starts
     store->patterns[idx] = *pat;
+    // The voices hold the next pattern as readied: ready it again from the patterns as they are
+    prv_music_ready_next(store);
     return true;
 }
 
@@ -1734,6 +1946,12 @@ void dtr_synth_music_mute(dtr_synth_store_t *store, int32_t channel, bool muted)
     if (prv_music_uses(store, channel)) {
         prv_voice_mute(&store->play[channel], muted);
     }
+    // Nor the next pattern's, if the voice has it readied
+    if (store->play[channel].stream != NULL) {
+        SDL_LockAudioStream(store->play[channel].stream);
+        store->play[channel].mus_next_muted = muted;
+        SDL_UnlockAudioStream(store->play[channel].stream);
+    }
 }
 
 bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel)
@@ -1742,33 +1960,71 @@ bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel)
            store->mus_mute[channel];
 }
 
-/** The pattern after the playing one \p cur, following its flag; -1 to stop. */
-static int32_t prv_next_pattern(const dtr_synth_store_t *store, int32_t cur)
+/*
+ * The voices count the time on the audio thread: once all of them have moved on to the
+ * readied pattern, it is the playing one, and the one after it is readied
+ */
+static void prv_music_follow_voices(dtr_synth_store_t *store)
 {
-    uint8_t flags;
+    bool moved;
 
-    flags = store->mus_started.flags;
-    if (flags == DTR_MUS_FLAG_STOP) {
-        return -1;
+    moved = true;
+    prv_lock_voices(store);
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        moved = moved && store->play[ci].mus_gen == store->mus_gen + 1U;
     }
-    if (flags == DTR_MUS_FLAG_LOOP_BACK) {
-        for (int32_t idx = cur - 1; idx >= 0; --idx) {
-            if (store->patterns[idx].flags == DTR_MUS_FLAG_LOOP_START) {
-                return idx;
-            }
+    prv_unlock_voices(store);
+    if (!moved) {
+        return; // still playing, or moving on part-way through the device's pull
+    }
+    ++store->mus_gen;
+    if (store->mus_next < 0) {
+        store->mus_pattern = -1; // the voices stopped themselves
+        store->mus_elapsed = 0.0;
+        return;
+    }
+    store->mus_started = store->mus_next_pat;
+    store->mus_pattern = store->mus_next;
+    store->mus_elapsed = 0.0;
+    prv_music_ready_next(store);
+}
+
+void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t samples)
+{
+    if (store == NULL || samples <= 0) {
+        return;
+    }
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        dtr_synth_voice_t *voice;
+
+        voice = &store->play[ci];
+        if (voice->stream != NULL) {
+            int bytes = samples * (int)sizeof(int16_t);
+
+            SDL_LockAudioStream(voice->stream);
+            prv_voice_get(voice, voice->stream, bytes, bytes);
+            SDL_ClearAudioStream(voice->stream);
+            SDL_UnlockAudioStream(voice->stream);
         }
-        return 0;
     }
-    return (cur + 1 < DTR_SYNTH_MAX_PATTERNS) ? cur + 1 : -1;
 }
 
 void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double dt)
 {
     int32_t next;
 
-    if (store == NULL || store->mus_pattern < 0 || aud == NULL || !(dt > 0.0)) {
+    if (store == NULL || store->mus_pattern < 0 || aud == NULL) {
         return;
     }
+    if (store->mus_clock) {
+        prv_music_follow_voices(store);
+        return;
+    }
+    if (!(dt > 0.0)) {
+        return;
+    }
+
+    // No device to count samples: go by frame time
     store->mus_elapsed += dt;
     if (store->mus_elapsed < prv_pattern_seconds(store, &store->mus_started)) {
         return;

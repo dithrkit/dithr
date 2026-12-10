@@ -276,10 +276,22 @@ bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel);
  * A pattern lasts speed / 4 seconds of its slowest channel, as in the editor.
  * When it ends, its flag picks what comes next: the next pattern, the nearest
  * loop start above it (or pattern 0), or a stop. Music also stops at a
- * pattern with no SFX or past the last pattern. At most one pattern starts
- * per call.
+ * pattern with no SFX or past the last pattern.
+ *
+ * With an audio device, the voices count the time in samples and move on to
+ * the next pattern on the sample the last one ends; this call follows them
+ * (dt is unused) and readies the pattern after. Without one, it goes by \p dt,
+ * at most one pattern per call.
  */
 void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double dt);
+
+/**
+ * \brief           Render \p samples of each music voice on this thread, as the device would
+ *
+ * For tests, with the device paused so it renders none itself. What is
+ * rendered is thrown away.
+ */
+void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t samples);
 
 #ifdef __cplusplus
 }
