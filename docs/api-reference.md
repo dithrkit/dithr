@@ -911,6 +911,21 @@ which changes when the player resizes it.
 | `paused`        |            | `bool`  | Is the game paused?                           |
 | `fullscreen`    | `enabled?` | `bool`  | Get or set fullscreen. Returns current state  |
 | `setFullscreen` | `enabled`  | —       | Set fullscreen mode                           |
+| `vsync`         | `enabled?` | `bool`  | Get or set vsync. Returns whether it is on    |
+| `setVsync`      | `enabled`  | —       | Set vsync                                     |
+
+With vsync on (the default, from `display.vsync` in cart.json) the window
+shows each frame on the display's refresh, so frames arrive evenly and
+without tearing. The game still runs at `timing.fps`, up to the display's
+refresh rate: a 30 fps cart on a
+60 Hz display shows each frame for two refreshes. When the refresh rate is
+not a whole multiple of the target, as with 60 fps on 144 Hz, frames last
+two or three refreshes and `sys.delta()` follows them. `sys.vsync()` returns
+false when the window does not wait after all: vsync is off, the window is
+hidden, or the driver does not wait, in which case a timer paces frames and
+the engine tries again a few seconds later. On macOS a window that is not
+fullscreen is synced by the system either way. On the web vsync is always on
+and `setVsync` does nothing.
 
 Web exports expose a separate browser-shell helper:
 

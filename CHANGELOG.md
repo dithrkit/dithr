@@ -191,6 +191,13 @@
 
 ### Changed
 
+- On the desktop the window now waits for the display's refresh before
+  showing a frame (vsync), as on the web, so a 60 fps cart on a 60 Hz display
+  no longer doubles or drops a frame every few seconds. The game still runs
+  at `timing.fps`, up to the display's refresh rate. `display.vsync: false` in cart.json turns it off, and
+  `sys.vsync()` and `sys.setVsync()` read and change it at run time, so a
+  game can offer it as an option. When the driver does not wait, or the
+  window is hidden, a timer paces frames as before.
 - The environment variable `DITHR_SAVE_DIR` names a folder for every cart's
   saves, in place of the user settings folder. The engine's own tests set it,
   so running them no longer leaves save folders in

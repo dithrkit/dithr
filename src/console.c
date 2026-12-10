@@ -766,6 +766,7 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     con->fb_width   = con->cart->display.width;
     con->fb_height  = con->cart->display.height;
     con->target_fps = con->cart->timing.fps;
+    con->vsync      = con->cart->display.vsync;
     con->fixed_dt   = 1.0f / (float)con->cart->timing.ups;
     con->fixed_acc  = 0.0f;
 
@@ -1221,11 +1222,11 @@ static void prv_idle_frame_input(dtr_console_t *con)
     prv_end_frame_input(con);
 }
 
-// Frame times within 2 ms of whole frames are rounded to them, up to 4 frames
-#define PRV_SNAP_TOLERANCE  0.002f
-#define PRV_SNAP_MAX_FRAMES 4
+// Frame times within 2 ms of whole frames are rounded to them, up to half a second
+#define PRV_SNAP_TOLERANCE   0.002f
+#define PRV_SNAP_MAX_SECONDS 0.5f
 
-float dtr_console_snap_delta(float raw, int32_t fps, float *residue)
+float dtr_console_snap_delta(float raw, float rate, float *residue)
 {
     float   period;
     float   total;
@@ -1233,11 +1234,11 @@ float dtr_console_snap_delta(float raw, int32_t fps, float *residue)
     float   off;
     int32_t frames;
 
-    if (fps < 1 || raw < 0.0f) {
+    if (rate < 1.0f || raw < 0.0f) {
         *residue = 0.0f;
         return raw;
     }
-    period    = 1.0f / (float)fps;
+    period    = 1.0f / rate;
     total     = raw + *residue;
     frames    = (int32_t)((total / period) + 0.5f);
     tolerance = PRV_SNAP_TOLERANCE;
@@ -1248,7 +1249,7 @@ float dtr_console_snap_delta(float raw, int32_t fps, float *residue)
         frames = 1;
     }
     off = total - (period * (float)frames);
-    if (frames > PRV_SNAP_MAX_FRAMES || off > tolerance || off < -tolerance) {
+    if (total > PRV_SNAP_MAX_SECONDS || off > tolerance || off < -tolerance) {
         *residue = 0.0f;
         return total;
     }
@@ -1270,7 +1271,11 @@ void dtr_console_iterate(dtr_console_t *con)
     now            = SDL_GetPerformanceCounter();
     con->delta     = (float)(now - con->time_prev) / freq;
     con->time_prev = now;
-    con->delta     = dtr_console_snap_delta(con->delta, con->target_fps, &con->delta_residue);
+    // Shown on the display's refresh, frames last whole refreshes; else whole target frames
+    con->delta =
+        dtr_console_snap_delta(con->delta,
+                               con->frame_hz > 0.0f ? con->frame_hz : (float)con->target_fps,
+                               &con->delta_residue);
 
     /*
      * A hidden tab, a sleep or a reload must not hand the cart the whole gap.

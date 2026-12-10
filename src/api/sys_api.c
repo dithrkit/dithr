@@ -355,6 +355,28 @@ js_sys_set_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return JS_UNDEFINED;
 }
 
+static JSValue js_sys_vsync(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        dtr_host_set_vsync(con->host, con, JS_ToBool(ctx, argv[0]) != 0);
+    }
+    return JS_NewBool(ctx, dtr_host_vsync(con->host, con));
+}
+
+static JSValue js_sys_set_vsync(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+    dtr_host_set_vsync(con->host, con, argc >= 1 && JS_ToBool(ctx, argv[0]) != 0);
+    return JS_UNDEFINED;
+}
+
 static JSValue
 js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1246,6 +1268,8 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("paused", 0, js_sys_paused),
     JS_CFUNC_DEF("fullscreen", 1, js_sys_fullscreen),
     JS_CFUNC_DEF("setFullscreen", 1, js_sys_set_fullscreen),
+    JS_CFUNC_DEF("vsync", 1, js_sys_vsync),
+    JS_CFUNC_DEF("setVsync", 1, js_sys_set_vsync),
     JS_CFUNC_DEF("windowSize", 2, js_sys_window_size),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),
