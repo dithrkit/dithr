@@ -209,7 +209,7 @@ gfx.font("xs");
 | Function    | Parameters                                           | Returns | Description                                                                                                                                         |
 | ----------- | ---------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spr`       | `idx?, x?, y?, w?, h?, flip_x?, flip_y?`             | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flip_x`/`flip_y` mirror the sprite                                                              |
-| `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`                                                                |
+| `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. Draws what `spr` draws for each                               |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                    |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched |
 | `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 (the default) = centre of the sprite                                   |
@@ -945,11 +945,11 @@ falls back to an immersive fixed-layout mode sized to the visual viewport.
 
 ### Text Input
 
-| Function       | Parameters | Returns  | Description                                                   |
-| -------------- | ---------- | -------- | ------------------------------------------------------------- |
-| `textInput`    | `enabled?` | —        | Enable/disable OS text input (triggers `text:input` events)   |
-| `clipboardGet` |            | `string` | Read the system clipboard. On the web, only what the cart set |
-| `clipboardSet` | `text`     | —        | Write to the system clipboard                                 |
+| Function       | Parameters | Returns  | Description                                                                                                                                                                                                 |
+| -------------- | ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `textInput`    | `enabled?` | —        | Enable/disable OS text input (triggers `text:input` events)                                                                                                                                                 |
+| `clipboardGet` |            | `string` | The system clipboard in the frame the player presses V with Ctrl or Cmd held (the key in the V position of a US keyboard); otherwise the text this cart last set. On the web, always the text this cart set |
+| `clipboardSet` | `text`     | —        | Write to the system clipboard                                                                                                                                                                               |
 
 ### File I/O (sandboxed to cart directory)
 

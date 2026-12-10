@@ -441,7 +441,8 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
  * Each sprite is described by 5 consecutive int32 values in \p data:
  *   [sprite_index, x, y, flip_x, flip_y]
  *
- * All sprites use w_tiles=1, h_tiles=1.
+ * All sprites use w_tiles=1, h_tiles=1. The result is what dtr_gfx_spr gives
+ * for each in turn, a fill pattern included (which takes the slower path).
  *
  * \param[in]       data: Flat array of int32 values (5 per sprite)
  * \param[in]       count: Number of sprites (data has count*5 elements)

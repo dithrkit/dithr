@@ -106,6 +106,7 @@ static void prv_teardown(test_ctx_t *tc)
     dtr_event_destroy(tc->con.events);
     dtr_runtime_destroy(tc->rt);
     dtr_cart_destroy(tc->con.cart);
+    DTR_FREE(tc->con.clipboard);
     dtr_synth_store_destroy(tc->con.synth);
     dtr_input_destroy(tc->con.input);
     dtr_gamepad_destroy(tc->con.gamepads);
@@ -2063,6 +2064,102 @@ static void test_sys_platform(void)
     DTR_PASS();
 }
 
+/*
+ * A cart reads the system clipboard only in the frame the player presses the
+ * paste shortcut. Otherwise it gets the text it set itself.
+ */
+static void test_sys_clipboard_needs_paste_shortcut(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    DTR_ASSERT(SDL_InitSubSystem(SDL_INIT_VIDEO));
+    prv_register(tc, dtr_sys_api_register);
+
+    // Nothing set yet: the text another program left is not handed over
+    DTR_ASSERT(SDL_SetClipboardText("from another program"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === ''"));
+
+    // The cart's own text comes back, and reaches the system clipboard
+    prv_eval_void(tc, "sys.clipboardSet('own text')");
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+#if !defined(__EMSCRIPTEN__)
+    {
+        char *text = SDL_GetClipboardText();
+
+        DTR_ASSERT(text != NULL);
+        DTR_ASSERT_EQ_STR(text, "own text");
+        SDL_free(text);
+    }
+#endif
+
+    // Later text of another program stays out of reach
+    DTR_ASSERT(SDL_SetClipboardText("secret"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+
+    // V alone or Ctrl alone is not the shortcut
+    dtr_key_set(tc->con.keys, DTR_KEY_V, true);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+    dtr_key_update(tc->con.keys, 0.016f);
+
+    // Nor is Ctrl going down on a V already held, as two game controls may
+    dtr_key_set(tc->con.keys, DTR_KEY_LCTRL, true);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+    dtr_key_set(tc->con.keys, DTR_KEY_V, false);
+    dtr_key_update(tc->con.keys, 0.016f);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+
+#if !defined(__EMSCRIPTEN__)
+    // V pressed with Ctrl held reads the system clipboard, in that frame only
+    dtr_key_set(tc->con.keys, DTR_KEY_V, true);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'secret'"));
+    dtr_key_update(tc->con.keys, 0.016f);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+    dtr_key_set(tc->con.keys, DTR_KEY_V, false);
+    dtr_key_set(tc->con.keys, DTR_KEY_LCTRL, false);
+    dtr_key_update(tc->con.keys, 0.016f);
+
+    // So does Cmd+V, also inside a fixed update
+    dtr_key_set(tc->con.keys, DTR_KEY_RGUI, true);
+    dtr_key_update(tc->con.keys, 0.016f);
+    dtr_key_set(tc->con.keys, DTR_KEY_V, true);
+    tc->con.keys->in_fixed_update = true;
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'secret'"));
+    dtr_key_consume_presses(tc->con.keys);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+    tc->con.keys->in_fixed_update = false;
+    dtr_key_set(tc->con.keys, DTR_KEY_RGUI, false);
+    dtr_key_set(tc->con.keys, DTR_KEY_V, false);
+    dtr_key_update(tc->con.keys, 0.016f);
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'own text'"));
+
+    // The editor reads it at any time
+    tc->con.is_editor = true;
+    DTR_ASSERT(prv_eval_bool(tc, "sys.clipboardGet() === 'secret'"));
+    tc->con.is_editor = false;
+#endif
+
+    prv_teardown(tc);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    DTR_PASS();
+}
+
+/** Two carts in one process don't see each other's clipboard text */
+static void test_sys_clipboard_is_per_cart(void)
+{
+    test_ctx_t *one = prv_setup();
+    test_ctx_t *two = prv_setup();
+
+    prv_register(one, dtr_sys_api_register);
+    prv_register(two, dtr_sys_api_register);
+    prv_eval_void(one, "sys.clipboardSet('first cart')");
+    DTR_ASSERT(prv_eval_bool(one, "sys.clipboardGet() === 'first cart'"));
+    DTR_ASSERT(prv_eval_bool(two, "sys.clipboardGet() === ''"));
+    prv_teardown(two);
+    prv_teardown(one);
+    DTR_PASS();
+}
+
 static void test_sys_pause_resume(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2911,6 +3008,8 @@ int main(void)
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);
     DTR_RUN_TEST(test_sys_pause_resume);
+    DTR_RUN_TEST(test_sys_clipboard_needs_paste_shortcut);
+    DTR_RUN_TEST(test_sys_clipboard_is_per_cart);
     DTR_RUN_TEST(test_sys_time_delta);
     DTR_RUN_TEST(test_sys_log_no_crash);
     DTR_RUN_TEST(test_sys_file_io_roundtrip);

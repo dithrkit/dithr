@@ -73,6 +73,7 @@ typedef struct dtr_console {
     dtr_ui_pointer_t      ui_pointer;         /**< Which rect holds each mouse button (ui.press) */
     char   text_typed[DTR_UI_TEXT_TYPED_MAX]; /**< UTF-8 text typed this frame (ui.textField) */
     size_t text_typed_len;                    /**< Bytes in text_typed */
+    char  *clipboard;                         /**< Text the cart last set (sys.clipboardSet) */
 
     // Math PRNG state (xorshift64, per-console instance)
     uint64_t rng_state;

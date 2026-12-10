@@ -750,7 +750,13 @@ interface DithrSys {
 
     // Text Input
     textInput(enabled?: boolean): void;
+    /**
+     * The system clipboard in the frame the player presses V with Ctrl or
+     * Cmd held. At any other time, and always on the web, the text this cart
+     * last set.
+     */
     clipboardGet(): string;
+    /** Write to the system clipboard. */
     clipboardSet(text: string): void;
 
     // File I/O (sandboxed to cart directory)
