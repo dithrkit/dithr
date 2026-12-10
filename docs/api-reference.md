@@ -265,13 +265,13 @@ gfx.sset(16, 8, 7); // set it to white
 
 ### Spritesheet & flag serialization
 
-| Function    | Parameters | Returns  | Description                                                                              |
-| ----------- | ---------- | -------- | ---------------------------------------------------------------------------------------- |
-| `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data                                         |
-| `sheetLoad` | `hex`      | `bool`   | Decode a hex string into the spritesheet pixel buffer                                    |
-| `flagsData` |            | `string` | Hex-encoded string of all sprite flags                                                   |
-| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array                                           |
-| `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory; `false` for a cart file) |
+| Function    | Parameters | Returns  | Description                                                                                                                                      |
+| ----------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data                                                                                                 |
+| `sheetLoad` | `hex`      | `bool`   | Decode a hex string into the spritesheet pixel buffer. Whitespace at the end is ignored; `false`, changing nothing, if it is not the whole sheet |
+| `flagsData` |            | `string` | Hex-encoded string of all sprite flags                                                                                                           |
+| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array, as `sheetLoad` does                                                                              |
+| `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory; `false` for a cart file)                                                         |
 
 ```js
 // Round-trip the spritesheet through hex

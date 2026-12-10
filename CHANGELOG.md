@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The editor no longer saves over a project file it could not load. A
+  `map.json`, `sfx.json` or `music.json` that is not valid JSON (a merge
+  marker, a trailing comma), or a `sprites.hex`, `flags.hex` or `palette.hex`
+  of the wrong size, used to leave the editor showing an empty map or a blank
+  sheet, and the first edit wrote that over the file. The editor now says
+  which file did not load and leaves it alone until it loads or is removed;
+  on quit, edits made meanwhile are kept in `.dithr/asset-unsaved-<file>`.
+  Saving the file's text in the editor's code tab loads it into its editor.
+- `gfx.sheetLoad` and `gfx.flagsLoad` accept whitespace after the last byte,
+  as the engine's own loaders do, so a `sprites.hex` or `flags.hex` that a
+  text editor ended with a newline loads in the editor. A text that is not
+  the whole sheet now changes nothing; before, the pixels up to the first bad
+  character were written.
+- The editor keeps an asset's edits in `.dithr/asset-unsaved-<file>` on quit
+  when its file cannot be written, instead of dropping them. The copy has a
+  name of its own now: under `unsaved-<file>`, opening the asset's file in
+  the code tab took it for unsaved edits to the file's text.
+- An asset file saved from the editor's code tab is loaded into its editor
+  at once, as one changed by another program is.
+
+### Changed
+
+- Save All (Ctrl+Shift+S) in the editor writes only the assets that have
+  edits, and those with no file yet. It no longer rewrites unchanged files,
+  which re-exported a PNG sheet in the palette's colours and could write over
+  a file that had just changed on disk.
+- Undo and redo with nothing to undo no longer mark the sheet or map as
+  edited.
+
 ## 0.10.1
 
 0.10.1 is a security and bug-fix release. Upgrade if you open project folders

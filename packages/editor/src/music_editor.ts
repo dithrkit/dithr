@@ -36,6 +36,7 @@ import {
     textMid,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
 import { pushAsset } from './live.js';
@@ -166,6 +167,7 @@ function musRedo() {
  * write a copy there instead.
  */
 export function saveMusToDisk(quiet = false, path = files.music): boolean {
+    if (refuseSave(path)) return false;
     ensurePatterns();
     const all = [];
     for (let i = 0; i < 64; i++) {
@@ -187,16 +189,22 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
  * on disk, which replaces every pattern (replace).
  */
 export function loadMusFromDisk(replace = false): boolean {
+    clearUnloaded(files.music);
     const json = readText(files.music);
     if (json === undefined) return false;
     let all;
     try {
-        all = JSON.parse(json);
+        // An empty file holds no patterns, and nothing to lose
+        all = json.trim() === '' ? [] : JSON.parse(json);
     } catch {
-        status(`Bad ${files.music}`);
+        all = null;
+    }
+    if (!Array.isArray(all)) {
+        // A file that is there but is not a list of patterns is not saved over
+        markUnloaded(files.music);
+        status(`Bad ${files.music}: the editor will not save over it`, 8);
         return false;
     }
-    if (!Array.isArray(all)) return false;
     ensurePatterns();
     if (replace) {
         for (let i = 0; i < NUM_PATTERNS; i++) {

@@ -15,6 +15,7 @@ import { st } from './state.js';
 import { files, sheetIsHex } from './project.js';
 import { pushAsset } from './live.js';
 import { status } from './helpers.js';
+import { refuseSave } from './unloaded.js';
 import { disarm, ready } from './question.js';
 import { dialog, fillRect } from './layout.js';
 import { CH, CW, FG, PANELBG, TABHOV, UI_LIGHT_GREY } from './config.js';
@@ -89,6 +90,7 @@ export function renumber(col: number, idx: number, replacement: number): number 
 
 /** Save the palette; quiet and path as saveSheetToDisk. */
 export function savePaletteToDisk(quiet = false, path = files.palette): boolean {
+    if (refuseSave(path)) return false;
     const ok = writeText(path, paletteText(dev.palette()));
     if (ok && path === files.palette) {
         st.palDirty = false;

@@ -1,6 +1,6 @@
 // ─── Editor entry point (ES module) ──────────────────────────────────────────
 
-import { readText } from './fileio.js';
+import { fileExists, readText } from './fileio.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import {
@@ -52,38 +52,17 @@ import {
     updateConflict,
 } from './save.js';
 import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
-import {
-    drawNewColors,
-    loadPaletteText,
-    newColorsOpen,
-    savePaletteToDisk,
-    updateNewColors,
-} from './palette.js';
+import { drawNewColors, loadPaletteText, newColorsOpen, updateNewColors } from './palette.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, updateSettingsScreen } from './settings_screen.js';
 import { updateBrowser, drawBrowser } from './browser.js';
-import {
-    updateSpriteEditor,
-    drawSpriteEditor,
-    saveSpritesToDisk,
-    settleSprites,
-} from './sprite_editor.js';
-import {
-    updateMapEditor,
-    drawMapEditor,
-    saveMapToDisk,
-    loadMapFromDisk,
-    settleMap,
-} from './map_editor.js';
-import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
-import {
-    updateMusicEditor,
-    drawMusicEditor,
-    loadMusFromDisk,
-    saveMusToDisk,
-    syncMusic,
-} from './music_editor.js';
+import { updateSpriteEditor, drawSpriteEditor, settleSprites } from './sprite_editor.js';
+import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
+import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk } from './sfx_editor.js';
+import { updateMusicEditor, drawMusicEditor, loadMusFromDisk, syncMusic } from './music_editor.js';
+
+import { markUnloaded, unloadedPaths } from './unloaded.js';
 
 // ─── Text input event handler ────────────────────────────────────────────────
 
@@ -159,6 +138,12 @@ export function _draw(): void {
     guarded('draw', drawEditorScreen);
 }
 
+/** A project file that is there did not load: say so, and do not save over it. */
+function notLoaded(path: string): void {
+    markUnloaded(path);
+    status(`Could not load ${path}: the editor will not save over it`, 8);
+}
+
 function initEditor(): void {
     // Text is measured in the font, so it is chosen first, with the settings
     // that size the code's text and the window
@@ -176,7 +161,8 @@ function initEditor(): void {
     });
 
     // Create a default spritesheet if none was loaded from cart
-    if (gfx.sheetW() === 0 || gfx.sheetH() === 0) {
+    const noSheet = gfx.sheetW() === 0 || gfx.sheetH() === 0;
+    if (noSheet) {
         gfx.sheetCreate(128, 128, 8, 8);
     }
 
@@ -187,23 +173,36 @@ function initEditor(): void {
         // A palette.hex the cart does not name is read as the other default files are;
         // a PNG sheet quantised before it came is loaded again in its colours
         const palText = readText(files.palette);
+        // A file that is there but does not load is not saved over: see unloaded.ts
         if (palText) {
             const before = dev.palette().join();
-            if (loadPaletteText(palText) && dev.palette().join() !== before && !sheetIsHex()) {
+            if (!loadPaletteText(palText)) {
+                notLoaded(files.palette);
+            } else if (dev.palette().join() !== before && !sheetIsHex()) {
                 dev.loadSheet();
             }
         }
+        // (a file of nothing but whitespace holds nothing to lose)
         if (sheetIsHex()) {
             const hex = readText(files.sheet);
-            if (hex) gfx.sheetLoad(hex);
+            if (hex?.trim() && !gfx.sheetLoad(hex)) notLoaded(files.sheet);
+        } else if (noSheet && fileExists(files.sheet)) {
+            // A PNG sheet is the engine's to load, and it did not
+            notLoaded(files.sheet);
         }
         const flags = readText(files.flags);
-        if (flags) gfx.flagsLoad(flags);
+        if (flags?.trim() && !gfx.flagsLoad(flags)) notLoaded(files.flags);
         loadSfxFromDisk();
         loadMusFromDisk();
         if (map.width() === 0) loadMapFromDisk();
         loadPrefs();
         openFile('src/main.ts');
+        // Said last, so that it is what the status line shows when the editor opens
+        const bad = unloadedPaths();
+        if (bad.length > 0) {
+            const them = bad.length > 1 ? 'them' : 'it';
+            status(`Could not load ${bad.join(', ')}: the editor will not save over ${them}`, 10);
+        }
     }
     st.restored = false;
 }
@@ -436,17 +435,12 @@ function updateEditor(dt: number): void {
     // Save All (Ctrl+Shift+S)
     if (modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S)) {
         const saved = saveAllCode();
-        // A palette with no edits is left alone: a cart may have no palette.hex
-        // After a colour was removed the sheet goes first, as in autosave
-        if (st.palDirty && !st.palRemoved) savePaletteToDisk();
-        saveSpritesToDisk();
-        if (st.palDirty && !(st.palRemoved && st.sprDirty)) savePaletteToDisk();
-        saveMapToDisk();
-        saveSfxToDisk();
-        saveMusToDisk();
+        // The assets with edits are written, after a look at the disk, and those
+        // that have no file yet: one with no edits is as its file is
+        const assets = saveAssets(false, true);
         savePrefs();
         // A file that could not be written has said so: not "All saved" over it
-        if (saved >= 0) status('All saved');
+        if (saved >= 0 && assets) status('All saved');
         return;
     }
 

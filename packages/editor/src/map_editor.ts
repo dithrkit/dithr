@@ -39,6 +39,7 @@ import {
     textMid,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import {
     tabLayout,
     dialog,
@@ -612,11 +613,8 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
         status('Map save failed: no file for this level');
         return false;
     }
-    if (target === mapLoadFailedFile) {
-        // The map in memory is part of that file: saving it would drop the rest
-        status(`${target} did not load whole: not saved`);
-        return false;
-    }
+    // The map in memory is not that file, or only part of it: saving would drop the rest
+    if (refuseSave(target)) return false;
     const ok = writeText(target, JSON.stringify(data));
     if (!quiet || !ok) status(ok ? 'Map saved' : 'Map save failed');
     if (ok && target === own) {
@@ -626,27 +624,30 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     return ok;
 }
 
-/** The map file that could not be loaded whole, so that it is not saved over */
-let mapLoadFailedFile: string | null = null;
-
-/** Load map data from disk JSON saved by saveMapToDisk(). */
+/**
+ * Load map data from disk JSON saved by saveMapToDisk(). A file that is there
+ * but is not a map, or does not fit, is not saved over (see unloaded.ts).
+ */
 export function loadMapFromDisk() {
-    mapLoadFailedFile = null;
+    clearUnloaded(files.map);
     const json = readText(files.map);
-    if (!json) return;
+    if (!json || json.trim() === '') return;
     let data;
     try {
         data = JSON.parse(json);
     } catch {
-        status(`Bad ${files.map}`);
+        data = null;
+    }
+    if (!data || !data.width || !data.height) {
+        markUnloaded(files.map);
+        status(`Bad ${files.map}: the editor will not save over it`, 8);
         return;
     }
-    if (!data || !data.width || !data.height) return;
 
     // Create the level (includes one default tile layer)
     if (!map.create(data.width, data.height, data.name || 'map_0')) {
-        mapLoadFailedFile = files.map;
-        status(`${files.map} is too large to load`);
+        markUnloaded(files.map);
+        status(`${files.map} is too large to load`, 8);
         return;
     }
 
@@ -668,7 +669,7 @@ export function loadMapFromDisk() {
                     : map.addLayer(layer.name || `Layer ${li + 1}`);
             if (added < 0) {
                 // Out of room (too many layers, or too many tiles): keep nothing half-loaded
-                mapLoadFailedFile = files.map;
+                markUnloaded(files.map);
                 status(`${files.map} has more than fits: layer ${li + 1} not loaded`, 8);
                 return;
             }
@@ -987,16 +988,19 @@ export function updateMapEditor() {
 
     // Undo (Ctrl+Z)
     if (ctrl && key.btnp(key.Z) && !shift) {
-        undo(mapHist, applyMapOp);
-        st.mapDirty = true;
-        pushAsset('map');
+        // With nothing to undo the map is as it was: it is not saved again
+        if (undo(mapHist, applyMapOp)) {
+            st.mapDirty = true;
+            pushAsset('map');
+        }
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
     if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
-        redo(mapHist, applyMapOp);
-        st.mapDirty = true;
-        pushAsset('map');
+        if (redo(mapHist, applyMapOp)) {
+            st.mapDirty = true;
+            pushAsset('map');
+        }
     }
 
     // ── Grid toggle ──

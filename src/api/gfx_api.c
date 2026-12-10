@@ -1055,10 +1055,34 @@ static int prv_hex_val(char c)
 }
 
 /**
+ * \brief  Whether a text is exactly \p count bytes in hex, two characters each
+ *
+ * Whitespace after the last byte is allowed, as the engine's own loaders allow
+ * it: text editors end a file with a newline.
+ */
+static bool prv_hex_bytes_ok(const char *str, size_t len, size_t count)
+{
+    while (len > 0 && (str[len - 1] == '\n' || str[len - 1] == '\r' || str[len - 1] == ' ' ||
+                       str[len - 1] == '\t')) {
+        --len;
+    }
+    if (len != count * 2) {
+        return false;
+    }
+    for (size_t i = 0; i < len; ++i) {
+        if (prv_hex_val(str[i]) < 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
  * \brief  gfx.sheetLoad(hexStr) → boolean
  *
  * Decode a hex string into the current sprite sheet pixel buffer.
- * The string length must equal width×height×2.  Returns false on error.
+ * The string must hold width×height×2 hex characters; whitespace after them is
+ * ignored.  Returns false, leaving the sheet as it was, on error.
  */
 static JSValue
 js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1084,8 +1108,9 @@ js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
+    // Nothing is written unless the whole text is the sheet: a bad one leaves it as it was
     total = gfx->sheet.width * gfx->sheet.height;
-    if (str_len != (size_t)total * 2) {
+    if (!prv_hex_bytes_ok(str, str_len, (size_t)total)) {
         JS_FreeCString(ctx, str);
         return JS_FALSE;
     }
@@ -1093,10 +1118,7 @@ js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     for (int32_t i = 0; i < total; i++) {
         int hi = prv_hex_val(str[(size_t)i * 2]);
         int lo = prv_hex_val(str[(size_t)i * 2 + 1]);
-        if (hi < 0 || lo < 0) {
-            JS_FreeCString(ctx, str);
-            return JS_FALSE;
-        }
+
         gfx->sheet.pixels[i] = (uint8_t)((hi << 4) | lo);
     }
 
@@ -1167,7 +1189,7 @@ js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    if (str_len != (size_t)CONSOLE_MAX_SPRITES * 2) {
+    if (!prv_hex_bytes_ok(str, str_len, (size_t)CONSOLE_MAX_SPRITES)) {
         JS_FreeCString(ctx, str);
         return JS_FALSE;
     }
@@ -1176,10 +1198,6 @@ js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         int hic = prv_hex_val(str[(size_t)i * 2]);
         int loc = prv_hex_val(str[(size_t)i * 2 + 1]);
 
-        if (hic < 0 || loc < 0) {
-            JS_FreeCString(ctx, str);
-            return JS_FALSE;
-        }
         gfx->sheet.flags[i] = (uint8_t)((hic << 4) | loc);
     }
 

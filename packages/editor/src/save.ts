@@ -10,7 +10,7 @@
 // into the game. One with unsaved edits brings up a question: keep the
 // editor's version, or load the one on disk.
 
-import { readText, removeText, writeText } from './fileio.js';
+import { fileExists, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { CH, CW, FG, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
@@ -27,6 +27,7 @@ import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
 import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
 import { loadSharedSettings } from './settings.js';
+import { clearUnloaded, markUnloaded } from './unloaded.js';
 
 /** Seconds after an asset's last edit that it is saved. */
 export const AUTOSAVE_DELAY = 0.5;
@@ -158,31 +159,54 @@ function keptName(path: string): string {
     return `.dithr/unsaved-${normalPath(path).replace(/\//g, '-')}`;
 }
 
-/** The copy kept in .dithr of an asset's unsaved edits. */
-function keptPath(kind: SaveKind): string {
-    const file = kind === 'map' ? (currentLevelFile() ?? fileOf(kind)) : fileOf(kind);
-    return keptName(file);
+/** The file an asset is saved to: for the map, the file of the level being edited. */
+function ownFile(kind: SaveKind): string {
+    return kind === 'map' ? (currentLevelFile() ?? fileOf(kind)) : fileOf(kind);
 }
 
 /**
- * Save every asset with unsaved edits now: before Play, and on quit (quitting).
- * One waiting on a question is not written over the disk's version; on quit
- * its edits are kept in .dithr/ instead, as unsaved-<file>.
+ * The copy kept in .dithr of an asset's unsaved edits: asset-unsaved-<file>.
+ * Not the name a code file's kept edits have (unsaved-<file>): opened in the
+ * code tab, the asset's file would take the copy for edits to its text.
  */
-export function saveAssets(quitting = false): void {
+function keptPath(kind: SaveKind): string {
+    return keptName(ownFile(kind)).replace('.dithr/', '.dithr/asset-');
+}
+
+/**
+ * Save every asset with unsaved edits now: before Play, for Save All, and on
+ * quit (quitting). One waiting on a question is not written over the disk's
+ * version. On quit, the edits of one that is not written, or could not be
+ * (a file that cannot be written, or that did not load), are kept in .dithr/
+ * instead, as asset-unsaved-<file>. False if an asset with edits was not saved.
+ *
+ * missing: also write the assets with no edits that have no file yet (Save
+ * All in a new project). One with no edits that has a file is never written:
+ * it is as its file is, and writing it could only lose something (a PNG sheet
+ * is written in the palette's colours, a file may have just changed on disk).
+ */
+export function saveAssets(quitting = false, missing = false): boolean {
+    let all = true;
     // A selection being moved is put down first, or it would be saved lifted
     settleSprites();
     settleMap();
     checkFiles(true);
     for (const kind of inSaveOrder(KINDS)) {
-        if (!isDirty(kind)) continue;
-        if (kind === 'palette' && st.palRemoved && isDirty('sheet')) {
-            if (quitting) saveKind(kind, true, keptPath(kind));
+        if (!isDirty(kind)) {
+            // A cart may have no palette.hex: one is not made for it, nor a map file
+            // before there is a map
+            const wanted = kind !== 'palette' && (kind !== 'map' || map.width() > 0);
+            if (missing && wanted && !fileExists(ownFile(kind)) && !saveKind(kind, true)) {
+                all = false;
+            }
             continue;
         }
-        if (!waiting(kind)) saveKind(kind, true);
-        else if (quitting) saveKind(kind, true, keptPath(kind));
+        const held = kind === 'palette' && st.palRemoved && isDirty('sheet');
+        if (!held && !waiting(kind) && saveKind(kind, true)) continue;
+        all = false;
+        if (quitting) saveKind(kind, true, keptPath(kind));
     }
+    return all;
 }
 
 // ─── The editor's settings ───────────────────────────────────────────────────
@@ -240,15 +264,6 @@ export function savePrefs(): void {
 }
 
 // ─── Files changed on disk ───────────────────────────────────────────────────
-
-/** A project path as the host gives it: '/' between names, no "./". */
-function normalPath(path: string): string {
-    return path
-        .replace(/\\/g, '/')
-        .split('/')
-        .filter((name) => name !== '' && name !== '.')
-        .join('/');
-}
 
 /** The asset a project file holds, if it is one: any of the project's map files is a level. */
 function assetOf(path: string): SaveKind | null {
@@ -317,13 +332,18 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     const path = normalPath(file);
     const text = readText(path);
     if (text === undefined) {
+        // Nothing is left to save over
+        clearUnloaded(path);
         status(`${path} was removed`);
         return false;
     }
     if (!loadKind(kind, text, path)) {
-        status(`Could not load ${path}`);
+        // What the editor shows is not this file: it is not saved over it
+        markUnloaded(path);
+        status(`Could not load ${path}: the editor will not save over it`, 8);
         return false;
     }
+    clearUnloaded(path);
     if (kind !== 'music') pushAsset(kind);
     // The edits of a level other than the one reloaded are still to be saved
     if (kind !== 'map' || holdsEdits(kind, path) || !isDirty(kind)) setClean(kind);
@@ -389,6 +409,19 @@ function onFilesChanged(paths: string[]): void {
 }
 
 /**
+ * The code tab saved a project file. The host does not report the editor's own
+ * writes as changes on disk, so an asset's file is taken in here: loaded again,
+ * or asked about if the asset has unsaved edits. This is also how a file that
+ * did not load is fixed from inside the editor.
+ */
+export function codeSaved(path: string): void {
+    const kind = assetOf(path);
+    if (!kind) return;
+    if (!holdsEdits(kind, path)) reloadAsset(kind, path);
+    else if (!hasConflict(path)) conflicts.push(normalPath(path));
+}
+
+/**
  * Change a project file the editor writes outside its code buffers, such as
  * cart.json's editor section: edit gets its text and gives the new text, or
  * null to leave it. Not while it is open with unsaved edits or asked about;
@@ -446,14 +479,18 @@ function answer(load: boolean): void {
         return;
     }
     if (load) {
-        // An asset that could not be loaded keeps the editor's version, which autosave writes
+        // An asset that could not be loaded keeps the editor's version, which is not
+        // saved over the file while it does not load
         if (kind) reloadAsset(kind, path);
         else if (idx >= 0) reloadCode(idx);
         return;
     }
-    // The editor's version: an asset is written now, code at the next Ctrl+S
-    if (kind) saveKind(kind, false);
-    else status(`Kept your edits to ${path}: Ctrl+S writes them`);
+    // The editor's version: an asset is written now, code at the next Ctrl+S.
+    // Asked for by name, it is written even over a file that had not loaded
+    if (kind) {
+        clearUnloaded(path);
+        saveKind(kind, false);
+    } else status(`Kept your edits to ${path}: Ctrl+S writes them`);
 }
 
 /** Edits kept from an earlier session that the person is asked about, by path. */

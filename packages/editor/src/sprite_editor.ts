@@ -35,6 +35,7 @@ import {
     CAP_H,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { refuseSave } from './unloaded.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import {
     screenLayout,
@@ -611,6 +612,7 @@ function handleSelection(
  * it fails, as autosave does. path: write a copy there instead.
  */
 export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
+    if (refuseSave(path)) return false;
     const ok = sheetIsHex() ? writeText(path, gfx.sheetData()) : gfx.exportPNG(path);
     if (ok && path === files.sheet) st.sprDirty = false;
     if (!quiet || !ok) status(ok ? 'Sprites saved' : `Could not save ${path}`);
@@ -619,6 +621,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
 
 /** Save the sprite flags; as saveSheetToDisk. */
 export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
+    if (refuseSave(path)) return false;
     const ok = writeText(path, gfx.flagsData());
     if (ok && path === files.flags) st.flagsDirty = false;
     if (!quiet || !ok) status(ok ? 'Flags saved' : `Could not save ${path}`);
@@ -1007,22 +1010,27 @@ export function updateSpriteEditor(dt: number) {
 
     // Undo (Ctrl+Z)
     if (ctrl && key.btnp(key.Z) && !shift) {
-        undo(sprHist, (op) => {
+        const undone = undo(sprHist, (op) => {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
         });
-        st.sprDirty = true;
-        pushAsset('sheet');
+        // With nothing to undo the sheet is as it was: it is not saved again
+        if (undone) {
+            st.sprDirty = true;
+            pushAsset('sheet');
+        }
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
     if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
-        redo(sprHist, (op) => {
+        const redone = redo(sprHist, (op) => {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
         });
-        st.sprDirty = true;
-        pushAsset('sheet');
+        if (redone) {
+            st.sprDirty = true;
+            pushAsset('sheet');
+        }
     }
 
     // Save sprite sheet to disk (Ctrl+S)
@@ -1031,7 +1039,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Export sprite sheet as PNG (Ctrl+Shift+E)
-    if (ctrl && shift && key.btnp(key.E)) {
+    if (ctrl && shift && key.btnp(key.E) && !refuseSave('spritesheet.png')) {
         const ok = gfx.exportPNG('spritesheet.png');
         status(ok ? 'Exported spritesheet.png' : 'Export failed');
     }
