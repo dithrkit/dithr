@@ -831,7 +831,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                                                  con->cart->code_path,
                                                  full,
                                                  sizeof(full)) ||
-                            !SDL_SaveFile(full, con->cart->code, con->cart->code_len)) {
+                            !dtr_cart_fs_save_atomic(full, con->cart->code, con->cart->code_len)) {
                             SDL_Log(
                                 "hot-reload: undo — failed to write %s: %s", full, SDL_GetError());
                         }

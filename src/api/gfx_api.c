@@ -1221,7 +1221,8 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     // Only inside the cart's folder: not outside it, and not into a cart file
     if (dtr_cart_fs_is_archive(con->cart) ||
-        !dtr_cart_fs_resolve(con->cart->base_path, rel, full, sizeof(full))) {
+        !dtr_cart_fs_resolve_for(
+            con->cart, rel, DTR_CART_FS_WRITE, con->is_editor, full, sizeof(full))) {
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }

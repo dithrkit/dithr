@@ -8,6 +8,7 @@
  */
 
 #include "../cart.h"
+#include "../cart_fs.h"
 #include "../graphics.h"
 #include "../host.h"
 #include "api_common.h"
@@ -522,7 +523,7 @@ static JSValue js_dev_settings(JSContext *ctx, JSValueConst this_val, int argc, 
         if (text == NULL) {
             return JS_EXCEPTION;
         }
-        saved = SDL_SaveFile(path, text, len);
+        saved = dtr_cart_fs_save_atomic(path, text, len);
         JS_FreeCString(ctx, text);
         return JS_NewBool(ctx, saved);
     }
