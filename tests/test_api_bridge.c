@@ -1336,7 +1336,8 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
     // Fill the pool, finish only the first, and reuse its slot with no tick in between
     prv_eval_void(tc,
                   "globalThis.n = 0;"
-                  "var first = tween.start(0, 1, 0.1); first.done.then(function(){ n++; });"
+                  "var first = tween.start(0, 1, 0.1); first.done.then(function(v){ n++; "
+                  "globalThis.pv = v === first.id; });"
                   "tween.tick(0.2);"
                   "for (var i = 1; i < 64; i++) tween.start(0, 1, 100).done.catch(function(){});"
                   "var again = tween.start(0, 1, 1);"
@@ -1344,6 +1345,7 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
                   "again.done.catch(function(){});");
     dtr_runtime_drain_jobs(tc->rt);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "n"), 1);
+    DTR_ASSERT(prv_eval_bool(tc, "pv")); // resolves with the handle's id
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "reused"), 0);
     DTR_ASSERT(!prv_eval_bool(tc, "stale")); // same slot, but a different handle
     prv_eval_void(tc, "tween.cancelAll()");

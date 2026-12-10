@@ -1643,7 +1643,12 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         case SDL_EVENT_WINDOW_HIDDEN:
         case SDL_EVENT_WILL_ENTER_BACKGROUND:
         case SDL_EVENT_TERMINATING:
-            // A hidden tab or a backgrounded app may never run another frame: save now
+            /*
+             * A hidden tab or a backgrounded app may never run another frame: save now.
+             * Under SDL main callbacks only TERMINATING and the background events are
+             * dispatched at once; WINDOW_HIDDEN is queued and arrives with the next event
+             * pass, so the end-of-frame flush is what covers a tab hidden right after a save.
+             */
             for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
                 dtr_console_t *prog_con = host->programs[idx].con;
 

@@ -15,6 +15,9 @@
 /** Largest map side gfx.tilemap accepts, in tiles. */
 #define PRV_TILEMAP_MAX_DIM 4096
 
+/** Largest tile side gfx.tilemap accepts, in pixels. */
+#define PRV_TILEMAP_MAX_TILE 256
+
 /**
  * Bytes of a Uint8Array or Uint8ClampedArray, or NULL for anything else.
  * Never leaves an exception pending.
@@ -185,8 +188,15 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
     map_h  = dtr_api_opt_int(ctx, argc, argv, 2, 0);
     tile_w = dtr_api_opt_int(ctx, argc, argv, 4, 8);
     tile_h = dtr_api_opt_int(ctx, argc, argv, 5, 8);
+    // A throwing valueOf on a size leaves its exception pending: hand it to the caller
+    if (JS_HasException(ctx)) {
+        return JS_EXCEPTION;
+    }
 
     if (map_w <= 0 || map_h <= 0 || tile_w <= 0 || tile_h <= 0) {
+        return JS_UNDEFINED;
+    }
+    if (tile_w > PRV_TILEMAP_MAX_TILE || tile_h > PRV_TILEMAP_MAX_TILE) {
         return JS_UNDEFINED;
     }
     if (map_w > PRV_TILEMAP_MAX_DIM || map_h > PRV_TILEMAP_MAX_DIM) {

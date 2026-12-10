@@ -124,6 +124,10 @@ dtr_ease_t dtr_ease_from_name(const char *name)
     return DTR_EASE_LINEAR;
 }
 
+// A handle holds the slot index in its low byte
+_Static_assert(CONSOLE_MAX_TWEENS <= 256, "tween handles keep the slot in 8 bits");
+_Static_assert(CONSOLE_MAX_TWEEN_SEQS <= 256, "sequence handles keep the slot in 8 bits");
+
 // Generations are kept to 22 bits so a handle (idx | gen << 8) stays a positive int32
 #define PRV_GEN_MASK 0x3FFFFFu
 

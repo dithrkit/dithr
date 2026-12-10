@@ -364,6 +364,24 @@ static void test_spr_rot_right_angles_are_exact(void)
     DTR_PASS();
 }
 
+static void test_spr_affine_infinite_basis_stays_bounded(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+    const float     inf = 1.0e30f * 1.0e30f;
+    const float     nan = inf - inf;
+
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, 4.0f, 4.0f, inf, 0.0f);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, 4.0f, 4.0f, 0.0f, -inf);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, 4.0f, 4.0f, nan, 1.0f);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, nan, inf, 1.0f, 0.0f);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, inf, 4, 4);
+    // Nothing legitimate maps onto the sprite: no clip-rect-sized fill
+    DTR_ASSERT(prv_count_drawn(gfx) < 64);
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_spr_rot_pivot_minus_one_is_centre(void)
 {
     dtr_graphics_t *gfx = prv_create();
@@ -408,5 +426,6 @@ int main(void)
     DTR_RUN_TEST(test_spr_rot_right_angles_are_exact);
     DTR_RUN_TEST(test_spr_affine_scale_footprint);
     DTR_RUN_TEST(test_spr_rot_pivot_minus_one_is_centre);
+    DTR_RUN_TEST(test_spr_affine_infinite_basis_stays_bounded);
     DTR_TEST_END();
 }

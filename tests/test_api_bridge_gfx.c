@@ -583,6 +583,29 @@ static void test_gfx_tilemap_buffer_freed_by_cart_js(void)
                   "gfx.tilemap(tl, 2, 2, cbuf, 8, 8)");
     DTR_ASSERT(!JS_HasException(ctx));
 
+    // A throwing size is an exception for the caller too, not one left pending
+    DTR_ASSERT(prv_eval_bool(
+        tc,
+        "(function(){"
+        "  var bad = { valueOf() { throw 9; } };"
+        "  var names = [[bad, 2, 2], [2, bad, 2], [2, 2, bad]];"
+        "  for (var i = 0; i < 3; i++) {"
+        "    var a = names[i];"
+        "    try { gfx.tilemap([1, 1, 1, 1], a[0], a[1], [0, 5], a[2], 8); return false; }"
+        "    catch (e) { if (e !== 9) return false; }"
+        "  }"
+        "  try { gfx.tilemap([1, 1, 1, 1], 2, 2, [0, 5], 8, bad); return false; }"
+        "  catch (e) { return e === 9; }"
+        "})()"));
+    DTR_ASSERT(!JS_HasException(ctx));
+
+    // A huge tile size is refused instead of looping for seconds
+    prv_eval_void(tc, "gfx.cls(0); gfx.tilemap([1, 1, 1, 1], 2, 2, [0, 5], 1 << 30, 1 << 30)");
+    prv_eval_void(tc, "gfx.tilemap([1, 1, 1, 1], 2, 2, [0, 5], 257, 8)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
+    prv_eval_void(tc, "gfx.tilemap([1], 1, 1, [0, 5], 16, 16)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 5);
+
     // A throwing element reaches the caller as an exception, none left pending
     DTR_ASSERT(
         prv_eval_bool(tc,

@@ -187,7 +187,7 @@ static void prv_resolve_finished(JSContext *ctx)
                 JSValue id_val;
                 JSValue ret;
 
-                id_val = JS_NewInt32(ctx, idx);
+                id_val = JS_NewInt32(ctx, dtr_tween_handle(twn, idx));
                 ret    = JS_Call(ctx, prv_promises(ctx)->resolve[idx], JS_UNDEFINED, 1, &id_val);
                 if (JS_IsException(ret)) {
                     JS_FreeValue(ctx, JS_GetException(ctx));

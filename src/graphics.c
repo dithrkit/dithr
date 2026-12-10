@@ -2878,10 +2878,14 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
     int32_t        d_y1;
     int32_t        vis_x0;
     int32_t        vis_y0;
+    float          tile_wf;
+    float          tile_hf;
 
-    sht_w = gfx->sheet.width;
-    cam_x = gfx->camera_x;
-    cam_y = gfx->camera_y;
+    sht_w   = gfx->sheet.width;
+    tile_wf = (float)tile_w;
+    tile_hf = (float)tile_h;
+    cam_x   = gfx->camera_x;
+    cam_y   = gfx->camera_y;
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
     fb_w   = gfx->width;
     pat    = gfx->fill_pattern;
@@ -2926,9 +2930,9 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
 
     // Clamped so a huge scale can't make the int32 conversion undefined
     d_x0 = (int32_t)floorf(prv_clamp_screen_f(min_dx));
-    d_x1 = (int32_t)ceilf(prv_clamp_screen_f(max_dx));
+    d_x1 = (int32_t)ceilf(prv_clamp_screen_f(max_dx)) - 1;
     d_y0 = (int32_t)floorf(prv_clamp_screen_f(min_dy));
-    d_y1 = (int32_t)ceilf(prv_clamp_screen_f(max_dy));
+    d_y1 = (int32_t)ceilf(prv_clamp_screen_f(max_dy)) - 1;
 
     /*
      * Clip to screen. Exact (not saturated) screen coordinates: the offsets
@@ -2987,16 +2991,12 @@ static void prv_spr_xform(dtr_graphics_t *gfx,
             fx = inv_a * (float)dx_val + base_fx;
             fy = -inv_b * (float)dx_val + base_fy;
 
-            // Anything below 0 is outside the sprite; truncating -0.5 would land on column 0
-            if (fx < 0.0f || fy < 0.0f) {
+            // Inside the sprite, tested in float: also rejects NaN before the conversion
+            if (!(fx >= 0.0f && fy >= 0.0f && fx < tile_wf && fy < tile_hf)) {
                 continue;
             }
             src_x = (int32_t)fx;
             src_y = (int32_t)fy;
-
-            if (src_x < 0 || src_x >= tile_w || src_y < 0 || src_y >= tile_h) {
-                continue;
-            }
 
             col = gfx->sheet.pixels[(sy0 + src_y) * sht_w + (sx0 + src_x)];
             if (transp[col]) {
