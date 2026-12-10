@@ -26,23 +26,35 @@ const VERSION = "v?\\d+(?:\\.(?:\\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A
 const COMPARATOR = `(?:[\\^~]|[<>]=?|=)?\\s?${VERSION}`;
 const RANGE = `${COMPARATOR}(?:\\s+${COMPARATOR}|\\s+-\\s+${VERSION})*`;
 const SEMVER = new RegExp(`^(?:[*xX]|${RANGE}(?:\\s*\\|\\|\\s*${RANGE})*)$`);
-const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
+// No "." in a tag: npm reads a spec that ends in .tgz or .tar as a file
+const DIST_TAG = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
+const TARBALL = /\.(?:tgz|tar|tar\.gz)$/i;
+const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 // Words npm reads as the start of a non-registry spec
 const NOT_A_TAG = /^(?:file|link|git|github|gitlab|bitbucket|gist|workspace|npm|http|https|ssh)$/i;
 
 /** A registry version range or dist-tag, and nothing else */
 function isRegistrySpec(spec) {
     if (typeof spec !== "string" || spec.length > 100) return false;
+    // The whole spec or any token of it ending like a tarball is a file to npm
+    if (TARBALL.test(spec) || spec.split(/\s+|\|\|/).some((token) => TARBALL.test(token))) {
+        return false;
+    }
     if (SEMVER.test(spec)) return true;
     return DIST_TAG.test(spec) && !NOT_A_TAG.test(spec);
 }
 
+const SDK_NAME = "@dithrkit/sdk";
+
 /**
  * @param {string} text  The cart's package.json
- * @returns {{ data: string | null, dropped: string[] }}  The rewritten file
- *   (null when the cart's could not be read at all) and what it leaves out
+ * @param {string} [sdkVersion]  When given, the project's package.json gets
+ *   `@dithrkit/sdk` at this version unless it names it already
+ * @returns {{ data: string | null, dropped: string[], addedSdk?: boolean }}
+ *   The rewritten file (null when the cart's could not be read at all) and
+ *   what it leaves out
  */
-function rewritePackageJson(text) {
+function rewritePackageJson(text, sdkVersion) {
     const dropped = [];
     let pkg;
     try {
@@ -61,7 +73,7 @@ function rewritePackageJson(text) {
         else dropped.push(key);
     };
     keep("name", (v) => typeof v === "string" && NAME.test(v) && v.length <= 214);
-    keep("version", (v) => typeof v === "string" && SEMVER.test(v) && /^v?\d/.test(v));
+    keep("version", (v) => typeof v === "string" && PLAIN_VERSION.test(v) && !TARBALL.test(v));
     keep("description", (v) => typeof v === "string" && v.length <= 500);
     keep("private", (v) => typeof v === "boolean");
     keep("type", (v) => v === "module" || v === "commonjs");
@@ -111,11 +123,28 @@ function rewritePackageJson(text) {
         }
     }
 
-    const handled = new Set([...Object.keys(out), ...dropped.map((d) => d.split(".")[0])]);
+    // Without the SDK in the project, `npx dithrkit` could fetch the registry's
+    // package of that name instead
+    let addedSdk = false;
+    if (sdkVersion) {
+        const has = (table) => out[table] && Object.hasOwn(out[table], SDK_NAME);
+        if (!has("dependencies") && !has("devDependencies")) {
+            out.devDependencies = { ...out.devDependencies, [SDK_NAME]: `^${sdkVersion}` };
+            addedSdk = true;
+        }
+    }
+
+    const handled = new Set([
+        ...Object.keys(out),
+        ...dropped.map((d) => d.split(".")[0]),
+        "gypfile",
+    ]);
     for (const key of Object.keys(pkg)) {
         if (!handled.has(key) && key !== "scripts") dropped.push(key);
     }
-    return { data: JSON.stringify(out), dropped };
+    // Never let npm run node-gyp for a binding.gyp the project might hold
+    out.gypfile = false;
+    return { data: JSON.stringify(out), dropped, addedSdk };
 }
 
 module.exports = {

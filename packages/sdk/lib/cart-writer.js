@@ -21,9 +21,17 @@ const MAX_NAME_BYTES = 255;
 // unpacked into a project again
 const SOURCE_ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.json"];
 
+// Default-ignorable code points: soft hyphen, combining grapheme joiner, Arabic
+// letter mark, Hangul fillers, Mongolian and zero-width/bidi/format controls,
+// word joiner and invisible operators, variation selectors, BOM, specials, tags
+const INVISIBLE =
+    /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8]|[\u{e0000}-\u{e0fff}]/u;
+
 /**
  * Why the engine would refuse an entry name, or null if it accepts it.
- * Mirrors dtr_cart_zip_name_ok in src/cart_zip.c.
+ * Mirrors dtr_cart_zip_name_ok in src/cart_zip.c, and refuses more: names that
+ * some file systems read as another name (a trailing dot or space, invisible
+ * characters that HFS+ ignores), which the engine, never writing, may accept.
  *
  * @param {string} name
  * @returns {string | null}
@@ -40,7 +48,10 @@ function nameProblem(name) {
     if (name.includes("..")) return "has ..";
     for (const segment of name.split("/")) {
         if (segment === "" || segment === ".") return "has an empty or . folder";
+        // Windows drops a trailing dot or space, so "build." is "build" there
+        if (/[. ]$/.test(segment)) return "has a name ending in . or a space";
     }
+    if (INVISIBLE.test(name)) return "has an invisible character";
     return null;
 }
 

@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { CART_FORMAT, foldName, isExcluded } = require("../cart-files.js");
 const { formatJson } = require("../json-format.js");
-const { rewritePackageJson } = require("../package-rewrite.js");
+const { rewritePackageJson, TEMPLATE_SCRIPTS } = require("../package-rewrite.js");
+const { version: SDK_VERSION } = require("../../package.json");
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -89,6 +90,21 @@ for (const entry of entries) {
     }
 }
 
+// Files that make a tool run code the cart brought: the linter and formatter
+// load their config from the nearest folder up, node-gyp builds a binding.gyp,
+// and package managers read their workspace and settings files. SDK exports
+// never hold them, so a cart that does is refused.
+const TOOL_CONFIG =
+    /^(?:eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)|prettier\.config\.(?:js|mjs|cjs|ts|mts|cts)|binding\.gyp|pnpm-workspace\.yaml|bunfig\.toml|\.yarnrc(?:\.yml)?|\.pnpmfile\.cjs)$/;
+for (const entry of entries) {
+    if (TOOL_CONFIG.test(foldName(entry.name.split("/").pop()))) {
+        stop(
+            `Cannot unpack ${cartFile}: it holds ${JSON.stringify(entry.name)}, ` +
+                "a tool configuration that would run code from the cart.",
+        );
+    }
+}
+
 // What an install would fetch and run is set by package.json and the lock
 // file, so neither is trusted: lock files are never written (npm resolves each
 // name from the registry afresh), and package.json is rebuilt from the few
@@ -103,12 +119,19 @@ const LOCK_FILES = new Set([
 ]);
 const leftOut = [];
 const written = [];
+let rootScripts = null; // the scripts of the package.json written at the root
+const ROOT_DATA = new Set([".json", ".hex", ".png", ".wav", ".ogg"]);
+const ROOT_DOCS = /^(?:readme|licen[cs]e|credits|changelog|notice|authors)(?:\.(?:md|txt))?$/;
 for (const entry of entries) {
     const base = foldName(entry.name.split("/").pop());
+    const atRoot = !entry.name.includes("/");
     if (!entry.isDir && LOCK_FILES.has(base)) {
         leftOut.push(`${entry.name} left out; npm install makes a new one`);
     } else if (!entry.isDir && base === "package.json") {
-        const { data, dropped } = rewritePackageJson(entry.data.toString("utf-8"));
+        const { data, dropped, addedSdk } = rewritePackageJson(
+            entry.data.toString("utf-8"),
+            atRoot ? SDK_VERSION : undefined,
+        );
         if (data === null) {
             leftOut.push(`${entry.name} left out: it can't be read`);
             continue;
@@ -116,10 +139,24 @@ for (const entry of entries) {
         if (dropped.length > 0) {
             leftOut.push(`${entry.name}: left out ${dropped.join(", ")}`);
         }
+        if (addedSdk) {
+            leftOut.push(`${entry.name}: added @dithrkit/sdk ^${SDK_VERSION} to devDependencies`);
+        }
+        if (atRoot) rootScripts = JSON.parse(data).scripts ?? {};
         written.push({ ...entry, data: Buffer.from(formatJson(JSON.parse(data))) });
+    } else if (!entry.isDir && atRoot && !rootFileAllowed(entry.name, base)) {
+        leftOut.push(`${entry.name} left out: not a file a cart needs at its root`);
     } else {
         written.push(entry);
     }
+}
+
+/** Whether a file at the project's root may be written (the rest is left out) */
+function rootFileAllowed(name, base) {
+    if (base === "cart.json" || base === "tsconfig.json" || ROOT_DOCS.test(base)) return true;
+    if (ROOT_DATA.has(path.extname(base))) return true;
+    // Code at the root only when cart.json names it as the cart's code
+    return name === cart.code && path.extname(base) === ".js";
 }
 
 let outStat = null;
@@ -163,6 +200,8 @@ function diskProblem(root) {
     for (const entry of fs.readdirSync(root, { recursive: true })) {
         const rel = String(entry).split(path.sep).join("/");
         if (isExcluded(rel)) return rel;
+        const base = foldName(rel.split("/").pop());
+        if (LOCK_FILES.has(base) || TOOL_CONFIG.test(base)) return rel;
     }
     return null;
 }
@@ -188,6 +227,15 @@ try {
             fs.mkdirSync(path.dirname(target), { recursive: true });
             // "wx": never through anything already there, such as a link
             fs.writeFileSync(target, entry.data, { flag: "wx" });
+        }
+    }
+    // Read back what is on disk: two names that one file system treats as the
+    // same would show up as one file holding the other's bytes
+    for (const { entry, target } of targets) {
+        if (!entry.isDir && !fs.readFileSync(target).equals(entry.data)) {
+            refuse(
+                `Cannot unpack ${cartFile}: ${JSON.stringify(entry.name)} did not read back as written.`,
+            );
         }
     }
     const problem = diskProblem(staging);
@@ -224,4 +272,10 @@ console.log("Before installing anything, read package.json: an install can run i
 console.log("Then:");
 console.log(`  cd ${shown.includes(" ") ? JSON.stringify(shown) : shown}`);
 console.log("  npm install");
-console.log("  npx dithrkit dev");
+// Never a bare `npx dithrkit`: without the SDK installed, npx could fetch the
+// registry's package of that name
+console.log(
+    rootScripts && rootScripts.start === TEMPLATE_SCRIPTS.start
+        ? "  npm start"
+        : "  npx --no-install dithrkit dev",
+);

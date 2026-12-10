@@ -11,6 +11,7 @@ const test = require("node:test");
 
 const { buildSync } = require("../lib/build-helper.js");
 const { isRegistrySpec } = require("../lib/package-rewrite.js");
+const { version: SDK_VERSION } = require("../package.json");
 const { rawZip } = require("./raw-zip.js");
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
@@ -45,7 +46,14 @@ function unpackedPackage(t, files) {
     const result = unpack(work, files, out);
     assert.equal(result.status, 0, result.stderr);
     const text = fs.readFileSync(path.join(out, "package.json"), "utf-8");
-    return { out, result, pkg: JSON.parse(text) };
+    const pkg = JSON.parse(text);
+    // What every unpack adds (checked in unpack-hardening.test.js)
+    delete pkg.gypfile;
+    if (pkg.devDependencies?.["@dithrkit/sdk"] === `^${SDK_VERSION}`) {
+        delete pkg.devDependencies["@dithrkit/sdk"];
+        if (Object.keys(pkg.devDependencies).length === 0) delete pkg.devDependencies;
+    }
+    return { out, result, pkg };
 }
 
 // A lock whose registry address names a different package than its key
@@ -196,7 +204,7 @@ test("a nested package.json is rewritten too, and an unreadable one is left out"
         "assets/bad/package.json": "{ nope",
     });
     const kit = fs.readFileSync(path.join(out, "assets", "kit", "package.json"), "utf-8");
-    assert.deepEqual(JSON.parse(kit), { name: "@dithrkit/sdk" });
+    assert.deepEqual(JSON.parse(kit), { name: "@dithrkit/sdk", gypfile: false });
     assert.ok(!fs.existsSync(path.join(out, "assets", "bad", "package.json")));
 });
 
@@ -211,7 +219,7 @@ test("a created project keeps its package.json through export and unpack, withou
     const result = dithrkit(work, "unpack", path.join(project, "build", "game.dithr"), out);
     assert.equal(result.status, 0, result.stderr);
     const unpacked = fs.readFileSync(path.join(out, "package.json"), "utf-8");
-    assert.deepEqual(JSON.parse(unpacked), original);
+    assert.deepEqual(JSON.parse(unpacked), { ...original, gypfile: false });
     assert.ok(!fs.existsSync(path.join(out, "package-lock.json")));
     assert.ok(fs.existsSync(path.join(out, "src", "main.ts")));
     assert.ok(result.stdout.includes("package-lock.json left out"));

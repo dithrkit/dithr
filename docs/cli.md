@@ -238,10 +238,20 @@ cart's: it keeps `name`, `version`, `description`, `private`, `type`, `license`
 and `author`; the `scripts` that are exactly the ones `dithrkit create` writes;
 `allowScripts` when it is exactly the template's; and the entries of
 `dependencies` and `devDependencies` whose value is a plain registry version
-range or dist-tag. Everything else is left out, such as `workspaces`,
-`overrides`, `peerDependencies`, `optionalDependencies`, `bin`, other scripts, and
-dependencies that name a URL, path, git repository or `npm:` alias. Unpack
-prints what it left out. A cart made by `dithrkit create` and exported with
+range or dist-tag (a tag has no `.`, and nothing that ends in `.tgz` or `.tar`).
+It writes `"gypfile": false`, and adds `@dithrkit/sdk` to `devDependencies` when
+the cart names none, so `npx dithrkit` can only be this SDK. Everything else is
+left out, such as `workspaces`, `overrides`, `peerDependencies`,
+`optionalDependencies`, `bin`, other scripts, and dependencies that name a URL,
+path, tarball, git repository or `npm:` alias. At the project's root unpack
+writes only `cart.json`, `package.json`, `tsconfig.json`, README, LICENSE and
+similar notes, files ending in `.json`, `.hex`, `.png`, `.wav` or `.ogg`, and the
+`.js` file `cart.json` names as the code; any other root file is left out.
+Unpack prints what it left out. It refuses a cart that holds a tool
+configuration, `eslint.config.*`, `prettier.config.*`, `binding.gyp`,
+`pnpm-workspace.yaml` or `bunfig.toml`, anywhere, and names that a file system
+could read as another name (ending in `.` or a space, or holding an invisible
+character). A cart made by `dithrkit create` and exported with
 `dithrkit export` unpacks to the same `package.json` (add your own scripts
 back if you need them).
 
@@ -251,7 +261,7 @@ install scripts. Read `package.json` first, then:
 ```bash
 cd game
 npm install
-npx dithrkit dev
+npm start
 ```
 
 `dithrkit dev` and `dithr-dev --editor` open project folders only. Given a
