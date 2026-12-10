@@ -1176,7 +1176,7 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     dtr_gfx_rectfill(g, wx, wy, wx + ww - 1, wy + 8 + gh + 1, DTR_OVERLAY_BLACK);
 
     // FPS label, in the xs font whatever size the editor draws its interface in
-    SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)con->fps_smooth);
+    SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)(con->fps_smooth + 0.5f));
     font_size = g->font_size;
     dtr_gfx_font_size(g, DTR_FONT_SIZE_XS);
     dtr_gfx_print(g, buf, wx + 2, wy + 1, DTR_OVERLAY_WHITE);

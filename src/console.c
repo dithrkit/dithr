@@ -1221,6 +1221,41 @@ static void prv_idle_frame_input(dtr_console_t *con)
     prv_end_frame_input(con);
 }
 
+// Frame times within 2 ms of whole frames are rounded to them, up to 4 frames
+#define PRV_SNAP_TOLERANCE  0.002f
+#define PRV_SNAP_MAX_FRAMES 4
+
+float dtr_console_snap_delta(float raw, int32_t fps, float *residue)
+{
+    float   period;
+    float   total;
+    float   tolerance;
+    float   off;
+    int32_t frames;
+
+    if (fps < 1 || raw < 0.0f) {
+        *residue = 0.0f;
+        return raw;
+    }
+    period    = 1.0f / (float)fps;
+    total     = raw + *residue;
+    frames    = (int32_t)((total / period) + 0.5f);
+    tolerance = PRV_SNAP_TOLERANCE;
+    if (tolerance > period * 0.25f) {
+        tolerance = period * 0.25f;
+    }
+    if (frames < 1) {
+        frames = 1;
+    }
+    off = total - (period * (float)frames);
+    if (frames > PRV_SNAP_MAX_FRAMES || off > tolerance || off < -tolerance) {
+        *residue = 0.0f;
+        return total;
+    }
+    *residue = off;
+    return period * (float)frames;
+}
+
 void dtr_console_iterate(dtr_console_t *con)
 {
     uint64_t now;
@@ -1235,6 +1270,7 @@ void dtr_console_iterate(dtr_console_t *con)
     now            = SDL_GetPerformanceCounter();
     con->delta     = (float)(now - con->time_prev) / freq;
     con->time_prev = now;
+    con->delta     = dtr_console_snap_delta(con->delta, con->target_fps, &con->delta_residue);
 
     /*
      * A hidden tab, a sleep or a reload must not hand the cart the whole gap.
