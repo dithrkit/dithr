@@ -79,7 +79,9 @@ static const char *const CART_FILES[] = {
     ".dithr/unsaved-sfx.json",
     ".dithr/unsaved-src-main.ts",
     "a.json",
+    "b.json",
     "level_1.json",
+    "sounds.json",
     ".dithr",
     "palette.hex",
     "sheet.png",
@@ -2282,6 +2284,7 @@ static void test_editor_settings(void)
     // ... and when the editor itself saves cart.json, which the host does not report
     (void)prv_js(editor,
                  "st.fname = 'cart.json';"
+                 "st.dirty = true;"
                  "st.buf = ['{\"code\": \"dist/main.js\", \"editor\": {\"indent\": 4}}']; 0");
     prv_host_ctrl(host, SDL_SCANCODE_S, false);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.indentSetting(), st.msg].join()"),
@@ -2789,7 +2792,7 @@ static void test_quit_keeps_unsaved_code(void)
     (void)prv_js(editor, "st.buf[0] = '// kept'; st.dirty = true; 0");
     dtr_host_destroy(host);
     DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// score keeper", 15) == 0);
-    DTR_ASSERT(strncmp(prv_file(".dithr/unsaved-src-main.ts"), "// kept", 7) == 0);
+    DTR_ASSERT(strstr(prv_file(".dithr/unsaved-src-main.ts"), "\"text\":\"// kept") != NULL);
 
     // Opened again, the edits are back and still unsaved
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -2863,6 +2866,326 @@ static void test_conflict_is_not_answered_by_typing(void)
     DTR_PASS();
 }
 
+// Edits kept at quit come back only to the file they were made to; else the person is asked
+static void test_kept_edits_follow_their_file(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    (void)prv_js(editor, "st.buf[0] = '// kept'; st.dirty = true; 0");
+    dtr_host_destroy(host);
+    DTR_ASSERT(strstr(prv_file(".dithr/unsaved-src-main.ts"), "\"base\":") != NULL);
+
+    // The file changed in the meantime: its text is shown, and the kept edits are offered
+    prv_save("src/main.ts", "// from git\nlet score = 3;\n");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.buf[0] + ',' + st.dirty"),
+                      "true,// from git,false");
+    // L loads the disk's text for good: the kept copy is gone
+    prv_host_tap(host, SDL_SCANCODE_L);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.buf[0] + ',' + st.dirty"),
+                      "false,// from git,false");
+    DTR_ASSERT_EQ_STR(prv_file(".dithr/unsaved-src-main.ts"), "");
+    // Edited again and left, the file changed again: K brings the kept edits back, unsaved
+    (void)prv_js(editor, "st.buf[0] = '// kept again'; st.dirty = true; 0");
+    dtr_host_destroy(host);
+    prv_save("src/main.ts", "// from git again\n");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.buf[0]"), "true,// from git again");
+    prv_host_tap(host, SDL_SCANCODE_K);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.buf[0] + ',' + st.dirty"),
+                      "false,// kept again,true");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+static const char LEVEL_B[] = "{\"name\":\"beta\",\"width\":2,\"height\":2,\"tileW\":8,\"tileH\":8,"
+                              "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\","
+                              "\"data\":[1,1,1,1]}]}";
+
+// A level other than the first is loaded again when its file changes on disk
+static void test_level_file_changes_on_disk(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\", \"b.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    prv_save("b.json", LEVEL_B);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.levels().join()"), "alpha,beta");
+
+    // The second level, renamed and made bigger by another program
+    prv_save("b.json",
+             "{\"name\":\"gamma\",\"width\":4,\"height\":1,\"tileW\":8,\"tileH\":8,"
+             "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\","
+             "\"data\":[2,2,2,2]}]}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.levels().join()"), "alpha,gamma");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.load('gamma') + ',' + map.width()"), "true,4");
+    // The editor saves it to the file it came from, under the new name
+    DTR_ASSERT_EQ_STR(prv_js(editor, "currentLevelFile()"), "b.json");
+
+    // Level files are never named for a file of the project
+    DTR_ASSERT_EQ_STR(prv_js(editor, "reserveLevelFile('music')"), "music_2.json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "reserveLevelFile('cart')"), "cart_2.json");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// A layer narrower than its map is put back by undoing a resize with its own row length
+static void test_resize_undo_with_a_narrow_layer(void)
+{
+    dtr_console_t              *con;
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    prv_save("a.json",
+             "{\"name\":\"narrow\",\"width\":4,\"height\":2,\"tileW\":8,\"tileH\":8,"
+             "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\",\"width\":2,\"height\":2,"
+             "\"data\":[1,2,3,4]}]}");
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    prv_ctrl(con, SDL_SCANCODE_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "4x2");
+
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "3");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "3x2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "4x2");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "map.get(0, 0, 0) + ',' + map.get(1, 0, 0) + ',' + "
+                             "map.get(0, 1, 0) + ',' + map.get(1, 1, 0)"),
+                      "1,2,3,4");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A level that cannot be made does not stay listed in cart.json
+static void test_failed_level_is_not_listed(void)
+{
+    dtr_console_t              *con;
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con, "map.create = () => false; 0");
+    prv_ctrl(con, SDL_SCANCODE_L);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "level_1") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "files.maps.join()"), "a.json");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Other editor bugs (0.10.1)
+// ------------------------------------------------------------------
+
+// The file browser lists a folder's files, not the tree below it, and not tool folders
+static void test_browser_lists_the_folder(void)
+{
+    dtr_console_t *con = prv_open();
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/node_modules"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.hidden"));
+    prv_save("node_modules/dep.js", "x");
+    prv_save(".hidden/h.txt", "x");
+    prv_save("dist/main.js", "x");
+    prv_ctrl(con, SDL_SCANCODE_O);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.brMode"), "true");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "const n = st.brEntries.map(e => e.name + (e.isDir ? '/' : '')); "
+               "[n.includes('src/'), n.includes('cart.json'), n.includes('node_modules/'), "
+               "n.includes('.hidden/'), n.includes('dist/'), n.some(x => x.includes('src/') && "
+               "x !== 'src/')].join()"),
+        "true,true,false,false,false,false");
+    // A file in a folder is opened from inside the folder
+    DTR_ASSERT_EQ_STR(prv_js(con, "n.some(x => x === 'main.ts')"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Backspace and the arrows never split a surrogate pair
+static void test_non_ascii_text(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "st.buf[0] = 'a\\uD83D\\uDE00b'; st.cy = 0; st.cx = 3; 0");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cx"), "1");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0] + ',' + st.cx"), "ab,1");
+    (void)prv_js(con, "st.buf[0] = 'a\\uD83D\\uDE00b'; st.cx = 1; 0");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "ab");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A removed layer comes back as it was, where it was
+static void test_layer_removal_undo(void)
+{
+    dtr_console_t *con = prv_open();
+    char           code[512];
+    int            row_h;
+    int            btn_x;
+    int            btn_y;
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerType(1)"), "objectgroup");
+    (void)prv_js(con,
+                 "map.addObject(1, {name: 'door', x: 8, y: 8, w: 8, h: 8, props: {to: 'x2'}}); "
+                 "map.addLayer('Top'); st.mapLayer = 1; "
+                 "st.mapLayerVis = [true, false, false]; 0");
+    prv_frames(con, 2);
+    row_h = SDL_atoi(prv_js(con, "config.CH + 2"));
+    btn_x = SDL_atoi(prv_js(con, "areas.mapLayers.x + 2 + config.CW * 5"));
+    snprintf(code, sizeof(code), "areas.mapLayers.y + %d * %d + 3", 3, row_h);
+    btn_y = SDL_atoi(prv_js(con, code));
+    prv_click(con, btn_x, btn_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Top");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Objects 1,Top");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "map.layerType(1) + ',' + map.layerObjects(1).length + ',' + "
+                             "map.layerObjects(1)[0].name + ',' + map.layerObjects(1)[0].props.to"),
+                      "objectgroup,1,door,x2");
+    // Each layer is shown or hidden as it was
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapLayerVis.join()"), "true,false,false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Saving a clean file writes nothing; a CRLF file keeps its line endings
+static void test_save_keeps_line_endings(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_save("src/darkness.ts", "let a = 1;\r\nlet b = 2;\r\n");
+    (void)prv_js(con, "openFile('src/darkness.ts'); 0");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "No changes to save in src/darkness.ts");
+    DTR_ASSERT_EQ_STR(prv_file("src/darkness.ts"), "let a = 1;\r\nlet b = 2;\r\n");
+    prv_type(con, "x");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("src/darkness.ts"), "xlet a = 1;\r\nlet b = 2;\r\n");
+    // A clean file that has gone from disk is written back by Ctrl+S, not skipped
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.dirty"), "false");
+    (void)prv_js(con, "sys.deleteFile('src/darkness.ts'); 0");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("src/darkness.ts"), "xlet a = 1;\r\nlet b = 2;\r\n");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Music rows take their names along; Ctrl+Shift+Delete deletes the row
+static void test_music_rows_and_names(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    (void)prv_js(con, "st.musPatterns[3].ch[0] = 7; musNames[3] = 'verse'; st.musSel = 2; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "musNames[4] + ',' + st.musPatterns[4].ch[0] + ',' + "
+                             "(musNames[3] === '')"),
+                      "verse,7,true");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[3] + ',' + st.musPatterns[3].ch[0]"), "verse,7");
+    // Undo brings back the row with its name, and the row it was inserted as before
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "musNames[4] + ',' + st.musPatterns[4].ch[0] + ',' + "
+                             "(musNames[3] === '')"),
+                      "verse,7,true");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[3] + ',' + (musNames[4] === '')"), "verse,true");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[4] + ',' + (musNames[3] === '')"), "verse,true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A reload from disk does not make sfx.json grow to every slot
+static void test_sfx_reload_does_not_grow(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project(CART_JSON);
+    prv_save("sfx.json", "[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]");
+    con = dtr_console_create_ex(
+        EDITOR_UI_CART_DIR "/cart.json",
+        &(const dtr_console_options_t){.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                       .settings_dir = EDITOR_UI_SETTINGS_DIR});
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    (void)prv_js(con, "loadSfxFromDisk(true); st.sfxDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":5") != NULL);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":6") == NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The files cart.json names for the assets are read again when it changes
+static void test_cart_json_renames_assets(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "files.sfx"), "sfx.json");
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"audio\": {\"sfx\": \"sounds.json\"}}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "files.sfx"), "sounds.json");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 
 int main(void)
@@ -2912,11 +3235,22 @@ int main(void)
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
     DTR_RUN_TEST(test_levels_have_their_own_files);
+    DTR_RUN_TEST(test_kept_edits_follow_their_file);
+    DTR_RUN_TEST(test_level_file_changes_on_disk);
+    DTR_RUN_TEST(test_resize_undo_with_a_narrow_layer);
+    DTR_RUN_TEST(test_failed_level_is_not_listed);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_close_asks_and_save_all);
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
+    DTR_RUN_TEST(test_browser_lists_the_folder);
+    DTR_RUN_TEST(test_non_ascii_text);
+    DTR_RUN_TEST(test_layer_removal_undo);
+    DTR_RUN_TEST(test_save_keeps_line_endings);
+    DTR_RUN_TEST(test_music_rows_and_names);
+    DTR_RUN_TEST(test_sfx_reload_does_not_grow);
+    DTR_RUN_TEST(test_cart_json_renames_assets);
 
     SDL_Quit();
     DTR_TEST_END();

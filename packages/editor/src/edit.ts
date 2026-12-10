@@ -14,6 +14,8 @@ import {
     wordBoundaryRight,
     getIndent,
     modKey,
+    unitsAt,
+    unitsBefore,
 } from './helpers.js';
 import {
     selOrdered,
@@ -474,14 +476,14 @@ export function updateEdit() {
     const pcy = st.cy;
 
     if (key.btnr(key.LEFT)) {
-        if (st.cx > 0) st.cx--;
+        if (st.cx > 0) st.cx -= unitsBefore(st.buf[st.cy], st.cx);
         else if (st.cy > 0) {
             st.cy--;
             st.cx = st.buf[st.cy].length;
         }
     }
     if (key.btnr(key.RIGHT)) {
-        if (st.cx < st.buf[st.cy].length) st.cx++;
+        if (st.cx < st.buf[st.cy].length) st.cx += unitsAt(st.buf[st.cy], st.cx);
         else if (st.cy < st.buf.length - 1) {
             st.cy++;
             st.cx = 0;
@@ -531,8 +533,10 @@ export function updateEdit() {
         }
         pushUndo();
         if (st.cx > 0) {
-            st.buf[st.cy] = st.buf[st.cy].slice(0, st.cx - 1) + st.buf[st.cy].slice(st.cx);
-            st.cx--;
+            // A character outside the BMP is two units: both go, never half
+            const n = unitsBefore(st.buf[st.cy], st.cx);
+            st.buf[st.cy] = st.buf[st.cy].slice(0, st.cx - n) + st.buf[st.cy].slice(st.cx);
+            st.cx -= n;
         } else if (st.cy > 0) {
             st.cx = st.buf[st.cy - 1].length;
             st.buf[st.cy - 1] += st.buf[st.cy];
@@ -552,7 +556,8 @@ export function updateEdit() {
         }
         pushUndo();
         if (st.cx < st.buf[st.cy].length) {
-            st.buf[st.cy] = st.buf[st.cy].slice(0, st.cx) + st.buf[st.cy].slice(st.cx + 1);
+            const n = unitsAt(st.buf[st.cy], st.cx);
+            st.buf[st.cy] = st.buf[st.cy].slice(0, st.cx) + st.buf[st.cy].slice(st.cx + n);
         } else if (st.cy < st.buf.length - 1) {
             st.buf[st.cy] += st.buf[st.cy + 1];
             st.buf.splice(st.cy + 1, 1);
