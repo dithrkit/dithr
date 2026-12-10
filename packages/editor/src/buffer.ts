@@ -182,9 +182,22 @@ function readKept(path: string): { text: string; base?: string } | null {
     return { text: raw };
 }
 
-/** The line ending a file's text uses: CRLF if it has any, else LF. */
+/**
+ * The line ending a file's text mostly uses: CRLF or LF, whichever has more lines (the first
+ * one found if they are as many), LF if it has no line break. A lone CR is not a line ending.
+ */
 export function lineEnding(text: string): string {
-    return text.includes('\r\n') ? '\r\n' : '\n';
+    let crlf = 0;
+    let lf = 0;
+    let first = '\n';
+    for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
+        const eol = at > 0 && text.charCodeAt(at - 1) === 13 ? '\r\n' : '\n';
+        if (crlf + lf === 0) first = eol;
+        if (eol === '\r\n') crlf++;
+        else lf++;
+    }
+    if (crlf === lf) return first;
+    return crlf > lf ? '\r\n' : '\n';
 }
 
 /** Where the unsaved edits of a code file are kept when the editor closes: .dithr/unsaved-<file>. */
