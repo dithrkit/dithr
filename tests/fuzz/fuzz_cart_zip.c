@@ -14,20 +14,20 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-// libFuzzer entry point
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+static void prv_check(const uint8_t *data, size_t size, const dtr_cart_zip_limits_t *given)
 {
     dtr_cart_zip_limits_t limits;
     dtr_cart_zip_t       *zip;
     char                  why[160];
     size_t                total = 0;
 
-    limits.max_file    = 1u << 16;
-    limits.max_total   = 1u << 18;
-    limits.max_entries = 256;
-    zip                = dtr_cart_zip_open_mem(data, size, &limits, why, sizeof(why));
+    dtr_cart_zip_default_limits(&limits);
+    if (given != NULL) {
+        limits = *given;
+    }
+    zip = dtr_cart_zip_open_mem(data, size, given, why, sizeof(why));
     if (zip == NULL) {
-        return 0;
+        return;
     }
     if (dtr_cart_zip_count(zip) > (int32_t)limits.max_entries) {
         abort();
@@ -61,5 +61,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         abort();
     }
     dtr_cart_zip_close(zip);
+}
+
+// libFuzzer entry point
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    dtr_cart_zip_limits_t tight;
+
+    // Small limits, so that the limit checks are reached
+    tight.max_file    = 1u << 16;
+    tight.max_total   = 1u << 18;
+    tight.max_entries = 256;
+    prv_check(data, size, &tight);
+
+    // And the console's own limits
+    prv_check(data, size, NULL);
     return 0;
 }

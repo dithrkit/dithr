@@ -1,6 +1,6 @@
 /**
  * \file            cart_import.h
- * \brief           Sprite sheet image loading (PNG / BMP)
+ * \brief           Sprite sheet image loading (PNG)
  */
 
 #ifndef DTR_CART_IMPORT_H
@@ -22,7 +22,8 @@ extern "C" {
 uint8_t *dtr_import_png(const char *path, int32_t *out_w, int32_t *out_h);
 
 /**
- * \brief           Decode a PNG or BMP image held in memory and return RGBA data
+ * \brief           Decode a PNG image (8 bits a channel or less, up to 4096x4096) held in memory
+ * and return RGBA data
  * \param[in]       data: The file's bytes
  * \param[in]       len: How many
  * \param[out]      out_w: Image width, 0 on failure

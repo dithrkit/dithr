@@ -435,6 +435,10 @@ On the web, saves go to the browser's IndexedDB and are kept when the tab closes
 cart's saves are keyed by the address of its cart file, so a cart served from a
 different address starts with no saves.
 
+The hash is a 64-bit FNV-1a, which keeps carts apart but is not a secret. Two
+different carts with the same title at the same path (one replacing the other
+in place) share saves. A save file over 1 MiB is not loaded.
+
 ## Scaffolding a new cart
 
 ```bash

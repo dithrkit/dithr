@@ -241,6 +241,27 @@ void        dtr_cart_free_map(dtr_cart_t *cart, int32_t idx);
  */
 void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx);
 
+/** Largest save file read, in bytes; a bigger one is left alone and not loaded */
+#define DTR_CART_SAVE_MAX_BYTES ((size_t)1024 * 1024)
+
+/** Memory limit of the temporary runtime that parses a save file, in bytes */
+#define DTR_CART_SAVE_MEM_BYTES ((size_t)16 * 1024 * 1024)
+
+/** Most tile data, in bytes, that all of one console's maps may hold together */
+#define DTR_MAP_TILE_BUDGET ((size_t)64 * 1024 * 1024)
+
+/**
+ * \brief           Bytes of tile data in the tile layers of a level
+ * \param[in]       level: Level to measure; NULL counts as 0
+ */
+size_t dtr_map_level_tile_bytes(const dtr_map_level_t *level);
+
+/**
+ * \brief           Bytes of tile data in a cart's maps, leaving one slot out
+ * \param[in]       skip_idx: Slot not to count (the one being replaced), or -1 for none
+ */
+size_t dtr_cart_map_tile_bytes(const dtr_cart_t *cart, int32_t skip_idx);
+
 /**
  * \brief           Move map object properties to a new JS context
  *

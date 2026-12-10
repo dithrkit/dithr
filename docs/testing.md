@@ -205,22 +205,25 @@ The `fuzz` preset builds a libFuzzer target for each parser and loader that
 reads input a cart or a player is given (Clang only, Linux/macOS). See
 [Building](building.md#fuzzing) for the commands.
 
-| Target             | What it reads                                 |
-| ------------------ | --------------------------------------------- |
-| `fuzz_cart_import` | `cart.json`, parsed in memory                 |
-| `fuzz_cart_zip`    | Cart files (`.dithr` archives)                |
-| `fuzz_save`        | Save files (`cart.save` and `cart.dset` data) |
-| `fuzz_sheet_hex`   | Sprite sheets stored as hex                   |
-| `fuzz_flags_hex`   | Sprite flags stored as hex                    |
-| `fuzz_palette_hex` | `palette.hex`                                 |
-| `fuzz_map_json`    | Tilemap JSON                                  |
-| `fuzz_synth_json`  | Sound and music JSON                          |
-| `fuzz_synth`       | The synth, from random sound and music data   |
-| `fuzz_graphics`    | Drawing calls with random arguments           |
-| `fuzz_runtime`     | JavaScript evaluated by the runtime           |
-| `fuzz_ui_text`     | Text fields, from random keys and typed text  |
-| `fuzz_ui_flex`     | UI layout, from random trees                  |
-| `fuzz_dev_msg`     | Console panel messages in the dev runtime     |
+| Target              | What it reads                                 |
+| ------------------- | --------------------------------------------- |
+| `fuzz_cart_import`  | `cart.json`, parsed in memory                 |
+| `fuzz_cart_zip`     | Cart files (`.dithr` archives)                |
+| `fuzz_import_png`   | Sprite sheet PNG decoding                     |
+| `fuzz_cart_paths`   | The paths a cart gives (`dtr_cart_fs_*`)      |
+| `fuzz_console_open` | Opening a whole cart file                     |
+| `fuzz_save`         | Save files (`cart.save` and `cart.dset` data) |
+| `fuzz_sheet_hex`    | Sprite sheets stored as hex                   |
+| `fuzz_flags_hex`    | Sprite flags stored as hex                    |
+| `fuzz_palette_hex`  | `palette.hex`                                 |
+| `fuzz_map_json`     | Tilemap JSON                                  |
+| `fuzz_synth_json`   | Sound and music JSON                          |
+| `fuzz_synth`        | The synth, from random sound and music data   |
+| `fuzz_graphics`     | Drawing calls with random arguments           |
+| `fuzz_runtime`      | JavaScript evaluated by the runtime           |
+| `fuzz_ui_text`      | Text fields, from random keys and typed text  |
+| `fuzz_ui_flex`      | UI layout, from random trees                  |
+| `fuzz_dev_msg`      | Console panel messages in the dev runtime     |
 
 On a pull request that changes `src/` or `tests/fuzz/`, the **fuzz-build** CI
 job builds them with Clang, then the **fuzz** jobs run each one for 60 seconds,

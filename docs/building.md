@@ -197,7 +197,7 @@ dependencies:
 - SDL is built without libc `iconv` (which adds about 120 KB of codepage
   tables) and with `SDL_LEAN_AND_MEAN`, keeping only its software renderer as
   a fallback for browsers without WebGL.
-- Images are loaded with SDL's built-in PNG/BMP support, without SDL_image.
+- Images are loaded with SDL's built-in PNG support, without SDL_image.
 
 ### Run locally
 

@@ -1,6 +1,6 @@
 /**
  * \file            fuzz_cart_import.c
- * \brief           Fuzz harness for cart.json parsing
+ * \brief           Fuzz harness for cart.json parsing and validation
  *
  * Feeds arbitrary bytes to dtr_cart_parse as cart.json text, in memory, and
  * checks that it either parses or fails cleanly, leaving a cart whose
@@ -56,6 +56,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (!prv_terminated(cart->meta.title, sizeof(cart->meta.title)) ||
         !prv_terminated(cart->meta.author, sizeof(cart->meta.author)) ||
         !prv_terminated(cart->code_path, sizeof(cart->code_path)) || cart->cart_format < -1) {
+        abort();
+    }
+
+    // Validation clamps whatever parsing left: sizes must come out usable
+    (void)dtr_cart_validate(cart);
+    if (cart->display.width < 1 || cart->display.height < 1 || cart->display.window_width < 1 ||
+        cart->display.window_height < 1 || cart->display.window_width > CONSOLE_MAX_WINDOW_SIZE ||
+        cart->display.window_height > CONSOLE_MAX_WINDOW_SIZE) {
         abort();
     }
 

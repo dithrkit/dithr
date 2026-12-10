@@ -21,6 +21,7 @@ static bool prv_parse_tile_layer(JSContext       *ctx,
     JSValue data;
     int64_t len;
     size_t  count;
+    size_t  used;
     bool    valid;
 
     layer->is_tile_layer = true;
@@ -35,7 +36,14 @@ static bool prv_parse_tile_layer(JSContext       *ctx,
     }
 
     count = (size_t)layer->width * (size_t)layer->height;
-    data  = dtr_json_get_own(ctx, layer_obj, "data");
+    // One file may not hold more tile data than a console's budget, checked before allocating
+    used = dtr_map_level_tile_bytes(level);
+    if (used > DTR_MAP_TILE_BUDGET || count * sizeof(int32_t) > DTR_MAP_TILE_BUDGET - used) {
+        SDL_Log("map.json: the tile layers hold more than %d MiB of tiles",
+                (int)(DTR_MAP_TILE_BUDGET >> 20));
+        return false;
+    }
+    data = dtr_json_get_own(ctx, layer_obj, "data");
     if (JS_IsUndefined(data)) {
         // map.data() leaves out data for a layer with no tiles
         layer->tiles = DTR_CALLOC(count, sizeof(int32_t));

@@ -324,6 +324,38 @@ static void test_map_create(void)
 }
 
 // ==================================================================
+// Tile data budget
+// ==================================================================
+
+static void test_map_tile_budget(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_map_api_register);
+
+    // 4 layers of 2048 x 2048 tiles are the whole budget
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(2048, 2048, 'big')"));
+    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('b')") == 1);
+    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('c')") == 2);
+    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('d')") == 3);
+    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('e')") == -1);
+
+    // No other map fits, and resizing to more tiles is refused
+    DTR_ASSERT(!prv_eval_bool(tc, "map.create(1, 1, 'more')"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.resize(2049, 2048)"));
+    DTR_ASSERT(prv_eval_i32(tc, "map.width()") == 2048);
+
+    // Making it smaller is fine, and frees room for another map
+    DTR_ASSERT(prv_eval_bool(tc, "map.resize(1024, 1024)"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(2048, 2048, 'next')"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.create(4096, 4096, 'next2')"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// ==================================================================
 // map.resize
 // ==================================================================
 
@@ -992,6 +1024,7 @@ int main(void)
 
     // map.create — 1 test
     DTR_RUN_TEST(test_map_create);
+    DTR_RUN_TEST(test_map_tile_budget);
 
     // map.resize — 1 test
     DTR_RUN_TEST(test_map_resize);
