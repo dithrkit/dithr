@@ -95,12 +95,19 @@ The engine calls these optional callbacks, which the entry file exports
 | `_draw()`          | —                                | Called every frame for rendering                        |
 
 `_fixedUpdate(dt)` runs in an accumulator loop. Each frame, the elapsed
-time is added to an internal accumulator and the callback fires
-repeatedly with a constant `dt` (= 1 / `timing.ups`) until the
-accumulator is drained. The accumulator is capped at 8× the step size
-to prevent a spiral of death after long pauses. Input state is **not**
-updated between fixed ticks; read input in `_update` and apply forces
-in `_fixedUpdate`.
+time is added to an internal accumulator, and the callback fires the
+nearest whole number of times with a constant `dt` (= 1 / `timing.ups`).
+What is left over, ahead or behind by up to half a step, carries to the
+next frame. When `ups` equals `fps`, that is one call a frame even where
+frames are uneven, as when 60 fps is shown on a 144 Hz display. A frame
+runs at most 8 calls, so a long pause cannot cause a spiral of death.
+
+Held input (`btn`, `axis`) is not updated between fixed ticks. The
+"just pressed" queries (`key.btnp`, `key.btnr`, `input.btnp`,
+`mouse.btnp`, `pad.btnp`, `touch.pressed`, `touch.released`) read
+differently inside `_fixedUpdate`: each is true on the first tick after
+the press, even if that tick runs a frame later, and not on the next
+tick of the same frame.
 
 ### Hot-reload callbacks (dev runtime only)
 

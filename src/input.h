@@ -153,10 +153,11 @@ struct dtr_key_state {
     bool     previous[DTR_KEY_COUNT];
     float    hold_time[DTR_KEY_COUNT];
     bool     repeat_fired[DTR_KEY_COUNT];
-    uint64_t press_frame[DTR_KEY_COUNT];   /**< Frame when key was pressed */
-    bool     pending_press[DTR_KEY_COUNT]; /**< Press waiting for fixedUpdate */
-    uint64_t frame;                        /**< Current frame counter */
-    bool     in_fixed_update;              /**< True during fixedUpdate ticks */
+    uint64_t press_frame[DTR_KEY_COUNT];    /**< Frame when key was pressed */
+    bool     pending_press[DTR_KEY_COUNT];  /**< Press waiting for fixedUpdate */
+    bool     pending_repeat[DTR_KEY_COUNT]; /**< Repeat waiting for fixedUpdate */
+    uint64_t frame;                         /**< Current frame counter */
+    bool     in_fixed_update;               /**< True during fixedUpdate ticks */
 };
 
 dtr_key_state_t *dtr_key_create(void);
@@ -168,6 +169,11 @@ bool             dtr_key_btnp(dtr_key_state_t *keys, dtr_key_t key);
 bool             dtr_key_btnr(dtr_key_state_t *keys, dtr_key_t key);
 const char      *dtr_key_name(dtr_key_t key);
 void             dtr_key_consume_presses(dtr_key_state_t *keys);
+
+/**
+ * \brief           Hold this frame's repeats for the fixed steps, which may run on a later frame
+ */
+void dtr_key_latch_presses(dtr_key_state_t *keys);
 
 /**
  * \brief           Map an SDL scancode to our dtr_key_t enum

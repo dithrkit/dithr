@@ -156,8 +156,11 @@ Each frame proceeds as:
     - Updates the virtual input (`dtr_input_update`), before any cart code, so
       `input.btnp` gives the same answer in `_fixedUpdate`, `_update` and
       `_draw`.
-    - Runs the fixed-update accumulator: calls `_fixedUpdate(dt)` 0–N times
-      at a constant step size determined by `timing.ups`.
+    - Runs the fixed-update accumulator: calls `_fixedUpdate(dt)` 0–8 times
+      at a constant step size determined by `timing.ups`, the nearest whole
+      number of steps, with the remainder carried (`dtr_console_fixed_steps`).
+      Presses are held for the fixed steps, so each step's `btnp` reports
+      the presses since the step before.
     - Calls the JS `_update(dt)` callback.
     - Calls the JS `_draw()` callback.
     - Drains pending promise jobs, then copies the current key, mouse, touch and

@@ -27,6 +27,7 @@ typedef struct dtr_gamepad {
     bool  btn_current[DTR_PAD_BTN_COUNT];
     bool  btn_previous[DTR_PAD_BTN_COUNT];
     bool  btn_pressed[DTR_PAD_BTN_COUNT];
+    bool  pending_pressed[DTR_PAD_BTN_COUNT]; /**< Press waiting for fixedUpdate */
     float axes[DTR_PAD_AXIS_COUNT];
 
     float deadzone;
@@ -40,11 +41,22 @@ typedef struct dtr_gamepad {
 struct dtr_gamepad_state {
     dtr_gamepad_t pads[DTR_MAX_GAMEPADS];
     int32_t       count;
+    bool          in_fixed_update; /**< True during fixedUpdate ticks */
 };
 
 dtr_gamepad_state_t *dtr_gamepad_create(void);
 void                 dtr_gamepad_destroy(dtr_gamepad_state_t *gp);
 void                 dtr_gamepad_update(dtr_gamepad_state_t *gp);
+
+/**
+ * \brief           Hold this frame's presses for the fixed steps, which may run on a later frame
+ */
+void dtr_gamepad_latch_presses(dtr_gamepad_state_t *gp);
+
+/**
+ * \brief           Drop the held presses: a fixed step has read them
+ */
+void dtr_gamepad_consume_presses(dtr_gamepad_state_t *gp);
 
 // Hotplug
 void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id);

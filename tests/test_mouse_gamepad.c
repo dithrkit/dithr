@@ -94,6 +94,30 @@ static void test_mouse_btnp(void)
     DTR_PASS();
 }
 
+// A click on a frame with no fixed step reaches the next step, once
+static void test_mouse_btnp_waits_for_fixed_step(void)
+{
+    dtr_mouse_state_t *mouse;
+
+    mouse                              = dtr_mouse_create();
+    mouse->btn_current[DTR_MOUSE_LEFT] = true;
+    mouse->btn_pressed[DTR_MOUSE_LEFT] = true;
+    dtr_mouse_latch_presses(mouse);
+    dtr_mouse_update(mouse); // the frame ends with no step
+    dtr_mouse_latch_presses(mouse);
+
+    DTR_ASSERT(!dtr_mouse_btnp(mouse, DTR_MOUSE_LEFT));
+    mouse->in_fixed_update = true;
+    DTR_ASSERT(dtr_mouse_btnp(mouse, DTR_MOUSE_LEFT));
+    dtr_mouse_consume_presses(mouse); // a second step on this frame
+    DTR_ASSERT(!dtr_mouse_btnp(mouse, DTR_MOUSE_LEFT));
+    DTR_ASSERT(!dtr_mouse_btnp(mouse, DTR_MOUSE_BTN_COUNT));
+    mouse->in_fixed_update = false;
+
+    dtr_mouse_destroy(mouse);
+    DTR_PASS();
+}
+
 static void test_mouse_btn_out_of_range(void)
 {
     dtr_mouse_state_t *mouse;
@@ -324,6 +348,31 @@ static void test_gamepad_btnp(void)
     DTR_PASS();
 }
 
+// A button press on a frame with no fixed step reaches the next step, once
+static void test_gamepad_btnp_waits_for_fixed_step(void)
+{
+    dtr_gamepad_state_t *gp;
+
+    gp                                 = dtr_gamepad_create();
+    gp->pads[1].connected              = true;
+    gp->count                          = 1;
+    gp->pads[1].btn_pressed[DTR_PAD_B] = true;
+    dtr_gamepad_latch_presses(gp);
+    gp->pads[1].btn_pressed[DTR_PAD_B] = false; // the frame ends with no step
+    dtr_gamepad_latch_presses(gp);
+
+    DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_B, 1));
+    gp->in_fixed_update = true;
+    DTR_ASSERT(dtr_gamepad_btnp(gp, DTR_PAD_B, 1));
+    DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_B, 0));
+    dtr_gamepad_consume_presses(gp);
+    DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_B, 1));
+    gp->in_fixed_update = false;
+
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
 static void test_gamepad_btn_out_of_range(void)
 {
     dtr_gamepad_state_t *gp;
@@ -487,6 +536,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_mouse_btn_default_false);
     DTR_RUN_TEST(test_mouse_btn_set_and_query);
     DTR_RUN_TEST(test_mouse_btnp);
+    DTR_RUN_TEST(test_mouse_btnp_waits_for_fixed_step);
     DTR_RUN_TEST(test_mouse_btn_out_of_range);
     DTR_RUN_TEST(test_mouse_set_mapping);
     DTR_RUN_TEST(test_mouse_update_copies_previous);
@@ -503,6 +553,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gamepad_axis_default_zero);
     DTR_RUN_TEST(test_gamepad_btn_set_and_query);
     DTR_RUN_TEST(test_gamepad_btnp);
+    DTR_RUN_TEST(test_gamepad_btnp_waits_for_fixed_step);
     DTR_RUN_TEST(test_gamepad_btn_out_of_range);
     DTR_RUN_TEST(test_gamepad_axis_set_and_query);
     DTR_RUN_TEST(test_gamepad_connected_index_out_of_range);

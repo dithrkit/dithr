@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- `_fixedUpdate` runs the nearest whole number of steps a frame, carrying
+  the rest, instead of every whole step that has built up. When `ups`
+  equals `fps`, the cart now gets one step a frame where frames are uneven,
+  where it used to get 0, 2, 0, 2. 60 fps on a 144 Hz display is such a
+  case: frames there last two or three refreshes. Moving objects no longer
+  stutter there.
+
 ### Added
 
 - `dithrkit export --desktop --target <key>` exports a desktop build for
@@ -27,6 +36,10 @@
 
 ### Fixed
 
+- Inside `_fixedUpdate`, `mouse.btnp`, `pad.btnp`, `touch.pressed`,
+  `touch.released` and `key.btnr` repeats now work as `key.btnp` and
+  `input.btnp` already did. A press on a frame that runs no fixed step is
+  seen on the next one, and a frame that runs two steps reports it once.
 - In the map editor, a Shift+drag over the tile picker makes a stamp of the
   tiles shown in the rectangle. The stamp was cut from the sheet's own columns
   instead, so unless the sheet had as many columns as the picker (13 at 8 by 8,

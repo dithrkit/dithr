@@ -242,6 +242,22 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event);
 void dtr_console_iterate(dtr_console_t *con);
 
 /**
+ * \brief           How many fixed steps a frame runs
+ *
+ * Adds \p delta to *acc and takes off the nearest whole number of steps, so
+ * *acc stays within half a step of zero. Rounding, not flooring, keeps a frame
+ * that lasts about one step at exactly one: 60 fps on a 144 Hz display has
+ * frames of 2 and 3 refreshes, which flooring turns into 0, 2, 0, 2 steps.
+ * The total still follows the frame times handed out.
+ * \param[in,out]   acc: Time not yet run as steps, start it at 0
+ * \param[in]       delta: This frame's time in seconds
+ * \param[in]       step: Seconds per fixed step; not above 0 runs none
+ * \param[in]       max_steps: Most steps one frame runs; the rest is dropped
+ * \return          Steps to run this frame
+ */
+int32_t dtr_console_fixed_steps(float *acc, float delta, float step, int32_t max_steps);
+
+/**
  * \brief           Round a measured frame time to whole frames of the target rate
  *
  * Sleep and present jitter make a 60 fps frame measure 16.2 ms, then 17.1 ms.

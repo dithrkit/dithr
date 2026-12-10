@@ -89,8 +89,18 @@ static dtr_finger_t *prv_alloc_finger(dtr_touch_state_t *touch)
 {
     int32_t idx;
 
+    // Not a slot whose last finger the fixed steps have yet to see lift
+    for (idx = 0; idx < DTR_MAX_FINGERS; ++idx) {
+        const dtr_finger_t *fin = &touch->fingers[idx];
+
+        if (!fin->active && !fin->pending_pressed && !fin->pending_released) {
+            return &touch->fingers[idx];
+        }
+    }
     for (idx = 0; idx < DTR_MAX_FINGERS; ++idx) {
         if (!touch->fingers[idx].active) {
+            touch->fingers[idx].pending_pressed  = false;
+            touch->fingers[idx].pending_released = false;
             return &touch->fingers[idx];
         }
     }
@@ -215,6 +225,9 @@ bool dtr_touch_pressed(dtr_touch_state_t *touch, int32_t index)
     if (touch == NULL || index < 0 || index >= DTR_MAX_FINGERS) {
         return false;
     }
+    if (touch->in_fixed_update) {
+        return touch->fingers[index].pending_pressed;
+    }
     return touch->fingers[index].pressed;
 }
 
@@ -223,7 +236,35 @@ bool dtr_touch_released(dtr_touch_state_t *touch, int32_t index)
     if (touch == NULL || index < 0 || index >= DTR_MAX_FINGERS) {
         return false;
     }
+    if (touch->in_fixed_update) {
+        return touch->fingers[index].pending_released;
+    }
     return touch->fingers[index].released;
+}
+
+void dtr_touch_latch_presses(dtr_touch_state_t *touch)
+{
+    if (touch == NULL) {
+        return;
+    }
+    for (int32_t idx = 0; idx < DTR_MAX_FINGERS; ++idx) {
+        dtr_finger_t *fin;
+
+        fin                   = &touch->fingers[idx];
+        fin->pending_pressed  = fin->pending_pressed || fin->pressed;
+        fin->pending_released = fin->pending_released || fin->released;
+    }
+}
+
+void dtr_touch_consume_presses(dtr_touch_state_t *touch)
+{
+    if (touch == NULL) {
+        return;
+    }
+    for (int32_t idx = 0; idx < DTR_MAX_FINGERS; ++idx) {
+        touch->fingers[idx].pending_pressed  = false;
+        touch->fingers[idx].pending_released = false;
+    }
 }
 
 float dtr_touch_x(dtr_touch_state_t *touch, int32_t index)

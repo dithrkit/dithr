@@ -27,6 +27,8 @@ struct dtr_mouse_state {
     bool btn_current[DTR_MOUSE_BTN_COUNT];
     bool btn_previous[DTR_MOUSE_BTN_COUNT];
     bool btn_pressed[DTR_MOUSE_BTN_COUNT];
+    bool pending_pressed[DTR_MOUSE_BTN_COUNT]; /**< Press waiting for fixedUpdate */
+    bool in_fixed_update;                      /**< True during fixedUpdate ticks */
 
     // Presses in a row at the latest press of each button, as the system counts them
     uint8_t btn_clicks[DTR_MOUSE_BTN_COUNT];
@@ -50,8 +52,18 @@ void               dtr_mouse_set_mapping(dtr_mouse_state_t *mouse,
                                          float              offset_y);
 bool               dtr_mouse_btn(dtr_mouse_state_t *mouse, dtr_mouse_btn_t b);
 bool               dtr_mouse_btnp(dtr_mouse_state_t *mouse, dtr_mouse_btn_t b);
-void               dtr_mouse_show(dtr_mouse_state_t *mouse);
-void               dtr_mouse_hide(dtr_mouse_state_t *mouse);
+
+/**
+ * \brief           Hold this frame's presses for the fixed steps, which may run on a later frame
+ */
+void dtr_mouse_latch_presses(dtr_mouse_state_t *mouse);
+
+/**
+ * \brief           Drop the held presses: a fixed step has read them
+ */
+void dtr_mouse_consume_presses(dtr_mouse_state_t *mouse);
+void dtr_mouse_show(dtr_mouse_state_t *mouse);
+void dtr_mouse_hide(dtr_mouse_state_t *mouse);
 
 #ifdef __cplusplus
 }
