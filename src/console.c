@@ -1692,6 +1692,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(con->graphics->draw_pal, saved_draw_pal, sizeof(saved_draw_pal));
         SDL_memcpy(con->graphics->screen_pal, saved_screen_pal, sizeof(saved_screen_pal));
         SDL_memcpy(con->graphics->transparent, saved_transparent, sizeof(saved_transparent));
+        dtr_gfx_pal_sync(con->graphics);
         con->graphics->custom_font = saved_custom_font;
         con->graphics->font_size   = saved_font_size;
 
