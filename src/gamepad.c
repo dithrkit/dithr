@@ -169,6 +169,16 @@ void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id)
     }
 }
 
+int32_t dtr_gamepad_free_slot(const dtr_gamepad_state_t *gp)
+{
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        if (!gp->pads[idx].connected) {
+            return idx;
+        }
+    }
+    return -1;
+}
+
 void dtr_gamepad_on_removed(dtr_gamepad_state_t *gp, SDL_JoystickID id)
 {
     for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
@@ -185,6 +195,22 @@ void dtr_gamepad_on_removed(dtr_gamepad_state_t *gp, SDL_JoystickID id)
         --gp->count;
 
         SDL_Log("Gamepad %d disconnected: %s", idx, pad->name);
+
+        // A pad beyond the last slot got no ADDED of its own when it came: give it this one
+        {
+            int             n_ids;
+            SDL_JoystickID *ids;
+
+            ids = SDL_GetGamepads(&n_ids);
+            if (ids != NULL) {
+                for (int32_t pos = 0; pos < n_ids; ++pos) {
+                    if (ids[pos] != id) {
+                        dtr_gamepad_on_added(gp, ids[pos]);
+                    }
+                }
+                SDL_free(ids);
+            }
+        }
         return;
     }
 }

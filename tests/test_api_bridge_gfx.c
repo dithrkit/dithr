@@ -515,6 +515,28 @@ static void test_ui_with_group_at_depth_limit(void)
                              "  for (var i = 0; i < pushed; i++) ui.groupPop();"
                              "  return ok && pushed > 0;"
                              "})()"));
+
+    // A callback that pops its own group must not make withGroup pop the caller's
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(function(){"
+                             "  ui.groupPush({x:0,y:0,w:10,h:10});"
+                             "  ui.withGroup({x:0,y:0,w:5,h:5}, function(){ ui.groupPop(); });"
+                             "  var r = ui.groupRect();"
+                             "  var ok = r.w === 10;"
+                             "  ui.groupPop();"
+                             "  return ok;"
+                             "})()"));
+    // ... and one that leaves groups pushed does not leak them
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(function(){"
+                             "  ui.groupPush({x:0,y:0,w:10,h:10});"
+                             "  ui.withGroup({x:0,y:0,w:5,h:5}, function(){"
+                             "    ui.groupPush({x:0,y:0,w:2,h:2}); });"
+                             "  var r = ui.groupRect();"
+                             "  var ok = r.w === 10;"
+                             "  ui.groupPop();"
+                             "  return ok;"
+                             "})()"));
     dtr_ui_destroy(tc->con.ui);
     tc->con.ui = NULL;
     prv_teardown(tc);

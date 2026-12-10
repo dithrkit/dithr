@@ -51,6 +51,7 @@ interface DithrSynthNote {
 
 interface DithrSynthSfx {
     notes: DithrSynthNote[];
+    /** Ticks per note, 1-32 (a larger value given to `synth.set` is clamped to 32). */
     speed: number;
     loopStart: number;
     loopEnd: number;
