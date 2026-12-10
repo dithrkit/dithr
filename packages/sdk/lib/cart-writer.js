@@ -3,7 +3,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
-const { CART_FORMAT, exportedCartJson, runtimeFiles } = require("./cart-files.js");
+const {
+    CART_FORMAT,
+    exportedCartJson,
+    foldName,
+    isExcluded,
+    runtimeFiles,
+} = require("./cart-files.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
@@ -36,21 +42,6 @@ function nameProblem(name) {
         if (segment === "" || segment === ".") return "has an empty or . folder";
     }
     return null;
-}
-
-/**
- * Whether a cart path is one a cart file never holds: dot files and folders
- * (including .dithr/), node_modules/ and build/.
- *
- * @param {string} relPath  POSIX-style path relative to the cart
- */
-function isExcluded(relPath) {
-    const segments = relPath.split("/");
-    return (
-        segments.some((segment) => segment.startsWith(".")) ||
-        segments[0] === "node_modules" ||
-        segments[0] === "build"
-    );
 }
 
 /** Every regular file under `dir`, as POSIX paths relative to `root`; symlinks are skipped */
@@ -105,7 +96,7 @@ function checkEntries(entries) {
         const problem = nameProblem(name);
         if (problem)
             throw new Error(`Cannot put ${JSON.stringify(name)} in a cart file: ${problem}.`);
-        const folded = name.toLowerCase();
+        const folded = foldName(name);
         if (seen.has(folded)) {
             throw new Error(
                 `Cannot put both ${seen.get(folded)} and ${name} in a cart file: ` +

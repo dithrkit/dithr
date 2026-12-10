@@ -47,6 +47,26 @@ test("stageCart excludes development files and preserves runtime files", (t) => 
     assert.equal(fs.existsSync(path.join(outputDir, ".editorconfig")), false);
 });
 
+test("stageCart never stages node_modules/ or build/, however cased", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-stage-cart-"));
+    const sourceDir = path.join(root, "source");
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    fs.mkdirSync(path.join(sourceDir, "NODE_MODULES"), { recursive: true });
+    fs.mkdirSync(path.join(sourceDir, "Build"), { recursive: true });
+    fs.writeFileSync(
+        path.join(sourceDir, "cart.json"),
+        JSON.stringify({ code: "main.js", a: "NODE_MODULES/x.json", b: "Build/y.json" }),
+    );
+    fs.writeFileSync(path.join(sourceDir, "main.js"), "game");
+    fs.writeFileSync(path.join(sourceDir, "NODE_MODULES", "x.json"), "{}");
+    fs.writeFileSync(path.join(sourceDir, "Build", "y.json"), "{}");
+
+    stageCart(sourceDir, path.join(root, "output"));
+
+    assert.deepEqual(fs.readdirSync(path.join(root, "output")).sort(), ["cart.json", "main.js"]);
+});
+
 test("stageCart rejects entry points outside the cart", (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-stage-cart-"));
     const sourceDir = path.join(root, "source");

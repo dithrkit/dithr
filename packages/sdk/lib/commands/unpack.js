@@ -3,8 +3,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { CART_FORMAT } = require("../cart-files.js");
-const { isExcluded } = require("../cart-writer.js");
+const { CART_FORMAT, isExcluded } = require("../cart-files.js");
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -79,8 +78,8 @@ if (!Number.isInteger(format) || format < 0 || format > CART_FORMAT) {
 // A cart file never holds dot files, node_modules/ or build/ (the SDK's own
 // exports leave them out), so a cart that does is refused, not trimmed
 for (const entry of entries) {
-    // Folded to lower case: on many systems Node_Modules/ is node_modules/
-    if (isExcluded(entry.name.replace(/\/$/, "").toLowerCase())) {
+    // isExcluded folds the name: on many systems Node_Modules/ is node_modules/
+    if (isExcluded(entry.name.replace(/\/$/, ""))) {
         stop(
             `Cannot unpack ${cartFile}: it holds ${JSON.stringify(entry.name)}, ` +
                 "which a cart file never does (dot files, node_modules/ and build/).",
@@ -101,31 +100,65 @@ if (outStat) {
     }
 }
 
-// Every name was checked against the engine's rules; check again that each
-// lands inside the folder before writing anything
-const targets = entries.map((entry) => {
-    const target = path.join(outDir, ...entry.name.split("/"));
-    const rel = path.relative(outDir, target);
-    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
-        stop(
-            `Cannot unpack ${cartFile}: ${JSON.stringify(entry.name)} would land outside ${outDir}.`,
-        );
-    }
-    return { entry, target };
-});
+// Write into a new folder beside the destination and look at what is really on
+// disk before moving it into place: a file system may treat two spellings of a
+// name as one (a case-insensitive one reads "node_moduleſ" as "node_modules")
+fs.mkdirSync(path.dirname(outDir), { recursive: true });
+const staging = fs.mkdtempSync(path.join(path.dirname(outDir), ".dithr-unpack-"));
 
-fs.mkdirSync(outDir, { recursive: true });
-for (const { entry, target } of targets) {
-    if (entry.isDir) {
-        fs.mkdirSync(target, { recursive: true });
-    } else {
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        // "wx": never through anything already there, such as a link
-        fs.writeFileSync(target, entry.data, { flag: "wx" });
-    }
+function refuse(message) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    stop(message);
 }
-// The editor keeps its own state for the project here
-fs.mkdirSync(path.join(outDir, ".dithr"), { recursive: true });
+
+/** The first path under root that a cart folder never holds, as it is on disk */
+function diskProblem(root) {
+    for (const name of ["node_modules", "build"]) {
+        if (fs.existsSync(path.join(root, name))) return name;
+    }
+    for (const entry of fs.readdirSync(root, { recursive: true })) {
+        const rel = String(entry).split(path.sep).join("/");
+        if (isExcluded(rel)) return rel;
+    }
+    return null;
+}
+
+try {
+    // Every name was checked against the engine's rules; check again that each
+    // lands inside the folder before writing anything
+    const targets = entries.map((entry) => {
+        const target = path.join(staging, ...entry.name.split("/"));
+        const rel = path.relative(staging, target);
+        if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+            refuse(
+                `Cannot unpack ${cartFile}: ${JSON.stringify(entry.name)} would land outside ${outDir}.`,
+            );
+        }
+        return { entry, target };
+    });
+
+    for (const { entry, target } of targets) {
+        if (entry.isDir) {
+            fs.mkdirSync(target, { recursive: true });
+        } else {
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            // "wx": never through anything already there, such as a link
+            fs.writeFileSync(target, entry.data, { flag: "wx" });
+        }
+    }
+    const problem = diskProblem(staging);
+    if (problem) {
+        refuse(`Cannot unpack ${cartFile}: it would write ${JSON.stringify(problem)} to disk.`);
+    }
+    // The editor keeps its own state for the project here
+    fs.mkdirSync(path.join(staging, ".dithr"), { recursive: true });
+
+    if (fs.existsSync(outDir)) fs.rmdirSync(outDir); // empty, checked above
+    fs.renameSync(staging, outDir);
+} catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    throw error;
+}
 
 const shown = path.relative(process.cwd(), outDir) || ".";
 console.log(`Unpacked ${entries.filter((e) => !e.isDir).length} files into ${shown}/`);

@@ -133,8 +133,28 @@ function makeMetafile() {
 }
 
 /**
- * Check that a build read only files of the project, or of a node_modules
- * folder (a package the project installed). Anything else, such as
+ * Whether `real` is a file of a package installed in `<root or a folder above
+ * it>/node_modules`, with no dot folder or file on the way in (.cache, .bin).
+ *
+ * @param {string} root  The project's real path
+ * @param {string} real  The input's real path
+ */
+function inInstalledPackages(root, real) {
+    for (let dir = root; ; dir = path.dirname(dir)) {
+        const modules = path.join(dir, "node_modules");
+        if (isInsideDir(modules, real) && real !== modules) {
+            return !path
+                .relative(modules, real)
+                .split(path.sep)
+                .some((segment) => segment.startsWith("."));
+        }
+        if (path.dirname(dir) === dir) return false;
+    }
+}
+
+/**
+ * Check that a build read only files of the project, or of a package in the
+ * node_modules of the project or of a folder above it. Anything else, such as
  * `import "../../notes.json"`, would end up in the bundle and in every export.
  * When a build read such a file its output is deleted.
  *
@@ -158,7 +178,7 @@ function checkInputs(metafile, cartDir, outFile) {
         if (/^[a-z][a-z0-9+.-]+:/i.test(input)) continue;
         const real = realPathOrParent(path.resolve(root, input));
         if (isInsideDir(root, real)) continue;
-        if (real.split(path.sep).includes("node_modules")) continue;
+        if (inInstalledPackages(root, real)) continue;
         outside.push(input);
     }
     if (outside.length > 0) fs.rmSync(outFile, { force: true });

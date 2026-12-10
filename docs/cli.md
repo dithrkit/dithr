@@ -74,7 +74,10 @@ macOS) changes them all, and shows where each is kept. `dithrkit run` and
 exports use `dithr`, the player runtime, which has no editor or hot reload.
 
 The project's own TypeScript compiler checks types in the background
-(`tsc --noEmit --watch`, using the project's `tsconfig.json`). The editor's
+(`tsc --noEmit --watch`, using the project's `tsconfig.json`). It must be
+installed in the project's own `node_modules`: a compiler hoisted to a folder
+above the project (as in a monorepo) is not run, and type checking is off with
+a message. The editor's
 console panel lists type errors and esbuild's errors and warnings, beside the
 game's logs and uncaught errors; the terminal shows them too. Type errors do
 not stop the build or the game. `dithrkit dev` sends these to the runtime on
@@ -90,6 +93,12 @@ Bundle the cart's TypeScript via esbuild. Reads `cart.json` in the current
 directory: a `code` of `dist/<name>.js` is built from `src/<name>.ts`. If `code`
 does not start with `dist/`, or there is no matching `.ts` file, nothing is
 built and the command exits cleanly.
+
+The build (here, and in `dev`, `run` and `export`) fails when it reads a file
+from outside the project folder, other than a package in the `node_modules` of
+the project or of a folder above it. A local package linked into
+`node_modules` from elsewhere (a workspace link) resolves to a path outside
+both, so it fails too: copy it into the project, or install it as a package.
 
 ```bash
 dithrkit build

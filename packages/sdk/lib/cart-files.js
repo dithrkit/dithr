@@ -9,6 +9,32 @@ const { formatJson } = require("./json-format.js");
 // The editor section holds the editor's settings shared with the project.
 const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "editor", "web"]);
 
+/**
+ * A name as a case-insensitive, normalizing file system sees it, so two
+ * spellings of one name compare equal ("node_moduleſ" is "node_modules" on
+ * macOS and Windows).
+ *
+ * @param {string} name
+ */
+function foldName(name) {
+    return name.normalize("NFKC").toUpperCase().toLowerCase();
+}
+
+/**
+ * Whether a cart path is one a cart file never holds: dot files and folders
+ * (including .dithr/), node_modules/ and build/. Compared as folded names.
+ *
+ * @param {string} relPath  POSIX-style path relative to the cart
+ */
+function isExcluded(relPath) {
+    const segments = foldName(relPath).split("/");
+    return (
+        segments.some((segment) => segment.startsWith(".")) ||
+        segments[0] === "node_modules" ||
+        segments[0] === "build"
+    );
+}
+
 function isWithin(parent, child) {
     const relative = path.relative(parent, child);
     return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
@@ -84,6 +110,9 @@ function runtimeFiles(cartDir) {
     if (!addFile(root, files, cart.code)) {
         throw new Error(`Runtime path is missing or outside the cart: ${cart.code}`);
     }
+    if (isExcluded(toPosix(path.relative(root, path.resolve(root, cart.code))))) {
+        throw new Error(`Runtime path is missing or outside the cart: ${cart.code}`);
+    }
 
     const assetsDir = path.join(root, "assets");
     if (fs.existsSync(assetsDir) && fs.lstatSync(assetsDir).isDirectory()) {
@@ -92,7 +121,7 @@ function runtimeFiles(cartDir) {
 
     addReferencedFiles(root, files, cart);
 
-    return [...files].sort();
+    return [...files].filter((rel) => !isExcluded(rel)).sort();
 }
 
 /**
@@ -143,4 +172,11 @@ function exportedCartJson(cartDir, { sealed = false } = {}) {
     return formatJson(cart);
 }
 
-module.exports = { CART_FORMAT, runtimeFiles, isRuntimeFile, exportedCartJson };
+module.exports = {
+    CART_FORMAT,
+    foldName,
+    isExcluded,
+    runtimeFiles,
+    isRuntimeFile,
+    exportedCartJson,
+};

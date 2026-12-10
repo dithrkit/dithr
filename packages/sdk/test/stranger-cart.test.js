@@ -13,7 +13,7 @@ const test = require("node:test");
 const { hasBinary } = require("../lib/binary.js");
 const { buildSync, detectBuild } = require("../lib/build-helper.js");
 const { cartFileList, writeCartFile } = require("../lib/cart-writer.js");
-const { exportedCartJson, runtimeFiles } = require("../lib/cart-files.js");
+const { exportedCartJson, isRuntimeFile, runtimeFiles } = require("../lib/cart-files.js");
 const { findTsc } = require("../lib/dev-messages.js");
 const { rawZip } = require("./raw-zip.js");
 
@@ -161,6 +161,11 @@ for (const name of [
     "node_modules/pkg/index.js",
     "build/web/index.html",
     "Node_Modules/pkg/index.js",
+    "NODE_MODULES/typescript/bin/tsc",
+    "node_moduleſ/typescript/bin/tsc",
+    "Build/web/index.html",
+    "buıld/x",
+    "build／x",
     "src/.env",
 ]) {
     test(`unpack refuses a cart holding ${name}, and writes nothing`, (t) => {
@@ -179,6 +184,8 @@ for (const name of [
         assert.equal(result.status, 1, result.stdout);
         assert.ok(result.stderr.includes(JSON.stringify(name)), result.stderr);
         assert.ok(!fs.existsSync(out));
+        // No staging folder is left beside it
+        assert.deepEqual(fs.readdirSync(work).sort(), ["stranger.dithr"]);
     });
 }
 
@@ -417,3 +424,49 @@ test(
         assert.ok(!fs.existsSync(path.join(project, "build")));
     },
 );
+
+test("a build may read a package in a node_modules above the project, but not a dot folder in it", (t) => {
+    const outer = tempDir(t);
+    writeFiles(outer, {
+        "node_modules/two/package.json": '{"name":"two","main":"index.js"}',
+        "node_modules/two/index.js": "module.exports = 2;\n",
+        "node_modules/.cache/env.js": "module.exports = 'cache';\n",
+        "other/node_modules/pkg/index.js": "module.exports = 'other';\n",
+    });
+    const project = path.join(outer, "project");
+    const build = (source) => {
+        writeFiles(project, { "cart.json": '{"code":"dist/main.js"}', "src/main.ts": source });
+        fs.rmSync(path.join(project, "dist"), { recursive: true, force: true });
+        return buildSync(project);
+    };
+    assert.equal(build('import two from "two";\nexport const n = two;\n'), true);
+    assert.equal(
+        build('import c from "../../node_modules/.cache/env.js";\nexport const n = c;\n'),
+        false,
+    );
+    assert.equal(
+        build('import o from "../../other/node_modules/pkg/index.js";\nexport const n = o;\n'),
+        false,
+    );
+    assert.ok(!fs.existsSync(path.join(project, "dist", "main.js")));
+});
+
+test("exports leave out node_modules/ and build/ however the name is cased", (t) => {
+    const project = tempDir(t);
+    writeFiles(project, {
+        "cart.json": JSON.stringify({
+            code: "main.js",
+            a: "NODE_MODULES/x.json",
+            b: "Build/web/index.html",
+            c: "node_moduleſ/y.json",
+        }),
+        "main.js": "1;\n",
+        "NODE_MODULES/x.json": "{}",
+        "Build/web/index.html": "<html>",
+        "node_moduleſ/y.json": "{}",
+    });
+    assert.deepEqual(runtimeFiles(project), ["cart.json", "main.js"]);
+    assert.deepEqual(cartFileList(project), ["cart.json", "main.js"]);
+    assert.ok(isRuntimeFile(project, "cart.json"));
+    assert.ok(!isRuntimeFile(project, "NODE_MODULES/x.json"));
+});

@@ -74,6 +74,14 @@ if (watchMode) {
     buildArgs.push("--watch");
     const { command, args: commandArgs } = esbuildCommand(esbuildBin, buildArgs);
     const child = spawn(command, commandArgs, { stdio: ["inherit", "inherit", "pipe"] });
+    // Ctrl+C: stop esbuild and remove the temporary folder ("exit" does not run for a signal)
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+        process.on(signal, () => {
+            child.kill();
+            meta.dispose();
+            process.exit(0);
+        });
+    }
     child.stderr.on("data", (data) => process.stderr.write(data));
     onEsbuildBuild(child.stderr, (ok) => {
         if (!ok) return;
