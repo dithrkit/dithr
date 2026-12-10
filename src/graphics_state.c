@@ -43,31 +43,44 @@ void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y)
 
 void dtr_gfx_clip(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h)
 {
-    // Clamp to framebuffer bounds
-    if (x < 0) {
-        w += x;
-        x = 0;
+    int64_t x0;
+    int64_t y0;
+    int64_t x1;
+    int64_t y1;
+
+    // Intersect with the framebuffer in 64 bits, so extreme arguments cannot overflow
+    x0 = x;
+    y0 = y;
+    x1 = (int64_t)x + (int64_t)w;
+    y1 = (int64_t)y + (int64_t)h;
+    if (x0 < 0) {
+        x0 = 0;
     }
-    if (y < 0) {
-        h += y;
-        y = 0;
+    if (y0 < 0) {
+        y0 = 0;
     }
-    if (w < 0) {
-        w = 0;
+    if (x1 > gfx->width) {
+        x1 = gfx->width;
     }
-    if (h < 0) {
-        h = 0;
+    if (y1 > gfx->height) {
+        y1 = gfx->height;
     }
-    if (x + w > gfx->width) {
-        w = gfx->width - x;
+    if (x0 > gfx->width) {
+        x0 = gfx->width;
     }
-    if (y + h > gfx->height) {
-        h = gfx->height - y;
+    if (y0 > gfx->height) {
+        y0 = gfx->height;
     }
-    gfx->clip_x = x;
-    gfx->clip_y = y;
-    gfx->clip_w = w;
-    gfx->clip_h = h;
+    if (x1 < x0) {
+        x1 = x0;
+    }
+    if (y1 < y0) {
+        y1 = y0;
+    }
+    gfx->clip_x = (int32_t)x0;
+    gfx->clip_y = (int32_t)y0;
+    gfx->clip_w = (int32_t)(x1 - x0);
+    gfx->clip_h = (int32_t)(y1 - y0);
 }
 
 void dtr_gfx_clip_reset(dtr_graphics_t *gfx)

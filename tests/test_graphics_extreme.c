@@ -257,6 +257,161 @@ static void test_negative_radius_circ_draws_a_pixel(void)
     DTR_PASS();
 }
 
+static void test_clip_extremes(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+
+    dtr_gfx_clip(gfx, 10, 10, INT32_MAX, INT32_MAX);
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 10);
+    DTR_ASSERT_EQ_INT(gfx->clip_y, 10);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, TW - 10);
+    DTR_ASSERT_EQ_INT(gfx->clip_h, TH - 10);
+
+    // A rectangle far off to either side is empty, with a non-negative size
+    dtr_gfx_clip(gfx, INT32_MAX, INT32_MAX, 5, 5);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_h, 0);
+    dtr_gfx_clip(gfx, INT32_MIN, INT32_MIN, 5, 5);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_h, 0);
+
+    // Straddling the left edge keeps the part inside
+    dtr_gfx_clip(gfx, -5, -5, 15, 15);
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 10);
+
+    for (int32_t i = 0; i < VALUE_COUNT; ++i) {
+        for (int32_t j = 0; j < VALUE_COUNT; ++j) {
+            dtr_gfx_clip(gfx, prv_values[i], prv_values[j], prv_values[j], prv_values[i]);
+            DTR_ASSERT(gfx->clip_w >= 0 && gfx->clip_x + gfx->clip_w <= TW);
+            DTR_ASSERT(gfx->clip_h >= 0 && gfx->clip_y + gfx->clip_h <= TH);
+        }
+    }
+    dtr_gfx_clip_reset(gfx);
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_sspr_extreme_source_sizes(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+
+    // sw << 16 overflowed an int32 from 32768 up
+    for (int32_t i = 0; i < VALUE_COUNT; ++i) {
+        for (int32_t j = 0; j < VALUE_COUNT; ++j) {
+            dtr_gfx_sspr(gfx, 0, 0, prv_values[i], prv_values[j], 0, 0, 16, 16);
+            dtr_gfx_sspr(gfx, prv_values[i], prv_values[j], 40000, 70000, 3, 3, 16, 16);
+            dtr_gfx_sspr(gfx, 5, 5, 40000, 40000, prv_values[i], prv_values[j], 16000, 16000);
+        }
+    }
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
+/** Opaque pixels drawn after clearing the framebuffer. */
+static int32_t prv_count_drawn(const dtr_graphics_t *gfx)
+{
+    int32_t count = 0;
+
+    for (int32_t i = 0; i < TW * TH; ++i) {
+        count += gfx->framebuffer[i] != 0;
+    }
+    return count;
+}
+
+static void test_spr_rot_footprint(void)
+{
+    // An opaque 8x8 sprite covers 64 pixels at any angle, give or take the edge
+    for (int32_t step = 0; step < 24; ++step) {
+        dtr_graphics_t *gfx   = prv_create();
+        float           angle = 0.3f + 0.2f * (float)step;
+        int32_t         count;
+
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_spr_rot(gfx, 1, 30, 24, angle, 4, 4);
+        count = prv_count_drawn(gfx);
+        DTR_ASSERT(count >= 58 && count <= 70);
+        prv_destroy(gfx);
+    }
+    DTR_PASS();
+}
+
+static void test_spr_rot_right_angles_are_exact(void)
+{
+    const float angles[4] = {0.0f, 1.5707964f, 3.1415927f, 4.712389f};
+
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        dtr_graphics_t *gfx   = prv_create();
+        int32_t         min_x = TW;
+        int32_t         max_x = -1;
+
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_spr_rot(gfx, 1, 30, 24, angles[idx], 4, 4);
+        DTR_ASSERT_EQ_INT(prv_count_drawn(gfx), 64);
+        for (int32_t y = 0; y < TH; ++y) {
+            for (int32_t x = 0; x < TW; ++x) {
+                if (gfx->framebuffer[y * TW + x] != 0) {
+                    min_x = x < min_x ? x : min_x;
+                    max_x = x > max_x ? x : max_x;
+                }
+            }
+        }
+        // Turned about its centre, a square covers the same 8x8 block
+        DTR_ASSERT_EQ_INT(min_x, 26);
+        DTR_ASSERT_EQ_INT(max_x, 33);
+        prv_destroy(gfx);
+    }
+    DTR_PASS();
+}
+
+static void test_spr_affine_infinite_basis_stays_bounded(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+    const float     inf = 1.0e30f * 1.0e30f;
+    const float     nan = inf - inf;
+
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, 4.0f, 4.0f, inf, 0.0f);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, 4.0f, 4.0f, 0.0f, -inf);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, 4.0f, 4.0f, nan, 1.0f);
+    dtr_gfx_spr_affine(gfx, 1, 30, 24, nan, inf, 1.0f, 0.0f);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, inf, 4, 4);
+    // Nothing legitimate maps onto the sprite: no clip-rect-sized fill
+    DTR_ASSERT(prv_count_drawn(gfx) < 64);
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_spr_rot_pivot_minus_one_is_centre(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+    uint8_t         expected[TW * TH];
+
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, 4, 4);
+    memcpy(expected, gfx->framebuffer, sizeof(expected));
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, -1, -1);
+    DTR_ASSERT(memcmp(expected, gfx->framebuffer, sizeof(expected)) == 0);
+    DTR_ASSERT(prv_count_drawn(gfx) > 0);
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_spr_affine_scale_footprint(void)
+{
+    dtr_graphics_t *gfx = prv_create();
+
+    // Scale 2 (rot_x = 2): the 8x8 sprite fills 16x16, not 15x15
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_affine(gfx, 1, 10, 10, 0.0f, 0.0f, 2.0f, 0.0f);
+    DTR_ASSERT_EQ_INT(prv_count_drawn(gfx), 256);
+    DTR_ASSERT(dtr_gfx_pget(gfx, 25, 25) != 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 26, 26), 0);
+    prv_destroy(gfx);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_graphics_extreme");
@@ -265,5 +420,12 @@ int main(void)
     DTR_RUN_TEST(test_long_line_draws_visible_part);
     DTR_RUN_TEST(test_extreme_coordinates_no_camera);
     DTR_RUN_TEST(test_extreme_camera_offsets);
+    DTR_RUN_TEST(test_clip_extremes);
+    DTR_RUN_TEST(test_sspr_extreme_source_sizes);
+    DTR_RUN_TEST(test_spr_rot_footprint);
+    DTR_RUN_TEST(test_spr_rot_right_angles_are_exact);
+    DTR_RUN_TEST(test_spr_affine_scale_footprint);
+    DTR_RUN_TEST(test_spr_rot_pivot_minus_one_is_centre);
+    DTR_RUN_TEST(test_spr_affine_infinite_basis_stays_bounded);
     DTR_TEST_END();
 }

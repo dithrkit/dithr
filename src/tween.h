@@ -48,20 +48,24 @@ typedef struct dtr_tween_entry {
     double     delay;
     dtr_ease_t ease;
     bool       active;
-    bool       resolved; /**< True once Promise was resolved */
+    bool       resolved;   /**< True once Promise was resolved */
+    uint64_t   done_stamp; /**< Order in which tweens finished, 0 while running */
+    uint32_t   gen;        /**< Bumped each time the slot is given to a new tween */
 } dtr_tween_entry_t;
 
 /** \brief Tween pool */
 typedef struct dtr_tween {
     dtr_tween_entry_t pool[CONSOLE_MAX_TWEENS];
     int32_t           count; /**< High-water mark for scan range */
+    uint64_t          stamp; /**< Counter behind done_stamp */
 
     /** Sequences: each is a chain of tween pool indices run in order */
     struct {
-        int32_t steps[CONSOLE_MAX_SEQ_STEPS]; /**< Pool indices */
-        int32_t step_count;
-        bool    active;
-        bool    parallel; /**< True = all steps run simultaneously */
+        int32_t  steps[CONSOLE_MAX_SEQ_STEPS]; /**< Pool indices */
+        int32_t  step_count;
+        bool     active;
+        bool     parallel; /**< True = all steps run simultaneously */
+        uint32_t gen;      /**< Bumped each time the slot is given to a new sequence */
     } seqs[CONSOLE_MAX_TWEEN_SEQS];
     int32_t seq_count; /**< High-water mark for sequence scan */
 } dtr_tween_t;
@@ -137,6 +141,17 @@ bool dtr_tween_seq_done(dtr_tween_t *twn, int32_t seq_idx);
  * \brief           Cancel a sequence and all its sub-tweens
  */
 void dtr_tween_seq_cancel(dtr_tween_t *twn, int32_t seq_idx);
+
+/**
+ * Handles. A slot is reused, so the id a script holds is the slot index plus a
+ * generation: `idx | gen << 8`, always a small non-negative int32. A sequence's
+ * handle is `-(idx | gen << 8) - 1`. A handle whose slot has been given to
+ * something else no longer resolves.
+ */
+int32_t dtr_tween_handle(const dtr_tween_t *twn, int32_t idx);
+int32_t dtr_tween_resolve(const dtr_tween_t *twn, int32_t handle); /**< Slot index, or -1 */
+int32_t dtr_tween_seq_handle(const dtr_tween_t *twn, int32_t seq_idx);
+int32_t dtr_tween_seq_resolve(const dtr_tween_t *twn, int32_t handle); /**< Index, or -1 */
 
 #ifdef __cplusplus
 }

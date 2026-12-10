@@ -1297,6 +1297,122 @@ static void test_tween_release_runtime_frees_promises(void)
     DTR_PASS();
 }
 
+static void test_tween_sequential_never_runs_out(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    // Each tween runs to completion before the next starts: 200 of them all get a slot
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "(function(){"
+                      "  var ok = 0;"
+                      "  for (var i = 0; i < 200; i++) {"
+                      "    var h = tween.start(0, 10, 0.1);"
+                      "    if (h.id < 0 || h.done === undefined) return false;"
+                      "    tween.tick(0.2);"
+                      "    if (tween.val(h) !== 10) return false;"
+                      "    ok++;"
+                      "  }"
+                      "  for (var j = 0; j < 40; j++) {"
+                      "    var s = tween.sequence([{from:0,to:1,dur:0.1},{from:1,to:2,dur:0.1}]);"
+                      "    if (s.id >= 0 || s.done === undefined) return false;"
+                      "    var p = tween.parallel([{from:0,to:1,dur:0.1},{from:1,to:2,dur:0.2}]);"
+                      "    if (p.done === undefined) return false;"
+                      "    tween.tick(0.5);"
+                      "  }"
+                      "  return ok === 200;"
+                      "})()"));
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_finished_promise_resolves_before_reuse(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    // Fill the pool, finish only the first, and reuse its slot with no tick in between
+    prv_eval_void(tc,
+                  "globalThis.n = 0;"
+                  "var first = tween.start(0, 1, 0.1); first.done.then(function(v){ n++; "
+                  "globalThis.pv = v === first.id; });"
+                  "tween.tick(0.2);"
+                  "for (var i = 1; i < 64; i++) tween.start(0, 1, 100).done.catch(function(){});"
+                  "var again = tween.start(0, 1, 1);"
+                  "globalThis.reused = again.id & 255; globalThis.stale = first.id === again.id;"
+                  "again.done.catch(function(){});");
+    dtr_runtime_drain_jobs(tc->rt);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "n"), 1);
+    DTR_ASSERT(prv_eval_bool(tc, "pv")); // resolves with the handle's id
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "reused"), 0);
+    DTR_ASSERT(!prv_eval_bool(tc, "stale")); // same slot, but a different handle
+    prv_eval_void(tc, "tween.cancelAll()");
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_stale_handle_is_not_the_new_tween(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "(function(){"
+                      "  var old = tween.start(0, 255, 0.1);"
+                      "  tween.tick(1);"
+                      "  if (tween.val(old, -1) !== 255) return false;"
+                      "  for (var i = 0; i < 63; i++) tween.start(0, 1, 0.1);"
+                      "  tween.tick(1);"
+                      "  var fresh = tween.start(1000, 2000, 10);"
+                      "  if (fresh.id === old.id) return false;"
+                      "  if (tween.val(fresh, -1) !== 1000) return false;"
+                      // The old handle is unknown now: default value, done, cancel is a no-op
+                      "  if (tween.val(old, -1) !== -1) return false;"
+                      "  if (!tween.done(old)) return false;"
+                      "  tween.cancel(old);"
+                      "  if (tween.done(fresh)) return false;"
+                      "  if (tween.val(fresh, -1) !== 1000) return false;"
+                      "  if (tween.seqVal(old) !== 0 || !tween.seqDone(old)) return false;"
+                      "  tween.seqCancel(old);"
+                      "  if (tween.done(fresh)) return false;"
+                      "  tween.cancelAll();"
+                      "  return true;"
+                      "})()"));
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_stale_sequence_handle(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "(function(){"
+                      "  var steps = [{from:0,to:1,dur:0.1}];"
+                      "  var old = tween.sequence(steps);"
+                      "  tween.tick(1);"
+                      "  for (var i = 0; i < 15; i++) tween.sequence(steps);"
+                      "  tween.tick(1);"
+                      "  var live = tween.sequence([{from:0,to:1,dur:5},{from:1,to:2,dur:5}]);"
+                      "  if (live.id === old.id) return false;"
+                      "  tween.seqCancel(old);"
+                      "  if (tween.seqDone(live)) return false;"
+                      "  if (tween.seqVal(old) !== 0 || !tween.seqDone(old)) return false;"
+                      "  tween.cancelAll();"
+                      "  return true;"
+                      "})()"));
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_tween_sequence_basic(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1970,6 +2086,40 @@ static void test_sys_log_no_crash(void)
     DTR_PASS();
 }
 
+static void test_sys_list_dirs_with_and_without_slash(void)
+{
+    test_ctx_t *tc = prv_setup();
+    char       *cwd;
+
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_strlcpy(tc->con.cart->base_path, cwd, sizeof(tc->con.cart->base_path));
+    SDL_free(cwd);
+    DTR_ASSERT(SDL_CreateDirectory("dtr_test_listdir/inner"));
+    DTR_ASSERT(SDL_SaveFile("dtr_test_listdir/file.txt", "x", 1));
+
+    prv_register(tc, dtr_sys_api_register);
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(function(){"
+                             "  var a = sys.listDirs('dtr_test_listdir');"
+                             "  var b = sys.listDirs('dtr_test_listdir/');"
+                             "  return a.length === 1 && a[0] === 'inner' &&"
+                             "         JSON.stringify(a) === JSON.stringify(b);"
+                             "})()"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(function(){"
+                             "  var a = sys.listFiles('dtr_test_listdir');"
+                             "  var b = sys.listFiles('dtr_test_listdir/');"
+                             "  return a.indexOf('file.txt') >= 0 &&"
+                             "         JSON.stringify(a) === JSON.stringify(b);"
+                             "})()"));
+    DTR_ASSERT(SDL_RemovePath("dtr_test_listdir/file.txt"));
+    DTR_ASSERT(SDL_RemovePath("dtr_test_listdir/inner"));
+    DTR_ASSERT(SDL_RemovePath("dtr_test_listdir"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sys_file_io_roundtrip(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2331,6 +2481,41 @@ static void test_cart_metadata(void)
     DTR_PASS();
 }
 
+static void test_synth_set_null_leaves_no_exception(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_synth_api_register);
+    DTR_ASSERT(!prv_eval_bool(tc, "synth.set(0, null)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "synth.set(0, 5)"));
+    DTR_ASSERT(!JS_HasException(tc->rt->ctx));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_cart_save_writes_once_per_frame(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_cart_api_register);
+    // Writes only mark the save file dirty; dtr_cart_persist_flush (the frame end) writes it
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    prv_eval_void(tc, "cart.dset(1, 5); cart.dset(2, 6); cart.save('k', 'v'); cart.delete('k')");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "cart.dget(1) + cart.dget(2)"), 11.0, 0.001);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    // Nothing pending: flushing again writes nothing and still succeeds
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+    // A direct save (quit, pause) clears the mark as well
+    prv_eval_void(tc, "cart.dset(3, 1)");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_save(tc->con.cart));
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_cart_kv_roundtrip(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2620,6 +2805,10 @@ int main(void)
     DTR_RUN_TEST(test_tween_seq_cancel_out_of_range);
     DTR_RUN_TEST(test_tween_release_runtime_frees_promises);
     DTR_RUN_TEST(test_tween_sequence_basic);
+    DTR_RUN_TEST(test_tween_sequential_never_runs_out);
+    DTR_RUN_TEST(test_tween_stale_handle_is_not_the_new_tween);
+    DTR_RUN_TEST(test_tween_stale_sequence_handle);
+    DTR_RUN_TEST(test_tween_finished_promise_resolves_before_reuse);
     DTR_RUN_TEST(test_tween_sequence_invalid);
     DTR_RUN_TEST(test_tween_parallel_basic);
     DTR_RUN_TEST(test_tween_parallel_empty);
@@ -2649,6 +2838,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_log_no_crash);
     DTR_RUN_TEST(test_sys_file_io_roundtrip);
     DTR_RUN_TEST(test_sys_file_sandbox);
+    DTR_RUN_TEST(test_sys_list_dirs_with_and_without_slash);
     DTR_RUN_TEST(test_math_noise);
     DTR_RUN_TEST(test_particles_emit_update);
 
@@ -2657,6 +2847,8 @@ int main(void)
     DTR_RUN_TEST(test_cart_dget_default);
     DTR_RUN_TEST(test_cart_metadata);
     DTR_RUN_TEST(test_cart_kv_roundtrip);
+    DTR_RUN_TEST(test_cart_save_writes_once_per_frame);
+    DTR_RUN_TEST(test_synth_set_null_leaves_no_exception);
 
     // Registration — 1 test
     DTR_RUN_TEST(test_register_all_namespaces);

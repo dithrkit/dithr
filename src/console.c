@@ -1033,6 +1033,9 @@ void dtr_console_iterate(dtr_console_t *con)
     float    freq;
     float    max_delta;
 
+    // Anything left over from between frames (events, a pause): one write, not one per call
+    dtr_cart_persist_flush(con->cart);
+
     // Timing
     freq           = (float)SDL_GetPerformanceFrequency();
     now            = SDL_GetPerformanceCounter();
@@ -1196,6 +1199,9 @@ void dtr_console_iterate(dtr_console_t *con)
     prv_end_frame_input(con);
 
     ++con->frame_count;
+
+    // The frame's cart.save/dset/delete calls, written now: a tab may be hidden before the next
+    dtr_cart_persist_flush(con->cart);
 
 #if DEV_BUILD
     // Hot-reload: poll JS source directory for changes (every 200 ms)

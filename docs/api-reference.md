@@ -212,7 +212,7 @@ gfx.font("xs");
 | `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`                                                                |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                    |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 = center                                                               |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 (the default) = centre of the sprite                                   |
 | `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity)                                                           |
 
 ```js
@@ -222,9 +222,9 @@ gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
 
 ### Indexed tilemap
 
-| Function  | Parameters                                  | Returns | Description                                                                                       |
-| --------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays; tile size defaults to 8×8 |
+| Function  | Parameters                                  | Returns | Description                                                                                                                                                                                                     |
+| --------- | ------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays (a `Uint8Array` is drawn without a copy); tile size defaults to 8×8; `mapW` and `mapH` are at most 4096 and `tileW`, `tileH` at most 256 |
 
 `tiles` is a flat array of tile indices (one per cell, row-major). `colors`
 maps each tile index to a palette colour. Tiles outside the palette range are
@@ -806,10 +806,10 @@ Saves are kept by where the cart is, not by its title: see
 
 ### Numeric data slots
 
-| Function | Parameters    | Returns | Description                    |
-| -------- | ------------- | ------- | ------------------------------ |
-| `dset`   | `slot, value` | —       | Store a number at a slot index |
-| `dget`   | `slot`        | `float` | Read the number from a slot    |
+| Function | Parameters    | Returns | Description                                                  |
+| -------- | ------------- | ------- | ------------------------------------------------------------ |
+| `dset`   | `slot, value` | —       | Store a number at a slot index; saved to disk once per frame |
+| `dget`   | `slot`        | `float` | Read the number from a slot                                  |
 
 ```js
 // Save and restore a high score
@@ -1622,7 +1622,12 @@ all active tweens.
 `"easeOutQuad"`, `"easeInOutQuad"`, `"easeInCubic"`, `"easeOutCubic"`,
 `"easeInOutCubic"`, `"easeOutBack"`, `"easeOutElastic"`, `"easeOutBounce"`
 
-The pool supports up to **64** concurrent tweens.
+The pool supports up to **64** concurrent tweens. A finished tween keeps its slot
+(and `tween.val` keeps returning its end value) until the pool is full; then a new
+tween takes the slot that finished longest ago. Sequences and parallels work the
+same way. An `id` is opaque (a small integer that is not the slot number): keep the
+handle, and once its slot has been reused `val` returns its default, `done` returns
+`true` and `cancel` does nothing.
 
 ```js
 let fadeIn;
