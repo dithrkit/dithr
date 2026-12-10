@@ -192,13 +192,26 @@ function findTsc(cartDir) {
     if (!fs.existsSync(path.join(cartDir, "tsconfig.json"))) {
         return { off: "Type checking is off: the project has no tsconfig.json" };
     }
+    let tsc;
     try {
-        return { tsc: require.resolve("typescript/bin/tsc", { paths: [cartDir] }) };
+        tsc = require.resolve("typescript/bin/tsc", { paths: [cartDir] });
     } catch {
         return {
             off: "Type checking is off: install TypeScript in the project (npm install -D typescript)",
         };
     }
+    // Only a compiler that really lives in the project's node_modules runs: not
+    // one a link leads out to, and not one found in a folder above the project
+    try {
+        const modules = fs.realpathSync(path.join(cartDir, "node_modules"));
+        const relative = path.relative(modules, fs.realpathSync(tsc));
+        if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("outside");
+    } catch {
+        return {
+            off: "Type checking is off: TypeScript is not inside the project's own node_modules",
+        };
+    }
+    return { tsc };
 }
 
 /**

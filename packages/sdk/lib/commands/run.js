@@ -49,7 +49,16 @@ if (!fs.existsSync(cartJson)) {
 }
 
 // Auto-build TypeScript projects
-if (!skipBuild && detectBuild(path.resolve(cartDir))) {
+let needsBuild = false;
+if (!skipBuild) {
+    try {
+        needsBuild = detectBuild(path.resolve(cartDir)) !== null;
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
+}
+if (needsBuild) {
     console.log("Building TypeScript...");
     if (!buildSync(path.resolve(cartDir))) {
         console.error("Build failed. Fix errors above and try again.");

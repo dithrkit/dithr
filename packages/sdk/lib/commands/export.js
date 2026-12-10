@@ -3,9 +3,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { getBinaryPath } = require("../binary.js");
+const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
-const { cartFileName, writeCartFile } = require("../cart-writer.js");
+const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
 const { writeDesktopExport } = require("../desktop-export.js");
 const {
     initializeShell,
@@ -67,6 +67,7 @@ for (let i = 0; i < args.length; i++) {
     }
 }
 
+const explicitTargets = targets.size > 0;
 if (targets.size === 0) {
     if (initShell) targets.add("web");
     else for (const target of ["cart", "web", "desktop"]) targets.add(target);
@@ -106,9 +107,34 @@ if (initShell) {
     process.exit(1);
 }
 
+// The desktop export needs this system's runtime. Find out before anything is
+// written: a named --desktop stops here, and with no target it is left out.
+if (targets.has("desktop")) {
+    if (!explicitTargets && !hasBinary()) {
+        targets.delete("desktop");
+        console.log("Skipping the desktop export: no dithr runtime for this system is installed.");
+        console.log(`Install it to export for this system: npm install ${platformPackage()}`);
+    } else {
+        getBinaryPath(); // prints what to do and exits when there is none
+    }
+}
+
 // Export the code as it is in src/ now, not whatever an earlier build left in dist/
 if (!buildSync(path.dirname(cartJson), { minify: sealed })) {
     console.error("The build failed, so nothing was exported.");
+    process.exit(1);
+}
+
+// Say what goes into the cart, so a stray file shows up before it is shared
+try {
+    const shipped = cartFileList(path.dirname(cartJson), { sealed });
+    console.log(`Files in the cart (${shipped.length}):`);
+    for (const file of shipped) console.log(`  ${file}`);
+} catch (error) {
+    console.error(error.message);
+    if (/entry point|Runtime path/.test(error.message)) {
+        console.error('If the entry point is a build output, run "dithrkit build" first.');
+    }
     process.exit(1);
 }
 

@@ -13,10 +13,11 @@ const { exitOnListenError } = require("../dev-server.js");
 function usage(exitCode = 1) {
     console.log("Usage: dithrkit serve [port] [options]");
     console.log("");
-    console.log("Start a local WASM dev server for the current cart.");
+    console.log("Serve a web export on this machine, to try it in a browser.");
     console.log("Serves from the build/web/ directory (created by dithrkit export --web).");
     console.log("");
     console.log("Options:");
+    console.log("  --port, -p <n> Port (default: 8080); or give it first, as [port]");
     console.log("  --dir <path>   Directory to serve (default: build/web)");
     console.log("  --host <addr>  Address to bind (default: 127.0.0.1; use 0.0.0.0 for LAN)");
     console.log("  --help, -h     Show help");
@@ -30,13 +31,41 @@ let port = 8080;
 let host = "127.0.0.1";
 let serveDir = path.resolve("build", "web");
 
+/** Report a usage error and exit. */
+function fail(message) {
+    console.error(message);
+    console.error('Run "dithrkit serve --help" for usage.');
+    process.exit(1);
+}
+
+function parsePort(text) {
+    if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > 65535) {
+        fail(`Not a port number (1-65535): ${text}`);
+    }
+    return Number(text);
+}
+
 for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--dir") {
-        serveDir = path.resolve(args[++i]);
-    } else if (args[i] === "--host") {
-        host = args[++i];
-    } else if (!isNaN(parseInt(args[i], 10))) {
-        port = parseInt(args[i], 10);
+    // Options take a value, as "--host addr" or "--host=addr"
+    const eq = args[i].startsWith("--") ? args[i].indexOf("=") : -1;
+    const name = eq === -1 ? args[i] : args[i].slice(0, eq);
+    if (name === "--dir" || name === "--host" || name === "--port" || name === "-p") {
+        let value;
+        if (eq !== -1) {
+            value = args[i].slice(eq + 1);
+        } else {
+            value = args[++i];
+            // Never take the next option for the value
+            if (value !== undefined && value.startsWith("-")) value = undefined;
+        }
+        if (value === undefined || value === "") fail(`${name} needs a value.`);
+        if (name === "--dir") serveDir = path.resolve(value);
+        else if (name === "--host") host = value;
+        else port = parsePort(value);
+    } else if (args[i].startsWith("-")) {
+        fail(`Unknown option: ${args[i]}`);
+    } else {
+        port = parsePort(args[i]);
     }
 }
 

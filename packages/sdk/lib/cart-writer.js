@@ -3,7 +3,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
-const { CART_FORMAT, exportedCartJson, runtimeFiles } = require("./cart-files.js");
+const {
+    CART_FORMAT,
+    exportedCartJson,
+    foldName,
+    isExcluded,
+    runtimeFiles,
+} = require("./cart-files.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
@@ -15,9 +21,17 @@ const MAX_NAME_BYTES = 255;
 // unpacked into a project again
 const SOURCE_ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.json"];
 
+// Default-ignorable code points: soft hyphen, combining grapheme joiner, Arabic
+// letter mark, Hangul fillers, Mongolian and zero-width/bidi/format controls,
+// word joiner and invisible operators, variation selectors, BOM, specials, tags
+const INVISIBLE =
+    /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8]|[\u{e0000}-\u{e0fff}]/u;
+
 /**
  * Why the engine would refuse an entry name, or null if it accepts it.
- * Mirrors dtr_cart_zip_name_ok in src/cart_zip.c.
+ * Mirrors dtr_cart_zip_name_ok in src/cart_zip.c, and refuses more: names that
+ * some file systems read as another name (a trailing dot or space, invisible
+ * characters that HFS+ ignores), which the engine, never writing, may accept.
  *
  * @param {string} name
  * @returns {string | null}
@@ -34,23 +48,11 @@ function nameProblem(name) {
     if (name.includes("..")) return "has ..";
     for (const segment of name.split("/")) {
         if (segment === "" || segment === ".") return "has an empty or . folder";
+        // Windows drops a trailing dot or space, so "build." is "build" there
+        if (/[. ]$/.test(segment)) return "has a name ending in . or a space";
     }
+    if (INVISIBLE.test(name)) return "has an invisible character";
     return null;
-}
-
-/**
- * Whether a cart path is one a cart file never holds: dot files and folders
- * (including .dithr/), node_modules/ and build/.
- *
- * @param {string} relPath  POSIX-style path relative to the cart
- */
-function isExcluded(relPath) {
-    const segments = relPath.split("/");
-    return (
-        segments.some((segment) => segment.startsWith(".")) ||
-        segments[0] === "node_modules" ||
-        segments[0] === "build"
-    );
 }
 
 /** Every regular file under `dir`, as POSIX paths relative to `root`; symlinks are skipped */
@@ -105,7 +107,7 @@ function checkEntries(entries) {
         const problem = nameProblem(name);
         if (problem)
             throw new Error(`Cannot put ${JSON.stringify(name)} in a cart file: ${problem}.`);
-        const folded = name.toLowerCase();
+        const folded = foldName(name);
         if (seen.has(folded)) {
             throw new Error(
                 `Cannot put both ${seen.get(folded)} and ${name} in a cart file: ` +
@@ -236,6 +238,7 @@ module.exports = {
     CART_FORMAT,
     cartFileList,
     cartFileName,
+    isExcluded,
     nameProblem,
     writeCartFile,
     writeZip,

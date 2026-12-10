@@ -82,4 +82,19 @@ function getBinaryPath(load = require, { dev = false } = {}) {
     return binary;
 }
 
-module.exports = { getBinaryPath, installHint, platformPackage, PLATFORMS };
+/**
+ * Whether getBinaryPath would find a binary, without printing or exiting.
+ * @param {(pkg: string) => string} [load]  Loads a runtime package (tests)
+ * @returns {boolean}
+ */
+function hasBinary(load = require) {
+    const pkg = platformPackage();
+    if (!pkg) return false;
+    try {
+        return fs.existsSync(load(pkg));
+    } catch {
+        return false;
+    }
+}
+
+module.exports = { getBinaryPath, hasBinary, installHint, platformPackage, PLATFORMS };

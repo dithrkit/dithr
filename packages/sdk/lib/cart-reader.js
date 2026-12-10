@@ -1,6 +1,7 @@
 "use strict";
 
 const zlib = require("node:zlib");
+const { foldName } = require("./cart-files.js");
 const { nameProblem } = require("./cart-writer.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
@@ -140,7 +141,7 @@ function readCartFile(buf) {
     const files = new Map();
     const folders = new Map();
     for (const entry of entries) {
-        const folded = entry.name.toLowerCase();
+        const folded = foldName(entry.name);
         if (files.has(folded) || (entry.isDir && folders.has(folded) && folders.get(folded).own)) {
             fail(`Duplicate entry: ${JSON.stringify(entry.name)}.`);
         }
@@ -155,7 +156,7 @@ function readCartFile(buf) {
         const parts = entry.name.split("/");
         for (let depth = 1; depth < parts.length; depth++) {
             const folder = parts.slice(0, depth).join("/");
-            const key = folder.toLowerCase();
+            const key = foldName(folder);
             const seen = folders.get(key);
             if (seen && seen.name !== folder)
                 fail(`A folder spelt two ways: ${JSON.stringify(folder)}.`);
