@@ -72,6 +72,8 @@ static void prv_console_cleanup(dtr_console_t *con)
     con->prev_code     = NULL;
     con->prev_code_len = 0;
 #endif
+    SDL_free(con->clipboard);
+    con->clipboard = NULL;
     dtr_particles_destroy(con->particles);
     dtr_ui_destroy(con->ui);
     con->ui = NULL;

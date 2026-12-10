@@ -2445,7 +2445,7 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
 }
 
 // ------------------------------------------------------------------
-// Batch sprite draw — single-tile sprites, no fill pattern
+// Batch sprite draw — single-tile sprites
 // ------------------------------------------------------------------
 
 void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
@@ -2472,6 +2472,27 @@ void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count)
 
     sht = &gfx->sheet;
     if (sht->pixels == NULL) {
+        return;
+    }
+
+    /*
+     * A fill pattern masks single pixels, which the masked row copies below
+     * cannot do: each sprite is drawn as dtr_gfx_spr draws it, so a batch
+     * looks as its sprites drawn one by one would.
+     */
+    if (gfx->fill_pattern != 0) {
+        for (i = 0; i < count; ++i) {
+            ptrdiff_t base = (ptrdiff_t)i * 5;
+
+            dtr_gfx_spr(gfx,
+                        data[base + 0],
+                        data[base + 1],
+                        data[base + 2],
+                        1,
+                        1,
+                        data[base + 3] != 0,
+                        data[base + 4] != 0);
+        }
         return;
     }
 
