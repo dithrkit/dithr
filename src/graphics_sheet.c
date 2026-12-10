@@ -11,8 +11,9 @@
 
 static bool prv_sheet_dims_ok(int32_t width, int32_t height, int32_t tile_w, int32_t tile_h)
 {
+    // The tile's bound keeps tile_w * tile_h in an int32
     return width > 0 && height > 0 && width <= DTR_SHEET_MAX_DIM && height <= DTR_SHEET_MAX_DIM &&
-           tile_w > 0 && tile_h > 0;
+           tile_w > 0 && tile_h > 0 && tile_w <= DTR_SHEET_MAX_DIM && tile_h <= DTR_SHEET_MAX_DIM;
 }
 
 /** Slots in the exact-colour table: twice the most palette colours */

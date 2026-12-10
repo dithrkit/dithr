@@ -161,6 +161,25 @@ void dtr_runtime_watch_begin(dtr_runtime_t *rt);
 void dtr_runtime_check_timeout(dtr_runtime_t *rt);
 
 /**
+ * \brief           The runtime a context belongs to
+ *
+ * Not always the console's: while reloaded code is evaluated, the console
+ * still holds the runtime being replaced.
+ */
+dtr_runtime_t *dtr_runtime_of(JSContext *ctx);
+
+/**
+ * \brief           For a native call that can run long: whether the script's time is up
+ *
+ * The time limit stops script code, not a native function it called, so one
+ * whose work a cart's numbers set (a batch of sprites) asks this now and then.
+ *
+ * \return          true if the limit was hit. An error no catch block takes is
+ *                  then pending: return JS_EXCEPTION at once.
+ */
+bool dtr_runtime_out_of_time(dtr_runtime_t *rt);
+
+/**
  * \brief           Stop timing started by dtr_runtime_watch_begin
  */
 void dtr_runtime_watch_end(dtr_runtime_t *rt);
