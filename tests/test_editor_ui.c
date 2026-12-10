@@ -3187,6 +3187,125 @@ static void test_cart_json_renames_assets(void)
 }
 
 // ------------------------------------------------------------------
+// Frame times: DTR_EDITOR_PERF=1 prints them (nothing is asserted about time)
+// ------------------------------------------------------------------
+
+// Run `count` frames and return the average milliseconds each took
+static double prv_ms_per_frame(dtr_console_t *con, int count)
+{
+    uint64_t start;
+    uint64_t end;
+
+    start = SDL_GetPerformanceCounter();
+    prv_frames(con, count);
+    end = SDL_GetPerformanceCounter();
+    return (double)(end - start) * 1000.0 / (double)SDL_GetPerformanceFrequency() / (double)count;
+}
+
+// The caches of the code editor follow an edit above the lines shown
+static void test_code_caches_follow_edits(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st._tokenCache[5].inBlock)"), "false");
+    // A block comment opened on line 3 reaches line 5
+    (void)prv_js(con, "st.buf[3] = '/* open'; st.invalidateCaches(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st._tokenCache[5].inBlock)"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st._blockStateCache[5])"), "true");
+    // ... and closed again, with a line added above
+    (void)prv_js(con, "st.buf[3] = 'x'; st.buf.splice(1, 0, 'y'); st.invalidateCaches(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st._tokenCache[5].inBlock)"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st._tokenCache[2].src + ',' + st._bracketDepthCache[5]"),
+                      "let score = 0;,0");
+    // Bracket depth: an opening brace on line 3 is open on line 4
+    DTR_ASSERT_EQ_STR(prv_js(con, "st._bracketDepthCache[5]"), "0");
+    (void)prv_js(con, "st.buf[3] = 'x {'; st.invalidateCaches(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st._bracketDepthCache[5]"), "1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_perf_report(void)
+{
+    dtr_console_t *con;
+    double         map_ms;
+    double         type_ms;
+    double         scroll_ms;
+    double         console_ms;
+
+    if (SDL_getenv("DTR_EDITOR_PERF") == NULL) {
+        DTR_PASS();
+        return;
+    }
+    con = prv_open();
+
+    // The map tab on a map as large as the screen shows: 128x128, two layers, all tiles set
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con,
+                 "map.resize(128, 128); map.addLayer('b'); "
+                 "for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) "
+                 "{ map.set(x, y, 1 + ((x + y) % 7), 0); map.set(x, y, 2, 1); } "
+                 "st.mapZoom = 1; 0");
+    prv_frames(con, 5);
+    map_ms = prv_ms_per_frame(con, 100);
+
+    // The code tab: typing in a file of 5000 lines
+    prv_ctrl(con, SDL_SCANCODE_1);
+    (void)prv_js(con,
+                 "st.buf = []; for (let i = 0; i < 5000; i++) "
+                 "st.buf.push('    const value' + i + ' = compute(' + i + ', \"text\"); // note'); "
+                 "st.cy = 2500; st.cx = 0; st.oy = 2490; st.targetOy = 2490; "
+                 "st.invalidateCaches(); 0");
+    prv_frames(con, 5);
+    {
+        uint64_t start = SDL_GetPerformanceCounter();
+        uint64_t end;
+
+        for (int idx = 0; idx < 60; ++idx) {
+            prv_type(con, "a");
+        }
+        end     = SDL_GetPerformanceCounter();
+        type_ms = (double)(end - start) * 1000.0 / (double)SDL_GetPerformanceFrequency() / 120.0;
+    }
+
+    // Scrolling the same file: a new first line every frame
+    {
+        uint64_t start;
+        uint64_t end;
+
+        start = SDL_GetPerformanceCounter();
+        for (int idx = 0; idx < 100; ++idx) {
+            char code[64];
+
+            snprintf(code, sizeof(code), "st.oy = st.targetOy = %d; 0", 1000 + idx * 7);
+            (void)prv_js(con, code);
+            prv_frames(con, 1);
+        }
+        end       = SDL_GetPerformanceCounter();
+        scroll_ms = (double)(end - start) * 1000.0 / (double)SDL_GetPerformanceFrequency() / 100.0;
+    }
+
+    // The console panel with its 500 messages
+    (void)prv_js(con,
+                 "for (let i = 0; i < 500; i++) consoleEntries().push({source: 'game', "
+                 "level: 'info', text: 'message number ' + i + ' with some words in it that "
+                 "wrap onto a second row of the panel'}); 0");
+    prv_frames(con, 3);
+    console_ms = prv_ms_per_frame(con, 100);
+
+    printf("  PERF map tab 128x128 x2 layers: %.3f ms/frame\n", map_ms);
+    printf("  PERF code typing, 5000 lines:   %.3f ms/frame\n", type_ms);
+    printf("  PERF code scroll, 5000 lines:   %.3f ms/frame\n", scroll_ms);
+    printf("  PERF console panel, 500 msgs:   %.3f ms/frame\n", console_ms);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 
 int main(void)
 {
@@ -3251,6 +3370,8 @@ int main(void)
     DTR_RUN_TEST(test_music_rows_and_names);
     DTR_RUN_TEST(test_sfx_reload_does_not_grow);
     DTR_RUN_TEST(test_cart_json_renames_assets);
+    DTR_RUN_TEST(test_code_caches_follow_edits);
+    DTR_RUN_TEST(test_perf_report);
 
     SDL_Quit();
     DTR_TEST_END();

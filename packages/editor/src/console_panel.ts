@@ -44,6 +44,23 @@ interface Entry extends DevMessage {
 
 const entries: Entry[] = [];
 
+/** One line of the list, with the entry it belongs to. */
+interface ListRow {
+    entry: Entry;
+    text: string;
+    first: boolean;
+}
+
+/** The list's rows and counts, made again only when the entries or the width change. */
+let listRows: ListRow[] = [];
+let listErrors = 0;
+let listWarnings = 0;
+let listRev = -1;
+let listLen = -1;
+let listWidth = -1;
+/** Bumped whenever an entry is added or removed here. */
+let rev = 0;
+
 /** First row shown. */
 let scrollRow = 0;
 /** Stay at the newest message as more arrive, until scrolled up. */
@@ -68,6 +85,7 @@ export function takeMessages(): void {
     for (const msg of dev.messages()) {
         if (msg.clear) removeSource(msg.source);
         if (msg.text !== '') entries.push(msg);
+        rev++;
     }
     trim();
 }
@@ -95,6 +113,7 @@ function removeSource(source: DevSource): void {
         if (entry.source !== source) entries[kept++] = entry;
     }
     entries.length = kept;
+    rev++;
 }
 
 /**
@@ -106,6 +125,7 @@ export function reportEditorError(where: string, err: unknown): void {
     const last = entries[entries.length - 1];
     if (last && last.source === 'dev' && last.level === 'error' && last.text === text) return;
     entries.push({ source: 'dev', level: 'error', text });
+    rev++;
     trim();
 }
 
@@ -174,6 +194,25 @@ export function drawConsolePanel(r: DithrRect): void {
     const list: DithrRect = { x: r.x, y: r.y + TAB_H, w: r.w, h: Math.max(0, r.h - TAB_H) };
     const textY = textMid(head.y, head.h);
 
+    // The list's rows are made again only when the entries or the width change
+    const tagW = gfx.textWidth('types ');
+    const textX = list.x + PAD + 1 + tagW;
+    const textW = list.x + list.w - SCROLLBAR_W - PAD - textX;
+    if (listRev !== rev || listLen !== entries.length || listWidth !== textW) {
+        listRows = [];
+        for (const entry of entries) {
+            const lines = rowsOf(entry, textW);
+            for (let i = 0; i < lines.length; i++) {
+                listRows.push({ entry, text: lines[i], first: i === 0 });
+            }
+        }
+        ({ errors: listErrors, warnings: listWarnings } = counts());
+        listRev = rev;
+        listLen = entries.length;
+        listWidth = textW;
+    }
+    const rows = listRows;
+
     // ── Header: title, counts and Clear ──
     fillRect(head, HEADBG);
     gfx.line(head.x, head.y, head.x, head.y + head.h - 1, SEPC);
@@ -187,7 +226,8 @@ export function drawConsolePanel(r: DithrRect): void {
     gfx.print(clearText, clearRect.x, textY, GUTFG);
     if (clearBtn.pressed) clearConsole();
 
-    const { errors, warnings } = counts();
+    const errors = listErrors;
+    const warnings = listWarnings;
     let countX = clearRect.x - gfx.textWidth('0');
     if (warnings > 0) {
         const text = `${warnings} WARN`;
@@ -206,17 +246,7 @@ export function drawConsolePanel(r: DithrRect): void {
     gfx.line(list.x, list.y, list.x, list.y + list.h - 1, SEPC);
     if (list.h < CH) return;
 
-    const tagW = gfx.textWidth('types ');
-    const textX = list.x + PAD + 1 + tagW;
-    const textW = list.x + list.w - SCROLLBAR_W - PAD - textX;
     const visRows = Math.floor((list.h - 2 * PAD) / CH);
-
-    // Every row, with the entry it belongs to
-    const rows: { entry: Entry; text: string; first: boolean }[] = [];
-    for (const entry of entries) {
-        const lines = rowsOf(entry, textW);
-        for (let i = 0; i < lines.length; i++) rows.push({ entry, text: lines[i], first: i === 0 });
-    }
 
     if (entries.length === 0) {
         gfx.print(
