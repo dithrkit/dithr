@@ -11,6 +11,7 @@ void dtr_gfx_pal(dtr_graphics_t *gfx, uint8_t src, uint8_t dst, bool screen)
     if (screen) {
         gfx->screen_pal[src] = dst;
     } else {
+        gfx->pal_remapped += (int32_t)(dst != src) - (int32_t)(gfx->draw_pal[src] != src);
         gfx->draw_pal[src] = dst;
     }
 }
@@ -21,10 +22,12 @@ void dtr_gfx_pal_reset(dtr_graphics_t *gfx)
         gfx->draw_pal[idx]   = (uint8_t)idx;
         gfx->screen_pal[idx] = (uint8_t)idx;
     }
+    gfx->pal_remapped = 0;
 }
 
 void dtr_gfx_palt(dtr_graphics_t *gfx, uint8_t col, bool trans)
 {
+    gfx->transp_count += (int32_t)trans - (int32_t)gfx->transparent[col];
     gfx->transparent[col] = trans;
 }
 
@@ -33,6 +36,22 @@ void dtr_gfx_palt_reset(dtr_graphics_t *gfx)
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
         gfx->transparent[idx] = (idx == 0);
     }
+    gfx->transp_count = 1;
+}
+
+void dtr_gfx_pal_sync(dtr_graphics_t *gfx)
+{
+    int32_t remapped;
+    int32_t transp;
+
+    remapped = 0;
+    transp   = 0;
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        remapped += (int32_t)(gfx->draw_pal[idx] != (uint8_t)idx);
+        transp += (int32_t)gfx->transparent[idx];
+    }
+    gfx->pal_remapped = remapped;
+    gfx->transp_count = transp;
 }
 
 void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y)

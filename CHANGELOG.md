@@ -198,6 +198,28 @@
   pattern as if it were slower, leaving silence.
 - `ui.hsplit` and `ui.vsplit` keep the fraction within 0 to 1 (NaN is 0).
 
+### Performance
+
+Measured with `tests/perf/perf_blit.c` and `perf_primitives.c`, release
+build, one Apple M-series core.
+
+- `gfx.spr` of a single tile in the default palette state (no colour
+  remapped with `gfx.pal`, only colour 0 transparent, or none) copies its
+  rows 16 or 8 pixels at once and looks nothing up per pixel, mirrored or
+  not: 1024 scattered 8×8 sprites take 18 µs (36 µs before), 1024 16×16
+  sprites 31 µs (108 µs), one 8×8 sprite 15 ns (27 ns). With a colour
+  remapped it costs what it did.
+- `map.draw` does the same: a 320×180 screen of 8×8 tiles takes 13 µs
+  (29 µs before), of 16×16 tiles 6 µs (23 µs), and a 16×16 block of
+  all-different 16×16 tiles 4 µs (18 µs). With a colour remapped, a tile is
+  prepared only once it comes up a second time in a call: a screen of 8×8
+  tiles takes 13 µs (26 µs before), of 16×16 tiles 12 µs (22 µs).
+- Showing a frame (the palette flip) reads 8 pixels per load: 7.0 µs for
+  320×180 (11.0 µs before), 9.0 µs with the FPS readout over it (14.2 µs).
+  The editor's frame, where its interface is laid over the cart, takes 74 µs
+  at 800×450 (133 µs), 192 µs at 1280×720 (330 µs) and 440 µs at 1920×1080
+  (744 µs).
+
 ## 0.10.1
 
 0.10.1 is a security and bug-fix release. Upgrade if you open project folders

@@ -236,7 +236,7 @@ static void test_console_reload_roundtrip(void)
     char           js_path[1024];
     char           folder[256];
     const char    *src1 = "globalThis.__rl = 1;";
-    const char    *src2 = "globalThis.__rl = 2; gfx.font('sm');";
+    const char    *src2 = "globalThis.__rl = 2; gfx.font('sm'); gfx.pal(5, 6); gfx.palt(1, true);";
     bool           ok;
 
     con = dtr_console_create("__nonexistent_cart__.json");
@@ -258,9 +258,20 @@ static void test_console_reload_roundtrip(void)
 
     // Mutate source and reload again; the game had set a font size
     dtr_gfx_font_size(con->graphics, DTR_FONT_SIZE_LG);
+    dtr_gfx_pal(con->graphics, 3, 9, false);
+    dtr_gfx_palt(con->graphics, 0, false);
+    dtr_gfx_palt(con->graphics, 7, true);
+    dtr_gfx_palt(con->graphics, 8, true);
     DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
+
+    // The palette tables are kept over what the new code set as it loaded,
+    // and the counts drawing goes by match them
+    DTR_ASSERT_EQ_INT(con->graphics->draw_pal[3], 9);
+    DTR_ASSERT_EQ_INT(con->graphics->draw_pal[5], 5);
+    DTR_ASSERT_EQ_INT(con->graphics->pal_remapped, 1);
+    DTR_ASSERT_EQ_INT(con->graphics->transp_count, 2);
 
     // The font size the game had set is kept, as the custom font is, over
     // one set as the new code loads

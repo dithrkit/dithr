@@ -78,23 +78,39 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 
 ### Sprite drawing — `gfx.spr`
 
-| Scenario                                  | Approximate cost                          |
-| ----------------------------------------- | ----------------------------------------- |
-| 1×1 tile, no fill pattern, flipped or not | fastest: one 8-wide unrolled loop per row |
-| Several tiles, or a fill pattern active   | scalar per-pixel                          |
-| Rotated (`sprRot`) or affine              | scalar per-pixel                          |
-| Large `sspr` region                       | proportional to pixel count               |
+| Scenario                                          | Approximate cost                                      |
+| ------------------------------------------------- | ----------------------------------------------------- |
+| 1×1 tile, no fill pattern, default palette state  | fastest: rows copied 16 or 8 pixels at once           |
+| 1×1 tile, no fill pattern, `pal` or `palt` in use | one 8-wide unrolled loop per row, two lookups a pixel |
+| Several tiles, or a fill pattern active           | scalar per-pixel                                      |
+| Rotated (`sprRot`) or affine                      | scalar per-pixel                                      |
+| Large `sspr` region                               | proportional to pixel count                           |
+
+The default palette state is the one a cart starts in and `gfx.pal()` and
+`gfx.palt()` with no arguments return to: no colour remapped in the draw
+palette, and colour 0 the only transparent one (or none at all, after
+`gfx.palt(0, false)`). In it a sprite row needs no table lookup, and 1024
+scattered 8×8 sprites take about half the time they take with a colour
+remapped (18 against 35 µs in `tests/perf/perf_blit.c` on an Apple M-series
+core). Flipping costs nothing extra in either state, and a sprite with
+nothing transparent is a little faster still.
 
 **Tips:**
 
 - Draw single-tile sprites with no `gfx.fillp` pattern when you can. They
   take the fast path, and flipping them costs nothing extra. A sprite
   of several tiles (`w` or `h` above 1) draws pixel by pixel.
+- Map a colour back (`gfx.pal(c, c)`) once the recoloured sprites are
+  drawn, so that the rest of the frame is back on the straight row copy.
+  `gfx.pal()` does it for every colour, and resets the screen palette too.
+  The screen palette (`gfx.pal(c0, c1, 1)`) does not count: it is applied
+  when the frame is shown.
 - For hundreds of single-tile sprites, use `gfx.sprBatch` with a
   persistent `Int32Array` (5 ints per sprite). It costs one JS→C call per
   batch and remaps each tile through the palette once per call, so every
-  sprite row is a 16-pixel SIMD masked copy (flipped or not). Keep sprite
-  positions in the batch array itself so `_draw` doesn't repack it.
+  sprite row is a masked copy of 16 or 8 pixels at once (flipped or not).
+  Keep sprite positions in the batch array itself so `_draw` doesn't repack
+  it.
   With a `gfx.fillp` pattern set, a batch draws each sprite as `gfx.spr`
   does, pixel by pixel.
 - A sprite wholly outside the clip rectangle is rejected before any pixel
@@ -105,24 +121,30 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 ### Tilemap rendering — `map.draw`
 
 The map renderer walks the cells it is given, skips empty ones and those
-outside the clip rectangle, and blits the rest row by row. Tiles drawn
-without a `gfx.fillp` pattern use the same fast row loop as sprites.
+outside the clip rectangle, and blits the rest row by row. In the default
+palette state (see `gfx.spr` above) a tile row is copied straight from the
+sheet, 16 or 8 pixels at once. With a colour remapped or another colour made
+transparent, a tile that comes up a second time in the call is remapped once
+and copied from then on; a tile used once is drawn through the tables.
 
-`tw` and `th` default to the whole map, so every cell is visited each
-call, visible or not. Pass the size of the screen in cells, and offset
-`sx, sy` to the first visible cell, so the walk is as long as the screen.
+`tw` and `th` default to the whole map. Columns are narrowed to the ones
+that can reach the clip rectangle, and a row of cells above or below it is
+skipped at once, so a map far larger than the screen costs one test per
+row, not per cell. Passing the size of the screen in cells, with `sx, sy`
+at the first visible cell, saves those row tests on a very tall map.
 
-| Factor              | Impact                                   |
-| ------------------- | ---------------------------------------- |
-| Cells visited       | Linear cost; bound it with `tw` and `th` |
-| Layer count         | Each layer is a full pass                |
-| Fill pattern active | Falls back to scalar per-pixel           |
+| Factor                | Impact                                                                     |
+| --------------------- | -------------------------------------------------------------------------- |
+| Cells on screen       | Linear cost                                                                |
+| Layer count           | Each layer is a full pass                                                  |
+| `pal` / `palt` in use | Up to twice the default (a 320×180 screen of 16×16 tiles: 6 against 12 µs) |
+| Fill pattern active   | Falls back to scalar per-pixel                                             |
 
 **Tips:**
 
 - Limit the number of visible map layers. Combine decorative layers
   where possible.
-- Avoid `gfx.fillp` unless needed — it disables the SIMD tile path.
+- Avoid `gfx.fillp` unless needed — it turns off every row copy above.
 
 ### Primitives
 
@@ -146,10 +168,15 @@ The engine auto-selects the best SIMD backend at compile time:
 
 SIMD accelerates:
 
-- `gfx.spr` (non-flipped) — 4-wide palette index processing
-- `map.draw` (non-patterned tiles) — same 4-wide path
-- Palette flip (`dtr_gfx_flip_to`) — gather-style LUT lookup
-- `gfx.sprBatch` — 16-pixel masked copies of pre-remapped tiles
+- `gfx.spr` (single tile) and `map.draw` in the default palette state —
+  16 pixels of a row at once: compared with 0, and the rest stored
+- `gfx.sprBatch`, and `map.draw` with `pal` or `palt` in use — 16-pixel
+  masked copies of tiles remapped beforehand
+
+Rows narrower than 16 pixels (an 8×8 tile) go 8 at a time through plain
+64-bit arithmetic, which the scalar build uses for every width. The palette
+flip is not SIMD: no backend has a 256-entry table lookup, so it reads the
+framebuffer 8 pixels at a time and looks each one up.
 
 No cart-side code changes are needed to benefit from SIMD.
 
@@ -211,11 +238,17 @@ ctest --test-dir build/scalar --output-on-failure
 If you are profiling the engine itself rather than a cart, the
 dominant per-frame costs are usually:
 
-| Hotspot                          | Source                              |
-| -------------------------------- | ----------------------------------- |
-| Sprite blit (`prv_blit_span`)    | `src/graphics.c` — 8-wide unrolled  |
-| Palette flip (`dtr_gfx_flip_to`) | `src/graphics.c` — SIMD LUT gather  |
-| Tilemap iteration                | `src/graphics.c` `dtr_gfx_map_draw` |
+| Hotspot                          | Source                                                        |
+| -------------------------------- | ------------------------------------------------------------- |
+| Sprite blit, default state       | `src/graphics.c` `prv_blit_key0` — 16 / 8 pixels at once      |
+| Sprite blit, `pal` / `palt` used | `src/graphics.c` `prv_blit_span` — 8-wide unrolled            |
+| Palette flip (`dtr_gfx_flip_to`) | `src/graphics.c` `prv_flip_plain` — 8 lookups per 64-bit load |
+| Tilemap iteration                | `src/graphics.c` `dtr_gfx_map_draw`                           |
+
+`prv_blit_kind` picks the sprite path from two counts the graphics state
+keeps (`pal_remapped`, `transp_count`). Code that writes `draw_pal` or
+`transparent` directly, and not through `dtr_gfx_pal` / `dtr_gfx_palt`, must
+call `dtr_gfx_pal_sync` afterwards.
 
 For a whole-frame comparison, the `spritemark` example draws more sprites
 each time you press SPACE (or click), 200 per press, and shows the sprite

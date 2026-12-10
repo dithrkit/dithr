@@ -168,6 +168,8 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     }
     // Colour 0 is transparent by default for sprites
     gfx->transparent[0] = true;
+    gfx->pal_remapped   = 0;
+    gfx->transp_count   = 1;
 }
 
 void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
@@ -751,6 +753,37 @@ static int32_t prv_tile_cache_get(dtr_tile_cache_t         *cache,
 }
 
 /**
+ * \brief           prv_tile_cache_get for a caller that may draw most tiles once
+ *
+ * A tile's first use in a generation is only noted, and the caller draws it
+ * from the sheet: filling a slot costs as much as that. Its second use fills
+ * the slot. Never mirrored.
+ *
+ * \return          Slot index, or -1 to draw the tile from the sheet.
+ */
+static int32_t prv_tile_cache_get_seen(dtr_tile_cache_t         *cache,
+                                       const dtr_sprite_sheet_t *sht,
+                                       const uint8_t            *dpal,
+                                       const bool               *transp,
+                                       int32_t                   idx)
+{
+    int32_t entry;
+
+    entry = idx * 2;
+    if (cache->stamp[entry] != cache->gen) {
+        cache->stamp[entry] = cache->gen;
+        cache->slot[entry]  = -1;
+        return -1;
+    }
+    if (cache->slot[entry] >= 0) {
+        return cache->slot[entry];
+    }
+    // Seen once before: unstamp it (no generation is 0), so the slot is filled now
+    cache->stamp[entry] = 0;
+    return prv_tile_cache_get(cache, sht, dpal, transp, idx, false);
+}
+
+/**
  * \brief           Copy \p span pre-remapped pixels to \p dst, keeping the
  *                  destination wherever \p mask is 0xFF.
  */
@@ -762,12 +795,12 @@ prv_blit_masked(uint8_t *dst, const uint8_t *src, const uint8_t *mask, int32_t s
     done = 0;
 #if DTR_HAS_SIMD
     for (; done + 15 < span; done += 16) {
-        dtr_v4i keep;
+        dtr_v16u8 keep;
 
-        keep = dtr_v4i_load_u8(mask + done);
-        dtr_v4i_store_u8(
+        keep = dtr_v16u8_load(mask + done);
+        dtr_v16u8_store(
             dst + done,
-            dtr_v4i_select(keep, dtr_v4i_load_u8(dst + done), dtr_v4i_load_u8(src + done)));
+            dtr_v16u8_select(keep, dtr_v16u8_load(dst + done), dtr_v16u8_load(src + done)));
     }
 #endif
     for (; done + 7 < span; done += 8) {
@@ -785,6 +818,168 @@ prv_blit_masked(uint8_t *dst, const uint8_t *src, const uint8_t *mask, int32_t s
         if (mask[done] == 0) {
             dst[done] = src[done];
         }
+    }
+}
+
+// ------------------------------------------------------------------
+// Row copies for the default palette state
+// ------------------------------------------------------------------
+
+/** How a sprite row can be copied, by what the draw palette and transparency hold */
+typedef enum {
+    PRV_BLIT_GENERAL, /**< Each pixel through transparent[] and draw_pal[] */
+    PRV_BLIT_KEY0,    /**< No colour remapped, only colour 0 transparent: the default */
+    PRV_BLIT_OPAQUE,  /**< No colour remapped, none transparent: a plain copy */
+} prv_blit_kind_t;
+
+static inline prv_blit_kind_t prv_blit_kind(const dtr_graphics_t *gfx)
+{
+    if (gfx->pal_remapped != 0) {
+        return PRV_BLIT_GENERAL;
+    }
+    if (gfx->transp_count == 0) {
+        return PRV_BLIT_OPAQUE;
+    }
+    if (gfx->transp_count == 1 && gfx->transparent[0]) {
+        return PRV_BLIT_KEY0;
+    }
+    return PRV_BLIT_GENERAL;
+}
+
+/** 0xFF in every byte of the result where that byte of \p val is zero, else 0x00 */
+static inline uint64_t prv_zero_bytes(uint64_t val)
+{
+    const uint64_t low7 = 0x7F7F7F7F7F7F7F7FULL;
+    uint64_t       hit;
+
+    // The top bit of each byte: set where the byte is zero, with no carry between bytes
+    hit = ~(((val & low7) + low7) | val | low7);
+    return (hit >> 7) * 0xFFULL;
+}
+
+/** The eight bytes of \p val in the opposite order */
+static inline uint64_t prv_reverse_bytes(uint64_t val)
+{
+    val = ((val & 0x00FF00FF00FF00FFULL) << 8) | ((val >> 8) & 0x00FF00FF00FF00FFULL);
+    val = ((val & 0x0000FFFF0000FFFFULL) << 16) | ((val >> 16) & 0x0000FFFF0000FFFFULL);
+    return (val << 32) | (val >> 32);
+}
+
+/**
+ * \brief           Copy \p span sheet pixels to \p dst, leaving the destination
+ *                  wherever the source is colour 0.
+ */
+static inline void prv_blit_key0(uint8_t *dst, const uint8_t *src, int32_t span)
+{
+    int32_t done;
+
+    done = 0;
+#if DTR_HAS_SIMD
+    for (; done + 15 < span; done += 16) {
+        dtr_v16u8 new_px;
+        dtr_v16u8 keep;
+
+        new_px = dtr_v16u8_load(src + done);
+        keep   = dtr_v16u8_eq(new_px, dtr_v16u8_zero());
+        dtr_v16u8_store(dst + done, dtr_v16u8_select(keep, dtr_v16u8_load(dst + done), new_px));
+    }
+#endif
+    for (; done + 7 < span; done += 8) {
+        uint64_t old_px;
+        uint64_t new_px;
+
+        memcpy(&old_px, dst + done, sizeof(old_px));
+        memcpy(&new_px, src + done, sizeof(new_px));
+        // The bytes kept are zero in new_px, so OR puts each pixel in place
+        new_px |= old_px & prv_zero_bytes(new_px);
+        memcpy(dst + done, &new_px, sizeof(new_px));
+    }
+    for (; done < span; ++done) {
+        if (src[done] != 0) {
+            dst[done] = src[done];
+        }
+    }
+}
+
+/**
+ * \brief           prv_blit_key0 for a mirrored sprite: the source is read
+ *                  backwards from \p src_end, its last pixel.
+ */
+static inline void prv_blit_key0_rev(uint8_t *dst, const uint8_t *src_end, int32_t span)
+{
+    int32_t done;
+
+    done = 0;
+#if DTR_HAS_SIMD
+    for (; done + 15 < span; done += 16) {
+        dtr_v16u8 new_px;
+        dtr_v16u8 keep;
+
+        new_px = dtr_v16u8_reverse(dtr_v16u8_load(src_end - done - 15));
+        keep   = dtr_v16u8_eq(new_px, dtr_v16u8_zero());
+        dtr_v16u8_store(dst + done, dtr_v16u8_select(keep, dtr_v16u8_load(dst + done), new_px));
+    }
+#endif
+    for (; done + 7 < span; done += 8) {
+        uint64_t old_px;
+        uint64_t new_px;
+
+        memcpy(&old_px, dst + done, sizeof(old_px));
+        memcpy(&new_px, src_end - done - 7, sizeof(new_px));
+        new_px = prv_reverse_bytes(new_px);
+        new_px |= old_px & prv_zero_bytes(new_px);
+        memcpy(dst + done, &new_px, sizeof(new_px));
+    }
+    for (; done < span; ++done) {
+        uint8_t col;
+
+        col = src_end[-(ptrdiff_t)done];
+        if (col != 0) {
+            dst[done] = col;
+        }
+    }
+}
+
+/**
+ * \brief           Copy \p span pixels to \p dst. A row is short and its length
+ *                  varies, so fixed-size copies in a loop beat a call to memcpy.
+ */
+static inline void prv_copy_fwd(uint8_t *dst, const uint8_t *src, int32_t span)
+{
+    int32_t done;
+
+    done = 0;
+    for (; done + 15 < span; done += 16) {
+        memcpy(dst + done, src + done, 16);
+    }
+    for (; done + 7 < span; done += 8) {
+        memcpy(dst + done, src + done, 8);
+    }
+    for (; done < span; ++done) {
+        dst[done] = src[done];
+    }
+}
+
+/** Copy \p span pixels to \p dst, reading the source backwards from \p src_end */
+static inline void prv_copy_rev(uint8_t *dst, const uint8_t *src_end, int32_t span)
+{
+    int32_t done;
+
+    done = 0;
+#if DTR_HAS_SIMD
+    for (; done + 15 < span; done += 16) {
+        dtr_v16u8_store(dst + done, dtr_v16u8_reverse(dtr_v16u8_load(src_end - done - 15)));
+    }
+#endif
+    for (; done + 7 < span; done += 8) {
+        uint64_t word;
+
+        memcpy(&word, src_end - done - 7, sizeof(word));
+        word = prv_reverse_bytes(word);
+        memcpy(dst + done, &word, sizeof(word));
+    }
+    for (; done < span; ++done) {
+        dst[done] = src_end[-(ptrdiff_t)done];
     }
 }
 
@@ -2315,9 +2510,43 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
          * which maps 1:1 onto a single tile.
          */
         if (w_tiles == 1 && h_tiles == 1 && pat == 0) {
-            const bool    *transp = gfx->transparent;
-            const uint8_t *dpal   = gfx->draw_pal;
-            const uint8_t *sheet  = sht->pixels;
+            const bool     *transp = gfx->transparent;
+            const uint8_t  *dpal   = gfx->draw_pal;
+            const uint8_t  *sheet  = sht->pixels;
+            prv_blit_kind_t kind   = prv_blit_kind(gfx);
+
+            /*
+             * The default palette state, and the same with nothing
+             * transparent: rows are copied from the sheet 16 or 8 pixels at
+             * a time, with no table lookup per pixel.
+             */
+            if (kind != PRV_BLIT_GENERAL) {
+                int32_t start_col = vis_x0 - dst_x0;
+                int32_t span      = vis_x1 - vis_x0 + 1;
+
+                for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
+                    int32_t        row;
+                    const uint8_t *src_row;
+                    uint8_t       *dst_px;
+
+                    row     = scr_y - dst_y0;
+                    row     = flip_y ? (tile_h - 1 - row) : row;
+                    src_row = &sheet[(ptrdiff_t)(row + sy0) * sht_w + sx0];
+                    dst_px  = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w + vis_x0];
+                    if (!flip_x) {
+                        if (kind == PRV_BLIT_OPAQUE) {
+                            prv_copy_fwd(dst_px, src_row + start_col, span);
+                        } else {
+                            prv_blit_key0(dst_px, src_row + start_col, span);
+                        }
+                    } else if (kind == PRV_BLIT_OPAQUE) {
+                        prv_copy_rev(dst_px, src_row + (tile_w - 1 - start_col), span);
+                    } else {
+                        prv_blit_key0_rev(dst_px, src_row + (tile_w - 1 - start_col), span);
+                    }
+                }
+                return;
+            }
 
             for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
                 int32_t  row;
@@ -3156,11 +3385,24 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     const bool         *transp;
     const uint8_t      *dpal;
     const uint8_t      *sheet;
+    prv_blit_kind_t     kind;
+    dtr_tile_cache_t   *cache;
+    bool                use_cache;
 
     sht = &gfx->sheet;
     if (sht->pixels == NULL || tiles == NULL || num_w <= 0 || num_h <= 0) {
         return;
     }
+
+    /*
+     * With no fill pattern a tile row is a copy: from the sheet in the default
+     * palette state, else from a copy of the tile remapped once for this call
+     * (kept from the second time a tile comes up).
+     */
+    kind  = prv_blit_kind(gfx);
+    cache = &gfx->tile_cache;
+    use_cache =
+        gfx->fill_pattern == 0 && kind == PRV_BLIT_GENERAL && prv_tile_cache_begin(cache, sht);
 
     sht_tw    = sht->tile_w;
     sht_th    = sht->tile_h;
@@ -3261,6 +3503,50 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
             vis_y0 = (tile_dy > clip_t) ? tile_dy : clip_t;
             vis_x1 = (tile_dx1 < clip_r) ? tile_dx1 : clip_r;
             vis_y1 = (tile_dy1 < clip_b) ? tile_dy1 : clip_b;
+
+            if (pat == 0 && kind != PRV_BLIT_GENERAL) {
+                int32_t span = vis_x1 - vis_x0 + 1;
+
+                for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
+                    const uint8_t *src_px;
+                    uint8_t       *dst_px;
+
+                    src_px = &sheet[(ptrdiff_t)(sy0 + scr_y - tile_dy) * sht_w + sx0 +
+                                    (vis_x0 - tile_dx)];
+                    dst_px = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w + vis_x0];
+                    if (kind == PRV_BLIT_OPAQUE) {
+                        prv_copy_fwd(dst_px, src_px, span);
+                    } else {
+                        prv_blit_key0(dst_px, src_px, span);
+                    }
+                }
+                continue;
+            }
+
+            if (use_cache) {
+                int32_t slot;
+
+                slot = prv_tile_cache_get_seen(cache, sht, dpal, transp, idx);
+                if (slot >= 0) {
+                    const uint8_t *tile_px;
+                    const uint8_t *tile_mask;
+                    int32_t        span;
+
+                    tile_px   = cache->pixels + (ptrdiff_t)slot * cache->area;
+                    tile_mask = cache->masks + (ptrdiff_t)slot * cache->area;
+                    span      = vis_x1 - vis_x0 + 1;
+                    for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
+                        ptrdiff_t src_off;
+
+                        src_off = (ptrdiff_t)(scr_y - tile_dy) * sht_tw + (vis_x0 - tile_dx);
+                        prv_blit_masked(&gfx->framebuffer[(ptrdiff_t)scr_y * fb_w + vis_x0],
+                                        tile_px + src_off,
+                                        tile_mask + src_off,
+                                        span);
+                    }
+                    continue;
+                }
+            }
 
             for (int32_t scr_y = vis_y0; scr_y <= vis_y1; ++scr_y) {
                 int32_t  src_row;
@@ -3673,6 +3959,72 @@ static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst, const
     }
 }
 
+/** The byte of \p word that came from memory offset \p pos (0..7) */
+static inline uint8_t prv_word_byte(uint64_t word, int32_t pos)
+{
+    uint8_t bytes[sizeof(word)];
+
+    memcpy(bytes, &word, sizeof(word));
+    return bytes[pos];
+}
+
+/** Palette indices to colours: \p lut holds the colour of each index */
+static void prv_flip_plain(const uint8_t *src, uint32_t *dst, const uint32_t *lut, int32_t total)
+{
+    int32_t idx;
+
+    // Eight indices per load: the lookups no longer wait on a byte load each
+    for (idx = 0; idx + 8 <= total; idx += 8) {
+        uint64_t word;
+
+        memcpy(&word, src + idx, sizeof(word));
+        for (int32_t pos = 0; pos < 8; ++pos) {
+            dst[idx + pos] = lut[prv_word_byte(word, pos)];
+        }
+    }
+    for (; idx < total; ++idx) {
+        dst[idx] = lut[src[idx]];
+    }
+}
+
+/**
+ * \brief           prv_flip_plain with the interface layer over it: a layer pixel
+ *                  that is not 0 shows its colour from \p ovl (opaque, so never 0)
+ */
+static void prv_flip_layered(const uint8_t  *src,
+                             const uint8_t  *layer,
+                             uint32_t       *dst,
+                             const uint32_t *lut,
+                             const uint32_t *ovl,
+                             int32_t         total)
+{
+    int32_t idx;
+
+    for (idx = 0; idx + 8 <= total; idx += 8) {
+        uint64_t word;
+        uint64_t over;
+
+        memcpy(&word, src + idx, sizeof(word));
+        memcpy(&over, layer + idx, sizeof(over));
+        if (over == 0) {
+            for (int32_t pos = 0; pos < 8; ++pos) {
+                dst[idx + pos] = lut[prv_word_byte(word, pos)];
+            }
+        } else {
+            for (int32_t pos = 0; pos < 8; ++pos) {
+                uint32_t col = ovl[prv_word_byte(over, pos)];
+
+                dst[idx + pos] = (col != 0) ? col : lut[prv_word_byte(word, pos)];
+            }
+        }
+    }
+    for (; idx < total; ++idx) {
+        uint32_t col = ovl[layer[idx]];
+
+        dst[idx] = (col != 0) ? col : lut[src[idx]];
+    }
+}
+
 /**
  * \brief           The palette flip, into either byte order
  * \param[in]       argb  true for 0xAARRGGBB, false for 0xRRGGBBAA
@@ -3693,43 +4045,19 @@ static void prv_flip(dtr_graphics_t *gfx, uint32_t *dst, bool argb)
     total = gfx->width * gfx->height;
     src   = gfx->framebuffer;
 
-#if DTR_HAS_SIMD
-    {
-        /*
-         * Process 4 pixels at a time via SIMD gather from the LUT.
-         * Each lane independently looks up its palette index.
-         */
-        int32_t tail = total & ~3;
-        for (idx = 0; idx < tail; idx += 4) {
-            dtr_v4i indices = dtr_v4i_set((int32_t)src[idx],
-                                          (int32_t)src[idx + 1],
-                                          (int32_t)src[idx + 2],
-                                          (int32_t)src[idx + 3]);
-            dtr_v4i colors  = dtr_v4i_set((int32_t)lut[dtr_v4i_lane(indices, 0)],
-                                          (int32_t)lut[dtr_v4i_lane(indices, 1)],
-                                          (int32_t)lut[dtr_v4i_lane(indices, 2)],
-                                          (int32_t)lut[dtr_v4i_lane(indices, 3)]);
-            dtr_v4i_store_u32(&dst[idx], colors);
-        }
-        for (; idx < total; ++idx) {
-            dst[idx] = lut[src[idx]];
-        }
-    }
-#else
-    {
-        int32_t tail = total & ~3;
-        for (idx = 0; idx < tail; idx += 4) {
-            dst[idx]     = lut[src[idx]];
-            dst[idx + 1] = lut[src[idx + 1]];
-            dst[idx + 2] = lut[src[idx + 2]];
-            dst[idx + 3] = lut[src[idx + 3]];
-        }
-        for (; idx < total; ++idx) {
-            dst[idx] = lut[src[idx]];
-        }
-    }
-#endif
+    // The interface layer goes over the frame in the same pass
+    if (gfx->overlay_used && gfx->overlay != NULL && gfx->overlay->width == gfx->width &&
+        gfx->overlay->height == gfx->height) {
+        uint32_t ovl[CONSOLE_PALETTE_SIZE] = {0};
 
+        for (idx = 1; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
+            ovl[idx] = argb ? prv_rgba_to_argb(OVERLAY_COLORS[idx]) : OVERLAY_COLORS[idx];
+        }
+        prv_flip_layered(src, gfx->overlay->framebuffer, dst, lut, ovl, total);
+        return;
+    }
+
+    prv_flip_plain(src, dst, lut, total);
     if (gfx->overlay_used) {
         uint32_t ovl[CONSOLE_PALETTE_SIZE] = {0};
 
