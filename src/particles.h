@@ -46,6 +46,7 @@ typedef struct dtr_particle {
 typedef struct dtr_particles {
     dtr_particle_t pool[CONSOLE_MAX_PARTICLES];
     int32_t        high_water; /**< Highest in-use index + 1 */
+    int32_t        first_free; /**< Every slot below this one is in use */
     int32_t        alive;      /**< Active particle count */
 } dtr_particles_t;
 

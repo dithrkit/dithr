@@ -2717,6 +2717,47 @@ static void test_cart_save_writes_once_per_frame(void)
     DTR_PASS();
 }
 
+static void test_cart_unchanged_write_is_not_saved(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_cart_api_register);
+    prv_eval_void(tc, "cart.dset(1, 5); cart.dset(2, NaN); cart.save('k', 'v')");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+
+    // The same values again (a high score written every frame): nothing to write
+    prv_eval_void(tc, "cart.dset(1, 5); cart.dset(2, NaN); cart.save('k', 'v')");
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    // Nor for a key that is not there, a slot that does not exist, or a default
+    prv_eval_void(tc, "cart.delete('nope'); cart.dset(-1, 9); cart.dset(9999, 9); cart.dset(3, 0)");
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+
+    // Each real change marks it
+    prv_eval_void(tc, "cart.dset(1, 6)");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+    prv_eval_void(tc, "cart.save('k', 'w')");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+    prv_eval_void(tc, "cart.delete('k')");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+    // 0 and -0 are written differently
+    prv_eval_void(tc, "cart.dset(3, -0)");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+
+    // A value longer than is kept compares as it is stored
+    prv_eval_void(tc, "globalThis.big = 'x'.repeat(1000); cart.save('long', big)");
+    DTR_ASSERT(tc->con.cart->save_dirty);
+    DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
+    prv_eval_void(tc, "cart.save('long', big)");
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_cart_kv_roundtrip(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -3057,6 +3098,7 @@ int main(void)
     DTR_RUN_TEST(test_cart_metadata);
     DTR_RUN_TEST(test_cart_kv_roundtrip);
     DTR_RUN_TEST(test_cart_save_writes_once_per_frame);
+    DTR_RUN_TEST(test_cart_unchanged_write_is_not_saved);
     DTR_RUN_TEST(test_synth_set_null_leaves_no_exception);
 
     // Registration — 1 test
