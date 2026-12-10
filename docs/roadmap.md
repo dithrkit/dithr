@@ -1,5 +1,10 @@
 # Roadmap: refocusing dithr
 
+**Status:** complete as of 0.10.0. All three milestones have shipped, and this
+document is kept as a record of the plan and why it was made. The sections
+"What stays" and "Deferred" are still current; the rest is written as it was
+planned, with the lines that no longer match what shipped corrected.
+
 This document records the plan to narrow dithr back to the reason it was
 created. It was agreed on 2026-12-07, with `v0.9.0` as the starting point. It
 covers what is being removed, what is being built, the order of the work, and
@@ -26,9 +31,13 @@ against it.
 | 2         | The editor wraps the game: edit and play in one window, with live edits | Release candidate on `next` |
 | 3         | A single-file cart, exports and a web player                            | Stable `0.10.0` on `latest` |
 
+All three are done: milestones 1 and 2 shipped inside `0.10.0`, which is on
+`latest`.
+
 The refocus is finished when one small game has been made from start to finish
 inside the editor (code, sprites, map, sound and music) and exported to web,
-Windows, Linux and macOS. That game becomes the flagship example.
+Windows, Linux and macOS. That game became the flagship example,
+`examples/lamplighter`.
 
 ## How the work ships
 
@@ -43,8 +52,8 @@ Windows, Linux and macOS. That game becomes the flagship example.
 - **Breaking changes:** dithr is pre-1.0, so the JS API, the cart format and the
   package set may break freely. Each milestone carries a migration note in
   `CHANGELOG.md`.
-- **Demo site:** the GitHub Pages demo site deploys from `main`, so it will show
-  the reduced example set as soon as milestone 1 merges.
+- **Demo site:** the GitHub Pages site deploys from `main`. It is now the
+  cartridge selector for the example carts.
 
 ## Milestone 1: the cuts
 
@@ -63,10 +72,12 @@ lands on a smaller codebase.
 - **Plain JavaScript carts.** TypeScript becomes the only supported language. The
   `.js` templates and JavaScript-specific docs go.
 - **Vim mode** in the editor's code editor.
-- **Most example carts.** Seven remain: `hello_world`, `platformer`, `tilemap`,
-  `synth_demo`, `spritemark` (the performance benchmark), `touch_demo` and
-  `editor`. `touch_demo` was added during milestone 1 to replace `postfx_demo`
-  as the cart the browser touch test runs on. The other seventeen are removed: `audio_demo`, `collision_demo`, `drawlist_demo`,
+- **Most example carts.** Seven remain: `lamplighter` (the flagship, added
+  in milestone 3), `hello_world`, `tilemap`, `platformer`, `spritemark` (the
+  performance benchmark), `synth_demo` and `touch_demo`. The `editor` example
+  moved into `packages/editor` in milestone 2. `touch_demo` was added during
+  milestone 1 to replace `postfx_demo` as the cart the browser touch test runs
+  on. The other seventeen are removed: `audio_demo`, `collision_demo`, `drawlist_demo`,
   `event_demo`, `gauntlet_clone`, `input_demo`, `map_demo`, `palette_fx`,
   `particles_demo`, `persistence`, `postfx_demo`, `raycaster`,
   `sprite_animation`, `sys_explorer`, `transition_demo`, `tween_showcase` and
@@ -92,8 +103,9 @@ lands on a smaller codebase.
 
 ### Audits
 
-Four areas are audited for further removals. Each audit produces a list that the
-project owner approves before anything is removed.
+Four areas were audited for further removals. Each audit produced a list that
+the project owner approved before anything was removed. The removals are
+listed under "Removed" in the 0.10.0 section of `CHANGELOG.md`.
 
 - JS API functions that duplicate what JavaScript already provides, such as much
   of the `math` namespace.
@@ -120,9 +132,9 @@ The approved design is in [milestone-2-design.md](milestone-2-design.md).
 
 ### Two runtimes
 
-npm currently ships one runtime binary per operating system, built with the
-`release` preset, which has development features switched off. Two binaries will
-be published instead:
+Before this milestone, npm shipped one runtime binary per operating system,
+built with the `release` preset, which has development features switched off.
+Two binaries are published instead:
 
 - **Player runtime:** used by exports and the web player. It has no editor, no
   hot reload and no build commands.
@@ -133,8 +145,8 @@ The editor itself is a JavaScript bundle shipped in the SDK package. Exported
 games never contain it.
 
 Hot reload is compiled only into development builds, yet `dithrkit dev`
-advertises it while using the release binary. This needs confirming and fixing
-as part of this milestone.
+advertised it while using the release binary. That was confirmed and fixed in
+this milestone: `dithrkit dev` runs the dev runtime.
 
 ### Step 1: two programs, game docked
 
@@ -183,10 +195,10 @@ originals. This one rule gives both behaviours people expect:
 - **Text scale.** `gfx.print` gains a whole-number scale argument.
 - **Font sizes.** One built-in, fixed-width font family comes in five sizes
   named `xs`, `sm`, `md`, `lg` and `xl`, chosen with `gfx.font('md')`.
-    - `xs` is the current 4×6 font and stays the default for games.
+    - `xs` is the 4×6 font and stays the default for games.
     - The editor defaults to `sm`.
-    - Draft glyph sizes are 5×7, 7×11, 8×15 and 10×19 for `sm` to `xl`. Exact
-      sizes are settled when the glyphs are drawn.
+    - The glyph sizes that shipped are 6×9 (`sm`), 8×13 (`md`), 9×15 (`lg`) and
+      10×20 (`xl`). The roadmap's draft sizes were 5×7, 7×11, 8×15 and 10×19.
     - The existing form of `gfx.font()` that reads a custom font from the sprite
       sheet stays.
     - A second argument is reserved for font families later.
@@ -270,8 +282,8 @@ A page that takes a visitor's own cart is deferred (see below).
   `buildCommand`. The SDK rebuilds with its own fixed esbuild call. This
   requirement is not negotiable: opening a stranger's cart must never run a
   shell command.
-- **Saves keyed by origin.** Saves are keyed by cart title today, so a cart that
-  copies another's title could read and overwrite its saves. They will be keyed
+- **Saves keyed by origin.** Saves were keyed by cart title, so a cart that
+  copied another's title could read and overwrite its saves. They are now keyed
   by where the cart came from.
 - **Hardened loader.** The archive loader gets a fuzz target and a cap on
   unpacked size.
@@ -287,8 +299,8 @@ A page that takes a visitor's own cart is deferred (see below).
 - Tweens and particles.
 - Per-cart resolution, tile size and sheet size.
 - Linux ARM64 builds.
-- The helper namespaces `col`, `cam`, `evt`, `math` and `ui`, subject to the
-  milestone 1 API audit.
+- The helper namespaces `col`, `cam`, `evt`, `math` and `ui`, as the milestone 1
+  API audit left them.
 
 ## Deferred
 

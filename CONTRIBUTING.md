@@ -50,9 +50,16 @@ The engine exposes JS namespaces (e.g. `gfx`, `sfx`, `col`). To add one:
     ```c
     dtr_my_api_register(ctx, global);
     ```
-4. Add the source file to `CMakeLists.txt` under the `dithr_core` sources.
+4. Add the source file to the `dithr_core` source list in `src/CMakeLists.txt`.
 5. Add TypeScript declarations to `packages/sdk/types/dithr.d.ts`.
-6. Document the namespace in `docs/api-reference.md`.
+6. Add the namespace and its interface to `namespaceTypes` in
+   `packages/sdk/test/api-parity.test.js`, so every function stays declared
+   and documented.
+7. Document the namespace in `docs/api-reference.md`.
+8. Add tests (`tests/test_api_bridge*.c` or a module test) and a
+   `CHANGELOG.md` entry under `## Unreleased`.
+
+The same applies to a new function in an existing namespace, minus steps 1 to 4.
 
 ## Testing
 
@@ -61,10 +68,11 @@ The engine exposes JS namespaces (e.g. `gfx`, `sfx`, `col`). To add one:
 - Build and run all tests:
     ```bash
     cmake --build build/debug --config Debug
-    cd build/debug
-    ctest --output-on-failure -C Debug
+    ctest --test-dir build/debug --output-on-failure -C Debug
     ```
-- Run a single suite: `ctest -R test_graphics`
+- Run a single suite: `ctest --test-dir build/debug -R test_graphics`
+- The JS and tooling tests are separate: `npm test --prefix packages/sdk` and
+  `node --test tools/*.test.js`. See [docs/testing.md](docs/testing.md).
 - On Linux/macOS you can use the `asan` preset for AddressSanitizer + UBSan.
 
 ## Pull Request Guidelines
@@ -99,12 +107,15 @@ If a published release is faulty:
 
 ## Running Examples
 
-After building, run any example cart:
+Example carts are TypeScript, so bundle one before running it:
 
 ```bash
-./build/debug/Debug/dithr examples/hello_world/cart.json
-./build/debug/Debug/dithr examples/platformer/cart.json
+cd examples/hello_world && npm ci --ignore-scripts && npm run build && cd ../..
+./build/debug/dithr examples/hello_world/cart.json
 ```
+
+With a multi-config generator such as Visual Studio, the binary is at
+`build\debug\Debug\dithr.exe`.
 
 ## Formatting
 
@@ -124,13 +135,13 @@ On Linux/macOS, use the `coverage` preset to generate a coverage report:
 ```bash
 cmake --preset coverage
 cmake --build build/coverage
-cd build/coverage && ctest --output-on-failure
-lcov --capture --directory . --include '*/src/*' -o coverage.info
-genhtml coverage.info -o coverage-report
+ctest --test-dir build/coverage --output-on-failure
+lcov --capture --directory build/coverage --include "$PWD/src/*" \
+     --output-file build/coverage.info --ignore-errors mismatch
+genhtml build/coverage.info --output-directory build/coverage-report
 ```
 
-Open `build/coverage/coverage-report/index.html` in a browser to view the
-results.
+Open `build/coverage-report/index.html` in a browser to view the results.
 
 CI enforces a **65 % line-coverage minimum**. If overall coverage drops below
 this threshold the coverage job will fail.

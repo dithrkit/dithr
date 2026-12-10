@@ -1,5 +1,6 @@
 // dithr engine type definitions
-// Generated from docs/api-reference.md — keep in sync with the C API.
+// Hand-written to match the C API and docs/api-reference.md. Keep them in sync;
+// packages/sdk/test/api-parity.test.js checks the function names.
 
 // ---------------------------------------------------------------------------
 // Common types
@@ -39,7 +40,6 @@ interface DithrMapData {
     tileW: number;
     tileH: number;
     layers: DithrMapLayer[];
-    tiles: number[][];
 }
 
 interface DithrSynthNote {
@@ -67,6 +67,7 @@ interface DithrTweenHandle {
 
 interface DithrPerfResult {
     cpu: number;
+    fixed_update_ms: number;
     update_ms: number;
     draw_ms: number;
     fps: number;
