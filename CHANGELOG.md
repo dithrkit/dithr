@@ -21,6 +21,12 @@
 
 ### Fixed
 
+- In the map editor, a Shift+drag over the tile picker makes a stamp of the
+  tiles shown in the rectangle. The stamp was cut from the sheet's own columns
+  instead, so unless the sheet had as many columns as the picker (13 at 8 by 8,
+  where a sheet is usually 16 wide) it painted other tiles than the ones
+  dragged over, and the highlight showed the wrong cells.
+
 - On Windows, a cart in a OneDrive folder (or other cloud, dedup or app-alias
   reparse point) no longer has its files refused as links. Only symbolic links,
   junctions and WSL links count.
