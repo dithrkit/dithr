@@ -348,3 +348,15 @@ export function getIndent(line: number) {
     const m = st.buf[line].match(/^(\s*)/);
     return m ? m[1] : '';
 }
+
+/** A cart's sprite tile width in pixels, from `sprites.tileW`; 8 when the engine gives none. */
+export function tileW(): number {
+    const v = sys.config('sprites.tile_w');
+    return typeof v === 'number' && v > 0 ? v : 8;
+}
+
+/** A cart's sprite tile height in pixels, from `sprites.tileH`; 8 when the engine gives none. */
+export function tileH(): number {
+    const v = sys.config('sprites.tile_h');
+    return typeof v === 'number' && v > 0 ? v : 8;
+}

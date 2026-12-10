@@ -38,7 +38,7 @@ import {
     UI_RED,
     textMid,
 } from './config.js';
-import { clamp, modKey, status } from './helpers.js';
+import { clamp, modKey, status, tileW, tileH } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import {
     tabLayout,
@@ -70,10 +70,13 @@ const TOOL_RECT = 3;
 const TOOL_SEL = 4;
 const TOOL_OBJ = 5;
 
-const MAP_TILE_PX = 8; // default tile size in pixels
 const MAP_PICKER_W = 130; // right panel width, including its 1px left margin
-const MAP_PICK_CELL = 10; // tile picker cell size
-const MAP_PICK_COLS = Math.floor(MAP_PICKER_W / MAP_PICK_CELL);
+
+/** A cell of the tile picker: the tile and a 1px margin around it. */
+const pickCellW = (): number => tileW() + 2;
+const pickCellH = (): number => tileH() + 2;
+/** Tiles per row of the picker; at least one, even if a tile is wider than the panel. */
+const pickCols = (): number => Math.max(1, Math.floor(MAP_PICKER_W / pickCellW()));
 const layerRowH = (): number => CH + 2; // a row of the layer list, in the editor's font
 
 const ZOOM_LEVELS = [1, 2, 3, 4];
@@ -111,7 +114,7 @@ const MINIMAP_MARGIN = 4;
 
 /** Number of tiles on the sprite sheet. */
 function sheetTileCount() {
-    return Math.floor(gfx.sheetW() / MAP_TILE_PX) * Math.floor(gfx.sheetH() / MAP_TILE_PX);
+    return Math.floor(gfx.sheetW() / tileW()) * Math.floor(gfx.sheetH() / tileH());
 }
 
 function mapShell(layerCount: number) {
@@ -122,47 +125,52 @@ function mapShell(layerCount: number) {
     const mmW = Math.max(Math.floor(mw * mmScale), 8);
     const mmH = Math.max(Math.floor(mh * mmScale), 6);
     const mmOff = !st.mapMinimap || mw <= 0 || mh <= 0;
-    const pickRows = Math.ceil(sheetTileCount() / MAP_PICK_COLS);
-    return tabLayout(`map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${pickRows}`, FOOT_H, () => ({
-        dir: 'row',
-        children: [
-            {
-                id: 'view',
-                grow: 1,
-                children: [
-                    {
-                        id: 'minimap',
-                        position: 'absolute',
-                        left: MINIMAP_MARGIN,
-                        bottom: MINIMAP_MARGIN,
-                        w: mmW,
-                        h: mmH,
-                        hidden: mmOff,
-                    },
-                ],
-            },
-            { w: 1 },
-            {
-                dir: 'col',
-                w: MAP_PICKER_W - 1,
-                children: [
-                    {
-                        id: 'picker',
-                        dir: 'col',
-                        grow: 1,
-                        children: [
-                            {
-                                ...cellList('tiles', 'col', pickRows, MAP_PICK_CELL),
-                                basis: 0,
-                                grow: 1,
-                            },
-                        ],
-                    },
-                    { id: 'layerPanel', h: layerPanelH },
-                ],
-            },
-        ],
-    }));
+    const pickRows = Math.ceil(sheetTileCount() / pickCols());
+    const pickCell = pickCellH();
+    return tabLayout(
+        `map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${pickRows}:${pickCell}`,
+        FOOT_H,
+        () => ({
+            dir: 'row',
+            children: [
+                {
+                    id: 'view',
+                    grow: 1,
+                    children: [
+                        {
+                            id: 'minimap',
+                            position: 'absolute',
+                            left: MINIMAP_MARGIN,
+                            bottom: MINIMAP_MARGIN,
+                            w: mmW,
+                            h: mmH,
+                            hidden: mmOff,
+                        },
+                    ],
+                },
+                { w: 1 },
+                {
+                    dir: 'col',
+                    w: MAP_PICKER_W - 1,
+                    children: [
+                        {
+                            id: 'picker',
+                            dir: 'col',
+                            grow: 1,
+                            children: [
+                                {
+                                    ...cellList('tiles', 'col', pickRows, pickCell),
+                                    basis: 0,
+                                    grow: 1,
+                                },
+                            ],
+                        },
+                        { id: 'layerPanel', h: layerPanelH },
+                    ],
+                },
+            ],
+        }),
+    );
 }
 
 /** The map viewport; it does not depend on the layer count. */
@@ -172,8 +180,14 @@ function mapView() {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function tileSize() {
-    return MAP_TILE_PX * st.mapZoom;
+/** A tile's width on screen, at the zoom of the map view. */
+function tileSizeW() {
+    return tileW() * st.mapZoom;
+}
+
+/** A tile's height on screen, at the zoom of the map view. */
+function tileSizeH() {
+    return tileH() * st.mapZoom;
 }
 
 /** Commit wrapper that also marks dirty state. */
@@ -379,13 +393,14 @@ function floodFill(sx: number, sy: number, replacement: number) {
  * past the edge of the map.
  */
 function tileUnderPointer() {
-    const ts = tileSize();
+    const tsw = tileSizeW();
+    const tsh = tileSizeH();
     const view = mapView();
-    const at = ui.cell(view, ts, ts, {
+    const at = ui.cell(view, tsw, tsh, {
         firstCol: st.mapCamX,
         firstRow: st.mapCamY,
         // every column that shows, the one cut off by the right edge included
-        cols: st.mapCamX + Math.ceil(view.w / ts),
+        cols: st.mapCamX + Math.ceil(view.w / tsw),
     });
 
     return at ? { x: at.col, y: at.row } : null;
@@ -399,7 +414,7 @@ function paintStamp(tx: number, ty: number) {
         return;
     }
     const sw = gfx.sheetW();
-    const sheetCols = sw > 0 ? Math.floor(sw / MAP_TILE_PX) : 0;
+    const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
     if (sheetCols <= 0) return;
     const stampW = sr.x1 - sr.x0 + 1;
     const stampH = sr.y1 - sr.y0 + 1;
@@ -832,9 +847,10 @@ export function updateMapEditor() {
 
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
-    const sheetCols = sw > 0 ? Math.floor(sw / MAP_TILE_PX) : 0;
-    const sheetCount = sheetCols > 0 ? sheetCols * Math.floor(sh / MAP_TILE_PX) : 0;
-    const ts = tileSize();
+    const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
+    const sheetCount = sheetCols > 0 ? sheetCols * Math.floor(sh / tileH()) : 0;
+    const tsw = tileSizeW();
+    const tsh = tileSizeH();
     const layers = map.layers();
     const { view, minimap, picker, tiles, layerPanel } = mapShell(layers.length);
 
@@ -877,11 +893,11 @@ export function updateMapEditor() {
 
     // ── Middle-click pan ──
     const pan = ui.press('mapView', view, mouse.MIDDLE);
-    if (pan.held) panByDrag(midPan, pan.dragX, pan.dragY, ts, pan.pressed);
+    if (pan.held) panByDrag(midPan, pan.dragX, pan.dragY, tsw, tsh, pan.pressed);
 
     // ── Spacebar+drag pan ──
     if (key.btn(key.SPACE) && mBtn) {
-        panByDrag(spacePan, tool.dragX, tool.dragY, ts, !st.mapSpacePan);
+        panByDrag(spacePan, tool.dragX, tool.dragY, tsw, tsh, !st.mapSpacePan);
         st.mapSpacePan = true;
         return;
     }
@@ -894,8 +910,8 @@ export function updateMapEditor() {
 
     // ── Minimap click-to-navigate ──
     if (onMinimap.pressed) {
-        const visCols2 = Math.floor(view.w / ts);
-        const visRows2 = Math.floor(view.h / ts);
+        const visCols2 = Math.floor(view.w / tsw);
+        const visRows2 = Math.floor(view.h / tsh);
         st.mapCamX = Math.floor(((mx - minimap.x) / minimap.w) * mw - visCols2 / 2);
         st.mapCamY = Math.floor(((my - minimap.y) / minimap.h) * mh - visRows2 / 2);
         clampCam();
@@ -973,7 +989,7 @@ export function updateMapEditor() {
         if (st.mapTool !== TOOL_OBJ) st.mapTool = TOOL_OBJ;
         handleObjectTool(mBtn, mPress, mRelease);
     } else if (st.mapTool === TOOL_PEN || st.mapTool === TOOL_ERA) {
-        handlePenEraser(mBtn, mPress, mRelease, ts);
+        handlePenEraser(mBtn, mPress, mRelease, tsw);
     } else if (st.mapTool === TOOL_FILL) {
         handleFill(mPress);
     } else if (st.mapTool === TOOL_RECT) {
@@ -1003,13 +1019,13 @@ export function updateMapEditor() {
 
     // ── Tile picker interaction ──
     if (!ctrl) {
-        st.mapPickScrollY = scrollCells('mapPick', tiles, 'col', MAP_PICK_CELL, st.mapPickScrollY);
+        st.mapPickScrollY = scrollCells('mapPick', tiles, 'col', pickCellH(), st.mapPickScrollY);
     }
 
     const pick = ui.press('mapTiles', tiles);
-    const picked = ui.cell(tiles, MAP_PICK_CELL, {
+    const picked = ui.cell(tiles, pickCellW(), pickCellH(), {
         firstRow: st.mapPickScrollY,
-        cols: MAP_PICK_COLS,
+        cols: pickCols(),
         count: sheetCount,
     });
     if (pick.pressed && picked) {
@@ -1048,18 +1064,19 @@ export function updateMapEditor() {
 
     // ── Viewport scroll with wheel (no ctrl) ──
     if (!ctrl) {
-        const ts = tileSize();
+        const tsw = tileSizeW();
+        const tsh = tileSizeH();
         // Shift turns the wheel sideways; a trackpad pans both ways without it
         if (!shift) {
             st.mapCamY = ui.scroll('mapCamY', view, st.mapCamY, {
-                size: Math.floor(view.h / ts),
+                size: Math.floor(view.h / tsh),
                 content: map.height(),
                 step: 3,
             }).pos;
         }
         st.mapCamX = ui.scroll('mapCamX', view, st.mapCamX, {
             dir: 'row',
-            size: Math.floor(view.w / ts),
+            size: Math.floor(view.w / tsw),
             content: map.width(),
             step: 3,
         }).pos;
@@ -1433,15 +1450,18 @@ function handleSelection(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
 function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
     const mx = mouse.x();
     const my = mouse.y();
-    const ts = tileSize();
+    const tw = tileW();
+    const th = tileH();
+    const tsw = tw * st.mapZoom;
+    const tsh = th * st.mapZoom;
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
     const view = mapView();
     if (!inRect(view, mx, my)) return;
 
     // Convert mouse to pixel coords in map space
-    const mapPx = ((mx - view.x) / ts) * MAP_TILE_PX + st.mapCamX * MAP_TILE_PX;
-    const mapPy = ((my - view.y) / ts) * MAP_TILE_PX + st.mapCamY * MAP_TILE_PX;
+    const mapPx = ((mx - view.x) / tsw) * tw + st.mapCamX * tw;
+    const mapPy = ((my - view.y) / tsh) * th + st.mapCamY * th;
 
     const objs = map.layerObjects(st.mapLayer);
 
@@ -1449,11 +1469,11 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
     if (mBtn && st.mapObjDrag && st.mapObjSel >= 0 && st.mapObjSel < objs.length) {
         if (st.mapObjDrag.resize) {
             const nw = Math.max(
-                MAP_TILE_PX,
+                tw,
                 Math.round(st.mapObjDrag.startW + (mapPx - st.mapObjDrag.anchorX)),
             );
             const nh = Math.max(
-                MAP_TILE_PX,
+                th,
                 Math.round(st.mapObjDrag.startH + (mapPy - st.mapObjDrag.anchorY)),
             );
             map.setObject(st.mapLayer, st.mapObjSel, { w: nw, h: nh });
@@ -1504,8 +1524,8 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
         let hit = -1;
         for (let i = objs.length - 1; i >= 0; i--) {
             const o = objs[i];
-            const ow = o.w > 0 ? o.w : MAP_TILE_PX;
-            const oh = o.h > 0 ? o.h : MAP_TILE_PX;
+            const ow = o.w > 0 ? o.w : tw;
+            const oh = o.h > 0 ? o.h : th;
             if (mapPx >= o.x && mapPx < o.x + ow && mapPy >= o.y && mapPy < o.y + oh) {
                 hit = i;
                 break;
@@ -1515,11 +1535,12 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
         if (hit >= 0) {
             st.mapObjSel = hit;
             const o = objs[hit];
-            const ow = o.w > 0 ? o.w : MAP_TILE_PX;
-            const oh = o.h > 0 ? o.h : MAP_TILE_PX;
+            const ow = o.w > 0 ? o.w : tw;
+            const oh = o.h > 0 ? o.h : th;
             // Check if near bottom-right corner for resize
-            const hDist = MAP_TILE_PX * 0.6;
-            if (Math.abs(mapPx - (o.x + ow)) < hDist && Math.abs(mapPy - (o.y + oh)) < hDist) {
+            const hDistX = tw * 0.6;
+            const hDistY = th * 0.6;
+            if (Math.abs(mapPx - (o.x + ow)) < hDistX && Math.abs(mapPy - (o.y + oh)) < hDistY) {
                 st.mapObjDrag = {
                     resize: true,
                     startW: ow,
@@ -1543,15 +1564,15 @@ function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
             // Shift+click: add new object
             const name = `obj_${st.mapObjCounter}`;
             st.mapObjCounter++;
-            const snapX = Math.floor(mapPx / MAP_TILE_PX) * MAP_TILE_PX;
-            const snapY = Math.floor(mapPy / MAP_TILE_PX) * MAP_TILE_PX;
+            const snapX = Math.floor(mapPx / tw) * tw;
+            const snapY = Math.floor(mapPy / th) * th;
             const obj = {
                 name,
                 type: '',
                 x: snapX,
                 y: snapY,
-                w: MAP_TILE_PX * 2,
-                h: MAP_TILE_PX * 2,
+                w: tw * 2,
+                h: th * 2,
             };
             const idx = map.addObject(st.mapLayer, obj);
             if (idx >= 0) {
@@ -1702,13 +1723,13 @@ function updateLevelPicker() {
 // ─── Camera helpers ──────────────────────────────────────────────────────────
 
 function maxCamX() {
-    const ts = tileSize();
-    return Math.max(0, map.width() - Math.floor(mapView().w / ts));
+    const tsw = tileSizeW();
+    return Math.max(0, map.width() - Math.floor(mapView().w / tsw));
 }
 
 function maxCamY() {
-    const ts = tileSize();
-    return Math.max(0, map.height() - Math.floor(mapView().h / ts));
+    const tsh = tileSizeH();
+    return Math.max(0, map.height() - Math.floor(mapView().h / tsh));
 }
 
 function clampCam() {
@@ -1731,15 +1752,22 @@ const spacePan: PanDrag = { fromX: 0, fromY: 0, tilesX: 0, tilesY: 0 };
  * distance and only the difference to last frame is applied, so a slow drag
  * is not rounded away and the keys and the wheel still work while dragging.
  */
-function panByDrag(pan: PanDrag, dragX: number, dragY: number, ts: number, begin: boolean) {
+function panByDrag(
+    pan: PanDrag,
+    dragX: number,
+    dragY: number,
+    tsw: number,
+    tsh: number,
+    begin: boolean,
+) {
     if (begin) {
         pan.fromX = dragX;
         pan.fromY = dragY;
         pan.tilesX = 0;
         pan.tilesY = 0;
     }
-    const tilesX = Math.round((dragX - pan.fromX) / ts);
-    const tilesY = Math.round((dragY - pan.fromY) / ts);
+    const tilesX = Math.round((dragX - pan.fromX) / tsw);
+    const tilesY = Math.round((dragY - pan.fromY) / tsh);
     st.mapCamX -= tilesX - pan.tilesX;
     st.mapCamY -= tilesY - pan.tilesY;
     pan.tilesX = tilesX;
@@ -1758,23 +1786,24 @@ export function drawMapEditor() {
 
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
-    const sheetCols = sw > 0 ? Math.floor(sw / MAP_TILE_PX) : 0;
-    const sheetRows = sh > 0 ? Math.floor(sh / MAP_TILE_PX) : 0;
+    const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
+    const sheetRows = sh > 0 ? Math.floor(sh / tileH()) : 0;
     const sheetCount = sheetCols * sheetRows;
-    const ts = tileSize();
+    const tsw = tileSizeW();
+    const tsh = tileSizeH();
     const layers = map.layers();
     const { view, minimap, picker, tiles, layerPanel, footer } = mapShell(layers.length);
-    const visCols = Math.ceil(view.w / ts) + 1;
-    const visRows = Math.ceil(view.h / ts) + 1;
+    const visCols = Math.ceil(view.w / tsw) + 1;
+    const visRows = Math.ceil(view.h / tsh) + 1;
+    const tw = tileW();
+    const th = tileH();
+    const zoomed1 = st.mapZoom === 1;
 
     // ── Map viewport: tiles in the content layer ──
-    // map.draw cuts tiles of the cart's tile size from the sheet: only the editor's own size will do
-    const engineDraws =
-        sys.config('sprites.tile_w') === MAP_TILE_PX &&
-        sys.config('sprites.tile_h') === MAP_TILE_PX;
+    // map.draw cuts tiles of the cart's tile size from the sheet and spaces the cells by it
     const drawTiles = (li: number) => {
         // At one pixel to a pixel the engine draws the whole layer in one call
-        if (engineDraws && ts === MAP_TILE_PX && sheetCols > 0) {
+        if (zoomed1 && sheetCols > 0) {
             map.draw(st.mapCamX, st.mapCamY, view.x, view.y, visCols, visRows, li);
             return;
         }
@@ -1786,11 +1815,11 @@ export function drawMapEditor() {
                 const tile = map.get(tx, ty, li);
                 if (tile > 0 && sheetCols > 0) {
                     const spr = tileToSpr(tile);
-                    const srcX = (spr % sheetCols) * MAP_TILE_PX;
-                    const srcY = Math.floor(spr / sheetCols) * MAP_TILE_PX;
-                    const dx = view.x + c * ts;
-                    const dy = view.y + r * ts;
-                    gfx.sspr(srcX, srcY, MAP_TILE_PX, MAP_TILE_PX, dx, dy, ts, ts);
+                    const srcX = (spr % sheetCols) * tw;
+                    const srcY = Math.floor(spr / sheetCols) * th;
+                    const dx = view.x + c * tsw;
+                    const dy = view.y + r * tsh;
+                    gfx.sspr(srcX, srcY, tw, th, dx, dy, tsw, tsh);
                 }
             }
         }
@@ -1813,11 +1842,11 @@ export function drawMapEditor() {
                 const t = f.tiles[dy * f.w + dx];
                 if (t > 0) {
                     const spr = tileToSpr(t);
-                    const srcX = (spr % sheetCols) * MAP_TILE_PX;
-                    const srcY = Math.floor(spr / sheetCols) * MAP_TILE_PX;
-                    const px = view.x + (f.x + dx - st.mapCamX) * ts;
-                    const py = view.y + (f.y + dy - st.mapCamY) * ts;
-                    gfx.sspr(srcX, srcY, MAP_TILE_PX, MAP_TILE_PX, px, py, ts, ts);
+                    const srcX = (spr % sheetCols) * tw;
+                    const srcY = Math.floor(spr / sheetCols) * th;
+                    const px = view.x + (f.x + dx - st.mapCamX) * tsw;
+                    const py = view.y + (f.y + dy - st.mapCamY) * tsh;
+                    gfx.sspr(srcX, srcY, tw, th, px, py, tsw, tsh);
                 }
             }
         }
@@ -1831,25 +1860,25 @@ export function drawMapEditor() {
         sheetCols > 0 &&
         !st.mapSelFloat
     ) {
-        const hx = view.x + (st.mapHoverX - st.mapCamX) * ts;
-        const hy = view.y + (st.mapHoverY - st.mapCamY) * ts;
+        const hx = view.x + (st.mapHoverX - st.mapCamX) * tsw;
+        const hy = view.y + (st.mapHoverY - st.mapCamY) * tsh;
         if (inRect(view, hx, hy)) {
             if (st.mapStampRect) {
                 const sr = st.mapStampRect;
                 for (let dy = sr.y0; dy <= sr.y1; dy++) {
                     for (let dx = sr.x0; dx <= sr.x1; dx++) {
                         const sprIdx = dy * sheetCols + dx;
-                        const srcX = (sprIdx % sheetCols) * MAP_TILE_PX;
-                        const srcY = Math.floor(sprIdx / sheetCols) * MAP_TILE_PX;
-                        const px = hx + (dx - sr.x0) * ts;
-                        const py = hy + (dy - sr.y0) * ts;
-                        gfx.sspr(srcX, srcY, MAP_TILE_PX, MAP_TILE_PX, px, py, ts, ts);
+                        const srcX = (sprIdx % sheetCols) * tw;
+                        const srcY = Math.floor(sprIdx / sheetCols) * th;
+                        const px = hx + (dx - sr.x0) * tsw;
+                        const py = hy + (dy - sr.y0) * tsh;
+                        gfx.sspr(srcX, srcY, tw, th, px, py, tsw, tsh);
                     }
                 }
             } else {
-                const srcX = (st.mapTile % sheetCols) * MAP_TILE_PX;
-                const srcY = Math.floor(st.mapTile / sheetCols) * MAP_TILE_PX;
-                gfx.sspr(srcX, srcY, MAP_TILE_PX, MAP_TILE_PX, hx, hy, ts, ts);
+                const srcX = (st.mapTile % sheetCols) * tw;
+                const srcY = Math.floor(st.mapTile / sheetCols) * th;
+                gfx.sspr(srcX, srcY, tw, th, hx, hy, tsw, tsh);
             }
         }
     }
@@ -1863,9 +1892,9 @@ export function drawMapEditor() {
         for (let li = 0; li < layers.length; li++) {
             if (li === st.mapLayer || !isLayerVisible(li) || !isObjectLayer(li)) continue;
             const objs = map.layerObjects(li);
-            const camPx = st.mapCamX * MAP_TILE_PX;
-            const camPy = st.mapCamY * MAP_TILE_PX;
-            const ghostScale = ts / MAP_TILE_PX;
+            const camPx = st.mapCamX * tw;
+            const camPy = st.mapCamY * th;
+            const ghostScale = st.mapZoom;
             for (let oi = 0; oi < objs.length; oi++) {
                 const o = objs[oi];
                 const ox = view.x + (o.x - camPx) * ghostScale;
@@ -1893,58 +1922,58 @@ export function drawMapEditor() {
         const y0 = Math.min(ay, by);
         const x1 = Math.max(ax, bx);
         const y1 = Math.max(ay, by);
-        const px0 = view.x + (x0 - st.mapCamX) * ts;
-        const py0 = view.y + (y0 - st.mapCamY) * ts;
-        const px1 = view.x + (x1 - st.mapCamX + 1) * ts - 1;
-        const py1 = view.y + (y1 - st.mapCamY + 1) * ts - 1;
+        const px0 = view.x + (x0 - st.mapCamX) * tsw;
+        const py0 = view.y + (y0 - st.mapCamY) * tsh;
+        const px1 = view.x + (x1 - st.mapCamX + 1) * tsw - 1;
+        const py1 = view.y + (y1 - st.mapCamY + 1) * tsh - 1;
         gfx.rect(px0, py0, px1, py1, FG);
     }
 
     // Selection rectangle
     if (st.mapSelRect) {
         const r = st.mapSelRect;
-        const px0 = view.x + (r.x0 - st.mapCamX) * ts;
-        const py0 = view.y + (r.y0 - st.mapCamY) * ts;
-        const px1 = view.x + (r.x1 - st.mapCamX + 1) * ts - 1;
-        const py1 = view.y + (r.y1 - st.mapCamY + 1) * ts - 1;
+        const px0 = view.x + (r.x0 - st.mapCamX) * tsw;
+        const py0 = view.y + (r.y0 - st.mapCamY) * tsh;
+        const px1 = view.x + (r.x1 - st.mapCamX + 1) * tsw - 1;
+        const py1 = view.y + (r.y1 - st.mapCamY + 1) * tsh - 1;
         gfx.rect(px0, py0, px1, py1, UI_BLUE);
     }
 
     // Floating selection outline
     if (st.mapSelFloat && sheetCols > 0) {
         const f = st.mapSelFloat;
-        const fx0 = view.x + (f.x - st.mapCamX) * ts;
-        const fy0 = view.y + (f.y - st.mapCamY) * ts;
-        gfx.rect(fx0, fy0, fx0 + f.w * ts - 1, fy0 + f.h * ts - 1, UI_BLUE);
+        const fx0 = view.x + (f.x - st.mapCamX) * tsw;
+        const fy0 = view.y + (f.y - st.mapCamY) * tsh;
+        gfx.rect(fx0, fy0, fx0 + f.w * tsw - 1, fy0 + f.h * tsh - 1, UI_BLUE);
     }
 
     // Grid overlay
     if (st.mapGridOn) {
         for (let c = 0; c <= visCols; c++) {
-            const x = view.x + c * ts;
+            const x = view.x + c * tsw;
             gfx.line(x, view.y, x, view.y + view.h - 1, GRIDC);
         }
         for (let r = 0; r <= visRows; r++) {
-            const y = view.y + r * ts;
+            const y = view.y + r * tsh;
             gfx.line(view.x, y, view.x + view.w - 1, y, GRIDC);
         }
     }
 
     // Hover cursor (outline)
     if (st.mapHoverX >= 0 && st.mapHoverY >= 0) {
-        const hx = view.x + (st.mapHoverX - st.mapCamX) * ts;
-        const hy = view.y + (st.mapHoverY - st.mapCamY) * ts;
+        const hx = view.x + (st.mapHoverX - st.mapCamX) * tsw;
+        const hy = view.y + (st.mapHoverY - st.mapCamY) * tsh;
         if (inRect(view, hx, hy)) {
-            gfx.rect(hx, hy, hx + ts - 1, hy + ts - 1, FG);
+            gfx.rect(hx, hy, hx + tsw - 1, hy + tsh - 1, FG);
         }
     }
 
     // ── Object layer drawing ──
     if (isObjectLayer(st.mapLayer)) {
         const objs = map.layerObjects(st.mapLayer);
-        const camPx = st.mapCamX * MAP_TILE_PX;
-        const camPy = st.mapCamY * MAP_TILE_PX;
-        const scale = ts / MAP_TILE_PX;
+        const camPx = st.mapCamX * tw;
+        const camPy = st.mapCamY * th;
+        const scale = st.mapZoom;
         for (let i = 0; i < objs.length; i++) {
             const o = objs[i];
             const ox = view.x + (o.x - camPx) * scale;
@@ -1999,8 +2028,8 @@ export function drawMapEditor() {
             );
         }
         // Viewport indicator
-        const visCols2 = Math.floor(view.w / ts);
-        const visRows2 = Math.floor(view.h / ts);
+        const visCols2 = Math.floor(view.w / tsw);
+        const visRows2 = Math.floor(view.h / tsh);
         const vx0 = mmX + Math.floor((st.mapCamX / mw) * mmW);
         const vy0 = mmY + Math.floor((st.mapCamY / mh) * mmH);
         const vx1 = vx0 + Math.max(Math.floor((visCols2 / mw) * mmW), 1);
@@ -2016,24 +2045,27 @@ export function drawMapEditor() {
     fillRect(picker, GUTBG);
 
     if (sheetCols > 0) {
-        const pickRows = Math.ceil(sheetCount / MAP_PICK_COLS);
-        const visPickRows = cellSpan(tiles, 'col', MAP_PICK_CELL).vis;
+        const pcw = pickCellW();
+        const pch = pickCellH();
+        const pcols = pickCols();
+        const pickRows = Math.ceil(sheetCount / pcols);
+        const visPickRows = cellSpan(tiles, 'col', pch).vis;
         const shownRows = Math.max(0, Math.min(visPickRows, pickRows - st.mapPickScrollY));
         // One content window for the rows that are whole, one for a last row that is not
-        const lastCells = sheetCount - (pickRows - 1) * MAP_PICK_COLS;
+        const lastCells = sheetCount - (pickRows - 1) * pcols;
         const lastShown = shownRows > 0 && st.mapPickScrollY + shownRows === pickRows;
-        const partial = lastShown && lastCells < MAP_PICK_COLS;
+        const partial = lastShown && lastCells < pcols;
         const wholeRows = partial ? shownRows - 1 : shownRows;
-        const pickW = MAP_PICK_COLS * MAP_PICK_CELL;
+        const pickW = pcols * pcw;
         if (wholeRows > 0) {
-            beginContent({ x: tiles.x, y: tiles.y, w: pickW, h: wholeRows * MAP_PICK_CELL });
+            beginContent({ x: tiles.x, y: tiles.y, w: pickW, h: wholeRows * pch });
         }
         if (partial) {
             const win = {
                 x: tiles.x,
-                y: tiles.y + wholeRows * MAP_PICK_CELL,
-                w: lastCells * MAP_PICK_CELL,
-                h: MAP_PICK_CELL,
+                y: tiles.y + wholeRows * pch,
+                w: lastCells * pcw,
+                h: pch,
             };
             // The window of the whole rows is closed before this one opens
             if (wholeRows > 0) {
@@ -2048,14 +2080,14 @@ export function drawMapEditor() {
             endContent();
         }
         for (let r = 0; r < shownRows; r++) {
-            for (let c = 0; c < MAP_PICK_COLS; c++) {
-                const idx = (r + st.mapPickScrollY) * MAP_PICK_COLS + c;
+            for (let c = 0; c < pcols; c++) {
+                const idx = (r + st.mapPickScrollY) * pcols + c;
                 if (idx >= sheetCount) break;
-                const dx = tiles.x + c * MAP_PICK_CELL;
-                const dy = tiles.y + r * MAP_PICK_CELL;
+                const dx = tiles.x + c * pcw;
+                const dy = tiles.y + r * pch;
                 // Auto-tile group indicator
                 if (st.mapAutoTile && getAutoGroup(idx) >= 0) {
-                    gfx.pset(dx + MAP_PICK_CELL - 2, dy + 1, UI_GREEN);
+                    gfx.pset(dx + pcw - 2, dy + 1, UI_GREEN);
                 }
                 // Highlight current tile or stamp selection
                 let inStamp = false;
@@ -2069,13 +2101,7 @@ export function drawMapEditor() {
                         row <= st.mapStampRect.y1;
                 }
                 if (idx === st.mapTile || inStamp) {
-                    gfx.rect(
-                        dx,
-                        dy,
-                        dx + MAP_PICK_CELL - 1,
-                        dy + MAP_PICK_CELL - 1,
-                        inStamp ? UI_BLUE : FG,
-                    );
+                    gfx.rect(dx, dy, dx + pcw - 1, dy + pch - 1, inStamp ? UI_BLUE : FG);
                 }
             }
         }
@@ -2174,21 +2200,17 @@ function minimapRuns(mmW: number, mmH: number, mw: number, mh: number): number[]
 
 /** Draw one row of the tile picker's sprites, in the content window that is open. */
 function drawPickerRow(tiles: DithrRect, r: number, sheetCols: number, sheetCount: number): void {
-    for (let c = 0; c < MAP_PICK_COLS; c++) {
-        const idx = (r + st.mapPickScrollY) * MAP_PICK_COLS + c;
+    const tw = tileW();
+    const th = tileH();
+    const pcw = pickCellW();
+    const pch = pickCellH();
+    const pcols = pickCols();
+    for (let c = 0; c < pcols; c++) {
+        const idx = (r + st.mapPickScrollY) * pcols + c;
         if (idx >= sheetCount) break;
-        const srcX = (idx % sheetCols) * MAP_TILE_PX;
-        const srcY = Math.floor(idx / sheetCols) * MAP_TILE_PX;
-        gfx.sspr(
-            srcX,
-            srcY,
-            MAP_TILE_PX,
-            MAP_TILE_PX,
-            tiles.x + c * MAP_PICK_CELL,
-            tiles.y + r * MAP_PICK_CELL,
-            MAP_PICK_CELL,
-            MAP_PICK_CELL,
-        );
+        const srcX = (idx % sheetCols) * tw;
+        const srcY = Math.floor(idx / sheetCols) * th;
+        gfx.sspr(srcX, srcY, tw, th, tiles.x + c * pcw, tiles.y + r * pch, pcw, pch);
     }
 }
 

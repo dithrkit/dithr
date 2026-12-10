@@ -173,6 +173,13 @@
   (`sys.setTargetFps(obj)`) reads as the argument's default, as it did, but
   the error no longer stays behind in the engine. It surfaced later from an
   unrelated call, `gfx.tilemap` or `mus.set`.
+- The map and sprite editors counted sprites in 8 pixel tiles whatever the
+  cart's `sprites.tileW` and `tileH`. With other tiles, the map editor
+  painted tile ids that the game draws as a different sprite, and the
+  sprite editor drew in, and set the flags of, the wrong sprite. Both now
+  follow the cart's tile size, also when the tiles are not square. The
+  sprite sheet overview shows as many columns as the sheet has, when that is
+  fewer than 16, and the editor's own sheet is cut in the cart's tiles.
 
 ### Changed
 
