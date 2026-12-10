@@ -248,8 +248,8 @@ writes only `cart.json`, `package.json`, `tsconfig.json`, README, LICENSE and
 similar notes, files ending in `.json`, `.hex`, `.png`, `.wav` or `.ogg`, and the
 `.js` file `cart.json` names as the code; any other root file is left out.
 Unpack prints what it left out. It refuses a cart that holds a tool
-configuration, `eslint.config.*`, `prettier.config.*`, `binding.gyp`,
-`pnpm-workspace.yaml` or `bunfig.toml`, anywhere, and names that a file system
+configuration, `eslint.config.*`, `prettier.config.*`, `package.yaml`,
+`package.json5`, `binding.gyp`, `pnpm-workspace.yaml` or `bunfig.toml`, anywhere, and names that a file system
 could read as another name (ending in `.` or a space, or holding an invisible
 character). A cart made by `dithrkit create` and exported with
 `dithrkit export` unpacks to the same `package.json` (add your own scripts

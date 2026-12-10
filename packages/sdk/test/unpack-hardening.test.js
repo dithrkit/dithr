@@ -141,6 +141,8 @@ for (const name of [
     "a/b/Prettier.Config.mjs",
     "pnpm-workspace.yaml",
     "bunfig.toml",
+    "src/package.yaml",
+    "Package.JSON5",
     ".yarnrc.yml",
     ".pnpmfile.cjs",
 ]) {

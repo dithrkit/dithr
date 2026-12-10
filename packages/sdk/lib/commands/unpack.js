@@ -91,11 +91,12 @@ for (const entry of entries) {
 }
 
 // Files that make a tool run code the cart brought: the linter and formatter
-// load their config from the nearest folder up, node-gyp builds a binding.gyp,
+// load their config from the nearest folder up (Prettier also reads a
+// "prettier" key in package.yaml or package.json5), node-gyp builds a binding.gyp,
 // and package managers read their workspace and settings files. SDK exports
 // never hold them, so a cart that does is refused.
 const TOOL_CONFIG =
-    /^(?:eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)|prettier\.config\.(?:js|mjs|cjs|ts|mts|cts)|binding\.gyp|pnpm-workspace\.yaml|bunfig\.toml|\.yarnrc(?:\.yml)?|\.pnpmfile\.cjs)$/;
+    /^(?:eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)|prettier\.config\.(?:js|mjs|cjs|ts|mts|cts)|package\.yaml|package\.json5|binding\.gyp|pnpm-workspace\.yaml|bunfig\.toml|\.yarnrc(?:\.yml)?|\.pnpmfile\.cjs)$/;
 for (const entry of entries) {
     if (TOOL_CONFIG.test(foldName(entry.name.split("/").pop()))) {
         stop(
