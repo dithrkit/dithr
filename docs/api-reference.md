@@ -222,9 +222,9 @@ gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
 
 ### Indexed tilemap
 
-| Function  | Parameters                                  | Returns | Description                                                                                                                                                                    |
-| --------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays (a `Uint8Array` is drawn without a copy); tile size defaults to 8×8; `mapW` and `mapH` are at most 4096 |
+| Function  | Parameters                                  | Returns | Description                                                                                                                                                                                                     |
+| --------- | ------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays (a `Uint8Array` is drawn without a copy); tile size defaults to 8×8; `mapW` and `mapH` are at most 4096 and `tileW`, `tileH` at most 256 |
 
 `tiles` is a flat array of tile indices (one per cell, row-major). `colors`
 maps each tile index to a palette colour. Tiles outside the palette range are
