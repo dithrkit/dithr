@@ -95,6 +95,11 @@ prints a summary and returns 0.
 
 ## Other test suites
 
+The `packages/sdk` tests of cross-OS desktop export (`test/cross-export.test.js`)
+run a local fake npm registry and set `DITHRKIT_TEST_SKIP_INSTALLED_RUNTIMES=1`,
+so a runtime package installed on the machine never stands in for a download.
+That variable is for tests only.
+
 The C suites above are not all there is. Each of these runs on its own:
 
 | Suite                  | Where                         | Run                                                                                                              |

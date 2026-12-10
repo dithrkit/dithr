@@ -305,6 +305,16 @@ Writes the `dithr` player and your cart file side by side in
 beside it. Share the folder as it is: the player and the cart file go
 together.
 
+To export for other systems, name them:
+
+```bash
+npx dithrkit export --desktop --target win32-x64,linux-x64,darwin
+```
+
+This writes one archive per system in `build/desktop/` (a `.zip` for Windows, a
+`.tar.gz` for the others). The players are downloaded from the npm registry the
+first time and cached.
+
 ## Available scripts
 
 | Script              | Description                            |

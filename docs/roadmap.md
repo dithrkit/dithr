@@ -261,7 +261,11 @@ could not safely accept it.
 ### Exports
 
 `dithrkit export` produces the cart file, alongside the existing web export and
-the desktop export for the operating system it is run on.
+the desktop export for the operating system it is run on. `--desktop
+--target` exports for other systems too, with no cross-compiling: the
+runtimes are prebuilt, so it takes the other systems' player from the npm
+registry (checked against the registry's integrity hash, then cached) and
+writes one archive per system, so executable permissions survive.
 
 ### Web player
 
@@ -315,10 +319,6 @@ out.
   site.
 - **Loading a cart in the web player by URL.** A `?cart=` parameter on the open
   player. It needs the cart's host to allow cross-site requests.
-- **Cross-OS desktop export.** Feasible without cross-compiling, because the
-  runtimes are prebuilt: add a `--target` flag, download the other runtimes from
-  the npm registry, and write one archive per operating system so executable
-  permissions survive.
 - **macOS signing and notarization.** Exported macOS games are unsigned and
   trigger a Gatekeeper warning. Fixing this needs an Apple Developer account.
 - **The editor in the browser.** Native only for now. A browser version could
