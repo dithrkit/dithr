@@ -286,12 +286,20 @@ bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel);
 void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double dt);
 
 /**
- * \brief           Render \p samples of each music voice on this thread, as the device would
+ * \brief           Render \p samples of a music voice (\p channel -1: each) on this thread,
+ *                  as the device would
  *
  * For tests, with the device paused so it renders none itself. What is
  * rendered is thrown away.
  */
-void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t samples);
+void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t channel, int32_t samples);
+
+/**
+ * \brief           Samples until the music pattern ends, as \p channel's voice counts them
+ *
+ * For tests. Below zero, the next pattern is overdue; 0 with no voice.
+ */
+int32_t dtr_synth_music_left(dtr_synth_store_t *store, int32_t channel);
 
 #ifdef __cplusplus
 }

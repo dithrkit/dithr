@@ -1686,34 +1686,34 @@ static void test_synth_music_audio_clock(void)
     prv_load_patterns(tc, LOOP, 4);
 
     DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
-    dtr_synth_music_pump(tc->con.synth, len - 1);
+    dtr_synth_music_pump(tc->con.synth, -1, len - 1);
     dtr_synth_music_update(tc->con.synth, aud, 1.0); // frame time plays no part
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 0);
-    dtr_synth_music_pump(tc->con.synth, 1);
+    dtr_synth_music_pump(tc->con.synth, -1, 1);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 1);
 
     // A pull that crosses the end carries on into the next pattern: nothing is dropped
-    dtr_synth_music_pump(tc->con.synth, len - 100);
+    dtr_synth_music_pump(tc->con.synth, -1, len - 100);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
-    dtr_synth_music_pump(tc->con.synth, 200);
-    dtr_synth_music_update(tc->con.synth, aud, 0.0);
-    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
-    dtr_synth_music_pump(tc->con.synth, len - 101);
+    dtr_synth_music_pump(tc->con.synth, -1, 200);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
-    dtr_synth_music_pump(tc->con.synth, 1);
+    dtr_synth_music_pump(tc->con.synth, -1, len - 101);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+    dtr_synth_music_pump(tc->con.synth, -1, 1);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 3);
-    dtr_synth_music_pump(tc->con.synth, len);
+    dtr_synth_music_pump(tc->con.synth, -1, len);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 1); // loop back
 
     // A stalled main thread: the voices move on once, then wait for the next to be readied
-    dtr_synth_music_pump(tc->con.synth, 3 * len);
+    dtr_synth_music_pump(tc->con.synth, -1, 3 * len);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
-    dtr_synth_music_pump(tc->con.synth, 1);
+    dtr_synth_music_pump(tc->con.synth, -1, 1);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 3);
 
@@ -1722,22 +1722,125 @@ static void test_synth_music_audio_clock(void)
     SDL_memset(pat.sfx, -1, sizeof(pat.sfx));
     DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
     DTR_ASSERT(dtr_synth_music_set(tc->con.synth, 1, &pat));
-    dtr_synth_music_pump(tc->con.synth, len);
+    dtr_synth_music_pump(tc->con.synth, -1, len);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
 
     // A stop flag ends it on the sample, and mus.stop stops the clock
     prv_load_patterns(tc, STOP, 1);
     DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
-    dtr_synth_music_pump(tc->con.synth, len);
+    dtr_synth_music_pump(tc->con.synth, -1, len);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
     prv_load_patterns(tc, LOOP, 4);
     DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
     dtr_synth_music_stop(tc->con.synth);
-    dtr_synth_music_pump(tc->con.synth, 2 * len);
+    dtr_synth_music_pump(tc->con.synth, -1, 2 * len);
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
+
+    prv_teardown(tc);
+    dtr_audio_destroy(aud);
+    DTR_PASS();
+}
+
+// The voices move on before the main thread hears of it: what it does meanwhile goes by them
+static void test_synth_music_audio_clock_lag(void)
+{
+    static const int8_t SONG[][2] = {{0, DTR_MUS_FLAG_NONE}, {0, DTR_MUS_FLAG_STOP}};
+    const int32_t       len       = DTR_SYNTH_SAMPLE_RATE / 4; // speed 1
+    dtr_synth_pattern_t pat;
+    test_ctx_t         *tc;
+    dtr_audio_t        *aud;
+
+    aud = dtr_audio_create();
+    if (aud == NULL) {
+        fprintf(stderr, "  SKIP no audio device\n");
+        DTR_PASS();
+        return;
+    }
+    SDL_PauseAudioDevice(aud->synth_device);
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    prv_set_short_sfx(tc);
+    prv_load_patterns(tc, SONG, 2);
+    // Pattern 1 also plays SFX 1 on channel 1
+    DTR_ASSERT(dtr_synth_music_get(tc->con.synth, 1, &pat));
+    pat.sfx[1] = 1;
+    DTR_ASSERT(dtr_synth_music_set(tc->con.synth, 1, &pat));
+
+    // sfx.stop() just after the change leaves the music's new channel alone
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    dtr_synth_music_pump(tc->con.synth, -1, len);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 0); // not heard of yet
+    dtr_synth_sfx_stop(tc->con.synth, -1);
+    DTR_ASSERT_EQ_INT(dtr_synth_sfx_play(tc->con.synth, aud, 0, -1), 2); // and sfx keep off it
+    dtr_synth_music_pump(tc->con.synth, -1, 1000);
+    DTR_ASSERT(dtr_synth_sfx_playing(tc->con.synth, 1));
+    DTR_ASSERT(!dtr_synth_sfx_playing(tc->con.synth, -1) ||
+               dtr_synth_sfx_playing(tc->con.synth, 2));
+
+    // mus.stop() then fades it out, though this thread still thinks pattern 0 plays
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    dtr_synth_music_pump(tc->con.synth, -1, len);
+    dtr_synth_music_stop(tc->con.synth);
+    dtr_synth_music_pump(tc->con.synth, -1, 1000);
+    DTR_ASSERT(!dtr_synth_sfx_playing(tc->con.synth, 0));
+    DTR_ASSERT(!dtr_synth_sfx_playing(tc->con.synth, 1));
+
+    prv_teardown(tc);
+    dtr_audio_destroy(aud);
+    DTR_PASS();
+}
+
+// After a stall the device has pulled some voices further than others: they still start together
+static void test_synth_music_audio_clock_stall(void)
+{
+    static const int8_t LOOP[][2] = {
+        {0, DTR_MUS_FLAG_NONE}, {1, DTR_MUS_FLAG_NONE}, {0, DTR_MUS_FLAG_NONE}};
+    const int32_t len = DTR_SYNTH_SAMPLE_RATE / 4;
+    test_ctx_t   *tc;
+    dtr_audio_t  *aud;
+
+    aud = dtr_audio_create();
+    if (aud == NULL) {
+        fprintf(stderr, "  SKIP no audio device\n");
+        DTR_PASS();
+        return;
+    }
+    SDL_PauseAudioDevice(aud->synth_device);
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    prv_set_short_sfx(tc);
+    prv_load_patterns(tc, LOOP, 3);
+
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
+    dtr_synth_music_pump(tc->con.synth, -1, 2 * len + 300); // 1 started, 2 not readied: overdue
+    dtr_synth_music_pump(tc->con.synth, 0, 500);            // the device got to channels 0 and 1
+    dtr_synth_music_pump(tc->con.synth, 1, 500);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 0), -800);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 2), -300);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 1);
+    // Readied late: channels 0 and 1 start at once, 2 and 3 when they reach the same sample
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 0), 0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 2), 500);
+    dtr_synth_music_pump(tc->con.synth, 0, 1);
+    dtr_synth_music_pump(tc->con.synth, 1, 1);
+    dtr_synth_music_pump(tc->con.synth, 2, 501);
+    dtr_synth_music_pump(tc->con.synth, 3, 501);
+    for (int32_t ci = 1; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, ci),
+                          dtr_synth_music_left(tc->con.synth, 0));
+    }
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 0), len - 1);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+
+    // A slower SFX lengthens the playing pattern by the change, as the frame-timed player did
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(0, [{pitch: 49, waveform: 0, volume: 7}], 2)"));
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 0), 2 * len - 1);
 
     prv_teardown(tc);
     dtr_audio_destroy(aud);
@@ -2990,9 +3093,15 @@ static void test_sfx_mus_play_synth(void)
     DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(0)"));
 
     // Music only touches its own channels: a pattern change or mus.stop() keeps channel 2
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 2)"), 2);
-    dtr_synth_music_update(tc->con.synth, tc->con.audio, 600.0);
+    SDL_PauseAudioDevice(tc->con.audio->synth_device); // the test renders the voices itself
+    SDL_Delay(50); // a pull already under way when paused finishes first
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(3, [{pitch: 49, waveform: 0, volume: 7}], 32, 0, 1)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(3, 2)"), 2); // loops: still going when checked
+    dtr_synth_music_pump(tc->con.synth, -1, dtr_synth_music_left(tc->con.synth, 0));
+    dtr_synth_music_update(tc->con.synth, tc->con.audio, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_left(tc->con.synth, 0), 8 * DTR_SYNTH_SAMPLE_RATE);
     DTR_ASSERT(prv_eval_bool(tc, "mus.current() === 0 && sfx.playing(2)"));
+    SDL_ResumeAudioDevice(tc->con.audio->synth_device);
     prv_eval_void(tc, "mus.stop()");
     DTR_ASSERT(prv_eval_bool(tc, "!mus.playing() && mus.current() === -1"));
     for (int32_t tries = 0; tries < 200 && prv_eval_bool(tc, "sfx.playing(0)"); ++tries) {
@@ -3170,6 +3279,8 @@ int main(void)
     DTR_RUN_TEST(test_synth_set_clamps_speed);
     DTR_RUN_TEST(test_synth_music_sequence);
     DTR_RUN_TEST(test_synth_music_audio_clock);
+    DTR_RUN_TEST(test_synth_music_audio_clock_lag);
+    DTR_RUN_TEST(test_synth_music_audio_clock_stall);
     DTR_RUN_TEST(test_mus_set_get);
     DTR_RUN_TEST(test_mus_mute);
     DTR_RUN_TEST(test_synth_music_plays_voices);
