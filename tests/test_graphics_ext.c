@@ -40,6 +40,119 @@ static void test_gfx_flip_to(void)
     DTR_PASS();
 }
 
+// The ARGB flip is the RGBA flip with each colour reordered, overlay included
+static void test_gfx_flip_argb_to(void)
+{
+    enum { W = 32, H = 16, N = W * H };
+    dtr_graphics_t *gfx = dtr_gfx_create(W, H);
+    uint32_t        rgba[N];
+    uint32_t        argb[N];
+    uint32_t        want[N];
+
+    // Every palette index, with a remap and a custom colour in the way
+    for (int32_t idx = 0; idx < N; ++idx) {
+        gfx->framebuffer[idx] = (uint8_t)(idx % 256);
+    }
+    dtr_gfx_pal(gfx, 3, 9, true);
+    dtr_gfx_pal_set(gfx, 40, 0x123456);
+    dtr_gfx_flip_to(gfx, rgba);
+    dtr_gfx_flip_argb_to(gfx, argb);
+    memcpy(want, rgba, sizeof(want));
+    dtr_gfx_rgba_to_argb(want, N);
+    DTR_ASSERT(memcmp(argb, want, sizeof(want)) == 0);
+    DTR_ASSERT_EQ_INT((int32_t)argb[3], (int32_t)(gfx->colors[9] >> 8 | 0xFF000000u));
+
+    // The overlay: every overlay colour, colour 0 and out-of-range values
+    {
+        dtr_graphics_t *layer = dtr_gfx_overlay(gfx);
+
+        for (int32_t idx = 0; idx < N; ++idx) {
+            layer->framebuffer[idx] = (uint8_t)((idx * 7) % 256);
+        }
+        for (int32_t idx = 0; idx < 40; ++idx) {
+            layer->framebuffer[idx] = 0; // an all-empty word
+        }
+        dtr_gfx_flip_to(gfx, rgba);
+        dtr_gfx_flip_argb_to(gfx, argb);
+        memcpy(want, rgba, sizeof(want));
+        dtr_gfx_rgba_to_argb(want, N);
+        DTR_ASSERT(memcmp(argb, want, sizeof(want)) == 0);
+        // Empty overlay pixels leave the content, set ones are opaque
+        DTR_ASSERT_EQ_INT((int32_t)argb[0],
+                          (int32_t)(gfx->colors[gfx->screen_pal[0]] >> 8 | 0xFF000000u));
+        DTR_ASSERT_EQ_INT((int32_t)(argb[41] >> 24), 0xFF);
+    }
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// map.draw with the columns narrowed draws what a sprite per cell does
+static void test_gfx_map_draw_matches_sprites(void)
+{
+    enum { MAP_W = 40, MAP_H = 6, FB_W = 32, FB_H = 24 };
+    static const int32_t CAMS[] = {0, 3, 37, 100, 319, -20, -300};
+    static const int32_t PWS[]  = {8, 5, 11, 1, 40};
+    static const int32_t SRCS[] = {0, 2, -3, 30};
+    uint8_t              sheet[32 * 32];
+    int32_t              tiles[MAP_W * MAP_H];
+
+    for (int32_t idx = 0; idx < 32 * 32; ++idx) {
+        sheet[idx] = (uint8_t)(1 + (idx / 8 + idx % 8 + idx / 256) % 15);
+    }
+    for (int32_t idx = 0; idx < MAP_W * MAP_H; ++idx) {
+        tiles[idx] = (idx % 5 == 0) ? 0 : 1 + (idx * 3) % 16;
+    }
+
+    for (size_t cam = 0; cam < sizeof(CAMS) / sizeof(CAMS[0]); ++cam) {
+        for (size_t pwx = 0; pwx < sizeof(PWS) / sizeof(PWS[0]); ++pwx) {
+            for (size_t srx = 0; srx < sizeof(SRCS) / sizeof(SRCS[0]); ++srx) {
+                dtr_graphics_t *got  = dtr_gfx_create(FB_W, FB_H);
+                dtr_graphics_t *want = dtr_gfx_create(FB_W, FB_H);
+                dtr_graphics_t *both[2];
+                int32_t         pw  = PWS[pwx];
+                int32_t         src = SRCS[srx];
+
+                both[0] = got;
+                both[1] = want;
+                for (int32_t pos = 0; pos < 2; ++pos) {
+                    both[pos]->sheet.pixels = sheet;
+                    both[pos]->sheet.width  = 32;
+                    both[pos]->sheet.height = 32;
+                    both[pos]->sheet.tile_w = 8;
+                    both[pos]->sheet.tile_h = 8;
+                    both[pos]->sheet.cols   = 4;
+                    both[pos]->sheet.rows   = 4;
+                    both[pos]->sheet.count  = 16;
+                    dtr_gfx_camera(both[pos], CAMS[cam], CAMS[cam] / 4);
+                }
+                dtr_gfx_map_draw(got, tiles, MAP_W, MAP_H, src, 0, 60, 4, 6, 4, pw, 8);
+                for (int32_t ty = 0; ty < 4; ++ty) {
+                    for (int32_t tx = 0; tx < 60; ++tx) {
+                        int32_t mx = src + tx;
+                        int32_t tile;
+
+                        if (mx < 0 || mx >= MAP_W) {
+                            continue;
+                        }
+                        tile = tiles[ty * MAP_W + mx];
+                        if (tile > 0) {
+                            dtr_gfx_spr(
+                                want, tile - 1, 6 + tx * pw, 4 + ty * 8, 1, 1, false, false);
+                        }
+                    }
+                }
+                DTR_ASSERT(memcmp(got->framebuffer, want->framebuffer, FB_W * FB_H) == 0);
+                got->sheet.pixels  = NULL;
+                want->sheet.pixels = NULL;
+                dtr_gfx_destroy(got);
+                dtr_gfx_destroy(want);
+            }
+        }
+    }
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Palt / clip_reset
 // ------------------------------------------------------------------
@@ -604,6 +717,8 @@ int main(int argc, char *argv[])
     DTR_TEST_BEGIN("test_graphics_ext");
 
     DTR_RUN_TEST(test_gfx_flip_to);
+    DTR_RUN_TEST(test_gfx_flip_argb_to);
+    DTR_RUN_TEST(test_gfx_map_draw_matches_sprites);
     DTR_RUN_TEST(test_gfx_palt);
     DTR_RUN_TEST(test_gfx_palt_reset);
     DTR_RUN_TEST(test_gfx_clip_reset);

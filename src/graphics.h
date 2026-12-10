@@ -539,6 +539,12 @@ void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst);
 void dtr_gfx_flip(dtr_graphics_t *gfx);
 
 /**
+ * \brief           dtr_gfx_flip_to, writing 0xAARRGGBB (SDL_PIXELFORMAT_ARGB8888)
+ *                  instead of 0xRRGGBBAA, so the host needs no second pass
+ */
+void dtr_gfx_flip_argb_to(dtr_graphics_t *gfx, uint32_t *dst);
+
+/**
  * \brief           Get the overlay layer to draw an engine screen into
  *
  * The overlay is a graphics state of the same size with its own drawing

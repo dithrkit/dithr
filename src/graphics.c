@@ -3142,6 +3142,23 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     tx_start = (int32_t)prv_clamp64(-(int64_t)src_x, 0, num_w);
     tx_end   = (int32_t)prv_clamp64((int64_t)map_w - src_x, tx_start, num_w);
 
+    /*
+     * Narrow the columns to the ones that can reach the clip rectangle. The
+     * bounds are widened by two cells, so rounding never drops a visible one;
+     * the per-tile test below stays the exact check.
+     */
+    if (tile_pw > 0) {
+        int64_t base;
+        int64_t first;
+        int64_t last;
+
+        base     = (int64_t)dst_x - (int64_t)gfx->camera_x;
+        first    = ((int64_t)clip_l - sht_tw + 1 - base) / tile_pw - 2;
+        last     = ((int64_t)clip_r - base) / tile_pw + 2;
+        tx_start = (int32_t)prv_clamp64(first, tx_start, tx_end);
+        tx_end   = (int32_t)prv_clamp64(last + 1, tx_start, tx_end);
+    }
+
     for (int32_t ty = ty_start; ty < ty_end; ++ty) {
         int32_t my;
         int32_t tile_dy;
@@ -3573,18 +3590,28 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
 // Flip — palette framebuffer → RGBA
 // ------------------------------------------------------------------
 
-/** Draw one overlay pixel over dst, unless it is colour 0 (none) */
-static inline void prv_overlay_pixel(const uint8_t *src, uint32_t *dst, size_t idx)
+/** One colour from 0xRRGGBBAA to 0xAARRGGBB, the order the host's texture takes */
+static inline uint32_t prv_rgba_to_argb(uint32_t px)
 {
-    uint8_t col = src[idx];
-
-    if (col != DTR_OVERLAY_NONE && col < DTR_OVERLAY_COLOR_COUNT) {
-        dst[idx] = OVERLAY_COLORS[col];
-    }
+    return (px >> 8) | (px << 24);
 }
 
-// Draw the overlay's set pixels over dst, eight at a time, skipping empty runs
-static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst)
+/** Draw one overlay pixel over dst by mask; ovl is 0 where nothing is drawn */
+static inline void
+prv_overlay_pixel(const uint8_t *src, uint32_t *dst, const uint32_t *ovl, size_t idx)
+{
+    uint32_t col  = ovl[src[idx]];
+    uint32_t mask = (uint32_t)0 - (uint32_t)(col != 0);
+
+    dst[idx] = (dst[idx] & ~mask) | (col & mask);
+}
+
+/*
+ * Draw the overlay's set pixels over dst, eight at a time, skipping empty
+ * runs. ovl holds the overlay colours in dst's byte order; every one is
+ * opaque, so zero is the only "none".
+ */
+static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst, const uint32_t *ovl)
 {
     const uint8_t *src;
     size_t         total;
@@ -3599,16 +3626,20 @@ static void prv_overlay_draw(const dtr_graphics_t *overlay, uint32_t *dst)
         memcpy(&word, src + idx, sizeof(word));
         if (word != 0) {
             for (size_t pos = idx; pos < idx + sizeof(uint64_t); ++pos) {
-                prv_overlay_pixel(src, dst, pos);
+                prv_overlay_pixel(src, dst, ovl, pos);
             }
         }
     }
     for (; idx < total; ++idx) {
-        prv_overlay_pixel(src, dst, idx);
+        prv_overlay_pixel(src, dst, ovl, idx);
     }
 }
 
-void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
+/**
+ * \brief           The palette flip, into either byte order
+ * \param[in]       argb  true for 0xAARRGGBB, false for 0xRRGGBBAA
+ */
+static void prv_flip(dtr_graphics_t *gfx, uint32_t *dst, bool argb)
 {
     int32_t        total;
     int32_t        idx;
@@ -3616,7 +3647,9 @@ void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
     uint32_t       lut[CONSOLE_PALETTE_SIZE];
 
     for (idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
-        lut[idx] = gfx->colors[gfx->screen_pal[idx]];
+        uint32_t col = gfx->colors[gfx->screen_pal[idx]];
+
+        lut[idx] = argb ? prv_rgba_to_argb(col) : col;
     }
 
     total = gfx->width * gfx->height;
@@ -3660,8 +3693,23 @@ void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
 #endif
 
     if (gfx->overlay_used) {
-        prv_overlay_draw(gfx->overlay, dst);
+        uint32_t ovl[CONSOLE_PALETTE_SIZE] = {0};
+
+        for (idx = 1; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
+            ovl[idx] = argb ? prv_rgba_to_argb(OVERLAY_COLORS[idx]) : OVERLAY_COLORS[idx];
+        }
+        prv_overlay_draw(gfx->overlay, dst, ovl);
     }
+}
+
+void dtr_gfx_flip_to(dtr_graphics_t *gfx, uint32_t *dst)
+{
+    prv_flip(gfx, dst, false);
+}
+
+void dtr_gfx_flip_argb_to(dtr_graphics_t *gfx, uint32_t *dst)
+{
+    prv_flip(gfx, dst, true);
 }
 
 void dtr_gfx_flip(dtr_graphics_t *gfx)
