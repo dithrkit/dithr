@@ -123,8 +123,33 @@
   then answered for the next tween started. A reload that fails drops the
   tweens the failed code started.
 - `tween.cancel`, `tween.cancelAll` and `tween.seqCancel` called by reloaded
-  code at top level settle the Promises of the old code's tweens in the runtime that made
-  them. They were called through the new one.
+  code at top level settle the Promises of the old code's tweens in the
+  runtime that made them. They were called through the new one.
+- A key pressed while the game was paused or on the error screen no longer
+  counts as a new press (`key.btnp`, `input.btnp`) in the first
+  `_fixedUpdate` after it resumes.
+- On macOS, Cmd+W on the pause or error screen no longer leaves Cmd+Q and
+  the close button unable to quit.
+- A save file that could not be loaded is no longer overwritten with empty
+  data when the game quits. It is kept beside the new one as
+  `save.json.damaged-<time>`, and nothing is written at quit unless the cart
+  changed its data. Saves are written whole or not at all, so a crash during
+  a write no longer leaves a file cut short.
+- On the web, when the browser's storage fails to load at start-up (or takes
+  over 15 seconds), the game runs without saving for that session. Before,
+  its first save could erase every game's saved data on the site.
+- A fifth gamepad takes a slot when one of the first four disconnects.
+- Very large values and NaN given to the `ui` layout functions, to
+  `gfx.textWidth` and `gfx.textHeight` with a custom font, to `gfx.tilemap`
+  with a camera near the edge of int32, to `col.rect`, `particles.draw` and
+  `math.noise` no longer overflow: a particle far off screen could be drawn
+  as a band across it, and `col.rect` could report boxes at the edge as
+  touching.
+- `ui.withGroup` no longer pops the caller's group when its callback popped
+  its own, and pops what the callback left pushed.
+- A project's `cart.json` over 16 MiB is refused, as a cart file's is,
+  instead of read whole into memory, and the engine stops cleanly when it
+  runs out of memory while starting a cart.
 
 ### Changed
 
@@ -140,6 +165,10 @@
   fetched is not at the commit recorded in `CMakeLists.txt`. QuickJS-NG's own
   interpreter and test programs are no longer built. CI fetches the
   Emscripten SDK at a fixed commit and runs GitHub's actions by commit.
+- **Breaking:** an SFX speed is 1 to 32. `synth.set` and `sfx.json` take a
+  larger one as 32: it already played as 32, but music waited for the
+  pattern as if it were slower, leaving silence.
+- `ui.hsplit` and `ui.vsplit` keep the fraction within 0 to 1 (NaN is 0).
 
 ## 0.10.1
 

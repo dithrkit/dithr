@@ -1259,6 +1259,91 @@ static void test_cart_persist_keyed_by_origin(void)
     DTR_PASS();
 }
 
+/** Remove every file in \p dir, then the folder. */
+static void prv_remove_dir(const char *dir)
+{
+    int    count = 0;
+    char **files = SDL_GlobDirectory(dir, NULL, 0, &count);
+    char   path[1100];
+
+    for (int32_t idx = 0; files != NULL && idx < count; ++idx) {
+        SDL_snprintf(path, sizeof(path), "%s%s", dir, files[idx]);
+        (void)SDL_RemovePath(path);
+    }
+    SDL_free(files);
+    (void)SDL_RemovePath(dir);
+}
+
+/** Count the files in \p dir whose name starts with \p prefix. */
+static int32_t prv_count_prefixed(const char *dir, const char *prefix)
+{
+    int     count = 0;
+    char  **files = SDL_GlobDirectory(dir, NULL, 0, &count);
+    int32_t found = 0;
+
+    for (int32_t idx = 0; files != NULL && idx < count; ++idx) {
+        if (SDL_strncmp(files[idx], prefix, SDL_strlen(prefix)) == 0) {
+            ++found;
+        }
+    }
+    SDL_free(files);
+    return found;
+}
+
+// A save that would not load is kept beside the new one, and the write leaves no temporary file
+static void test_cart_persist_keeps_damaged_save(void)
+{
+    dtr_cart_t *cart;
+    char       *dir;
+    char        file[1100];
+    char       *text;
+    size_t      len;
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_damaged_save", sizeof(cart->meta.title));
+    dtr_cart_dset(cart, 0, 1.0);
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+    dtr_cart_destroy(cart);
+
+    dir = SDL_GetPrefPath("dithr", "dithr_test_damaged_save-0000000000000000");
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    DTR_ASSERT_EQ_INT(prv_count_prefixed(dir, "save.json.tmp"), 0);
+
+    // Cut off mid-write, say
+    DTR_ASSERT(SDL_SaveFile(file, "{\"dslots\":[1,2", 14));
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_damaged_save", sizeof(cart->meta.title));
+    DTR_ASSERT(!dtr_cart_persist_load(cart));
+    DTR_ASSERT(cart->save_load_failed);
+
+    // Nothing changed, nothing written: the file is still the one the player has
+    DTR_ASSERT(dtr_cart_persist_flush(cart));
+    text = (char *)SDL_LoadFile(file, &len);
+    DTR_ASSERT_NOT_NULL(text);
+    DTR_ASSERT_EQ_INT((long long)len, 14);
+    SDL_free(text);
+    DTR_ASSERT_EQ_INT(prv_count_prefixed(dir, "save.json.damaged"), 0);
+
+    // The cart saves: the damaged file goes aside, whole
+    dtr_cart_dset(cart, 0, 5.0);
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+    DTR_ASSERT(!cart->save_load_failed);
+    DTR_ASSERT_EQ_INT(prv_count_prefixed(dir, "save.json.damaged"), 1);
+    DTR_ASSERT_EQ_INT(prv_count_prefixed(dir, "save.json.tmp"), 0);
+    dtr_cart_destroy(cart);
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_damaged_save", sizeof(cart->meta.title));
+    DTR_ASSERT(dtr_cart_persist_load(cart));
+    DTR_ASSERT_NEAR(dtr_cart_dget(cart, 0), 5.0, 0.001);
+    dtr_cart_destroy(cart);
+
+    prv_remove_dir(dir);
+    SDL_free(dir);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
@@ -1313,6 +1398,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_persist_round_trip);
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);
+    DTR_RUN_TEST(test_cart_persist_keeps_damaged_save);
     DTR_RUN_TEST(test_cart_persist_keyed_by_origin);
     DTR_RUN_TEST(test_cart_persist_overwrite);
 

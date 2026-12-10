@@ -198,6 +198,9 @@ struct dtr_cart {
     // Save data changed since the last write to disk (see dtr_cart_persist_flush)
     bool save_dirty;
 
+    // The save file on disk was there but could not be loaded: it is kept aside, not overwritten
+    bool save_load_failed;
+
     // Where the cart came from, hashed (dtr_cart_set_origin): it keys the
     // cart's saves, so a cart can't choose to read another's
     uint64_t origin;

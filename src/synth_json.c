@@ -155,6 +155,10 @@ static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
         return false;
     }
 
+    // Older files may hold up to 255: the voices play nothing slower than the maximum
+    if (speed > DTR_SYNTH_MAX_SPEED) {
+        speed = DTR_SYNTH_MAX_SPEED;
+    }
     def.speed      = (uint8_t)speed;
     def.loop_start = (uint8_t)loop_start;
     def.loop_end   = (uint8_t)loop_end;

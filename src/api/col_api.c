@@ -36,7 +36,9 @@ static JSValue js_col_rect(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         return JS_FALSE;
     }
 
-    if (x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2) {
+    // In 64 bits: a box at the edge of int32 must not wrap round
+    if ((int64_t)x1 < (int64_t)x2 + w2 && (int64_t)x1 + w1 > x2 && (int64_t)y1 < (int64_t)y2 + h2 &&
+        (int64_t)y1 + h1 > y2) {
         return JS_TRUE;
     }
     return JS_FALSE;
