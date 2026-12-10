@@ -26,6 +26,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 // ==================================================================
 // Test console stub
 // ==================================================================
@@ -2045,6 +2049,139 @@ static void test_sys_file_io_roundtrip(void)
     DTR_PASS();
 }
 
+// A JS expression that is true if sys.<fn>(<arg>[, 'x']) returned true without throwing
+static bool prv_sys_ok(test_ctx_t *tc, const char *fn, const char *arg)
+{
+    char code[256];
+
+    SDL_snprintf(
+        code,
+        sizeof(code),
+        "(()=>{ try { return sys.%s('%s', 'x') === true; } catch(e) { return false; } })()",
+        fn,
+        arg);
+    return prv_eval_bool(tc, code);
+}
+
+static void test_sys_file_sandbox(void)
+{
+    static const char *const refused[] = {
+        ".git/config",
+        ".dithr/x.json",
+        "ok/.hidden",
+        "dist/main.js",
+        "dist/sub/x.js",
+        "src/a.ts",
+        "SRC/a.ts",
+        "node_modules/x/y.js",
+        "package.json",
+        "CART.JSON",
+        "tsconfig.json",
+        "eslint.config.js",
+        "package-lock.json",
+        "./cart.json",
+        "ok/sub/.x",
+        "ok/name.",
+    };
+    test_ctx_t *tc = prv_setup();
+    char       *cwd;
+    char        out[512];
+    char        link[512];
+    bool        have_link = false;
+
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_snprintf(tc->con.cart->base_path, sizeof(tc->con.cart->base_path), "%sdtr_sbx/", cwd);
+    SDL_snprintf(out, sizeof(out), "%sdtr_sbx_out", cwd);
+    SDL_snprintf(link, sizeof(link), "%sdtr_sbx/link", cwd);
+    SDL_free(cwd);
+    SDL_strlcpy(tc->con.cart->code_path, "dist/main.js", sizeof(tc->con.cart->code_path));
+
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx"));
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/ok"));
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/dist"));
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/src"));
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/.dithr"));
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx_out"));
+    DTR_ASSERT(SDL_SaveFile("dtr_sbx_out/secret.txt", "secret", 6));
+#if !defined(_WIN32)
+    have_link = symlink(out, link) == 0;
+#endif
+
+    prv_register(tc, dtr_sys_api_register);
+
+    // A game: ordinary files are written and deleted, protected names are not
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", "ok/a.txt"));
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", "ok/./b.txt"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.deleteFile('ok/b.txt')"));
+    for (size_t idx = 0; idx < SDL_arraysize(refused); ++idx) {
+        DTR_ASSERT(!prv_sys_ok(tc, "writeFile", refused[idx]));
+    }
+    DTR_ASSERT(!SDL_GetPathInfo("dtr_sbx/package.json", NULL));
+    DTR_ASSERT(!SDL_GetPathInfo("dtr_sbx/dist/main.js", NULL));
+    DTR_ASSERT(!SDL_GetPathInfo("dtr_sbx/.dithr/x.json", NULL));
+
+    // Deleting a protected file is refused too
+    DTR_ASSERT(SDL_SaveFile("dtr_sbx/package.json", "{}", 2));
+    DTR_ASSERT(SDL_SaveFile("dtr_sbx/dist/main.js", "1", 1));
+    DTR_ASSERT(!prv_sys_ok(tc, "deleteFile", "package.json"));
+    DTR_ASSERT(!prv_sys_ok(tc, "deleteFile", "dist/main.js"));
+    DTR_ASSERT(SDL_GetPathInfo("dtr_sbx/package.json", NULL));
+    DTR_ASSERT(SDL_GetPathInfo("dtr_sbx/dist/main.js", NULL));
+
+    // The editor saves those
+    tc->con.is_editor = true;
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", "package.json"));
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", "cart.json"));
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", "src/a.ts"));
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", ".dithr/unsaved-code"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.readFile('.dithr/unsaved-code') === 'x'"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.deleteFile('.dithr/unsaved-code')"));
+    tc->con.is_editor = false;
+
+    // A link out of the folder gives nothing, to a game or the editor
+    if (have_link) {
+        for (int32_t pass = 0; pass < 2; ++pass) {
+            tc->con.is_editor = pass == 1;
+            DTR_ASSERT(prv_eval_bool(tc, "sys.readFile('link/secret.txt') === undefined"));
+            DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "link/new.txt"));
+            DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "link/secret.txt"));
+            DTR_ASSERT(!prv_sys_ok(tc, "deleteFile", "link/secret.txt"));
+            DTR_ASSERT(prv_eval_bool(tc,
+                                     "(()=>{ try { return sys.listFiles('link').length === 0; }"
+                                     " catch(e) { return true; } })()"));
+            DTR_ASSERT(prv_eval_bool(tc,
+                                     "(()=>{ try { return sys.listDirs('link/').length === 0; }"
+                                     " catch(e) { return true; } })()"));
+            DTR_ASSERT(!SDL_GetPathInfo("dtr_sbx_out/new.txt", NULL));
+            DTR_ASSERT(SDL_GetPathInfo("dtr_sbx_out/secret.txt", NULL));
+        }
+        tc->con.is_editor = false;
+    }
+
+    // A write replaces the file whole and leaves no temporary file behind
+    DTR_ASSERT(prv_sys_ok(tc, "writeFile", "ok/a.txt"));
+    DTR_ASSERT(prv_eval_bool(
+        tc, "sys.writeFile('ok/a.txt', 'two') && sys.readFile('ok/a.txt') === 'two'"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok').length === 1"));
+
+    (void)SDL_RemovePath("dtr_sbx/link");
+    (void)SDL_RemovePath("dtr_sbx_out/secret.txt");
+    (void)SDL_RemovePath("dtr_sbx_out");
+    (void)SDL_RemovePath("dtr_sbx/ok/a.txt");
+    (void)SDL_RemovePath("dtr_sbx/ok");
+    (void)SDL_RemovePath("dtr_sbx/dist/main.js");
+    (void)SDL_RemovePath("dtr_sbx/dist");
+    (void)SDL_RemovePath("dtr_sbx/.dithr");
+    (void)SDL_RemovePath("dtr_sbx/package.json");
+    (void)SDL_RemovePath("dtr_sbx/cart.json");
+    (void)SDL_RemovePath("dtr_sbx/src/a.ts");
+    (void)SDL_RemovePath("dtr_sbx/src");
+    (void)SDL_RemovePath("dtr_sbx");
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_math_noise(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2478,6 +2615,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_time_delta);
     DTR_RUN_TEST(test_sys_log_no_crash);
     DTR_RUN_TEST(test_sys_file_io_roundtrip);
+    DTR_RUN_TEST(test_sys_file_sandbox);
     DTR_RUN_TEST(test_math_noise);
     DTR_RUN_TEST(test_particles_emit_update);
 

@@ -942,7 +942,7 @@ falls back to an immersive fixed-layout mode sized to the visual viewport.
 | Function       | Parameters | Returns  | Description                                                 |
 | -------------- | ---------- | -------- | ----------------------------------------------------------- |
 | `textInput`    | `enabled?` | —        | Enable/disable OS text input (triggers `text:input` events) |
-| `clipboardGet` |            | `string` | Read the system clipboard                                   |
+| `clipboardGet` |            | `string` | Read the system clipboard. On the web it returns `""`       |
 | `clipboardSet` | `text`     | —        | Write to the system clipboard                               |
 
 ### File I/O (sandboxed to cart directory)
@@ -959,6 +959,17 @@ All paths are relative to the cart directory, with `/` or `\` between
 folders. Absolute paths, `:` (drive letters), control characters and `..`
 anywhere in the path are rejected with a `RangeError`. `readFile` returns
 `undefined` for a file over 16 MiB.
+
+A path that goes through a symbolic link is refused for every file function,
+by every program: `readFile` and the listings return nothing, and the others
+throw a `RangeError`. A game (not the editor) may not write, delete or export
+(`gfx.exportPNG`, `synth.exportWav`) to a path with a segment starting with `.`,
+anything under `node_modules/` or `src/`, anything in the folder of the `code`
+file named in `cart.json` (`dist/` by default), or the top-level `cart.json`,
+`package.json`, `package-lock.json`, `tsconfig.json` and `eslint.config.js`. It
+gets a `RangeError` from `writeFile` and `deleteFile`, and `false` from the
+exports. `writeFile` replaces a file whole: it writes a temporary file in the
+same folder, then renames it over the target.
 
 A cart run from a cart file (`.dithr`) is read-only: `writeFile` and
 `deleteFile` return `false`, and `listFiles` and `listDirs` list the cart file's

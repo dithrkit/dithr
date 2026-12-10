@@ -406,6 +406,16 @@ A cart file is the whole cart in one file, for sharing and running:
 A cart re-zipped with compression is refused, with a message saying to export
 it again.
 
+## The folder is the sandbox
+
+A cart run from a folder reaches the files in the folder holding its
+`cart.json`, and no others: `sys.readFile`, `sys.listFiles` and the like don't
+follow a symbolic link out of it. So a lone `cart.json` in a downloads folder
+exposes that folder's other files to the cart. Run carts from a folder of their
+own. A game can't write the folder's project files (dot folders, `src/`,
+`node_modules/`, the folder of its code file, `cart.json` and the other tooling
+files); the editor can.
+
 ## Persistence
 
 Carts can store key-value data via `cart.save()` / `cart.load()` and numeric

@@ -11,6 +11,10 @@
 
 #include <SDL3/SDL.h>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 #define TEST_DIR  "test_cart_fs_dir"
 #define TEST_CODE "test_cart_fs_code"
 
@@ -298,6 +302,91 @@ static void test_absolute(void)
     DTR_PASS();
 }
 
+static void test_write_ok(void)
+{
+    dtr_cart_t cart;
+
+    SDL_zero(cart);
+    SDL_strlcpy(cart.code_path, "dist/main.js", sizeof(cart.code_path));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "data/save.json"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "./out/a.png"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "srcs/a.txt"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, ".git/config"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "a/.b"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "a\\.b"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "src"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "src/a.ts"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "Node_Modules/a/b.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "dist/main.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "dist/other.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "cart.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "package.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "package-lock.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "tsconfig.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "eslint.config.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "x."));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, ""));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "sub/package.json"));
+
+    // Code at the top of the folder protects only itself
+    SDL_strlcpy(cart.code_path, "main.js", sizeof(cart.code_path));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "main.js"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "other.js"));
+    DTR_PASS();
+}
+
+static void test_save_atomic(void)
+{
+    char   *data;
+    size_t  size = 0;
+    char  **files;
+    int32_t count = 0;
+
+    DTR_ASSERT(SDL_CreateDirectory(TEST_DIR "/atomic"));
+    DTR_ASSERT(dtr_cart_fs_save_atomic(TEST_DIR "/atomic/f.txt", "one", 3));
+    DTR_ASSERT(dtr_cart_fs_save_atomic(TEST_DIR "/atomic/f.txt", "second", 6));
+    data = (char *)SDL_LoadFile(TEST_DIR "/atomic/f.txt", &size);
+    DTR_ASSERT_NOT_NULL(data);
+    DTR_ASSERT_EQ_INT((int)size, 6);
+    DTR_ASSERT(SDL_memcmp(data, "second", 6) == 0);
+    SDL_free(data);
+    files = SDL_GlobDirectory(TEST_DIR "/atomic", NULL, 0, &count);
+    DTR_ASSERT_NOT_NULL(files);
+    DTR_ASSERT_EQ_INT(count, 1);
+    SDL_free((void *)files);
+    // A missing folder fails and leaves nothing
+    DTR_ASSERT(!dtr_cart_fs_save_atomic(TEST_DIR "/nope/f.txt", "x", 1));
+    (void)SDL_RemovePath(TEST_DIR "/atomic/f.txt");
+    (void)SDL_RemovePath(TEST_DIR "/atomic");
+    DTR_PASS();
+}
+
+static void test_no_links(void)
+{
+    DTR_ASSERT(dtr_cart_fs_no_links(TEST_DIR, "sub/none.txt"));
+    DTR_ASSERT(dtr_cart_fs_no_links(TEST_DIR "/", "./missing/deeper/x"));
+    DTR_ASSERT(!dtr_cart_fs_no_links(TEST_DIR, "../x"));
+#if !defined(_WIN32)
+    {
+        char  target[1024];
+        char *cwd = SDL_GetCurrentDirectory();
+
+        DTR_ASSERT_NOT_NULL(cwd);
+        SDL_snprintf(target, sizeof(target), "%s%s", cwd, TEST_CODE);
+        SDL_free(cwd);
+        DTR_ASSERT(SDL_CreateDirectory(TEST_CODE));
+        DTR_ASSERT(SDL_CreateDirectory(TEST_DIR));
+        if (symlink(target, TEST_DIR "/lnk") == 0) {
+            DTR_ASSERT(!dtr_cart_fs_no_links(TEST_DIR, "lnk"));
+            DTR_ASSERT(!dtr_cart_fs_no_links(TEST_DIR, "lnk/a/b"));
+            DTR_ASSERT(dtr_cart_fs_no_links(TEST_DIR, "other/a"));
+            (void)SDL_RemovePath(TEST_DIR "/lnk");
+        }
+    }
+#endif
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("cart_fs");
@@ -310,6 +399,9 @@ int main(void)
     DTR_RUN_TEST(test_png_from_memory);
     DTR_RUN_TEST(test_find_cart_file);
     DTR_RUN_TEST(test_absolute);
+    DTR_RUN_TEST(test_write_ok);
+    DTR_RUN_TEST(test_save_atomic);
+    DTR_RUN_TEST(test_no_links);
 
     (void)SDL_RemovePath(TEST_DIR "/sub/a.txt");
     (void)SDL_RemovePath(TEST_DIR "/sub");

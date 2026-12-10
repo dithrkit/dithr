@@ -44,6 +44,61 @@ bool dtr_cart_fs_path_ok(const char *rel);
 bool dtr_cart_fs_resolve(const char *base, const char *rel, char *full, size_t full_size);
 
 /**
+ * \brief           What a program does with a path in its folder
+ */
+typedef enum dtr_cart_fs_access {
+    DTR_CART_FS_READ  = 0, /**< Read or list */
+    DTR_CART_FS_WRITE = 1, /**< Write, delete or export */
+} dtr_cart_fs_access_t;
+
+/**
+ * \brief           Whether no existing part of a path below a folder is a symbolic link
+ *
+ * Checks each component of \p rel under \p base (not \p base itself) and stops at
+ * the first one that doesn't exist. On Windows a reparse point counts as a link.
+ *
+ * \param[in]       base: The folder
+ * \param[in]       rel: A path that passed dtr_cart_fs_path_ok
+ * \return          false if a component is a link, or can't be examined
+ */
+bool dtr_cart_fs_no_links(const char *base, const char *rel);
+
+/**
+ * \brief           Whether a game (not the editor) may write, delete or export to a path
+ *
+ * Refuses a segment starting with '.' (or ending in '.' or ' '), anything under
+ * node_modules/ or src/, anything under the folder of the cart's code file (or the
+ * code file itself, when it is at the top), and the top-level files cart.json,
+ * package.json, package-lock.json, tsconfig.json and eslint.config.js. Case is
+ * ignored. Pure.
+ */
+bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel);
+
+/**
+ * \brief           Resolve a path a program gives in the cart's own folder
+ *
+ * dtr_cart_fs_resolve, then refuses a path through a link (dtr_cart_fs_no_links),
+ * and for DTR_CART_FS_WRITE by a game (\p is_editor false) one that
+ * dtr_cart_fs_write_ok refuses.
+ *
+ * \return          false if refused, or too long for \p full
+ */
+bool dtr_cart_fs_resolve_for(const dtr_cart_t    *cart,
+                             const char          *rel,
+                             dtr_cart_fs_access_t access,
+                             bool                 is_editor,
+                             char                *full,
+                             size_t               full_size);
+
+/**
+ * \brief           Write a file whole, so that it is never seen half-written
+ *
+ * Writes a temporary file in the same folder, then renames it over \p path.
+ * The temporary file is removed if anything fails.
+ */
+bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size);
+
+/**
  * \brief           Whether the cart is read from a cart file, not a folder
  *
  * A cart file is read-only: nothing is written into it.

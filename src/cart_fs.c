@@ -7,8 +7,15 @@
 
 #include "cart_zip.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 bool dtr_cart_fs_path_ok(const char *rel)
 {
@@ -51,6 +58,183 @@ bool dtr_cart_fs_resolve(const char *base, const char *rel, char *full, size_t f
         }
     }
     return true;
+}
+
+/**
+ * \brief           Whether a path is a link, or can't be examined
+ * \param[out]      exists: Whether anything is at the path
+ */
+static bool prv_is_link(const char *path, bool *exists)
+{
+#if defined(_WIN32)
+    wchar_t wide[1024];
+    DWORD   attrs;
+
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, (int)(sizeof(wide) / sizeof(wide[0]))) ==
+        0) {
+        *exists = true;
+        return true;
+    }
+    attrs = GetFileAttributesW(wide);
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        DWORD err = GetLastError();
+
+        *exists = !(err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND);
+        return *exists;
+    }
+    *exists = true;
+    return (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+    struct stat info;
+
+    if (lstat(path, &info) != 0) {
+        *exists = errno != ENOENT && errno != ENOTDIR;
+        return *exists;
+    }
+    *exists = true;
+    return S_ISLNK(info.st_mode);
+#endif
+}
+
+bool dtr_cart_fs_no_links(const char *base, const char *rel)
+{
+    char   path[1024];
+    size_t len;
+
+    if (base == NULL || !dtr_cart_fs_path_ok(rel)) {
+        return false;
+    }
+    len = SDL_strlen(base);
+    if (len + 1 >= sizeof(path)) {
+        return false;
+    }
+    SDL_memcpy(path, base, len);
+    if (len > 0 && path[len - 1] != '/' && path[len - 1] != '\\') {
+        path[len++] = '/';
+    }
+    for (const char *seg = rel; *seg != '\0';) {
+        size_t seg_len = 0;
+        bool   exists;
+
+        while (seg[seg_len] != '\0' && seg[seg_len] != '/' && seg[seg_len] != '\\') {
+            ++seg_len;
+        }
+        if (seg_len > 0 && !(seg_len == 1 && seg[0] == '.')) {
+            if (len + seg_len + 1 >= sizeof(path)) {
+                return false;
+            }
+            SDL_memcpy(path + len, seg, seg_len);
+            len += seg_len;
+            path[len] = '\0';
+            if (prv_is_link(path, &exists)) {
+                return false;
+            }
+            if (!exists) {
+                return true;
+            }
+            path[len++] = '/';
+        }
+        seg += seg_len;
+        if (*seg != '\0') {
+            ++seg;
+        }
+    }
+    return true;
+}
+
+/**
+ * \brief           Whether a normalized path is \p prefix or under it, ignoring case
+ */
+static bool prv_under(const char *norm, const char *prefix)
+{
+    size_t len = SDL_strlen(prefix);
+
+    if (SDL_strncasecmp(norm, prefix, len) != 0) {
+        return false;
+    }
+    return norm[len] == '\0' || norm[len] == '/';
+}
+
+bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel)
+{
+    static const char *const protected_files[] = {
+        "cart.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "eslint.config.js",
+    };
+    char  norm[1024];
+    char  code[512];
+    char *slash;
+
+    if (cart == NULL || !dtr_cart_fs_entry_name(rel, norm, sizeof(norm)) || norm[0] == '\0') {
+        return false;
+    }
+    for (const char *seg = norm; *seg != '\0';) {
+        size_t len = 0;
+
+        while (seg[len] != '\0' && seg[len] != '/') {
+            ++len;
+        }
+        // Dot names, and names Windows reads as another name
+        if (seg[0] == '.' || seg[len - 1] == '.' || seg[len - 1] == ' ') {
+            return false;
+        }
+        seg += len;
+        if (*seg != '\0') {
+            ++seg;
+        }
+    }
+    if (prv_under(norm, "node_modules") || prv_under(norm, "src")) {
+        return false;
+    }
+    for (size_t idx = 0; idx < SDL_arraysize(protected_files); ++idx) {
+        if (SDL_strcasecmp(norm, protected_files[idx]) == 0) {
+            return false;
+        }
+    }
+    if (dtr_cart_fs_entry_name(cart->code_path, code, sizeof(code)) && code[0] != '\0') {
+        slash = SDL_strrchr(code, '/');
+        if (slash != NULL) {
+            *slash = '\0';
+        }
+        // A code file at the top protects only itself
+        if (slash != NULL ? prv_under(norm, code) : SDL_strcasecmp(norm, code) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool dtr_cart_fs_resolve_for(const dtr_cart_t    *cart,
+                             const char          *rel,
+                             dtr_cart_fs_access_t access,
+                             bool                 is_editor,
+                             char                *full,
+                             size_t               full_size)
+{
+    if (cart == NULL || !dtr_cart_fs_resolve(cart->base_path, rel, full, full_size) ||
+        !dtr_cart_fs_no_links(cart->base_path, rel)) {
+        return false;
+    }
+    return access != DTR_CART_FS_WRITE || is_editor || dtr_cart_fs_write_ok(cart, rel);
+}
+
+bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
+{
+    char *temp;
+    bool  ok;
+
+    if (path == NULL || SDL_asprintf(&temp, "%s.tmp-%u", path, (unsigned)SDL_GetTicks()) < 0) {
+        return false;
+    }
+    ok = SDL_SaveFile(temp, data, size) && SDL_RenamePath(temp, path);
+    if (!ok) {
+        SDL_RemovePath(temp);
+    }
+    SDL_free(temp);
+    return ok;
 }
 
 bool dtr_cart_fs_is_archive(const dtr_cart_t *cart)
@@ -122,6 +306,10 @@ dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *re
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Rejected path: %s (it must stay inside the cart)",
                      rel != NULL ? rel : "(null)");
+        return NULL;
+    }
+    if (!dtr_cart_fs_no_links(base, rel)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected path: %s (a link)", rel);
         return NULL;
     }
     if (!SDL_GetPathInfo(full, &info) || info.type != SDL_PATHTYPE_FILE) {

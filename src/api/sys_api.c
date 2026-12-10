@@ -716,12 +716,16 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 static JSValue
 js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    char   *text;
-    JSValue result;
-
     (void)this_val;
     (void)argc;
     (void)argv;
+#if defined(__EMSCRIPTEN__)
+    // A web cart can't read the clipboard
+    return JS_NewString(ctx, "");
+#else
+    char   *text;
+    JSValue result;
+
     text = SDL_GetClipboardText();
     if (text == NULL) {
         return JS_NewString(ctx, "");
@@ -729,6 +733,7 @@ js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     result = JS_NewString(ctx, text);
     SDL_free(text);
     return result;
+#endif
 }
 
 static JSValue
@@ -754,12 +759,19 @@ js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 
 /**
  * \brief           Resolve a relative path against the cart base, if it stays
- *                  within the sandbox (dtr_cart_fs_path_ok)
+ *                  within the sandbox (dtr_cart_fs_resolve_for): no links, and
+ *                  for a game's write or delete, not a protected name
  * \return          true if the resolved path is safe; full is populated.
  */
-static bool prv_resolve_sandboxed(JSContext *ctx, const char *rel, char *full, size_t full_size)
+static bool prv_resolve_sandboxed(JSContext           *ctx,
+                                  const char          *rel,
+                                  dtr_cart_fs_access_t access,
+                                  char                *full,
+                                  size_t               full_size)
 {
-    return dtr_cart_fs_resolve(dtr_api_get_console(ctx)->cart->base_path, rel, full, full_size);
+    dtr_console_t *con = dtr_api_get_console(ctx);
+
+    return dtr_cart_fs_resolve_for(con->cart, rel, access, con->is_editor, full, full_size);
 }
 
 static JSValue js_sys_read_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -810,7 +822,7 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    if (!prv_resolve_sandboxed(ctx, rel, full, sizeof(full))) {
+    if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_WRITE, full, sizeof(full))) {
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "writeFile: path outside cart directory");
     }
@@ -826,7 +838,7 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    if (!SDL_SaveFile(full, content, content_len)) {
+    if (!dtr_cart_fs_save_atomic(full, content, content_len)) {
         JS_FreeCString(ctx, content);
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
@@ -857,7 +869,7 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         return JS_FALSE;
     }
 
-    if (!prv_resolve_sandboxed(ctx, rel, full, sizeof(full))) {
+    if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_WRITE, full, sizeof(full))) {
         JS_FreeCString(ctx, rel);
         return JS_ThrowRangeError(ctx, "deleteFile: path outside cart directory");
     }
@@ -931,7 +943,7 @@ js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
 
     if (rel[0] != '\0') {
-        if (!prv_resolve_sandboxed(ctx, rel, full, sizeof(full))) {
+        if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_READ, full, sizeof(full))) {
             if (argc >= 1) {
                 JS_FreeCString(ctx, rel);
             }
@@ -1010,7 +1022,7 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
     }
 
     if (rel[0] != '\0') {
-        if (!prv_resolve_sandboxed(ctx, rel, full, sizeof(full))) {
+        if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_READ, full, sizeof(full))) {
             if (argc >= 1) {
                 JS_FreeCString(ctx, rel);
             }
