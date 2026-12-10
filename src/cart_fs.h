@@ -83,9 +83,12 @@ void dtr_cart_fs_set_temp_suffix(uint32_t suffix);
  * use the other), a Windows device name (CON, NUL, COM1...), a segment starting with
  * '.' (or ending in '.' or ' '), anything under
  * node_modules/ or src/, anything under the folder of the cart's code file (or the
- * code file itself, when it is at the top), and the top-level files cart.json,
- * package.json, package-lock.json, tsconfig.json and eslint.config.js. Case is
- * ignored. Pure.
+ * code file itself, when it is at the top), the top-level cart.json, and in any
+ * folder a file a development tool takes settings or code from: package.json,
+ * package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock,
+ * bun.lockb, package.yaml, package.json5, tsconfig.json, jsconfig.json,
+ * binding.gyp, bunfig.toml, pnpm-workspace.yaml, and eslint.config.* and
+ * prettier.config.* with a script extension. Case is ignored. Pure.
  */
 bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel);
 

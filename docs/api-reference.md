@@ -374,6 +374,12 @@ games).
 | `setObject`      | `layerIdx, objIdx, fields, slot?`         | `bool`                  | Update object fields (name, type, x, y, w, h, gid)                                                                                                                                                |
 | `data`           | `slot?`                                   | `object` or `null`      | Full map data for serialization: `name`, `width`, `height`, `tileW`, `tileH` and `layers`. A tile layer carries its tiles in `data`, with `width` and `height`; an object layer carries `objects` |
 
+An object's `props` are plain data. A hot reload (and Play in the editor)
+copies them to the new code as JSON would, but without running any code: own
+properties that hold `null`, booleans, numbers, strings, arrays and objects
+are kept; a getter, a `toJSON`, a function and a Proxy are left out. Props
+nested deeper than 32 levels or holding more than 65536 values are dropped.
+
 **Map object shape:**
 
 ```ts
@@ -965,8 +971,13 @@ by every program: `readFile` and the listings return nothing, and the others
 throw a `RangeError`. A game (not the editor) may not write, delete or export
 (`gfx.exportPNG`, `synth.exportWav`) to a path with a segment starting with `.`,
 anything under `node_modules/` or `src/`, anything in the folder of the `code`
-file named in `cart.json` (`dist/` by default), or the top-level `cart.json`,
-`package.json`, `package-lock.json`, `tsconfig.json` and `eslint.config.js`.
+file named in `cart.json` (`dist/` by default), the top-level `cart.json`, or,
+in any folder, a file a development tool takes its settings or code from:
+`package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`,
+`pnpm-lock.yaml`, `bun.lock`, `bun.lockb`, `package.yaml`, `package.json5`,
+`tsconfig.json`, `jsconfig.json`, `binding.gyp`, `bunfig.toml`,
+`pnpm-workspace.yaml`, and `eslint.config.*` and `prettier.config.*` ending in
+`js`, `mjs`, `cjs`, `ts`, `mts` or `cts`.
 A game may also not use a name with a character beyond ASCII or a `~`, or a
 Windows device name (`CON`, `NUL`, `COM1`, ...). It gets a `RangeError` from
 `writeFile` and `deleteFile`, and `false` from the exports. `listFiles` and

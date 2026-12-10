@@ -41,6 +41,12 @@ typedef enum {
     DTR_RELOAD_PENDING_CODE  = 1,
     DTR_RELOAD_PENDING_ASSET = 2,
 } dtr_reload_pending_kind_t;
+
+/**
+ * \brief          Files written by the cart itself that the change watch keeps track of;
+ *                 the one written longest ago is forgotten for a new one
+ */
+#define DTR_CONSOLE_OWN_WRITES 256
 #endif
 
 /**
@@ -125,17 +131,25 @@ typedef struct dtr_console {
 
 #if DEV_BUILD
     // Hot-reload: JS source file watching
-    char     watch_dir[1024];   /**< Directory to scan for source changes */
-    char     watch_path[1024];  /**< Resolved path to the JS source file */
-    int64_t  watch_mtime;       /**< Newest modify_time across watched code files */
-    int64_t  watch_asset_mtime; /**< Newest modify_time across watched asset files */
-    bool     watch_assets;      /**< Reload assets that change on disk; off for the editor's game */
-    uint64_t watch_last_poll;   /**< SDL_GetPerformanceCounter at last poll */
-    float    reload_toast;      /**< Countdown for "RELOADED" toast overlay */
-    bool     reload_toast_failed; /**< True when toast shows a failure message */
-    int32_t  reload_count;        /**< Running count of successful reloads */
-    bool     reload_pending;      /**< A change was detected, debounce in progress */
-    uint64_t reload_detect_time;  /**< Time the first change was detected */
+    char    watch_dir[1024];   /**< Directory to scan for source changes */
+    char    watch_path[1024];  /**< Resolved path to the JS source file */
+    int64_t watch_mtime;       /**< Newest modify_time across watched code files */
+    int64_t watch_asset_mtime; /**< Newest modify_time across watched asset files */
+    bool    watch_assets;      /**< Reload assets that change on disk; off for the editor's game */
+    bool    watch_own_change;  /**< The cart wrote a new file or deleted one since the last poll */
+    /** Files the cart wrote itself (a hash of the path, 0 if unused) and the time each write left
+     */
+    struct {
+        uint64_t hash;
+        int64_t  mtime;
+    } own_writes[DTR_CONSOLE_OWN_WRITES];
+    int32_t                   own_write_next;      /**< Slot the next new file takes */
+    uint64_t                  watch_last_poll;     /**< SDL_GetPerformanceCounter at last poll */
+    float                     reload_toast;        /**< Countdown for "RELOADED" toast overlay */
+    bool                      reload_toast_failed; /**< True when toast shows a failure message */
+    int32_t                   reload_count;        /**< Running count of successful reloads */
+    bool                      reload_pending; /**< A change was detected, debounce in progress */
+    uint64_t                  reload_detect_time;  /**< Time the first change was detected */
     dtr_reload_pending_kind_t reload_pending_kind; /**< Pending debounce target: code or asset */
 
     // Undo: previous code buffer for one-step revert
@@ -259,6 +273,19 @@ bool dtr_console_reload_sheet(dtr_console_t *con);
  * \return          true if the map was replaced
  */
 bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot);
+
+#if DEV_BUILD
+/**
+ * \brief           Note that the cart wrote or deleted a file itself
+ *
+ * The change watch then does not take the file for an asset that changed on
+ * disk: a game that saves to its folder would reload its assets with every
+ * save. A change made to the file by another program afterwards still counts.
+ *
+ * \param[in]       full: The file's whole path, as it was written
+ */
+void dtr_console_wrote(dtr_console_t *con, const char *full);
+#endif
 
 /**
  * \brief           Assets one program can push into another (bit flags)

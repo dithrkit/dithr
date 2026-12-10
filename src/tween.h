@@ -97,6 +97,18 @@ bool    dtr_tween_done(dtr_tween_t *twn, int32_t idx);
 void    dtr_tween_cancel(dtr_tween_t *twn, int32_t idx);
 void    dtr_tween_cancel_all(dtr_tween_t *twn);
 
+/**
+ * \brief           Take back the tweens and sequences started since a copy was made
+ *
+ * A slot given out since then has another generation: it gets back the one
+ * the copy holds, so the handles made since are stale, and it holds no tween
+ * (one that ran in it had to be cancelled for the slot to be given out). What
+ * was done to the other tweens meanwhile stays.
+ *
+ * \param[in]       before: A copy of \p twn made earlier
+ */
+void dtr_tween_drop_since(dtr_tween_t *twn, const dtr_tween_t *before);
+
 // ---- Sequences & parallels ---------------------------------------------
 
 /**

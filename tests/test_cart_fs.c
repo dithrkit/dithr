@@ -327,7 +327,25 @@ static void test_write_ok(void)
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "eslint.config.js"));
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "x."));
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, ""));
-    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "sub/package.json"));
+    // A tool's settings are refused in any folder; a name that only looks like one is not
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "sub/package.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "data/TSConfig.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "data/jsconfig.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "data/eslint.config.mjs"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "prettier.config.cts"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "a/b/package.json5"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "out/binding.gyp"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "out/bunfig.toml"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "out/pnpm-workspace.yaml"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "npm-shrinkwrap.json"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "out/yarn.lock"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "out/pnpm-lock.yaml"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "bun.lock"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "out/Bun.lockb"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "sub/cart.json"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "data/eslint.config.json"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "data/my-package.json"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "package.json/save.txt"));
 
     // Letters a file system folds onto ASCII ones, short names and device names
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "\xC5\xBFrc/main.ts"));
