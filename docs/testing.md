@@ -93,6 +93,31 @@ LSAN_OPTIONS=suppressions=tests/lsan_suppressions.txt ctest --output-on-failure
 Tests abort on the first failure. If every assertion passes, `DTR_TEST_END()`
 prints a summary and returns 0.
 
+## Other test suites
+
+The C suites above are not all there is. Each of these runs on its own:
+
+| Suite                  | Where                         | Run                                                                                                              |
+| ---------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| SDK tests              | `packages/sdk/test/*.test.js` | `npm install --prefix packages/sdk`, then `npm test --prefix packages/sdk`                                       |
+| Tooling tests          | `tools/*.test.js`             | `node --test tools/*.test.js`                                                                                    |
+| Editor logic tests     | `tests/js/*.js`               | Run by `test_editor_js` in CTest, with the C suites                                                              |
+| Browser smoke tests    | `tests/wasm-browser/`         | Needs a WASM build: `npm ci`, then `npx playwright test` in that folder (see below)                              |
+| Packaging test         | `tests/npm-e2e.sh`            | `bash tests/npm-e2e.sh <tarball-dir>`: installs the packed packages, creates a project, builds it and exports it |
+| Published-package test | `tests/npm-published-e2e.js`  | `node tests/npm-published-e2e.js <version>`: the same, from the packages on npm (CI runs it after a release)     |
+| Benchmarks             | `tests/perf/`                 | `-DDTR_BUILD_PERF=ON`, then `ctest -L perf` (see the [performance guide](performance-guide.md))                  |
+
+`packages/sdk/test/api-parity.test.js` checks that every function bound in
+`src/api/<ns>_api.c` appears in `packages/sdk/types/dithr.d.ts` and
+`docs/api-reference.md`. Run the SDK tests with a current Node (26 LTS); an older
+Node fails some of them.
+
+**Browser smoke tests.** `wasm-smoke.spec.js` loads the WASM build from
+`build/wasm/` (or `DTR_WASM_SERVE_DIR`) in headless Chromium and checks that it
+draws. `selector.spec.js` tests the Pages cartridge selector and runs only when
+`DTR_WASM_PLAYER_DIR` names a cart-free player build. Both need
+`npx playwright install chromium` once.
+
 ## Editor UI Tests
 
 `tests/test_editor_ui.c` runs the editor (`packages/editor`) through the real
@@ -180,22 +205,22 @@ The `fuzz` preset builds a libFuzzer target for each parser and loader that
 reads input a cart or a player is given (Clang only, Linux/macOS). See
 [Building](building.md#fuzzing) for the commands.
 
-| Target             | What it reads                                |
-| ------------------ | -------------------------------------------- |
-| `fuzz_cart_import` | `cart.json`, parsed in memory                |
-| `fuzz_cart_zip`    | Cart files (`.dithr` archives)               |
-| `fuzz_save`        | Save files (`sys.persist` data)              |
-| `fuzz_sheet_hex`   | Sprite sheets stored as hex                  |
-| `fuzz_flags_hex`   | Sprite flags stored as hex                   |
-| `fuzz_palette_hex` | `palette.hex`                                |
-| `fuzz_map_json`    | Tilemap JSON                                 |
-| `fuzz_synth_json`  | Sound and music JSON                         |
-| `fuzz_synth`       | The synth, from random sound and music data  |
-| `fuzz_graphics`    | Drawing calls with random arguments          |
-| `fuzz_runtime`     | JavaScript evaluated by the runtime          |
-| `fuzz_ui_text`     | Text fields, from random keys and typed text |
-| `fuzz_ui_flex`     | UI layout, from random trees                 |
-| `fuzz_dev_msg`     | Console panel messages in the dev runtime    |
+| Target             | What it reads                                 |
+| ------------------ | --------------------------------------------- |
+| `fuzz_cart_import` | `cart.json`, parsed in memory                 |
+| `fuzz_cart_zip`    | Cart files (`.dithr` archives)                |
+| `fuzz_save`        | Save files (`cart.save` and `cart.dset` data) |
+| `fuzz_sheet_hex`   | Sprite sheets stored as hex                   |
+| `fuzz_flags_hex`   | Sprite flags stored as hex                    |
+| `fuzz_palette_hex` | `palette.hex`                                 |
+| `fuzz_map_json`    | Tilemap JSON                                  |
+| `fuzz_synth_json`  | Sound and music JSON                          |
+| `fuzz_synth`       | The synth, from random sound and music data   |
+| `fuzz_graphics`    | Drawing calls with random arguments           |
+| `fuzz_runtime`     | JavaScript evaluated by the runtime           |
+| `fuzz_ui_text`     | Text fields, from random keys and typed text  |
+| `fuzz_ui_flex`     | UI layout, from random trees                  |
+| `fuzz_dev_msg`     | Console panel messages in the dev runtime     |
 
 On a pull request that changes `src/` or `tests/fuzz/`, the **fuzz-build** CI
 job builds them with Clang, then the **fuzz** jobs run each one for 60 seconds,
