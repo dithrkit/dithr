@@ -23,12 +23,15 @@ jobs:
                   node-version: 26
 
             - name: Verify npm dist tags
-              run: node tests/npm-dist-tags.js ${{ inputs.version }}
+              env:
+                  DITHR_VERSION: ${{ inputs.version }}
+              run: node tests/npm-dist-tags.js "$DITHR_VERSION"
 
             - name: Verify published consumer flows
               env:
                   E2E_WORK_DIR: ${{ runner.temp }}/published-npm-e2e
-              run: node tests/npm-published-e2e.js ${{ inputs.version }}
+                  DITHR_VERSION: ${{ inputs.version }}
+              run: node tests/npm-published-e2e.js "$DITHR_VERSION"
 
             - name: Cache Playwright browsers
               if: runner.os == 'Linux'
