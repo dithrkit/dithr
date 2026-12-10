@@ -574,12 +574,14 @@ jobs:
             - name: Verify npm dist tags
               env:
                   DITHR_TAG: ${{ github.ref_name }}
+              shell: bash
               run: node tests/npm-dist-tags.js "$DITHR_TAG"
 
             - name: Test published npm consumer flows
               env:
                   E2E_WORK_DIR: ${{ runner.temp }}/published-npm-e2e
                   DITHR_TAG: ${{ github.ref_name }}
+              shell: bash
               run: node tests/npm-published-e2e.js "$DITHR_TAG"
 
             - name: Cache Playwright browsers
