@@ -94,9 +94,17 @@ typedef struct dtr_host {
     bool     pop_out;      /**< The game is shown in a window of its own (dtr_host_pop_out) */
     SDL_Rect pop_rect; /**< Where that window was last, in desktop coordinates; w = 0: unknown */
 
-    int32_t  rate;          /**< Host frames per second: the fastest program's target */
+    int32_t  rate;          /**< Host frames per second: the fastest program's target; 0 = vsync */
     uint64_t last_frame_ns; /**< When the last host frame ran */
     uint64_t frame_ns;      /**< Smoothed time between host frames */
+
+    // One window at a time waits for the display: the game's, else the main one
+    SDL_Renderer *vsync_renderer; /**< The renderer set to wait for the display, or NULL */
+    uint64_t      vsync_retry_ns; /**< After the wait did not hold: when to try again */
+    float         refresh_hz;     /**< Its display's refresh rate; 0 = unknown */
+    int32_t       vsync_frames;   /**< Host frames since it began to wait */
+    bool          vsync_on;       /**< It waits: host frames follow the display */
+    bool          vsync_warned;   /**< Told the log once that a wait did not hold */
 
     bool    fullscreen;
     int32_t win_width; /**< Current window size, in window coordinates */
@@ -393,6 +401,21 @@ bool dtr_host_set_fullscreen(dtr_host_t *host, const dtr_console_t *con, bool fu
 bool dtr_host_fullscreen(const dtr_host_t *host, const dtr_console_t *con);
 
 /**
+ * \brief           Ask for a program's window to wait for the display, or not
+ *
+ * Stored on the program (con->vsync) and applied at once. Only one window
+ * waits: the game's when one is playing, else the main one.
+ */
+void dtr_host_set_vsync(dtr_host_t *host, dtr_console_t *con, bool vsync);
+
+/**
+ * \brief           Whether the window a program is shown in waits for the display
+ *
+ * Always true on the web, where frames follow requestAnimationFrame.
+ */
+bool dtr_host_vsync(const dtr_host_t *host, const dtr_console_t *con);
+
+/**
  * \brief           The size of the window a program is shown in, in window coordinates
  */
 void dtr_host_window_size(const dtr_host_t    *host,
@@ -450,6 +473,27 @@ void dtr_host_layout_view(dtr_host_view_t *view,
  * \param[in]       frame_ns: Time between host frames
  */
 bool dtr_host_frame_due(uint64_t now_ns, uint64_t *next_due_ns, int32_t fps, uint64_t frame_ns);
+
+/**
+ * \brief           Whether host frames that should wait for the display do (pure)
+ *
+ * A driver can accept vsync and not wait, or stop waiting while the window is
+ * hidden. Host frames much shorter than a refresh mean it does not.
+ *
+ * \param[in]       frame_ns: Smoothed time between host frames
+ * \param[in]       refresh_hz: The display's refresh rate; 0 = unknown (taken as 240)
+ */
+bool dtr_host_vsync_held(uint64_t frame_ns, float refresh_hz);
+
+/**
+ * \brief           Choose the window that waits for the display, and check that it does
+ *
+ * Called each host frame (dtr_host_iterate). The game's window waits when one
+ * is playing, else the main one, if its program asks to (con->vsync) and it
+ * is shown. Waits that do not hold (dtr_host_vsync_held) fall back to the
+ * timer for a few seconds. Does nothing on the web.
+ */
+void dtr_host_update_vsync(dtr_host_t *host, uint64_t now_ns);
 
 #ifdef __cplusplus
 }

@@ -747,6 +747,14 @@ interface DithrSys {
     paused(): boolean;
     fullscreen(enabled?: boolean): boolean;
     setFullscreen(enabled: boolean): void;
+    /**
+     * Whether the window waits for the display's refresh before showing a
+     * frame, after setting it when `enabled` is given. Starts from
+     * `display.vsync` in cart.json. Always true on the web.
+     */
+    vsync(enabled?: boolean): boolean;
+    /** Ask for the window to wait for the display's refresh, or not. */
+    setVsync(enabled: boolean): void;
 
     // Text Input
     textInput(enabled?: boolean): void;

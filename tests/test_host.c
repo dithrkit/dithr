@@ -190,6 +190,20 @@ static void test_host_frame_due(void)
     DTR_PASS();
 }
 
+static void test_host_vsync_held(void)
+{
+    // Frames a refresh apart, or slower, hold; frames far faster do not
+    DTR_ASSERT(dtr_host_vsync_held(16666666, 60.0f));
+    DTR_ASSERT(dtr_host_vsync_held(33333333, 60.0f));
+    DTR_ASSERT(dtr_host_vsync_held(8333333, 120.0f));
+    DTR_ASSERT(!dtr_host_vsync_held(1000000, 60.0f));
+    DTR_ASSERT(!dtr_host_vsync_held(3000000, 144.0f));
+    // An unknown rate is taken as 240 Hz
+    DTR_ASSERT(dtr_host_vsync_held(3000000, 0.0f));
+    DTR_ASSERT(!dtr_host_vsync_held(1000000, 0.0f));
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Several programs
 // ------------------------------------------------------------------
@@ -1153,6 +1167,98 @@ static void test_host_gamepad_added_once(void)
     DTR_PASS();
 }
 
+static void test_host_vsync(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+    dtr_host_program_t         *prog;
+    uint64_t                    now;
+    int32_t                     index;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+
+    // On by default: the main window waits, and no timer paces the host
+    DTR_ASSERT(main_con->vsync);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->vsync_on);
+    DTR_ASSERT(host->vsync_renderer == host->renderer);
+    DTR_ASSERT(dtr_host_vsync(host, main_con));
+    DTR_ASSERT_EQ_INT(host->rate, 0);
+
+    // Turned off, the timer paces it at the target rate
+    dtr_host_set_vsync(host, main_con, false);
+    DTR_ASSERT(!main_con->vsync);
+    DTR_ASSERT(!dtr_host_vsync(host, main_con));
+    DTR_ASSERT_EQ_INT(host->rate, main_con->target_fps);
+    DTR_ASSERT_NEAR(main_con->frame_hz, 0.0f, 0.0001f);
+    dtr_host_set_vsync(host, main_con, true);
+    DTR_ASSERT(dtr_host_vsync(host, main_con));
+    DTR_ASSERT_EQ_INT(host->rate, 0);
+
+    // Frames far faster than the display: the wait does not hold, so a timer
+    // paces frames, and vsync is tried again a few seconds later
+    now                = SDL_GetTicksNS();
+    host->vsync_frames = 1000;
+    host->frame_ns     = 500000;
+    dtr_host_update_vsync(host, now);
+    DTR_ASSERT(!host->vsync_on);
+    DTR_ASSERT(!dtr_host_vsync(host, main_con));
+    DTR_ASSERT(main_con->vsync);
+    dtr_host_update_vsync(host, now + SDL_NS_PER_SECOND);
+    DTR_ASSERT(!host->vsync_on);
+    // A cart that asks for it every frame does not cut the wait short
+    dtr_host_set_vsync(host, main_con, true);
+    DTR_ASSERT(!host->vsync_on);
+    DTR_ASSERT(host->vsync_retry_ns > now);
+    DTR_ASSERT(host->vsync_warned);
+    host->frame_ns = 16666666;
+    dtr_host_update_vsync(host, now + (10 * SDL_NS_PER_SECOND));
+    DTR_ASSERT(host->vsync_on);
+    DTR_ASSERT_EQ_INT(host->vsync_frames, 0);
+    host->vsync_retry_ns = 0; // Back to the real clock
+
+    // A game in its own window takes the wait; the editor's window no longer waits
+    DTR_ASSERT(dtr_host_pop_out(host, true));
+    index = dtr_host_play(host);
+    DTR_ASSERT(index > DTR_HOST_MAIN);
+    prog = &host->programs[index];
+    game = prog->con;
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->vsync_renderer == prog->renderer);
+    DTR_ASSERT(dtr_host_vsync(host, game));
+    DTR_ASSERT(!dtr_host_vsync(host, main_con));
+    // Host frames follow the game's display, so the editor's frame times do too
+    DTR_ASSERT_NEAR(main_con->frame_hz, host->refresh_hz, 0.0001f);
+
+    // The game's choice is the one that counts while it plays
+    dtr_host_set_vsync(host, game, false);
+    DTR_ASSERT(!dtr_host_vsync(host, game));
+    DTR_ASSERT(host->rate > 0);
+    dtr_host_set_vsync(host, game, true);
+
+    // Back in its panel, the main window waits again
+    DTR_ASSERT(dtr_host_pop_out(host, false));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->vsync_renderer == host->renderer);
+    DTR_ASSERT(dtr_host_vsync(host, game));
+    DTR_ASSERT(dtr_host_vsync(host, main_con));
+
+    // Stopped, the main program's choice counts again
+    dtr_host_set_vsync(host, main_con, false);
+    DTR_ASSERT(dtr_host_vsync(host, main_con));
+    dtr_host_stop_game(host);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_host_vsync(host, main_con));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static void test_host_new_program_takes_gamepads(void)
 {
     const dtr_console_options_t options = {.mute = true};
@@ -1188,6 +1294,7 @@ int main(void)
     DTR_RUN_TEST(test_host_layout_shrinks_below_1x);
     DTR_RUN_TEST(test_host_layout_fixed_crops);
     DTR_RUN_TEST(test_host_frame_due);
+    DTR_RUN_TEST(test_host_vsync_held);
     DTR_RUN_TEST(test_host_ui_scale);
     DTR_RUN_TEST(test_host_gamepad_added_once);
 
@@ -1200,6 +1307,7 @@ int main(void)
     DTR_RUN_TEST(test_host_view_draws_and_maps_mouse);
     DTR_RUN_TEST(test_host_routes_keys_touch_and_text);
     DTR_RUN_TEST(test_host_game_window_calls_and_lifecycle);
+    DTR_RUN_TEST(test_host_vsync);
     DTR_RUN_TEST(test_host_new_program_takes_gamepads);
     DTR_RUN_TEST(test_host_background_retries_save);
     DTR_RUN_TEST(test_host_play_push_and_stop);

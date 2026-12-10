@@ -93,6 +93,7 @@ typedef struct dtr_console {
     uint32_t
          assets_loaded; /**< Counts reloads of the assets from disk (dtr_console_reload_assets) */
     bool new_frame;     /**< Set true at start of each iterate, cleared after resets */
+    bool vsync;         /**< The program wants its window to wait for the display (sys.setVsync) */
 
     uint64_t frame_count;
     uint64_t time_prev;
@@ -100,6 +101,7 @@ typedef struct dtr_console {
     float    delta;
     float    delta_residue; /**< Time measured but not yet handed out (dtr_console_snap_delta) */
     int32_t  target_fps;
+    float    frame_hz; /**< The display rate its frames are shown at, when waiting; else 0 */
 
     // Fixed-update accumulator
     float fixed_acc; /**< Accumulated time for fixed-step loop */
@@ -112,6 +114,7 @@ typedef struct dtr_console {
 
     // Built-in FPS widget state (sys.drawFps)
     float   fps_smooth;
+    float   frame_time_smooth; /**< Smoothed frame time; fps_smooth is its inverse */
     float   fps_history[50];
     int32_t fps_hist_idx;
     int32_t perf_marker_count;
@@ -245,11 +248,11 @@ void dtr_console_iterate(dtr_console_t *con);
  * is not close (a slow frame, a long gap) is handed out whole, with the
  * residue, and the residue starts again from zero.
  * \param[in]       raw: Measured frame time in seconds
- * \param[in]       fps: Target frames per second; below 1 hands out raw
+ * \param[in]       rate: Frames per second to round to; below 1 hands out raw
  * \param[in,out]   residue: Time carried between calls, start it at 0
  * \return          The frame time to hand to the program
  */
-float dtr_console_snap_delta(float raw, int32_t fps, float *residue);
+float dtr_console_snap_delta(float raw, float rate, float *residue);
 
 /**
  * \brief           Tear down and free all resources

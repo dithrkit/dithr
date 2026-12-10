@@ -15,6 +15,10 @@
 
 #include <stdarg.h>
 
+// Host frames before checking that vsync waits, and how long to use a timer if it does not
+#define PRV_VSYNC_PROBE_FRAMES 30
+#define PRV_VSYNC_RETRY_NS     (5 * SDL_NS_PER_SECOND)
+
 // ------------------------------------------------------------------
 // Layout and pacing (pure)
 // ------------------------------------------------------------------
@@ -105,6 +109,17 @@ bool dtr_host_frame_due(uint64_t now_ns, uint64_t *next_due_ns, int32_t fps, uin
         *next_due_ns += period;
     }
     return true;
+}
+
+bool dtr_host_vsync_held(uint64_t frame_ns, float refresh_hz)
+{
+    uint64_t period;
+
+    if (refresh_hz < 1.0f) {
+        refresh_hz = 240.0f;
+    }
+    period = (uint64_t)((double)SDL_NS_PER_SECOND / (double)refresh_hz);
+    return frame_ns * 2u >= period;
 }
 
 // ------------------------------------------------------------------
@@ -792,6 +807,10 @@ static void prv_destroy_window(dtr_host_t *host, dtr_host_program_t *prog)
         SDL_DestroyTexture(prog->texture);
         prog->texture = NULL;
     }
+    if (host->vsync_renderer == prog->renderer) {
+        host->vsync_renderer = NULL;
+        host->vsync_on       = false;
+    }
     SDL_DestroyRenderer(prog->renderer);
     SDL_DestroyWindow(prog->window);
     prog->window   = NULL;
@@ -1011,6 +1030,7 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     }
     host->mouse_capture = -1;
     host->game          = -1;
+    host->rate          = -1; // Not yet set: the first frame sets the hint
     host->frame_ns      = SDL_NS_PER_SECOND / 60;
     prog                = &host->programs[DTR_HOST_MAIN];
     if (options != NULL) {
@@ -1104,6 +1124,10 @@ void dtr_host_destroy(dtr_host_t *host)
             prog->texture = NULL;
         }
         if (prog->window != NULL) {
+            if (host->vsync_renderer == prog->renderer) {
+                host->vsync_renderer = NULL;
+                host->vsync_on       = false;
+            }
             SDL_DestroyRenderer(prog->renderer);
             SDL_DestroyWindow(prog->window);
             prog->window   = NULL;
@@ -1818,9 +1842,10 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
 // ------------------------------------------------------------------
 
 /**
- * \brief           Run at the fastest program's target FPS
+ * \brief           Run at the fastest program's target FPS, or at the display's
  *
- * On the desktop SDL's main loop waits between frames at the rate given. On
+ * On the desktop SDL's main loop waits between frames at the rate given, or
+ * not at all while a window waits for the display (dtr_host_update_vsync). On
  * the web frames follow the display (requestAnimationFrame), since a set rate
  * would switch the browser's loop to timers, so programs step when due.
  */
@@ -1835,6 +1860,10 @@ static void prv_update_rate(dtr_host_t *host)
             rate = con->target_fps;
         }
     }
+    // Waiting for the display paces the host: no timer on top
+    if (host->vsync_on) {
+        rate = 0;
+    }
     if (rate == host->rate) {
         return;
     }
@@ -1845,6 +1874,96 @@ static void prv_update_rate(dtr_host_t *host)
 
         SDL_snprintf(value, sizeof(value), "%d", (int)rate);
         SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, value);
+    }
+#endif
+}
+
+#ifndef __EMSCRIPTEN__
+/**
+ * \brief           The program whose window waits for the display: the game, else the main one
+ */
+static int32_t prv_vsync_index(const dtr_host_t *host)
+{
+    return dtr_host_game(host) != NULL ? host->game : DTR_HOST_MAIN;
+}
+
+/**
+ * \brief           The renderer a program is drawn with: its own window's, else the main one
+ */
+static SDL_Renderer *prv_renderer_of(const dtr_host_t *host, int32_t index)
+{
+    const dtr_host_program_t *prog = &host->programs[index];
+
+    return prog->window != NULL ? prog->renderer : host->renderer;
+}
+#endif
+
+void dtr_host_update_vsync(dtr_host_t *host, uint64_t now_ns)
+{
+#ifdef __EMSCRIPTEN__
+    (void)host;
+    (void)now_ns;
+#else
+    const SDL_DisplayMode *mode;
+    const dtr_console_t   *con;
+    SDL_Window            *window;
+    SDL_Renderer          *renderer;
+    int32_t                index;
+    bool                   want;
+
+    index    = prv_vsync_index(host);
+    con      = host->programs[index].con;
+    window   = host->programs[index].window != NULL ? host->programs[index].window : host->window;
+    renderer = prv_renderer_of(host, index);
+    if (con == NULL || window == NULL || renderer == NULL) {
+        return;
+    }
+
+    // A hidden window may not wait, or may wait a long time: the timer paces it
+    want = con->vsync && now_ns >= host->vsync_retry_ns &&
+           (SDL_GetWindowFlags(window) &
+            (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) == 0;
+
+    // A driver that takes vsync and does not wait: frames far faster than the display
+    if (want && host->vsync_on && renderer == host->vsync_renderer) {
+        if (host->vsync_frames <= PRV_VSYNC_PROBE_FRAMES) {
+            ++host->vsync_frames;
+        } else if (!dtr_host_vsync_held(host->frame_ns, host->refresh_hz)) {
+            if (!host->vsync_warned) {
+                SDL_Log("The display does not pace frames; using a timer");
+                host->vsync_warned = true;
+            }
+            host->vsync_retry_ns = now_ns + PRV_VSYNC_RETRY_NS;
+            want                 = false;
+        }
+    }
+
+    if (renderer != host->vsync_renderer || want != host->vsync_on) {
+        if (host->vsync_renderer != NULL && host->vsync_on) {
+            (void)SDL_SetRenderVSync(host->vsync_renderer, 0);
+        }
+        host->vsync_on       = want && SDL_SetRenderVSync(renderer, 1);
+        host->vsync_renderer = renderer;
+        host->vsync_frames   = 0;
+        if (want && !host->vsync_on) {
+            host->vsync_retry_ns = now_ns + PRV_VSYNC_RETRY_NS;
+        }
+    }
+
+    host->refresh_hz = 0.0f;
+    if (host->vsync_on) {
+        mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+        if (mode != NULL) {
+            host->refresh_hz = mode->refresh_rate;
+        }
+    }
+    // Host frames follow the refresh, so every program steps on whole refreshes
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        dtr_console_t *prog_con = host->programs[idx].con;
+
+        if (prog_con != NULL) {
+            prog_con->frame_hz = host->refresh_hz;
+        }
     }
 #endif
 }
@@ -1899,6 +2018,7 @@ static bool prv_handle_requests(dtr_host_t *host, int32_t index)
 bool dtr_host_iterate(dtr_host_t *host)
 {
     uint64_t now_ns;
+    uint32_t own_shown;
     bool     presented;
 
     if (dtr_host_main(host) == NULL) {
@@ -1915,9 +2035,10 @@ bool dtr_host_iterate(dtr_host_t *host)
     }
 #endif
 
-    prv_update_rate(host);
     now_ns = SDL_GetTicksNS();
     prv_measure_frame(host, now_ns);
+    dtr_host_update_vsync(host, now_ns);
+    prv_update_rate(host);
 
     // The main program's edits since the game's last frame, and all of its
     // assets again if the game reloaded its own from disk (its file watcher, F6)
@@ -1935,6 +2056,7 @@ bool dtr_host_iterate(dtr_host_t *host)
     }
 
     presented = false;
+    own_shown = 0;
     for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
         dtr_host_program_t *prog = &host->programs[idx];
 
@@ -1949,11 +2071,27 @@ bool dtr_host_iterate(dtr_host_t *host)
             prv_upload(prog);
             if (prog->window != NULL) {
                 prv_present_own(prog);
+                own_shown |= 1u << (uint32_t)idx;
             } else {
                 presented = true;
             }
         }
     }
+#ifndef __EMSCRIPTEN__
+    // The waiting window is presented every host frame: its wait paces the host
+    if (host->vsync_on) {
+        int32_t             vidx  = prv_vsync_index(host);
+        dtr_host_program_t *vprog = &host->programs[vidx];
+
+        if (vprog->window == NULL) {
+            presented = true;
+        } else if ((own_shown & (1u << (uint32_t)vidx)) == 0u && vprog->con != NULL) {
+            prv_present_own(vprog);
+        }
+    }
+#else
+    (void)own_shown;
+#endif
     if (presented) {
         prv_present(host);
     }
@@ -2078,6 +2216,46 @@ bool dtr_host_set_fullscreen(dtr_host_t *host, const dtr_console_t *con, bool fu
     }
     host->fullscreen = fullscreen;
     return true;
+}
+
+void dtr_host_set_vsync(dtr_host_t *host, dtr_console_t *con, bool vsync)
+{
+    bool changed;
+
+    if (con == NULL) {
+        return;
+    }
+    changed    = vsync && !con->vsync;
+    con->vsync = vsync;
+#ifdef __EMSCRIPTEN__
+    (void)host;
+    (void)changed;
+#else
+    if (host != NULL && dtr_host_program_index(host, con) >= 0) {
+        // Turned on again: try at once. Asked again each frame: keep waiting out a failed wait
+        if (changed) {
+            host->vsync_retry_ns = 0;
+        }
+        dtr_host_update_vsync(host, SDL_GetTicksNS());
+        prv_update_rate(host);
+    }
+#endif
+}
+
+bool dtr_host_vsync(const dtr_host_t *host, const dtr_console_t *con)
+{
+#ifdef __EMSCRIPTEN__
+    (void)host;
+    (void)con;
+    return true;
+#else
+    int32_t index = dtr_host_program_index(host, con);
+
+    if (index < 0 || !host->vsync_on) {
+        return false;
+    }
+    return prv_renderer_of(host, index) == host->vsync_renderer;
+#endif
 }
 
 bool dtr_host_set_window_size(dtr_host_t          *host,

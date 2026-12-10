@@ -78,6 +78,7 @@ typedef struct dtr_cart_display {
     int32_t window_height; // 0 = derive from framebuffer (see dtr_cart_validate)
     int32_t scale_mode;    // 0=integer (default), 1=letterbox, 2=stretch, 3=overscan
     bool    fullscreen;
+    bool    vsync; // present on the display's refresh (desktop; the web always does)
     bool    pause_key;
     char    window_title[128];
 } dtr_cart_display_t;
