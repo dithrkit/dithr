@@ -582,11 +582,8 @@ static bool prv_same_file(const char *path_a, const char *path_b)
     return same;
 }
 
-/*
- * Open examples/lamplighter in the editor: its sheet, flags, map, sound and
- * music load, every tab draws, and saving writes the same files back.
- */
-static void test_opens_the_flagship_example(void)
+// Start the editor on a copy of examples/lamplighter
+static dtr_console_t *prv_open_lamplighter(void)
 {
     const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
                                            .settings_dir = EDITOR_UI_SETTINGS_DIR};
@@ -594,7 +591,6 @@ static void test_opens_the_flagship_example(void)
     char                        from[1024];
     char                        to[1024];
     size_t                      idx;
-    int                         tab;
 
     prv_write_project(CART_JSON);
     DTR_ASSERT(SDL_CopyFile(EDITOR_UI_EXAMPLE_DIR "/cart.json", EDITOR_UI_CART_DIR "/cart.json"));
@@ -607,12 +603,27 @@ static void test_opens_the_flagship_example(void)
         snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FILES[idx]);
         DTR_ASSERT(SDL_CopyFile(from, to));
     }
-
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT(con != NULL);
     DTR_ASSERT(con->is_editor);
     con->running = true;
     prv_frames(con, 3);
+    return con;
+}
+
+/*
+ * Open examples/lamplighter in the editor: its sheet, flags, map, sound and
+ * music load, every tab draws, and saving writes the same files back.
+ */
+static void test_opens_the_flagship_example(void)
+{
+    dtr_console_t *con;
+    char           from[1024];
+    char           to[1024];
+    size_t         idx;
+    int            tab;
+
+    con = prv_open_lamplighter();
 
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// Lamplighter");
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.height()].join()"), "61,34");
@@ -4498,6 +4509,166 @@ static double prv_ms_per_frame(dtr_console_t *con, int count)
     return (double)(end - start) * 1000.0 / (double)SDL_GetPerformanceFrequency() / (double)count;
 }
 
+// A checksum (FNV-1a) of both layers of the editor's frame
+static uint32_t prv_frame_hash(dtr_console_t *con)
+{
+    const dtr_graphics_t *layers[2];
+    uint32_t              hash;
+
+    layers[0] = con->graphics;
+    layers[1] = con->graphics->overlay;
+    hash      = 2166136261u;
+    for (int lay = 0; lay < 2; ++lay) {
+        DTR_ASSERT_NOT_NULL(layers[lay]);
+        for (int pos = 0; pos < layers[lay]->width * layers[lay]->height; ++pos) {
+            hash = (hash ^ layers[lay]->framebuffer[pos]) * 16777619u;
+        }
+    }
+    return hash;
+}
+
+/*
+ * Check that a view of the content layer is what the editor's earlier drawing made of it. The
+ * reference is JavaScript, `code`, which clears the view's rect and draws it the way the editor
+ * did before, per tile or per pixel; it runs after the frame, into the same layer. The first pixel
+ * that differs is reported.
+ */
+static void
+prv_check_view(dtr_console_t *con, const char *name, const char *code, const int rect[4])
+{
+    static uint8_t        saved[800 * 450];
+    const dtr_graphics_t *screen;
+    int                   count;
+
+    screen = con->graphics;
+    DTR_ASSERT(screen->width * screen->height <= (int)sizeof(saved));
+    SDL_memcpy(saved, screen->framebuffer, (size_t)(screen->width * screen->height));
+    (void)prv_js(con, code);
+    count = 0;
+    for (int pos_y = rect[1]; pos_y < rect[1] + rect[3]; ++pos_y) {
+        for (int pos_x = rect[0]; pos_x < rect[0] + rect[2]; ++pos_x) {
+            int idx;
+
+            idx = pos_y * screen->width + pos_x;
+            if (saved[idx] != screen->framebuffer[idx]) {
+                if (count == 0) {
+                    fprintf(stderr,
+                            "  %s: first difference at %d,%d: drawn %d, reference %d\n",
+                            name,
+                            pos_x,
+                            pos_y,
+                            saved[idx],
+                            screen->framebuffer[idx]);
+                }
+                ++count;
+            }
+        }
+    }
+    DTR_ASSERT_EQ_INT(count, 0);
+}
+
+// The map view as it was drawn tile by tile: JavaScript for prv_check_view
+static const char *const MAP_REFERENCE =
+    "(() => { const v = areas.mapView; const ts = 8 * st.mapZoom; "
+    "const cols = Math.floor(gfx.sheetW() / 8); "
+    "dev.layer('content'); gfx.clip(v.x, v.y, v.w, v.h); "
+    "gfx.rectfill(v.x, v.y, v.x + v.w - 1, v.y + v.h - 1, 0); "
+    "const drawTiles = (li) => { "
+    "for (let r = 0; r < Math.ceil(v.h / ts) + 1; r++) "
+    "for (let c = 0; c < Math.ceil(v.w / ts) + 1; c++) { "
+    "const tx = st.mapCamX + c, ty = st.mapCamY + r; "
+    "if (tx >= map.width() || ty >= map.height()) continue; "
+    "const tile = map.get(tx, ty, li); "
+    "if (tile > 0) { const spr = tile - 1; "
+    "gfx.sspr((spr % cols) * 8, Math.floor(spr / cols) * 8, 8, 8, "
+    "v.x + c * ts, v.y + r * ts, ts, ts); } } }; "
+    "const vis = (li) => li >= st.mapLayerVis.length || st.mapLayerVis[li]; "
+    "const tiles = (li) => map.layerType(li) === 'tilelayer'; "
+    "for (let li = 0; li < map.layers().length; li++) "
+    "if (li !== st.mapLayer && vis(li) && tiles(li)) drawTiles(li); "
+    "if (vis(st.mapLayer) && tiles(st.mapLayer)) drawTiles(st.mapLayer); "
+    "gfx.clip(); dev.layer('ui'); return 0; })()";
+
+// The sprite canvas as it was drawn pixel by pixel: JavaScript for prv_check_view
+static const char *const SPRITE_REFERENCE =
+    "(() => { const cv = areas.sprCanvas; const cw = st.sprSizeW * 8, ch = st.sprSizeH * 8; "
+    "const zoom = st.sprZoom > 0 ? st.sprZoom : "
+    "Math.max(1, Math.floor(Math.min(cv.w, cv.h) / Math.max(cw, ch))); "
+    "const ox = cv.x + Math.floor((cv.w - zoom * cw) / 2) + st.sprPanX; "
+    "const oy = cv.y + Math.floor((cv.h - zoom * ch) / 2) + st.sprPanY; "
+    "const x0 = Math.max(ox, cv.x), y0 = Math.max(oy, cv.y); "
+    "const x1 = Math.min(ox + zoom * cw, cv.x + cv.w), y1 = Math.min(oy + zoom * ch, cv.y + cv.h); "
+    "const cols = Math.floor(gfx.sheetW() / 8); "
+    "const bx = (st.sprSel % cols) * 8, by = Math.floor(st.sprSel / cols) * 8; "
+    "dev.layer('content'); gfx.clip(x0, y0, x1 - x0, y1 - y0); "
+    "gfx.rectfill(x0, y0, x1 - 1, y1 - 1, 0); "
+    "for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) "
+    "gfx.rectfill(ox + px * zoom, oy + py * zoom, ox + (px + 1) * zoom - 1, "
+    "oy + (py + 1) * zoom - 1, gfx.sget(bx + px, by + py)); "
+    "gfx.clip(); dev.layer('ui'); return 0; })()";
+
+/*
+ * The map view of lamplighter with a visible second layer, a hidden third, at each zoom:
+ * the frame must be what it was when each tile took its own gfx.sspr call.
+ */
+static void test_map_view_pixels_at_zoom(void)
+{
+    dtr_console_t *con;
+    uint32_t       zoom4_hash;
+    int            view[4];
+
+    con = prv_open_lamplighter();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con,
+                 "map.addLayer('top'); map.addLayer('hidden'); "
+                 "for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
+                 "{ if ((x * 3 + y) % 5 === 0) map.set(x, y, 7 + (x % 5), 2); "
+                 "map.set(x, y, 20 + (x + y) % 9, 3); } "
+                 "st.mapLayerVis = [true, true, true, false]; st.mapLayer = 0; "
+                 "st.mapCamX = 3; st.mapCamY = 2; 0");
+    for (int zoom = 2; zoom <= 4; ++zoom) {
+        char code[64];
+
+        snprintf(code, sizeof(code), "st.mapZoom = %d; 0", zoom);
+        (void)prv_js(con, code);
+        prv_frames(con, 2);
+        prv_area(con, "mapView", view);
+        prv_check_view(con, code, MAP_REFERENCE, view);
+    }
+    zoom4_hash = prv_frame_hash(con);
+    // The hidden layer shows when it is let show
+    (void)prv_js(con, "st.mapLayerVis[3] = true; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_frame_hash(con) != zoom4_hash);
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * The zoomed canvas of the sprite editor on lamplighter's sheet: a one-tile sprite, a block of
+ * 2x2 tiles with a transparent pixel, and one with a floating selection.
+ */
+static void test_sprite_canvas_pixels(void)
+{
+    dtr_console_t *con;
+    int            canvas[4];
+
+    con = prv_open_lamplighter();
+    prv_ctrl(con, SDL_SCANCODE_2);
+    (void)prv_js(con, "st.sprSel = 3; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprCanvas", canvas);
+    prv_check_view(con, "sprite 3", SPRITE_REFERENCE, canvas);
+    (void)prv_js(con, "gfx.sset(2, 2, 0); gfx.sset(5, 1, 0); st.sprSel = 4; 0");
+    prv_frames(con, 2);
+    prv_check_view(con, "sprite 4, colour 0 pixels", SPRITE_REFERENCE, canvas);
+    (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; st.sprSel = 2; 0");
+    prv_frames(con, 2);
+    prv_check_view(con, "sprite block 2x2", SPRITE_REFERENCE, canvas);
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The caches of the code editor follow an edit above the lines shown
 static void test_code_caches_follow_edits(void)
 {
@@ -4532,6 +4703,8 @@ static void test_perf_report(void)
     double         type_ms;
     double         scroll_ms;
     double         console_ms;
+    double         lamp_map_ms[3];
+    double         sprite_ms;
 
     if (SDL_getenv("DTR_EDITOR_PERF") == NULL) {
         DTR_PASS();
@@ -4593,11 +4766,34 @@ static void test_perf_report(void)
     prv_frames(con, 3);
     console_ms = prv_ms_per_frame(con, 100);
 
+    prv_close(con);
+
+    // Lamplighter: the map view at each zoom, and the sprite canvas at its default zoom
+    con = prv_open_lamplighter();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con,
+                 "map.addLayer('top'); for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
+                 "map.set(x, y, 7 + (x + y) % 5, 2); st.mapCamX = 0; st.mapCamY = 0; 0");
+    for (int zoom = 2; zoom <= 4; ++zoom) {
+        char code[64];
+
+        snprintf(code, sizeof(code), "st.mapZoom = %d; 0", zoom);
+        (void)prv_js(con, code);
+        prv_frames(con, 10);
+        lamp_map_ms[zoom - 2] = prv_ms_per_frame(con, 300);
+    }
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 10);
+    sprite_ms = prv_ms_per_frame(con, 300);
+
+    printf("  PERF lamplighter map zoom 2:    %.1f us/frame\n", lamp_map_ms[0] * 1000.0);
+    printf("  PERF lamplighter map zoom 3:    %.1f us/frame\n", lamp_map_ms[1] * 1000.0);
+    printf("  PERF lamplighter map zoom 4:    %.1f us/frame\n", lamp_map_ms[2] * 1000.0);
+    printf("  PERF lamplighter sprite canvas: %.1f us/frame\n", sprite_ms * 1000.0);
     printf("  PERF map tab 128x128 x2 layers: %.3f ms/frame\n", map_ms);
     printf("  PERF code typing, 5000 lines:   %.3f ms/frame\n", type_ms);
     printf("  PERF code scroll, 5000 lines:   %.3f ms/frame\n", scroll_ms);
     printf("  PERF console panel, 500 msgs:   %.3f ms/frame\n", console_ms);
-    prv_close(con);
     DTR_PASS();
 }
 
@@ -4659,6 +4855,8 @@ int main(void)
     DTR_RUN_TEST(test_resize_undo_with_a_narrow_layer);
     DTR_RUN_TEST(test_failed_level_is_not_listed);
     DTR_RUN_TEST(test_map_draw_shows_the_tile_the_game_draws);
+    DTR_RUN_TEST(test_map_view_pixels_at_zoom);
+    DTR_RUN_TEST(test_sprite_canvas_pixels);
     DTR_RUN_TEST(test_map_tile_ids_follow_the_tile_size);
     DTR_RUN_TEST(test_sprite_flags_follow_the_tile_size);
     DTR_RUN_TEST(test_sprite_pixels_follow_the_tile_size);

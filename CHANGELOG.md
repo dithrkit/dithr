@@ -32,6 +32,18 @@
   shows the usage text. It printed "Unknown option: --help" when `--help` or
   `-h` came after the project name.
 
+### Performance
+
+- The editor's map view at zoom 2 to 4 looks up where a tile is on the sheet
+  once for the sprite and not for every tile drawn, and skips the cells past
+  the map's edge without asking for them. On lamplighter, a frame of the
+  editor at 800×450 takes 349 µs at zoom 2 (389 µs before), 306 µs at zoom 3
+  (329 µs) and 286 µs at zoom 4 (298 µs). The frame is the same pixel for
+  pixel.
+- The sprite editor's canvas fills a run of one colour, repeated by the rows
+  below it, with one `gfx.rectfill` and not one per sprite pixel. A frame of
+  the sprite tab on lamplighter takes 189 µs (204 µs before), drawn the same.
+
 ## 0.11.0
 
 ### Security
