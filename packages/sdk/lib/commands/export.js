@@ -6,7 +6,8 @@ const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
-const { writeDesktopExport } = require("../desktop-export.js");
+const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
+const { getRuntimeBinary, resolveTargets, targetTable } = require("../runtime-source.js");
 const { copyFileSafe, prepareOutDir, writeFileSafe } = require("../safe-path.js");
 const {
     initializeShell,
@@ -29,6 +30,11 @@ function usage(exitCode = 1) {
     console.log("  --desktop          Export as standalone desktop app");
     console.log("");
     console.log("Options:");
+    console.log("  --target <key>     With --desktop, export for another OS: one archive per");
+    console.log("                     target (repeat the option or use a comma list).");
+    console.log(
+        `                     Keys: ${[...new Set([...targetTable().values()].map((t) => t.key))].join(", ")}`,
+    );
     console.log("  --sealed           Leave out the source and minify the code");
     console.log("  --out, -o <dir>    Output folder, with one target (default: build,");
     console.log("                     build/web or build/desktop)");
@@ -48,6 +54,7 @@ let webShell = null;
 let initShell = false;
 let force = false;
 let sealed = false;
+const targetArgs = [];
 
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--cart") targets.add("cart");
@@ -62,7 +69,11 @@ for (let i = 0; i < args.length; i++) {
     } else if (args[i] === "--init-shell") initShell = true;
     else if (args[i] === "--force") force = true;
     else if (args[i] === "--sealed") sealed = true;
-    else {
+    else if (args[i] === "--target") {
+        const value = args[++i];
+        if (!value) usage();
+        targetArgs.push(value);
+    } else {
         console.error(`Unknown option: ${args[i]}`);
         usage();
     }
@@ -80,6 +91,20 @@ if (outDir && targets.size > 1) {
 if ((webShell || initShell || force) && !targets.has("web")) {
     console.error("--web-shell, --init-shell, and --force require --web.");
     process.exit(1);
+}
+
+let desktopTargets = [];
+if (targetArgs.length > 0) {
+    if (!explicitTargets || !targets.has("desktop")) {
+        console.error("--target requires --desktop.");
+        process.exit(1);
+    }
+    try {
+        desktopTargets = resolveTargets(targetArgs);
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
 }
 
 const cartJson = path.resolve("cart.json");
@@ -110,7 +135,7 @@ if (initShell) {
 
 // The desktop export needs this system's runtime. Find out before anything is
 // written: a named --desktop stops here, and with no target it is left out.
-if (targets.has("desktop")) {
+if (targets.has("desktop") && desktopTargets.length === 0) {
     if (!explicitTargets && !hasBinary()) {
         targets.delete("desktop");
         console.log("Skipping the desktop export: no dithr runtime for this system is installed.");
@@ -120,28 +145,46 @@ if (targets.has("desktop")) {
     }
 }
 
-// Export the code as it is in src/ now, not whatever an earlier build left in dist/
-if (!buildSync(path.dirname(cartJson), { minify: sealed })) {
-    console.error("The build failed, so nothing was exported.");
-    process.exit(1);
+// Other systems' players are fetched first, so a failed download stops the
+// export before the build or any file is written
+if (desktopTargets.length > 0) {
+    fetchRuntimes().then(run, (error) => {
+        console.error(error.message);
+        process.exit(1);
+    });
+} else {
+    run([]);
 }
 
-// Say what goes into the cart, so a stray file shows up before it is shared
-try {
-    const shipped = cartFileList(path.dirname(cartJson), { sealed });
-    console.log(`Files in the cart (${shipped.length}):`);
-    for (const file of shipped) console.log(`  ${file}`);
-} catch (error) {
-    console.error(error.message);
-    if (/entry point|Runtime path/.test(error.message)) {
-        console.error('If the entry point is a build output, run "dithrkit build" first.');
+function run(runtimes) {
+    // Export the code as it is in src/ now, not whatever an earlier build left in dist/
+    if (!buildSync(path.dirname(cartJson), { minify: sealed })) {
+        console.error("The build failed, so nothing was exported.");
+        process.exit(1);
     }
-    process.exit(1);
-}
 
-if (targets.has("cart")) exportCart(cart, outDir || path.resolve("build"));
-if (targets.has("web")) exportWeb(cart, outDir || path.resolve("build", "web"), webShell);
-if (targets.has("desktop")) exportDesktop(cart, outDir || path.resolve("build", "desktop"));
+    // Say what goes into the cart, so a stray file shows up before it is shared
+    try {
+        const shipped = cartFileList(path.dirname(cartJson), { sealed });
+        console.log(`Files in the cart (${shipped.length}):`);
+        for (const file of shipped) console.log(`  ${file}`);
+    } catch (error) {
+        console.error(error.message);
+        if (/entry point|Runtime path/.test(error.message)) {
+            console.error('If the entry point is a build output, run "dithrkit build" first.');
+        }
+        process.exit(1);
+    }
+
+    if (targets.has("cart")) exportCart(cart, outDir || path.resolve("build"));
+    if (targets.has("web")) exportWeb(cart, outDir || path.resolve("build", "web"), webShell);
+    if (targets.has("desktop") && desktopTargets.length === 0) {
+        exportDesktop(cart, outDir || path.resolve("build", "desktop"));
+    }
+    if (desktopTargets.length > 0) {
+        exportDesktopTargets(cart, outDir || path.resolve("build", "desktop"), runtimes);
+    }
+}
 
 function exportCart(cart, out) {
     let data;
@@ -258,4 +301,36 @@ function exportDesktop(cart, out) {
     console.log("Files:");
     console.log(`  ${written.binaryName}`);
     console.log(`  ${written.cartName}`);
+}
+
+async function fetchRuntimes() {
+    const { version } = require("../../package.json");
+    const runtimes = [];
+    for (const target of desktopTargets) {
+        const runtime = await getRuntimeBinary(target, { version });
+        const via = runtime.source === "download" ? "downloaded" : runtime.source;
+        console.log(`Runtime for ${target.key}: ${target.pkg}@${runtime.version} (${via})`);
+        runtimes.push(runtime);
+    }
+    return runtimes;
+}
+
+function exportDesktopTargets(cart, out, runtimes) {
+    const written = [];
+    try {
+        desktopTargets.forEach((target, idx) => {
+            written.push(
+                writeDesktopArchive(path.dirname(cartJson), out, target, runtimes[idx].data, {
+                    title: cart.title,
+                    sealed,
+                }),
+            );
+        });
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
+    console.log(`Desktop export created in ${out}/`);
+    console.log("Files:");
+    for (const item of written) console.log(`  ${path.basename(item.file)}`);
 }

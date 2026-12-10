@@ -100,6 +100,15 @@ function prepareOutDir(projectRoot, outDir) {
 }
 
 /**
+ * Create a cache folder (it is the user's own, outside any project).
+ *
+ * @param {string} dir
+ */
+function prepareCacheDir(dir) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+}
+
+/**
  * Write a file without following a link at the destination: the data goes to
  * a new file beside it (never to an existing name), which is then renamed over
  * the destination, so a link there is replaced, not written through.
@@ -145,6 +154,7 @@ module.exports = {
     findLink,
     isLinkFreeInside,
     lexicallyInside,
+    prepareCacheDir,
     prepareOutDir,
     writeFileSafe,
 };

@@ -148,18 +148,20 @@ dithrkit export --web --out dist   # custom output directory
 dithrkit export --web --init-shell # opt in to an editable web shell
 dithrkit export --web --web-shell path/to/shell.html
 dithrkit export --desktop          # standalone executable
+dithrkit export --desktop --target win32-x64,linux-x64   # for other systems
 ```
 
-| Option               | Description                                                                     |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `--cart`             | Export as one cart file (`.dithr`)                                              |
-| `--web`              | Export for web (WASM)                                                           |
-| `--desktop`          | Export as standalone desktop executable                                         |
-| `--sealed`           | Leave out the source and minify the code, for every target                      |
-| `--out, -o`          | Output folder, with one target (default: `build`, `build/web`, `build/desktop`) |
-| `--web-shell <path>` | Override the cart's web shell for this export                                   |
-| `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart               |
-| `--force`            | Overwrite or replace shell configuration during `--init-shell`                  |
+| Option               | Description                                                                       |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `--cart`             | Export as one cart file (`.dithr`)                                                |
+| `--web`              | Export for web (WASM)                                                             |
+| `--desktop`          | Export as standalone desktop executable                                           |
+| `--target <key>`     | With `--desktop`, export for another system (see below); repeat or comma-separate |
+| `--sealed`           | Leave out the source and minify the code, for every target                        |
+| `--out, -o`          | Output folder, with one target (default: `build`, `build/web`, `build/desktop`)   |
+| `--web-shell <path>` | Override the cart's web shell for this export                                     |
+| `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart                 |
+| `--force`            | Overwrite or replace shell configuration during `--init-shell`                    |
 
 **Export never writes through a symbolic link.** When the output folder is
 inside the project (the default `build/...`, or an `--out` there), export
@@ -195,6 +197,45 @@ export runs on, and beside it the cart file, in `build/desktop/`. Started with
 no cart named, as by a double-click, the player runs the one `.dithr` file in
 its own folder. With several there it runs none, so export refuses a folder
 that already holds a cart file under another name.
+
+**Desktop exports for other systems** (`--desktop --target <key>`) write one
+archive per target instead of a folder: `<name>-<target>.zip` for Windows and
+`<name>-<target>.tar.gz` for the rest, so the player keeps its executable
+permission. Each holds one folder, `<name>-<target>/`, with the player and the
+cart file. Keys: `win32-x64`, `linux-x64`, `linux-arm64` and `darwin` (one
+universal build for Apple silicon and Intel, also accepted as `darwin-arm64` and
+`darwin-x64`). Repeat `--target` or use a comma list.
+
+The player for a target comes from its installed `@dithrkit/<target>` package
+when that package is the SDK's version. Otherwise export downloads
+`@dithrkit/<target>` at the SDK's version from the npm registry and checks it
+against the registry's sha512 integrity hash before reading any of it; a
+mismatch or a missing hash stops the export. Players are fetched before the
+build and before anything is written, so a failed download leaves nothing
+behind. With no network, export names the package and says how to install it
+(`npm install --no-save --force @dithrkit/<target>@<version>` for another
+system's package, which npm otherwise refuses as the wrong platform).
+
+The verified download is kept in your user cache folder
+(`~/Library/Caches/dithrkit` on macOS, `$XDG_CACHE_HOME/dithrkit` or
+`~/.cache/dithrkit` on Linux, `%LOCALAPPDATA%\dithrkit\Cache` on Windows), under
+a name that includes the registry, beside a record of the integrity the
+registry gave. A cached copy is checked against that record each time, which
+catches a damaged file; the cache folder itself is trusted as your own, so
+export refuses (and downloads without caching) a folder or file that is a
+symbolic link, belongs to another user, or is writable by group or others.
+A repeat export makes no request.
+
+| Environment variable  | Effect                                                                      |
+| --------------------- | --------------------------------------------------------------------------- |
+| `npm_config_registry` | Registry to download from (default `https://registry.npmjs.org`)            |
+| `DITHRKIT_CACHE_DIR`  | Cache folder to use instead of the user's default; must be an absolute path |
+
+Only `npm_config_registry` is read: there is no authentication, and `.npmrc`
+is not, so a private registry or mirror works only when export runs through an
+npm script (`npm run`), where npm sets the variable. Redirects are followed up
+to five times and never from https to http. macOS builds are unsigned, so
+Gatekeeper warns on first run.
 
 **`--sealed`** applies to every target. It leaves out `src/`, `tsconfig.json`
 and the package files, builds the code with `--minify`, and writes
