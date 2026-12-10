@@ -701,6 +701,15 @@ static void test_time_budget_stops_loops(void)
     DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<ok>"));
     DTR_ASSERT(dtr_runtime_call(rt, rt->atom_update));
 
+    // A promise reaction that never returns (what a tween's promise resolving runs)
+    dtr_runtime_clear_error(rt);
+    code = "Promise.resolve().then(() => { for (;;) {} });";
+    DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<job>"));
+    start = SDL_GetTicks();
+    dtr_runtime_drain_jobs(rt);
+    DTR_ASSERT(SDL_GetTicks() - start < 4000);
+    DTR_ASSERT(rt->error_active);
+
     // A budget of 0 turns the limit off (a loop that ends by itself)
     dtr_runtime_set_time_budget(rt, 0);
     code = "var n = 0; while (n < 3000000) { n++; }";

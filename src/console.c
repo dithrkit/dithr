@@ -1021,7 +1021,7 @@ static void prv_end_frame_input(dtr_console_t *con)
  */
 static void prv_idle_frame_input(dtr_console_t *con)
 {
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
     dtr_runtime_drain_jobs(con->runtime);
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
     prv_end_frame_input(con);
