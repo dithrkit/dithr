@@ -197,6 +197,7 @@ export const st = {
         result: { y: number; x: number } | null;
     } | null,
     _bracketDepthCache: [] as number[],
+    _cacheLines: [] as string[], // the lines the two caches above were made from
     _bracketDepthDirty: true,
     _bufVersion: 0,
     _lastCacheVersion: -1,
@@ -206,7 +207,7 @@ export const st = {
     _mmLineLens: [] as number[],
 
     // token cache (per-line tokenization results)
-    _tokenCache: [] as any[], // [{toks, inBlock}] per line
+    _tokenCache: [] as any[], // [{src, inBlock, toks}] per line, made when a line is shown
     _tokenCacheVersion: -1, // buf version when cache was last built
 
     // autocomplete state

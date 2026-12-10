@@ -192,21 +192,6 @@ export function drawEditor() {
     // ── Use cached block comment and bracket depth state ──
     ensureCaches();
 
-    // ── Rebuild token cache when buffer changes ──
-    if (st._tokenCacheVersion !== st._bufVersion) {
-        st._tokenCacheVersion = st._bufVersion;
-        const tc = st._tokenCache;
-        let ib = false;
-        for (let i = 0; i < st.buf.length; i++) {
-            const r = tokenize(st.buf[i], ib);
-            tc[i] = r;
-            ib = r.inBlock;
-        }
-        tc.length = st.buf.length;
-    }
-
-    const inBlock = st.oy < st._blockStateCache.length ? st._blockStateCache[st.oy] : false;
-
     // Pre-compute selection bounds once for the entire frame
     const sel = selOrdered();
 
@@ -294,8 +279,20 @@ export function drawEditor() {
         }
 
         // Syntax-highlighted text (from token cache)
-        const cached = st._tokenCache[li];
-        const tokens = cached ? cached.toks : tokenize(st.buf[li], inBlock).toks;
+        // Tokens are made for the lines shown, and kept while the line and the block
+        // comment state it starts in are what they were
+        const lineText = st.buf[li];
+        const startsInBlock = li < st._blockStateCache.length ? st._blockStateCache[li] : false;
+        let cached = st._tokenCache[li];
+        if (!cached || cached.src !== lineText || cached.inBlock !== startsInBlock) {
+            cached = {
+                src: lineText,
+                inBlock: startsInBlock,
+                toks: tokenize(lineText, startsInBlock).toks,
+            };
+            st._tokenCache[li] = cached;
+        }
+        const tokens = cached.toks;
         let col = 0;
         // Running bracket depth from cached line-start value
         let bDepth = li < st._bracketDepthCache.length ? st._bracketDepthCache[li] : 0;
@@ -308,6 +305,16 @@ export function drawEditor() {
         for (let t = 0; t < tokens.length; t++) {
             const tok = tokens[t];
             const tokCol = tok.col;
+            // Past the right edge nothing more is drawn
+            if (col - st.ox >= cols) break;
+            // A token wholly left of the view is not walked: only its brackets count
+            if (col + tok.text.length <= st.ox) {
+                if (tokCol === FG && tok.text.length === 1 && BRACKET_PAIRS[tok.text]) {
+                    bDepth += tok.text === '(' || tok.text === '[' || tok.text === '{' ? 1 : -1;
+                }
+                col += tok.text.length;
+                continue;
+            }
             for (let c = 0; c < tok.text.length; c++) {
                 let ch = tok.text[c];
                 const vc = col - st.ox;

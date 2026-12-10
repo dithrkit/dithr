@@ -17,7 +17,7 @@ import {
 } from './levels.js';
 import { files } from './project.js';
 import { st } from './state.js';
-import { pushAsset } from './live.js';
+import { lastEditOf, pushAsset } from './live.js';
 import {
     CW,
     CH,
@@ -1661,7 +1661,16 @@ export function drawMapEditor() {
     const visRows = Math.ceil(view.h / ts) + 1;
 
     // ── Map viewport: tiles in the content layer ──
+    // map.draw cuts tiles of the cart's tile size from the sheet: only the editor's own size will do
+    const engineDraws =
+        sys.config('sprites.tile_w') === MAP_TILE_PX &&
+        sys.config('sprites.tile_h') === MAP_TILE_PX;
     const drawTiles = (li: number) => {
+        // At one pixel to a pixel the engine draws the whole layer in one call
+        if (engineDraws && ts === MAP_TILE_PX && sheetCols > 0) {
+            map.draw(st.mapCamX, st.mapCamY, view.x, view.y, visCols, visRows, li);
+            return;
+        }
         for (let r = 0; r < visRows; r++) {
             for (let c = 0; c < visCols; c++) {
                 const tx = st.mapCamX + c;
@@ -1872,16 +1881,15 @@ export function drawMapEditor() {
         const mmY = minimap.y;
         // Background
         gfx.rectfill(mmX - 1, mmY - 1, mmX + mmW, mmY + mmH, UI_BLACK);
-        // Tiles — sample active layer
-        for (let py = 0; py < mmH; py++) {
-            for (let px = 0; px < mmW; px++) {
-                const tx = Math.floor((px / mmW) * mw);
-                const ty = Math.floor((py / mmH) * mh);
-                const tile = map.get(tx, ty, st.mapLayer);
-                if (tile > 0) {
-                    gfx.pset(mmX + px, mmY + py, UI_LIGHT_GREY);
-                }
-            }
+        // Tiles — the active layer, sampled; made again only when the map changes
+        for (const run of minimapRuns(mmW, mmH, mw, mh)) {
+            gfx.line(
+                mmX + run[0],
+                mmY + run[1],
+                mmX + run[0] + run[2] - 1,
+                mmY + run[1],
+                UI_LIGHT_GREY,
+            );
         }
         // Viewport indicator
         const visCols2 = Math.floor(view.w / ts);
@@ -1903,26 +1911,41 @@ export function drawMapEditor() {
     if (sheetCols > 0) {
         const pickRows = Math.ceil(sheetCount / MAP_PICK_COLS);
         const visPickRows = cellSpan(tiles, 'col', MAP_PICK_CELL).vis;
-        for (let r = 0; r < visPickRows && r + st.mapPickScrollY < pickRows; r++) {
+        const shownRows = Math.max(0, Math.min(visPickRows, pickRows - st.mapPickScrollY));
+        // One content window for the rows that are whole, one for a last row that is not
+        const lastCells = sheetCount - (pickRows - 1) * MAP_PICK_COLS;
+        const lastShown = shownRows > 0 && st.mapPickScrollY + shownRows === pickRows;
+        const partial = lastShown && lastCells < MAP_PICK_COLS;
+        const wholeRows = partial ? shownRows - 1 : shownRows;
+        const pickW = MAP_PICK_COLS * MAP_PICK_CELL;
+        if (wholeRows > 0) {
+            beginContent({ x: tiles.x, y: tiles.y, w: pickW, h: wholeRows * MAP_PICK_CELL });
+        }
+        if (partial) {
+            const win = {
+                x: tiles.x,
+                y: tiles.y + wholeRows * MAP_PICK_CELL,
+                w: lastCells * MAP_PICK_CELL,
+                h: MAP_PICK_CELL,
+            };
+            // The window of the whole rows is closed before this one opens
+            if (wholeRows > 0) {
+                for (let r = 0; r < wholeRows; r++) drawPickerRow(tiles, r, sheetCols, sheetCount);
+                endContent();
+            }
+            beginContent(win);
+            drawPickerRow(tiles, wholeRows, sheetCols, sheetCount);
+            endContent();
+        } else if (wholeRows > 0) {
+            for (let r = 0; r < wholeRows; r++) drawPickerRow(tiles, r, sheetCols, sheetCount);
+            endContent();
+        }
+        for (let r = 0; r < shownRows; r++) {
             for (let c = 0; c < MAP_PICK_COLS; c++) {
                 const idx = (r + st.mapPickScrollY) * MAP_PICK_COLS + c;
                 if (idx >= sheetCount) break;
                 const dx = tiles.x + c * MAP_PICK_CELL;
                 const dy = tiles.y + r * MAP_PICK_CELL;
-                const srcX = (idx % sheetCols) * MAP_TILE_PX;
-                const srcY = Math.floor(idx / sheetCols) * MAP_TILE_PX;
-                beginContent({ x: dx, y: dy, w: MAP_PICK_CELL, h: MAP_PICK_CELL });
-                gfx.sspr(
-                    srcX,
-                    srcY,
-                    MAP_TILE_PX,
-                    MAP_TILE_PX,
-                    dx,
-                    dy,
-                    MAP_PICK_CELL,
-                    MAP_PICK_CELL,
-                );
-                endContent();
                 // Auto-tile group indicator
                 if (st.mapAutoTile && getAutoGroup(idx) >= 0) {
                     gfx.pset(dx + MAP_PICK_CELL - 2, dy + 1, UI_GREEN);
@@ -2016,6 +2039,50 @@ export function drawMapEditor() {
 
     // ── Level picker overlay ──
     if (st.mapLevelMode) drawLevelPicker();
+}
+
+/** The minimap's lit pixels as runs [x, y, length], and what they were made from. */
+let miniRuns: number[][] = [];
+let miniKey = '';
+
+function minimapRuns(mmW: number, mmH: number, mw: number, mh: number): number[][] {
+    const key = `${lastEditOf('map')}:${map.currentLevel()}:${st.mapLayer}:${mmW}x${mmH}:${mw}x${mh}`;
+    if (key === miniKey) return miniRuns;
+    miniKey = key;
+    miniRuns = [];
+    for (let py = 0; py < mmH; py++) {
+        const ty = Math.floor((py / mmH) * mh);
+        let from = -1;
+        for (let px = 0; px <= mmW; px++) {
+            const lit = px < mmW && map.get(Math.floor((px / mmW) * mw), ty, st.mapLayer) > 0;
+            if (lit && from < 0) from = px;
+            else if (!lit && from >= 0) {
+                miniRuns.push([from, py, px - from]);
+                from = -1;
+            }
+        }
+    }
+    return miniRuns;
+}
+
+/** Draw one row of the tile picker's sprites, in the content window that is open. */
+function drawPickerRow(tiles: DithrRect, r: number, sheetCols: number, sheetCount: number): void {
+    for (let c = 0; c < MAP_PICK_COLS; c++) {
+        const idx = (r + st.mapPickScrollY) * MAP_PICK_COLS + c;
+        if (idx >= sheetCount) break;
+        const srcX = (idx % sheetCols) * MAP_TILE_PX;
+        const srcY = Math.floor(idx / sheetCols) * MAP_TILE_PX;
+        gfx.sspr(
+            srcX,
+            srcY,
+            MAP_TILE_PX,
+            MAP_TILE_PX,
+            tiles.x + c * MAP_PICK_CELL,
+            tiles.y + r * MAP_PICK_CELL,
+            MAP_PICK_CELL,
+            MAP_PICK_CELL,
+        );
+    }
 }
 
 /** Fill and outline a dialog box. */
