@@ -223,18 +223,30 @@ dithrkit unpack game.dithr my-copy  # into ./my-copy/
 ```
 
 The folder must be new or empty (an empty folder, even `.`, is filled in
-place). Unpack checks the whole file as the player does before writing
+place; stopping unpack with Ctrl+C part way through that can leave some of the
+files moved in). Unpack checks the whole file as the player does before writing
 anything, writes the cart's files, and creates `.dithr/` for the editor. It
 refuses a sealed cart, a cart with a newer `cartFormat` than this `dithrkit`
 knows, a cart that holds dot files, `node_modules/` or `build/`, a
-destination that is a symbolic link, and a folder with anything in it. It also
-refuses a cart whose `package.json` or `package-lock.json` would install
-anything from outside the npm registry (a `file:`, git or other URL, or link
-dependency, or a resolved address that is not `https://registry.npmjs.org/`),
-naming the entry.
+destination that is a symbolic link, and a folder with anything in it.
 
-Unpack does not run `npm install`: a stranger's `package.json` can run scripts
-when installed. Read `package.json` and `package-lock.json` first, then:
+What `npm install` fetches and runs is set by `package.json` and the lock file,
+so unpack trusts neither. It never writes a lock file (`package-lock.json`,
+`npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`): `npm install`
+makes a new one from the registry. It writes `package.json` rebuilt from the
+cart's: it keeps `name`, `version`, `description`, `private`, `type`, `license`
+and `author`; the `scripts` that are exactly the ones `dithrkit create` writes;
+`allowScripts` when it is exactly the template's; and the entries of
+`dependencies` and `devDependencies` whose value is a plain registry version
+range or dist-tag. Everything else is left out, such as `workspaces`,
+`overrides`, `peerDependencies`, `optionalDependencies`, `bin`, other scripts, and
+dependencies that name a URL, path, git repository or `npm:` alias. Unpack
+prints what it left out. A cart made by `dithrkit create` and exported with
+`dithrkit export` unpacks to the same `package.json` (add your own scripts
+back if you need them).
+
+Unpack does not run `npm install`: a stranger's dependencies can still run
+install scripts. Read `package.json` first, then:
 
 ```bash
 cd game

@@ -46,7 +46,7 @@ const PROJECT = {
     "cart.json": '{"title":"Round Trip","code":"dist/main.js","editor":{"indent":4}}\n',
     "src/main.ts": "const answer: number = 42;\n(globalThis as any).answer = answer;\n",
     "src/lib/util.ts": "export const one = 1;\n",
-    "package.json": '{"name":"round-trip"}\n',
+    "package.json": '{\n  "name": "round-trip"\n}\n',
     "tsconfig.json": "{}\n",
     ".env": "SECRET=1\n",
 };

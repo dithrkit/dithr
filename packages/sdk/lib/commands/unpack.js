@@ -3,8 +3,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { CART_FORMAT, isExcluded } = require("../cart-files.js");
-const { packageProblem } = require("../package-check.js");
+const { CART_FORMAT, foldName, isExcluded } = require("../cart-files.js");
+const { formatJson } = require("../json-format.js");
+const { rewritePackageJson } = require("../package-rewrite.js");
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -88,14 +89,37 @@ for (const entry of entries) {
     }
 }
 
-// An install must fetch from the npm registry only, never the cart's own files
-// or another host, or it would install code the cart brought
-const badPackages = packageProblem(entries);
-if (badPackages) {
-    stop(
-        `Cannot unpack ${cartFile}: ${badPackages}. ` +
-            "A cart's packages must come from the npm registry.",
-    );
+// What an install would fetch and run is set by package.json and the lock
+// file, so neither is trusted: lock files are never written (npm resolves each
+// name from the registry afresh), and package.json is rebuilt from the few
+// fields that are safe (see package-rewrite.js)
+const LOCK_FILES = new Set([
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lock",
+    "bun.lockb",
+]);
+const leftOut = [];
+const written = [];
+for (const entry of entries) {
+    const base = foldName(entry.name.split("/").pop());
+    if (!entry.isDir && LOCK_FILES.has(base)) {
+        leftOut.push(`${entry.name} left out; npm install makes a new one`);
+    } else if (!entry.isDir && base === "package.json") {
+        const { data, dropped } = rewritePackageJson(entry.data.toString("utf-8"));
+        if (data === null) {
+            leftOut.push(`${entry.name} left out: it can't be read`);
+            continue;
+        }
+        if (dropped.length > 0) {
+            leftOut.push(`${entry.name}: left out ${dropped.join(", ")}`);
+        }
+        written.push({ ...entry, data: Buffer.from(formatJson(JSON.parse(data))) });
+    } else {
+        written.push(entry);
+    }
 }
 
 let outStat = null;
@@ -146,7 +170,7 @@ function diskProblem(root) {
 try {
     // Every name was checked against the engine's rules; check again that each
     // lands inside the folder before writing anything
-    const targets = entries.map((entry) => {
+    const targets = written.map((entry) => {
         const target = path.join(staging, ...entry.name.split("/"));
         const rel = path.relative(staging, target);
         if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
@@ -178,7 +202,8 @@ try {
     fs.chmodSync(staging, 0o777 & ~process.umask());
     if (outStat) {
         // An existing folder (even the current one) stays: its contents move in
-        for (const name of fs.readdirSync(staging)) {
+        // In a fixed order; an interrupted unpack can leave some of it moved
+        for (const name of fs.readdirSync(staging).sort()) {
             fs.renameSync(path.join(staging, name), path.join(outDir, name));
         }
         fs.rmdirSync(staging);
@@ -191,11 +216,11 @@ try {
 }
 
 const shown = path.relative(process.cwd(), outDir) || ".";
-console.log(`Unpacked ${entries.filter((e) => !e.isDir).length} files into ${shown}/`);
+console.log(`Unpacked ${written.filter((e) => !e.isDir).length} files into ${shown}/`);
 console.log("");
-console.log(
-    "Before installing anything, read package.json and package-lock.json: an install can run scripts.",
-);
+for (const line of leftOut) console.log(`  ${line}`);
+if (leftOut.length > 0) console.log("");
+console.log("Before installing anything, read package.json: an install can run its scripts.");
 console.log("Then:");
 console.log(`  cd ${shown.includes(" ") ? JSON.stringify(shown) : shown}`);
 console.log("  npm install");

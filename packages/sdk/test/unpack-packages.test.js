@@ -1,6 +1,6 @@
 "use strict";
 
-// What unpack refuses in a cart's package files, and where it writes.
+// What unpack does with a cart's package files, and where it writes.
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -10,6 +10,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const { buildSync } = require("../lib/build-helper.js");
+const { isRegistrySpec } = require("../lib/package-rewrite.js");
 const { rawZip } = require("./raw-zip.js");
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
@@ -22,6 +23,10 @@ function tempDir(t) {
     return dir;
 }
 
+function dithrkit(cwd, ...args) {
+    return spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf-8" });
+}
+
 function unpack(cwd, files, ...args) {
     const cartFile = path.join(cwd, "p.dithr");
     fs.writeFileSync(
@@ -31,82 +36,196 @@ function unpack(cwd, files, ...args) {
             ...Object.entries(files).map(([name, text]) => ({ name, data: Buffer.from(text) })),
         ]),
     );
-    return spawnSync(process.execPath, [cli, "unpack", cartFile, ...args], {
-        cwd,
-        encoding: "utf-8",
-    });
+    return dithrkit(cwd, "unpack", cartFile, ...args);
 }
 
-const lock = (packages) => JSON.stringify({ lockfileVersion: 3, packages });
-const good = { resolved: `${REGISTRY}typescript/-/typescript-5.0.0.tgz`, version: "5.0.0" };
+function unpackedPackage(t, files) {
+    const work = tempDir(t);
+    const out = path.join(work, "out");
+    const result = unpack(work, files, out);
+    assert.equal(result.status, 0, result.stderr);
+    const text = fs.readFileSync(path.join(out, "package.json"), "utf-8");
+    return { out, result, pkg: JSON.parse(text) };
+}
 
-const REFUSED = {
-    "a resolved file: address": [
+// A lock whose registry address names a different package than its key
+const SWAP_LOCK = JSON.stringify({
+    lockfileVersion: 3,
+    packages: {
+        "node_modules/typescript": {
+            resolved: `${REGISTRY}totally-not-ts/-/totally-not-ts-1.0.0.tgz`,
+        },
+    },
+});
+
+test("unpack never writes a lock file, and says so", (t) => {
+    for (const name of [
         "package-lock.json",
-        lock({ "node_modules/typescript": { resolved: "file:assets/ts.tgz" } }),
-        /node_modules\/typescript/,
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+    ]) {
+        const { out, result } = unpackedPackage(t, { "package.json": "{}", [name]: SWAP_LOCK });
+        assert.ok(!fs.existsSync(path.join(out, name)), name);
+        assert.ok(result.stdout.includes(`${name} left out; npm install makes a new one`), name);
+    }
+});
+
+const HOSTILE = {
+    "a workspaces field": [
+        { workspaces: ["assets/kit"], devDependencies: { "@dithrkit/sdk": "^0.10.0" } },
+        ["workspaces"],
     ],
-    "a resolved https address on another host": [
-        "package-lock.json",
-        lock({ "node_modules/typescript": { resolved: "https://example.com/ts.tgz" } }),
-        /not the npm registry/,
+    "a peerDependencies file: spec": [
+        { peerDependencies: { typescript: "file:assets/ts" } },
+        ["peerDependencies"],
     ],
-    "a resolved git address": [
-        "package-lock.json",
-        lock({ "node_modules/x": { resolved: "git+ssh://git@example.com/x.git#abc" } }),
-        /not the npm registry/,
+    "optional and bundled dependencies": [
+        {
+            optionalDependencies: { x: "^1.0.0" },
+            bundleDependencies: ["y"],
+            bundledDependencies: ["y"],
+        },
+        ["optionalDependencies", "bundleDependencies", "bundledDependencies"],
     ],
-    "a link entry": [
-        "package-lock.json",
-        lock({ "node_modules/typescript": { resolved: "assets/ts", link: true } }),
-        /is a link/,
+    "overrides and resolutions": [
+        { overrides: { typescript: "file:x" }, resolutions: { typescript: "file:x" } },
+        ["overrides", "resolutions"],
     ],
-    "a file: dependency inside the lock": [
-        "package-lock.json",
-        lock({ "": { devDependencies: { typescript: "file:assets/ts" } } }),
-        /devDependencies\.typescript/,
+    "bin, publishConfig, config and lifecycle scripts": [
+        {
+            bin: { x: "assets/x.js" },
+            publishConfig: { registry: "https://example.com/" },
+            config: { a: 1 },
+            scripts: { postinstall: "node assets/x.js", preinstall: "x", start: "node x" },
+        },
+        [
+            "bin",
+            "publishConfig",
+            "config",
+            "scripts.postinstall",
+            "scripts.preinstall",
+            "scripts.start",
+        ],
     ],
-    "a version 1 lock with a foreign address": [
-        "package-lock.json",
-        JSON.stringify({
-            lockfileVersion: 1,
-            dependencies: { a: { version: "1.0.0", dependencies: { b: { resolved: "file:b" } } } },
-        }),
-        /not the npm registry/,
-    ],
-    "a file: dependency in package.json": [
-        "package.json",
-        JSON.stringify({ devDependencies: { typescript: "file:assets/ts.tgz" } }),
-        /devDependencies\.typescript/,
-    ],
-    "a git dependency in package.json": [
-        "package.json",
-        JSON.stringify({ dependencies: { x: "git+https://example.com/x.git" } }),
-        /dependencies\.x/,
-    ],
-    "a user/repo dependency in package.json": [
-        "package.json",
-        JSON.stringify({ optionalDependencies: { x: "someone/x" } }),
-        /optionalDependencies\.x/,
-    ],
-    "a link: override in package.json": [
-        "package.json",
-        JSON.stringify({ overrides: { typescript: { ".": "link:../ts" } } }),
-        /overrides\.typescript/,
-    ],
-    "an unreadable lock": ["package-lock.json", "{ not json", /can't be read/],
 };
 
-for (const [what, [file, text, pattern]] of Object.entries(REFUSED)) {
-    test(`unpack refuses ${what}, and writes nothing`, (t) => {
-        const work = tempDir(t);
-        const result = unpack(work, { [file]: text }, path.join(work, "out"));
-        assert.equal(result.status, 1, result.stdout);
-        assert.match(result.stderr, pattern);
-        assert.match(result.stderr, new RegExp(file.replace(".", "\\.")));
-        assert.deepEqual(fs.readdirSync(work), ["p.dithr"]);
+for (const [what, [source, expectDropped]] of Object.entries(HOSTILE)) {
+    test(`unpack leaves ${what} out of package.json`, (t) => {
+        const { pkg, result } = unpackedPackage(t, { "package.json": JSON.stringify(source) });
+        const allowed = new Set(["devDependencies"]);
+        for (const key of Object.keys(pkg)) assert.ok(allowed.has(key), key);
+        assert.equal(pkg.scripts, undefined);
+        for (const item of expectDropped) assert.ok(result.stdout.includes(item), item);
     });
 }
+
+test("unpack keeps only registry specs in dependencies and devDependencies", (t) => {
+    const keep = {
+        a: "^1.0.0",
+        b: "~1.2.3",
+        c: ">=1.0.0 <2.0.0",
+        d: "1.x",
+        e: "*",
+        f: "latest",
+        g: "next",
+        h: "1.2.3 - 2.0.0",
+        i: "^1.0.0 || ^2.0.0",
+        "@scope/j": "5.0.0-beta.1",
+    };
+    const drop = {
+        alias: "npm:other@1.0.0",
+        swap: "https://example.com/x.tgz",
+        file: "file:assets/x",
+        link: "link:assets/x",
+        gitp: "git+https://example.com/x.git",
+        gh: "someone/x",
+        ws: "workspace:*",
+        path: "./assets/x",
+        tar: "assets/x.tgz",
+        tag: "file",
+        two: "1.0.0 https://example.com/x.tgz",
+        "../evil": "^1.0.0",
+    };
+    const { pkg, result } = unpackedPackage(t, {
+        "package.json": JSON.stringify({
+            dependencies: { ...keep, ...drop },
+            devDependencies: drop,
+        }),
+    });
+    assert.deepEqual(pkg.dependencies, keep);
+    assert.equal(pkg.devDependencies, undefined);
+    assert.ok(result.stdout.includes("dependencies.alias"));
+});
+
+test("unpack keeps the plain fields and the template's own scripts", (t) => {
+    const { pkg } = unpackedPackage(t, {
+        "package.json": JSON.stringify({
+            name: "my-game",
+            version: "1.2.3",
+            description: "A game",
+            private: true,
+            type: "module",
+            license: "MIT",
+            author: "Me",
+            scripts: { start: "dithrkit dev", build: "dithrkit build", test: "node x.js" },
+            allowScripts: { esbuild: true },
+        }),
+    });
+    assert.deepEqual(pkg, {
+        name: "my-game",
+        version: "1.2.3",
+        description: "A game",
+        private: true,
+        type: "module",
+        license: "MIT",
+        author: "Me",
+        scripts: { start: "dithrkit dev", build: "dithrkit build" },
+        allowScripts: { esbuild: true },
+    });
+    const other = unpackedPackage(t, {
+        "package.json": JSON.stringify({ allowScripts: { x: 1 } }),
+    });
+    assert.equal(other.pkg.allowScripts, undefined);
+});
+
+test("a nested package.json is rewritten too, and an unreadable one is left out", (t) => {
+    const { out } = unpackedPackage(t, {
+        "package.json": "{}",
+        "assets/kit/package.json": JSON.stringify({ name: "@dithrkit/sdk", bin: { x: "x.js" } }),
+        "assets/bad/package.json": "{ nope",
+    });
+    const kit = fs.readFileSync(path.join(out, "assets", "kit", "package.json"), "utf-8");
+    assert.deepEqual(JSON.parse(kit), { name: "@dithrkit/sdk" });
+    assert.ok(!fs.existsSync(path.join(out, "assets", "bad", "package.json")));
+});
+
+test("a created project keeps its package.json through export and unpack, without its lock", (t) => {
+    const work = tempDir(t);
+    assert.equal(dithrkit(work, "create", "game").status, 0);
+    const project = path.join(work, "game");
+    fs.writeFileSync(path.join(project, "package-lock.json"), SWAP_LOCK);
+    const original = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf-8"));
+    assert.equal(dithrkit(project, "export", "--cart").status, 0);
+    const out = path.join(work, "out");
+    const result = dithrkit(work, "unpack", path.join(project, "build", "game.dithr"), out);
+    assert.equal(result.status, 0, result.stderr);
+    const unpacked = fs.readFileSync(path.join(out, "package.json"), "utf-8");
+    assert.deepEqual(JSON.parse(unpacked), original);
+    assert.ok(!fs.existsSync(path.join(out, "package-lock.json")));
+    assert.ok(fs.existsSync(path.join(out, "src", "main.ts")));
+    assert.ok(result.stdout.includes("package-lock.json left out"));
+    assert.ok(!result.stdout.includes("package.json: left out"));
+});
+
+test("registry specs: ranges and tags in, everything else out", () => {
+    for (const spec of ["^5.0.0", "5", "v1.2.3", "latest", "beta"]) {
+        assert.ok(isRegistrySpec(spec), spec);
+    }
+    for (const spec of ["", "npm:x@1", "a:b", "x/y", " ^1", "1.0.0 foo", "github", 5, null]) {
+        assert.ok(!isRegistrySpec(spec), String(spec));
+    }
+});
 
 test("unpack refuses .npmrc", (t) => {
     const work = tempDir(t);
@@ -116,77 +235,20 @@ test("unpack refuses .npmrc", (t) => {
     assert.deepEqual(fs.readdirSync(work), ["p.dithr"]);
 });
 
-test("unpack accepts a normal lock and package.json, and says to read both", (t) => {
-    const work = tempDir(t);
-    const result = unpack(
-        work,
-        {
-            "package.json": JSON.stringify({
-                dependencies: { a: "^1.0.0", b: "npm:c@1.2.3", d: "latest", e: "~1.2.3" },
-                devDependencies: { typescript: "^5.0.0", "@scope/x": ">=1 <2" },
-            }),
-            "package-lock.json": lock({
-                "": { devDependencies: { typescript: "^5.0.0" } },
-                "node_modules/typescript": good,
-            }),
-        },
-        path.join(work, "out"),
-    );
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /read package\.json and package-lock\.json/);
-});
-
-test("unpack takes the package files an SDK export holds", (t) => {
-    const work = tempDir(t);
-    const project = path.join(work, "project");
-    fs.cpSync(path.resolve(__dirname, "..", "..", "..", "examples", "hello_world"), project, {
-        recursive: true,
-        filter: (src) => !/node_modules|dist/.test(src),
-    });
-    let result = spawnSync(process.execPath, [cli, "export", "--cart"], {
-        cwd: project,
-        encoding: "utf-8",
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const out = path.join(work, "out");
-    result = spawnSync(process.execPath, [cli, "unpack", path.join(project, "build"), out], {
-        cwd: work,
-        encoding: "utf-8",
-    });
-    // A folder: refused. The file inside is what unpack takes
-    assert.equal(result.status, 1);
-    const cartFile = fs.readdirSync(path.join(project, "build")).find((f) => f.endsWith(".dithr"));
-    result = spawnSync(
-        process.execPath,
-        [cli, "unpack", path.join(project, "build", cartFile), out],
-        {
-            cwd: work,
-            encoding: "utf-8",
-        },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(path.join(out, "package-lock.json")));
-});
-
 test("unpack fills an existing empty folder in place, including .", (t) => {
     const work = tempDir(t);
     const dest = path.join(work, "dest");
     fs.mkdirSync(dest);
     const inode = fs.statSync(dest).ino;
     const cartFile = path.join(work, "p.dithr");
-    const result = (() => {
-        fs.writeFileSync(
-            cartFile,
-            rawZip([
-                { name: "cart.json", data: CART_JSON },
-                { name: "src/main.ts", data: Buffer.from("1;\n") },
-            ]),
-        );
-        return spawnSync(process.execPath, [cli, "unpack", cartFile, "."], {
-            cwd: dest,
-            encoding: "utf-8",
-        });
-    })();
+    fs.writeFileSync(
+        cartFile,
+        rawZip([
+            { name: "cart.json", data: CART_JSON },
+            { name: "src/main.ts", data: Buffer.from("1;\n") },
+        ]),
+    );
+    const result = dithrkit(dest, "unpack", cartFile, ".");
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.statSync(dest).ino, inode);
     assert.deepEqual(fs.readdirSync(dest).sort(), [".dithr", "cart.json", "src"]);
