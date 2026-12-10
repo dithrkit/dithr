@@ -572,12 +572,15 @@ jobs:
                   cache-dependency-path: tests/wasm-browser/package-lock.json
 
             - name: Verify npm dist tags
-              run: node tests/npm-dist-tags.js ${{ github.ref_name }}
+              env:
+                  DITHR_TAG: ${{ github.ref_name }}
+              run: node tests/npm-dist-tags.js "$DITHR_TAG"
 
             - name: Test published npm consumer flows
               env:
                   E2E_WORK_DIR: ${{ runner.temp }}/published-npm-e2e
-              run: node tests/npm-published-e2e.js ${{ github.ref_name }}
+                  DITHR_TAG: ${{ github.ref_name }}
+              run: node tests/npm-published-e2e.js "$DITHR_TAG"
 
             - name: Cache Playwright browsers
               if: runner.os == 'Linux'
