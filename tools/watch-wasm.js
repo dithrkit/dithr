@@ -21,6 +21,14 @@ const zlib = require("node:zlib");
 const { execSync, spawn } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
 const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
+const {
+    getMime,
+    isAllowedHost,
+    pickEncoding,
+    resolveServedFile,
+    sendFile,
+    sendStatus,
+} = require("../packages/sdk/lib/static-server.js");
 const { isRuntimeFile } = require("../packages/sdk/lib/cart-files.js");
 const { exitOnListenError, isIgnoredWatchPath } = require("../packages/sdk/lib/dev-server.js");
 
@@ -115,29 +123,6 @@ const RELOAD_SNIPPET = `
 //  Static file server
 // ------------------------------------------------------------------
 
-const MIME_TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".wasm": "application/wasm",
-    ".data": "application/octet-stream",
-    ".json": "application/json; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".png": "image/png",
-    ".ico": "image/x-icon",
-    ".svg": "image/svg+xml",
-    ".txt": "text/plain; charset=utf-8",
-};
-
-function getMime(fp) {
-    return MIME_TYPES[path.extname(fp).toLowerCase()] || "application/octet-stream";
-}
-
-function pickEncoding(accept) {
-    if (accept.includes("br")) return "br";
-    if (accept.includes("gzip")) return "gzip";
-    return null;
-}
-
 function compressStream(enc) {
     if (enc === "br") return zlib.createBrotliCompress();
     if (enc === "gzip") return zlib.createGzip();
@@ -145,10 +130,13 @@ function compressStream(enc) {
 }
 
 const server = http.createServer((req, res) => {
+    if (!isAllowedHost(req.headers.host, HOST)) {
+        sendStatus(res, 403);
+        return;
+    }
     let relPath = decodeRequestPath(req.url);
     if (relPath === null) {
-        res.writeHead(400);
-        res.end("Bad Request");
+        sendStatus(res, 400);
         return;
     }
 
@@ -172,94 +160,64 @@ const server = http.createServer((req, res) => {
         const cartRel = relPath.slice("/__cart/".length);
         const cartFile = path.join(CART_ABS, cartRel);
         if (!isInside(CART_ABS, cartFile)) {
-            res.writeHead(403);
-            res.end("Forbidden");
+            sendStatus(res, 403);
             return;
         }
         // Only files the cart needs at runtime; never source, .env, .git, ...
         if (!isRuntimeFile(CART_ABS, path.relative(path.resolve(CART_ABS), cartFile))) {
-            res.writeHead(404);
-            res.end("Not Found");
+            sendStatus(res, 404);
             return;
         }
-        fs.stat(cartFile, (err, stat) => {
-            if (err || !stat.isFile()) {
-                res.writeHead(404);
-                res.end("Not Found");
-                return;
-            }
-            res.setHeader("Content-Type", getMime(cartFile));
-            res.setHeader("Cache-Control", "no-store");
-            res.setHeader("Content-Length", stat.size);
-            res.writeHead(200);
-            fs.createReadStream(cartFile).pipe(res);
-        });
+        // Nor anything reached through a symbolic link
+        const found = resolveServedFile(CART_ABS, cartRel);
+        if ("status" in found) {
+            sendStatus(res, found.status);
+            return;
+        }
+        sendFile(req, res, found.file, found.stat, { compress: false });
         return;
     }
 
     if (relPath === "/") relPath = "/dithr.html";
 
-    // Prevent path traversal
-    const filePath = path.join(BUILD_DIR, relPath);
-    if (!isInside(BUILD_DIR, filePath)) {
-        res.writeHead(403);
-        res.end("Forbidden");
+    const found = resolveServedFile(BUILD_DIR, relPath);
+    if ("status" in found) {
+        sendStatus(res, found.status);
         return;
     }
 
-    fs.stat(filePath, (err, stat) => {
-        if (err || !stat.isFile()) {
-            res.writeHead(404);
-            res.end("Not Found");
-            return;
-        }
+    // Inject live-reload snippet into HTML
+    if (getMime(found.file).startsWith("text/html")) {
+        fs.readFile(found.file, "utf8", (readErr, html) => {
+            if (readErr) {
+                sendStatus(res, 500);
+                return;
+            }
+            html = html.replace("</head>", RELOAD_SNIPPET);
 
-        const mime = getMime(filePath);
-        const accept = req.headers["accept-encoding"] || "";
-        const encoding = pickEncoding(accept);
+            const encoding = pickEncoding(req.headers["accept-encoding"] || "");
+            const buf = Buffer.from(html, "utf8");
+            const comp = compressStream(encoding);
+            res.setHeader("Content-Type", getMime(found.file));
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+            res.setHeader("Pragma", "no-cache");
+            res.setHeader("Expires", "0");
+            if (comp) {
+                comp.on("error", () => res.destroy());
+                res.setHeader("Content-Encoding", encoding);
+                res.writeHead(200);
+                comp.end(buf);
+                comp.pipe(res);
+            } else {
+                res.setHeader("Content-Length", buf.length);
+                res.writeHead(200);
+                res.end(buf);
+            }
+        });
+        return;
+    }
 
-        res.setHeader("Content-Type", mime);
-        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-        res.setHeader("Pragma", "no-cache");
-        res.setHeader("Expires", "0");
-        // Inject live-reload snippet into HTML
-        if (mime.startsWith("text/html")) {
-            fs.readFile(filePath, "utf8", (readErr, html) => {
-                if (readErr) {
-                    res.writeHead(500);
-                    res.end("Read error");
-                    return;
-                }
-                html = html.replace("</head>", RELOAD_SNIPPET);
-
-                const buf = Buffer.from(html, "utf8");
-                const comp = compressStream(encoding);
-                if (comp) {
-                    res.setHeader("Content-Encoding", encoding);
-                    res.writeHead(200);
-                    comp.end(buf);
-                    comp.pipe(res);
-                } else {
-                    res.setHeader("Content-Length", buf.length);
-                    res.writeHead(200);
-                    res.end(buf);
-                }
-            });
-            return;
-        }
-
-        const stream = fs.createReadStream(filePath);
-        const comp = compressStream(encoding);
-        if (comp) {
-            res.setHeader("Content-Encoding", encoding);
-            res.writeHead(200);
-            stream.pipe(comp).pipe(res);
-        } else {
-            res.setHeader("Content-Length", stat.size);
-            res.writeHead(200);
-            stream.pipe(res);
-        }
-    });
+    sendFile(req, res, found.file, found.stat);
 });
 
 // ------------------------------------------------------------------
