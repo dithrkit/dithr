@@ -67,6 +67,7 @@ interface DithrTweenHandle {
 
 interface DithrPerfResult {
     cpu: number;
+    fixed_update_ms: number;
     update_ms: number;
     draw_ms: number;
     fps: number;
