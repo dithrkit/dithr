@@ -201,7 +201,8 @@ ctest --test-dir build/scalar --output-on-failure
   overhead in Emscripten.
 - Frames are paced with `requestAnimationFrame`, so the FPS readout caps
   at the display refresh rate. Native builds are paced too: to the cart's
-  `timing.fps`, at most 60.
+  `timing.fps` (15 to 60), or to what the cart passes to `sys.setTargetFps`
+  (up to 240).
 
 ## Engine Hotspots (for contributors)
 
@@ -217,7 +218,7 @@ dominant per-frame costs are usually:
 For a whole-frame comparison, the `spritemark` example draws more sprites
 each time you press SPACE (or click), 200 per press, and shows the sprite
 count and an FPS readout in the top-left corner. Frames are paced to
-`timing.fps`, 60 at most, so the FPS number stays at 60 until the machine
+`timing.fps`, 60 at most (unless the cart calls `sys.setTargetFps`), so the FPS number stays at 60 until the machine
 can no longer keep up and is no use as a benchmark by itself. Compare the
 sprite count at which the readout first drops below 60 instead, or time
 `_draw` with `sys.perfBegin` and `sys.perfEnd` at a fixed count:
