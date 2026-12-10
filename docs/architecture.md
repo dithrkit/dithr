@@ -487,11 +487,18 @@ For each changed file the editor holds:
   delay), it asks whether to keep its version (an asset is then written) or
   load the one on disk. Autosave leaves that asset alone until answered. If
   the editor closes first, the disk's file stays and the editor's edits are
-  written to `.dithr/unsaved-<file>`.
+  written to `.dithr/unsaved-<file>` (code) or `.dithr/asset-unsaved-<file>`
+  (an asset).
 
 The sheet and its flags are separate files with separate unsaved edits. A
-file that cannot be loaded (bad JSON, a sheet of the wrong size) leaves the
-editor's version in place and says so.
+file that cannot be loaded (bad JSON, a sheet of the wrong size), at the start
+or when it changes on disk, leaves the editor showing something else: an
+empty asset, or the version it had. The editor says so and does not save
+over that file (`packages/editor/src/unloaded.ts`) until it loads, is
+removed, or the person answers the question about a later change with "keep
+mine". Saving the file's text in the code tab loads it into its editor, which
+is how such a file is fixed without leaving the editor. On quit, edits that
+could not be saved are kept in `.dithr/asset-unsaved-<file>`.
 
 ### Palette editing
 

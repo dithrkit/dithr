@@ -6,7 +6,7 @@ import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { loadSharedSettings } from './settings.js';
 import { loadProjectFiles } from './project.js';
 import { resetLevelFiles } from './levels.js';
-import { checkFiles, hasConflict, offerKept } from './save.js';
+import { checkFiles, codeSaved, hasConflict, offerKept } from './save.js';
 
 export function selOrdered() {
     if (!st.anchor) return null;
@@ -227,6 +227,8 @@ export function saveOpenFile(idx: number): boolean {
         loadProjectFiles();
         resetLevelFiles();
     }
+    // An asset's file edited as text: the asset's editor takes it in
+    codeSaved(f.path);
     return true;
 }
 

@@ -77,6 +77,11 @@ static const char *const CART_FILES[] = {
     "src/darkness.ts",
     ".dithr/editor.json",
     ".dithr/unsaved-sfx.json",
+    ".dithr/asset-unsaved-sfx.json",
+    ".dithr/asset-unsaved-music.json",
+    ".dithr/asset-unsaved-map.json",
+    ".dithr/asset-unsaved-sprites.hex",
+    ".dithr/asset-unsaved-flags.hex",
     ".dithr/unsaved-src-main.ts",
     "a.json",
     "b.json",
@@ -157,6 +162,21 @@ static dtr_console_t *prv_open_project(const char *cart_json)
     dtr_console_t              *con;
 
     prv_write_project(cart_json);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT(con != NULL);
+    DTR_ASSERT(con->is_editor);
+    con->running = true;
+    prv_frames(con, 3);
+    return con;
+}
+
+// Start the editor on the project as prv_write_project and the test's own files left it
+static dtr_console_t *prv_open_written(void)
+{
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+    dtr_console_t              *con;
+
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT(con != NULL);
     DTR_ASSERT(con->is_editor);
@@ -1588,6 +1608,192 @@ static void prv_host_watch(dtr_host_t *host)
     prv_host_frames(host, 1);
 }
 
+// The size of a project file in bytes, or -1 if there is none
+static long prv_file_len(const char *rel)
+{
+    char   path[1024];
+    char  *data;
+    size_t len;
+
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    data = (char *)SDL_LoadFile(path, &len);
+    if (data == NULL) {
+        return -1;
+    }
+    SDL_free(data);
+    return (long)len;
+}
+
+/*
+ * A project file that is there but does not load (a merge marker in map.json,
+ * a sheet of another size) leaves the editor showing something else. That is
+ * not saved over the file: not by autosave, not by Save All and not on quit,
+ * when the edits are kept in .dithr instead.
+ */
+static void test_unreadable_files_are_not_saved_over(void)
+{
+    static const char BAD_MAP[]   = "<<<<<<< HEAD\n{\"width\":4,\"height\":4,\"name\":\"a\"}\n";
+    static const char BAD_SFX[]   = "[{\"i\":0,\"n\":[[40,1,7,0]],\"s\":8},]";
+    static const char BAD_MUSIC[] = "{\"patterns\":[]}";
+    static const char BAD_SHEET[] = "00ff00ff\n";
+    static const char BAD_FLAGS[] = "not flags";
+    dtr_console_t    *con;
+
+    prv_write_project(CART_JSON);
+    // The host makes the folder of the editor's own files
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_save("map.json", BAD_MAP);
+    prv_save("sfx.json", BAD_SFX);
+    prv_save("music.json", BAD_MUSIC);
+    prv_save("sprites.hex", BAD_SHEET);
+    prv_save("flags.hex", BAD_FLAGS);
+    con = prv_open_written();
+
+    // The map tab makes an empty map to show; then an edit to each asset
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width()"), "64");
+    (void)prv_js(con,
+                 "map.set(1, 1, 5, 0); gfx.sset(0, 0, 3); gfx.fset(0, 1); "
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); "
+                 "st.musPatterns[0].ch[0] = 2; "
+                 "st.mapDirty = st.sprDirty = st.flagsDirty = st.sfxDirty = st.musDirty = true; 0");
+
+    // Autosave
+    prv_frames(con, 1);
+    SDL_Delay(600);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_file("map.json"), BAD_MAP);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), BAD_SFX);
+    DTR_ASSERT_EQ_STR(prv_file("music.json"), BAD_MUSIC);
+    DTR_ASSERT_EQ_STR(prv_file("sprites.hex"), BAD_SHEET);
+    DTR_ASSERT_EQ_STR(prv_file("flags.hex"), BAD_FLAGS);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.mapDirty, st.sprDirty, st.flagsDirty, st.sfxDirty, st.musDirty].join()"),
+        "true,true,true,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg.includes('did not load')"), "true");
+
+    // Save All: says which file, not "All saved"
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("map.json"), BAD_MAP);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), BAD_SFX);
+    DTR_ASSERT_EQ_STR(prv_file("sprites.hex"), BAD_SHEET);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg.includes('did not load')"), "true");
+
+    // Quit: the files are as they were, and the edits are in .dithr
+    prv_close(con);
+    DTR_ASSERT_EQ_STR(prv_file("map.json"), BAD_MAP);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), BAD_SFX);
+    DTR_ASSERT_EQ_STR(prv_file("music.json"), BAD_MUSIC);
+    DTR_ASSERT_EQ_STR(prv_file("sprites.hex"), BAD_SHEET);
+    DTR_ASSERT_EQ_STR(prv_file("flags.hex"), BAD_FLAGS);
+    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-map.json"), "\"width\":64") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-music.json"), "\"ch\":[2,") != NULL);
+    DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-sprites.hex"), "03", 2) == 0);
+    DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-flags.hex"), "01", 2) == 0);
+    DTR_PASS();
+}
+
+/*
+ * A sheet and flags file ending in a newline, as a text editor leaves them,
+ * load. With no edits nothing is written: not by Save All, and not after an
+ * undo that had nothing to undo.
+ */
+static void test_hex_files_ending_in_a_newline_load(void)
+{
+    enum { SHEET_CHARS = 128 * 128 * 2, FLAG_CHARS = CONSOLE_MAX_SPRITES * 2 };
+    static char    sheet[SHEET_CHARS + 2];
+    static char    flags[FLAG_CHARS + 3];
+    dtr_console_t *con;
+
+    SDL_memset(sheet, '0', SHEET_CHARS);
+    sheet[1]               = 'f';
+    sheet[SHEET_CHARS]     = '\n';
+    sheet[SHEET_CHARS + 1] = '\0';
+    SDL_memset(flags, '0', FLAG_CHARS);
+    flags[1]              = '5';
+    flags[FLAG_CHARS]     = '\r';
+    flags[FLAG_CHARS + 1] = '\n';
+    flags[FLAG_CHARS + 2] = '\0';
+
+    prv_write_project(CART_JSON);
+    prv_save("sprites.hex", sheet);
+    prv_save("flags.hex", flags);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(0, 0) + ',' + gfx.fget(0)"), "15,5");
+
+    // Undo and redo with nothing to undo leave the sheet as saved
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "false");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "false");
+
+    // Save All writes what has no file yet, and leaves these two byte for byte
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "All saved");
+    DTR_ASSERT_EQ_INT((int)prv_file_len("sprites.hex"), SHEET_CHARS + 1);
+    DTR_ASSERT_EQ_INT((int)prv_file_len("flags.hex"), FLAG_CHARS + 2);
+    DTR_ASSERT(prv_project_has("map.json"));
+    DTR_ASSERT(prv_project_has("sfx.json"));
+
+    // An edit is saved, as the editor writes the file
+    (void)prv_js(con, "gfx.sset(1, 0, 7); st.sprDirty = true; 0");
+    prv_frames(con, 1);
+    SDL_Delay(600);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "false");
+    DTR_ASSERT(strncmp(prv_file("sprites.hex"), "0f07", 4) == 0);
+    DTR_ASSERT_EQ_INT((int)prv_file_len("sprites.hex"), SHEET_CHARS);
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * A file that did not load is fixed in the editor's own code tab: saving its
+ * text loads it into its editor, and its edits are saved again. The copy of
+ * the asset's edits kept at quit is not taken for edits to the file's text.
+ */
+static void test_unreadable_file_fixed_in_the_code_tab(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_save("sfx.json", "{not json");
+    prv_save(".dithr/asset-unsaved-sfx.json", "[]");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "Could not load sfx.json: the editor will not save over it");
+
+    (void)prv_js(con, "openFile('sfx.json'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0] + ',' + st.dirty"), "{not json,false");
+    (void)prv_js(con,
+                 "st.buf = ['[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]']; "
+                 "st.dirty = true; 0");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(5).notes[0].pitch + ',' + st.sfxDirty"), "40,false");
+
+    // An edit to the sounds is saved to the file now
+    (void)prv_js(con,
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); "
+                 "st.sfxDirty = true; 0");
+    prv_frames(con, 1);
+    SDL_Delay(600);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxDirty"), "false");
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":5") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_saving(void)
 {
     static const char           SFX[]   = "[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]";
@@ -1764,26 +1970,71 @@ static void test_saving_edge_cases(void)
     // A file that cannot be read is not taken as loaded
     prv_save("sfx.json", "{not json");
     prv_host_watch(host);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Could not load sfx.json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "Could not load sfx.json: the editor will not save over it");
 
-    // Changed on disk just before an autosave, before the host's next look:
-    // asked about, not overwritten
+    // What the editor holds is not that file: an edit is not saved over it
     (void)prv_js(editor,
                  "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); "
                  "st.sfxDirty = true; 0");
+    prv_host_frames(host, 1);
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), "{not json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "sfx.json did not load: not saved over. Fix the file, or remove it");
+
+    // Changed on disk just before an autosave, before the host's next look:
+    // asked about, not overwritten
     SDL_Delay(600);
     prv_save("sfx.json", SFX);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
     DTR_ASSERT_EQ_STR(prv_file("sfx.json"), SFX);
 
+    // K keeps the editor's sounds: asked for by name they are written, and
+    // the file is no longer one that did not load
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_host_frames(host, 1);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_K, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_K, 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.sfxDirty"), "false,false");
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":2") != NULL);
+
+    // A file that does not load, then one that does, with no edits waiting:
+    // it is loaded, and edits are saved to it again
+    prv_save("sfx.json", "{not json");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "Could not load sfx.json: the editor will not save over it");
+    prv_save("sfx.json", SFX);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(4).notes[0].pitch"), "30");
+    (void)prv_js(editor,
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); "
+                 "st.sfxDirty = true; 0");
+    prv_host_frames(host, 1);
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty"), "false");
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":2") != NULL);
+
+    // Changed on disk again with an edit waiting: asked about
+    (void)prv_js(editor,
+                 "synth.set(7, [{pitch: 33, waveform: 0, volume: 5}], 9); "
+                 "st.sfxDirty = true; 0");
+    prv_save("sfx.json", SFX);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+
     // Closing while it asks keeps both: the disk's file, and the editor's
     // edits in .dithr
     prv_save("sfx.json", OTHER);
     dtr_host_destroy(host);
     DTR_ASSERT_EQ_STR(prv_file("sfx.json"), OTHER);
-    DTR_ASSERT(strstr(prv_file(".dithr/unsaved-sfx.json"), "\"i\":2") != NULL);
-    prv_remove_project_dir(".dithr/unsaved-sfx.json");
+    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
+    prv_remove_project_dir(".dithr/asset-unsaved-sfx.json");
     DTR_PASS();
 }
 
@@ -3344,6 +3595,9 @@ int main(void)
 
     DTR_RUN_TEST(test_opens_the_cart_source);
     DTR_RUN_TEST(test_saves_to_project_files);
+    DTR_RUN_TEST(test_unreadable_files_are_not_saved_over);
+    DTR_RUN_TEST(test_hex_files_ending_in_a_newline_load);
+    DTR_RUN_TEST(test_unreadable_file_fixed_in_the_code_tab);
     DTR_RUN_TEST(test_png_sheet_saves_as_png);
     DTR_RUN_TEST(test_opens_the_flagship_example);
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
