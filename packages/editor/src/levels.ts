@@ -20,6 +20,33 @@ export function maxLevels(): number {
     return limit > 0 ? limit : DEFAULT_MAX_LEVELS;
 }
 
+/** The most bytes of a level's name the engine keeps: its name field is 64 bytes with the NUL. */
+const ENGINE_NAME_BYTES = 63;
+
+/**
+ * A level's name as the engine holds it. The engine copies the name's UTF-8
+ * bytes into a field that takes 63, cutting wherever that falls, even inside a
+ * multi-byte character; the half character it leaves reads back as one U+FFFD
+ * per byte. Levels are found by the name map.currentLevel() gives, so the
+ * files are listed by it too.
+ */
+export function engineLevelName(name: string): string {
+    let out = '';
+    let used = 0;
+    for (const ch of name) {
+        const code = ch.codePointAt(0) ?? 0;
+        // A lone surrogate is written as three bytes, as the engine's string conversion does
+        const bytes = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        if (used + bytes > ENGINE_NAME_BYTES) {
+            out += '\ufffd'.repeat(ENGINE_NAME_BYTES - used);
+            break;
+        }
+        out += ch;
+        used += bytes;
+    }
+    return out;
+}
+
 /** Level name to the project file it is saved to. */
 const levelFiles = new Map<string, string>();
 
@@ -40,7 +67,10 @@ function indexLevels(): void {
         if (text === undefined) return;
         try {
             const data = JSON.parse(text);
-            const name = typeof data?.name === 'string' && data.name !== '' ? data.name : '';
+            const name =
+                typeof data?.name === 'string' && data.name !== ''
+                    ? engineLevelName(data.name)
+                    : '';
             // First file wins, as map.load picks the first level of a name
             const key = name || `map_${idx}`;
             if (!levelFiles.has(key)) levelFiles.set(key, path);

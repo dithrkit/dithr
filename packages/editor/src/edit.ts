@@ -4,7 +4,6 @@ import { st } from './state.js';
 import { LINE_H, CODE_CW, TAB } from './config.js';
 import { codeShell, editRows, screenRect } from './layout.js';
 import {
-    clamp,
     codeCellUnderPointer,
     ensureVisible,
     resetBlink,
@@ -15,6 +14,7 @@ import {
     getIndent,
     modKey,
     unitsAt,
+    snapCol,
     unitsBefore,
 } from './helpers.js';
 import {
@@ -76,7 +76,7 @@ function clickSpan(row: number, col: number, clicks: number) {
     if (clicks >= 3) return [0, line.length];
     while (from > 0 && isWordChar(line[from - 1])) from--;
     while (to < line.length && isWordChar(line[to])) to++;
-    return [from, to];
+    return [snapCol(line, from), snapCol(line, to)];
 }
 
 export function updateEdit() {
@@ -173,7 +173,7 @@ export function updateEdit() {
                 st.buf.splice(st.cy, 1);
                 if (!st.buf.length) st.buf = [''];
                 st.cy = Math.min(st.cy, st.buf.length - 1);
-                st.cx = Math.min(st.cx, st.buf[st.cy].length);
+                st.cx = snapCol(st.buf[st.cy], st.cx);
                 st.dirty = true;
             }
             ensureVisible();
@@ -284,7 +284,7 @@ export function updateEdit() {
             }
             if (!st.buf.length) st.buf = [''];
             st.cy = Math.min(st.cy, st.buf.length - 1);
-            st.cx = Math.min(st.cx, st.buf[st.cy].length);
+            st.cx = snapCol(st.buf[st.cy], st.cx);
             st.dirty = true;
             ensureVisible();
             resetBlink();
@@ -380,9 +380,8 @@ export function updateEdit() {
                 const removed = st.buf.splice(startLine - 1, 1)[0];
                 st.buf.splice(endLine, 0, removed);
                 st.cy--;
-                if (s) {
-                    st.anchor = { x: s.a.x, y: s.a.y - 1 };
-                }
+                // The anchor moves with the cursor: either may be the top end
+                if (st.anchor) st.anchor = { x: st.anchor.x, y: st.anchor.y - 1 };
                 st.dirty = true;
                 ensureVisible();
                 resetBlink();
@@ -399,9 +398,7 @@ export function updateEdit() {
                 const removed = st.buf.splice(endLine + 1, 1)[0];
                 st.buf.splice(startLine, 0, removed);
                 st.cy++;
-                if (s) {
-                    st.anchor = { x: s.a.x, y: s.a.y + 1 };
-                }
+                if (st.anchor) st.anchor = { x: st.anchor.x, y: st.anchor.y + 1 };
                 st.dirty = true;
                 ensureVisible();
                 resetBlink();
@@ -491,11 +488,11 @@ export function updateEdit() {
     }
     if (key.btnr(key.UP) && st.cy > 0) {
         st.cy--;
-        st.cx = clamp(st.cx, 0, st.buf[st.cy].length);
+        st.cx = snapCol(st.buf[st.cy], st.cx);
     }
     if (key.btnr(key.DOWN) && st.cy < st.buf.length - 1) {
         st.cy++;
-        st.cx = clamp(st.cx, 0, st.buf[st.cy].length);
+        st.cx = snapCol(st.buf[st.cy], st.cx);
     }
     if (key.btnr(key.HOME)) {
         let fnb = 0;
@@ -509,11 +506,11 @@ export function updateEdit() {
     if (key.btnr(key.END)) st.cx = st.buf[st.cy].length;
     if (key.btnr(key.PAGEUP)) {
         st.cy = Math.max(0, st.cy - editRows());
-        st.cx = clamp(st.cx, 0, st.buf[st.cy].length);
+        st.cx = snapCol(st.buf[st.cy], st.cx);
     }
     if (key.btnr(key.PAGEDOWN)) {
         st.cy = Math.min(st.buf.length - 1, st.cy + editRows());
-        st.cx = clamp(st.cx, 0, st.buf[st.cy].length);
+        st.cx = snapCol(st.buf[st.cy], st.cx);
     }
 
     // Update selection anchor if shifted, clear if not
@@ -643,7 +640,7 @@ export function updateEdit() {
     const at = codeCellUnderPointer();
     if (at) {
         const row = at.row;
-        const col = Math.min(at.col, st.buf[row].length);
+        const col = snapCol(st.buf[row], at.col);
         if (sel.pressed) {
             if (sel.clicks >= 2) {
                 // Double click selects the word, triple click the line
