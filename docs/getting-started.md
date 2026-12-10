@@ -9,12 +9,12 @@ a project to exporting it for distribution.
 
 Supported prebuilt native runtimes:
 
-| Platform | Architecture | Baseline                              |
-| -------- | ------------ | ------------------------------------- |
-| Windows  | x64          | Windows 10 or newer                   |
-| macOS    | ARM64        | Current GitHub Actions macOS baseline |
-| Linux    | x64          | glibc 2.35+                           |
-| Linux    | ARM64        | glibc 2.39+                           |
+| Platform | Architecture | Baseline                            |
+| -------- | ------------ | ----------------------------------- |
+| Windows  | x64          | Windows 10 or newer                 |
+| macOS    | universal    | arm64 and x86_64, macOS 11 or newer |
+| Linux    | x64          | glibc 2.35+                         |
+| Linux    | ARM64        | glibc 2.39+                         |
 
 ## 1. Create a project
 
@@ -104,26 +104,27 @@ export function _draw(): void {
 All engine APIs are available as globals, with no imports needed. Their types
 come from the SDK, so your editor completes and checks every call:
 
-| Namespace | Purpose                         |
-| --------- | ------------------------------- |
-| `gfx`     | Drawing (sprites, shapes, text) |
-| `map`     | Tilemaps                        |
-| `key`     | Keyboard input                  |
-| `mouse`   | Mouse input                     |
-| `pad`     | Gamepad input                   |
-| `input`   | Virtual action bindings         |
-| `cam`     | Camera                          |
-| `col`     | Collision helpers               |
-| `sfx`     | Sound effects                   |
-| `mus`     | Music playback                  |
-| `synth`   | Procedural sound synthesis      |
-| `evt`     | Event bus                       |
-| `tween`   | Tweening / easing               |
-| `ui`      | Immediate-mode UI               |
-| `sys`     | System (timing, logging, files) |
-| `math`    | Math utilities                  |
-| `cart`    | Cart metadata                   |
-| `touch`   | Touch input                     |
+| Namespace   | Purpose                         |
+| ----------- | ------------------------------- |
+| `gfx`       | Drawing (sprites, shapes, text) |
+| `map`       | Tilemaps                        |
+| `key`       | Keyboard input                  |
+| `mouse`     | Mouse input                     |
+| `pad`       | Gamepad input                   |
+| `input`     | Virtual action bindings         |
+| `cam`       | Camera                          |
+| `col`       | Collision helpers               |
+| `sfx`       | Sound effects                   |
+| `mus`       | Music playback                  |
+| `synth`     | Procedural sound synthesis      |
+| `evt`       | Event bus                       |
+| `tween`     | Tweening / easing               |
+| `ui`        | Immediate-mode UI               |
+| `sys`       | System (timing, logging, files) |
+| `math`      | Math utilities                  |
+| `cart`      | Cart metadata                   |
+| `touch`     | Touch input                     |
+| `particles` | Particle effects                |
 
 See the full [API Reference](api-reference.md) for every function and
 constant.
@@ -317,19 +318,22 @@ together.
 
 ### SDK commands
 
-| Command               | Description                                       |
-| --------------------- | ------------------------------------------------- |
-| `npx dithrkit run`    | Build and run natively                            |
-| `npx dithrkit dev`    | Open the editor; play with hot reload on save     |
-| `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
-| `npx dithrkit serve`  | Build and serve in the browser                    |
-| `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
+| Command               | Description                                                           |
+| --------------------- | --------------------------------------------------------------------- |
+| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)         |
+| `npx dithrkit run`    | Build and run natively                                                |
+| `npx dithrkit dev`    | Open the editor; play with hot reload on save                         |
+| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
+| `npx dithrkit unpack` | Make a project folder from a `.dithr` cart file                       |
+| `npx dithrkit serve`  | Serve an existing web export in the browser                           |
+| `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
 
 ## Next steps
 
 - Browse the [API Reference](api-reference.md) for all drawing, input, audio,
   and system functions
 - Study the [examples](https://github.com/dithrkit/dithr/tree/main/examples)
-  for working demos of each engine feature
+  for working demos of each engine feature, or play them in the browser at
+  [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/)
 - Read the [Cart Format](cart-format.md) docs for advanced configuration
 - See the [CLI Reference](cli.md) for all SDK commands and options

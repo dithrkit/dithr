@@ -38,6 +38,7 @@ my-game/
         "windowHeight": 540, // initial window / web size cap (default height x 3)
         "fullscreen": false, // start fullscreen on native platforms
         "scaleMode": "integer", // "integer", "letterbox", "stretch", or "overscan"
+        "pauseKey": true, // Esc pauses and resumes the game (default true)
         "palette": "palette.hex", // the cart's colours (see Palette below)
     },
 
@@ -49,9 +50,12 @@ my-game/
 
     // --- Sprites ---
     "sprites": {
-        "sheet": "assets/sprites/spritesheet.png",
+        "sheet": "assets/sprites/spritesheet.png", // a PNG, or a .hex file (see Sprite sheet)
+        "flags": "flags.hex", // sprite flags saved by the editor (optional)
         "tileW": 8, // tile width in pixels  (default 8)
         "tileH": 8, // tile height in pixels (default 8)
+        "sheetW": 128, // size of a .hex sheet in pixels (default 128)
+        "sheetH": 128,
     },
 
     // --- Audio ---
@@ -84,6 +88,12 @@ my-game/
         },
     },
 
+    // --- JavaScript limits (optional; these are also the ceilings) ---
+    "runtime": {
+        "memoryLimitMB": 64, // heap limit
+        "stackLimitKB": 512, // stack limit
+    },
+
     // --- Entry point (bundled from src/main.ts by dithrkit build) ---
     "code": "dist/main.js",
 
@@ -94,35 +104,63 @@ my-game/
 
 ### Field reference
 
-| Field                    | Type   | Default      | Description                                                         |
-| ------------------------ | ------ | ------------ | ------------------------------------------------------------------- |
-| `title`                  | string | `"Untitled"` | Window title and `cart.title()` return value                        |
-| `author`                 | string | `""`         | `cart.author()` return value                                        |
-| `version`                | string | `""`         | `cart.version()` return value                                       |
-| `description`            | string | `""`         | Not used at runtime                                                 |
-| `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)            |
-| `display.width`          | int    | 320          | Framebuffer width in pixels                                         |
-| `display.height`         | int    | 180          | Framebuffer height in pixels                                        |
-| `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                    |
-| `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                   |
-| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`            |
-| `display.palette`        | string | —            | Palette file (see [Palette](#palette))                              |
-| `timing.fps`             | int    | 60           | Target frames per second                                            |
-| `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                 |
-| `sprites.sheet`          | string | —            | Path to sprite sheet PNG (relative to cart.json)                    |
-| `sprites.tileW`          | int    | 8            | Sprite tile width                                                   |
-| `sprites.tileH`          | int    | 8            | Sprite tile height                                                  |
-| `audio.channels`         | int    | 4            | 0 turns sound off. The synth always has 4 channels                  |
-| `audio.sfx`              | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))  |
-| `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music)) |
-| `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                         |
-| `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                            |
-| `editor.indent`          | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)               |
-| `input.default_mappings` | object | `{}`         | Action name → array of binding strings                              |
-| `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                 |
-| `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                  |
-| `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused   |
-| `sealed`                 | bool   | —            | Written by `dithrkit export --sealed`: no source; never edited      |
+| Field                    | Type   | Default      | Description                                                              |
+| ------------------------ | ------ | ------------ | ------------------------------------------------------------------------ |
+| `title`                  | string | `"Untitled"` | Window title and `cart.title()` return value                             |
+| `author`                 | string | `""`         | `cart.author()` return value                                             |
+| `version`                | string | `""`         | `cart.version()` return value                                            |
+| `description`            | string | `""`         | Not used at runtime                                                      |
+| `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)                 |
+| `display.width`          | int    | 320          | Framebuffer width in pixels                                              |
+| `display.height`         | int    | 180          | Framebuffer height in pixels                                             |
+| `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                         |
+| `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                        |
+| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`                 |
+| `display.fullscreen`     | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                  |
+| `display.pauseKey`       | bool   | `true`       | Whether Esc pauses and resumes the game                                  |
+| `display.palette`        | string | —            | Palette file (see [Palette](#palette))                                   |
+| `timing.fps`             | int    | 60           | Target frames per second                                                 |
+| `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                      |
+| `sprites.sheet`          | string | —            | Sprite sheet, a PNG or a `.hex` file (see [Sprite sheet](#sprite-sheet)) |
+| `sprites.flags`          | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))       |
+| `sprites.tileW`          | int    | 8            | Sprite tile width                                                        |
+| `sprites.tileH`          | int    | 8            | Sprite tile height                                                       |
+| `sprites.sheetW`         | int    | 128          | Width in pixels of a `.hex` sheet, which has no header of its own        |
+| `sprites.sheetH`         | int    | 128          | Height in pixels of a `.hex` sheet                                       |
+| `audio.channels`         | int    | 4            | 0 turns sound off. The synth always has 4 channels                       |
+| `audio.sfx`              | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))       |
+| `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))      |
+| `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                              |
+| `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                                 |
+| `editor.indent`          | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                    |
+| `input.default_mappings` | object | `{}`         | Action name → array of binding strings                                   |
+| `runtime.memoryLimitMB`  | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)         |
+| `runtime.stackLimitKB`   | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)       |
+| `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                      |
+| `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                       |
+| `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused        |
+| `sealed`                 | bool   | —            | Written by `dithrkit export --sealed`: no source; never edited           |
+
+### Limits
+
+Values outside these limits are cut to the nearest allowed value (or, where
+noted, reset to the default), with a log message for some.
+
+| Field                           | Allowed                                                         |
+| ------------------------------- | --------------------------------------------------------------- |
+| `display.width`, `height`       | 64 to 1920 wide, 64 to 1080 high; otherwise the default 320×180 |
+| `display.windowWidth`, `height` | 0 to 16384; 0 means 3× the framebuffer                          |
+| `timing.fps`                    | 15 to 60                                                        |
+| `timing.ups`                    | 15 to 240                                                       |
+| `sprites.tileW`, `tileH`        | 4 to 64; otherwise 8                                            |
+| `input.default_mappings`        | 16 actions, each with up to 8 bindings; the rest are ignored    |
+| `maps`                          | 32 maps                                                         |
+| `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 255 bytes       |
+| `cart.dset` slots               | 64 numeric slots, numbered 0 to 63                              |
+
+The build limits (`display.width`, `maps` and the JS limits above) are CMake
+cache variables, so a custom build may differ. `sys.limit()` reports several of
+them.
 
 ### Scaling and window size
 
@@ -315,6 +353,27 @@ the right, and so on.
 The image is decoded into an indexed pixel buffer: each pixel becomes the
 nearest colour in the cart's [palette](#palette).
 
+The sheet can also be a `.hex` file, as the editor saves it. It holds colour
+numbers, not colours, so it needs no matching:
+
+- Each pixel is two hex digits, its colour number from `00` to `ff`, with no
+  separators. Rows follow one another from the top, and pixels run left to right.
+- The file has no header. Its size is `sprites.sheetW` × `sprites.sheetH`
+  (128×128 by default), so it holds exactly `sheetW × sheetH × 2` digits.
+  Trailing whitespace is allowed; any other length or any other character
+  rejects the file.
+- Sprites are numbered as for a PNG, in `tileW` × `tileH` cells. A sheet holds at
+  most 1024 sprites in the default build; cells past that can't be drawn as
+  sprites.
+
+### Sprite flags
+
+`sprites.flags` names a file of one byte per sprite, saved by the editor as
+`flags.hex`: two hex digits for each of the 1024 sprites of the default build, in
+sprite order, 2048 digits in all. Each byte holds eight flags, bit 0 first, which
+`gfx.fget` and `gfx.fset` read and write. A file of any other length, or with
+any other character, is skipped, and the flags stay clear.
+
 ## Cart files (`.dithr`)
 
 A cart file is the whole cart in one file, for sharing and running:
@@ -350,8 +409,8 @@ it again.
 ## Persistence
 
 Carts can store key-value data via `cart.save()` / `cart.load()` and numeric
-slots via `cart.dset()` / `cart.dget()`. Saved data persists across sessions
-on native builds.
+slots via `cart.dset()` / `cart.dget()`. Saved data persists across sessions,
+on native builds and on the web (see the limits above).
 
 A cart's saves belong to where it is, which the cart can't choose. Natively
 they are kept in `save.json` in the folder
@@ -360,6 +419,10 @@ absolute path: of its `cart.json`, or of its cart file. Two carts with the same
 title keep separate saves, and a cart can't read another's by taking its title.
 Moving or renaming a cart starts it with no saves. A desktop export's saves
 follow its cart file beside the player.
+
+On the web, saves go to the browser's IndexedDB and are kept when the tab closes. A
+cart's saves are keyed by the address of its cart file, so a cart served from a
+different address starts with no saves.
 
 ## Scaffolding a new cart
 
