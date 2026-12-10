@@ -1,5 +1,206 @@
 # Changelog
 
+## 0.10.1
+
+0.10.1 is a security and bug-fix release. Upgrade if you open project folders
+or cart files made by someone else: a stranger's cart could write outside its
+project, run code on your machine through `dithrkit unpack` and
+`npm install`, or make the player use unbounded memory or hang.
+
+### Migrating from 0.10.0
+
+Most carts need no change. Check these if they apply to yours; each is
+described in full below, marked **Breaking**.
+
+- **Files a game writes.** A game may no longer write or delete its own
+  source, `cart.json`, package files, dot folders or `node_modules/`. Keep
+  game data in other files, such as `data/levels.json`.
+- **Sheets.** BMP sprite sheets and 16-bit PNGs are refused. Save the sheet as
+  an 8-bit PNG, or draw it in the editor.
+- **Limits.** A script that runs for more than 5 seconds is stopped; all maps
+  together may hold 64 MiB of tile data; save files over 1 MiB are not loaded.
+- **`sprRot`.** With the default pivot a sprite now turns about its centre, as
+  documented. A sprite drawn at angle 0 moves 5 px up and left; to keep the
+  old place, pass a pivot of `0, 0` and add 1 to x and y.
+- **Tween ids** are no longer slot numbers. Keep the id `tween.start` returns
+  rather than counting slots.
+- **Event names** of 48 bytes or more now throw.
+- **Exports** ship only the files `cart.json` names and `assets/`. Put any
+  other file the game reads under `assets/`.
+- **`dithrkit unpack`** writes a cleaned `package.json` and no lock file, and
+  leaves out unexpected root files. Add your own scripts back after
+  unpacking, and run `npm install`.
+
+### Security
+
+- **Breaking:** a game run from a project folder may not write, delete or
+  export to dot folders, `node_modules/`, `src/`, the folder of its `code`
+  file, or the root `cart.json`, `package.json`, `package-lock.json`,
+  `tsconfig.json` and `eslint.config.js`. It may not write paths with
+  non-ASCII bytes, `~` or Windows device names. Such writes throw a
+  `RangeError` and exports return `false`. The editor is not affected.
+- Reads, lists, writes and deletes from a project folder refuse paths that go
+  through a symbolic link, and `sys.listFiles` / `sys.listDirs` skip links.
+- `sys.writeFile`, the editor's settings and hot-reload undo write a new file
+  and rename it over the old one, so a crash cannot leave half a file and a
+  link cannot redirect the write.
+- On the web, `sys.clipboardGet` returns only text the cart itself set, never
+  the visitor's clipboard.
+- **Breaking:** `dithrkit unpack` trusts nothing a cart says about installing.
+  It never writes a lock file. It rewrites `package.json`, keeping only
+  `name`, `version`, `description`, `private`, `type`, `license`, `author`,
+  the template's own `scripts`, and `dependencies`/`devDependencies` with
+  plain registry versions, ranges or dist-tags. It writes `"gypfile": false`
+  and adds `@dithrkit/sdk` when the cart names none. At the project root it
+  writes only `cart.json`, `package.json`, `tsconfig.json`, README and
+  LICENSE-style notes, `.json`/`.hex`/`.png`/`.wav`/`.ogg` files and the code
+  file `cart.json` names, and prints what it left out. It refuses carts that
+  hold dot files, `node_modules/`, `build/`, `eslint.config.*`,
+  `prettier.config.*`, `package.yaml`, `package.json5`, `binding.gyp`,
+  `pnpm-workspace.yaml` or `bunfig.toml`, or names that end in `.` or a space
+  or hold invisible characters. It refuses a linked destination and unpacks
+  through a staging folder that is checked on disk.
+- `dithrkit build` refuses a `cart.json` whose `code` is outside `dist/` or
+  whose source is outside `src/`, and fails when the bundle reads files from
+  outside the project (packages in `node_modules` are allowed).
+- `dithrkit dev` runs only a TypeScript compiler inside the project's own
+  `node_modules`, and never looks for esbuild in the current folder.
+- **Breaking:** `dithrkit export` ships only the files `cart.json` names and
+  everything under `assets/` (no dot files), prints the list, and removes
+  `editor` and `buildCommand` from the exported `cart.json`.
+- `dithrkit serve` treats a flag without a value, an unknown option or a bad
+  port as an error, so `--host` with no value no longer binds every
+  interface. `--port=<n>` works.
+- `gfx.tilemap` no longer reads freed memory when an element's `valueOf`
+  frees a typed array's buffer.
+- **Breaking:** sprite sheets must be PNG files of at most 4096×4096 pixels
+  and 8 bits a channel. BMP files and 16-bit PNGs are refused.
+- **Breaking:** all of a console's maps together may hold at most 64 MiB of
+  tile data. `map.create`, `map.addLayer` and `map.resize` return `false` (or
+  -1) past that, and map files over it are not loaded.
+- **Breaking:** a callback, event handler, promise job or module evaluation
+  that runs for more than 5 seconds is stopped and shows the error screen,
+  with its stack. The editor is exempt.
+- **Breaking:** save files over 1 MiB are not loaded, and a cart path of 512
+  bytes or more is refused instead of cut short.
+- The CI workflows use a read-only token by default, pin the ccache action and
+  Emscripten, and pass versions and fuzz target names through the
+  environment rather than into shell commands.
+
+### Changed
+
+- **Breaking:** tween and sequence ids carry a generation, so an old handle
+  no longer reads or cancels the tween that reused its slot: `tween.val`
+  returns its default, `tween.done` returns true and `tween.cancel` does
+  nothing. Ids are not slot numbers (the first is 256), and `tween.done`
+  promises resolve with the id.
+- **Breaking:** the default `gfx.sprRot` pivot is the sprite's centre, as
+  documented, and a pivot of -1 means the centre. At angle 0 a sprite used to
+  draw at x+1 to x+8 and now draws at x-4 to x+3.
+- **Breaking:** `evt.on`, `evt.once` and `evt.emit` throw a `RangeError` for
+  names of 48 bytes or more. Handlers for such names never fired.
+- `gfx.sprRot` and `gfx.sprAffine` sample at pixel centres, so half-size
+  draws pick different source pixels.
+- `gfx.tilemap` caps map sides at 4096 and tile sides at 256, draws a
+  `Uint8Array` without copying it, and throws when an element or size throws.
+- `map.addObject` keeps the object's `props`.
+- The frame delta is capped at the larger of 8 fixed steps, 4 target frames
+  and 0.1 s, so a hidden tab, a sleep or a reload no longer hands the cart the
+  whole gap. Console time is a double.
+- Save data is written at the end of the frame in which it changed, and when
+  the window is hidden or the app goes to the background or quits. A failed
+  write is not retried every frame.
+- When the tween pool is full, a new tween takes the slot of the one that
+  finished longest ago.
+- A `--frames N` run exits with an error when the cart stops on one, instead
+  of hanging.
+- Added: `dev.loadMap(path, slot?)` replaces the map in a given slot
+  (editor-only).
+- Added: fuzz targets for PNG import, cart paths and opening a whole cart
+  file, and a test that the SDK and the engine accept and refuse the same
+  sample cart files.
+
+### Fixed
+
+- Hot reload of code with top-level `evt.on` handlers: the new code's
+  handlers are kept and the old ones are released, and a failed reload leaves
+  the old game running with its handlers. A failed reload is tried once per
+  save. Map object props given to the new code survive the reload.
+- Events are delivered, promise jobs run and input ages on pause and error
+  screens, so keys held through a pause are not new presses on resume.
+- A module that throws while it loads, or after a top-level `await`, is
+  reported on the error screen.
+- `sys.listDirs("sub")` returns the same as `sys.listDirs("sub/")`.
+- `gfx.sprRot` and `gfx.sprAffine` draw their full footprint (an 8×8 sprite at
+  scale 2 is 16×16) and no longer repeat column 0 when rotated. An infinite or
+  NaN basis draws nothing instead of filling the screen.
+- `gfx.clip` and `gfx.sspr` with extreme sizes no longer overflow.
+- `tween.start`, `tween.sequence` and `tween.parallel` no longer ignore a
+  failed promise creation, and finished tweens no longer use up the pool.
+- `ui.groupPop` restores the clip in force at the matching push, and
+  `ui.withGroup` at the depth limit no longer pops the caller's group.
+- `synth.set(n, null)` no longer leaves an exception pending.
+- A window size derived from the aspect ratio stays within the limit.
+- Inherited names such as `dithrkit toString` are unknown commands, the web
+  shell escapes `'`, `build --watch` cleans up on Ctrl+C, and the CLI help is
+  up to date.
+- `examples/tilemap` is rebuilt from the editor's own files: a two-layer map,
+  a player, a camera and tile queries. It used to name a sheet that no longer
+  existed.
+- The docs match 0.10: the API reference, `dithr.d.ts`, the architecture,
+  cart format, CLI, building, testing and performance guides, and the README.
+
+Editor:
+
+- Each level saves to its own file, listed in `cart.json` `maps`; choosing a
+  level no longer marks anything dirty or overwrites the first map. Every
+  level file is watched for changes on disk, a renamed level keeps its file,
+  and a new level's file never takes the name of one of the project's files.
+- Closing a dirty code file asks first, Save All saves every dirty file, and
+  quitting keeps unsaved code in `.dithr/`. It is offered back next time, and
+  only to the file it was made to; if that file changed, the editor asks.
+- Ctrl+S skips an unchanged file, keeps CRLF line endings, checks for changes
+  on disk first, and writes back a file that was deleted.
+- Undoing a layer delete restores the layer where it was, with its objects,
+  their props and its visibility. Undoing a resize restores layers narrower
+  than the map.
+- Sprite undo and redo mark the sheet for saving; a floating selection is put
+  down before quit, Play and tab changes; map resize is undoable; SFX undo no
+  longer crosses slots; Escape reverts a stroke.
+- The editor says so when a map resize is refused or a map file does not
+  load whole, and never saves over such a file.
+- An exception in the editor is shown in the console panel instead of
+  stopping it, and bad names in `cart.json`, `sfx.json` and `music.json` no
+  longer throw.
+- Questions are not answered by typing or by a key already held.
+- The file browser lists only the open folder; find-previous and matches at
+  the cursor work; non-ASCII text no longer misaligns the cursor; Ctrl+Shift+
+  Delete deletes a music row, and row inserts, deletes and undo keep pattern
+  names; reloading `sfx.json` keeps its size; asset names are re-read when
+  `cart.json` changes.
+
+### Performance
+
+- The host converts the palette straight to ARGB, removing a full pass over
+  the screen, and the overlay is combined by mask: an editor frame at 800×450
+  takes 138 µs instead of 194 µs, and about 790 µs instead of 935 µs at
+  1920×1080.
+- `map.draw` visits only the columns that can reach the clip rectangle.
+- `gfx.sprAffine` with a shrunk or skewed basis is about 20% faster (52 ns to
+  41 ns for an 8×8 sprite); `gfx.sprRot` costs the same despite drawing its
+  full footprint.
+- `cart.save`, `cart.dset` and `cart.delete` write the save file once per frame
+  instead of on every call.
+- Editor: typing in a 5000-line file takes 5.7 ms a frame instead of 279 ms
+  (debug build, 800×450): the code view makes tokens only for the lines shown
+  and keeps them while a line is unchanged.
+- Editor: the map tab at zoom 1 (128×128 map, 2 layers) takes 1.3 ms a frame
+  instead of 8.0 ms, with one `map.draw` per layer, for carts with 8 px tiles.
+- Editor: the console panel with 500 messages takes 3.3 ms a frame instead of
+  4.5 ms, as its rows are rebuilt only when the entries or width change.
+- Editor: the tile picker uses one content window per block of rows, and the
+  minimap is redrawn only when the map changes.
+
 ## 0.10.0
 
 ### Migrating from 0.9
@@ -31,6 +232,11 @@ marked **Breaking**.
   export is a player page beside `<title>.dithr`, not `dithr.data`; a desktop
   export is the player beside `<title>.dithr`, not a `cart/` folder. Custom web
   shells keep working through `{{{ DITHR_SCRIPTS }}}`.
+- **Audio settings.** `audio.frequency` and `audio.buffer` are gone from
+  `sys.config()`; the synth always runs at 44100 Hz.
+- **Frame rate.** The player runs at `timing.fps` (default 60) rather than as
+  fast as it can, so a cart that timed itself by frames runs at that rate.
+- **`create --ts`** is now an error: every new project is TypeScript.
 - **Saves.** A cart's saves are kept by where the cart is, in
   `<title>-<hash>` rather than `<title>`, so saves from 0.9 are not found. A
   player who wants them can copy the old folder's files into the new one (see
