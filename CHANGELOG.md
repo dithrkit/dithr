@@ -1,15 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- `_fixedUpdate` runs the nearest whole number of steps a frame, carrying
-  the rest, instead of every whole step that has built up. When `ups`
-  equals `fps`, the cart now gets one step a frame where frames are uneven,
-  where it used to get 0, 2, 0, 2. 60 fps on a 144 Hz display is such a
-  case: frames there last two or three refreshes. Moving objects no longer
-  stutter there.
+## 0.12.0
 
 ### Added
 
@@ -33,6 +24,22 @@
   `src/pico8.lua.txt` to port by hand. It warns about what does not convert,
   such as custom instruments, filter settings and sound effect speeds above
   32, and refuses `.p8.png` pictures.
+
+### Changed
+
+- `_fixedUpdate` runs the nearest whole number of steps a frame, carrying
+  the rest, instead of every whole step that has built up. When `ups`
+  equals `fps`, the cart now gets one step a frame where frames are uneven,
+  where it used to get 0, 2, 0, 2. 60 fps on a 144 Hz display is such a
+  case: frames there last two or three refreshes. Moving objects no longer
+  stutter there.
+- On the desktop the window now waits for the display's refresh before
+  showing a frame (vsync), as on the web, so a 60 fps cart on a 60 Hz display
+  no longer doubles or drops a frame every few seconds. The game still runs
+  at `timing.fps`, up to the display's refresh rate. `display.vsync: false` in cart.json turns it off, and
+  `sys.vsync()` and `sys.setVsync()` read and change it at run time, so a
+  game can offer it as an option. When the driver does not wait, or the
+  window is hidden, a timer paces frames as before.
 
 ### Fixed
 
@@ -61,6 +68,19 @@
 - `dithrkit create my-game --help` (and `npm create @dithrkit my-game -- --help`)
   shows the usage text. It printed "Unknown option: --help" when `--help` or
   `-h` came after the project name.
+- Frame times reached the cart with the jitter of the frame-rate limiter, so
+  at 60 fps `sys.delta()` varied between about 16.2 and 17.1 ms and
+  `sys.drawFps` flickered between 59 and 60. A frame time within 2 ms of a
+  whole number of frames at the target rate is now handed out as exactly
+  that, and the difference is carried to the next frame, so `sys.time()`
+  still follows the clock. `_fixedUpdate` at the same rate as the frames now
+  runs once per frame instead of 0 or 2 times on a late or early one.
+- `sys.drawFps` rounds the frame rate instead of truncating it.
+- `sys.drawFps` averaged 1 / frame time, which reads high whenever frames
+  differ in length: 60 fps on a 144 Hz display, where frames last 2 or 3
+  refreshes, showed 62 or more. Its label now counts frames over each
+  second and changes only between them, and its graph follows the inverse
+  of the average frame time.
 
 ### Performance
 
@@ -154,19 +174,6 @@
 
 ### Fixed
 
-- Frame times reached the cart with the jitter of the frame-rate limiter, so
-  at 60 fps `sys.delta()` varied between about 16.2 and 17.1 ms and
-  `sys.drawFps` flickered between 59 and 60. A frame time within 2 ms of a
-  whole number of frames at the target rate is now handed out as exactly
-  that, and the difference is carried to the next frame, so `sys.time()`
-  still follows the clock. `_fixedUpdate` at the same rate as the frames now
-  runs once per frame instead of 0 or 2 times on a late or early one.
-- `sys.drawFps` rounds the frame rate instead of truncating it.
-- `sys.drawFps` averaged 1 / frame time, which reads high whenever frames
-  differ in length: 60 fps on a 144 Hz display, where frames last 2 or 3
-  refreshes, showed 62 or more. Its label now counts frames over each
-  second and changes only between them, and its graph follows the inverse
-  of the average frame time.
 - `gfx.sprBatch` ignored the `gfx.fillp` pattern, so a batch drew solid where
   `gfx.spr` drew the pattern. A batch under a fill pattern now draws like
   `gfx.spr`, at that speed.
@@ -270,13 +277,6 @@
 
 ### Changed
 
-- On the desktop the window now waits for the display's refresh before
-  showing a frame (vsync), as on the web, so a 60 fps cart on a 60 Hz display
-  no longer doubles or drops a frame every few seconds. The game still runs
-  at `timing.fps`, up to the display's refresh rate. `display.vsync: false` in cart.json turns it off, and
-  `sys.vsync()` and `sys.setVsync()` read and change it at run time, so a
-  game can offer it as an option. When the driver does not wait, or the
-  window is hidden, a timer paces frames as before.
 - The environment variable `DITHR_SAVE_DIR` names a folder for every cart's
   saves, in place of the user settings folder. The engine's own tests set it,
   so running them no longer leaves save folders in
