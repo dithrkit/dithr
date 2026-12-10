@@ -747,6 +747,13 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_FALSE;
     }
 
+    // All maps together stay within the tile data budget
+    if ((size_t)wid * (size_t)hgt * sizeof(int32_t) >
+        DTR_MAP_TILE_BUDGET -
+            SDL_min(dtr_cart_map_tile_bytes(con->cart, -1), DTR_MAP_TILE_BUDGET)) {
+        return JS_FALSE;
+    }
+
     name = NULL;
     if (argc >= 3 && JS_IsString(argv[2])) {
         name = prv_arg_str(ctx, argv[2]);
@@ -807,6 +814,7 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
 
 static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    dtr_console_t   *con;
     dtr_map_level_t *level;
     int32_t          new_w;
     int32_t          new_h;
@@ -818,6 +826,7 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_FALSE;
     }
 
+    con   = dtr_api_get_console(ctx);
     level = prv_get_level(ctx, argc, argv, 2);
     if (level == NULL) {
         return JS_FALSE;
@@ -828,6 +837,27 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     if (new_w <= 0 || new_h <= 0 || new_w > 4096 || new_h > 4096) {
         return JS_FALSE;
+    }
+
+    // Growing the layers must keep every map within the tile data budget
+    {
+        size_t   used;
+        size_t   grown;
+        size_t   freed;
+        uint64_t layers_new;
+
+        used       = dtr_cart_map_tile_bytes(con->cart, -1);
+        freed      = dtr_map_level_tile_bytes(level);
+        layers_new = 0;
+        for (int32_t li = 0; li < level->layer_count; ++li) {
+            if (level->layers[li].is_tile_layer && level->layers[li].tiles != NULL) {
+                layers_new += 1;
+            }
+        }
+        grown = (size_t)layers_new * (size_t)new_w * (size_t)new_h * sizeof(int32_t);
+        if (used - freed + grown > DTR_MAP_TILE_BUDGET) {
+            return JS_FALSE;
+        }
     }
 
     for (int32_t li = 0; li < level->layer_count; ++li) {
@@ -893,6 +923,13 @@ static JSValue js_map_add_layer(JSContext *ctx, JSValueConst this_val, int argc,
     }
 
     if (level->layer_count >= CONSOLE_MAX_MAP_LAYERS) {
+        return JS_NewInt32(ctx, -1);
+    }
+
+    // All maps together stay within the tile data budget
+    if ((size_t)level->width * (size_t)level->height * sizeof(int32_t) >
+        DTR_MAP_TILE_BUDGET -
+            SDL_min(dtr_cart_map_tile_bytes(con->cart, -1), DTR_MAP_TILE_BUDGET)) {
         return JS_NewInt32(ctx, -1);
     }
 

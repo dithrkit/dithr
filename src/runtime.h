@@ -32,6 +32,12 @@ struct dtr_runtime {
     JSAtom atom_save;
     JSAtom atom_restore;
 
+    // Time limit for one callback or module evaluation (see dtr_runtime_watch_begin)
+    uint32_t budget_ms;   /**< 0 turns the limit off */
+    uint64_t deadline_ms; /**< SDL_GetTicks() value to stop at; 0 while idle */
+    int32_t  watch_depth;
+    bool     timed_out;
+
     // Error overlay state
     bool    error_active;
     char    error_msg[DTR_ERROR_MSG_LEN];
@@ -122,6 +128,34 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt);
  * \return          Parsed JS value (caller must JS_FreeValue)
  */
 JSValue dtr_runtime_parse_json(dtr_runtime_t *rt, const char *json, size_t len);
+
+/** Default time one callback or module evaluation may run, in milliseconds */
+#define DTR_RUNTIME_DEFAULT_BUDGET_MS 5000
+
+/**
+ * \brief           Set how long one callback or module evaluation may run
+ *
+ * Past the budget, QuickJS stops the script and the error screen shows. The
+ * clock is SDL_GetTicks(), which also works under WASM. The editor program
+ * is exempt.
+ *
+ * \param[in]       rt: Runtime
+ * \param[in]       budget_ms: Milliseconds; 0 turns the limit off
+ */
+void dtr_runtime_set_time_budget(dtr_runtime_t *rt, uint32_t budget_ms);
+
+/**
+ * \brief           Start timing a run of script code (calls nest; the outermost starts the clock)
+ *
+ * dtr_runtime_eval, dtr_runtime_call and dtr_runtime_call_argv do this
+ * themselves; use it around other direct calls into the context.
+ */
+void dtr_runtime_watch_begin(dtr_runtime_t *rt);
+
+/**
+ * \brief           Stop timing started by dtr_runtime_watch_begin
+ */
+void dtr_runtime_watch_end(dtr_runtime_t *rt);
 
 /**
  * \brief           Clear the error state and resume execution

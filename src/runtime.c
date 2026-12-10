@@ -180,6 +180,13 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
     }
 
     JS_FreeValue(rt->ctx, exc);
+    if (rt->timed_out) {
+        SDL_snprintf(rt->error_msg,
+                     DTR_ERROR_MSG_LEN,
+                     "Script ran for more than %u seconds without returning",
+                     (unsigned)((rt->budget_ms + 999) / 1000));
+        rt->timed_out = false;
+    }
     rt->error_active = true;
 
     SDL_Log("JS Error (line %d): %s", rt->error_line, rt->error_msg);
@@ -459,6 +466,55 @@ static bool prv_code_is_module(const char *code, size_t len)
 // Create / destroy
 // ------------------------------------------------------------------
 
+/**
+ * \brief           QuickJS interrupt handler: stop a script that outlives its budget
+ */
+static int prv_interrupt(JSContext *jsctx, void *opaque)
+{
+    dtr_runtime_t *rt = (dtr_runtime_t *)opaque;
+
+    (void)jsctx;
+    if (rt->deadline_ms == 0 || (rt->console != NULL && rt->console->is_editor)) {
+        return 0;
+    }
+    if (SDL_GetTicks() >= rt->deadline_ms) {
+        rt->timed_out = true;
+        return 1;
+    }
+    return 0;
+}
+
+void dtr_runtime_set_time_budget(dtr_runtime_t *rt, uint32_t budget_ms)
+{
+    if (rt != NULL) {
+        rt->budget_ms = budget_ms;
+    }
+}
+
+void dtr_runtime_watch_begin(dtr_runtime_t *rt)
+{
+    if (rt == NULL) {
+        return;
+    }
+    if (rt->watch_depth == 0 && rt->budget_ms != 0) {
+        // Never 0: that value means idle
+        rt->deadline_ms = SDL_GetTicks() + rt->budget_ms + 1;
+        rt->timed_out   = false;
+    }
+    rt->watch_depth += 1;
+}
+
+void dtr_runtime_watch_end(dtr_runtime_t *rt)
+{
+    if (rt == NULL || rt->watch_depth == 0) {
+        return;
+    }
+    rt->watch_depth -= 1;
+    if (rt->watch_depth == 0) {
+        rt->deadline_ms = 0;
+    }
+}
+
 dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t stack_kb)
 {
     dtr_runtime_t *rt;
@@ -468,7 +524,8 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
         return NULL;
     }
 
-    rt->console = con;
+    rt->console   = con;
+    rt->budget_ms = DTR_RUNTIME_DEFAULT_BUDGET_MS;
 
     rt->rt = JS_NewRuntime();
     if (rt->rt == NULL) {
@@ -479,6 +536,8 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
     // Apply memory limits
     JS_SetMemoryLimit(rt->rt, (size_t)heap_mb * 1024 * 1024);
     JS_SetMaxStackSize(rt->rt, (size_t)stack_kb * 1024);
+
+    JS_SetInterruptHandler(rt->rt, prv_interrupt, rt);
 
     rt->ctx = JS_NewContext(rt->rt);
     if (rt->ctx == NULL) {
@@ -544,7 +603,7 @@ void dtr_runtime_destroy(dtr_runtime_t *rt)
 // Eval
 // ------------------------------------------------------------------
 
-bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const char *filename)
+static bool prv_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const char *filename)
 {
     JSValue result;
     bool    is_module;
@@ -568,6 +627,13 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
         // Execute the compiled module
         result = JS_EvalFunction(rt->ctx, result);
         if (JS_IsException(result)) {
+            dtr_runtime_capture_exception(rt);
+            JS_FreeValue(rt->ctx, result);
+            return false;
+        }
+        // A module's evaluation is a promise: a throw (or the time limit) rejects it
+        if (JS_PromiseState(rt->ctx, result) == JS_PROMISE_REJECTED) {
+            JS_Throw(rt->ctx, JS_PromiseResult(rt->ctx, result));
             dtr_runtime_capture_exception(rt);
             JS_FreeValue(rt->ctx, result);
             return false;
@@ -620,6 +686,16 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
     return true;
 }
 
+bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const char *filename)
+{
+    bool ok;
+
+    dtr_runtime_watch_begin(rt);
+    ok = prv_runtime_eval(rt, code, len, filename);
+    dtr_runtime_watch_end(rt);
+    return ok;
+}
+
 // ------------------------------------------------------------------
 // Call global function by atom
 // ------------------------------------------------------------------
@@ -644,7 +720,9 @@ bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
         return true;
     }
 
+    dtr_runtime_watch_begin(rt);
     result = JS_Call(rt->ctx, func, global, 0, NULL);
+    dtr_runtime_watch_end(rt);
     if (JS_IsException(result)) {
         dtr_runtime_capture_exception(rt);
         JS_FreeValue(rt->ctx, result);
@@ -682,7 +760,9 @@ bool dtr_runtime_call_argv(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *ar
         return true;
     }
 
+    dtr_runtime_watch_begin(rt);
     result = JS_Call(rt->ctx, func, global, argc, argv);
+    dtr_runtime_watch_end(rt);
     if (JS_IsException(result)) {
         dtr_runtime_capture_exception(rt);
         JS_FreeValue(rt->ctx, result);
@@ -705,6 +785,7 @@ void dtr_runtime_drain_jobs(dtr_runtime_t *rt)
 {
     JSContext *pctx;
 
+    dtr_runtime_watch_begin(rt);
     for (;;) {
         int32_t err;
 
@@ -716,6 +797,7 @@ void dtr_runtime_drain_jobs(dtr_runtime_t *rt)
             break;
         }
     }
+    dtr_runtime_watch_end(rt);
 }
 
 // ------------------------------------------------------------------

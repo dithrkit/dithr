@@ -426,7 +426,14 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     con->watch_assets = true;
 #endif
 
-    // Store cart path for restart support
+    // Store cart path for restart support; a path that does not fit is refused, not cut short
+    if (SDL_strlen(cart_path) >= sizeof(con->cart_path)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Cannot open the cart: its path is longer than %d bytes",
+                     (int)sizeof(con->cart_path) - 1);
+        prv_console_cleanup(con);
+        return NULL;
+    }
     SDL_strlcpy(con->cart_path, cart_path, sizeof(con->cart_path));
 
     // --- Cart (create + defaults) ---
@@ -486,7 +493,10 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
             if (sep != NULL) {
                 base_len = (size_t)(sep - cart_path + 1);
                 if (base_len >= sizeof(con->cart->base_path)) {
-                    base_len = sizeof(con->cart->base_path) - 1;
+                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                                 "Cannot open the cart: its folder path is too long");
+                    prv_console_cleanup(con);
+                    return NULL;
                 }
                 SDL_memcpy(con->cart->base_path, cart_path, base_len);
                 con->cart->base_path[base_len] = '\0';
@@ -1570,6 +1580,11 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
                             con->cart->sprites.tile_h,
                             &level)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map: %s", path);
+        level = NULL;
+    } else if (dtr_cart_map_tile_bytes(con->cart, idx) + dtr_map_level_tile_bytes(level) >
+               DTR_MAP_TILE_BUDGET) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map (too much tile data): %s", path);
+        dtr_map_level_destroy(level, con->runtime->ctx);
         level = NULL;
     } else if (level->name[0] == '\0') {
         SDL_snprintf(level->name, sizeof(level->name), "map_%d", (int)idx);

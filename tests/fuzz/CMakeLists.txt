@@ -7,6 +7,9 @@
 # Run:
 #   ./build/fuzz/tests/fuzz/fuzz_cart_import corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_cart_zip   corpus/ -max_len=65536
+#   ./build/fuzz/tests/fuzz/fuzz_import_png corpus/ -max_len=65536
+#   ./build/fuzz/tests/fuzz/fuzz_cart_paths corpus/ -max_len=2048
+#   ./build/fuzz/tests/fuzz/fuzz_console_open corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_runtime    corpus/ -max_len=4096
 #   ./build/fuzz/tests/fuzz/fuzz_map_json   corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_synth_json corpus/ -max_len=65536
@@ -59,6 +62,9 @@ endfunction()
 
 dtr_add_fuzz_target(fuzz_cart_import fuzz_cart_import.c)
 dtr_add_fuzz_target(fuzz_cart_zip    fuzz_cart_zip.c)
+dtr_add_fuzz_target(fuzz_import_png  fuzz_import_png.c)
+dtr_add_fuzz_target(fuzz_cart_paths  fuzz_cart_paths.c)
+dtr_add_fuzz_target(fuzz_console_open fuzz_console_open.c)
 dtr_add_fuzz_target(fuzz_map_json    fuzz_map_json.c)
 dtr_add_fuzz_target(fuzz_synth_json  fuzz_synth_json.c)
 dtr_add_fuzz_target(fuzz_palette_hex fuzz_palette_hex.c)

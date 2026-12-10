@@ -117,11 +117,48 @@ static void test_png_round_trip(void)
     DTR_PASS();
 }
 
-static void test_bmp_round_trip(void)
+static void test_bmp_refused(void)
 {
-    prv_check_image_round_trip(false);
+    const char  *path = "_test_refused.png";
+    SDL_Surface *src;
+    uint8_t     *pixels;
+    int32_t      w = 1;
+    int32_t      h = 1;
+
+    src = SDL_CreateSurface(3, 2, SDL_PIXELFORMAT_RGBA32);
+    DTR_ASSERT(src != NULL);
+    DTR_ASSERT(SDL_SaveBMP(src, path));
+    SDL_DestroySurface(src);
+
+    pixels = dtr_import_png(path, &w, &h);
+    remove(path);
+
+    DTR_ASSERT(pixels == NULL);
+    DTR_ASSERT_EQ_INT(w, 0);
+    DTR_ASSERT_EQ_INT(h, 0);
     DTR_PASS();
 }
+
+static void test_png_header_oversize_refused(void)
+{
+    // A PNG signature and IHDR declaring 8192x8192, with nothing after it
+    static const uint8_t big[24] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0,    13,
+                                    'I',  'H', 'D', 'R', 0,    0,    0x20, 0x00, 0, 0, 0x20, 0x00};
+    uint8_t             *pixels;
+    int32_t              w = 1;
+    int32_t              h = 1;
+
+    pixels = dtr_import_png_mem(big, sizeof(big), &w, &h);
+    DTR_ASSERT(pixels == NULL);
+    DTR_ASSERT_EQ_INT(w, 0);
+    DTR_ASSERT_EQ_INT(h, 0);
+
+    // The same bytes with BMP content in memory
+    pixels = dtr_import_png_mem("BM\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 24, &w, &h);
+    DTR_ASSERT(pixels == NULL);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 
 int main(int argc, char *argv[])
@@ -135,7 +172,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_png_missing_file);
     DTR_RUN_TEST(test_png_corrupt_file);
     DTR_RUN_TEST(test_png_round_trip);
-    DTR_RUN_TEST(test_bmp_round_trip);
+    DTR_RUN_TEST(test_bmp_refused);
+    DTR_RUN_TEST(test_png_header_oversize_refused);
 
     DTR_TEST_END();
 }

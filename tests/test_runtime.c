@@ -6,6 +6,7 @@
 #include "runtime.h"
 #include "test_harness.h"
 
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -665,6 +666,48 @@ static void test_memory_limit(void)
     DTR_PASS();
 }
 
+static void test_time_budget_stops_loops(void)
+{
+    dtr_runtime_t *rt;
+    const char    *code;
+    uint64_t       start;
+
+    rt = prv_make_rt();
+    DTR_ASSERT_NOT_NULL(rt);
+    dtr_runtime_set_time_budget(rt, 100);
+
+    // A module that never finishes evaluating
+    code  = "export const x = 1;\nfor (;;) {}";
+    start = SDL_GetTicks();
+    DTR_ASSERT(!dtr_runtime_eval(rt, code, strlen(code), "<loop>"));
+    DTR_ASSERT(SDL_GetTicks() - start < 4000);
+    DTR_ASSERT(rt->error_active);
+    DTR_ASSERT(strstr(rt->error_msg, "without returning") != NULL);
+
+    // A callback that never returns; try/catch does not get in the way
+    dtr_runtime_clear_error(rt);
+    code = "globalThis._update = () => { for (;;) { try { for (;;) {} } catch (e) {} } };";
+    DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<cb>"));
+    start = SDL_GetTicks();
+    DTR_ASSERT(!dtr_runtime_call(rt, rt->atom_update));
+    DTR_ASSERT(SDL_GetTicks() - start < 4000);
+    DTR_ASSERT(rt->error_active);
+
+    // The clock restarts with each call: a short callback after a slow one is fine
+    dtr_runtime_clear_error(rt);
+    code = "globalThis._update = () => {};";
+    DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<ok>"));
+    DTR_ASSERT(dtr_runtime_call(rt, rt->atom_update));
+
+    // A budget of 0 turns the limit off (a loop that ends by itself)
+    dtr_runtime_set_time_budget(rt, 0);
+    code = "var n = 0; while (n < 3000000) { n++; }";
+    DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<free>"));
+
+    dtr_runtime_destroy(rt);
+    DTR_PASS();
+}
+
 static void test_stack_overflow(void)
 {
     dtr_runtime_t *rt;
@@ -758,6 +801,7 @@ int main(int argc, char *argv[])
     // Memory & stack limits
     DTR_RUN_TEST(test_memory_limit);
     DTR_RUN_TEST(test_stack_overflow);
+    DTR_RUN_TEST(test_time_budget_stops_loops);
 
     // Bytecode cache
     DTR_RUN_TEST(test_bc_cache_clear_idempotent);
