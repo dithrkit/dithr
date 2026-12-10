@@ -136,6 +136,10 @@
   edited.
 - **Breaking:** renaming a sound in the editor's SFX tab is F2, not N. N is
   a piano key, and now plays and enters its note like the others.
+- A build from source stops at configure if the SDL3 or QuickJS-NG tag it
+  fetched is not at the commit recorded in `CMakeLists.txt`. QuickJS-NG's own
+  interpreter and test programs are no longer built. CI fetches the
+  Emscripten SDK at a fixed commit and runs GitHub's actions by commit.
 
 ## 0.10.1
 
