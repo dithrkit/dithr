@@ -28,6 +28,20 @@ const INVISIBLE =
     /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8]|[\u{e0000}-\u{e0fff}]/u;
 
 /**
+ * Whether a path segment is a Windows device name, with or without an
+ * extension ("nul", "NUL.txt", "com1.png", "nul .txt"). Mirrors
+ * prv_reserved_name in src/cart_fs.c: the part before the first dot, without
+ * trailing spaces, compared without regard to case.
+ *
+ * @param {string} segment
+ */
+function isDeviceName(segment) {
+    const dot = segment.indexOf(".");
+    const stem = (dot === -1 ? segment : segment.slice(0, dot)).replace(/ +$/, "");
+    return /^(?:con|prn|aux|nul|conin\$|conout\$|clock\$|(?:com|lpt)[1-9])$/i.test(stem);
+}
+
+/**
  * Why the engine would refuse an entry name, or null if it accepts it.
  * Mirrors dtr_cart_zip_name_ok in src/cart_zip.c, and refuses more: names that
  * some file systems read as another name (a trailing dot or space, invisible
@@ -50,7 +64,9 @@ function nameProblem(name) {
         if (segment === "" || segment === ".") return "has an empty or . folder";
         // Windows drops a trailing dot or space, so "build." is "build" there
         if (/[. ]$/.test(segment)) return "has a name ending in . or a space";
+        if (isDeviceName(segment)) return "has a name Windows reserves for a device";
     }
+    if (/[<>"|?*]/.test(name)) return 'has a character Windows forbids (< > " | ? *)';
     if (INVISIBLE.test(name)) return "has an invisible character";
     return null;
 }
@@ -235,6 +251,7 @@ function cartFileName(title) {
 }
 
 module.exports = {
+    isDeviceName,
     CART_FORMAT,
     cartFileList,
     cartFileName,

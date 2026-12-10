@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### Security
+
+- `dithrkit export` and `export --init-shell` no longer write through
+  symbolic links. A project folder from someone else could hold a link where
+  an output file belongs (`build/web/index.html` pointing at a file in your
+  home folder), and the export overwrote what the link pointed to. A link
+  where an output file belongs is now replaced by the new file.
+- **Breaking:** `export` refuses an output folder inside the project that is,
+  or sits under, a symbolic link. To export through a linked `build/`, pass
+  `--out` with a folder outside the project.
+- A cart no longer packs files reached through a linked folder inside the
+  project (`"sprites": "data/secret"` with `data` a link). The WASM stage and
+  watch tools follow the same rule.
+- `dithrkit serve` and the WASM dev servers no longer hand out files reached
+  through a link.
+- **Breaking:** `serve` and the dev servers answer 403 to a request whose
+  `Host` header does not name this machine (`localhost`, `127.0.0.1`,
+  `[::1]`, or the address given with `--host`), which is how a web page on
+  another site reads a local server (DNS rebinding). Reaching the server by
+  a host name on your network stops working; use its IP address.
+- **Breaking:** `web.shell` in `cart.json` must be a file inside the project,
+  not reached through a link. `--web-shell <path>` on the command line is
+  not restricted.
+- **Breaking:** `dithrkit unpack` and cart export refuse files named like
+  Windows devices (`NUL`, `COM1`, `aux.txt`, and so on) and names holding
+  `< > " | ? *`, as the engine already does for files a game writes.
+- The `cd` line `dithrkit unpack` prints is quoted, so a cart file named
+  `$(command).dithr` cannot put a command in a line you paste.
+
 ### Fixed
 
 - The editor no longer saves over a project file it could not load. A
@@ -23,6 +52,8 @@
   the code tab took it for unsaved edits to the file's text.
 - An asset file saved from the editor's code tab is loaded into its editor
   at once, as one changed by another program is.
+- `dithrkit serve` and the WASM dev servers answer 500 when a file cannot be
+  read, instead of stopping with an unhandled error.
 
 ### Changed
 

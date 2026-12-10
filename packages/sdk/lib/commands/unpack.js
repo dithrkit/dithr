@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { CART_FORMAT, foldName, isExcluded } = require("../cart-files.js");
 const { formatJson } = require("../json-format.js");
+const { quoteForCd } = require("../shell-quote.js");
 const { rewritePackageJson, TEMPLATE_SCRIPTS } = require("../package-rewrite.js");
 const { version: SDK_VERSION } = require("../../package.json");
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
@@ -271,7 +272,11 @@ for (const line of leftOut) console.log(`  ${line}`);
 if (leftOut.length > 0) console.log("");
 console.log("Before installing anything, read package.json: an install can run its scripts.");
 console.log("Then:");
-console.log(`  cd ${shown.includes(" ") ? JSON.stringify(shown) : shown}`);
+// The name comes from the cart file's name: quote it, never paste it as it is
+const cdTarget = quoteForCd(shown);
+console.log(
+    cdTarget === null ? `  (open the folder ${JSON.stringify(shown)})` : `  cd ${cdTarget}`,
+);
 console.log("  npm install");
 // Never a bare `npx dithrkit`: without the SDK installed, npx could fetch the
 // registry's package of that name

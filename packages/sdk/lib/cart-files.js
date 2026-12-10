@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { formatJson } = require("./json-format.js");
+const { findLink } = require("./safe-path.js");
 
 // cart.json keys whose values are not runtime file references. Carts made
 // before 0.10 may still carry a buildCommand, which nothing runs any more.
@@ -54,7 +55,12 @@ function isRegularFile(fullPath) {
 
 function addFile(root, files, relativePath) {
     const fullPath = path.resolve(root, relativePath);
-    if (!isWithin(root, fullPath) || !isRegularFile(fullPath)) {
+    // A link in any folder of the path would reach files outside the cart
+    if (
+        !isWithin(root, fullPath) ||
+        findLink(root, fullPath) !== null ||
+        !isRegularFile(fullPath)
+    ) {
         return false;
     }
     files.add(toPosix(path.relative(root, fullPath)));

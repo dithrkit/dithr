@@ -128,6 +128,13 @@ dithrkit serve 3000
 An option with no value, an unknown option or a port outside 1-65535 is an
 error; `serve` never falls back to a default address.
 
+`serve` answers only requests whose `Host` header names this machine
+(`localhost`, `127.0.0.1`, `[::1]`, or the address given with `--host`); any
+other gets 403, so a web page on another origin cannot read the export through
+your browser. With `--host 0.0.0.0` (or `::`) it also answers requests that
+name an address as a number. It never serves a file reached through a symbolic
+link, and answers 500 for a file it cannot read.
+
 ### `dithrkit export`
 
 Build the cart's code, then export the cart for distribution.
@@ -154,6 +161,15 @@ dithrkit export --desktop          # standalone executable
 | `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart               |
 | `--force`            | Overwrite or replace shell configuration during `--init-shell`                  |
 
+**Export never writes through a symbolic link.** When the output folder is
+inside the project (the default `build/...`, or an `--out` there), export
+refuses it if the folder, or any folder above it up to the project, is a
+symbolic link. An `--out` folder outside the project is your own choice and is
+allowed. Every file is written under a temporary name and renamed into place,
+so a link where an output file belongs is replaced by the new file, and what it
+pointed to is left alone. `--init-shell` does the same for `web/shell.html` and
+`cart.json`.
+
 **Export builds first.** It bundles `src/` with the same esbuild call
 `dithrkit dev` and `dithrkit build` make, rather than trusting what an earlier
 build left in `dist/`. A failed build stops the export. Type errors don't, as in
@@ -168,7 +184,8 @@ sheet, map and sound files) and everything under `assets/`, and the project's
 `src/`, `tsconfig.json`, `package.json` and `package-lock.json`. A file beside
 `cart.json` that it doesn't name is left out: reference it from `cart.json` or
 move it under `assets/` to ship it. Export prints the list of files it ships.
-It never holds dot files, `node_modules/`, `build/` or symbolic links, and the
+It never holds dot files, `node_modules/`, `build/` or symbolic links (a file
+whose path passes through a linked folder is left out too), and the
 exported `cart.json` has no `editor` section or `buildCommand`. Export refuses a cart the
 player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
@@ -213,6 +230,10 @@ is:
 --web-shell > cart.json web.shell > SDK default
 ```
 
+A `web.shell` from `cart.json` must be a file inside the project, not reached
+through a symbolic link; export refuses any other. A path given with
+`--web-shell` is yours to choose and is not restricted.
+
 ### `dithrkit unpack`
 
 Make a project folder from an open cart file, to work on it in the editor.
@@ -228,7 +249,12 @@ files moved in). Unpack checks the whole file as the player does before writing
 anything, writes the cart's files, and creates `.dithr/` for the editor. It
 refuses a sealed cart, a cart with a newer `cartFormat` than this `dithrkit`
 knows, a cart that holds dot files, `node_modules/` or `build/`, a
-destination that is a symbolic link, and a folder with anything in it.
+destination that is a symbolic link, and a folder with anything in it. It also
+refuses a file name Windows cannot hold, on every system, so a cart stays
+portable: a device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`,
+with or without an extension, in any folder name) or one of the characters
+`< > " | ? *`. The `cd` line it prints quotes the folder name for the shell
+unless it is made of letters, digits, `.`, `_`, `/` and `-`.
 
 What `npm install` fetches and runs is set by `package.json` and the lock file,
 so unpack trusts neither. It never writes a lock file (`package-lock.json`,

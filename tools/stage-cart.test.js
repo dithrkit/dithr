@@ -78,3 +78,28 @@ test("stageCart rejects entry points outside the cart", (t) => {
 
     assert.throws(() => stageCart(sourceDir, path.join(root, "output")), /outside the cart/);
 });
+
+test(
+    "stageCart does not copy a file reached through a linked folder",
+    { skip: process.platform === "win32" },
+    (t) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-stage-link-"));
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+        const sourceDir = path.join(root, "source");
+        const secret = path.join(root, "secret");
+        fs.mkdirSync(path.join(sourceDir, "dist"), { recursive: true });
+        fs.mkdirSync(secret);
+        fs.writeFileSync(path.join(secret, "id_rsa"), "private");
+        fs.symlinkSync(secret, path.join(sourceDir, "data"));
+        fs.writeFileSync(
+            path.join(sourceDir, "cart.json"),
+            JSON.stringify({ code: "dist/main.js", sprites: "data/id_rsa" }),
+        );
+        fs.writeFileSync(path.join(sourceDir, "dist", "main.js"), "game");
+
+        const outputDir = path.join(root, "output");
+        stageCart(sourceDir, outputDir);
+        assert.ok(!fs.existsSync(path.join(outputDir, "data")));
+        assert.ok(fs.existsSync(path.join(outputDir, "dist", "main.js")));
+    },
+);

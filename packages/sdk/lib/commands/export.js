@@ -7,6 +7,7 @@ const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
 const { writeDesktopExport } = require("../desktop-export.js");
+const { copyFileSafe, prepareOutDir, writeFileSafe } = require("../safe-path.js");
 const {
     initializeShell,
     renderShell,
@@ -153,9 +154,14 @@ function exportCart(cart, out) {
         }
         process.exit(1);
     }
-    fs.mkdirSync(out, { recursive: true });
     const file = path.join(out, cartFileName(cart.title));
-    fs.writeFileSync(file, data);
+    try {
+        prepareOutDir(path.dirname(cartJson), out);
+        writeFileSafe(file, data);
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
     const shown = path.relative(process.cwd(), file);
     console.log(`Cart file created: ${shown.startsWith("..") ? file : shown}`);
 }
@@ -195,7 +201,6 @@ function exportWeb(cart, out, shellOverride) {
     }
     const cartName = cartFileName(cart.title);
     const title = typeof cart.title === "string" ? cart.title : "";
-    const shellPath = resolveShellPath(cartJson, cart, shellOverride);
     const scripts = [
         webConfigScript({ ...webConfig, carts: [{ url: cartName, title }] }),
         '<script src="dithr-web.js"></script>',
@@ -203,21 +208,28 @@ function exportWeb(cart, out, shellOverride) {
     ].join("\n");
     let html;
     try {
+        const shellPath = resolveShellPath(cartJson, cart, shellOverride);
         html = renderShell(shellPath, cart.title, scripts);
     } catch (error) {
         console.error(error.message);
         process.exit(1);
     }
 
-    fs.mkdirSync(out, { recursive: true });
-    fs.copyFileSync(wasmPkg.jsPath, path.join(out, "dithr.js"));
-    fs.copyFileSync(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
-    fs.copyFileSync(webHelperPath, path.join(out, "dithr-web.js"));
-    fs.writeFileSync(path.join(out, cartName), data);
-    fs.writeFileSync(path.join(out, "index.html"), html);
-    // What earlier exports wrote, which this player never reads
-    for (const stale of ["dithr.data", "dithr.data.js"]) {
-        fs.rmSync(path.join(out, stale), { force: true });
+    try {
+        prepareOutDir(path.dirname(cartJson), out);
+        copyFileSafe(wasmPkg.jsPath, path.join(out, "dithr.js"));
+        copyFileSafe(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
+        copyFileSafe(webHelperPath, path.join(out, "dithr-web.js"));
+        writeFileSafe(path.join(out, cartName), data);
+        writeFileSafe(path.join(out, "index.html"), html);
+        // What earlier exports wrote, which this player never reads. Removing a
+        // link removes the link, never what it points to.
+        for (const stale of ["dithr.data", "dithr.data.js"]) {
+            fs.rmSync(path.join(out, stale), { force: true });
+        }
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
     }
 
     console.log(`Web export created in ${out}/`);

@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { formatJson } = require("./json-format.js");
+const { isLinkFreeInside, prepareOutDir, writeFileSafe } = require("./safe-path.js");
 
 const defaultShellPath = path.join(__dirname, "..", "templates", "shell.html");
 const webHelperPath = path.join(__dirname, "..", "templates", "dithr-web.js");
@@ -50,7 +51,15 @@ function resolveShellPath(cartPath, cart, overridePath) {
 
     const configured = cart.web && typeof cart.web.shell === "string" ? cart.web.shell : null;
     if (configured) {
-        return path.resolve(path.dirname(cartPath), configured);
+        // From cart.json, which a stranger may have written: stay in the project
+        const projectDir = path.resolve(path.dirname(cartPath));
+        const shell = path.resolve(projectDir, configured);
+        if (!isLinkFreeInside(projectDir, shell) || shell === projectDir) {
+            throw new Error(
+                `web.shell in cart.json must be a file inside the project, not reached through a link: ${configured}`,
+            );
+        }
+        return shell;
     }
 
     return defaultShellPath;
@@ -75,11 +84,11 @@ function initializeShell(cartPath, cart, force) {
         throw new Error(`${relativeShellPath} already exists. Use --force to overwrite it.`);
     }
 
-    fs.mkdirSync(path.dirname(shellPath), { recursive: true });
-    fs.copyFileSync(defaultShellPath, shellPath);
+    prepareOutDir(cartDir, path.dirname(shellPath));
+    writeFileSafe(shellPath, fs.readFileSync(defaultShellPath));
     cart.web = cart.web && typeof cart.web === "object" ? cart.web : {};
     cart.web.shell = relativeShellPath.split(path.sep).join("/");
-    fs.writeFileSync(cartPath, formatJson(cart));
+    writeFileSafe(cartPath, formatJson(cart));
     return cart;
 }
 

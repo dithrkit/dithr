@@ -11,10 +11,9 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const zlib = require("node:zlib");
 const { execSync } = require("node:child_process");
 const { handleEmbed } = require("./embed-page.js");
-const { decodeRequestPath, isInside } = require("../packages/sdk/lib/request-path.js");
+const { createStaticHandler } = require("../packages/sdk/lib/static-server.js");
 const { exitOnListenError } = require("../packages/sdk/lib/dev-server.js");
 
 const PORT = parseInt(process.argv[2], 10) || 8080;
@@ -27,84 +26,14 @@ const DEFAULT_FILE = fs.existsSync(path.join(SERVE_DIR, "index.html"))
     ? "/index.html"
     : "/dithr.html";
 
-const MIME_TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".wasm": "application/wasm",
-    ".data": "application/octet-stream",
-    ".json": "application/json; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".png": "image/png",
-    ".ico": "image/x-icon",
-    ".svg": "image/svg+xml",
-    ".txt": "text/plain; charset=utf-8",
-};
-
-function getMime(filePath) {
-    return MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
-}
-
-function pickEncoding(acceptEncoding) {
-    if (acceptEncoding.includes("br")) return "br";
-    if (acceptEncoding.includes("gzip")) return "gzip";
-    return null;
-}
-
-function compressStream(encoding) {
-    if (encoding === "br") return zlib.createBrotliCompress();
-    if (encoding === "gzip") return zlib.createGzip();
-    return null;
-}
-
-const server = http.createServer((req, res) => {
-    let relPath = decodeRequestPath(req.url);
-    if (relPath === null) {
-        res.writeHead(400);
-        res.end("Bad Request");
-        return;
-    }
-
-    if (handleEmbed(req, res, relPath)) return;
-
-    if (relPath === "/") relPath = DEFAULT_FILE;
-
-    // Prevent path traversal
-    const filePath = path.resolve(SERVE_DIR, relPath.slice(1));
-    if (!isInside(SERVE_DIR, filePath)) {
-        res.writeHead(403);
-        res.end("Forbidden");
-        return;
-    }
-
-    fs.stat(filePath, (err, stat) => {
-        if (err || !stat.isFile()) {
-            res.writeHead(404);
-            res.end("Not Found");
-            return;
-        }
-
-        const mime = getMime(filePath);
-        const accept = req.headers["accept-encoding"] || "";
-        const encoding = pickEncoding(accept);
-
-        res.setHeader("Content-Type", mime);
-        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-        res.setHeader("Pragma", "no-cache");
-        res.setHeader("Expires", "0");
-        const stream = fs.createReadStream(filePath);
-        const comp = compressStream(encoding);
-
-        if (comp) {
-            res.setHeader("Content-Encoding", encoding);
-            res.writeHead(200);
-            stream.pipe(comp).pipe(res);
-        } else {
-            res.setHeader("Content-Length", stat.size);
-            res.writeHead(200);
-            stream.pipe(res);
-        }
-    });
-});
+const server = http.createServer(
+    createStaticHandler({
+        root: SERVE_DIR,
+        host: HOST,
+        defaultFile: DEFAULT_FILE,
+        before: (req, res, relPath) => handleEmbed(req, res, relPath),
+    }),
+);
 
 exitOnListenError(server, PORT, "pass another port as the first argument");
 

@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { cartFileName, writeCartFile } = require("./cart-writer.js");
+const { checkOutDir, copyFileSafe, prepareOutDir, writeFileSafe } = require("./safe-path.js");
 
 /**
  * The cart files already in a folder, other than `keep`: the player beside
@@ -33,6 +34,7 @@ function otherCartFiles(out, keep) {
  */
 function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}) {
     const cartName = cartFileName(title);
+    checkOutDir(cartDir, out);
     const others = otherCartFiles(out, cartName);
     if (others.length > 0) {
         throw new Error(
@@ -43,12 +45,11 @@ function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}
     // Check and write the whole cart before anything in out changes
     const data = writeCartFile(cartDir, { sealed });
 
-    fs.mkdirSync(out, { recursive: true });
+    prepareOutDir(cartDir, out);
     const binaryName = path.basename(binary);
-    const destBinary = path.join(out, binaryName);
-    fs.copyFileSync(binary, destBinary);
-    if (process.platform !== "win32") fs.chmodSync(destBinary, 0o755);
-    fs.writeFileSync(path.join(out, cartName), data);
+    // Replaces what is at the destination, a link included, and never writes through it
+    copyFileSafe(binary, path.join(out, binaryName), { mode: 0o755 });
+    writeFileSafe(path.join(out, cartName), data);
     return { binaryName, cartName };
 }
 
