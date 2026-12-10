@@ -98,6 +98,7 @@ typedef struct dtr_console {
     uint64_t time_prev;
     double   time;
     float    delta;
+    float    delta_residue; /**< Time measured but not yet handed out (dtr_console_snap_delta) */
     int32_t  target_fps;
 
     // Fixed-update accumulator
@@ -233,6 +234,22 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event);
  * \param[in]       con: Console instance
  */
 void dtr_console_iterate(dtr_console_t *con);
+
+/**
+ * \brief           Round a measured frame time to whole frames of the target rate
+ *
+ * Sleep and present jitter make a 60 fps frame measure 16.2 ms, then 17.1 ms.
+ * A time within a small tolerance of a whole number of frames is handed out
+ * as exactly that, and the difference is carried in *residue to the next
+ * frame, so the total time handed out still follows the clock. A time that
+ * is not close (a slow frame, a long gap) is handed out whole, with the
+ * residue, and the residue starts again from zero.
+ * \param[in]       raw: Measured frame time in seconds
+ * \param[in]       fps: Target frames per second; below 1 hands out raw
+ * \param[in,out]   residue: Time carried between calls, start it at 0
+ * \return          The frame time to hand to the program
+ */
+float dtr_console_snap_delta(float raw, int32_t fps, float *residue);
 
 /**
  * \brief           Tear down and free all resources

@@ -1402,6 +1402,110 @@ static void test_console_delta_not_clamped_for_slow_fps(void)
     DTR_PASS();
 }
 
+static void test_console_snap_delta_jitter(void)
+{
+    const float period = 1.0f / 60.0f;
+    float       residue;
+    float       raw_sum;
+    float       out_sum;
+    float       out;
+
+    // Sleep jitter either side of 60 fps hands out exactly one frame each time
+    residue = 0.0f;
+    raw_sum = 0.0f;
+    out_sum = 0.0f;
+    for (int32_t idx = 0; idx < 600; ++idx) {
+        float raw = period + ((idx % 3 == 0) ? 0.0012f : -0.0006f);
+
+        out = dtr_console_snap_delta(raw, 60, &residue);
+        DTR_ASSERT_NEAR(out, period, 0.00001f);
+        raw_sum += raw;
+        out_sum += out;
+    }
+    // Nothing is lost: what was handed out follows the clock
+    DTR_ASSERT_NEAR(out_sum + residue, raw_sum, 0.001f);
+    DTR_ASSERT(residue < 0.002f && residue > -0.002f);
+    DTR_PASS();
+}
+
+static void test_console_snap_delta_whole_frames(void)
+{
+    const float period = 1.0f / 60.0f;
+    float       residue;
+    float       out;
+
+    // A missed frame is two whole frames
+    residue = 0.0f;
+    out     = dtr_console_snap_delta((2.0f * period) + 0.0008f, 60, &residue);
+    DTR_ASSERT_NEAR(out, 2.0f * period, 0.00001f);
+    DTR_ASSERT_NEAR(residue, 0.0008f, 0.00001f);
+
+    // A frame far from whole frames is handed out whole, with what was carried
+    out = dtr_console_snap_delta(0.025f, 60, &residue);
+    DTR_ASSERT_NEAR(out, 0.0258f, 0.00001f);
+    DTR_ASSERT_NEAR(residue, 0.0f, 0.000001f);
+
+    // A long gap is not rounded (the console clamps it)
+    out = dtr_console_snap_delta(5.0f, 60, &residue);
+    DTR_ASSERT_NEAR(out, 5.0f, 0.00001f);
+
+    // No target rate: untouched
+    residue = 0.001f;
+    out     = dtr_console_snap_delta(0.0173f, 0, &residue);
+    DTR_ASSERT_NEAR(out, 0.0173f, 0.000001f);
+    DTR_ASSERT_NEAR(residue, 0.0f, 0.000001f);
+    DTR_PASS();
+}
+
+static void test_console_snap_delta_slow_clock(void)
+{
+    const float period = 1.0f / 60.0f;
+    const float raw    = 1.0f / 59.94f;
+    float       residue;
+    float       raw_sum;
+    float       out_sum;
+    int32_t     exact;
+
+    // A display a little slower than the target: almost every frame is exact,
+    // and the drift is handed out now and then rather than lost
+    residue = 0.0f;
+    raw_sum = 0.0f;
+    out_sum = 0.0f;
+    exact   = 0;
+    for (int32_t idx = 0; idx < 600; ++idx) {
+        float out = dtr_console_snap_delta(raw, 60, &residue);
+
+        if (out > period - 0.00001f && out < period + 0.00001f) {
+            ++exact;
+        }
+        raw_sum += raw;
+        out_sum += out;
+    }
+    DTR_ASSERT(exact >= 590);
+    DTR_ASSERT_NEAR(out_sum + residue, raw_sum, 0.001f);
+    DTR_PASS();
+}
+
+static void test_console_delta_snapped(void)
+{
+    dtr_console_t *con;
+    uint64_t       freq;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    con->target_fps = 60;
+    dtr_console_iterate(con);
+
+    // A frame 0.6 ms late still reaches the cart as exactly 1/60 s
+    freq = SDL_GetPerformanceFrequency();
+    con->time_prev -= (freq / 60) + (freq * 6 / 10000);
+    dtr_console_iterate(con);
+    DTR_ASSERT_NEAR(con->delta, 1.0f / 60.0f, 0.00001f);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
 static void test_console_error_screen_flushes_events_and_input(void)
 {
     dtr_console_t *con;
@@ -2648,6 +2752,10 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_handles_and_payloads);
     DTR_RUN_TEST(test_console_failed_reload_keeps_asset_change);
     DTR_RUN_TEST(test_console_delta_not_clamped_for_slow_fps);
+    DTR_RUN_TEST(test_console_snap_delta_jitter);
+    DTR_RUN_TEST(test_console_snap_delta_whole_frames);
+    DTR_RUN_TEST(test_console_snap_delta_slow_clock);
+    DTR_RUN_TEST(test_console_delta_snapped);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
     DTR_RUN_TEST(test_console_reload_queries_map_objects_at_top_level);
     DTR_RUN_TEST(test_cart_copies_plain_data_without_running_code);

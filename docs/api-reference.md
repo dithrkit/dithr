@@ -862,6 +862,11 @@ if (score > hi) {
 | `targetUps`    |            | `int`   | Configured updates per second  |
 | `setTargetUps` | `ups`      | —       | Set UPS (clamped 15–240)       |
 
+`delta` is rounded to whole frames at the target rate when the measured time
+is within 2 ms of them, so a steady 60 fps gives exactly 1/60 s every frame.
+The rounding is carried to the next frame, so `time` keeps to the clock. A
+slower frame, or one far from a whole number of frames, is given as measured.
+
 ### Audio
 
 | Function | Parameters | Returns | Description                                              |
