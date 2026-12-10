@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- On Windows, a cart in a OneDrive folder (or other cloud, dedup or app-alias
+  reparse point) no longer has its files refused as links. Only symbolic links,
+  junctions and WSL links count.
 - `dithrkit create my-game --help` (and `npm create @dithrkit my-game -- --help`)
   shows the usage text. It printed "Unknown option: --help" when `--help` or
   `-h` came after the project name.
