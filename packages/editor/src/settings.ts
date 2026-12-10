@@ -13,6 +13,7 @@
 //   Mod+= / Mod+-              Code font larger / smaller   Mod+0  Its default
 //   Mod+Shift+= / Mod+Shift+-  UI scale up / down           Mod+Shift+0  Automatic
 
+import { readText } from './fileio.js';
 import { CODE_FONT, FONT_SIZES, useCodeFont, useIndent, TAB } from './config.js';
 import { ensureVisible, modKey, status } from './helpers.js';
 
@@ -117,7 +118,7 @@ export function largestFit(): number {
 /** Read the editor section of cart.json and apply it. */
 export function loadSharedSettings(): void {
     let editor: Record<string, unknown> = {};
-    const raw = sys.readFile('cart.json');
+    const raw = readText('cart.json');
     if (raw !== undefined) {
         try {
             const cart: unknown = JSON.parse(raw);

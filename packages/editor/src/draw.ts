@@ -46,7 +46,7 @@ import {
 import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
-import { selOrdered, switchToFile, closeFile } from './buffer.js';
+import { selOrdered, switchToFile, requestClose } from './buffer.js';
 
 // ─── Find match cache ────────────────────────────────────────────────────────
 let findCacheVersion = -1;
@@ -160,8 +160,8 @@ export function drawFileTabs() {
             const dy = textY + Math.floor(CH / 2) - 1;
             gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
         }
-        // Not under the settings screen
-        if (st.settingsOpen) {
+        // Not under the settings screen or a question
+        if (st.settingsOpen || questionOpen()) {
             tx += w;
             continue;
         }
@@ -169,7 +169,7 @@ export function drawFileTabs() {
             switchToFile(i);
         }
         if (ui.press(`file${i}`, rect, mouse.MIDDLE).pressed) {
-            closeFile(i);
+            requestClose(i);
             return;
         }
         tx += w;

@@ -158,3 +158,24 @@ export function setEditorNumber(text: string, key: string, value: number): strin
     if (member) return splice(text, member.valueStart, member.valueEnd, number);
     return append(text, editor.object, `${JSON.stringify(key)}: ${number}`);
 }
+
+/**
+ * Set `maps` to a list of paths in the text of a cart.json, changing nothing
+ * else in it. Null when the text is not a JSON object.
+ */
+export function setMaps(text: string, paths: string[]): string | null {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+
+    const root = new Scanner(text).value().object;
+    if (!root) return null;
+    const list = JSON.stringify(paths);
+    const maps = memberOf(root, 'maps');
+    if (!maps) return append(text, root, `"maps": ${list}`);
+    return splice(text, maps.valueStart, maps.valueEnd, list);
+}

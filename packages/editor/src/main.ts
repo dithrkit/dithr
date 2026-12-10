@@ -1,5 +1,6 @@
 // ─── Editor entry point (ES module) ──────────────────────────────────────────
 
+import { readText } from './fileio.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import {
@@ -33,11 +34,13 @@ import {
     openFile,
     storeFileState,
     loadFileState,
-    saveFile,
+    saveAllCode,
+    keepUnsavedCode,
 } from './buffer.js';
+import { closeAskOpen, drawCloseAsk, updateCloseAsk } from './close_ask.js';
 import { updateEdit } from './edit.js';
 import { updateGamePanel, drawGamePanel } from './game.js';
-import { takeMessages, drawConsolePanel } from './console_panel.js';
+import { takeMessages, drawConsolePanel, reportEditorError } from './console_panel.js';
 import {
     autosave,
     checkFiles,
@@ -60,8 +63,19 @@ import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, updateSettingsScreen } from './settings_screen.js';
 import { updateBrowser, drawBrowser } from './browser.js';
-import { updateSpriteEditor, drawSpriteEditor, saveSpritesToDisk } from './sprite_editor.js';
-import { updateMapEditor, drawMapEditor, saveMapToDisk, loadMapFromDisk } from './map_editor.js';
+import {
+    updateSpriteEditor,
+    drawSpriteEditor,
+    saveSpritesToDisk,
+    settleSprites,
+} from './sprite_editor.js';
+import {
+    updateMapEditor,
+    drawMapEditor,
+    saveMapToDisk,
+    loadMapFromDisk,
+    settleMap,
+} from './map_editor.js';
 import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
 import {
     updateMusicEditor,
@@ -79,6 +93,8 @@ function onTextInput(ch: string) {
     if (st.brMode) return;
     // Nothing is typed under the settings screen or the help
     if (st.settingsOpen || st.helpOverlay) return;
+    // A question is answered with a key: what is typed under it is not for the code
+    if (conflictOpen() || newColorsOpen() || closeAskOpen()) return;
     if (modKey()) return;
     if (st.findMode || st.gotoMode) return;
 
@@ -107,7 +123,43 @@ function onTextInput(ch: string) {
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
+/** The tab shown on the last frame. */
+let shownTab = TAB_CODE;
+
+/**
+ * Run one of the editor's callbacks so that an exception in it costs the frame,
+ * not the session: the engine stops a program that throws and the editor has no
+ * way to start again. The error is listed in the console panel.
+ */
+function guarded(where: string, run: () => void): void {
+    try {
+        run();
+    } catch (err) {
+        reportEditorError(where, err);
+        // Put back what a frame cut short may have left switched
+        try {
+            dev.layer('ui');
+            gfx.clip();
+            gfx.font(UI_FONT);
+        } catch {
+            // Nothing more can be done about it
+        }
+    }
+}
+
 export function _init(): void {
+    guarded('init', initEditor);
+}
+
+export function _update(dt: number): void {
+    guarded('update', () => updateEditor(dt));
+}
+
+export function _draw(): void {
+    guarded('draw', drawEditorScreen);
+}
+
+function initEditor(): void {
     // Text is measured in the font, so it is chosen first, with the settings
     // that size the code's text and the window
     useFont(UI_FONT);
@@ -118,6 +170,8 @@ export function _init(): void {
     // The last save, as the window closes
     evt.on('sys:quit', () => {
         saveAssets(true);
+        // Code is not written over the file without being asked: it is kept for next time
+        keepUnsavedCode();
         savePrefs();
     });
 
@@ -132,7 +186,7 @@ export function _init(): void {
         loadProjectFiles();
         // A palette.hex the cart does not name is read as the other default files are;
         // a PNG sheet quantised before it came is loaded again in its colours
-        const palText = sys.readFile(files.palette);
+        const palText = readText(files.palette);
         if (palText) {
             const before = dev.palette().join();
             if (loadPaletteText(palText) && dev.palette().join() !== before && !sheetIsHex()) {
@@ -140,10 +194,10 @@ export function _init(): void {
             }
         }
         if (sheetIsHex()) {
-            const hex = sys.readFile(files.sheet);
+            const hex = readText(files.sheet);
             if (hex) gfx.sheetLoad(hex);
         }
-        const flags = sys.readFile(files.flags);
+        const flags = readText(files.flags);
         if (flags) gfx.flagsLoad(flags);
         loadSfxFromDisk();
         loadMusFromDisk();
@@ -305,7 +359,14 @@ export function _restore(s: any): void {
     st.invalidateCaches();
 }
 
-export function _update(dt: number): void {
+function updateEditor(dt: number): void {
+    // Whatever was being moved on the tab left is put down: it is saved as shown
+    if (st.activeTab !== shownTab) {
+        if (shownTab === TAB_SPRITES) settleSprites();
+        else if (shownTab === TAB_MAP) settleMap();
+        shownTab = st.activeTab;
+    }
+
     // Cursor blink
     st.blink += dt;
     if (st.blink >= 0.5) {
@@ -348,6 +409,10 @@ export function _update(dt: number): void {
     if (updateDividers()) return;
 
     // A question about a file changed on disk takes the keyboard until answered
+    if (closeAskOpen()) {
+        updateCloseAsk();
+        return;
+    }
     if (conflictOpen()) {
         updateConflict();
         return;
@@ -370,15 +435,18 @@ export function _update(dt: number): void {
 
     // Save All (Ctrl+Shift+S)
     if (modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S)) {
-        saveFile();
+        const saved = saveAllCode();
         // A palette with no edits is left alone: a cart may have no palette.hex
-        if (st.palDirty) savePaletteToDisk();
+        // After a colour was removed the sheet goes first, as in autosave
+        if (st.palDirty && !st.palRemoved) savePaletteToDisk();
         saveSpritesToDisk();
+        if (st.palDirty && !(st.palRemoved && st.sprDirty)) savePaletteToDisk();
         saveMapToDisk();
         saveSfxToDisk();
         saveMusToDisk();
         savePrefs();
-        status('All saved');
+        // A file that could not be written has said so: not "All saved" over it
+        if (saved >= 0) status('All saved');
         return;
     }
 
@@ -415,7 +483,7 @@ export function _update(dt: number): void {
     else updateEdit();
 }
 
-export function _draw(): void {
+function drawEditorScreen(): void {
     gfx.cls(BG);
     drawTabBar();
     if (st.activeTab === TAB_SPRITES) {
@@ -440,7 +508,8 @@ export function _draw(): void {
     drawGamePanel();
     drawConsolePanel(sideShell().below);
     drawDividers();
-    if (conflictOpen()) drawConflict();
+    if (closeAskOpen()) drawCloseAsk();
+    else if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();
 }
 

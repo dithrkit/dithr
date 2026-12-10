@@ -4,6 +4,7 @@
 // volume, and effect per note. Uses the C-side synth engine for PCM rendering
 // and preview playback via the synth.* JS API.
 
+import { readText, writeText } from './fileio.js';
 import { files } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
@@ -275,7 +276,7 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
         all.push(entry);
     }
     const json = JSON.stringify(all);
-    const ok = sys.writeFile(path, json);
+    const ok = writeText(path, json);
     if (ok && path === files.sfx) st.sfxDirty = false;
     if (!quiet || !ok) status(ok ? 'SFX saved' : 'SFX save failed');
     return ok;
@@ -286,7 +287,7 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
  * disk, which replaces every slot (replace). false if it could not be read.
  */
 export function loadSfxFromDisk(replace = false): boolean {
-    const json = sys.readFile(files.sfx);
+    const json = readText(files.sfx);
     if (json === undefined) return false;
     let all;
     try {
@@ -307,13 +308,15 @@ export function loadSfxFromDisk(replace = false): boolean {
     for (let si = 0; si < all.length; si++) {
         const entry = all[si];
         if (!entry || !Array.isArray(entry.n) || !Number.isInteger(entry.i)) continue;
+        if (entry.i < 0 || entry.i >= 64) continue;
         const notes = [];
         for (let n = 0; n < 32; n++) {
             const src = Array.isArray(entry.n[n]) ? entry.n[n] : [0, 0, 0, 0];
             notes.push({ pitch: src[0], waveform: src[1], volume: src[2], effect: src[3] });
         }
         synth.set(entry.i, notes, entry.s, entry.ls, entry.le);
-        if (entry.nm) sfxNames[entry.i] = entry.nm;
+        // A name that is not text is no name
+        if (typeof entry.nm === 'string' && entry.nm) sfxNames[entry.i] = entry.nm;
     }
     sfxHasData = null; // force cache rebuild
     return true;
@@ -386,7 +389,18 @@ function cloneSfx(data: SfxData): SfxData {
     return { notes, speed: data.speed, loopStart: data.loopStart, loopEnd: data.loopEnd };
 }
 
+/** The slot the undo history is of: a history is never used on another sound. */
+let undoSlot = -1;
+
+function syncUndoSlot() {
+    if (undoSlot === st.sfxSel) return;
+    undoSlot = st.sfxSel;
+    st.sfxUndoStack = [];
+    st.sfxRedoStack = [];
+}
+
 function pushSfxUndo() {
+    syncUndoSlot();
     const snap = cloneSfx(curSfx());
     st.sfxUndoStack.push(snap);
     if (st.sfxUndoStack.length > MAX_SFX_UNDO) st.sfxUndoStack.shift();
@@ -394,6 +408,7 @@ function pushSfxUndo() {
 }
 
 function sfxUndo() {
+    syncUndoSlot();
     if (st.sfxUndoStack.length === 0) {
         status('Nothing to undo');
         return;
@@ -411,6 +426,7 @@ function sfxUndo() {
 }
 
 function sfxRedo() {
+    syncUndoSlot();
     if (st.sfxRedoStack.length === 0) {
         status('Nothing to redo');
         return;
