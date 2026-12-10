@@ -72,6 +72,13 @@ static void test_gfx_flip_argb_to(void)
         for (int32_t idx = 0; idx < 40; ++idx) {
             layer->framebuffer[idx] = 0; // an all-empty word
         }
+        // Pixels 100..116 hold overlay colours 1..16; 120 is none, 121 and 122 out of range
+        for (int32_t idx = 1; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
+            layer->framebuffer[99 + idx] = (uint8_t)idx;
+        }
+        layer->framebuffer[120] = 0;
+        layer->framebuffer[121] = DTR_OVERLAY_COLOR_COUNT;
+        layer->framebuffer[122] = 255;
         dtr_gfx_flip_to(gfx, rgba);
         dtr_gfx_flip_argb_to(gfx, argb);
         memcpy(want, rgba, sizeof(want));
@@ -80,7 +87,16 @@ static void test_gfx_flip_argb_to(void)
         // Empty overlay pixels leave the content, set ones are opaque
         DTR_ASSERT_EQ_INT((int32_t)argb[0],
                           (int32_t)(gfx->colors[gfx->screen_pal[0]] >> 8 | 0xFF000000u));
-        DTR_ASSERT_EQ_INT((int32_t)(argb[41] >> 24), 0xFF);
+        for (int32_t idx = 1; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
+            uint32_t col = layer->colors[idx];
+
+            DTR_ASSERT_EQ_INT((int32_t)argb[99 + idx], (int32_t)(col >> 8 | col << 24));
+        }
+        for (int32_t pos = 120; pos <= 122; ++pos) {
+            uint32_t col = gfx->colors[gfx->screen_pal[gfx->framebuffer[pos]]];
+
+            DTR_ASSERT_EQ_INT((int32_t)argb[pos], (int32_t)(col >> 8 | col << 24));
+        }
     }
 
     dtr_gfx_destroy(gfx);
@@ -92,7 +108,7 @@ static void test_gfx_map_draw_matches_sprites(void)
 {
     enum { MAP_W = 40, MAP_H = 6, FB_W = 32, FB_H = 24 };
     static const int32_t CAMS[] = {0, 3, 37, 100, 319, -20, -300};
-    static const int32_t PWS[]  = {8, 5, 11, 1, 40};
+    static const int32_t PWS[]  = {8, 5, 11, 1, 40, 0, -3};
     static const int32_t SRCS[] = {0, 2, -3, 30};
     uint8_t              sheet[32 * 32];
     int32_t              tiles[MAP_W * MAP_H];
@@ -110,8 +126,9 @@ static void test_gfx_map_draw_matches_sprites(void)
                 dtr_graphics_t *got  = dtr_gfx_create(FB_W, FB_H);
                 dtr_graphics_t *want = dtr_gfx_create(FB_W, FB_H);
                 dtr_graphics_t *both[2];
-                int32_t         pw  = PWS[pwx];
-                int32_t         src = SRCS[srx];
+                int32_t         pw   = PWS[pwx];
+                int32_t         src  = SRCS[srx];
+                int32_t         pass = (int32_t)((cam + pwx + srx) % 3);
 
                 both[0] = got;
                 both[1] = want;
@@ -125,6 +142,9 @@ static void test_gfx_map_draw_matches_sprites(void)
                     both[pos]->sheet.rows   = 4;
                     both[pos]->sheet.count  = 16;
                     dtr_gfx_camera(both[pos], CAMS[cam], CAMS[cam] / 4);
+                    if (pass == 1) {
+                        dtr_gfx_clip(both[pos], 5, 0, 13, FB_H); // a clip that starts inside
+                    }
                 }
                 dtr_gfx_map_draw(got, tiles, MAP_W, MAP_H, src, 0, 60, 4, 6, 4, pw, 8);
                 for (int32_t ty = 0; ty < 4; ++ty) {
