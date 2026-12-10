@@ -187,7 +187,7 @@ All rendering is **software**. The graphics subsystem owns:
 
 - A flat `uint8_t` framebuffer (`fb_width * fb_height`).
 - A 256-entry palette (each entry is `{ r, g, b, a }`).
-- A spritesheet image (PNG or BMP) decoded by SDL3 into an indexed pixel buffer.
+- A spritesheet image (a PNG) decoded by SDL3 into an indexed pixel buffer.
 - Per-sprite flag bytes.
 - Draw state: current colour, camera offset, clip rectangle, cursor position,
   draw palette (colour remapping), transparency mask, and 4×4 fill pattern.
@@ -636,7 +636,7 @@ src/
 ├── cart.c/h            Cart loading and persistence
 ├── cart_fs.c/h         Reading a cart's files: the path rule and size limit
 ├── cart_zip.c/h        Reading a cart file (.dithr): a zip of stored entries
-├── cart_import.c/h     Sprite sheet image loading (PNG / BMP)
+├── cart_import.c/h     Sprite sheet image loading (PNG)
 ├── map_json.c/h        map.json map loader
 ├── synth_json.c/h      sfx.json and music.json loaders
 ├── json_read.c/h       Shared helpers for reading those JSON files

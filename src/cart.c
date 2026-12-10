@@ -503,12 +503,10 @@ bool dtr_cart_validate(dtr_cart_t *cart)
             (int32_t)(((int64_t)cart->display.window_height * cart->display.width) /
                       cart->display.height);
     }
-    if (cart->display.window_width < 1) {
-        cart->display.window_width = 1;
-    }
-    if (cart->display.window_height < 1) {
-        cart->display.window_height = 1;
-    }
+    // A size derived from the aspect ratio can pass the limit the explicit ones are held to
+    cart->display.window_width = SDL_clamp(cart->display.window_width, 1, CONSOLE_MAX_WINDOW_SIZE);
+    cart->display.window_height =
+        SDL_clamp(cart->display.window_height, 1, CONSOLE_MAX_WINDOW_SIZE);
 
     // Clamp FPS
     if (cart->timing.fps < 15) {
@@ -939,12 +937,23 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
         return false;
     }
 
+    {
+        SDL_PathInfo info;
+
+        // A save file larger than the limit is not read at all
+        if (SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE &&
+            info.size > DTR_CART_SAVE_MAX_BYTES) {
+            SDL_Log("persist: %s is over %d bytes, not loaded", path, (int)DTR_CART_SAVE_MAX_BYTES);
+            return false;
+        }
+    }
+
     json = (char *)SDL_LoadFile(path, &len);
     if (json == NULL) {
         // No save file — not an error
         return true;
     }
-    if (!dtr_cart_persist_parse(cart, json, len)) {
+    if (len > DTR_CART_SAVE_MAX_BYTES || !dtr_cart_persist_parse(cart, json, len)) {
         SDL_Log("persist: failed to parse %s", path);
         SDL_free(json);
         return false;
@@ -967,6 +976,8 @@ bool dtr_cart_persist_parse(dtr_cart_t *cart, const char *json, size_t len)
     if (jrt == NULL) {
         return false;
     }
+    JS_SetMemoryLimit(jrt, DTR_CART_SAVE_MEM_BYTES);
+    JS_SetMaxStackSize(jrt, (size_t)256 * 1024);
     ctx = JS_NewContext(jrt);
     if (ctx == NULL) {
         JS_FreeRuntime(jrt);
@@ -1068,6 +1079,40 @@ void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx)
     }
     DTR_FREE(level->layers);
     DTR_FREE(level);
+}
+
+size_t dtr_map_level_tile_bytes(const dtr_map_level_t *level)
+{
+    size_t total;
+
+    total = 0;
+    if (level == NULL) {
+        return 0;
+    }
+    for (int32_t li = 0; li < level->layer_count; ++li) {
+        const dtr_map_layer_t *layer = &level->layers[li];
+
+        if (layer->is_tile_layer && layer->tiles != NULL) {
+            total += (size_t)layer->width * (size_t)layer->height * sizeof(int32_t);
+        }
+    }
+    return total;
+}
+
+size_t dtr_cart_map_tile_bytes(const dtr_cart_t *cart, int32_t skip_idx)
+{
+    size_t total;
+
+    total = 0;
+    if (cart == NULL) {
+        return 0;
+    }
+    for (int32_t idx = 0; idx < cart->map_count && idx < DTR_CART_MAX_MAPS; ++idx) {
+        if (idx != skip_idx) {
+            total += dtr_map_level_tile_bytes(cart->maps[idx]);
+        }
+    }
+    return total;
 }
 
 void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)

@@ -44,6 +44,19 @@ static SDL_EnumerationResult
 #endif
 
 /**
+ * \brief           Flush the event bus with the script time limit on
+ *
+ * A handler that outlives the limit is stopped, and the error screen shows.
+ */
+static void prv_flush_events(dtr_console_t *con)
+{
+    dtr_runtime_watch_begin(con->runtime);
+    dtr_event_flush(con->events);
+    dtr_runtime_watch_end(con->runtime);
+    dtr_runtime_check_timeout(con->runtime);
+}
+
+/**
  * \brief           Free all subsystem resources without event emission or
  *                  persistence save.  Safe to call when any subset of fields
  *                  is still NULL (e.g. during a partially-constructed console).
@@ -426,7 +439,14 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     con->watch_assets = true;
 #endif
 
-    // Store cart path for restart support
+    // Store cart path for restart support; a path that does not fit is refused, not cut short
+    if (SDL_strlen(cart_path) >= sizeof(con->cart_path)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Cannot open the cart: its path is longer than %d bytes",
+                     (int)sizeof(con->cart_path) - 1);
+        prv_console_cleanup(con);
+        return NULL;
+    }
     SDL_strlcpy(con->cart_path, cart_path, sizeof(con->cart_path));
 
     // --- Cart (create + defaults) ---
@@ -486,7 +506,10 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
             if (sep != NULL) {
                 base_len = (size_t)(sep - cart_path + 1);
                 if (base_len >= sizeof(con->cart->base_path)) {
-                    base_len = sizeof(con->cart->base_path) - 1;
+                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                                 "Cannot open the cart: its folder path is too long");
+                    prv_console_cleanup(con);
+                    return NULL;
                 }
                 SDL_memcpy(con->cart->base_path, cart_path, base_len);
                 con->cart->base_path[base_len] = '\0';
@@ -671,7 +694,7 @@ void dtr_console_boot(dtr_console_t *con)
 
     // --- Fire sys:cart_load ---
     dtr_event_emit(con->events, "sys:cart_load", JS_UNDEFINED);
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
 
     // --- Call _init() ---
     dtr_runtime_call(con->runtime, con->runtime->atom_init);
@@ -998,7 +1021,7 @@ static void prv_end_frame_input(dtr_console_t *con)
  */
 static void prv_idle_frame_input(dtr_console_t *con)
 {
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
     dtr_runtime_drain_jobs(con->runtime);
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
     prv_end_frame_input(con);
@@ -1068,7 +1091,7 @@ void dtr_console_iterate(dtr_console_t *con)
 #endif
 
     // Event bus flush
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
 
     /*
      * Virtual input update — runs BEFORE JS callbacks so that
@@ -1253,6 +1276,7 @@ bool dtr_console_reload(dtr_console_t *con)
         if (JS_IsFunction(con->runtime->ctx, func)) {
             JSValue result;
 
+            dtr_runtime_watch_begin(con->runtime);
             result = JS_Call(con->runtime->ctx, func, global, 0, NULL);
             if (JS_IsException(result)) {
                 SDL_Log("hot-reload: _save() threw an exception, state not preserved");
@@ -1278,6 +1302,7 @@ bool dtr_console_reload(dtr_console_t *con)
                 JS_FreeValue(con->runtime->ctx, stringify);
                 JS_FreeValue(con->runtime->ctx, json_obj);
             }
+            dtr_runtime_watch_end(con->runtime);
             JS_FreeValue(con->runtime->ctx, result);
         }
 
@@ -1369,7 +1394,7 @@ bool dtr_console_reload(dtr_console_t *con)
     // ---- 5. Eval succeeded — commit: tear down old runtime, keep event bus ----
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:cart_unload", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     dtr_event_clear(con->events, new_rt->ctx);
@@ -1408,6 +1433,7 @@ bool dtr_console_reload(dtr_console_t *con)
             JSValue json_obj;
             JSValue parse_fn;
 
+            dtr_runtime_watch_begin(con->runtime);
             json_obj = JS_GetPropertyStr(con->runtime->ctx, global, "JSON");
             parse_fn = JS_GetPropertyStr(con->runtime->ctx, json_obj, "parse");
             {
@@ -1428,6 +1454,7 @@ bool dtr_console_reload(dtr_console_t *con)
                 JS_FreeValue(con->runtime->ctx, res);
             }
 
+            dtr_runtime_watch_end(con->runtime);
             JS_FreeValue(con->runtime->ctx, parsed);
             JS_FreeValue(con->runtime->ctx, parse_fn);
             JS_FreeValue(con->runtime->ctx, json_obj);
@@ -1477,7 +1504,7 @@ bool dtr_console_reload(dtr_console_t *con)
 
     // ---- 8. Fire sys:cart_load ----
     dtr_event_emit(con->events, "sys:cart_load", JS_UNDEFINED);
-    dtr_event_flush(con->events);
+    prv_flush_events(con);
 
     // ---- 9. Update watch mtime ----
 
@@ -1522,13 +1549,13 @@ void dtr_console_destroy(dtr_console_t *con)
     // Fire sys:quit before any cleanup
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:quit", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     // Fire sys:cart_unload
     if (con->events != NULL && con->runtime != NULL && con->runtime->ctx != NULL) {
         dtr_event_emit(con->events, "sys:cart_unload", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     // Persist before teardown
@@ -1570,6 +1597,11 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
                             con->cart->sprites.tile_h,
                             &level)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map: %s", path);
+        level = NULL;
+    } else if (dtr_cart_map_tile_bytes(con->cart, idx) + dtr_map_level_tile_bytes(level) >
+               DTR_MAP_TILE_BUDGET) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map (too much tile data): %s", path);
+        dtr_map_level_destroy(level, con->runtime->ctx);
         level = NULL;
     } else if (level->name[0] == '\0') {
         SDL_snprintf(level->name, sizeof(level->name), "map_%d", (int)idx);
@@ -1815,7 +1847,7 @@ bool dtr_console_reload_assets(dtr_console_t *con)
 
     if (con->events != NULL) {
         dtr_event_emit(con->events, "sys:assets_reloaded", JS_UNDEFINED);
-        dtr_event_flush(con->events);
+        prv_flush_events(con);
     }
 
     return true;

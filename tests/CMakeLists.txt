@@ -114,6 +114,8 @@ if (NOT EMSCRIPTEN)
     dtr_add_test(test_cart_import test_cart_import.c)
     dtr_add_test(test_cart_fs test_cart_fs.c)
     dtr_add_test(test_cart_zip test_cart_zip.c)
+    # Run by packages/sdk/test/cart-reader-parity.test.js, with no arguments here
+    dtr_add_test(cart_zip_check cart_zip_check.c)
     target_compile_definitions(test_cart_zip PRIVATE DTR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 endif()
 
@@ -155,6 +157,7 @@ endif()
 # --- Console lifecycle tests (require SDL display subsystem) ---
 if (NOT EMSCRIPTEN)
     dtr_add_test(test_console test_console.c)
+    dtr_add_test(test_limits test_limits.c)
     dtr_add_test(test_host test_host.c)
     dtr_add_test(test_dev_msg test_dev_msg.c)
     dtr_add_test(test_dev_watch test_dev_watch.c)
@@ -239,7 +242,7 @@ set(DTR_TEST_TARGETS
 )
 if (NOT EMSCRIPTEN)
     list(APPEND DTR_TEST_TARGETS
-        test_cart test_event test_runtime test_cart_import test_cart_fs test_cart_zip test_console test_host test_dev_msg
+        test_cart test_event test_runtime test_cart_import test_cart_fs test_cart_zip test_console test_limits test_host test_dev_msg
         test_dev_watch
         test_api_bridge test_api_bridge_gfx test_api_bridge_map test_editor_js
     )
@@ -257,4 +260,14 @@ set_tests_properties(${DTR_TEST_TARGETS}
 option(DTR_BUILD_PERF "Build the tests/perf/ benchmark suite" OFF)
 if (DTR_BUILD_PERF AND NOT EMSCRIPTEN)
     add_subdirectory(perf)
+endif()
+
+# --- A cart that stops on an error fails a --frames run, instead of hanging ---
+if (NOT EMSCRIPTEN)
+    add_test(NAME dithr_frames_error_cart
+        COMMAND dithr --headless --frames 5 ${PROJECT_SOURCE_DIR}/tests/fixtures/error-cart/cart.json)
+    set_tests_properties(dithr_frames_error_cart PROPERTIES
+        WILL_FAIL TRUE
+        TIMEOUT 30
+        ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()

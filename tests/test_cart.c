@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // ------------------------------------------------------------------
@@ -336,6 +337,33 @@ static void test_cart_kv_save_load(void)
     DTR_PASS();
 }
 
+static void test_cart_persist_limits(void)
+{
+    dtr_cart_t *cart;
+    size_t      size;
+    char       *big;
+
+    cart = dtr_cart_create();
+
+    // A save file's JSON is parsed in a runtime with a memory limit
+    size = (size_t)DTR_CART_SAVE_MEM_BYTES + (size_t)4 * 1024 * 1024;
+    big  = (char *)malloc(size);
+    DTR_ASSERT_NOT_NULL(big);
+    memset(big, 'x', size);
+    memcpy(big, "{\"kv\":{\"a\":\"", 12);
+    memcpy(big + size - 4, "\"}}", 4);
+    DTR_ASSERT(!dtr_cart_persist_parse(cart, big, size));
+    DTR_ASSERT_EQ_INT(cart->kv_count, 0);
+    free(big);
+
+    // Small saves still load
+    DTR_ASSERT(dtr_cart_persist_parse(cart, "{\"kv\":{\"a\":\"b\"}}", 16));
+    DTR_ASSERT_EQ_INT(cart->kv_count, 1);
+
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
 static void test_cart_kv_delete(void)
 {
     dtr_cart_t *cart;
@@ -515,6 +543,17 @@ static void test_cart_validate_window_size(void)
     DTR_ASSERT(dtr_cart_validate(cart));
     DTR_ASSERT_EQ_INT(cart->display.window_width, 1000);
     DTR_ASSERT_EQ_INT(cart->display.window_height, 800);
+
+    // A size derived from the aspect ratio stays within the limit too
+    cart->display.width         = 64;
+    cart->display.height        = 1080;
+    cart->display.window_width  = CONSOLE_MAX_WINDOW_SIZE;
+    cart->display.window_height = 0;
+    dtr_cart_validate(cart);
+    DTR_ASSERT_EQ_INT(cart->display.window_width, CONSOLE_MAX_WINDOW_SIZE);
+    DTR_ASSERT_EQ_INT(cart->display.window_height, CONSOLE_MAX_WINDOW_SIZE);
+    cart->display.width  = 320;
+    cart->display.height = 180;
 
     // Out of range: reset to the default and report it
     cart->display.window_width  = -1;
@@ -1246,6 +1285,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_kv_save_load);
     DTR_RUN_TEST(test_cart_kv_delete);
     DTR_RUN_TEST(test_cart_kv_max_keys);
+    DTR_RUN_TEST(test_cart_persist_limits);
     DTR_RUN_TEST(test_cart_validate_clamp_height);
     DTR_RUN_TEST(test_cart_parse_timing);
     DTR_RUN_TEST(test_cart_parse_audio);

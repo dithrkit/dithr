@@ -1,0 +1,170 @@
+/**
+ * \file            test_limits.c
+ * \brief           Tests for the loader and runtime limits of a console
+ *
+ * A script that never returns, a path too long for the console's buffers,
+ * and maps that hold more tile data than the budget allows.
+ */
+
+#include "cart.h"
+#include "console.h"
+#include "event.h"
+#include "runtime.h"
+#include "test_harness.h"
+
+#include <SDL3/SDL.h>
+
+static void prv_save_text(const char *path, const char *text)
+{
+    DTR_ASSERT(SDL_SaveFile(path, text, SDL_strlen(text)));
+}
+
+// ------------------------------------------------------------------
+// A callback that never returns ends in the error state
+// ------------------------------------------------------------------
+
+static void test_stuck_update_shows_error(void)
+{
+    dtr_console_t *con;
+    uint64_t       start;
+    uint64_t       took;
+
+    prv_save_text("test_limits_stuck.json", "{\"code\":\"test_limits_stuck.js\"}");
+    prv_save_text("test_limits_stuck.js", "globalThis._update = () => { for (;;) {} };");
+
+    con = dtr_console_create("test_limits_stuck.json");
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    DTR_ASSERT(!con->runtime->error_active);
+
+    // A short budget so the test does not wait the default 5 seconds
+    dtr_runtime_set_time_budget(con->runtime, 150);
+    start = SDL_GetTicks();
+    dtr_console_iterate(con);
+    took = SDL_GetTicks() - start;
+
+    DTR_ASSERT(con->runtime->error_active);
+    DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
+    DTR_ASSERT(took < 4000);
+
+    // The next frame draws the error screen and returns at once
+    start = SDL_GetTicks();
+    dtr_console_iterate(con);
+    DTR_ASSERT(SDL_GetTicks() - start < 1000);
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_limits_stuck.json");
+    (void)SDL_RemovePath("test_limits_stuck.js");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// An event handler that never returns ends in the error state too
+// ------------------------------------------------------------------
+
+static void test_stuck_event_handler_shows_error(void)
+{
+    dtr_console_t *con;
+    JSValue        val;
+    const char    *code = "evt.on('limits:ping', () => { for (;;) {} });";
+    uint64_t       start;
+
+    prv_save_text("test_limits_evt.json", "{\"code\":\"test_limits_evt.js\"}");
+    prv_save_text("test_limits_evt.js", "globalThis._update = () => {};");
+
+    con = dtr_console_create("test_limits_evt.json");
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    dtr_runtime_set_time_budget(con->runtime, 150);
+
+    val = JS_Eval(con->runtime->ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    JS_FreeValue(con->runtime->ctx, val);
+    dtr_event_emit(con->events, "limits:ping", JS_UNDEFINED);
+
+    // The bus is flushed at the start of the frame
+    start = SDL_GetTicks();
+    dtr_console_iterate(con);
+    DTR_ASSERT(SDL_GetTicks() - start < 4000);
+    DTR_ASSERT(con->runtime->error_active);
+    DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_limits_evt.json");
+    (void)SDL_RemovePath("test_limits_evt.js");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Paths that do not fit are refused, not cut short
+// ------------------------------------------------------------------
+
+static void test_long_cart_path_refused(void)
+{
+    char path[700];
+
+    SDL_memset(path, 'a', sizeof(path));
+    path[sizeof(path) - 1] = '\0';
+    SDL_memcpy(path + sizeof(path) - 6, ".json", 6);
+    DTR_ASSERT_NULL(dtr_console_open(path, NULL));
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Maps: one console's tile data has a budget
+// ------------------------------------------------------------------
+
+static void test_map_list_over_budget(void)
+{
+    dtr_console_t *con;
+
+    prv_save_text("test_limits_maps.json",
+                  "{\"maps\":[\"test_limits_big.json\",\"test_limits_small.json\"]}");
+    // 4096 x 4096 tiles is the whole budget; no data: the layer starts empty
+    prv_save_text("test_limits_big.json",
+                  "{\"width\":4096,\"height\":4096,\"layers\":[{\"type\":\"tilelayer\"}]}");
+    prv_save_text("test_limits_small.json",
+                  "{\"width\":1,\"height\":1,\"layers\":[{\"type\":\"tilelayer\"}]}");
+
+    con = dtr_console_create("test_limits_maps.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_NOT_NULL(con->cart->maps[0]);
+    DTR_ASSERT_EQ_INT((long long)dtr_cart_map_tile_bytes(con->cart, -1),
+                      (long long)DTR_MAP_TILE_BUDGET);
+    // The second map would go over the budget
+    DTR_ASSERT_NULL(con->cart->maps[1]);
+    dtr_console_destroy(con);
+
+    // One file with more tile data than the budget is refused
+    prv_save_text("test_limits_maps.json", "{\"maps\":[\"test_limits_big.json\"]}");
+    prv_save_text("test_limits_big.json",
+                  "{\"width\":4096,\"height\":4096,\"layers\":[{\"type\":\"tilelayer\"},"
+                  "{\"type\":\"tilelayer\"},{\"type\":\"tilelayer\"}]}");
+    con = dtr_console_create("test_limits_maps.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_NULL(con->cart->maps[0]);
+    DTR_ASSERT_EQ_INT((long long)dtr_cart_map_tile_bytes(con->cart, -1), 0);
+    dtr_console_destroy(con);
+
+    (void)SDL_RemovePath("test_limits_maps.json");
+    (void)SDL_RemovePath("test_limits_big.json");
+    (void)SDL_RemovePath("test_limits_small.json");
+    DTR_PASS();
+}
+
+int main(void)
+{
+    DTR_TEST_BEGIN("limits");
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+        fprintf(stderr, "  SKIP SDL_Init failed (no dummy drivers?): %s\n", SDL_GetError());
+        DTR_TEST_END();
+    }
+
+    DTR_RUN_TEST(test_stuck_update_shows_error);
+    DTR_RUN_TEST(test_stuck_event_handler_shows_error);
+    DTR_RUN_TEST(test_long_cart_path_refused);
+    DTR_RUN_TEST(test_map_list_over_budget);
+
+    SDL_Quit();
+    DTR_TEST_END();
+}
