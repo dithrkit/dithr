@@ -802,6 +802,11 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
         return JS_FALSE;
     }
 
+    // null or a number has no "length": reading it would leave an exception pending
+    if (!JS_IsObject(argv[1])) {
+        return JS_FALSE;
+    }
+
     SDL_memset(&tmp, 0, sizeof(dtr_synth_sfx_t));
 
     // Read notes array

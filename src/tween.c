@@ -131,14 +131,74 @@ void dtr_tween_init(dtr_tween_t *twn)
     int32_t idx;
 
     for (idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
-        twn->pool[idx].active   = false;
-        twn->pool[idx].resolved = false;
+        twn->pool[idx].active     = false;
+        twn->pool[idx].resolved   = false;
+        twn->pool[idx].done_stamp = 0;
     }
     twn->count = 0;
+    twn->stamp = 0;
     for (idx = 0; idx < CONSOLE_MAX_TWEEN_SEQS; ++idx) {
         twn->seqs[idx].active = false;
     }
     twn->seq_count = 0;
+}
+
+/** True when a still-running sequence or parallel group uses the tween slot. */
+static bool prv_in_live_seq(const dtr_tween_t *twn, int32_t idx)
+{
+    for (int32_t si = 0; si < twn->seq_count; ++si) {
+        bool live;
+
+        if (!twn->seqs[si].active) {
+            continue;
+        }
+        live = false;
+        for (int32_t step = 0; step < twn->seqs[si].step_count; ++step) {
+            const dtr_tween_entry_t *ent;
+
+            ent = &twn->pool[twn->seqs[si].steps[step]];
+            if (ent->active && ent->done_stamp == 0) {
+                live = true;
+            }
+        }
+        if (!live) {
+            continue;
+        }
+        for (int32_t step = 0; step < twn->seqs[si].step_count; ++step) {
+            if (twn->seqs[si].steps[step] == idx) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** Pick the finished tween that finished longest ago, or -1 if none can be reused. */
+static int32_t prv_reclaim_tween(dtr_tween_t *twn)
+{
+    int32_t best;
+
+    best = -1;
+    for (int32_t idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
+        if (twn->pool[idx].active && twn->pool[idx].done_stamp != 0 &&
+            (best < 0 || twn->pool[idx].done_stamp < twn->pool[best].done_stamp) &&
+            !prv_in_live_seq(twn, idx)) {
+            best = idx;
+        }
+    }
+    if (best >= 0) {
+        // A finished sequence that used the slot can no longer be read: retire it
+        for (int32_t si = 0; si < twn->seq_count; ++si) {
+            for (int32_t step = 0; step < twn->seqs[si].step_count; ++step) {
+                if (twn->seqs[si].active && twn->seqs[si].steps[step] == best) {
+                    twn->seqs[si].active = false;
+                    break;
+                }
+            }
+        }
+        twn->pool[best].active = false;
+    }
+    return best;
 }
 
 int32_t dtr_tween_add(dtr_tween_t *twn,
@@ -149,25 +209,34 @@ int32_t dtr_tween_add(dtr_tween_t *twn,
                       double       delay)
 {
     int32_t idx;
+    bool    retry;
 
-    for (idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
-        if (!twn->pool[idx].active) {
-            twn->pool[idx].from     = from;
-            twn->pool[idx].too      = too;
-            twn->pool[idx].duration = (duration > 0.0) ? duration : 0.001;
-            twn->pool[idx].elapsed  = 0.0;
-            twn->pool[idx].delay    = delay;
-            twn->pool[idx].ease     = ease;
-            twn->pool[idx].active   = true;
-            twn->pool[idx].resolved = false;
+    retry = false;
+    for (;;) {
+        for (idx = 0; idx < CONSOLE_MAX_TWEENS; ++idx) {
+            if (!twn->pool[idx].active) {
+                twn->pool[idx].from       = from;
+                twn->pool[idx].too        = too;
+                twn->pool[idx].duration   = (duration > 0.0) ? duration : 0.001;
+                twn->pool[idx].elapsed    = 0.0;
+                twn->pool[idx].delay      = delay;
+                twn->pool[idx].ease       = ease;
+                twn->pool[idx].active     = true;
+                twn->pool[idx].resolved   = false;
+                twn->pool[idx].done_stamp = 0;
 
-            if (idx >= twn->count) {
-                twn->count = idx + 1;
+                if (idx >= twn->count) {
+                    twn->count = idx + 1;
+                }
+                return idx;
             }
-            return idx;
         }
+        // Pool full: give up the slot that finished longest ago
+        if (retry || prv_reclaim_tween(twn) < 0) {
+            return -1;
+        }
+        retry = true;
     }
-    return -1; // Pool full
 }
 
 void dtr_tween_tick(dtr_tween_t *twn, double delta)
@@ -198,6 +267,9 @@ void dtr_tween_tick(dtr_tween_t *twn, double delta)
         // Clamp to duration
         if (ent->elapsed > ent->duration) {
             ent->elapsed = ent->duration;
+        }
+        if (ent->elapsed >= ent->duration && ent->done_stamp == 0) {
+            ent->done_stamp = ++twn->stamp;
         }
     }
 }
@@ -252,7 +324,9 @@ void dtr_tween_cancel_all(dtr_tween_t *twn)
 
 static int32_t prv_seq_alloc(dtr_tween_t *twn)
 {
-    int32_t idx;
+    int32_t  idx;
+    int32_t  best;
+    uint64_t best_stamp;
 
     for (idx = 0; idx < CONSOLE_MAX_TWEEN_SEQS; ++idx) {
         if (!twn->seqs[idx].active) {
@@ -262,7 +336,35 @@ static int32_t prv_seq_alloc(dtr_tween_t *twn)
             return idx;
         }
     }
-    return -1;
+
+    // Full: reuse the finished sequence that finished longest ago
+    best       = -1;
+    best_stamp = 0;
+    for (idx = 0; idx < CONSOLE_MAX_TWEEN_SEQS; ++idx) {
+        uint64_t last;
+        bool     all_done;
+
+        last     = 0;
+        all_done = true;
+        for (int32_t step = 0; step < twn->seqs[idx].step_count; ++step) {
+            const dtr_tween_entry_t *ent;
+
+            ent = &twn->pool[twn->seqs[idx].steps[step]];
+            if (ent->active && ent->done_stamp == 0) {
+                all_done = false;
+            } else if (ent->done_stamp > last) {
+                last = ent->done_stamp;
+            }
+        }
+        if (all_done && (best < 0 || last < best_stamp)) {
+            best       = idx;
+            best_stamp = last;
+        }
+    }
+    if (best >= 0) {
+        twn->seqs[best].active = false;
+    }
+    return best;
 }
 
 int32_t dtr_tween_seq_add(dtr_tween_t      *twn,

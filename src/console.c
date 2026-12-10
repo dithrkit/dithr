@@ -654,6 +654,7 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
 
     // --- Load persisted save data (dslots + kv); the editor leaves the game's alone ---
     if (!con->is_editor) {
+        dtr_cart_persist_flush(con->cart); // a reload must not read back older data
         dtr_cart_persist_load(con->cart);
     }
 
@@ -1032,6 +1033,9 @@ void dtr_console_iterate(dtr_console_t *con)
     uint64_t now;
     float    freq;
     float    max_delta;
+
+    // Save data the cart changed in the last frame (or while paused): one write, not one per call
+    dtr_cart_persist_flush(con->cart);
 
     // Timing
     freq           = (float)SDL_GetPerformanceFrequency();

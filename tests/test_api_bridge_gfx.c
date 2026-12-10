@@ -496,6 +496,44 @@ static void test_ui_vsplit(void)
 // Runner
 // ==================================================================
 
+static void test_gfx_tilemap_leaves_no_pending_exception(void)
+{
+    test_ctx_t *tc = prv_setup();
+    JSContext  *ctx;
+
+    prv_register(tc, dtr_gfx_api_register);
+    ctx = tc->rt->ctx;
+
+    // A plain array is read element by element: no TypeError may stay pending
+    prv_eval_void(tc, "gfx.cls(0); gfx.tilemap([1, 1, 1, 1], 2, 2, [0, 5], 8, 8)");
+    DTR_ASSERT(!JS_HasException(ctx));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 5);
+
+    // A Uint8Array is drawn in place, with a plain array of colours
+    prv_eval_void(tc, "gfx.cls(0); gfx.tilemap(new Uint8Array([1, 0, 0, 1]), 2, 2, [0, 6], 8, 8)");
+    DTR_ASSERT(!JS_HasException(ctx));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 6);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(9, 9)"), 6);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(9, 1)"), 0);
+
+    // A typed-array view with an offset, and typed colours
+    prv_eval_void(tc,
+                  "gfx.cls(0);"
+                  "var buf = new Uint8Array([9, 9, 1, 1]);"
+                  "gfx.tilemap(buf.subarray(2), 2, 1, new Uint8Array([0, 4]), 8, 8)");
+    DTR_ASSERT(!JS_HasException(ctx));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(12, 3)"), 4);
+
+    // Too short, or a side over the cap: nothing is drawn and nothing is pending
+    prv_eval_void(tc, "gfx.cls(0); gfx.tilemap(new Uint8Array(2), 4, 4, [0, 5], 8, 8)");
+    prv_eval_void(tc, "gfx.tilemap(new Uint8Array(5000), 5000, 1, [0, 5], 8, 8)");
+    prv_eval_void(tc, "gfx.tilemap(new Uint8Array(4), 2, 2, 7)");
+    DTR_ASSERT(!JS_HasException(ctx));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_sheet_create_rejects_huge_sizes(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1657,6 +1695,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_scroll_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
+    DTR_RUN_TEST(test_gfx_tilemap_leaves_no_pending_exception);
 
     DTR_TEST_END();
 }

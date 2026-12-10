@@ -367,6 +367,85 @@ static void test_seq_pool_limit(void)
     DTR_PASS();
 }
 
+static void test_tween_finished_slot_reclaimed(void)
+{
+    dtr_tween_t twn;
+
+    dtr_tween_init(&twn);
+    // Slot 0 finishes first, slot 1 next, the rest are still running
+    DTR_ASSERT_EQ_INT(dtr_tween_add(&twn, 0.0, 10.0, 1.0, DTR_EASE_LINEAR, 0.0), 0);
+    DTR_ASSERT_EQ_INT(dtr_tween_add(&twn, 0.0, 20.0, 2.0, DTR_EASE_LINEAR, 0.0), 1);
+    for (int32_t cnt = 2; cnt < CONSOLE_MAX_TWEENS; ++cnt) {
+        DTR_ASSERT(dtr_tween_add(&twn, 0.0, 1.0, 100.0, DTR_EASE_LINEAR, 0.0) >= 0);
+    }
+    dtr_tween_tick(&twn, 1.0);
+    dtr_tween_tick(&twn, 1.0);
+
+    // A finished tween keeps its value while the pool has room
+    DTR_ASSERT_NEAR(dtr_tween_val(&twn, 0), 10.0, 0.001);
+    DTR_ASSERT_NEAR(dtr_tween_val(&twn, 1), 20.0, 0.001);
+
+    // Pool full: the one that finished longest ago (slot 0) is given up first
+    DTR_ASSERT_EQ_INT(dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0), 0);
+    DTR_ASSERT_NEAR(dtr_tween_val(&twn, 1), 20.0, 0.001);
+    DTR_ASSERT_EQ_INT(dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0), 1);
+
+    // Everything left is running: nothing to reclaim
+    DTR_ASSERT_EQ_INT(dtr_tween_add(&twn, 0.0, 1.0, 1.0, DTR_EASE_LINEAR, 0.0), -1);
+    DTR_PASS();
+}
+
+static void test_tween_sequential_never_runs_out(void)
+{
+    dtr_tween_t twn;
+    double      from[] = {0.0, 1.0};
+    double      too[]  = {1.0, 2.0};
+    double      dur[]  = {0.1, 0.1};
+    dtr_ease_t  ease[] = {DTR_EASE_LINEAR, DTR_EASE_LINEAR};
+
+    dtr_tween_init(&twn);
+    for (int32_t cnt = 0; cnt < 200; ++cnt) {
+        DTR_ASSERT(dtr_tween_add(&twn, 0.0, 1.0, 0.1, DTR_EASE_LINEAR, 0.0) >= 0);
+        dtr_tween_tick(&twn, 0.2);
+    }
+    for (int32_t cnt = 0; cnt < 200; ++cnt) {
+        int32_t si = dtr_tween_seq_add(&twn, from, too, dur, ease, 2);
+
+        DTR_ASSERT(si >= 0);
+        dtr_tween_tick(&twn, 0.5);
+        DTR_ASSERT(dtr_tween_seq_done(&twn, si));
+        si = dtr_tween_par_add(&twn, from, too, dur, ease, 2);
+        DTR_ASSERT(si >= 0);
+        dtr_tween_tick(&twn, 0.5);
+    }
+    DTR_PASS();
+}
+
+static void test_tween_live_sequence_keeps_its_slots(void)
+{
+    dtr_tween_t twn;
+    double      from[] = {0.0, 1.0};
+    double      too[]  = {1.0, 2.0};
+    double      dur[]  = {1.0, 1.0};
+    dtr_ease_t  ease[] = {DTR_EASE_LINEAR, DTR_EASE_LINEAR};
+    int32_t     si;
+
+    dtr_tween_init(&twn);
+    si = dtr_tween_seq_add(&twn, from, too, dur, ease, 2);
+    DTR_ASSERT(si >= 0);
+    dtr_tween_tick(&twn, 1.0); // first step finished, second running
+    for (int32_t cnt = 0; cnt < 300; ++cnt) {
+        int32_t idx = dtr_tween_add(&twn, 0.0, 1.0, 0.0001, DTR_EASE_LINEAR, 0.0);
+
+        DTR_ASSERT(idx >= 0);
+        dtr_tween_tick(&twn, 0.0001);
+    }
+    DTR_ASSERT(!dtr_tween_seq_done(&twn, si));
+    dtr_tween_tick(&twn, 1.0);
+    DTR_ASSERT(dtr_tween_seq_done(&twn, si));
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
@@ -397,6 +476,9 @@ int main(void)
     DTR_RUN_TEST(test_seq_cancel);
     DTR_RUN_TEST(test_seq_invalid);
     DTR_RUN_TEST(test_seq_pool_limit);
+    DTR_RUN_TEST(test_tween_finished_slot_reclaimed);
+    DTR_RUN_TEST(test_tween_sequential_never_runs_out);
+    DTR_RUN_TEST(test_tween_live_sequence_keeps_its_slots);
 
     DTR_TEST_END();
 }

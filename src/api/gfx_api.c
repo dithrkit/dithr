@@ -12,6 +12,31 @@
 #define GFX(ctx)  (dtr_api_get_console(ctx)->graphics)
 #define DRAW(ctx) dtr_api_draw_target(ctx)
 
+/** Largest map side gfx.tilemap accepts, in tiles. */
+#define PRV_TILEMAP_MAX_DIM 4096
+
+/**
+ * Bytes of a Uint8Array or Uint8ClampedArray, or NULL for anything else.
+ * Never leaves an exception pending.
+ */
+static const uint8_t *prv_u8_view(JSContext *ctx, JSValueConst val, size_t *size)
+{
+    int            kind;
+    const uint8_t *ptr;
+
+    *size = 0;
+    kind  = JS_GetTypedArrayType(val);
+    if (kind != JS_TYPED_ARRAY_UINT8 && kind != JS_TYPED_ARRAY_UINT8C) {
+        return NULL;
+    }
+    ptr = JS_GetUint8Array(ctx, size, val);
+    if (ptr == NULL) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        *size = 0;
+    }
+    return ptr;
+}
+
 /**
  * \brief  Resolve an optional colour argument: -1 → current draw colour
  */
@@ -96,17 +121,21 @@ static JSValue js_gfx_rectfill(JSContext *ctx, JSValueConst this_val, int argc, 
  */
 static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    int32_t  map_w;
-    int32_t  map_h;
-    int32_t  tile_w;
-    int32_t  tile_h;
-    int32_t  tile_cnt;
-    int32_t  col_cnt;
-    uint8_t *tiles;
-    uint8_t *colors;
-    JSValue  len_val;
+    int32_t        map_w;
+    int32_t        map_h;
+    int32_t        tile_w;
+    int32_t        tile_h;
+    int32_t        tile_cnt;
+    int32_t        col_cnt;
+    const uint8_t *tiles;
+    const uint8_t *colors;
+    uint8_t       *tiles_copy;
+    uint8_t       *colors_copy;
+    JSValue        len_val;
 
     (void)this_val;
+    tiles_copy  = NULL;
+    colors_copy = NULL;
     if (argc < 4) {
         return JS_UNDEFINED;
     }
@@ -126,24 +155,23 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
     if (map_w <= 0 || map_h <= 0 || tile_w <= 0 || tile_h <= 0) {
         return JS_UNDEFINED;
     }
-    if (map_w > INT32_MAX / map_h) {
+    if (map_w > PRV_TILEMAP_MAX_DIM || map_h > PRV_TILEMAP_MAX_DIM) {
         return JS_UNDEFINED;
     }
 
-    // Read tiles array into temp buffer
+    // Read the tiles: a Uint8Array is drawn from in place, anything else is copied
     {
-        size_t   ta_size = 0;
-        uint8_t *ta_ptr  = JS_GetUint8Array(ctx, &ta_size, argv[0]);
+        size_t         ta_size = 0;
+        const uint8_t *ta_ptr  = prv_u8_view(ctx, argv[0], &ta_size);
 
-        if (ta_ptr != NULL && (int32_t)ta_size >= map_w * map_h) {
-            // Fast path: Uint8Array — direct memcpy
-            tiles = (uint8_t *)SDL_malloc((size_t)map_w * (size_t)map_h);
-            if (tiles == NULL) {
+        if (ta_ptr != NULL) {
+            if (ta_size < (size_t)map_w * (size_t)map_h) {
                 return JS_UNDEFINED;
             }
-            SDL_memcpy(tiles, ta_ptr, (size_t)map_w * (size_t)map_h);
+            tiles = ta_ptr;
         } else {
-            // Slow path: plain JS array — per-element lookup
+            uint8_t *copy;
+
             len_val = JS_GetPropertyStr(ctx, argv[0], "length");
             JS_ToInt32(ctx, &tile_cnt, len_val);
             JS_FreeValue(ctx, len_val);
@@ -152,11 +180,10 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
                 return JS_UNDEFINED;
             }
 
-            tiles = (uint8_t *)SDL_malloc((size_t)map_w * (size_t)map_h);
-            if (tiles == NULL) {
+            copy = (uint8_t *)SDL_malloc((size_t)map_w * (size_t)map_h);
+            if (copy == NULL) {
                 return JS_UNDEFINED;
             }
-
             for (int32_t idx = 0; idx < map_w * map_h; ++idx) {
                 JSValue elem;
                 int32_t val;
@@ -164,28 +191,24 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
                 elem = JS_GetPropertyUint32(ctx, argv[0], (uint32_t)idx);
                 JS_ToInt32(ctx, &val, elem);
                 JS_FreeValue(ctx, elem);
-                tiles[idx] = (uint8_t)(val & 0xFF);
+                copy[idx] = (uint8_t)(val & 0xFF);
             }
+            tiles      = copy;
+            tiles_copy = copy;
         }
     }
 
     // Read colors array
     {
-        size_t   ta_size = 0;
-        uint8_t *ta_ptr  = JS_GetUint8Array(ctx, &ta_size, argv[3]);
+        size_t         ta_size = 0;
+        const uint8_t *ta_ptr  = prv_u8_view(ctx, argv[3], &ta_size);
 
         if (ta_ptr != NULL) {
-            col_cnt = (int32_t)ta_size;
-            if (col_cnt > 256) {
-                col_cnt = 256;
-            }
-            colors = (uint8_t *)SDL_malloc((size_t)col_cnt);
-            if (colors == NULL) {
-                SDL_free(tiles);
-                return JS_UNDEFINED;
-            }
-            SDL_memcpy(colors, ta_ptr, (size_t)col_cnt);
+            col_cnt = (int32_t)(ta_size > 256 ? 256 : ta_size);
+            colors  = ta_ptr;
         } else {
+            uint8_t *copy;
+
             len_val = JS_GetPropertyStr(ctx, argv[3], "length");
             JS_ToInt32(ctx, &col_cnt, len_val);
             JS_FreeValue(ctx, len_val);
@@ -193,13 +216,15 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
             if (col_cnt > 256) {
                 col_cnt = 256;
             }
-
-            colors = (uint8_t *)SDL_malloc((size_t)col_cnt);
-            if (colors == NULL) {
-                SDL_free(tiles);
-                return JS_UNDEFINED;
+            if (col_cnt < 0) {
+                col_cnt = 0;
             }
 
+            copy = (uint8_t *)SDL_malloc((size_t)col_cnt + 1);
+            if (copy == NULL) {
+                SDL_free(tiles_copy);
+                return JS_UNDEFINED;
+            }
             for (int32_t idx = 0; idx < col_cnt; ++idx) {
                 JSValue elem;
                 int32_t val;
@@ -207,15 +232,17 @@ static JSValue js_gfx_tilemap(JSContext *ctx, JSValueConst this_val, int argc, J
                 elem = JS_GetPropertyUint32(ctx, argv[3], (uint32_t)idx);
                 JS_ToInt32(ctx, &val, elem);
                 JS_FreeValue(ctx, elem);
-                colors[idx] = (uint8_t)(val & 0xFF);
+                copy[idx] = (uint8_t)(val & 0xFF);
             }
+            colors      = copy;
+            colors_copy = copy;
         }
     }
 
     dtr_gfx_tilemap(GFX(ctx), tiles, map_w, map_h, tile_w, tile_h, colors, col_cnt);
 
-    SDL_free(tiles);
-    SDL_free(colors);
+    SDL_free(tiles_copy);
+    SDL_free(colors_copy);
     return JS_UNDEFINED;
 }
 

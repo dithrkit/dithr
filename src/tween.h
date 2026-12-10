@@ -48,13 +48,15 @@ typedef struct dtr_tween_entry {
     double     delay;
     dtr_ease_t ease;
     bool       active;
-    bool       resolved; /**< True once Promise was resolved */
+    bool       resolved;   /**< True once Promise was resolved */
+    uint64_t   done_stamp; /**< Order in which tweens finished, 0 while running */
 } dtr_tween_entry_t;
 
 /** \brief Tween pool */
 typedef struct dtr_tween {
     dtr_tween_entry_t pool[CONSOLE_MAX_TWEENS];
     int32_t           count; /**< High-water mark for scan range */
+    uint64_t          stamp; /**< Counter behind done_stamp */
 
     /** Sequences: each is a chain of tween pool indices run in order */
     struct {

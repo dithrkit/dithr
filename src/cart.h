@@ -195,6 +195,9 @@ struct dtr_cart {
     // dget/dset numeric persistence
     double dslots[DTR_CART_PERSIST_SLOTS];
 
+    // Save data changed since the last write to disk (see dtr_cart_persist_flush)
+    bool save_dirty;
+
     // Where the cart came from, hashed (dtr_cart_set_origin): it keys the
     // cart's saves, so a cart can't choose to read another's
     uint64_t origin;
@@ -355,6 +358,12 @@ void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz);
 
 // Disk persistence — flush/load dslots + kv to/from a JSON file
 bool dtr_cart_persist_save(dtr_cart_t *cart);
+
+/**
+ * \brief           Write the save file if save data changed since the last write
+ * \return          true if nothing was pending or the write succeeded
+ */
+bool dtr_cart_persist_flush(dtr_cart_t *cart);
 bool dtr_cart_persist_load(dtr_cart_t *cart);
 
 /**

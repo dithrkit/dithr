@@ -297,6 +297,46 @@ static void test_group_push_pop_basic(void)
     DTR_PASS();
 }
 
+static void test_group_clip_restored_after_nested_pops(void)
+{
+    dtr_graphics_t *gfx;
+    dtr_ui_t       *ui;
+
+    gfx = dtr_gfx_create(320, 180);
+    DTR_ASSERT_NOT_NULL(gfx);
+    ui = dtr_ui_create(gfx);
+    DTR_ASSERT_NOT_NULL(ui);
+
+    // A non-clipping parent, then a clipping child: popping must undo the clip
+    DTR_ASSERT(dtr_ui_group_push(ui, dtr_ui_rect(10, 10, 100, 100), false));
+    DTR_ASSERT(dtr_ui_group_push(ui, dtr_ui_rect(20, 20, 30, 30), true));
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 20);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 30);
+    dtr_ui_group_pop(ui);
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_y, 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 320);
+    DTR_ASSERT_EQ_INT(gfx->clip_h, 180);
+    dtr_ui_group_pop(ui);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 320);
+
+    // Nested clipping groups: the child narrows, the pop restores the parent's clip
+    DTR_ASSERT(dtr_ui_group_push(ui, dtr_ui_rect(10, 10, 100, 100), true));
+    DTR_ASSERT(dtr_ui_group_push(ui, dtr_ui_rect(50, 50, 200, 200), true));
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 50);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 60); // cut by the parent at x = 110
+    dtr_ui_group_pop(ui);
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 10);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 100);
+    dtr_ui_group_pop(ui);
+    DTR_ASSERT_EQ_INT(gfx->clip_x, 0);
+    DTR_ASSERT_EQ_INT(gfx->clip_w, 320);
+
+    dtr_ui_destroy(ui);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_group_pop_empty_is_safe(void)
 {
     dtr_graphics_t *gfx;
@@ -532,6 +572,7 @@ int main(void)
     // Group stack
     DTR_RUN_TEST(test_group_push_pop_basic);
     DTR_RUN_TEST(test_group_pop_empty_is_safe);
+    DTR_RUN_TEST(test_group_clip_restored_after_nested_pops);
     DTR_RUN_TEST(test_group_nested);
     DTR_RUN_TEST(test_group_depth_limit);
     DTR_RUN_TEST(test_group_fit_clamps_child);

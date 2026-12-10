@@ -222,9 +222,9 @@ gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
 
 ### Indexed tilemap
 
-| Function  | Parameters                                  | Returns | Description                                                                                       |
-| --------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays; tile size defaults to 8×8 |
+| Function  | Parameters                                  | Returns | Description                                                                                                                                                                    |
+| --------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays (a `Uint8Array` is drawn without a copy); tile size defaults to 8×8; `mapW` and `mapH` are at most 4096 |
 
 `tiles` is a flat array of tile indices (one per cell, row-major). `colors`
 maps each tile index to a palette colour. Tiles outside the palette range are
@@ -806,10 +806,10 @@ Saves are kept by where the cart is, not by its title: see
 
 ### Numeric data slots
 
-| Function | Parameters    | Returns | Description                    |
-| -------- | ------------- | ------- | ------------------------------ |
-| `dset`   | `slot, value` | —       | Store a number at a slot index |
-| `dget`   | `slot`        | `float` | Read the number from a slot    |
+| Function | Parameters    | Returns | Description                                                  |
+| -------- | ------------- | ------- | ------------------------------------------------------------ |
+| `dset`   | `slot, value` | —       | Store a number at a slot index; saved to disk once per frame |
+| `dget`   | `slot`        | `float` | Read the number from a slot                                  |
 
 ```js
 // Save and restore a high score
@@ -1622,7 +1622,10 @@ all active tweens.
 `"easeOutQuad"`, `"easeInOutQuad"`, `"easeInCubic"`, `"easeOutCubic"`,
 `"easeInOutCubic"`, `"easeOutBack"`, `"easeOutElastic"`, `"easeOutBounce"`
 
-The pool supports up to **64** concurrent tweens.
+The pool supports up to **64** concurrent tweens. A finished tween keeps its slot
+(and `tween.val` keeps returning its end value) until the pool is full; then a new
+tween takes the slot that finished longest ago. Sequences and parallels work the
+same way.
 
 ```js
 let fadeIn;

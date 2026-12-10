@@ -846,6 +846,14 @@ static void prv_append_json_str(char *buf, size_t cap, size_t *pos, const char *
     prv_append(buf, cap, pos, "\"");
 }
 
+bool dtr_cart_persist_flush(dtr_cart_t *cart)
+{
+    if (cart == NULL || !cart->save_dirty) {
+        return true;
+    }
+    return dtr_cart_persist_save(cart);
+}
+
 bool dtr_cart_persist_save(dtr_cart_t *cart)
 {
     char    path[512];
@@ -904,6 +912,9 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         bool ok;
 
         ok = SDL_SaveFile(path, buf, pos);
+        if (ok) {
+            cart->save_dirty = false;
+        }
         if (!ok) {
             SDL_Log("persist: failed to write %s: %s", path, SDL_GetError());
         }
