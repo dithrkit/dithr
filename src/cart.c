@@ -725,11 +725,6 @@ double dtr_cart_dget(dtr_cart_t *cart, int32_t slot)
 // ------------------------------------------------------------------
 
 /**
- * \brief           Build the save-file path from the cart title
- *
- * Stores under SDL_GetPrefPath("dithr", <title>)/save.json.
- */
-/**
  * \brief           Turn a cart title into a single safe folder name.
  *
  * SDL_GetPrefPath uses the name as-is, so a title containing "/", "\\"
@@ -779,6 +774,11 @@ void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz)
     SDL_snprintf(out, out_sz, "%s-%016" SDL_PRIx64, title, cart->origin);
 }
 
+/**
+ * \brief           Build the save-file path: SDL_GetPrefPath("dithr", <title>-<hash>)/save.json
+ *
+ * The hash comes from where the cart is (dtr_cart_set_origin), not from its title.
+ */
 static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
 {
     char  folder[sizeof(cart->meta.title) + 17];

@@ -33,8 +33,9 @@ in the browser via WebAssembly.
 - **Hot reload** — automatic JS reload on save (F5 manual trigger), with
   `_save()` / `_restore()` callbacks for state preservation
 - **QuickJS-NG** JavaScript runtime with async support
-- **Cart system** — package a game as a single `cart.json` plus assets
-- **WASM build** for one-click browser deployment
+- **Cart system** — a game is a `cart.json` plus assets, in a project folder or packed into one `.dithr` cart file
+- **WASM build** for one-click browser deployment; the examples play in your browser at
+  [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/)
 
 ## Quick Start (npm)
 
@@ -137,13 +138,15 @@ This creates `web/shell.html` and configures it in `cart.json`.
 
 ### CLI reference
 
-| Command               | Description                                       |
-| --------------------- | ------------------------------------------------- |
-| `npx dithrkit run`    | Build and run natively                            |
-| `npx dithrkit dev`    | Open the editor; play beside it with hot reload   |
-| `npx dithrkit build`  | Bundle TypeScript source via esbuild              |
-| `npx dithrkit serve`  | Serve an existing web export in the browser       |
-| `npx dithrkit export` | Export for web (`--web`) or desktop (`--desktop`) |
+| Command               | Description                                                           |
+| --------------------- | --------------------------------------------------------------------- |
+| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)         |
+| `npx dithrkit run`    | Build and run natively                                                |
+| `npx dithrkit dev`    | Open the editor; play beside it with hot reload                       |
+| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
+| `npx dithrkit serve`  | Serve an existing web export in the browser                           |
+| `npx dithrkit unpack` | Make a project folder from a `.dithr` cart file                       |
+| `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
 
 ## Building from Source
 
@@ -195,15 +198,16 @@ These flags are accepted by the native `dithr` binary directly:
 | `--headless`   | —     | Run without a display                      |
 | `--frames N`   | —     | Exit after N frames; requires `--headless` |
 
-Any final positional argument is the path to a `cart.json` file. The default is
-`cart.json` in the current directory.
+Any final positional argument is the path to a `cart.json` file or a `game.dithr`
+cart file. With no argument, the player runs the one `.dithr` file beside the
+executable if there is one, and otherwise `cart.json` in the current directory.
 
 ## Documentation
 
 | Document                                   | Description                                              |
 | ------------------------------------------ | -------------------------------------------------------- |
 | [Getting Started](docs/getting-started.md) | Create, run, and export your first game                  |
-| [API Reference](docs/api-reference.md)     | All 20 JS namespaces with every function and constant    |
+| [API Reference](docs/api-reference.md)     | All 19 JS namespaces with every function and constant    |
 | [CLI Reference](docs/cli.md)               | SDK CLI commands and workflows                           |
 | [Cart Format](docs/cart-format.md)         | `cart.json` schema and asset conventions                 |
 | [Architecture](docs/architecture.md)       | Engine lifecycle, subsystem overview, design decisions   |
@@ -218,7 +222,7 @@ src/           C engine source and headers
 src/api/       JS ↔ C API bindings (one file per namespace)
 tests/         Unit tests (CTest)
 examples/      Example carts
-tools/         Node.js tooling (cart scaffold, export, WASM dev server)
+tools/         Node.js tooling (cart staging, WASM dev servers, Pages index, changelog notes)
 docs/          Documentation
 ```
 

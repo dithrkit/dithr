@@ -54,9 +54,9 @@ Key docs: `docs/architecture.md` (subsystems, frame lifecycle, memory),
 - `dtr_console_t` (`console.h`) owns every subsystem of one cart: runtime,
   graphics, audio, synth, input, events, cart. API bindings reach it via
   `JS_GetContextOpaque(ctx)`.
-- Frame: input snapshot → fixed-step `_fixedUpdate(dt)` 0..N times →
-  `_update(dt)` → `_draw()` → palette flip to ARGB texture → present →
-  flush event bus.
+- Frame: flush event bus → input snapshot → fixed-step `_fixedUpdate(dt)`
+  0..N times → `_update(dt)` → `_draw()` → palette flip to ARGB texture →
+  present.
 - **Graphics is SDL-free.** `graphics.c` includes `console_defs.h`, not
   `console.h`, so it can be built/tested without SDL. Keep it that way.
 - **Memory**: always use `DTR_MALLOC` / `DTR_CALLOC` / `DTR_REALLOC` /

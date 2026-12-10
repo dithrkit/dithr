@@ -172,11 +172,19 @@ cmake --preset wasm
 cmake --build build/wasm --config Release
 ```
 
-By default the WASM build bundles the `examples/hello_world` cart. To change
-this, set `DTR_WASM_CART_DIR` to the path of your cart:
+The `wasm` and `wasm-dev` presets bundle the `examples/hello_world` cart. To
+change this, set `DTR_WASM_CART_DIR` to the path of your cart:
 
 ```bash
 cmake --preset wasm -DDTR_WASM_CART_DIR=/path/to/my-game
+```
+
+`DTR_WASM_CART_DIR` itself defaults to empty. With it empty, the build is the
+cart-free player that web exports and the Pages selector use: it bundles no
+cart and opens a cart file at run time.
+
+```bash
+cmake --preset wasm -DDTR_WASM_CART_DIR=
 ```
 
 ### Download size
@@ -225,37 +233,55 @@ The size is kept in the URL (`/__embed?size=836x470`) and survives reloads.
 
 ### GitHub Pages
 
-Pushing to `main` triggers the `.github/workflows/pages.yml` workflow, which
-builds every example as a standalone WASM binary and deploys them to GitHub
-Pages. Each example is available at `/<example-name>/` with a generated index
-page linking to all of them.
+Pushing to `main` triggers the `.github/workflows/pages.yml` workflow. It builds
+one cart-free WASM player and exports each example as a cart file with
+`dithrkit export --cart`, into `carts/*.dithr`. `tools/generate-pages-index.js`
+then writes the page that lists the carts by title and plays the one you
+choose. The site is at [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/).
 
 ## CMake cache variables
 
 All console defaults can be overridden at configure time:
 
-| Variable                      | Default                | Description                                            |
-| ----------------------------- | ---------------------- | ------------------------------------------------------ |
-| `DTR_FB_WIDTH`                | 320                    | Framebuffer width                                      |
-| `DTR_FB_HEIGHT`               | 180                    | Framebuffer height                                     |
-| `DTR_PALETTE_SIZE`            | 256                    | Palette size                                           |
-| `DTR_WINDOW_SCALE`            | 3                      | Default window = fb × scale                            |
-| `DTR_MAX_SPRITES`             | 1024                   | Max sprite tiles                                       |
-| `DTR_SPRITE_FLAGS`            | 8                      | Flag bits per sprite                                   |
-| `DTR_MAX_MAPS`                | 32                     | Max map slots                                          |
-| `DTR_MAX_MAP_LAYERS`          | 8                      | Max layers per map                                     |
-| `DTR_MAX_MAP_OBJECTS`         | 512                    | Max objects per map                                    |
-| `DTR_TARGET_FPS`              | 60                     | Target framerate                                       |
-| `DTR_JS_HEAP_MB`              | 64                     | QuickJS heap limit (MB)                                |
-| `DTR_JS_STACK_KB`             | 512                    | QuickJS stack limit (KB)                               |
-| `DTR_VERSION_STR`             | `""` (project version) | Engine version override                                |
-| `DTR_DEV_BUILD`               | OFF                    | Enable developer features                              |
-| `DTR_BUILD_DEV_RUNTIME`       | ON                     | Also build `dithr-dev` when `DTR_DEV_BUILD` is OFF     |
-| `DTR_BUILD_EXAMPLES`          | ON                     | Build example projects                                 |
-| `DTR_BUILD_TESTS`             | ON                     | Build test suite                                       |
-| `DTR_WASM_CART_DIR`           | `examples/hello_world` | Cart to bundle in WASM builds                          |
-| `DTR_TEST_LAUNCHER`           | `""`                   | Command prefix for running tests (e.g. `arch;-x86_64`) |
-| `CMAKE_OSX_DEPLOYMENT_TARGET` | `11.0`                 | Oldest macOS the binaries run on                       |
+| Variable                      | Default                                       | Description                                                      |
+| ----------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| `DTR_FB_WIDTH`                | 320                                           | Framebuffer width                                                |
+| `DTR_FB_HEIGHT`               | 180                                           | Framebuffer height                                               |
+| `DTR_PALETTE_SIZE`            | 256                                           | Palette size                                                     |
+| `DTR_WINDOW_SCALE`            | 3                                             | Default window = fb × scale                                      |
+| `DTR_MAX_SPRITES`             | 1024                                          | Max sprite tiles                                                 |
+| `DTR_SPRITE_FLAGS`            | 8                                             | Flag bits per sprite                                             |
+| `DTR_MAX_MAPS`                | 32                                            | Max map slots                                                    |
+| `DTR_MAX_MAP_LAYERS`          | 8                                             | Max layers per map                                               |
+| `DTR_MAX_MAP_OBJECTS`         | 512                                           | Max objects per map                                              |
+| `DTR_TARGET_FPS`              | 60                                            | Target framerate                                                 |
+| `DTR_JS_HEAP_MB`              | 64                                            | QuickJS heap limit (MB)                                          |
+| `DTR_JS_STACK_KB`             | 512                                           | QuickJS stack limit (KB)                                         |
+| `DTR_VERSION_STR`             | `""` (project version)                        | Engine version override (see Versions below)                     |
+| `DTR_DEV_BUILD`               | OFF                                           | Enable developer features                                        |
+| `DTR_BUILD_DEV_RUNTIME`       | ON                                            | Also build `dithr-dev` when `DTR_DEV_BUILD` is OFF               |
+| `DTR_BUILD_EXAMPLES`          | ON                                            | Build example projects                                           |
+| `DTR_BUILD_TESTS`             | ON                                            | Build test suite                                                 |
+| `DTR_WASM_CART_DIR`           | `""` (the presets set `examples/hello_world`) | Cart to bundle in WASM builds; empty builds the cart-free player |
+| `DTR_ENABLE_SIMD`             | ON                                            | Use the SIMD code paths (OFF is the scalar fallback)             |
+| `DTR_NATIVE_ARCH`             | OFF                                           | `-march=native`, for local benchmarks (not portable)             |
+| `DTR_ENABLE_LTO`              | OFF                                           | Link-time optimisation                                           |
+| `DTR_ENABLE_ASAN`             | OFF                                           | AddressSanitizer                                                 |
+| `DTR_ENABLE_UBSAN`            | OFF                                           | UndefinedBehaviorSanitizer                                       |
+| `DTR_ENABLE_COVERAGE`         | OFF                                           | gcov coverage instrumentation                                    |
+| `DTR_BUILD_FUZZ`              | OFF                                           | Build the libFuzzer harnesses (Clang only)                       |
+| `DTR_BUILD_PERF`              | OFF                                           | Build the `tests/perf/` benchmarks (CTest label `perf`)          |
+| `DTR_REQUIRE_EDITOR_UI_TESTS` | OFF                                           | Fail configure if `test_editor_ui` can't be built                |
+| `DTR_TEST_LAUNCHER`           | `""`                                          | Command prefix for running tests (e.g. `arch;-x86_64`)           |
+| `CMAKE_OSX_DEPLOYMENT_TARGET` | `11.0`                                        | Oldest macOS the binaries run on                                 |
+
+### Versions
+
+A build from a checkout reports the version in `CMakeLists.txt` (`dithr
+--version`), and `dithrkit --version` from a checkout reports the one in
+`packages/sdk/package.json`. Both are 0.5.6 and are not kept up to date: the
+release workflow stamps every version from the tag. Set `DTR_VERSION_STR` to
+make a local build report another.
 
 Example — a custom build with a tiny framebuffer:
 
@@ -265,35 +291,47 @@ cmake --preset debug -DDTR_FB_WIDTH=128 -DDTR_FB_HEIGHT=128 -DDTR_WINDOW_SCALE=4
 
 ## CMake targets
 
-| Target                  | Type           | Description                                                    |
-| ----------------------- | -------------- | -------------------------------------------------------------- |
-| `dithr_core`            | Static library | All engine source except `main.c`; SDL linked PUBLIC           |
-| `dithr_core_test`       | Static library | Same sources as `dithr_core`; SDL linked PRIVATE (test builds) |
-| `dithr`                 | Executable     | Links `dithr_core` + SDL main callbacks                        |
-| `test_input`            | Test exe       | Keyboard / virtual input tests                                 |
-| `test_cart`             | Test exe       | Cart loading tests                                             |
-| `test_cart_import`      | Test exe       | Sprite sheet image loading tests                               |
-| `test_map_json`         | Test exe       | map.json map loader tests                                      |
-| `test_synth_json`       | Test exe       | sfx.json and music.json loader tests                           |
-| `test_graphics`         | Test exe       | Graphics primitives tests (links `dithr_core_test`)            |
-| `test_graphics_ext`     | Test exe       | Extended graphics tests                                        |
-| `test_event`            | Test exe       | Event bus tests                                                |
-| `test_mouse_gamepad`    | Test exe       | Mouse and gamepad state tests                                  |
-| `test_touch`            | Test exe       | Touch input tests                                              |
-| `test_runtime`          | Test exe       | QuickJS runtime wrapper tests                                  |
-| `test_module_normalize` | Test exe       | JS module path normalization tests                             |
-| `test_audio`            | Test exe       | Audio subsystem tests                                          |
-| `test_col`              | Test exe       | Collision detection tests                                      |
-| `test_cam`              | Test exe       | Camera and text metric tests (links `dithr_core_test`)         |
-| `test_ui`               | Test exe       | UI layout tests (links `dithr_core_test`)                      |
-| `test_map`              | Test exe       | Tilemap tests                                                  |
-| `test_synth`            | Test exe       | Synthesizer tests                                              |
-| `test_tween`            | Test exe       | Tween animation tests (links `dithr_core_test`)                |
-| `test_api_bridge`       | Test exe       | JS API bridge tests (QuickJS, no graphics/audio)               |
-| `test_api_bridge_gfx`   | Test exe       | JS API bridge tests requiring a graphics context               |
-| `test_api_bridge_map`   | Test exe       | JS API bridge map tests                                        |
-| `test_console`          | Test exe       | Console lifecycle tests (require SDL display)                  |
-| `test_editor_js`        | Test exe       | Editor JS tests (QuickJS + host file paths)                    |
+| Target                  | Type           | Description                                                                                                                    |
+| ----------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `dithr_core`            | Static library | All engine source except `main.c`; SDL linked PUBLIC                                                                           |
+| `dithr_core_test`       | Static library | Same sources as `dithr_core`; SDL linked PRIVATE (test builds)                                                                 |
+| `dithr`                 | Executable     | The player: links `dithr_core` + SDL main callbacks                                                                            |
+| `dithr-dev`             | Executable     | The dev runtime (hot reload, `--editor`); built beside `dithr` unless `DTR_BUILD_DEV_RUNTIME` is OFF                           |
+| `test_input`            | Test exe       | Keyboard / virtual input tests                                                                                                 |
+| `test_cart`             | Test exe       | Cart loading tests                                                                                                             |
+| `test_cart_import`      | Test exe       | Sprite sheet image loading tests                                                                                               |
+| `test_cart_fs`          | Test exe       | Cart file reading and the path rule tests                                                                                      |
+| `test_cart_zip`         | Test exe       | `.dithr` cart file (zip) reader tests                                                                                          |
+| `test_map_json`         | Test exe       | map.json map loader tests                                                                                                      |
+| `test_synth_json`       | Test exe       | sfx.json and music.json loader tests                                                                                           |
+| `test_graphics`         | Test exe       | Graphics primitives tests (links `dithr_core_test`)                                                                            |
+| `test_graphics_ext`     | Test exe       | Extended graphics tests                                                                                                        |
+| `test_graphics_extreme` | Test exe       | Graphics tests at extreme sizes and values (links `dithr_core_test`)                                                           |
+| `test_event`            | Test exe       | Event bus tests                                                                                                                |
+| `test_mouse_gamepad`    | Test exe       | Mouse and gamepad state tests                                                                                                  |
+| `test_touch`            | Test exe       | Touch input tests                                                                                                              |
+| `test_runtime`          | Test exe       | QuickJS runtime wrapper tests                                                                                                  |
+| `test_module_normalize` | Test exe       | JS module path normalization tests                                                                                             |
+| `test_audio`            | Test exe       | Audio subsystem tests                                                                                                          |
+| `test_col`              | Test exe       | Collision detection tests                                                                                                      |
+| `test_cam`              | Test exe       | Camera and text metric tests (links `dithr_core_test`)                                                                         |
+| `test_ui`               | Test exe       | UI layout tests (links `dithr_core_test`)                                                                                      |
+| `test_ui_flex`          | Test exe       | Flexbox layout solver tests (links `dithr_core_test`)                                                                          |
+| `test_ui_pointer`       | Test exe       | UI pointer press tests (links `dithr_core_test`)                                                                               |
+| `test_ui_text`          | Test exe       | One-line text editing tests (links `dithr_core_test`)                                                                          |
+| `test_map`              | Test exe       | Tilemap tests                                                                                                                  |
+| `test_synth`            | Test exe       | Synthesizer tests                                                                                                              |
+| `test_tween`            | Test exe       | Tween animation tests (links `dithr_core_test`)                                                                                |
+| `test_particles`        | Test exe       | Particle system tests (links `dithr_core_test`)                                                                                |
+| `test_api_bridge`       | Test exe       | JS API bridge tests (QuickJS, no graphics/audio)                                                                               |
+| `test_api_bridge_gfx`   | Test exe       | JS API bridge tests requiring a graphics context                                                                               |
+| `test_api_bridge_map`   | Test exe       | JS API bridge map tests                                                                                                        |
+| `test_console`          | Test exe       | Console lifecycle tests (require SDL display)                                                                                  |
+| `test_host`             | Test exe       | Host window, programs and pacing tests                                                                                         |
+| `test_dev_msg`          | Test exe       | Console panel message parser and log tests                                                                                     |
+| `test_dev_watch`        | Test exe       | Project file watcher tests                                                                                                     |
+| `test_editor_js`        | Test exe       | Editor JS tests (QuickJS + host file paths)                                                                                    |
+| `test_editor_ui`        | Test exe       | Drives the real editor with scripted keys and mouse; built only when the editor's `npm ci` has run (see [Testing](testing.md)) |
 
 `dithr_core_test` is marked `EXCLUDE_FROM_ALL` — it is only built when a test
 target depends on it. Because SDL is linked PRIVATE, test binaries that only
@@ -304,13 +342,15 @@ at runtime.
 
 ### SDK CLI (`@dithrkit/sdk`)
 
-| Command           | Usage                         | Description                                    |
-| ----------------- | ----------------------------- | ---------------------------------------------- |
-| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Build and run natively                         |
-| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Open the editor; play with hot reload          |
-| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild                |
-| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser              |
-| `dithrkit export` | `npx dithrkit export --web`   | Export as a cart file, for web, or for desktop |
+| Command           | Usage                         | Description                                     |
+| ----------------- | ----------------------------- | ----------------------------------------------- |
+| `dithrkit run`    | `npx dithrkit run [cart-dir]` | Build and run natively                          |
+| `dithrkit dev`    | `npx dithrkit dev [cart-dir]` | Open the editor; play with hot reload           |
+| `dithrkit build`  | `npx dithrkit build`          | Bundle JS/TS source via esbuild                 |
+| `dithrkit serve`  | `npx dithrkit serve [port]`   | Serve a web export in the browser               |
+| `dithrkit export` | `npx dithrkit export --web`   | Export as a cart file, for web, or for desktop  |
+| `dithrkit create` | `npx dithrkit create <name>`  | Scaffold a new project                          |
+| `dithrkit unpack` | `npx dithrkit unpack <file>`  | Make a project folder from a `.dithr` cart file |
 
 ### Engine development scripts
 
@@ -320,7 +360,10 @@ at runtime.
 | `tools/serve-wasm.js`           | `node tools/serve-wasm.js [port]`              | WASM dev server (default port 8080)                                                                                   |
 | `tools/watch-wasm.js`           | `node tools/watch-wasm.js <cart-dir>`          | WASM dev server with file watching and live-reload                                                                    |
 | `tools/stage-wasm-package.js`   | `node tools/stage-wasm-package.js [build-dir]` | Copy a cart-free WASM build (`-DDTR_WASM_CART_DIR=`) into `packages/wasm/bin` to test `dithrkit export --web` locally |
-| `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>` | Generate index.html linking to all built WASM examples (used by CI)                                                   |
+| `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>` | Generate the Pages cartridge selector for the player and `carts/*.dithr` in `<siteDir>` (used by CI)                  |
+| `tools/stage-cart.js`           | `node tools/stage-cart.js <cart-dir> <out>`    | Copy only a cart's runtime files into a staging folder (used by the WASM build)                                       |
+| `tools/changelog-notes.js`      | `node tools/changelog-notes.js <tag>`          | Print the `CHANGELOG.md` section of a release tag, for the release notes                                              |
+| `tools/embed-page.js`           | (a module)                                     | The `/__embed` preview page the two WASM dev servers share                                                            |
 
 ### VS Code tasks
 

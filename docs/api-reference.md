@@ -18,9 +18,32 @@ both; this is the smallest version.
     // The bundled entry point, built from src/main.ts
     "code": "dist/main.js",
 
-    // Logical resolution, and the window size it is scaled into
-    "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
+    // The colours, the logical resolution, and the window size it is scaled into
+    "display": {
+        "palette": "palette.hex",
+        "width": 320,
+        "height": 180,
+        "windowWidth": 960,
+        "windowHeight": 540,
+    },
 }
+```
+
+**`palette.hex`** is one `rrggbb` colour per line, and line _n_ is colour _n_.
+The code below uses colours 7 and 8, so the file needs at least nine lines.
+Without `display.palette` a cart has only black (0) and white (1). This is the
+start of the 16-colour palette that `npm create @dithrkit` writes:
+
+```text
+000000
+1d2b53
+7e2553
+008751
+ab5236
+5f574f
+c2c3c7
+fff1e8
+ff004d
 ```
 
 **`src/main.ts`**
@@ -138,15 +161,15 @@ gfx.print("HP: 100", 2, 5, 7);
 
 ### Text
 
-| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                            |
-| ---------------- | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used and advances down by one line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                                                 |
-| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                 |
-| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                |
-| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                       |
-| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                             |
-| `font`           | `size`                                       | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). Any other size throws a `RangeError`. A second argument is kept for font families and throws a `TypeError` for now                                                                                              |
-| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs` |
+| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                                                                           |
+| ---------------- | -------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError` |
+| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                |
+| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                               |
+| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                      |
+| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                            |
+| `font`           | `size`                                       | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). Any other size throws a `RangeError`. A second argument is kept for font families and throws a `TypeError` for now                                                                                                                                             |
+| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                |
 
 ```js
 // Centre a label on screen
@@ -183,14 +206,14 @@ gfx.font("xs");
 
 ### Sprites
 
-| Function    | Parameters                                           | Returns | Description                                                                               |
-| ----------- | ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- |
-| `spr`       | `idx?, x?, y?, w?, h?, flip_x?, flip_y?`             | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flip_x`/`flip_y` mirror the sprite    |
-| `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`      |
-| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                          |
-| `nineSlice` | `idx, x, y, w, h, border_x?, border_y?`              | —       | Draw a scalable nine-slice sprite region                                                  |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 = center     |
-| `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity) |
+| Function    | Parameters                                           | Returns | Description                                                                                                                                         |
+| ----------- | ---------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spr`       | `idx?, x?, y?, w?, h?, flip_x?, flip_y?`             | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flip_x`/`flip_y` mirror the sprite                                                              |
+| `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`                                                                |
+| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                    |
+| `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 = center                                                               |
+| `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity)                                                           |
 
 ```js
 // Draw a 2×1 tile sprite, flipped horizontally
@@ -291,13 +314,13 @@ gfx.palSet(7, (level << 16) | (level << 8) | level);
 
 ### State
 
-| Function | Parameters       | Returns | Description                                                                                         |
-| -------- | ---------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                               |
-| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                             |
-| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                      |
-| `color`  | `col?`           | —       | Set the current draw colour (default: the palette's lightest colour, white without a `palette.hex`) |
-| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                        |
+| Function | Parameters       | Returns | Description                                                                                                                                                |
+| -------- | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                                                                                      |
+| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                                                                                    |
+| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                                                                             |
+| `color`  | `col?`           | —       | Set the current draw colour. With no argument it sets colour 7 (the drawing colour starts as the palette's lightest colour, white without a `palette.hex`) |
+| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                                                                               |
 
 ### Draw list (sprite batch)
 
@@ -314,7 +337,7 @@ games).
 | `dlEnd`       |                                                          | —       | Sort by layer, flush all draws, and clear |
 | `dlSpr`       | `layer, idx, x, y, w?, h?, flip_x?, flip_y?`             | —       | Queue a sprite draw at the given layer    |
 | `dlSspr`      | `layer, sx, sy, sw, sh, dx, dy, dw, dh`                  | —       | Queue a stretch-blit at the given layer   |
-| `dlNineSlice` | `layer, idx, x, y, w, h, border_x?, border_y?`           | —       | Queue a nine-slice draw                   |
+| `dlNineSlice` | `layer, sx, sy, sw, sh, dx, dy, dw, dh, border?`         | —       | Queue a nine-slice draw (see `nineSlice`) |
 | `dlSprRot`    | `layer, idx, x, y, angle?, cx?, cy?`                     | —       | Queue a rotated sprite draw               |
 | `dlSprAffine` | `layer, idx, x, y, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Queue an affine sprite draw               |
 
@@ -322,34 +345,34 @@ games).
 
 ## `map` — Tilemaps
 
-| Function         | Parameters                                | Returns                 | Description                                                  |
-| ---------------- | ----------------------------------------- | ----------------------- | ------------------------------------------------------------ |
-| `get`            | `cx, cy, layer?, slot?`                   | `int`                   | Tile ID at cell position                                     |
-| `set`            | `cx, cy, tile, layer?, slot?`             | —                       | Set a tile ID                                                |
-| `flag`           | `cx, cy, f, slot?`                        | `bool`                  | Test sprite flag `f` on tile at (cx, cy)                     |
-| `draw`           | `sx, sy, dx, dy, tw?, th?, layer?, slot?` | —                       | Draw a map region. `tw`/`th` default to the full level size  |
-| `width`          | `slot?`                                   | `int`                   | Level width in tiles                                         |
-| `height`         | `slot?`                                   | `int`                   | Level height in tiles                                        |
-| `layers`         | `slot?`                                   | `string[]`              | Array of layer names                                         |
-| `levels`         |                                           | `string[]`              | Array of all loaded level names                              |
-| `currentLevel`   |                                           | `string`                | Name of the active level                                     |
-| `load`           | `name`                                    | `bool`                  | Switch active level by name                                  |
-| `objects`        | `name?, slot?`                            | `object[]`              | Get map objects, optionally filtered by name                 |
-| `object`         | `name, slot?`                             | `object` or `undefined` | First object matching name                                   |
-| `objectsIn`      | `x, y, w, h, slot?`                       | `object[]`              | AABB query for objects overlapping a rectangle               |
-| `objectsWith`    | `prop, value?, slot?`                     | `object[]`              | Filter objects by type or custom property                    |
-| `create`         | `w, h, name?`                             | `bool`                  | Create a blank map with one tile layer                       |
-| `resize`         | `w, h, slot?`                             | `bool`                  | Resize all tile layers (preserves existing data)             |
-| `addLayer`       | `name?, slot?`                            | `int`                   | Add a tile layer, returns index (-1 on error)                |
-| `removeLayer`    | `idx, slot?`                              | `bool`                  | Remove a layer (must keep at least one)                      |
-| `renameLayer`    | `idx, name, slot?`                        | `bool`                  | Rename a layer at the given index                            |
-| `layerType`      | `idx, slot?`                              | `string`                | Layer type: `"tilelayer"` or `"objectgroup"`                 |
-| `addObjectLayer` | `name?, slot?`                            | `int`                   | Add an object layer, returns index (-1 on error)             |
-| `layerObjects`   | `idx, slot?`                              | `object[]`              | All objects in a specific layer                              |
-| `addObject`      | `layerIdx, obj, slot?`                    | `int`                   | Add an object to a layer, returns object index (-1 on error) |
-| `removeObject`   | `layerIdx, objIdx, slot?`                 | `bool`                  | Remove an object from a layer (shifts remaining objects)     |
-| `setObject`      | `layerIdx, objIdx, fields, slot?`         | `bool`                  | Update object fields (name, type, x, y, w, h, gid)           |
-| `data`           | `slot?`                                   | `object` or `null`      | Full map data for serialization (name, layers, tiles)        |
+| Function         | Parameters                                | Returns                 | Description                                                                                                                                                                                       |
+| ---------------- | ----------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get`            | `cx, cy, layer?, slot?`                   | `int`                   | Tile ID at cell position                                                                                                                                                                          |
+| `set`            | `cx, cy, tile, layer?, slot?`             | —                       | Set a tile ID                                                                                                                                                                                     |
+| `flag`           | `cx, cy, f, slot?`                        | `bool`                  | Test sprite flag `f` on tile at (cx, cy)                                                                                                                                                          |
+| `draw`           | `sx, sy, dx, dy, tw?, th?, layer?, slot?` | —                       | Draw a map region. `tw`/`th` default to the full level size                                                                                                                                       |
+| `width`          | `slot?`                                   | `int`                   | Level width in tiles                                                                                                                                                                              |
+| `height`         | `slot?`                                   | `int`                   | Level height in tiles                                                                                                                                                                             |
+| `layers`         | `slot?`                                   | `string[]`              | Array of layer names                                                                                                                                                                              |
+| `levels`         |                                           | `string[]`              | Array of all loaded level names                                                                                                                                                                   |
+| `currentLevel`   |                                           | `string`                | Name of the active level                                                                                                                                                                          |
+| `load`           | `name`                                    | `bool`                  | Switch active level by name                                                                                                                                                                       |
+| `objects`        | `name?, slot?`                            | `object[]`              | Get map objects, optionally filtered by name                                                                                                                                                      |
+| `object`         | `name, slot?`                             | `object` or `undefined` | First object matching name                                                                                                                                                                        |
+| `objectsIn`      | `x, y, w, h, slot?`                       | `object[]`              | AABB query for objects overlapping a rectangle                                                                                                                                                    |
+| `objectsWith`    | `prop, value?, slot?`                     | `object[]`              | Filter objects by type or custom property                                                                                                                                                         |
+| `create`         | `w, h, name?`                             | `bool`                  | Create a blank map with one tile layer                                                                                                                                                            |
+| `resize`         | `w, h, slot?`                             | `bool`                  | Resize all tile layers (preserves existing data)                                                                                                                                                  |
+| `addLayer`       | `name?, slot?`                            | `int`                   | Add a tile layer, returns index (-1 on error)                                                                                                                                                     |
+| `removeLayer`    | `idx, slot?`                              | `bool`                  | Remove a layer (must keep at least one)                                                                                                                                                           |
+| `renameLayer`    | `idx, name, slot?`                        | `bool`                  | Rename a layer at the given index                                                                                                                                                                 |
+| `layerType`      | `idx, slot?`                              | `string`                | Layer type: `"tilelayer"` or `"objectgroup"`                                                                                                                                                      |
+| `addObjectLayer` | `name?, slot?`                            | `int`                   | Add an object layer, returns index (-1 on error)                                                                                                                                                  |
+| `layerObjects`   | `idx, slot?`                              | `object[]`              | All objects in a specific layer                                                                                                                                                                   |
+| `addObject`      | `layerIdx, obj, slot?`                    | `int`                   | Add an object to a layer, returns object index (-1 on error)                                                                                                                                      |
+| `removeObject`   | `layerIdx, objIdx, slot?`                 | `bool`                  | Remove an object from a layer (shifts remaining objects)                                                                                                                                          |
+| `setObject`      | `layerIdx, objIdx, fields, slot?`         | `bool`                  | Update object fields (name, type, x, y, w, h, gid)                                                                                                                                                |
+| `data`           | `slot?`                                   | `object` or `null`      | Full map data for serialization: `name`, `width`, `height`, `tileW`, `tileH` and `layers`. A tile layer carries its tiles in `data`, with `width` and `height`; an object layer carries `objects` |
 
 **Map object shape:**
 
@@ -365,8 +388,10 @@ games).
 ```
 
 ```js
-// Draw a scrollable map region
-map.draw(cam.get().x, cam.get().y, 0, 0);
+// Draw a scrollable map region: the first two arguments are the first cell
+// (not pixels), so divide the camera position by the tile size
+const tile = 8;
+map.draw(math.flr(cam.get().x / tile), math.flr(cam.get().y / tile), 0, 0, 41, 24);
 
 // Read and modify tiles
 const id = map.get(10, 5); // tile at column 10, row 5
@@ -521,7 +546,9 @@ which pad to query.
 
 ### Axis constants
 
-`pad.LX` `pad.LY` `pad.RX` `pad.RY`
+`pad.LX` `pad.LY` `pad.RX` `pad.RY` `pad.TL` `pad.TR`
+
+`pad.TL` and `pad.TR` are the left and right analogue triggers.
 
 ```js
 // Move with the left stick, jump with A
@@ -541,19 +568,23 @@ pad.rumble(0, 30000, 60000, 150);
 ## `input` — Virtual Actions
 
 Map abstract action names to physical bindings. Bindings can come from
-`cart.json` or be set at runtime with `input.map()`.
+`cart.json`, where they are strings such as `"KEY_Z"` and `"PAD_A"`, or be set at
+runtime with `input.map()`, which takes objects.
 
-| Function | Parameters         | Returns | Description                                                                    |
-| -------- | ------------------ | ------- | ------------------------------------------------------------------------------ |
-| `btn`    | `action`           | `bool`  | Is the named action held?                                                      |
-| `btnp`   | `action`           | `bool`  | Was the named action just pressed?                                             |
-| `axis`   | `action`           | `float` | Analog axis value for the named action                                         |
-| `map`    | `action, bindings` | —       | Map an action to an array of binding strings (e.g. `["KEY_LEFT", "PAD_LEFT"]`) |
-| `clear`  | `action?`          | —       | Clear one action or all if no argument                                         |
+| Function | Parameters         | Returns | Description                                                                                                                                     |
+| -------- | ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `btn`    | `action`           | `bool`  | Is the named action held?                                                                                                                       |
+| `btnp`   | `action`           | `bool`  | Was the named action just pressed?                                                                                                              |
+| `axis`   | `action`           | `float` | Analog axis value for the named action                                                                                                          |
+| `map`    | `action, bindings` | —       | Map an action to an array of binding objects `{type, code, threshold?}`. Anything that is not an object is skipped. Up to 8 bindings per action |
+| `clear`  | `action?`          | —       | Clear one action or all if no argument                                                                                                          |
 
 ```js
 // Set up bindings and check them
-input.map("jump", ["KEY_Z", "PAD_A"]);
+input.map("jump", [
+    { type: input.KEY, code: key.Z },
+    { type: input.PAD_BTN, code: pad.A },
+]);
 if (input.btnp("jump")) {
     player.vy = -4;
 }
@@ -567,17 +598,17 @@ if (input.btnp("jump")) {
 
 ## `evt` — Event Bus
 
-| Function | Parameters       | Returns | Description                                |
-| -------- | ---------------- | ------- | ------------------------------------------ |
-| `on`     | `name, callback` | `int`   | Subscribe to an event. Returns a handle    |
-| `once`   | `name, callback` | `int`   | Subscribe for one firing, then auto-remove |
-| `off`    | `handle`         | —       | Unsubscribe by handle                      |
-| `emit`   | `name, payload?` | —       | Queue an event for dispatch at frame end   |
+| Function | Parameters       | Returns | Description                                           |
+| -------- | ---------------- | ------- | ----------------------------------------------------- |
+| `on`     | `name, callback` | `int`   | Subscribe to an event. Returns a handle               |
+| `once`   | `name, callback` | `int`   | Subscribe for one firing, then auto-remove            |
+| `off`    | `handle`         | —       | Unsubscribe by handle                                 |
+| `emit`   | `name, payload?` | —       | Queue an event for dispatch at the next frame's start |
 
 Events are queued by `emit()` and dispatched during the engine's flush at the
-end of each frame.
+start of the next frame, before input is read.
 
-> **Capacity:** Up to 128 handler registrations and 64 queued events per frame.
+> **Capacity:** Up to 128 handler registrations and 256 queued events.
 > Excess handlers return −1 from `on()`/`once()`; excess events are silently
 > dropped.
 
@@ -734,10 +765,10 @@ values move downward in screen coordinates (Y-down).
 
 ### Noise
 
-| Function  | Parameters | Returns | Description                  |
-| --------- | ---------- | ------- | ---------------------------- |
-| `noise2d` | `x, y`     | `float` | Deterministic 2D value noise |
-| `noise3d` | `x, y, z`  | `float` | Deterministic 3D value noise |
+| Function  | Parameters | Returns | Description                                |
+| --------- | ---------- | ------- | ------------------------------------------ |
+| `noise2d` | `x, y`     | `float` | Perlin gradient noise in 2D, deterministic |
+| `noise3d` | `x, y, z`  | `float` | Perlin gradient noise in 3D, deterministic |
 
 ```js
 // Random spawn position
@@ -934,17 +965,17 @@ entries.
 
 ### Configuration
 
-| Function | Parameters | Returns                      | Description                                                                                                                                                                                                       |
-| -------- | ---------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config` | `path?`    | `any`                        | Read cart config. Dot-separated path (e.g. `"display.width"`). No argument returns the full config object                                                                                                         |
-| `limit`  | `key`      | `int`                        | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_layers"`, `"max_map_objects"`, `"max_channels"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"` |
-| `stat`   | `n`        | `float`, `string`, or `bool` | System stat query. `0` = memory, `1` = CPU, `7` = FPS, `32` = mouse X, `33` = mouse Y, `34` = mouse button mask, `36` = wheel, `90` = ticks                                                                       |
+| Function | Parameters | Returns                      | Description                                                                                                                                                                                                                                                                                                                             |
+| -------- | ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config` | `path?`    | `any`                        | Read cart config. Dot-separated path (e.g. `"display.width"`). Only eight paths are known: `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`, `timing.fps`, `sprites.tile_w`, `sprites.tile_h` and `audio.channels`. Any other path returns `undefined`. No argument returns an object with those values |
+| `limit`  | `key`      | `int`                        | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_layers"`, `"max_map_objects"`, `"max_channels"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"`                                                                                                                       |
+| `stat`   | `n`        | `float`, `string`, or `bool` | System stat query. `0` = memory, `1` = CPU, `7` = FPS, `32` = mouse X, `33` = mouse Y, `34` = mouse button mask, `36` = wheel, `90` = ticks                                                                                                                                                                                             |
 
 ### Profiling
 
 | Function    | Parameters | Returns                | Description                                                                                                                                                                                     |
 | ----------- | ---------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `perf`      |            | `object`               | Returns `{cpu, update_ms, draw_ms, fps, frame, markers}`. `markers` is a label→ms map of user perf markers                                                                                      |
+| `perf`      |            | `object`               | Returns `{cpu, fixed_update_ms, update_ms, draw_ms, fps, frame, markers}`. `fixed_update_ms` is the time spent in `_fixedUpdate` last frame. `markers` is a label→ms map of user perf markers   |
 | `perfBegin` | `label`    | —                      | Start timing a named section (up to 16 markers per frame)                                                                                                                                       |
 | `perfEnd`   | `label`    | `float` or `undefined` | Stop timing, returns elapsed ms. Appears in `perf().markers`                                                                                                                                    |
 | `drawFps`   |            | —                      | Draw a colour-coded FPS counter with graph in the top-right corner, on top of the frame in the editor's colours whatever the cart's palette and camera. Green ≥ 90 %, orange ≥ 50 %, red < 50 % |
@@ -989,6 +1020,26 @@ and pixel/rectangle/circle rendering.
 | `draw`   |            | —       | Render all active particles                   |
 | `clear`  |            | —       | Remove all active particles                   |
 | `count`  |            | `int`   | Return the active particle count              |
+
+Constants for the `kind` field: `particles.PIXEL` (0), `particles.RECT` (1)
+and `particles.CIRCLE` (2).
+
+Fields of the `emit` config. All are optional:
+
+| Field                  | Default            | Description                                                        |
+| ---------------------- | ------------------ | ------------------------------------------------------------------ |
+| `x`, `y`               | 0                  | Where the particles start                                          |
+| `vx`, `vy`             | 0                  | Initial velocity in pixels per second                              |
+| `ax`, `ay`             | 0                  | Constant acceleration                                              |
+| `drag`                 | 0                  | Velocity decay per second, from 0 (none) to 1                      |
+| `life`                 | 1                  | Lifetime in seconds                                                |
+| `color`                | the current colour | Palette index at birth                                             |
+| `color1`               | `color`            | Palette index at death; the colour is interpolated between the two |
+| `size`                 | 1                  | Size in pixels                                                     |
+| `kind`                 | `particles.PIXEL`  | `particles.PIXEL`, `particles.RECT` or `particles.CIRCLE`          |
+| `count`                | 1                  | Burst size. Above 1, `spread`, `speedMin` and `speedMax` apply     |
+| `spread`               | 0                  | Cone half-angle in radians around the direction of `vx, vy`        |
+| `speedMin`, `speedMax` | 0                  | Random speed range for a burst; used when `speedMax > speedMin`    |
 
 ```js
 particles.emit({
@@ -1561,7 +1612,7 @@ The pool supports up to **64** concurrent tweens.
 let fadeIn;
 
 function _init() {
-    fadeIn = tween.start(0, 255, 1.0, "outQuad");
+    fadeIn = tween.start(0, 255, 1.0, "easeOutQuad");
     fadeIn.done.then(() => {
         // animation complete
     });
@@ -1610,11 +1661,11 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Definitions
 
-| Function | Parameters                                 | Returns                                             | Description                                                                                                               |
-| -------- | ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `set`    | `idx, notes, speed?, loopStart?, loopEnd?` | `bool`                                              | Define an SFX. `notes` is an array of `{pitch, waveform, volume, effect}` objects (max 32). `speed` defaults to 8 (1–255) |
-| `get`    | `idx`                                      | `{notes, speed, loopStart, loopEnd}` or `undefined` | Read back the full SFX definition at slot `idx`                                                                           |
-| `count`  |                                            | `int`                                               | Number of defined SFX slots (highest index + 1)                                                                           |
+| Function | Parameters                                                                                  | Returns                                                                                          | Description                                                                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set`    | `idx, notes, speed?, loopStart?, loopEnd?, envAttack?, envDecay?, envSustain?, envRelease?` | `bool`                                                                                           | Define an SFX. `notes` is an array of `{pitch, waveform, volume, effect}` objects (max 32). `speed` defaults to 8 (1–255). The four envelope arguments are 0–255 and default to 0: attack, decay and release are times (0 is instant, 255 is the full note) and sustain is a level (0 is silent, 255 is full volume) |
+| `get`    | `idx`                                                                                       | `{notes, speed, loopStart, loopEnd, envAttack, envDecay, envSustain, envRelease}` or `undefined` | Read back the full SFX definition at slot `idx`                                                                                                                                                                                                                                                                      |
+| `count`  |                                                                                             | `int`                                                                                            | Number of defined SFX slots (highest index + 1)                                                                                                                                                                                                                                                                      |
 
 ### Playback
 

@@ -52,8 +52,8 @@ function _fixedUpdate(dt) {
 
 function _update(dt) {
     // dt varies with actual frame time
-    if (key.btnp("jump")) vy = JUMP_FORCE;
-    cam.pos(px, py);
+    if (input.btnp("jump")) vy = JUMP_FORCE;
+    cam.set(px, py);
 }
 ```
 
@@ -78,36 +78,43 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 
 ### Sprite drawing — `gfx.spr`
 
-| Scenario                      | Approximate cost              |
-| ----------------------------- | ----------------------------- |
-| 8×8 non-flipped, opaque       | ~fastest (SIMD)               |
-| 8×8 non-flipped, transparency | fast (SIMD + branch per 4 px) |
-| 8×8 flipped or rotated        | scalar per-pixel              |
-| Large `sspr` region           | proportional to pixel count   |
+| Scenario                                  | Approximate cost                          |
+| ----------------------------------------- | ----------------------------------------- |
+| 1×1 tile, no fill pattern, flipped or not | fastest: one 8-wide unrolled loop per row |
+| Several tiles, or a fill pattern active   | scalar per-pixel                          |
+| Rotated (`sprRot`) or affine              | scalar per-pixel                          |
+| Large `sspr` region                       | proportional to pixel count               |
 
 **Tips:**
 
-- Prefer non-flipped sprites when possible — the engine uses a 4-wide
-  SIMD fast path for them.
-- Batch sprites that share the same spritesheet tile dimensions.
+- Draw single-tile sprites with no `gfx.fillp` pattern when you can. They
+  take the fast path, and flipping them costs nothing extra. A sprite
+  of several tiles (`w` or `h` above 1) draws pixel by pixel.
 - For hundreds of single-tile sprites, use `gfx.sprBatch` with a
   persistent `Int32Array` (5 ints per sprite). It costs one JS→C call per
   batch and remaps each tile through the palette once per call, so every
   sprite row is a 16-pixel SIMD masked copy (flipped or not). Keep sprite
   positions in the batch array itself so `_draw` doesn't repack it.
-- Off-screen sprites are clipped per-row, not culled entirely.
-  Pre-cull large sprite counts yourself.
+- A sprite wholly outside the clip rectangle is rejected before any pixel
+  is touched, so you don't need to cull single sprites. A partly visible
+  one is clipped to its visible rows and columns. With thousands of
+  sprites, skipping the call yourself still saves the JS-to-C crossing.
 
 ### Tilemap rendering — `map.draw`
 
-The map renderer blits visible tiles row-by-row. Non-patterned tiles
-(no `gfx.fillp`) use the same SIMD fast path as sprites.
+The map renderer walks the cells it is given, skips empty ones and those
+outside the clip rectangle, and blits the rest row by row. Tiles drawn
+without a `gfx.fillp` pattern use the same fast row loop as sprites.
 
-| Factor              | Impact                         |
-| ------------------- | ------------------------------ |
-| Visible tile count  | Linear cost                    |
-| Layer count         | Each layer is a full pass      |
-| Fill pattern active | Falls back to scalar per-pixel |
+`tw` and `th` default to the whole map, so every cell is visited each
+call, visible or not. Pass the size of the screen in cells, and offset
+`sx, sy` to the first visible cell, so the walk is as long as the screen.
+
+| Factor              | Impact                                   |
+| ------------------- | ---------------------------------------- |
+| Cells visited       | Linear cost; bound it with `tw` and `th` |
+| Layer count         | Each layer is a full pass                |
+| Fill pattern active | Falls back to scalar per-pixel           |
 
 **Tips:**
 
@@ -193,31 +200,36 @@ ctest --test-dir build/scalar --output-on-failure
 - Minimize the number of JS→C API calls per frame — each crossing has
   overhead in Emscripten.
 - Frames are paced with `requestAnimationFrame`, so the FPS readout caps
-  at the display refresh rate (native builds run uncapped).
+  at the display refresh rate. Native builds are paced too: to the cart's
+  `timing.fps` (15 to 60), or to what the cart passes to `sys.setTargetFps`
+  (up to 240).
 
 ## Engine Hotspots (for contributors)
 
 If you are profiling the engine itself rather than a cart, the
 dominant per-frame costs are usually:
 
-| Hotspot                          | Source                             |
-| -------------------------------- | ---------------------------------- |
-| Sprite blit (`prv_blit_span`)    | `src/graphics.c` — 8-wide unrolled |
-| Palette flip (`dtr_gfx_flip_to`) | `src/graphics.c` — SIMD LUT gather |
-| Tilemap iteration                | `src/graphics.c` `dtr_gfx_tilemap` |
+| Hotspot                          | Source                              |
+| -------------------------------- | ----------------------------------- |
+| Sprite blit (`prv_blit_span`)    | `src/graphics.c` — 8-wide unrolled  |
+| Palette flip (`dtr_gfx_flip_to`) | `src/graphics.c` — SIMD LUT gather  |
+| Tilemap iteration                | `src/graphics.c` `dtr_gfx_map_draw` |
 
-For per-function CPU time, the simplest cross-platform option is the
-`spritemark` example, which prints a steady-state FPS readout in the
-top-left corner. Use it to compare engine changes:
+For a whole-frame comparison, the `spritemark` example draws more sprites
+each time you press SPACE (or click), 200 per press, and shows the sprite
+count and an FPS readout in the top-left corner. Frames are paced to
+`timing.fps`, 60 at most (unless the cart calls `sys.setTargetFps`), so the FPS number stays at 60 until the machine
+can no longer keep up and is no use as a benchmark by itself. Compare the
+sprite count at which the readout first drops below 60 instead, or time
+`_draw` with `sys.perfBegin` and `sys.perfEnd` at a fixed count:
 
 ```bash
 cmake --preset release -DDTR_NATIVE_ARCH=ON
 cmake --build build/release
-build/release/Release/dithr examples/spritemark/cart.json
+build/release/dithr examples/spritemark/cart.json   # build/release/Release/dithr with MSVC
 ```
 
-Press SPACE (or click) to spawn 200 more sprites per press; the FPS
-number in the top-left is the benchmark.
+For repeatable per-primitive numbers, use the micro-benchmarks below.
 
 ### Micro-benchmarks (`tests/perf/`)
 

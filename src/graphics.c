@@ -15,11 +15,10 @@
 #include <string.h>
 
 // ------------------------------------------------------------------
-// Default 256-colour palette (first 16 match the classic palette)
+// The editor's colours, which the engine's own screens are drawn in
 // ------------------------------------------------------------------
 
-// RGBA packed as 0xRRGGBBAA
-// The editor's colours, which the engine's own screens are drawn in
+// RGBA packed as 0xRRGGBBAA. A cart's own palette comes from its palette.hex.
 static const uint32_t OVERLAY_COLORS[DTR_OVERLAY_COLOR_COUNT] = {
     0x00000000, // none
     0x000000FF, // black

@@ -18,6 +18,7 @@ npm create @dithrkit my-game
 
 | Command           | Description                                    |
 | ----------------- | ---------------------------------------------- |
+| `dithrkit create` | Scaffold a new project                         |
 | `dithrkit run`    | Build and run natively                         |
 | `dithrkit dev`    | Open the editor; play with hot reload          |
 | `dithrkit build`  | Bundle TypeScript source via esbuild           |
@@ -28,14 +29,19 @@ npm create @dithrkit my-game
 ## TypeScript Support
 
 Carts are written in TypeScript. The SDK ships type definitions for the dithr
-API, and scaffolded projects extend the shared tsconfig:
+API, and scaffolded projects extend the shared tsconfig and include the type
+definitions, which declare the engine globals (`gfx`, `key`, `sys` and the
+rest):
 
 ```json
 {
     "extends": "@dithrkit/sdk/configs/tsconfig.base.json",
-    "include": ["src/**/*.ts"]
+    "include": ["src/**/*.ts", "node_modules/@dithrkit/sdk/types/**/*.d.ts"]
 }
 ```
+
+Without the `types` entry, the engine globals are undeclared and the compiler
+reports them as errors.
 
 ## ESLint Config
 

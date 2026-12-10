@@ -1,6 +1,8 @@
 # Milestone 2 design: the editor wraps the game
 
-Status: **approved** on 2026-12-08, with the decisions at the end. Written 2026-12-08. It covers all three steps of
+Status: **approved** on 2026-12-08, with the decisions at the end. Written 2026-12-08.
+The plan is complete as of 0.10.0 and is kept as a record. The sections below describe
+the code as it was before the work, not as it is now. It covers all three steps of
 milestone 2 in [roadmap.md](roadmap.md), as the roadmap requires before any code
 is written. The roadmap's decisions are taken as given. This document decides
 how to build them. The questions it cannot settle alone are listed at the end.
