@@ -129,7 +129,7 @@ export const st = {
     mapSelDrag: null as { ox: number; oy: number } | null, // {ox,oy} drag offset when moving float
     mapClipboard: null as { w: number; h: number; tiles: number[] } | null, // {w,h,tiles[]} for copy/paste
     mapStampAnchor: null as { x: number; y: number } | null, // picker-grid start for stamp selection
-    mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in sheet grid coords
+    mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in tile picker cells, as dragged
     mapLayerVis: [] as boolean[], // bool per layer (true=visible)
     mapResizeMode: false,
     mapResizeW: '',

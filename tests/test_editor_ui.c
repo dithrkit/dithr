@@ -4031,6 +4031,90 @@ static void test_map_stamps_follow_the_tile_size(void)
     DTR_PASS();
 }
 
+/*
+ * A stamp dragged over a rectangle of the tile picker is the tiles shown in it, whatever the
+ * sheet's width: across the picker's wrap point (13 cells of a row at 8 by 8, where the sheet
+ * has 16), at 16 by 8, and with a sheet narrower than the picker
+ */
+static void test_map_stamps_are_what_the_picker_shows(void)
+{
+    static const struct {
+        int tile_w;
+        int tile_h;
+        int sheet_w;
+        int sheet_h;
+        int from;
+        int to;
+    } CASES[] = {
+        {8, 8, 128, 64, 12, 27},
+        {16, 8, 64, 32, 5, 9},
+        {8, 8, 40, 40, 12, 14},
+    };
+    size_t idx;
+
+    for (idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
+        const int      tile_w = CASES[idx].tile_w;
+        const int      tile_h = CASES[idx].tile_h;
+        const int      cols   = 130 / (tile_w + 2);
+        const int      from_x = CASES[idx].from % cols;
+        const int      from_y = CASES[idx].from / cols;
+        const int      to_x   = CASES[idx].to % cols;
+        const int      to_y   = CASES[idx].to / cols;
+        const int      left   = from_x < to_x ? from_x : to_x;
+        const int      top    = from_y < to_y ? from_y : to_y;
+        const int      wide   = (from_x > to_x ? from_x : to_x) - left + 1;
+        const int      high   = (from_y > to_y ? from_y : to_y) - top + 1;
+        dtr_console_t *con = prv_open_tiled(tile_w, tile_h, CASES[idx].sheet_w, CASES[idx].sheet_h);
+        int            tiles[4];
+        int            view[4];
+        char           code[640];
+        char           want[32];
+
+        prv_ctrl(con, SDL_SCANCODE_3);
+        prv_frames(con, 1);
+        prv_area(con, "mapTiles", tiles);
+        prv_area(con, "mapView", view);
+        prv_key(con, SDL_SCANCODE_LSHIFT, true);
+        prv_drag(con,
+                 tiles[0] + from_x * (tile_w + 2) + (tile_w + 2) / 2,
+                 tiles[1] + from_y * (tile_h + 2) + (tile_h + 2) / 2,
+                 tiles[0] + to_x * (tile_w + 2) + (tile_w + 2) / 2,
+                 tiles[1] + to_y * (tile_h + 2) + (tile_h + 2) / 2);
+        prv_key(con, SDL_SCANCODE_LSHIFT, false);
+        prv_frames(con, 1);
+        snprintf(want, sizeof(want), "Stamp %dx%d", wide, high);
+        DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), want);
+
+        prv_click(con, view[0] + 2 * tile_w + 1, view[1] + 1 * tile_h + 1);
+
+        // Each cell of the stamp is the sprite at that cell of the picker, or nothing past the
+        // sheet's last; the map holds those and no other tile
+        snprintf(code,
+                 sizeof(code),
+                 "const cols = %d, left = %d, top = %d, w = %d, h = %d; "
+                 "const count = Math.floor(gfx.sheetW() / %d) * Math.floor(gfx.sheetH() / %d); "
+                 "let bad = 0; let painted = 0; "
+                 "for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { "
+                 "const dx = x - 2, dy = y - 1; "
+                 "const inside = dx >= 0 && dx < w && dy >= 0 && dy < h; "
+                 "const spr = (top + dy) * cols + left + dx; "
+                 "const want = inside && spr < count ? spr + 1 : 0; "
+                 "if (want) painted++; if (map.get(x, y, 0) !== want) bad++; } "
+                 "bad + ',' + painted",
+                 cols,
+                 left,
+                 top,
+                 wide,
+                 high,
+                 tile_w,
+                 tile_h);
+        snprintf(want, sizeof(want), "0,%d", idx == 2 ? wide * high - 1 : wide * high);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), want);
+        prv_close(con);
+    }
+    DTR_PASS();
+}
+
 // Shift-clicking in an object layer adds an object at the corner of the tile under the pointer,
 // of two tiles' size, at zoom 1 and zoomed and scrolled
 static void test_map_objects_snap_to_the_tile_size(void)
@@ -4664,6 +4748,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_pixels_follow_the_tile_size);
     DTR_RUN_TEST(test_png_sheet_follows_the_tile_size);
     DTR_RUN_TEST(test_map_stamps_follow_the_tile_size);
+    DTR_RUN_TEST(test_map_stamps_are_what_the_picker_shows);
     DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
     DTR_RUN_TEST(test_sprite_overview_wraps_before_the_sheet);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
