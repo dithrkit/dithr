@@ -80,6 +80,14 @@
 
 ### Fixed
 
+- Frame times reached the cart with the jitter of the frame-rate limiter, so
+  at 60 fps `sys.delta()` varied between about 16.2 and 17.1 ms and
+  `sys.drawFps` flickered between 59 and 60. A frame time within 2 ms of a
+  whole number of frames at the target rate is now handed out as exactly
+  that, and the difference is carried to the next frame, so `sys.time()`
+  still follows the clock. `_fixedUpdate` at the same rate as the frames now
+  runs once per frame instead of 0 or 2 times on a late or early one.
+- `sys.drawFps` rounds the frame rate instead of truncating it.
 - `gfx.sprBatch` ignored the `gfx.fillp` pattern, so a batch drew solid where
   `gfx.spr` drew the pattern. A batch under a fill pattern now draws like
   `gfx.spr`, at that speed.
