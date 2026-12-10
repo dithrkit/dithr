@@ -1106,7 +1106,7 @@ void dtr_math_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_math_funcs, countof(js_math_funcs));
+    dtr_api_set_functions(ctx, ns, js_math_funcs, (int32_t)countof(js_math_funcs));
 
     JS_SetPropertyStr(ctx, ns, "PI", JS_NewFloat64(ctx, DTR_PI));
     JS_SetPropertyStr(ctx, ns, "TAU", JS_NewFloat64(ctx, DTR_TAU));

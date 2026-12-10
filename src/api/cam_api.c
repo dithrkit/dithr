@@ -97,6 +97,6 @@ void dtr_cam_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_cam_funcs, countof(js_cam_funcs));
+    dtr_api_set_functions(ctx, ns, js_cam_funcs, (int32_t)countof(js_cam_funcs));
     JS_SetPropertyStr(ctx, global, "cam", ns);
 }

@@ -1900,6 +1900,6 @@ void dtr_synth_api_register(JSContext *ctx, JSValue global)
     JSValue nsp;
 
     nsp = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, nsp, js_synth_funcs, countof(js_synth_funcs));
+    dtr_api_set_functions(ctx, nsp, js_synth_funcs, (int32_t)countof(js_synth_funcs));
     JS_SetPropertyStr(ctx, global, "synth", nsp);
 }

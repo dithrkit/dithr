@@ -97,7 +97,7 @@ void dtr_pad_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_pad_funcs, countof(js_pad_funcs));
+    dtr_api_set_functions(ctx, ns, js_pad_funcs, (int32_t)countof(js_pad_funcs));
 
     // Button constants
     JS_SetPropertyStr(ctx, ns, "UP", JS_NewInt32(ctx, DTR_PAD_UP));

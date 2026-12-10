@@ -4,7 +4,7 @@
 // accept and refuse the same archives. This writes sample archives, opens each with
 // both, and compares. The engine side is tests/cart_zip_check.c, which a debug build
 // puts at build/<preset>/tests/cart_zip_check; set DTR_CART_ZIP_CHECK to use another.
-// Without a built tool the test is skipped.
+// Without a built tool the test is skipped, unless DTR_CART_ZIP_CHECK_REQUIRED is set.
 
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
@@ -230,6 +230,11 @@ function samples() {
 
 test("the SDK's cart reader and the engine's accept and refuse the same archives", (t) => {
     const tool = findTool();
+    // CI's engine jobs set this: there a missing tool is a failure, not a skip
+    const named = process.env.DTR_CART_ZIP_CHECK;
+    if (process.env.DTR_CART_ZIP_CHECK_REQUIRED && (!tool || (named && tool !== named))) {
+        assert.fail(`no cart_zip_check at ${named ?? "build/<preset>/tests"}`);
+    }
     if (!tool) {
         t.skip("tests/cart_zip_check is not built (cmake --build build/debug)");
         return;

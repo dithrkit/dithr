@@ -55,6 +55,6 @@ void dtr_sfx_api_register(JSContext *ctx, JSValue global)
     JSValue ns;
 
     ns = JS_NewObject(ctx);
-    JS_SetPropertyFunctionList(ctx, ns, js_sfx_funcs, countof(js_sfx_funcs));
+    dtr_api_set_functions(ctx, ns, js_sfx_funcs, (int32_t)countof(js_sfx_funcs));
     JS_SetPropertyStr(ctx, global, "sfx", ns);
 }
