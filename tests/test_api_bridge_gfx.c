@@ -634,6 +634,44 @@ static void test_gfx_sheet_create_rejects_huge_sizes(void)
     DTR_PASS();
 }
 
+// A sheet or flags text may end in whitespace, as a file a text editor saved does,
+// and a text that is not the whole sheet changes nothing
+static void test_gfx_sheet_and_flags_load_text(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(8, 8, 8, 8)"));
+    prv_eval_void(tc, "gfx.sset(0, 0, 5); gfx.sset(7, 7, 9)");
+    prv_eval_void(tc, "globalThis.hex = gfx.sheetData(); gfx.sset(0, 0, 1); gfx.sset(7, 7, 2)");
+
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetLoad(hex + '\\n')"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(0, 0)"), 5);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(7, 7)"), 9);
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetLoad(hex + ' \\t\\r\\n')"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetLoad(hex)"));
+
+    // Too short, too long, whitespace inside, and a character that is not hex
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex.slice(2))"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex + '00')"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad('\\n' + hex)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex.slice(0, 64) + '\\n' + hex.slice(64))"));
+    // The bad character is at the end: the pixels before it are not written either
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad('01'.repeat(63) + '0g')"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(0, 0)"), 5);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(1, 0)"), 0);
+
+    prv_eval_void(tc, "gfx.fset(3, 0xa5); globalThis.flags = gfx.flagsData(); gfx.fset(3, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.flagsLoad(flags + '\\r\\n')"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0xa5);
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad(flags.slice(2))"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad('00'.repeat(flags.length / 2 - 1) + 'zz')"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0xa5);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // ui.layout
 // ------------------------------------------------------------------
@@ -1781,6 +1819,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_scroll_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
+    DTR_RUN_TEST(test_gfx_sheet_and_flags_load_text);
     DTR_RUN_TEST(test_gfx_tilemap_leaves_no_pending_exception);
     DTR_RUN_TEST(test_gfx_tilemap_buffer_freed_by_cart_js);
     DTR_RUN_TEST(test_ui_with_group_at_depth_limit);

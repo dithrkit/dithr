@@ -36,6 +36,7 @@ import {
     CAP_H,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
 
@@ -254,6 +255,7 @@ function saveSfx(idx: number, data: SfxData) {
 
 /** Save all SFX data to disk as JSON. */
 export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
+    if (refuseSave(path)) return false;
     const all = [];
     for (let i = 0; i < 64; i++) {
         const data = synth.get(i);
@@ -286,19 +288,25 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
 
 /**
  * Load SFX data from disk: during _init, and again when the file changes on
- * disk, which replaces every slot (replace). false if it could not be read.
+ * disk, which replaces every slot (replace). false if it could not be read:
+ * a file that is there but is not a list of sounds is then not saved over.
  */
 export function loadSfxFromDisk(replace = false): boolean {
+    clearUnloaded(files.sfx);
     const json = readText(files.sfx);
     if (json === undefined) return false;
     let all;
     try {
-        all = JSON.parse(json);
+        // An empty file holds no sounds, and nothing to lose
+        all = json.trim() === '' ? [] : JSON.parse(json);
     } catch {
-        status(`Bad ${files.sfx}`);
+        all = null;
+    }
+    if (!Array.isArray(all)) {
+        markUnloaded(files.sfx);
+        status(`Bad ${files.sfx}: the editor will not save over it`, 8);
         return false;
     }
-    if (!Array.isArray(all)) return false;
     if (replace) {
         for (let i = 0; i < 64; i++) {
             const empty = emptySfx();
