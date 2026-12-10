@@ -14,6 +14,7 @@ import { openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries } from "../../packages/editor/src/console_panel.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
+import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
 import * as settings from "../../packages/editor/src/settings.js";
@@ -39,4 +40,5 @@ Object.assign(globalThis, {
     newColorsOpen,
     openFile,
     setEditorNumber,
+    settleSprites,
 });

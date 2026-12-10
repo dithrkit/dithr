@@ -97,6 +97,18 @@ function removeSource(source: DevSource): void {
     entries.length = kept;
 }
 
+/**
+ * List an error of the editor's own, so that it shows where the game's do. The
+ * same error in a row (a fault met every frame) is listed once.
+ */
+export function reportEditorError(where: string, err: unknown): void {
+    const text = `editor ${where}: ${err instanceof Error ? err.message : String(err)}`;
+    const last = entries[entries.length - 1];
+    if (last && last.source === 'dev' && last.level === 'error' && last.text === text) return;
+    entries.push({ source: 'dev', level: 'error', text });
+    trim();
+}
+
 /** The messages the panel lists, oldest first. */
 export function consoleEntries(): readonly DevMessage[] {
     return entries;

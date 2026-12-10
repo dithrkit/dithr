@@ -19,6 +19,7 @@ export const st = {
     dirty: false,
     openFiles: [] as any[], // [{path,buf,cx,cy,ox,oy,targetOy,anchor,undoStack,redoStack,dirty,savedBuf}]
     fileIdx: -1, // active file index (-1 = no files open)
+    closeAsk: '', // path of the open file with unsaved edits being asked about before it closes
     msg: '',
     msgT: 0, // status message + timer
     restored: false, // set by _restore to skip default open in _init
@@ -73,6 +74,7 @@ export const st = {
     sprDirty: false, // sprite sheet has unsaved changes
     flagsDirty: false, // sprite flags have unsaved changes
     palDirty: false, // palette has unsaved changes
+    palRemoved: false, // a colour was removed: the sheet is saved before the palette
     sprPalEdit: false, // colour edit prompt open (for st.sprCol)
     sprPalEditTxt: '', // colour edit prompt text, rrggbb
     sprPalRemove: null as { index: number; replacement: number } | null, // colour removal being asked about

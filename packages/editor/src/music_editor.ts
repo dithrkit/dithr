@@ -7,6 +7,7 @@
 // The patterns are kept in the engine's music player too (mus.set), which
 // plays them with mus.play, exactly as the game will.
 
+import { readText, writeText } from './fileio.js';
 import { files } from './project.js';
 import { st } from './state.js';
 import {
@@ -168,7 +169,7 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
         all.push(entry);
     }
     const json = JSON.stringify(all);
-    const ok = sys.writeFile(path, json);
+    const ok = writeText(path, json);
     if (ok && path === files.music) st.musDirty = false;
     if (!quiet || !ok) status(ok ? 'Music saved' : 'Music save failed');
     return ok;
@@ -179,7 +180,7 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
  * on disk, which replaces every pattern (replace).
  */
 export function loadMusFromDisk(replace = false): boolean {
-    const json = sys.readFile(files.music);
+    const json = readText(files.music);
     if (json === undefined) return false;
     let all;
     try {
@@ -205,7 +206,7 @@ export function loadMusFromDisk(replace = false): boolean {
                 Number.isInteger(e.f) && e.f >= FLAG_NONE && e.f < FLAG_NAMES.length
                     ? e.f
                     : FLAG_NONE;
-            if (e.nm) musNames[e.i] = e.nm;
+            if (typeof e.nm === 'string' && e.nm) musNames[e.i] = e.nm;
         }
     }
     return true;

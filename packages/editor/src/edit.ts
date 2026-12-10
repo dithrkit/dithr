@@ -25,7 +25,7 @@ import {
     saveFile,
     openBrowser,
     switchToFile,
-    closeFile,
+    requestClose,
 } from './buffer.js';
 
 // ─── Autocomplete word cache ─────────────────────────────────────────────────
@@ -124,7 +124,7 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.W)) {
-            closeFile(st.fileIdx);
+            requestClose(st.fileIdx);
             return;
         }
         if (key.btnp(key.S)) {

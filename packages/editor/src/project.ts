@@ -3,6 +3,8 @@
 // has already loaded the project's palette, sprite sheet, maps and sounds.
 // The editor saves back to the files the project's cart.json names.
 
+import { readText } from './fileio.js';
+
 /** Project files the editor loads and saves, relative to the project folder. */
 export interface ProjectFiles {
     palette: string;
@@ -11,6 +13,8 @@ export interface ProjectFiles {
     map: string;
     sfx: string;
     music: string;
+    /** Every map file cart.json lists, in order; the first is `map`. */
+    maps: string[];
 }
 
 // Used when cart.json names no file of that kind
@@ -21,10 +25,11 @@ const DEFAULT_FILES: ProjectFiles = {
     map: 'map.json',
     sfx: 'sfx.json',
     music: 'music.json',
+    maps: ['map.json'],
 };
 
 /** The project's files; read from cart.json by loadProjectFiles(). */
-export const files: ProjectFiles = { ...DEFAULT_FILES };
+export const files: ProjectFiles = { ...DEFAULT_FILES, maps: [...DEFAULT_FILES.maps] };
 
 function stringOr(value: unknown, fallback: string): string {
     return typeof value === 'string' && value !== '' ? value : fallback;
@@ -41,11 +46,17 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
             cart = null;
         }
     }
+    const listed: string[] = Array.isArray(cart?.maps)
+        ? cart.maps.filter(
+              (path: unknown): path is string => typeof path === 'string' && path !== '',
+          )
+        : [];
     return {
         palette: stringOr(cart?.display?.palette, DEFAULT_FILES.palette),
         sheet: stringOr(cart?.sprites?.sheet, DEFAULT_FILES.sheet),
         flags: stringOr(cart?.sprites?.flags, DEFAULT_FILES.flags),
         map: stringOr(Array.isArray(cart?.maps) ? cart.maps[0] : undefined, DEFAULT_FILES.map),
+        maps: listed.length > 0 ? listed : [...DEFAULT_FILES.maps],
         sfx: stringOr(cart?.audio?.sfx, DEFAULT_FILES.sfx),
         music: stringOr(cart?.audio?.music, DEFAULT_FILES.music),
     };
@@ -53,7 +64,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
 
 /** Read the project's cart.json into `files`. */
 export function loadProjectFiles(): void {
-    Object.assign(files, projectFilesFrom(sys.readFile('cart.json')));
+    Object.assign(files, projectFilesFrom(readText('cart.json')));
 }
 
 /** Whether the sprite sheet is a .hex file, the only kind the editor can save yet. */

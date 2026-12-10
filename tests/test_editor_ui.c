@@ -77,6 +77,9 @@ static const char *const CART_FILES[] = {
     "src/darkness.ts",
     ".dithr/editor.json",
     ".dithr/unsaved-sfx.json",
+    ".dithr/unsaved-src-main.ts",
+    "a.json",
+    "level_1.json",
     ".dithr",
     "palette.hex",
     "sheet.png",
@@ -2625,6 +2628,242 @@ static void test_map_hover_tile(void)
 }
 
 // ------------------------------------------------------------------
+// Lost work (0.10.1)
+// ------------------------------------------------------------------
+
+static const char LEVEL_A[] =
+    "{\"name\":\"alpha\",\"width\":3,\"height\":2,\"tileW\":8,\"tileH\":8,"
+    "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\","
+    "\"data\":[1,2,3,0,0,4]}]}";
+
+// Each level saves to its own file; a new level gets a file and a cart.json entry
+static void test_levels_have_their_own_files(void)
+{
+    dtr_console_t *con;
+    char           before[4096];
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    {
+        const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                               .settings_dir = EDITOR_UI_SETTINGS_DIR};
+
+        con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+        DTR_ASSERT_NOT_NULL(con);
+        con->running = true;
+        prv_frames(con, 3);
+    }
+    prv_ctrl(con, SDL_SCANCODE_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha");
+
+    // + New level: Ctrl+L, Down, Enter
+    prv_ctrl(con, SDL_SCANCODE_L);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha,level_1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "false");
+    DTR_ASSERT_EQ_STR(prv_file("a.json"), LEVEL_A);
+    DTR_ASSERT(strstr(prv_file("level_1.json"), "\"level_1\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "[\"a.json\",\"level_1.json\"]") != NULL);
+
+    // Painting in the new level, then back to the first: neither file is the other's
+    (void)prv_js(con, "map.set(1, 1, 9, 0); st.mapDirty = true; 0");
+    prv_ctrl(con, SDL_SCANCODE_L);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel() + ',' + st.mapDirty"), "alpha,false");
+    DTR_ASSERT(strstr(prv_file("level_1.json"), "9") != NULL);
+    DTR_ASSERT_EQ_STR(prv_file("a.json"), LEVEL_A);
+
+    // An edit in the first level is written to a.json, not level_1.json
+    snprintf(before, sizeof(before), "%s", prv_file("level_1.json"));
+    (void)prv_js(con, "map.set(0, 1, 7, 0); st.mapDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_file("a.json"), "[1,2,3,7,0,4]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_file("level_1.json"), before);
+
+    // Resizing can be undone, tiles and all
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "1");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "1");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "1x1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height() + ',' + map.get(2, 0, 0)"),
+                      "3x2,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(2, 1, 0)"), "4");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Undo of a sprite edit is saved; Escape reverts a stroke; a float is put down
+static void test_sprite_undo_escape_and_float(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    // An undone edit is an edit to save
+    (void)prv_js(con, "gfx.sset(0, 0, 0); 0");
+    prv_js(con, "st.sprDirty = false; 0");
+    // A float put down by settleSprites: its pixels go back into the sheet
+    (void)prv_js(con,
+                 "st.sprSelFloat = {x: 0, y: 0, w: 2, h: 1, pixels: [5, 6]}; settleSprites(); 0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[gfx.sget(0, 0), gfx.sget(1, 0), st.sprDirty, !st.sprSelFloat].join()"),
+        "5,6,true,true");
+    // Undo marks the sheet unsaved
+    (void)prv_js(con, "st.sprDirty = false; 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(0, 0), st.sprDirty].join()"), "0,true");
+
+    // A float is put down on leaving the tab
+    (void)prv_js(con, "st.sprSelFloat = {x: 2, y: 0, w: 1, h: 1, pixels: [7]}; 0");
+    prv_ctrl(con, SDL_SCANCODE_1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(2, 0), !st.sprSelFloat].join()"), "7,true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Closing a file with unsaved edits asks; Save All saves every file
+static void test_close_asks_and_save_all(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_save("src/darkness.ts", "let dark = 1;\n");
+    (void)prv_js(con, "openFile('src/darkness.ts'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "2");
+
+    // Typing makes it unsaved; Ctrl+W asks, Esc keeps it open
+    prv_type(con, "ab");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.dirty"), "true");
+    prv_ctrl(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.closeAsk + ',' + st.openFiles.length"), "src/darkness.ts,2");
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "ablet dark = 1;");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.closeAsk + ',' + st.openFiles.length"), ",2");
+
+    // Save All writes this file and the other one
+    (void)prv_js(con, "st.openFiles[0].buf[0] = '// changed'; st.openFiles[0].dirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strncmp(prv_file("src/darkness.ts"), "abl", 3) == 0);
+    DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// changed", 10) == 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "All saved");
+
+    // D closes without saving
+    prv_type(con, "q");
+    prv_ctrl(con, SDL_SCANCODE_W);
+    prv_tap(con, SDL_SCANCODE_D);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length + ',' + st.closeAsk"), "1,");
+    DTR_ASSERT(strncmp(prv_file("src/darkness.ts"), "abl", 3) == 0);
+
+    // S saves and closes
+    (void)prv_js(con, "st.buf[0] = '// s'; st.dirty = true; 0");
+    prv_ctrl(con, SDL_SCANCODE_W);
+    prv_tap(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "0");
+    DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// s", 4) == 0);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Unsaved code is kept as the editor closes, and comes back
+static void test_quit_keeps_unsaved_code(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    (void)prv_js(editor, "st.buf[0] = '// kept'; st.dirty = true; 0");
+    dtr_host_destroy(host);
+    DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// score keeper", 15) == 0);
+    DTR_ASSERT(strncmp(prv_file(".dithr/unsaved-src-main.ts"), "// kept", 7) == 0);
+
+    // Opened again, the edits are back and still unsaved
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.buf[0] + ',' + st.dirty"), "// kept,true");
+    // Saving removes the kept copy
+    prv_host_ctrl(host, SDL_SCANCODE_S, false);
+    DTR_ASSERT_EQ_STR(prv_file(".dithr/unsaved-src-main.ts"), "");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// An exception costs the frame, not the editor; a question is not answered by typing
+static void test_exceptions_and_questions(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "st.__buf = st.buf; st.buf = null; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_console(con), "dev:error:editor ") != NULL);
+    (void)prv_js(con, "st.buf = st.__buf; 0");
+    prv_frames(con, 2);
+    prv_type(con, "z");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0][0]"), "z");
+    prv_close(con);
+
+    // A path outside the project in an editor setting is a missing file, not a crash
+    con = prv_open_project("{\"code\": \"dist/main.js\", \"audio\": {\"sfx\": \"../x.json\"},"
+                           " \"sprites\": {\"flags\": \"c:/y.hex\"}}");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_conflict_is_not_answered_by_typing(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    SDL_Event      evt;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+
+    // Unsaved edits, the L key held, and the file changes on disk
+    (void)prv_js(editor, "st.buf[1] = 'let score = 2;'; st.dirty = true; 0");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_L, 0);
+    SDL_Delay(20);
+    prv_save("src/main.ts", "// other\n");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    // The text of the held key does not go into the code
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type      = SDL_EVENT_TEXT_INPUT;
+    evt.text.text = "l";
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.buf[1]"), "true,let score = 2;");
+    // Let go, and press again: now it answers
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_L, 0);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.buf[0]"), "false,// other");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 
 int main(void)
 {
@@ -2672,6 +2911,12 @@ int main(void)
     DTR_RUN_TEST(test_saving_edge_cases);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
+    DTR_RUN_TEST(test_levels_have_their_own_files);
+    DTR_RUN_TEST(test_sprite_undo_escape_and_float);
+    DTR_RUN_TEST(test_close_asks_and_save_all);
+    DTR_RUN_TEST(test_quit_keeps_unsaved_code);
+    DTR_RUN_TEST(test_exceptions_and_questions);
+    DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
 
     SDL_Quit();
     DTR_TEST_END();

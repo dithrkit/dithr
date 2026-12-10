@@ -11,6 +11,7 @@ import { GAME_SCALES, setPopOut } from './game.js';
 import { modKey, status } from './helpers.js';
 import { setEditorNumber } from './json_edit.js';
 import { dialog, fillRect } from './layout.js';
+import { closeAskOpen } from './close_ask.js';
 import { newColorsOpen } from './palette.js';
 import { PREFS_FILE, conflictOpen, rewriteFile } from './save.js';
 import {
@@ -147,7 +148,7 @@ export function toggleSettings(): void {
 
 /** Whether a question (a file changed on disk, a sheet's new colours) is open over everything. */
 export function questionOpen(): boolean {
-    return conflictOpen() || newColorsOpen();
+    return conflictOpen() || newColorsOpen() || closeAskOpen();
 }
 
 /**

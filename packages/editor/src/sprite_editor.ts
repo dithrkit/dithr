@@ -7,6 +7,7 @@
 //   Bottom strip : palette picker, flags, tool selector
 //
 
+import { writeText } from './fileio.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
@@ -120,6 +121,33 @@ const SIZE_PRESETS = [
 ];
 
 const sprHist: StrokeHistory<SpriteOp> = createHistory<SpriteOp>(100);
+
+/** Undo the stroke being drawn, which is not yet in the history. */
+function revertStroke() {
+    const { pending } = sprHist;
+    if (pending.length === 0) return;
+    for (let i = pending.length - 1; i >= 0; i--) {
+        gfx.sset(pending[i].x, pending[i].y, pending[i].prev);
+    }
+    sprHist.pending = [];
+    pushAsset('sheet');
+}
+
+/**
+ * Put a floating selection back in the sheet and commit the stroke in
+ * progress, so that the sheet as it is drawn is the sheet that is saved.
+ * Before the sheet is saved on quit, Play or leaving the tab.
+ */
+export function settleSprites(): void {
+    const cols = Math.floor(gfx.sheetW() / 8);
+    if (st.sprSelFloat && cols > 0) {
+        const { tw, th } = canvasTileSize();
+        stampFloat(selBase(cols), tw, th);
+    }
+    st.sprSelFloat = null;
+    st.sprSelDrag = null;
+    if (sprHist.pending.length > 0) sprCommit();
+}
 
 function sprCommit() {
     commit(sprHist);
@@ -583,7 +611,7 @@ function handleSelection(
  * it fails, as autosave does. path: write a copy there instead.
  */
 export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
-    const ok = sheetIsHex() ? sys.writeFile(path, gfx.sheetData()) : gfx.exportPNG(path);
+    const ok = sheetIsHex() ? writeText(path, gfx.sheetData()) : gfx.exportPNG(path);
     if (ok && path === files.sheet) st.sprDirty = false;
     if (!quiet || !ok) status(ok ? 'Sprites saved' : `Could not save ${path}`);
     return ok;
@@ -591,7 +619,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
 
 /** Save the sprite flags; as saveSheetToDisk. */
 export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
-    const ok = sys.writeFile(path, gfx.flagsData());
+    const ok = writeText(path, gfx.flagsData());
     if (ok && path === files.flags) st.flagsDirty = false;
     if (!quiet || !ok) status(ok ? 'Flags saved' : `Could not save ${path}`);
     return ok;
@@ -599,6 +627,7 @@ export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
 
 /** Save the sprite sheet and its flags. */
 export function saveSpritesToDisk(quiet = false) {
+    settleSprites();
     const ok = saveSheetToDisk(true) && saveFlagsToDisk(true);
     if (!quiet || !ok) status(ok ? 'Sprites saved' : 'Sprite save failed');
 }
@@ -855,6 +884,7 @@ export function updateSpriteEditor(dt: number) {
         const idx = gy * SPR_GRID_COLS + gx;
         if (idx < sprCount) {
             if (idx !== st.sprSel) {
+                settleSprites();
                 st.sprRectAnchor = null;
                 st.sprLineAnchor = null;
                 st.sprCircAnchor = null;
@@ -964,8 +994,8 @@ export function updateSpriteEditor(dt: number) {
             st.sprSelFloat = null;
         }
         st.sprSelRect = null;
-        // Discard pending stroke records (uncommitted paint pixels)
-        sprHist.pending = [];
+        // The stroke in progress is undone, not kept without a way back
+        revertStroke();
     }
 
     // Commit stroke on mouse release; the game sees a stroke as it is drawn
@@ -981,6 +1011,7 @@ export function updateSpriteEditor(dt: number) {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
         });
+        st.sprDirty = true;
         pushAsset('sheet');
     }
 
@@ -990,6 +1021,7 @@ export function updateSpriteEditor(dt: number) {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
         });
+        st.sprDirty = true;
         pushAsset('sheet');
     }
 
