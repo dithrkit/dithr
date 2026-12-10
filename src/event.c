@@ -89,6 +89,33 @@ void dtr_event_clear(dtr_event_bus_t *bus, JSContext *new_ctx)
     bus->ctx = new_ctx;
 }
 
+bool dtr_event_name_fits(const char *name)
+{
+    return name != NULL && SDL_strlen(name) < DTR_EVENT_NAME_LEN;
+}
+
+void dtr_event_adopt(dtr_event_bus_t *bus, dtr_event_bus_t *staged)
+{
+    if (staged == NULL) {
+        return;
+    }
+    if (bus == NULL) {
+        dtr_event_destroy(staged);
+        return;
+    }
+
+    // The bus was cleared and rebound to staged->ctx: take over what staged holds
+    SDL_memcpy(bus->handlers, staged->handlers, sizeof(bus->handlers));
+    SDL_memcpy(bus->hash_heads, staged->hash_heads, sizeof(bus->hash_heads));
+    SDL_memcpy(bus->queue, staged->queue, sizeof(bus->queue));
+    bus->queue_count = staged->queue_count;
+    if (staged->next_handle > bus->next_handle) {
+        bus->next_handle = staged->next_handle;
+    }
+    bus->ctx = staged->ctx;
+    DTR_FREE(staged);
+}
+
 // ------------------------------------------------------------------
 // Internal: find free slot
 // ------------------------------------------------------------------
@@ -112,6 +139,11 @@ int32_t dtr_event_on(dtr_event_bus_t *bus, const char *name, JSValue callback)
     int32_t              slot;
     dtr_event_handler_t *h;
     uint32_t             bucket;
+
+    if (!dtr_event_name_fits(name)) {
+        SDL_Log("Event bus: name too long, not registered");
+        return -1;
+    }
 
     slot = prv_find_free_slot(bus);
     if (slot < 0) {
@@ -205,6 +237,12 @@ void dtr_event_off(dtr_event_bus_t *bus, int32_t handle)
 
 void dtr_event_emit(dtr_event_bus_t *bus, const char *name, JSValue payload)
 {
+    if (!dtr_event_name_fits(name)) {
+        SDL_Log("Event bus: name too long, dropping event");
+        JS_FreeValue(bus->ctx, payload);
+        return;
+    }
+
     if (bus->queue_count >= DTR_EVENT_MAX_QUEUED) {
         SDL_Log("Event bus: queue full, dropping '%s'", name);
         JS_FreeValue(bus->ctx, payload);

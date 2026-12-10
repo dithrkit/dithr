@@ -425,7 +425,23 @@ static JSValue prv_obj_to_js(JSContext *ctx, dtr_map_object_t *obj)
     prv_def_str(ctx, jobj, "gid", JS_NewInt32(ctx, obj->gid));
 
     if (!JS_IsUndefined(obj->props) && !JS_IsNull(obj->props)) {
-        prv_def_str(ctx, jobj, "props", JS_DupValue(ctx, obj->props));
+        JSContext *owner;
+        JSValue    props;
+
+        /*
+         * props belong to the cart's context. While new code is evaluated during a
+         * hot reload that is another runtime: hand out a copy, never a shared value.
+         */
+        owner = dtr_api_get_console(ctx)->cart->ctx;
+        if (owner == ctx || owner == NULL) {
+            props = JS_DupValue(ctx, obj->props);
+        } else {
+            props = dtr_cart_copy_json_value(owner, ctx, obj->props);
+            if (JS_IsUndefined(props)) {
+                props = JS_NewObject(ctx);
+            }
+        }
+        prv_def_str(ctx, jobj, "props", props);
     } else {
         prv_def_str(ctx, jobj, "props", JS_NewObject(ctx));
     }

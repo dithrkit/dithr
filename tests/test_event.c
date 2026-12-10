@@ -563,6 +563,74 @@ static void test_event_queue_large_burst(void)
 }
 
 // ------------------------------------------------------------------
+// Names that do not fit are refused, and a staged bus is adopted
+// ------------------------------------------------------------------
+
+static void test_event_long_name_refused(void)
+{
+    dtr_event_bus_t *bus;
+    JSValue          fn;
+    char             name[DTR_EVENT_NAME_LEN + 8];
+
+    prv_setup();
+    bus = dtr_event_create(s_ctx);
+    fn  = JS_Eval(s_ctx, "(function(){})", 14, "<t>", JS_EVAL_TYPE_GLOBAL);
+
+    memset(name, 'a', sizeof(name));
+    name[DTR_EVENT_NAME_LEN - 1] = '\0';
+    DTR_ASSERT(dtr_event_name_fits(name));
+    DTR_ASSERT(dtr_event_on(bus, name, fn) >= 0);
+    name[DTR_EVENT_NAME_LEN]     = '\0';
+    name[DTR_EVENT_NAME_LEN - 1] = 'a';
+    DTR_ASSERT(!dtr_event_name_fits(name));
+    DTR_ASSERT(dtr_event_on(bus, name, fn) < 0);
+    DTR_ASSERT(dtr_event_once(bus, name, fn) < 0);
+    dtr_event_emit(bus, name, JS_UNDEFINED);
+    DTR_ASSERT_EQ_INT(bus->queue_count, 0);
+
+    JS_FreeValue(s_ctx, fn);
+    dtr_event_destroy(bus);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_event_adopt_staged(void)
+{
+    dtr_event_bus_t *bus;
+    dtr_event_bus_t *staged;
+    JSContext       *ctx2;
+    JSValue          fn;
+    JSValue          old_fn;
+    JSValue          res;
+
+    prv_setup();
+    bus    = dtr_event_create(s_ctx);
+    old_fn = JS_Eval(s_ctx, "(function(){})", 14, "<t>", JS_EVAL_TYPE_GLOBAL);
+    DTR_ASSERT(dtr_event_on(bus, "x", old_fn) >= 0);
+    JS_FreeValue(s_ctx, old_fn);
+
+    // A second context in the same runtime stands in for the new reload runtime
+    ctx2   = JS_NewContext(s_rt);
+    staged = dtr_event_create(ctx2);
+    fn     = JS_Eval(ctx2, "(function(){ globalThis.__hit = 1; })", 37, "<t>", 0);
+    DTR_ASSERT(dtr_event_on(staged, "x", fn) >= 0);
+    JS_FreeValue(ctx2, fn);
+
+    dtr_event_clear(bus, ctx2);
+    dtr_event_adopt(bus, staged);
+    dtr_event_emit(bus, "x", JS_UNDEFINED);
+    dtr_event_flush(bus);
+    res = JS_Eval(ctx2, "globalThis.__hit", 16, "<t>", 0);
+    DTR_ASSERT_EQ_INT(JS_VALUE_GET_INT(res), 1);
+    JS_FreeValue(ctx2, res);
+
+    dtr_event_destroy(bus);
+    JS_FreeContext(ctx2);
+    prv_teardown();
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
 
@@ -584,6 +652,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_event_destroy_null);
     DTR_RUN_TEST(test_event_fifo_order);
     DTR_RUN_TEST(test_event_clear_resets_handlers);
+    DTR_RUN_TEST(test_event_long_name_refused);
+    DTR_RUN_TEST(test_event_adopt_staged);
     DTR_RUN_TEST(test_event_clear_with_handler);
     DTR_RUN_TEST(test_event_clear_null_safe);
     DTR_RUN_TEST(test_event_reemit_during_flush);

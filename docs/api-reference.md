@@ -610,7 +610,8 @@ start of the next frame, before input is read.
 
 > **Capacity:** Up to 128 handler registrations and 256 queued events.
 > Excess handlers return −1 from `on()`/`once()`; excess events are silently
-> dropped.
+> dropped. Event names must be shorter than 48 bytes; `on`, `once` and `emit`
+> throw a `RangeError` for a longer one.
 
 ```js
 // Simple event-driven scoring
