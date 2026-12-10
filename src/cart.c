@@ -1083,7 +1083,7 @@ void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
  * \brief           Copy a JSON-safe value from one context to another
  * \return          The copy in \p dst, or JS_UNDEFINED if it can't be copied
  */
-static JSValue prv_copy_json_value(JSContext *src, JSContext *dst, JSValueConst val)
+JSValue dtr_cart_copy_json_value(JSContext *src, JSContext *dst, JSValueConst val)
 {
     JSValue     json;
     const char *str;
@@ -1134,7 +1134,7 @@ void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx)
                 }
                 copy = JS_UNDEFINED;
                 if (cart->ctx != NULL) {
-                    copy = prv_copy_json_value(cart->ctx, new_ctx, obj->props);
+                    copy = dtr_cart_copy_json_value(cart->ctx, new_ctx, obj->props);
                     JS_FreeValue(cart->ctx, obj->props);
                 }
                 obj->props = copy;
@@ -1181,7 +1181,7 @@ static bool prv_clone_layer(dtr_map_layer_t       *dst,
             *obj       = src->objects[oi];
             obj->props = JS_UNDEFINED;
             if (src_ctx != NULL && dst_ctx != NULL && !JS_IsUndefined(src->objects[oi].props)) {
-                obj->props = prv_copy_json_value(src_ctx, dst_ctx, src->objects[oi].props);
+                obj->props = dtr_cart_copy_json_value(src_ctx, dst_ctx, src->objects[oi].props);
             }
             dst->object_count = oi + 1;
         }

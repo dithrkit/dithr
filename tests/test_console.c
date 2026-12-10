@@ -1355,6 +1355,52 @@ static void test_console_error_screen_flushes_events_and_input(void)
     DTR_PASS();
 }
 
+static void test_console_reload_queries_map_objects_at_top_level(void)
+{
+#if DEV_BUILD
+    dtr_console_t    *con;
+    dtr_map_level_t  *level;
+    dtr_map_object_t *obj;
+    JSContext        *ctx;
+    char              path[1024];
+
+    con = prv_reload_console("__dtr_mapq_test.js");
+    DTR_ASSERT(prv_reload_with(con, "globalThis.__x = 0;"));
+
+    // A map object whose props belong to the running runtime
+    ctx   = con->runtime->ctx;
+    level = DTR_CALLOC(1, sizeof(dtr_map_level_t));
+    DTR_ASSERT_NOT_NULL(level);
+    level->layer_count = 1;
+    level->layers      = DTR_CALLOC(1, sizeof(dtr_map_layer_t));
+    DTR_ASSERT_NOT_NULL(level->layers);
+    level->layers[0].objects = DTR_CALLOC(1, sizeof(dtr_map_object_t));
+    DTR_ASSERT_NOT_NULL(level->layers[0].objects);
+    level->layers[0].object_count    = 1;
+    level->layers[0].object_capacity = 1;
+    obj                              = &level->layers[0].objects[0];
+    obj->props                       = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj->props, "hp", JS_NewInt32(ctx, 7));
+    con->cart->maps[0]   = level;
+    con->cart->map_count = 1;
+
+    // The new code asks for the objects while it is evaluated, then keeps them
+    DTR_ASSERT(prv_reload_with(con,
+                               "var o = map.objects()[0];"
+                               "globalThis.__hp = o ? o.props.hp : -1;"
+                               "globalThis.__kept = o;"));
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__hp"), 7);
+    dtr_console_iterate(con);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__hp"), 7);
+
+    SDL_snprintf(path, sizeof(path), "%s/%s", con->cart->base_path, con->cart->code_path);
+    SDL_RemovePath(path);
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Cart files: a .dithr runs as its folder would, read-only
 // ------------------------------------------------------------------
@@ -1982,6 +2028,7 @@ int main(void)
     DTR_RUN_TEST(test_console_failed_reload_keeps_asset_change);
     DTR_RUN_TEST(test_console_delta_not_clamped_for_slow_fps);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
+    DTR_RUN_TEST(test_console_reload_queries_map_objects_at_top_level);
     DTR_RUN_TEST(test_console_two_programs_keep_own_state);
     DTR_RUN_TEST(test_console_runs_editor_on_project);
     DTR_RUN_TEST(test_console_loads_palette);
