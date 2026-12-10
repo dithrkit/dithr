@@ -2315,6 +2315,51 @@ static void test_gfx_tilemap_basic(void)
 }
 
 // ------------------------------------------------------------------
+// Sums at the edge of int32
+// ------------------------------------------------------------------
+
+static void test_gfx_text_metrics_saturate(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    // A custom font whose cell is wider than half of int32: two glyphs overflow a plain sum
+    gfx->custom_font.active = true;
+    gfx->custom_font.char_w = 1500000000;
+    gfx->custom_font.char_h = 1500000000;
+    gfx->custom_font.count  = 1;
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "a"), 1500000000);
+    DTR_ASSERT(dtr_gfx_text_width(gfx, "aaaa") > 2000000000); // saturated, not wrapped negative
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "a\na\na"), INT32_MAX);
+
+    dtr_gfx_font_reset(gfx);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// A camera at the edge of int32 draws nothing (and must not wrap the view round to tile 0)
+static void test_gfx_tilemap_camera_at_int_limit(void)
+{
+    dtr_graphics_t *gfx      = dtr_gfx_create(TW, TH);
+    uint8_t         tiles[]  = {1, 1, 1, 1};
+    uint8_t         colors[] = {0, 5};
+
+    dtr_gfx_cls(gfx, 0);
+    gfx->camera_x = INT32_MAX - 4;
+    gfx->camera_y = INT32_MAX - 4;
+    dtr_gfx_tilemap(gfx, tiles, 2, 2, 8, 8, colors, 2);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 0);
+
+    gfx->camera_x = INT32_MIN;
+    gfx->camera_y = INT32_MIN;
+    dtr_gfx_tilemap(gfx, tiles, 2, 2, 8, 8, colors, 2);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Screen palette (display pal)
 // ------------------------------------------------------------------
 
@@ -3992,6 +4037,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_spr_affine_null_sheet);
     DTR_RUN_TEST(test_gfx_spr_affine_zero_det);
     DTR_RUN_TEST(test_gfx_tilemap_basic);
+    DTR_RUN_TEST(test_gfx_text_metrics_saturate);
+    DTR_RUN_TEST(test_gfx_tilemap_camera_at_int_limit);
     DTR_RUN_TEST(test_gfx_screen_pal);
     DTR_RUN_TEST(test_gfx_load_sheet_hex_basic);
     DTR_RUN_TEST(test_gfx_load_sheet_hex_bad_length);

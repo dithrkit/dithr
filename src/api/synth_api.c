@@ -890,8 +890,8 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
         if (spd < 1)
             spd = 1;
-        if (spd > 255)
-            spd = 255;
+        if (spd > DTR_SYNTH_MAX_SPEED)
+            spd = DTR_SYNTH_MAX_SPEED;
         tmp.speed = (uint8_t)spd;
     }
     {
@@ -1118,8 +1118,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         int32_t ramp;
         int32_t rl;
 
-        spn =
-            (tmp.speed < 1 ? 1 : (tmp.speed > 32 ? 32 : tmp.speed)) * (DTR_SYNTH_SAMPLE_RATE / 128);
+        spn = dtr_synth_samples_per_note(tmp.speed);
         if ((size_t)spn < pcm_len) {
             pcm_len = (size_t)spn;
         }

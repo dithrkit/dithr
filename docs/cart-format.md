@@ -322,7 +322,8 @@ are empty.
 
 - `sfx.json` is an array of `{ "i", "n", "s", "ls", "le" }`: the slot (0–63),
   32 notes as `[pitch 0–96, waveform 0–7, volume 0–7, effect 0–7]`, the speed
-  (1–255, default 8), and the loop start and end notes (0–31, default 0).
+  (1–32, default 8; larger values are
+  read as 32), and the loop start and end notes (0–31, default 0).
 - `music.json` is an array of `{ "i", "ch", "f" }`: the pattern (0–63), the
   sound effect each of the 4 channels plays (0–63, or -1 for none), and what
   happens when the pattern ends (`f`): 0 or absent goes on to the next

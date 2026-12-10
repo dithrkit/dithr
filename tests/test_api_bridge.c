@@ -1639,6 +1639,23 @@ static void test_synth_load_sfx_bank(void)
     DTR_PASS();
 }
 
+// The voices play nothing slower than speed 32, so the music player must not time with more
+static void test_synth_set_clamps_speed(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_synth_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(0, [{pitch: 49, waveform: 0, volume: 7}], 200)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).speed"), 32);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(1).speed"), 32);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(2, [{pitch: 49, waveform: 0, volume: 7}], -4)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(2).speed"), 1);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_synth_music_sequence(void)
 {
     static const int8_t LOOP[][2] = {
@@ -2365,6 +2382,31 @@ static void test_sys_file_sandbox(void)
     DTR_PASS();
 }
 
+// A box at the very edge of int32 still overlaps itself: the sum must not wrap
+static void test_col_rect_int_edge(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_col_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "col.rect(2147483647, 0, 1, 1, 2147483647, 0, 1, 1)"));
+    DTR_ASSERT(prv_eval_bool(tc, "col.rect(0, 2147483647, 1, 1, 0, 2147483647, 1, 1)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "col.rect(0, 0, 1, 1, 2147483647, 0, 1, 1)"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// Coordinates that are not numbers or far outside int32 must not reach an int cast
+static void test_math_noise_extreme_inputs(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_math_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "Math.abs(math.noise2d(NaN, 1e300)) <= 1"));
+    DTR_ASSERT(prv_eval_bool(tc, "Math.abs(math.noise3d(-1e300, Infinity, 5e9)) <= 1"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_math_noise(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2383,6 +2425,40 @@ static void test_math_noise(void)
     // Different inputs should produce different outputs
     DTR_ASSERT(prv_eval_bool(tc, "math.noise2d(0.1, 0.2) !== math.noise2d(0.7, 0.4)"));
 
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// A particle that is not a number or far beyond int32 is simply off screen
+static void test_particles_draw_extreme_positions(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.particles = dtr_particles_create();
+    DTR_ASSERT_NOT_NULL(tc->con.particles);
+    tc->con.graphics = dtr_gfx_create(16, 16);
+    DTR_ASSERT_NOT_NULL(tc->con.graphics);
+    prv_register(tc, dtr_particles_api_register);
+
+    dtr_gfx_cls(tc->con.graphics, 0);
+    prv_eval_void(tc,
+                  "particles.emit({x: 1e30, y: 4, life: 1, size: 3, kind: particles.RECT, "
+                  "color: 7});"
+                  "particles.emit({x: -1e30, y: 8, life: 1, size: 3, kind: particles.RECT, "
+                  "color: 7});"
+                  "particles.emit({x: NaN, y: 4, life: 1, size: 3, kind: particles.RECT, "
+                  "color: 7});"
+                  "particles.draw();");
+    for (int32_t y = 0; y < 16; ++y) {
+        for (int32_t x = 0; x < 16; ++x) {
+            DTR_ASSERT_EQ_INT(dtr_gfx_pget(tc->con.graphics, x, y), 0);
+        }
+    }
+
+    dtr_gfx_destroy(tc->con.graphics);
+    tc->con.graphics = NULL;
+    dtr_particles_destroy(tc->con.particles);
+    tc->con.particles = NULL;
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -2819,6 +2895,7 @@ int main(void)
     DTR_RUN_TEST(test_synth_plays_on_device);
     DTR_RUN_TEST(test_synth_without_device);
     DTR_RUN_TEST(test_synth_load_sfx_bank);
+    DTR_RUN_TEST(test_synth_set_clamps_speed);
     DTR_RUN_TEST(test_synth_music_sequence);
     DTR_RUN_TEST(test_mus_set_get);
     DTR_RUN_TEST(test_mus_mute);
@@ -2840,7 +2917,10 @@ int main(void)
     DTR_RUN_TEST(test_sys_file_sandbox);
     DTR_RUN_TEST(test_sys_list_dirs_with_and_without_slash);
     DTR_RUN_TEST(test_math_noise);
+    DTR_RUN_TEST(test_math_noise_extreme_inputs);
+    DTR_RUN_TEST(test_col_rect_int_edge);
     DTR_RUN_TEST(test_particles_emit_update);
+    DTR_RUN_TEST(test_particles_draw_extreme_positions);
 
     // Cart API — 4 tests
     DTR_RUN_TEST(test_cart_dset_dget);

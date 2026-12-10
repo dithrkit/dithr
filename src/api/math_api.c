@@ -960,6 +960,17 @@ static inline double prv_perlin_grad(int32_t hash, double x, double y, double z)
     return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v);
 }
 
+static double prv_perlin_finite(double val)
+{
+    if (isnan(val)) {
+        return 0.0;
+    }
+    if (val > 2147483000.0) {
+        return 2147483000.0;
+    }
+    return val < -2147483000.0 ? -2147483000.0 : val;
+}
+
 static double prv_perlin3(double x, double y, double z)
 {
     int32_t xi;
@@ -981,6 +992,11 @@ static double prv_perlin3(double x, double y, double z)
     double  x2;
     double  y1;
     double  y2;
+
+    // Not a number or beyond int32: the lattice cell is taken from a value the cast can hold
+    x = prv_perlin_finite(x);
+    y = prv_perlin_finite(y);
+    z = prv_perlin_finite(z);
 
     xi = (int32_t)floor(x) & 255;
     yi = (int32_t)floor(y) & 255;

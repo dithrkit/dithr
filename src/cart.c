@@ -5,6 +5,7 @@
 
 #include "cart.h"
 
+#include "cart_fs.h"
 #include "cart_zip.h"
 #include "runtime.h"
 
@@ -846,6 +847,47 @@ static void prv_append_json_str(char *buf, size_t cap, size_t *pos, const char *
     prv_append(buf, cap, pos, "\"");
 }
 
+/**
+ * \brief           Rename a save file that could not be loaded to a name beside it
+ *
+ * \return          true when it is out of the way (or there is none)
+ */
+static bool prv_keep_damaged_save(const char *path)
+{
+    SDL_PathInfo info;
+    SDL_Time     now;
+    char         aside[560];
+
+    if (!SDL_GetPathInfo(path, &info)) {
+        return true; // gone since: nothing to keep
+    }
+    now = 0;
+    if (!SDL_GetCurrentTime(&now)) {
+        now = 0;
+    }
+    SDL_snprintf(aside, sizeof(aside), "%s.damaged-%lld", path, (long long)(now / 1000000000));
+    for (int32_t attempt = 0; attempt < 100; ++attempt) {
+        SDL_PathInfo other;
+        char         name[600];
+
+        if (attempt == 0) {
+            SDL_strlcpy(name, aside, sizeof(name));
+        } else {
+            SDL_snprintf(name, sizeof(name), "%s.%d", aside, (int)attempt);
+        }
+        if (SDL_GetPathInfo(name, &other)) {
+            continue;
+        }
+        if (SDL_RenamePath(path, name)) {
+            SDL_Log("persist: kept the unreadable save as %s", name);
+            return true;
+        }
+        break;
+    }
+    SDL_Log("persist: could not keep the unreadable save %s aside: %s", path, SDL_GetError());
+    return false;
+}
+
 bool dtr_cart_persist_flush(dtr_cart_t *cart)
 {
     if (cart == NULL || !cart->save_dirty) {
@@ -854,7 +896,31 @@ bool dtr_cart_persist_flush(dtr_cart_t *cart)
     return dtr_cart_persist_save(cart);
 }
 
+bool dtr_cart_persist_close(dtr_cart_t *cart)
+{
+    if (cart == NULL || (!cart->save_dirty && !cart->save_unwritten)) {
+        return true;
+    }
+    return dtr_cart_persist_save(cart);
+}
+
+static bool prv_persist_write(dtr_cart_t *cart);
+
 bool dtr_cart_persist_save(dtr_cart_t *cart)
+{
+    bool wrote;
+
+    /*
+     * A failed write is not retried every frame: the next cart.save/dset marks
+     * the data dirty again, and closing the cart tries once more
+     */
+    cart->save_dirty     = false;
+    wrote                = prv_persist_write(cart);
+    cart->save_unwritten = !wrote;
+    return wrote;
+}
+
+static bool prv_persist_write(dtr_cart_t *cart)
 {
     char    path[512];
     char   *buf;
@@ -862,9 +928,6 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     size_t  pos;
     int32_t idx;
     bool    first;
-
-    // A failed write is not retried every frame: the next cart.save/dset marks the data dirty again
-    cart->save_dirty = false;
 
     if (!prv_save_path(cart, path, sizeof(path))) {
         return false;
@@ -914,7 +977,22 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
     {
         bool ok;
 
+        // A save that did not load is the player's: keep it beside the new one, never over it
+        if (cart->save_load_failed) {
+            if (!prv_keep_damaged_save(path)) {
+                DTR_FREE(buf);
+                return false;
+            }
+            cart->save_load_failed = false;
+        }
+
+#ifdef __EMSCRIPTEN__
         ok = SDL_SaveFile(path, buf, pos);
+#else
+        // Never seen half-written: a crash mid-write must not leave a save the next start can't
+        // read
+        ok = dtr_cart_fs_save_atomic(path, buf, pos);
+#endif
         if (!ok) {
             SDL_Log("persist: failed to write %s: %s", path, SDL_GetError());
         }
@@ -925,7 +1003,9 @@ bool dtr_cart_persist_save(dtr_cart_t *cart)
         if (ok) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
-            EM_ASM(FS.syncfs(
+            // Not after a start-up sync that failed or timed out (see main.c): the empty virtual
+            // FS would be reconciled over what is stored
+            EM_ASM(if (!Module.dtrNoPersist) FS.syncfs(
                 false, function(err) {
                     if (err)
                         console.warn('IDBFS sync failed:', err);
@@ -955,17 +1035,26 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
         if (SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE &&
             info.size > DTR_CART_SAVE_MAX_BYTES) {
             SDL_Log("persist: %s is over %d bytes, not loaded", path, (int)DTR_CART_SAVE_MAX_BYTES);
+            cart->save_load_failed = true;
             return false;
         }
     }
 
     json = (char *)SDL_LoadFile(path, &len);
     if (json == NULL) {
-        // No save file — not an error
+        SDL_PathInfo info;
+
+        // No save file is not an error; one that is there and can't be read is kept
+        if (SDL_GetPathInfo(path, &info)) {
+            SDL_Log("persist: failed to read %s: %s", path, SDL_GetError());
+            cart->save_load_failed = true;
+            return false;
+        }
         return true;
     }
     if (len > DTR_CART_SAVE_MAX_BYTES || !dtr_cart_persist_parse(cart, json, len)) {
         SDL_Log("persist: failed to parse %s", path);
+        cart->save_load_failed = true;
         SDL_free(json);
         return false;
     }

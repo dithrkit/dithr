@@ -375,8 +375,12 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
                if (complete)
                    return;
                complete = true;
-               if (err)
-                   console.warn('IDBFS initial sync failed:', err);
+               if (err) {
+                   // Run without persistence: a later syncfs(false) would reconcile this
+                   // session's empty files over the stored saves
+                   Module.dtrNoPersist = true;
+                   console.warn('IDBFS initial sync failed, saves will not persist:', err);
+               }
                Module._dtr_idbfs_ready();
            } FS.syncfs(true, finish);
            setTimeout(

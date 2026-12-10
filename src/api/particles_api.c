@@ -213,15 +213,16 @@ static JSValue js_p_draw(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         int32_t         sz;
 
         pt = &p->pool[i];
-        if (!pt->active) {
+        if (!pt->active || isnan(pt->x) || isnan(pt->y)) {
             continue;
         }
 
         t   = pt->max_life > 0.0f ? (1.0f - pt->life / pt->max_life) : 0.0f;
         col = dtr_particles_lerp_color(pt->color0, pt->color1, t);
-        px  = (int32_t)pt->x;
-        py  = (int32_t)pt->y;
-        sz  = pt->size;
+        // Far off screen is as invisible as farther: keep the cast and the sums below defined
+        px = (int32_t)(pt->x > 1.0e8f ? 1.0e8f : (pt->x < -1.0e8f ? -1.0e8f : pt->x));
+        py = (int32_t)(pt->y > 1.0e8f ? 1.0e8f : (pt->y < -1.0e8f ? -1.0e8f : pt->y));
+        sz = pt->size;
 
         switch (pt->kind) {
             case DTR_PARTICLE_RECT:

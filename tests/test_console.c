@@ -1170,6 +1170,75 @@ static void test_console_paused_flushes_events_and_input(void)
     DTR_PASS();
 }
 
+// A press made while the cart is not running is not new on the first tick after resume
+static void test_console_idle_press_not_new_on_resume(void)
+{
+    dtr_console_t *con;
+    dtr_binding_t  bind;
+    int            pass;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    bind.type      = DTR_BIND_KEY;
+    bind.code      = DTR_KEY_Z;
+    bind.threshold = 0.0f;
+    dtr_input_map(con->input, "jump", &bind, 1);
+    dtr_console_iterate(con);
+
+    for (pass = 0; pass < 2; ++pass) {
+        if (pass == 0) {
+            con->paused = true;
+        } else {
+            con->runtime->error_active = true;
+        }
+        dtr_key_set(con->keys, DTR_KEY_Z, false);
+        dtr_console_iterate(con);
+        dtr_key_set(con->keys, DTR_KEY_Z, true);
+        dtr_console_iterate(con);
+        dtr_console_iterate(con);
+        con->paused                = false;
+        con->runtime->error_active = false;
+
+        // What the fixed loop of the next frame would read
+        con->keys->in_fixed_update  = true;
+        con->input->in_fixed_update = true;
+        DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_Z));
+        DTR_ASSERT(!dtr_input_btnp(con->input, "jump"));
+        con->keys->in_fixed_update  = false;
+        con->input->in_fixed_update = false;
+    }
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+#ifdef __APPLE__
+// A Cmd+W flag left standing on the pause or error screen would make the host drop every QUIT
+static void test_console_idle_clears_cmd_close_flag(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    dtr_console_iterate(con);
+
+    con->paused               = true;
+    con->mac_cmd_close_frames = 2;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(con->mac_cmd_close_frames, 0);
+
+    con->paused                = false;
+    con->runtime->error_active = true;
+    con->mac_cmd_close_frames  = 2;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(con->mac_cmd_close_frames, 0);
+    con->runtime->error_active = false;
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+#endif
+
 static void test_console_event_name_range_error(void)
 {
     dtr_console_t *con;
@@ -2002,6 +2071,102 @@ static void test_console_saves_by_origin(void)
     DTR_PASS();
 }
 
+// Quitting writes nothing the cart did not change: a save that would not load is left as it is
+static void test_console_quit_keeps_unreadable_save(void)
+{
+    dtr_console_t *con;
+    char           folder[300];
+    char          *dir;
+    char           file[1100];
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_damaged"));
+    prv_save_text("test_console_damaged/cart.json", "{\"title\":\"dithr_test_quit_damaged\"}");
+
+    con = dtr_console_create("test_console_damaged/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    dtr_cart_save_folder(con->cart, folder, sizeof(folder));
+    dtr_console_destroy(con);
+    dir = SDL_GetPrefPath("dithr", folder);
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    (void)SDL_RemovePath(file);
+
+    // A save that will not parse, there when the cart starts and quits without saving
+    prv_save_text(file, "{\"dslots\":[1,2");
+    con = dtr_console_create("test_console_damaged/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(con->cart->save_load_failed);
+    dtr_console_destroy(con);
+    DTR_ASSERT(prv_file_is(file, "{\"dslots\":[1,2"));
+
+    (void)SDL_RemovePath(file);
+    {
+        int    count = 0;
+        char **files = SDL_GlobDirectory(dir, NULL, 0, &count);
+        char   path[1200];
+
+        for (int32_t idx = 0; files != NULL && idx < count; ++idx) {
+            SDL_snprintf(path, sizeof(path), "%s%s", dir, files[idx]);
+            (void)SDL_RemovePath(path);
+        }
+        SDL_free(files);
+    }
+    (void)SDL_RemovePath(dir);
+    SDL_free(dir);
+    (void)SDL_RemovePath("test_console_damaged/cart.json");
+    (void)SDL_RemovePath("test_console_damaged");
+    DTR_PASS();
+}
+
+static bool s_saw_size_refusal;
+
+static void SDLCALL prv_watch_log(void           *userdata,
+                                  int             category,
+                                  SDL_LogPriority prio,
+                                  const char     *msg)
+{
+    (void)userdata;
+    (void)category;
+    (void)prio;
+    if (SDL_strstr(msg, "Rejected") != NULL && SDL_strstr(msg, "over 16777216 bytes") != NULL) {
+        s_saw_size_refusal = true;
+    }
+}
+
+// A folder's cart.json is capped like a cart file's entries, not read whatever its size
+static void test_console_refuses_huge_cart_json(void)
+{
+    SDL_LogOutputFunction old_fn;
+    void                 *old_data;
+
+    dtr_console_t *con;
+    size_t         size = (size_t)CONSOLE_MAX_CART_FILE_BYTES + 1;
+    char          *text;
+
+    text = (char *)SDL_malloc(size + 1);
+    DTR_ASSERT_NOT_NULL(text);
+    SDL_memset(text, ' ', size);
+    SDL_memcpy(text, "{\"title\":\"hugejson\"}", 20);
+    DTR_ASSERT(SDL_CreateDirectory("test_console_huge"));
+    DTR_ASSERT(SDL_SaveFile("test_console_huge/cart.json", text, size));
+    SDL_free(text);
+
+    // The parse would fail on the JS heap limit anyway: the refusal is what the log shows
+    s_saw_size_refusal = false;
+    SDL_GetLogOutputFunction(&old_fn, &old_data);
+    SDL_SetLogOutputFunction(prv_watch_log, NULL);
+    con = dtr_console_create("test_console_huge/cart.json");
+    SDL_SetLogOutputFunction(old_fn, old_data);
+    DTR_ASSERT(s_saw_size_refusal);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(SDL_strcmp(con->cart->meta.title, "hugejson") != 0);
+    dtr_console_destroy(con);
+
+    (void)SDL_RemovePath("test_console_huge/cart.json");
+    (void)SDL_RemovePath("test_console_huge");
+    DTR_PASS();
+}
+
 static void test_console_refuses_cart_files(void)
 {
     tzip_entry_t ents[2];
@@ -2442,6 +2607,8 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_refuses_cart_files);
+    DTR_RUN_TEST(test_console_refuses_huge_cart_json);
+    DTR_RUN_TEST(test_console_quit_keeps_unreadable_save);
     DTR_RUN_TEST(test_console_saves_by_origin);
     DTR_RUN_TEST(test_console_bare_cart_name);
     DTR_RUN_TEST(test_console_resize);
@@ -2460,6 +2627,10 @@ int main(void)
     DTR_RUN_TEST(test_console_failed_reload_is_one_attempt);
     DTR_RUN_TEST(test_console_delta_clamped);
     DTR_RUN_TEST(test_console_paused_flushes_events_and_input);
+    DTR_RUN_TEST(test_console_idle_press_not_new_on_resume);
+#ifdef __APPLE__
+    DTR_RUN_TEST(test_console_idle_clears_cmd_close_flag);
+#endif
     DTR_RUN_TEST(test_console_event_name_range_error);
     DTR_RUN_TEST(test_console_reload_handles_and_payloads);
     DTR_RUN_TEST(test_console_failed_reload_keeps_asset_change);

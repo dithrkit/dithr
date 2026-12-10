@@ -347,7 +347,7 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
     dtr_console_t *con;
     dtr_ui_rect_t  rect;
     bool           clip;
-    bool           pushed;
+    int32_t        depth_before;
     JSValue        opts_clip;
     JSValue        result;
 
@@ -369,10 +369,15 @@ static JSValue js_ui_with_group(JSContext *ctx, JSValueConst this_val, int argc,
         JS_FreeValue(ctx, opts_clip);
     }
 
-    // At the depth limit the push fails; popping then would remove the caller's own group
-    pushed = dtr_ui_group_push(con->ui, rect, clip);
+    /*
+     * Pop back to the depth before the push: at the depth limit the push fails and nothing of
+     * the caller's is popped, and a callback that already popped its own group (or pushed and
+     * left more) does not make this take another of the caller's
+     */
+    depth_before = con->ui->depth;
+    (void)dtr_ui_group_push(con->ui, rect, clip);
     result = JS_Call(ctx, argv[1], JS_UNDEFINED, 0, NULL);
-    if (pushed) {
+    while (con->ui->depth > depth_before) {
         dtr_ui_group_pop(con->ui);
     }
 

@@ -22,6 +22,7 @@ extern "C" {
 
 #define DTR_SYNTH_NOTES       32 /**< Notes per SFX pattern */
 #define DTR_SYNTH_MAX_SFX     64 /**< Max synth SFX slots */
+#define DTR_SYNTH_MAX_SPEED   32 /**< Slowest SFX speed (a larger one is clamped to it) */
 #define DTR_SYNTH_SAMPLE_RATE 44100
 
 /** Waveform types */
@@ -160,7 +161,7 @@ static inline float dtr_synth_noise(uint32_t *state)
 }
 
 /**
- * \brief           Compute samples-per-note from a speed value (1–32)
+ * \brief           Compute samples-per-note from a speed value (1–DTR_SYNTH_MAX_SPEED)
  */
 static inline int32_t dtr_synth_samples_per_note(uint8_t speed)
 {
@@ -170,8 +171,8 @@ static inline int32_t dtr_synth_samples_per_note(uint8_t speed)
     if (spd < 1) {
         spd = 1;
     }
-    if (spd > 32) {
-        spd = 32;
+    if (spd > DTR_SYNTH_MAX_SPEED) {
+        spd = DTR_SYNTH_MAX_SPEED;
     }
     return spd * (DTR_SYNTH_SAMPLE_RATE / 128);
 }

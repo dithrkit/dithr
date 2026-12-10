@@ -82,6 +82,19 @@ static void test_sfx_entry(void)
     DTR_PASS();
 }
 
+// A speed above what the voices play is read as the slowest, so music timing agrees with them
+static void test_sfx_speed_clamped(void)
+{
+    char json[2048];
+
+    prv_setup();
+    prv_sfx_entry(json, sizeof(json), 0, "[1,0,7,0]", ",\"s\":200");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT_EQ_INT(s_defs[0].speed, 32);
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_sfx_defaults(void)
 {
     char json[2048];
@@ -287,6 +300,7 @@ int main(int argc, char *argv[])
 
     DTR_RUN_TEST(test_sfx_entry);
     DTR_RUN_TEST(test_sfx_defaults);
+    DTR_RUN_TEST(test_sfx_speed_clamped);
     DTR_RUN_TEST(test_sfx_reject);
     DTR_RUN_TEST(test_music);
     DTR_RUN_TEST(test_music_reject);

@@ -7,6 +7,8 @@
 #include "test_harness.h"
 #include "ui.h"
 
+#include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 // ------------------------------------------------------------------
@@ -547,6 +549,62 @@ static void test_panel_no_crash(void)
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
+// Cart-supplied extremes: no overflow, no NaN into an int
+// ------------------------------------------------------------------
+
+static void test_extreme_values_saturate(void)
+{
+    dtr_ui_rect_t   out;
+    dtr_ui_rect_t   left;
+    dtr_ui_rect_t   right;
+    dtr_ui_rect_t   cells[3];
+    dtr_ui_rect_t   child;
+    dtr_ui_rect_t   fit;
+    dtr_graphics_t *gfx;
+    dtr_ui_t       *ui;
+
+    // A frac that is not a number, or far outside 0..1
+    dtr_ui_hsplit(dtr_ui_rect(0, 0, 100, 50), NAN, 0, &left, &right);
+    DTR_ASSERT_EQ_INT(left.width, 0);
+    DTR_ASSERT_EQ_INT(right.width, 100);
+    dtr_ui_vsplit(dtr_ui_rect(0, 0, 100, 50), 1e300, 0, &left, &right);
+    DTR_ASSERT_EQ_INT(left.height, 50);
+    dtr_ui_hsplit(dtr_ui_rect(0, 0, 100, 50), -1e300, 0, &left, &right);
+    DTR_ASSERT_EQ_INT(left.width, 0);
+
+    // An anchor so large the product leaves int32
+    out = dtr_ui_anchor(1e12, 0.0, 10, 10, 320, 180);
+    DTR_ASSERT_EQ_INT(out.pos_x, INT32_MAX);
+    out = dtr_ui_anchor(NAN, NAN, 10, 10, 320, 180);
+    DTR_ASSERT_EQ_INT(out.pos_x, 0);
+    out = dtr_ui_place(dtr_ui_rect(INT32_MAX, 0, 100, 100), 1.0, 0.0, 10, 10);
+    DTR_ASSERT_EQ_INT(out.pos_x, INT32_MAX);
+
+    // Sums past int32
+    out = dtr_ui_inset(dtr_ui_rect(INT32_MAX, 0, 100, 100), 1000);
+    DTR_ASSERT_EQ_INT(out.pos_x, INT32_MAX);
+    out = dtr_ui_inset(dtr_ui_rect(0, 0, 100, 100), INT32_MAX);
+    DTR_ASSERT_EQ_INT(out.width, 0);
+    dtr_ui_hstack(dtr_ui_rect(0, 0, 100, 10), 3, INT32_MAX, cells);
+    DTR_ASSERT_EQ_INT(cells[0].width, 0);
+    DTR_ASSERT_EQ_INT(cells[1].pos_x, INT32_MAX);
+
+    gfx = dtr_gfx_create(320, 180);
+    DTR_ASSERT_NOT_NULL(gfx);
+    ui = dtr_ui_create(gfx);
+    DTR_ASSERT_NOT_NULL(ui);
+    DTR_ASSERT(dtr_ui_group_push(ui, dtr_ui_rect(INT32_MAX - 10, 0, 100, 100), false));
+    child = dtr_ui_rect(INT32_MAX - 10, 0, 100, 100);
+    fit   = dtr_ui_fit(ui, child);
+    DTR_ASSERT_EQ_INT(fit.pos_x, INT32_MAX - 10);
+    DTR_ASSERT_EQ_INT(fit.width, 10);
+    dtr_ui_group_pop(ui);
+    dtr_ui_destroy(ui);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 
 int main(void)
 {
@@ -581,6 +639,7 @@ int main(void)
 
     // ui_panel
     DTR_RUN_TEST(test_panel_no_crash);
+    DTR_RUN_TEST(test_extreme_values_saturate);
 
     DTR_TEST_END();
 }

@@ -7,6 +7,7 @@
 #include "mouse.h"
 #include "test_harness.h"
 
+#include <SDL3/SDL.h>
 #include <stdio.h>
 
 // ==================================================================
@@ -208,6 +209,40 @@ static void test_gamepad_connected_false(void)
     for (int32_t i = 0; i < DTR_MAX_GAMEPADS; ++i) {
         DTR_ASSERT(!dtr_gamepad_connected(gp, i));
     }
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
+/*
+ * A fifth pad has no slot until one frees, and SDL sends it no ADDED then: removal rescans.
+ * This SDL build has no virtual joysticks, so no real pad can be opened here: the slot
+ * bookkeeping and the rescan (which finds no pad) run without devices.
+ */
+static void test_gamepad_removal_frees_slot_and_rescans(void)
+{
+    dtr_gamepad_state_t *gp;
+
+    gp = dtr_gamepad_create();
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        gp->pads[idx].connected = true;
+        gp->pads[idx].joy_id    = (SDL_JoystickID)(100 + idx);
+    }
+    gp->count = DTR_MAX_GAMEPADS;
+    DTR_ASSERT_EQ_INT(dtr_gamepad_free_slot(gp), -1);
+
+    dtr_gamepad_on_removed(gp, 101);
+    DTR_ASSERT_EQ_INT(dtr_gamepad_count(gp), DTR_MAX_GAMEPADS - 1);
+    DTR_ASSERT(!dtr_gamepad_connected(gp, 1));
+    DTR_ASSERT_EQ_INT(dtr_gamepad_free_slot(gp), 1);
+
+    // An id that is not connected changes nothing
+    dtr_gamepad_on_removed(gp, 999);
+    DTR_ASSERT_EQ_INT(dtr_gamepad_count(gp), DTR_MAX_GAMEPADS - 1);
+
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        gp->pads[idx].connected = false;
+    }
+    gp->count = 0;
     dtr_gamepad_destroy(gp);
     DTR_PASS();
 }
@@ -463,6 +498,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gamepad_negative_ids);
     DTR_RUN_TEST(test_gamepad_count_zero);
     DTR_RUN_TEST(test_gamepad_connected_false);
+    DTR_RUN_TEST(test_gamepad_removal_frees_slot_and_rescans);
     DTR_RUN_TEST(test_gamepad_deadzone);
     DTR_RUN_TEST(test_gamepad_axis_default_zero);
     DTR_RUN_TEST(test_gamepad_btn_set_and_query);

@@ -9,6 +9,43 @@
 
 #include <SDL3/SDL.h>
 
+// ---- Safe arithmetic ---------------------------------------------------
+// Rects come from carts: sums saturate and doubles clamp rather than overflow (undefined).
+
+static int32_t prv_sat(int64_t val)
+{
+    if (val > INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (val < INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (int32_t)val;
+}
+
+static int32_t prv_dbl_i32(double val)
+{
+    if (SDL_isnan(val)) {
+        return 0;
+    }
+    if (val >= (double)INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (val <= (double)INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (int32_t)val;
+}
+
+// A split fraction: not a number is 0, and it stays within 0..1
+static double prv_frac(double frac)
+{
+    if (SDL_isnan(frac) || frac < 0.0) {
+        return 0.0;
+    }
+    return frac > 1.0 ? 1.0 : frac;
+}
+
 // ---- Group stack -------------------------------------------------------
 
 dtr_ui_t *dtr_ui_create(dtr_graphics_t *gfx)
@@ -121,12 +158,12 @@ dtr_ui_rect_t dtr_ui_fit(const dtr_ui_t *ui, dtr_ui_rect_t child)
 
     x0  = child.pos_x;
     y0  = child.pos_y;
-    x1  = child.pos_x + child.width;
-    y1  = child.pos_y + child.height;
+    x1  = prv_sat((int64_t)child.pos_x + child.width);
+    y1  = prv_sat((int64_t)child.pos_y + child.height);
     px0 = parent.pos_x;
     py0 = parent.pos_y;
-    px1 = parent.pos_x + parent.width;
-    py1 = parent.pos_y + parent.height;
+    px1 = prv_sat((int64_t)parent.pos_x + parent.width);
+    py1 = prv_sat((int64_t)parent.pos_y + parent.height);
 
     if (x0 < px0) {
         x0 = px0;
@@ -143,8 +180,8 @@ dtr_ui_rect_t dtr_ui_fit(const dtr_ui_t *ui, dtr_ui_rect_t child)
 
     out.pos_x  = x0;
     out.pos_y  = y0;
-    out.width  = x1 - x0 > 0 ? x1 - x0 : 0;
-    out.height = y1 - y0 > 0 ? y1 - y0 : 0;
+    out.width  = (int64_t)x1 - x0 > 0 ? prv_sat((int64_t)x1 - x0) : 0;
+    out.height = (int64_t)y1 - y0 > 0 ? prv_sat((int64_t)y1 - y0) : 0;
     return out;
 }
 
@@ -189,10 +226,10 @@ dtr_ui_rect_t dtr_ui_inset(dtr_ui_rect_t rect, int32_t inset)
 {
     dtr_ui_rect_t out;
 
-    out.pos_x  = rect.pos_x + inset;
-    out.pos_y  = rect.pos_y + inset;
-    out.width  = rect.width - inset * 2;
-    out.height = rect.height - inset * 2;
+    out.pos_x  = prv_sat((int64_t)rect.pos_x + inset);
+    out.pos_y  = prv_sat((int64_t)rect.pos_y + inset);
+    out.width  = prv_sat((int64_t)rect.width - (int64_t)inset * 2);
+    out.height = prv_sat((int64_t)rect.height - (int64_t)inset * 2);
     if (out.width < 0) {
         out.width = 0;
     }
@@ -211,8 +248,8 @@ dtr_ui_rect_t dtr_ui_anchor(double  anc_x,
 {
     dtr_ui_rect_t out;
 
-    out.pos_x  = (int32_t)(anc_x * (double)(scr_w - width));
-    out.pos_y  = (int32_t)(anc_y * (double)(scr_h - height));
+    out.pos_x  = prv_dbl_i32(anc_x * (double)((int64_t)scr_w - width));
+    out.pos_y  = prv_dbl_i32(anc_y * (double)((int64_t)scr_h - height));
     out.width  = width;
     out.height = height;
     return out;
@@ -227,20 +264,20 @@ void dtr_ui_hsplit(dtr_ui_rect_t  rect,
     int32_t usable;
     int32_t left_w;
 
-    usable = rect.width - gap;
+    usable = prv_sat((int64_t)rect.width - gap);
     if (usable < 0) {
         usable = 0;
     }
-    left_w = (int32_t)(frac * (double)usable);
+    left_w = prv_dbl_i32(prv_frac(frac) * (double)usable);
 
     left->pos_x  = rect.pos_x;
     left->pos_y  = rect.pos_y;
     left->width  = left_w;
     left->height = rect.height;
 
-    right->pos_x  = rect.pos_x + left_w + gap;
+    right->pos_x  = prv_sat((int64_t)rect.pos_x + left_w + gap);
     right->pos_y  = rect.pos_y;
-    right->width  = usable - left_w;
+    right->width  = prv_sat((int64_t)usable - left_w);
     right->height = rect.height;
 }
 
@@ -253,11 +290,11 @@ void dtr_ui_vsplit(dtr_ui_rect_t  rect,
     int32_t usable;
     int32_t top_h;
 
-    usable = rect.height - gap;
+    usable = prv_sat((int64_t)rect.height - gap);
     if (usable < 0) {
         usable = 0;
     }
-    top_h = (int32_t)(frac * (double)usable);
+    top_h = prv_dbl_i32(prv_frac(frac) * (double)usable);
 
     top->pos_x  = rect.pos_x;
     top->pos_y  = rect.pos_y;
@@ -265,9 +302,9 @@ void dtr_ui_vsplit(dtr_ui_rect_t  rect,
     top->height = top_h;
 
     bottom->pos_x  = rect.pos_x;
-    bottom->pos_y  = rect.pos_y + top_h + gap;
+    bottom->pos_y  = prv_sat((int64_t)rect.pos_y + top_h + gap);
     bottom->width  = rect.width;
-    bottom->height = usable - top_h;
+    bottom->height = prv_sat((int64_t)usable - top_h);
 }
 
 void dtr_ui_hstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t *out)
@@ -280,7 +317,7 @@ void dtr_ui_hstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t
     if (count <= 0) {
         return;
     }
-    usable = rect.width - gap * (count - 1);
+    usable = prv_sat((int64_t)rect.width - (int64_t)gap * (count - 1));
     if (usable < 0) {
         usable = 0;
     }
@@ -292,7 +329,7 @@ void dtr_ui_hstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t
         out[idx].pos_y  = rect.pos_y;
         out[idx].width  = cell_w;
         out[idx].height = rect.height;
-        cursor += cell_w + gap;
+        cursor          = prv_sat((int64_t)cursor + cell_w + gap);
     }
 }
 
@@ -306,7 +343,7 @@ void dtr_ui_vstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t
     if (count <= 0) {
         return;
     }
-    usable = rect.height - gap * (count - 1);
+    usable = prv_sat((int64_t)rect.height - (int64_t)gap * (count - 1));
     if (usable < 0) {
         usable = 0;
     }
@@ -318,7 +355,7 @@ void dtr_ui_vstack(dtr_ui_rect_t rect, int32_t count, int32_t gap, dtr_ui_rect_t
         out[idx].pos_y  = cursor;
         out[idx].width  = rect.width;
         out[idx].height = cell_h;
-        cursor += cell_h + gap;
+        cursor          = prv_sat((int64_t)cursor + cell_h + gap);
     }
 }
 
@@ -327,8 +364,10 @@ dtr_ui_place(dtr_ui_rect_t parent, double anc_x, double anc_y, int32_t width, in
 {
     dtr_ui_rect_t out;
 
-    out.pos_x  = parent.pos_x + (int32_t)(anc_x * (double)(parent.width - width));
-    out.pos_y  = parent.pos_y + (int32_t)(anc_y * (double)(parent.height - height));
+    out.pos_x  = prv_sat((int64_t)parent.pos_x +
+                         prv_dbl_i32(anc_x * (double)((int64_t)parent.width - width)));
+    out.pos_y  = prv_sat((int64_t)parent.pos_y +
+                         prv_dbl_i32(anc_y * (double)((int64_t)parent.height - height)));
     out.width  = width;
     out.height = height;
     return out;

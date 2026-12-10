@@ -58,6 +58,8 @@ void dtr_gamepad_on_axis(dtr_gamepad_state_t *gp,
                          SDL_GamepadAxis      axis,
                          int16_t              value);
 
+int32_t dtr_gamepad_free_slot(const dtr_gamepad_state_t *gp); /**< First free slot, or -1 */
+
 // Queries
 bool        dtr_gamepad_btn(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index);
 bool        dtr_gamepad_btnp(dtr_gamepad_state_t *gp, dtr_pad_btn_t b, int32_t index);

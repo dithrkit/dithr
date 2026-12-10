@@ -93,6 +93,34 @@ static void prv_console_cleanup(dtr_console_t *con)
     DTR_FREE(con);
 }
 
+/**
+ * \brief           Read a cart.json whole, refusing one over CONSOLE_MAX_CART_FILE_BYTES
+ *
+ * A cart file's entries have that limit; a folder's file would else be read whatever its size.
+ *
+ * \return          The text (free with SDL_free), or NULL if missing, too big or unreadable
+ */
+static char *prv_load_cart_json(const char *path, size_t *len)
+{
+    SDL_IOStream *stream;
+    Sint64        size;
+
+    stream = SDL_IOFromFile(path, "rb");
+    if (stream == NULL) {
+        return NULL;
+    }
+    size = SDL_GetIOSize(stream);
+    if (size < 0 || (uint64_t)size > (uint64_t)CONSOLE_MAX_CART_FILE_BYTES) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Rejected %s: over %u bytes",
+                     path,
+                     (unsigned)CONSOLE_MAX_CART_FILE_BYTES);
+        SDL_CloseIO(stream);
+        return NULL;
+    }
+    return (char *)SDL_LoadFile_IO(stream, len, true);
+}
+
 // ------------------------------------------------------------------
 // Hot-reload: directory mtime scanning
 // ------------------------------------------------------------------
@@ -488,7 +516,7 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
     size_t      len;
 
     SDL_snprintf(path, sizeof(path), "%s/cart.json", editor_dir);
-    json = (char *)SDL_LoadFile(path, &len);
+    json = prv_load_cart_json(path, &len);
     if (json == NULL) {
         SDL_Log("No editor at '%s'", path);
         return false;
@@ -621,7 +649,7 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
             return NULL;
         }
     } else {
-        json_data = (char *)SDL_LoadFile(cart_path, &json_len);
+        json_data = prv_load_cart_json(cart_path, &json_len);
     }
     if (json_data != NULL) {
         if (!dtr_cart_parse(con->cart, con->runtime->ctx, json_data, json_len)) {
@@ -790,6 +818,13 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
 
     // --- UI context ---
     con->ui = dtr_ui_create(con->graphics);
+
+    // Out of memory: every subsystem below is used unchecked by boot, events and frames
+    if (con->keys == NULL || con->mouse == NULL || con->gamepads == NULL || con->touch == NULL ||
+        con->input == NULL || con->events == NULL || con->particles == NULL || con->ui == NULL) {
+        prv_console_cleanup(con);
+        return NULL;
+    }
 
     // --- Cart ref to JS context ---
     con->cart->ctx = con->runtime->ctx;
@@ -1169,6 +1204,18 @@ static void prv_idle_frame_input(dtr_console_t *con)
     prv_flush_events(con);
     dtr_runtime_drain_jobs(con->runtime);
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
+
+    // Nothing ran to read them: a press made now is not new on the first tick after resume
+    dtr_key_consume_presses(con->keys);
+    dtr_input_consume_presses(con->input);
+
+#ifdef __APPLE__
+    /*
+     * No frame will re-inject the W key and clear the flag, and a left-over flag makes the host
+     * drop every QUIT (Cmd+Q) for good
+     */
+    con->mac_cmd_close_frames = 0;
+#endif
     prv_end_frame_input(con);
 }
 
@@ -1724,9 +1771,9 @@ void dtr_console_destroy(dtr_console_t *con)
         prv_flush_events(con);
     }
 
-    // Persist before teardown
+    // Persist before teardown: only what the cart changed (a save that did not load stays)
     if (!con->is_editor) {
-        dtr_cart_persist_save(con->cart);
+        dtr_cart_persist_close(con->cart);
     }
 
     prv_console_cleanup(con);

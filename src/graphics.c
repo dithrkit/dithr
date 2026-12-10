@@ -405,6 +405,12 @@ static int32_t prv_add_sat(int32_t a, int32_t b)
     return (int32_t)sum;
 }
 
+/** -val, saturated (INT32_MIN has no int32 negation). */
+static int32_t prv_neg_sat(int32_t val)
+{
+    return val == INT32_MIN ? INT32_MAX : -val;
+}
+
 /** Clamp val to [lo, hi] (hi >= lo). */
 static int64_t prv_clamp64(int64_t val, int64_t lo, int64_t hi)
 {
@@ -1214,39 +1220,26 @@ void dtr_gfx_tilemap(dtr_graphics_t *gfx,
                      const uint8_t  *colors,
                      int32_t         num_colors)
 {
-    int32_t view_x0;
-    int32_t view_y0;
-    int32_t view_x1;
-    int32_t view_y1;
+    int64_t view_x0;
+    int64_t view_y0;
+    int64_t view_x1;
+    int64_t view_y1;
     int32_t start_tx;
     int32_t start_ty;
     int32_t end_tx;
     int32_t end_ty;
 
-    // Visible region in world coords
-    view_x0 = gfx->camera_x + gfx->clip_x;
-    view_y0 = gfx->camera_y + gfx->clip_y;
+    // Visible region in world coords (a camera near the int32 limit must not wrap)
+    view_x0 = (int64_t)gfx->camera_x + gfx->clip_x;
+    view_y0 = (int64_t)gfx->camera_y + gfx->clip_y;
     view_x1 = view_x0 + gfx->clip_w - 1;
     view_y1 = view_y0 + gfx->clip_h - 1;
 
     // Tile range to draw
-    start_tx = view_x0 / tile_w;
-    start_ty = view_y0 / tile_h;
-    end_tx   = view_x1 / tile_w + 1;
-    end_ty   = view_y1 / tile_h + 1;
-
-    if (start_tx < 0) {
-        start_tx = 0;
-    }
-    if (start_ty < 0) {
-        start_ty = 0;
-    }
-    if (end_tx > map_w) {
-        end_tx = map_w;
-    }
-    if (end_ty > map_h) {
-        end_ty = map_h;
-    }
+    start_tx = (int32_t)prv_clamp64(view_x0 / tile_w, 0, map_w);
+    start_ty = (int32_t)prv_clamp64(view_y0 / tile_h, 0, map_h);
+    end_tx   = (int32_t)prv_clamp64(view_x1 / tile_w + 1, 0, map_w);
+    end_ty   = (int32_t)prv_clamp64(view_y1 / tile_h + 1, 0, map_h);
 
     for (int32_t ty = start_ty; ty < end_ty; ++ty) {
         int32_t py;
@@ -2006,7 +1999,7 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
     for (ptr = str; *ptr != '\0'; ++ptr) {
         if ((uint8_t)*ptr == '\n') {
             if (line_w > 0) {
-                line_w -= gap;
+                line_w = prv_add_sat(line_w, prv_neg_sat(gap));
             }
             if (line_w > max_w) {
                 max_w = line_w;
@@ -2014,10 +2007,10 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
             line_w = 0;
             continue;
         }
-        line_w += cw + gap;
+        line_w = prv_add_sat(line_w, prv_add_sat(cw, gap));
     }
     if (line_w > 0) {
-        line_w -= gap;
+        line_w = prv_add_sat(line_w, prv_neg_sat(gap));
     }
     if (line_w > max_w) {
         max_w = line_w;
@@ -2041,7 +2034,7 @@ int32_t dtr_gfx_text_height(dtr_graphics_t *gfx, const char *str)
             ++lines;
         }
     }
-    return lines * ch;
+    return (int32_t)prv_clamp64((int64_t)lines * ch, INT32_MIN, INT32_MAX);
 }
 
 // ---- Wrap helpers ------------------------------------------------------
@@ -2056,11 +2049,11 @@ static int32_t prv_word_width(int32_t cw, int32_t gap, const char *src)
     const char *ptr = src;
 
     while (*ptr != '\0' && *ptr != ' ' && *ptr != '\t' && *ptr != '\n') {
-        w += cw + gap;
+        w = prv_add_sat(w, prv_add_sat(cw, gap));
         ++ptr;
     }
     if (w > 0) {
-        w -= gap; // no trailing inter-char gap
+        w = prv_add_sat(w, prv_neg_sat(gap)); // no trailing inter-char gap
     }
     return w;
 }
