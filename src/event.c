@@ -96,7 +96,11 @@ bool dtr_event_name_fits(const char *name)
 
 void dtr_event_adopt(dtr_event_bus_t *bus, dtr_event_bus_t *staged)
 {
-    if (bus == NULL || staged == NULL) {
+    if (staged == NULL) {
+        return;
+    }
+    if (bus == NULL) {
+        dtr_event_destroy(staged);
         return;
     }
 

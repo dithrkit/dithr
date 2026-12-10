@@ -103,6 +103,21 @@ static bool prv_is_asset_ext(const char *ext)
                            SDL_strcasecmp(ext, ".json") == 0);
 }
 
+static void prv_refresh_watch_mtimes(dtr_console_t *con);
+
+/**
+ * \brief           Record the code time only: a failed code reload must not swallow an asset
+ *                  change saved in the same window
+ */
+static void prv_refresh_code_mtime(dtr_console_t *con)
+{
+    int64_t asset_mtime;
+
+    asset_mtime = con->watch_asset_mtime;
+    prv_refresh_watch_mtimes(con);
+    con->watch_asset_mtime = asset_mtime;
+}
+
 static void prv_refresh_watch_mtimes(dtr_console_t *con)
 {
     if (con->watch_dir[0] != '\0') {
@@ -984,6 +999,7 @@ static void prv_end_frame_input(dtr_console_t *con)
 static void prv_idle_frame_input(dtr_console_t *con)
 {
     dtr_event_flush(con->events);
+    dtr_runtime_drain_jobs(con->runtime);
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
     prv_end_frame_input(con);
 }
@@ -992,6 +1008,7 @@ void dtr_console_iterate(dtr_console_t *con)
 {
     uint64_t now;
     float    freq;
+    float    max_delta;
 
     // Timing
     freq           = (float)SDL_GetPerformanceFrequency();
@@ -1000,8 +1017,15 @@ void dtr_console_iterate(dtr_console_t *con)
     con->time_prev = now;
 
     // A hidden tab, a sleep or a reload must not hand the cart the whole gap
-    if (con->delta > con->fixed_dt * 8.0f) {
-        con->delta = con->fixed_dt * 8.0f;
+    max_delta = con->fixed_dt * 8.0f;
+    if (con->target_fps > 0 && 4.0f / (float)con->target_fps > max_delta) {
+        max_delta = 4.0f / (float)con->target_fps;
+    }
+    if (max_delta < 0.1f) {
+        max_delta = 0.1f;
+    }
+    if (con->delta > max_delta) {
+        con->delta = max_delta;
     }
     con->time += (double)con->delta;
 
@@ -1208,7 +1232,7 @@ bool dtr_console_reload(dtr_console_t *con)
     if (new_code == NULL) {
         prv_reload_note(con, true, "Code reload failed: cannot read %s", con->cart->code_path);
 #if DEV_BUILD
-        prv_refresh_watch_mtimes(con); // one save, one attempt
+        prv_refresh_code_mtime(con); // one save, one attempt
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif
@@ -1292,7 +1316,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_free(new_code);
         SDL_free(saved_json);
 #if DEV_BUILD
-        prv_refresh_watch_mtimes(con);
+        prv_refresh_code_mtime(con);
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif
@@ -1309,14 +1333,17 @@ bool dtr_console_reload(dtr_console_t *con)
      */
     old_events = con->events;
     staged_bus = dtr_event_create(new_rt->ctx);
+    eval_ok    = false;
     if (staged_bus != NULL) {
-        con->events = staged_bus;
+        // Handles stay unique across the swap: old code may keep a handle through _save
+        staged_bus->next_handle = old_events->next_handle;
+        con->events             = staged_bus;
+        eval_ok                 = dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path);
+        con->events             = old_events;
     }
-    eval_ok     = dtr_runtime_eval(new_rt, new_code, new_len, con->cart->code_path);
-    con->events = old_events;
 
-    if (!eval_ok || staged_bus == NULL) {
-        if (eval_ok) {
+    if (!eval_ok) {
+        if (staged_bus == NULL) {
             prv_reload_note(con, true, "Code reload failed: no memory for a staging bus");
         } else {
             prv_reload_note(con, true, "Code reload failed: the game keeps running its old code");
@@ -1328,7 +1355,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_free(new_code);
         SDL_free(saved_json);
 #if DEV_BUILD
-        prv_refresh_watch_mtimes(con); // one save, one attempt
+        prv_refresh_code_mtime(con); // one save, one attempt
         con->reload_toast        = 1.5f;
         con->reload_toast_failed = true;
 #endif

@@ -1192,6 +1192,169 @@ static void test_console_event_name_range_error(void)
     DTR_PASS();
 }
 
+#if DEV_BUILD
+static bool prv_reload_with(dtr_console_t *con, const char *src)
+{
+    char js_path[1024];
+
+    SDL_snprintf(js_path, sizeof(js_path), "%s/%s", con->cart->base_path, con->cart->code_path);
+    DTR_ASSERT(SDL_SaveFile(js_path, src, SDL_strlen(src)));
+    return dtr_console_reload(con);
+}
+
+static dtr_console_t *prv_reload_console(const char *file)
+{
+    dtr_console_t *con;
+    char          *cwd;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    cwd = SDL_GetCurrentDirectory();
+    SDL_strlcpy(con->cart->base_path, cwd, sizeof(con->cart->base_path));
+    SDL_free(cwd);
+    SDL_strlcpy(con->cart->code_path, file, sizeof(con->cart->code_path));
+    return con;
+}
+#endif
+
+static void test_console_reload_handles_and_payloads(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+    int32_t        old_handle;
+    JSValue        res;
+    char           path[1024];
+    const char    *off = "evt.off(globalThis.__g);";
+
+    con = prv_reload_console("__dtr_evt2_test.js");
+    DTR_ASSERT(prv_reload_with(con,
+                               "globalThis.__b = 0;"
+                               "globalThis.__h = evt.on('ping', function() {});"));
+    old_handle = prv_global_int(con, "__h");
+
+    // Top level of the new code: a handler, a once handler and an object payload
+    DTR_ASSERT(prv_reload_with(con,
+                               "globalThis.__b = 0; globalThis.__o = 0; globalThis.__pl = 0;"
+                               "globalThis.__g = evt.on('ping', function() { globalThis.__b++; });"
+                               "evt.once('o', function() { globalThis.__o++; });"
+                               "evt.on('pl', function(p) { globalThis.__pl = p.v; });"
+                               "evt.emit('pl', { v: 7 });"
+                               "evt.emit('o'); evt.emit('o');"));
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__pl"), 7);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__o"), 1);
+
+    // A handle the old code kept does not remove a handler of the new code
+    dtr_event_off(con->events, old_handle);
+    prv_ping(con);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__b"), 1);
+
+    // evt.off on the new code's own handle works
+    res = JS_Eval(con->runtime->ctx, off, SDL_strlen(off), "<t>", 0);
+    JS_FreeValue(con->runtime->ctx, res);
+    prv_ping(con);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "__b"), 1);
+
+    // A failing reload with an object payload queued frees it with the new context
+    DTR_ASSERT(!prv_reload_with(con,
+                                "evt.emit('pl', { v: [1, 2, 3] });"
+                                "evt.on('pl', function() {}); throw new Error('x');"));
+    prv_ping(con);
+
+    SDL_snprintf(path, sizeof(path), "%s/%s", con->cart->base_path, con->cart->code_path);
+    SDL_RemovePath(path);
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
+static void test_console_failed_reload_keeps_asset_change(void)
+{
+#if DEV_BUILD
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_keep"));
+    prv_watch_save("test_console_keep/cart.json", "{\"code\":\"main.js\"}");
+    prv_watch_save("test_console_keep/main.js", "globalThis.__w = 1;");
+    prv_watch_save("test_console_keep/extra.hex", "00");
+
+    con = dtr_console_create("test_console_keep/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    prv_watch_save("test_console_keep/extra.hex", "01");
+    prv_watch_save("test_console_keep/main.js", "throw new Error('broken');");
+    DTR_ASSERT(!dtr_console_reload(con));
+
+    // The code attempt is spent, but the asset change is still pending
+    prv_watch_poll(con);
+    DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_ASSET);
+
+    dtr_console_destroy(con);
+    SDL_RemovePath("test_console_keep/extra.hex");
+    SDL_RemovePath("test_console_keep/cart.json");
+    SDL_RemovePath("test_console_keep/main.js");
+    SDL_RemovePath("test_console_keep");
+#endif
+    DTR_PASS();
+}
+
+static void test_console_delta_not_clamped_for_slow_fps(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    con->target_fps = 20;
+    con->fixed_dt   = 1.0f / 240.0f;
+    dtr_console_iterate(con);
+
+    // A normal 20 fps frame (50 ms) is passed through whole
+    con->time_prev -= SDL_GetPerformanceFrequency() / 20;
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->delta >= 0.049f && con->delta < 0.09f);
+
+    // A long gap still is clamped
+    con->time_prev -= 5 * SDL_GetPerformanceFrequency();
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->delta <= 0.21f);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+static void test_console_error_screen_flushes_events_and_input(void)
+{
+    dtr_console_t *con;
+    JSContext     *ctx;
+    JSValue        res;
+    int32_t        hit;
+    const char    *src = "globalThis.__e = 0; evt.on('t', () => { globalThis.__e++; });";
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    ctx = con->runtime->ctx;
+    res = JS_Eval(ctx, src, SDL_strlen(src), "<t>", 0);
+    JS_FreeValue(ctx, res);
+    dtr_console_iterate(con);
+
+    con->runtime->error_active = true;
+    SDL_strlcpy(con->runtime->error_msg, "boom", sizeof(con->runtime->error_msg));
+    dtr_event_emit(con->events, "t", JS_UNDEFINED);
+    dtr_key_set(con->keys, DTR_KEY_W, true);
+    dtr_console_iterate(con);
+    dtr_console_iterate(con);
+
+    res = JS_Eval(ctx, "globalThis.__e", 14, "<t>", 0);
+    hit = JS_VALUE_GET_INT(res);
+    JS_FreeValue(ctx, res);
+    DTR_ASSERT_EQ_INT(hit, 1);
+
+    con->runtime->error_active = false;
+    DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_W));
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Cart files: a .dithr runs as its folder would, read-only
 // ------------------------------------------------------------------
@@ -1815,6 +1978,10 @@ int main(void)
     DTR_RUN_TEST(test_console_delta_clamped);
     DTR_RUN_TEST(test_console_paused_flushes_events_and_input);
     DTR_RUN_TEST(test_console_event_name_range_error);
+    DTR_RUN_TEST(test_console_reload_handles_and_payloads);
+    DTR_RUN_TEST(test_console_failed_reload_keeps_asset_change);
+    DTR_RUN_TEST(test_console_delta_not_clamped_for_slow_fps);
+    DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
     DTR_RUN_TEST(test_console_two_programs_keep_own_state);
     DTR_RUN_TEST(test_console_runs_editor_on_project);
     DTR_RUN_TEST(test_console_loads_palette);
