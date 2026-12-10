@@ -4,6 +4,13 @@ dithr uses CMake with presets for easy configuration. All library dependencies
 (SDL3, QuickJS-NG) are fetched automatically via
 `FetchContent` — no manual dependency management needed.
 
+Each is fetched by its release tag, and the configure stops if the tag is not
+at the commit recorded beside it in `CMakeLists.txt`. To move to a new
+version, change the tag and the commit together
+(`git ls-remote <repository> refs/tags/<tag>` prints the commit). A source
+folder you pass with `-DFETCHCONTENT_SOURCE_DIR_SDL3=` or
+`-DFETCHCONTENT_SOURCE_DIR_QUICKJS=` is used as it is.
+
 ## Prerequisites
 
 | Tool           | Minimum version                   | Notes                                                      |

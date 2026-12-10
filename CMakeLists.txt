@@ -144,6 +144,33 @@ function(dtr_mark_system_headers target)
     endif()
 endfunction()
 
+# Stop the configure if a fetched dependency is not at the commit its tag had
+# when it was pinned: a tag can be moved, a commit can't. A source folder you
+# supply yourself (FETCHCONTENT_SOURCE_DIR_<NAME>) is yours and is not checked.
+function(dtr_check_fetched_commit name source_dir expected)
+    string(TOUPPER "${name}" _upper)
+    if (FETCHCONTENT_SOURCE_DIR_${_upper})
+        return()
+    endif()
+    find_package(Git QUIET)
+    if (NOT GIT_FOUND)
+        message(FATAL_ERROR "git is needed to check the commit of ${name}")
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+        WORKING_DIRECTORY "${source_dir}"
+        OUTPUT_VARIABLE _head
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+        RESULT_VARIABLE _result
+    )
+    if (NOT _result EQUAL 0 OR NOT _head STREQUAL "${expected}")
+        message(FATAL_ERROR
+            "${name} in ${source_dir} is at commit '${_head}', not ${expected}. "
+            "Its tag may have moved: do not build from it until you know why.")
+    endif()
+endfunction()
+
 if (EMSCRIPTEN)
     # Size-optimise every target, including fetched dependencies (CMake's
     # Release default is -O3). Under WebAssembly smaller code is also faster:
@@ -163,13 +190,18 @@ if (EMSCRIPTEN)
     # built-in UTF-8/16/32 conversion covers everything the engine needs.
     set(SDL_SYSTEM_ICONV OFF)
 endif()
+# SOURCE_SUBDIR names a folder SDL doesn't have, so the fetch only downloads:
+# the commit is checked before any of SDL's own CMake code runs.
 FetchContent_Declare(
     SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.4.20
     GIT_SHALLOW TRUE
+    SOURCE_SUBDIR dtr-fetch-only
 )
 FetchContent_MakeAvailable(SDL3)
+dtr_check_fetched_commit(SDL3 "${sdl3_SOURCE_DIR}" f00dc919ca35b9756316e86c4777392de442f9b2)
+add_subdirectory("${sdl3_SOURCE_DIR}" "${sdl3_BINARY_DIR}")
 dtr_mark_system_headers(SDL3::Headers)
 dtr_mark_system_headers(SDL3::SDL3)
 if (EMSCRIPTEN AND TARGET SDL3-static)
@@ -179,18 +211,21 @@ if (EMSCRIPTEN AND TARGET SDL3-static)
     target_compile_definitions(SDL3-static PRIVATE SDL_LEAN_AND_MEAN SDL_VIDEO_RENDER_SW=1)
 endif()
 
-# QuickJS-NG (download source only, we build it ourselves)
+# QuickJS-NG: download the source only (SOURCE_SUBDIR keeps its own CMake
+# project, with its interpreter and test programs, out of the build)
 FetchContent_Declare(
     quickjs
     GIT_REPOSITORY https://github.com/quickjs-ng/quickjs.git
     GIT_TAG v0.18.0
     GIT_SHALLOW TRUE
+    SOURCE_SUBDIR dtr-fetch-only
 )
 FetchContent_GetProperties(quickjs)
 if (NOT quickjs_POPULATED)
 
     FetchContent_MakeAvailable(quickjs)
 endif()
+dtr_check_fetched_commit(quickjs "${quickjs_SOURCE_DIR}" d7215b0ad3fc2c562e8317fd9bca058fd4863804)
 
 # Build QuickJS as a static library from source
 add_library(quickjs STATIC
