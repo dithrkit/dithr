@@ -71,8 +71,8 @@ frame pacing and the routing of input. It runs one or more **programs**, each
 a console with its own texture.
 
 - **Program 0, the main program,** fills the window using its cart's display
-  settings. It is the cart in the player and will be the editor in the dev
-  runtime. A main program that quits ends the process.
+  settings. It is the cart in the player and the editor in the dev
+  runtime (`--editor`). A main program that quits ends the process.
 - **Other programs** (`dtr_host_add_program`), such as the game the editor
   plays, are drawn over the main one in a panel it reserves
   (`dtr_host_set_view`), in the main program's pixels. **Fit** uses the largest
@@ -129,9 +129,13 @@ typedef struct dtr_console {
     dtr_key_state_t *    keys;       // keyboard
     dtr_mouse_state_t *  mouse;      // mouse
     dtr_gamepad_state_t *gamepads;   // gamepads (up to 4)
+    dtr_touch_state_t *  touch;      // touch points and gestures
     dtr_input_state_t *  input;      // virtual action map
     dtr_event_bus_t *    events;     // JS event bus
     dtr_cart_t *         cart;       // loaded cart data
+    dtr_tween_t          tween;      // managed tweens
+    dtr_particles_t *    particles;  // particle pool
+    dtr_ui_t *           ui;         // ui layout context
 
     // timing, flags, dimensions...
 } dtr_console_t;
@@ -148,12 +152,16 @@ Each frame proceeds as:
    mouse, touch and gamepad state.
 2. **Iterate phase** — `dtr_console_iterate()`, for each program whose frame
    is due:
-    - Copies current input state to previous (for `btnp` detection).
+    - Flushes the event bus, so events emitted last frame are delivered first.
+    - Updates the virtual input (`dtr_input_update`), before any cart code, so
+      `input.btnp` gives the same answer in `_fixedUpdate`, `_update` and
+      `_draw`.
     - Runs the fixed-update accumulator: calls `_fixedUpdate(dt)` 0–N times
       at a constant step size determined by `timing.ups`.
     - Calls the JS `_update(dt)` callback.
     - Calls the JS `_draw()` callback.
-    - Flushes the event bus.
+    - Drains pending promise jobs, then copies the current key, mouse, touch and
+      gamepad state to previous (for `btnp` detection).
 3. **Present phase** — the host converts each new framebuffer to its
    program's texture, draws the main program and then the others in their
    panels, and presents.
@@ -219,17 +227,19 @@ camera, clip and colours before drawing a screen of its own into it.
 
 ## Input
 
-Three layers of input:
+Input comes in two kinds of state, and the JS namespaces expose both.
 
 1. **Raw state** — `dtr_key_state_t`, `dtr_mouse_state_t`,
-   `dtr_gamepad_state_t` track current and previous frame state for `btn`
-   (held) and `btnp` (just pressed) queries.
+   `dtr_gamepad_state_t` and `dtr_touch_state_t` (`touch.c`) track the current
+   and previous frame for `btn` (held) and `btnp` (just pressed) queries.
+   Touch also tracks each finger's position and pressure, and gestures.
 2. **Virtual actions** — `dtr_input_state_t` maps named actions (e.g.
-   `"jump"`) to one or more bindings (keyboard key, gamepad button, gamepad
-   axis, or mouse button). Bindings are defined in `cart.json` or at runtime
-   via `input.map()`.
-3. **JS API** — `key.*`, `mouse.*`, `pad.*`, and `input.*` namespaces expose
-   all three layers to game code.
+   `"jump"`) to up to 8 bindings (keyboard key, gamepad button, gamepad
+   axis, mouse button or touch). Bindings are defined in `cart.json` or at
+   runtime via `input.map()`.
+
+The `key.*`, `mouse.*`, `touch.*`, `pad.*` and `input.*` namespaces expose
+these to game code.
 
 ## Audio (`audio.h` / `audio.c`)
 
@@ -252,9 +262,10 @@ All sound comes from the synth. `audio.c` opens one SDL playback device
 
 A lightweight pub/sub system:
 
-- Up to 128 registered handlers and 64 queued events per frame.
+- Up to 128 registered handlers and 256 queued events.
 - Events are **queued** by `emit()` and **dispatched** during `flush()` at
-  frame end — this prevents mutation during iteration.
+  the start of the next frame, before input is read — this prevents mutation
+  during iteration.
 - `on()` returns a handle for later `off()`. `once()` auto-removes after
   first fire.
 
@@ -602,12 +613,26 @@ src/
 ├── dev_watch.c/h       Project files changed on disk, for the editor (dev runtime)
 ├── console.c/h         One running cart: create/event/iterate/destroy
 ├── runtime.c/h         QuickJS-NG wrapper
+├── quickjs_compat.h    The QuickJS-NG header, with its warnings silenced
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
+├── graphics_internal.h Helpers shared by the graphics_*.c files
+├── graphics_sheet.c    Sprite sheet loading and quantising
+├── graphics_sprite_meta.c  Sprite flags and sheet pixel access
+├── graphics_state.c    Palette, camera, clip, fill pattern, colour and cursor state
+├── simd.h              SIMD layer: SSE2, NEON, wasm-simd128 and a scalar fallback
 ├── audio.c/h           Synth playback device and master volume
+├── synth.c/h           Chip-tune synth: waveforms, effects and the envelope
 ├── input.c/h           Virtual input mapping
 ├── event.c/h           Event bus
 ├── mouse.c/h           Mouse state
 ├── gamepad.c/h         Gamepad state (up to 4)
+├── touch.c/h           Touch points and gestures
+├── tween.c/h           Managed tweens and standalone easing
+├── particles.c/h       Fixed-pool particle system
+├── ui.c/h              ui layout helpers: rect splitting, stacking, groups
+├── ui_flex.c/h         Flexbox-style layout solver (no SDL)
+├── ui_pointer.c/h      Pointer presses with capture
+├── ui_text.c/h         Keyboard editing of one line of text
 ├── cart.c/h            Cart loading and persistence
 ├── cart_fs.c/h         Reading a cart's files: the path rule and size limit
 ├── cart_zip.c/h        Reading a cart file (.dithr): a zip of stored entries
@@ -623,6 +648,7 @@ src/
     ├── map_api.c       map.* namespace
     ├── key_api.c       key.* namespace
     ├── mouse_api.c     mouse.* namespace
+    ├── touch_api.c     touch.* namespace
     ├── pad_api.c       pad.* namespace
     ├── input_api.c     input.* namespace
     ├── evt_api.c       evt.* namespace
@@ -632,5 +658,10 @@ src/
     ├── cart_api.c      cart.* namespace
     ├── sys_api.c       sys.* namespace
     ├── col_api.c       col.* namespace (collision helpers)
-    └── cam_api.c       cam.* namespace (camera helpers)
+    ├── cam_api.c       cam.* namespace (camera helpers)
+    ├── tween_api.c     tween.* namespace
+    ├── particles_api.c particles.* namespace
+    ├── ui_api.c        ui.* namespace
+    ├── synth_api.c     synth.* namespace, and the music player behind mus.*
+    └── dev_api.c       dev.* namespace (the editor only, dev runtime)
 ```
