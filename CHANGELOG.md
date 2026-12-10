@@ -30,6 +30,20 @@
   `< > " | ? *`, as the engine already does for files a game writes.
 - The `cd` line `dithrkit unpack` prints is quoted, so a cart file named
   `$(command).dithr` cannot put a command in a line you paste.
+- A cart could hang the player for good, past the 5 second script limit, in
+  three ways. All three now end in the error screen:
+    - by throwing a value whose `toString`, `stack` or `lineNumber` never
+      returns: the engine read the error after it had stopped timing;
+    - by making `_update`, `_draw` or another callback name a getter that
+      never returns;
+    - with `particles.emit({ count: 300000000 })`, a loop in the engine that
+      the limit could not stop. A burst is now at most the pool's size.
+- One `gfx.sprBatch` call, or a loop of them, could run for minutes: the
+  limit stops script code, not an engine function it called. `sprBatch` now
+  looks at the limit itself.
+- `gfx.sheetCreate` refuses a tile side over 4096, and a tile over 128×128
+  pixels is batched straight from the sheet: `sprBatch` kept remapped copies
+  of tiles, 512 MiB of them for a tile the size of the largest sheet.
 
 ### Fixed
 
@@ -46,6 +60,9 @@
   text editor ended with a newline loads in the editor. A text that is not
   the whole sheet now changes nothing; before, the pixels up to the first bad
   character were written.
+- What an event handler, `_save` or `_restore` throws no longer stays pending
+  when its text cannot be read, to turn up later as the error of an unrelated
+  call such as `gfx.tilemap`.
 - The editor keeps an asset's edits in `.dithr/asset-unsaved-<file>` on quit
   when its file cannot be written, instead of dropping them. The copy has a
   name of its own now: under `unsaved-<file>`, opening the asset's file in

@@ -551,15 +551,21 @@ static JSValue js_gfx_spr(JSContext *ctx, JSValueConst this_val, int argc, JSVal
  * Layout: 5 ints per sprite [idx, x, y, flipX, flipY, ...].
  * One JS→C call replaces N individual spr() calls.
  */
+/** Sprites gfx.sprBatch draws between two looks at the script time limit */
+#define DTR_SPR_BATCH_RUN 4096
+
 static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    size_t   byte_len;
-    size_t   byte_off;
-    size_t   buf_len;
-    size_t   total_ints;
-    int32_t  count;
-    uint8_t *buf_ptr;
-    JSValue  ab;
+    size_t         byte_len;
+    size_t         byte_off;
+    size_t         buf_len;
+    size_t         total_ints;
+    int32_t        count;
+    int32_t        done;
+    int32_t        run;
+    const int32_t *data;
+    uint8_t       *buf_ptr;
+    JSValue        ab;
 
     (void)this_val;
     if (argc < 1 || JS_GetTypedArrayType(argv[0]) != JS_TYPED_ARRAY_INT32) {
@@ -603,7 +609,23 @@ static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc,
         return JS_UNDEFINED;
     }
 
-    dtr_gfx_spr_batch(GFX(ctx), (const int32_t *)buf_ptr, count);
+    /*
+     * In runs, with a look at the time limit between them: a sprite costs up
+     * to a screenful of pixels, and a cart's array can hold millions. Nothing
+     * here runs script code, so the buffer stays where it is.
+     */
+    data = (const int32_t *)buf_ptr;
+    for (done = 0; done < count; done += run) {
+        run = count - done;
+        if (run > DTR_SPR_BATCH_RUN) {
+            run = DTR_SPR_BATCH_RUN;
+        }
+        // Before the first run too: a loop of small batches is checked at each call
+        if (dtr_runtime_out_of_time(dtr_runtime_of(ctx))) {
+            return JS_EXCEPTION;
+        }
+        dtr_gfx_spr_batch(GFX(ctx), data + (ptrdiff_t)done * 5, run);
+    }
     return JS_UNDEFINED;
 }
 

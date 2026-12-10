@@ -623,6 +623,9 @@ static void prv_blit_span_flip(uint8_t       *dst_row,
 // Sprite-batch tile cache
 // ------------------------------------------------------------------
 
+/** The most pixels a tile may have for sprite batches to keep remapped copies of it */
+#define DTR_TILE_CACHE_MAX_AREA (128 * 128)
+
 static void prv_tile_cache_free(dtr_tile_cache_t *cache)
 {
     DTR_FREE(cache->pixels);
@@ -643,7 +646,8 @@ static bool prv_tile_cache_begin(dtr_tile_cache_t *cache, const dtr_sprite_sheet
 
     entries = sht->count * 2;
     area    = sht->tile_w * sht->tile_h;
-    if (entries <= 0 || area <= 0) {
+    // A tile the size of a sheet is drawn from the sheet: 16 slots of it could be 512 MiB
+    if (entries <= 0 || area <= 0 || area > DTR_TILE_CACHE_MAX_AREA) {
         return false;
     }
 

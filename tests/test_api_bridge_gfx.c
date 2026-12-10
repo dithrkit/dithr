@@ -667,7 +667,39 @@ static void test_gfx_sheet_and_flags_load_text(void)
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad(flags.slice(2))"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad('00'.repeat(flags.length / 2 - 1) + 'zz')"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0xa5);
+    prv_teardown(tc);
+    DTR_PASS();
+}
 
+// A tile too large to keep remapped copies of is batched from the sheet, as spr draws it
+static void test_gfx_spr_batch_large_tiles(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(512, 256, 256, 256)"));
+    // A tile wider than the largest sheet is refused: its area would not fit an int32
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(64, 64, 4097, 8)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(64, 64, 8, 2147483647)"));
+    prv_eval_void(tc,
+                  "for (let i = 0; i < 16; i++) { gfx.sset(i, i, 3); gfx.sset(256 + i, 0, 5); }");
+    prv_eval_void(tc, "gfx.cls(0); gfx.spr(0, 0, 0); gfx.spr(1, 2, 3, 1, 1, true)");
+    prv_eval_void(tc,
+                  "globalThis.want = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)"
+                  " want.push(gfx.pget(x, y));");
+    prv_eval_void(tc,
+                  "gfx.cls(0); gfx.sprBatch(new Int32Array([0, 0, 0, 0, 0, 1, 2, 3, 1, 0]));"
+                  "globalThis.got = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)"
+                  " got.push(gfx.pget(x, y));");
+    DTR_ASSERT(prv_eval_bool(tc, "want.join() === got.join() && want.includes(3)"));
+    // No copies of the tiles were made: 16 of these would be 2 MiB, of a 4096 px tile 512 MiB
+    DTR_ASSERT(tc->con.graphics->tile_cache.pixels == NULL);
+
+    // A tile of an ordinary size is batched from remapped copies
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(16, 16, 8, 8)"));
+    prv_eval_void(tc, "gfx.sset(1, 1, 4); gfx.sprBatch(new Int32Array([0, 0, 0, 0, 0]))");
+    DTR_ASSERT(tc->con.graphics->tile_cache.pixels != NULL);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(1, 1)"), 4);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1820,6 +1852,7 @@ int main(void)
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
     DTR_RUN_TEST(test_gfx_sheet_and_flags_load_text);
+    DTR_RUN_TEST(test_gfx_spr_batch_large_tiles);
     DTR_RUN_TEST(test_gfx_tilemap_leaves_no_pending_exception);
     DTR_RUN_TEST(test_gfx_tilemap_buffer_freed_by_cart_js);
     DTR_RUN_TEST(test_ui_with_group_at_depth_limit);

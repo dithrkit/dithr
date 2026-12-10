@@ -153,8 +153,26 @@ static void prv_timeout_message(dtr_runtime_t *rt)
     rt->timed_out = false;
 }
 
+/** Time the cart's own code gets while its error is read (toString, a stack getter) */
+#define DTR_CAPTURE_BUDGET_MS 100
+
+/**
+ * \brief           Drop the exception a step of reading the error left pending
+ */
+static void prv_drop_exception(dtr_runtime_t *rt)
+{
+    if (JS_HasException(rt->ctx)) {
+        JS_FreeValue(rt->ctx, JS_GetException(rt->ctx));
+    }
+}
+
 /**
  * \brief           Extract exception message + line from context
+ *
+ * Reading an error runs the cart's code: the toString of a thrown object, a
+ * `stack` or `lineNumber` getter, a replaced Error.prototype.toString. The
+ * callers have stopped their own timing by now, so that code gets a short
+ * time limit here; without one it could run forever.
  */
 void dtr_runtime_capture_exception(dtr_runtime_t *rt)
 {
@@ -162,14 +180,27 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
     JSValue     stack;
     const char *msg;
     const char *stk;
+    uint64_t    outer_deadline;
+    bool        outer_timed_out;
 
     exc = JS_GetException(rt->ctx);
+
+    outer_deadline  = rt->deadline_ms;
+    outer_timed_out = rt->timed_out;
+    if (rt->budget_ms != 0) {
+        rt->deadline_ms = SDL_GetTicks() + DTR_CAPTURE_BUDGET_MS + 1;
+    }
+    rt->timed_out = false;
+
     msg = JS_ToCString(rt->ctx, exc);
     if (msg != NULL) {
         SDL_snprintf(rt->error_msg, DTR_ERROR_MSG_LEN, "%s", msg);
         JS_FreeCString(rt->ctx, msg);
     } else {
-        SDL_strlcpy(rt->error_msg, "Unknown error", DTR_ERROR_MSG_LEN);
+        prv_drop_exception(rt);
+        SDL_strlcpy(rt->error_msg,
+                    rt->timed_out ? "Error (reading its message took too long)" : "Unknown error",
+                    DTR_ERROR_MSG_LEN);
     }
 
     // Try to get line from stack
@@ -186,6 +217,7 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
         }
     }
     JS_FreeValue(rt->ctx, stack);
+    prv_drop_exception(rt);
 
     // Attempt to extract lineNumber
     {
@@ -193,13 +225,16 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
         int32_t line_num;
 
         line_val = JS_GetPropertyStr(rt->ctx, exc, "lineNumber");
-        if (JS_ToInt32(rt->ctx, &line_num, line_val) == 0) {
+        if (!JS_IsException(line_val) && JS_ToInt32(rt->ctx, &line_num, line_val) == 0) {
             rt->error_line = line_num;
         }
         JS_FreeValue(rt->ctx, line_val);
+        prv_drop_exception(rt);
     }
 
     JS_FreeValue(rt->ctx, exc);
+    rt->deadline_ms = outer_deadline;
+    rt->timed_out   = outer_timed_out;
     if (rt->timed_out) {
         prv_timeout_message(rt);
     }
@@ -500,6 +535,26 @@ static int prv_interrupt(JSContext *jsctx, void *opaque)
     return 0;
 }
 
+dtr_runtime_t *dtr_runtime_of(JSContext *ctx)
+{
+    return (dtr_runtime_t *)JS_GetRuntimeOpaque(JS_GetRuntime(ctx));
+}
+
+bool dtr_runtime_out_of_time(dtr_runtime_t *rt)
+{
+    JSValue exc;
+
+    if (rt == NULL || prv_interrupt(rt->ctx, rt) == 0) {
+        return false;
+    }
+    // As QuickJS stops a script itself: an error no catch block can take
+    (void)JS_ThrowInternalError(rt->ctx, "interrupted");
+    exc = JS_GetException(rt->ctx);
+    JS_SetUncatchableError(rt->ctx, exc);
+    (void)JS_Throw(rt->ctx, exc);
+    return true;
+}
+
 void dtr_runtime_check_timeout(dtr_runtime_t *rt)
 {
     if (rt == NULL || !rt->timed_out) {
@@ -571,6 +626,8 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
     JS_SetMaxStackSize(rt->rt, (size_t)stack_kb * 1024);
 
     JS_SetInterruptHandler(rt->rt, prv_interrupt, rt);
+    // For a native function to find the runtime it was called in (dtr_runtime_of)
+    JS_SetRuntimeOpaque(rt->rt, rt);
 
     rt->ctx = JS_NewContext(rt->rt);
     if (rt->ctx == NULL) {
@@ -752,41 +809,58 @@ bool dtr_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, const cha
 // Call global function by atom
 // ------------------------------------------------------------------
 
-bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
+/**
+ * \brief           Call a global function of the cart's by name, if it has one
+ *
+ * Timed from before the name is looked up: `_update` may be a getter, which is
+ * the cart's code as much as the function is.
+ */
+static bool prv_call_global(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *argv)
 {
     JSValue global;
     JSValue func;
     JSValue result;
+    bool    okay;
 
     if (rt->error_active) {
         return false;
     }
 
     global = JS_GetGlobalObject(rt->ctx);
-    func   = JS_GetProperty(rt->ctx, global, name);
+    dtr_runtime_watch_begin(rt);
+    func = JS_GetProperty(rt->ctx, global, name);
 
+    if (JS_IsException(func)) {
+        // The getter threw, or was stopped by the time limit
+        dtr_runtime_watch_end(rt);
+        dtr_runtime_capture_exception(rt);
+        JS_FreeValue(rt->ctx, global);
+        return false;
+    }
     if (!JS_IsFunction(rt->ctx, func)) {
         // Function not defined — not an error, just skip
+        dtr_runtime_watch_end(rt);
         JS_FreeValue(rt->ctx, func);
         JS_FreeValue(rt->ctx, global);
         return true;
     }
 
-    dtr_runtime_watch_begin(rt);
-    result = JS_Call(rt->ctx, func, global, 0, NULL);
+    result = JS_Call(rt->ctx, func, global, argc, argv);
     dtr_runtime_watch_end(rt);
-    if (JS_IsException(result)) {
+    okay = !JS_IsException(result);
+    if (!okay) {
         dtr_runtime_capture_exception(rt);
-        JS_FreeValue(rt->ctx, result);
-        JS_FreeValue(rt->ctx, func);
-        JS_FreeValue(rt->ctx, global);
-        return false;
     }
 
     JS_FreeValue(rt->ctx, result);
     JS_FreeValue(rt->ctx, func);
     JS_FreeValue(rt->ctx, global);
-    return true;
+    return okay;
+}
+
+bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
+{
+    return prv_call_global(rt, name, 0, NULL);
 }
 
 // ------------------------------------------------------------------
@@ -795,38 +869,7 @@ bool dtr_runtime_call(dtr_runtime_t *rt, JSAtom name)
 
 bool dtr_runtime_call_argv(dtr_runtime_t *rt, JSAtom name, int argc, JSValue *argv)
 {
-    JSValue global;
-    JSValue func;
-    JSValue result;
-
-    if (rt->error_active) {
-        return false;
-    }
-
-    global = JS_GetGlobalObject(rt->ctx);
-    func   = JS_GetProperty(rt->ctx, global, name);
-
-    if (!JS_IsFunction(rt->ctx, func)) {
-        JS_FreeValue(rt->ctx, func);
-        JS_FreeValue(rt->ctx, global);
-        return true;
-    }
-
-    dtr_runtime_watch_begin(rt);
-    result = JS_Call(rt->ctx, func, global, argc, argv);
-    dtr_runtime_watch_end(rt);
-    if (JS_IsException(result)) {
-        dtr_runtime_capture_exception(rt);
-        JS_FreeValue(rt->ctx, result);
-        JS_FreeValue(rt->ctx, func);
-        JS_FreeValue(rt->ctx, global);
-        return false;
-    }
-
-    JS_FreeValue(rt->ctx, result);
-    JS_FreeValue(rt->ctx, func);
-    JS_FreeValue(rt->ctx, global);
-    return true;
+    return prv_call_global(rt, name, argc, argv);
 }
 
 // ------------------------------------------------------------------
