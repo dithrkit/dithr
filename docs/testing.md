@@ -248,3 +248,13 @@ cd examples/<cart_name>
 npm ci --ignore-scripts
 npm run lint
 ```
+
+## CI runs that got no runner
+
+GitHub sometimes never assigns a hosted macOS runner. The job waits about 15
+minutes, is cancelled before any step runs, and the run shows as failed. The
+`rerun-starved.yml` workflow re-runs such a run's failed jobs once, if no other
+job failed. For a release run it does this only when the starved jobs are
+`verify-published` ones. A starved build job in a release is left for a person
+to re-run, since re-running it continues to the npm publish:
+`gh run rerun <run-id> --failed`.
