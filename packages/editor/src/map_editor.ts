@@ -329,6 +329,29 @@ function tileToSpr(tileId: number) {
     return tileId > 0 ? tileId - 1 : -1;
 }
 
+/** The sheet position of a sprite. */
+interface TileSrc {
+    x: number;
+    y: number;
+}
+
+/**
+ * The cache of sheet positions by sprite index, for drawTiles, which looks one up per tile drawn.
+ * It is kept between frames and cleared when the sheet's shape changes.
+ */
+let srcKey = '';
+let srcTable: TileSrc[] = [];
+
+/** The cache of sheet positions for a sheet of `sheetCols` tiles a row, `tw` by `th` pixels each. */
+function tileSrcTable(sheetCols: number, tw: number, th: number): TileSrc[] {
+    const key = `${sheetCols},${tw},${th}`;
+    if (key !== srcKey) {
+        srcKey = key;
+        srcTable = [];
+    }
+    return srcTable;
+}
+
 /** Bresenham line between two tile coords, calling paintTile for each. */
 function bresenhamLine(x0: number, y0: number, x1: number, y1: number, tile: number) {
     const ddx = Math.abs(x1 - x0);
@@ -1807,6 +1830,7 @@ export function drawMapEditor() {
     const tw = tileW();
     const th = tileH();
     const zoomed1 = st.mapZoom === 1;
+    const srcs = tileSrcTable(sheetCols, tw, th);
 
     // ── Map viewport: tiles in the content layer ──
     // map.draw cuts tiles of the cart's tile size from the sheet and spaces the cells by it
@@ -1816,19 +1840,24 @@ export function drawMapEditor() {
             map.draw(st.mapCamX, st.mapCamY, view.x, view.y, visCols, visRows, li);
             return;
         }
-        for (let r = 0; r < visRows; r++) {
-            for (let c = 0; c < visCols; c++) {
-                const tx = st.mapCamX + c;
-                const ty = st.mapCamY + r;
-                if (tx >= mw || ty >= mh) continue;
-                const tile = map.get(tx, ty, li);
+        // The sheet position of a tile comes from a table, and the screen position of a column
+        // or row from the loop, so that a tile costs its map.get and its gfx.sspr and little else
+        const camX = st.mapCamX;
+        const camY = st.mapCamY;
+        const cols = Math.min(visCols, mw - camX);
+        const rows = Math.min(visRows, mh - camY);
+        for (let r = 0; r < rows; r++) {
+            const dy = view.y + r * tsh;
+            for (let c = 0; c < cols; c++) {
+                const tile = map.get(camX + c, camY + r, li);
                 if (tile > 0 && sheetCols > 0) {
-                    const spr = tileToSpr(tile);
-                    const srcX = (spr % sheetCols) * tw;
-                    const srcY = Math.floor(spr / sheetCols) * th;
-                    const dx = view.x + c * tsw;
-                    const dy = view.y + r * tsh;
-                    gfx.sspr(srcX, srcY, tw, th, dx, dy, tsw, tsh);
+                    let src = srcs[tile - 1];
+                    if (src === undefined) {
+                        const spr = tile - 1;
+                        src = { x: (spr % sheetCols) * tw, y: Math.floor(spr / sheetCols) * th };
+                        srcs[spr] = src;
+                    }
+                    gfx.sspr(src.x, src.y, tw, th, view.x + c * tsw, dy, tsw, tsh);
                 }
             }
         }

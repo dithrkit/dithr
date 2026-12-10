@@ -162,6 +162,24 @@ with `prv_area(con, "sprPal", rect)` and reads results with
 `prv_js(con, "st.sprCol")`. When you change how the editor handles input,
 add or update a test here.
 
+Two tests check the views that draw a scaled copy of the project's content
+against the code that drew them before it was optimised: the map view at zoom
+2, 3 and 4 with a hidden layer, and the sprite canvas. After the editor draws a
+frame, the test runs that older drawing (one `gfx.sspr` per tile, one
+`gfx.rectfill` per sprite pixel, kept as JavaScript in the test) into the same
+layer and compares the view's rect pixel by pixel, reporting the first pixel
+that differs. Nothing outside the view is compared, so other changes to the
+interface or to lamplighter do not break them.
+
+The editor's frame time is measured by
+`test_perf_report` in the same file, which runs only with `DTR_EDITOR_PERF`
+set. Use a release build (`-DDTR_BUILD_PERF=ON` is not needed) and read its
+`PERF` lines:
+
+```bash
+DTR_EDITOR_PERF=1 ctest --test-dir build/release -R test_editor_ui -V | grep PERF
+```
+
 ## Coverage
 
 CI enforces a minimum line-coverage threshold of **65 %**. The threshold
