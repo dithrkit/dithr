@@ -52,7 +52,7 @@ dithrkit run --no-build   # skip auto-build
 Build TypeScript in watch mode and open the project in the editor, run by
 `dithr-dev`, the dev runtime. F5 or the Play button plays the game beside the
 editor and takes the keyboard; Esc or the Stop button stops it. While it
-plays, edits to sprites, flags, maps and sound effects reach it at once, and
+plays, edits to sprites, flags, maps, sound effects, music and the palette reach it at once, and
 each save rebuilds the code, which the runtime reloads within about half a
 second, keeping state through `_save` and `_restore`. The editor saves asset
 edits half a second after you stop, and code on Ctrl+S. It reloads project
@@ -137,7 +137,7 @@ dithrkit export --desktop          # standalone executable
 | `--web`              | Export for web (WASM)                                                           |
 | `--desktop`          | Export as standalone desktop executable                                         |
 | `--sealed`           | Leave out the source and minify the code, for every target                      |
-| `--out`              | Output folder, with one target (default: `build`, `build/web`, `build/desktop`) |
+| `--out, -o`          | Output folder, with one target (default: `build`, `build/web`, `build/desktop`) |
 | `--web-shell <path>` | Override the cart's web shell for this export                                   |
 | `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart               |
 | `--force`            | Overwrite or replace shell configuration during `--init-shell`                  |
@@ -197,8 +197,6 @@ is:
 --web-shell > cart.json web.shell > SDK default
 ```
 
-## Typical workflows
-
 ### `dithrkit unpack`
 
 Make a project folder from an open cart file, to work on it in the editor.
@@ -225,6 +223,18 @@ npx dithrkit dev
 `dithrkit dev` and `dithr-dev --editor` open project folders only. Given a
 cart file, they say to unpack it; given a sealed cart, `dithr-dev --editor`
 refuses it, though `dithr-dev` without `--editor` still plays it.
+
+## Global options
+
+| Option          | Description                   |
+| --------------- | ----------------------------- |
+| `--help, -h`    | Show the commands and options |
+| `--version, -v` | Print the `dithrkit` version  |
+
+A checkout built from source reports a placeholder version, because the release
+workflow stamps the real one from the tag.
+
+## Typical workflows
 
 ### Native
 
