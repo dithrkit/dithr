@@ -295,10 +295,9 @@ bool dtr_key_btnr(dtr_key_state_t *keys, dtr_key_t key)
         bool initial;
 
         if (keys->in_fixed_update) {
-            initial = keys->pending_press[key];
-        } else {
-            initial = keys->press_frame[key] == keys->frame;
+            return keys->pending_press[key] || keys->pending_repeat[key];
         }
+        initial = keys->press_frame[key] == keys->frame;
         if (initial) {
             return true;
         }
@@ -310,6 +309,14 @@ bool dtr_key_btnr(dtr_key_state_t *keys, dtr_key_t key)
 void dtr_key_consume_presses(dtr_key_state_t *keys)
 {
     SDL_memset(keys->pending_press, 0, sizeof(keys->pending_press));
+    SDL_memset(keys->pending_repeat, 0, sizeof(keys->pending_repeat));
+}
+
+void dtr_key_latch_presses(dtr_key_state_t *keys)
+{
+    for (int32_t idx = 0; idx < DTR_KEY_COUNT; ++idx) {
+        keys->pending_repeat[idx] = keys->pending_repeat[idx] || keys->repeat_fired[idx];
+    }
 }
 
 const char *dtr_key_name(dtr_key_t key)

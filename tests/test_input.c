@@ -702,6 +702,34 @@ static void test_key_btnr_fires_after_delay(void)
     DTR_PASS();
 }
 
+// A repeat on a frame with no fixed step reaches the next step, once
+static void test_key_btnr_repeat_waits_for_fixed_step(void)
+{
+    dtr_key_state_t *keys;
+
+    keys = dtr_key_create();
+    dtr_key_set(keys, DTR_KEY_Z, true);
+    dtr_key_latch_presses(keys);
+    dtr_key_consume_presses(keys); // the press was read by a step
+    dtr_key_update(keys, 0.016f);
+    dtr_key_update(keys, DTR_KEY_REPEAT_DELAY);
+
+    // This frame repeats but runs no step; the next frame does not repeat
+    dtr_key_latch_presses(keys);
+    dtr_key_update(keys, 0.001f);
+    DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
+    dtr_key_latch_presses(keys);
+
+    keys->in_fixed_update = true;
+    DTR_ASSERT(dtr_key_btnr(keys, DTR_KEY_Z));
+    dtr_key_consume_presses(keys);
+    DTR_ASSERT(!dtr_key_btnr(keys, DTR_KEY_Z));
+    keys->in_fixed_update = false;
+
+    dtr_key_destroy(keys);
+    DTR_PASS();
+}
+
 static void test_key_btnr_repeats_at_interval(void)
 {
     dtr_key_state_t *keys;
@@ -805,6 +833,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_key_btnr_initial_press);
     DTR_RUN_TEST(test_key_btnr_no_repeat_before_delay);
     DTR_RUN_TEST(test_key_btnr_fires_after_delay);
+    DTR_RUN_TEST(test_key_btnr_repeat_waits_for_fixed_step);
     DTR_RUN_TEST(test_key_btnr_repeats_at_interval);
     DTR_RUN_TEST(test_key_btnr_stops_on_release);
     DTR_RUN_TEST(test_key_btnr_out_of_range);

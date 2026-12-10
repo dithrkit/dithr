@@ -1208,6 +1208,8 @@ static void test_console_idle_press_not_new_on_resume(void)
         dtr_key_set(con->keys, DTR_KEY_Z, false);
         dtr_console_iterate(con);
         dtr_key_set(con->keys, DTR_KEY_Z, true);
+        con->mouse->btn_pressed[DTR_MOUSE_LEFT]     = true;
+        con->mouse->pending_pressed[DTR_MOUSE_LEFT] = true; // held from before the pause
         dtr_console_iterate(con);
         dtr_console_iterate(con);
         con->paused                = false;
@@ -1216,10 +1218,13 @@ static void test_console_idle_press_not_new_on_resume(void)
         // What the fixed loop of the next frame would read
         con->keys->in_fixed_update  = true;
         con->input->in_fixed_update = true;
+        con->mouse->in_fixed_update = true;
         DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_Z));
         DTR_ASSERT(!dtr_input_btnp(con->input, "jump"));
+        DTR_ASSERT(!dtr_mouse_btnp(con->mouse, DTR_MOUSE_LEFT));
         con->keys->in_fixed_update  = false;
         con->input->in_fixed_update = false;
+        con->mouse->in_fixed_update = false;
     }
 
     dtr_console_destroy(con);
@@ -1508,6 +1513,157 @@ static void test_console_snap_delta_refresh(void)
     residue = 0.0f;
     out     = dtr_console_snap_delta(refresh + 0.0019f, 144.0f, &residue);
     DTR_ASSERT_NEAR(out, refresh + 0.0019f, 0.00001f);
+    DTR_PASS();
+}
+
+static void test_console_fixed_steps_uneven_frames(void)
+{
+    const float step = 1.0f / 60.0f;
+    float       acc;
+    int32_t     total;
+
+    // 60 fps on 144 Hz: frames of 2 and 3 refreshes each run exactly one step
+    acc = 0.0f;
+    for (int32_t idx = 0; idx < 600; ++idx) {
+        float delta = ((idx % 5) % 2 == 0 ? 2.0f : 3.0f) / 144.0f;
+
+        DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, delta, step, 8), 1);
+    }
+    DTR_ASSERT(acc < step * 0.5f && acc >= -step * 0.5f);
+
+    // 60 fps on 60 Hz, with float error piling up: one each, never 0 then 2
+    acc = 0.0f;
+    for (int32_t idx = 0; idx < 6000; ++idx) {
+        DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, step, step, 8), 1);
+    }
+
+    // 30 fps runs two a frame; 120 fps runs one every other frame
+    acc = 0.0f;
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, 2.0f * step, step, 8), 2);
+    acc   = 0.0f;
+    total = 0;
+    for (int32_t idx = 0; idx < 100; ++idx) {
+        total += dtr_console_fixed_steps(&acc, step * 0.5f, step, 8);
+    }
+    DTR_ASSERT(total >= 49 && total <= 51);
+    DTR_PASS();
+}
+
+static void test_console_fixed_steps_limits(void)
+{
+    float acc;
+
+    // A long frame runs at most max_steps and drops the rest, also when rounding goes over
+    acc = 0.0f;
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, 1.0f, 1.0f / 60.0f, 8), 8);
+    DTR_ASSERT_NEAR(acc, 0.0f, 0.00001f);
+    acc = 0.0f;
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, 8.6f / 60.0f, 1.0f / 60.0f, 8), 8);
+    DTR_ASSERT_NEAR(acc, 0.0f, 0.00001f);
+
+    // Ahead by almost half a step (kept across a reload): a short frame runs none
+    acc = -0.49f / 60.0f;
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, 0.4f / 60.0f, 1.0f / 60.0f, 8), 0);
+    DTR_ASSERT_NEAR(acc, -0.09f / 60.0f, 0.00001f);
+
+    // No step size, or no time: nothing runs
+    acc = 0.5f;
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, 0.1f, 0.0f, 8), 0);
+    DTR_ASSERT_NEAR(acc, 0.0f, 0.00001f);
+    acc = 0.0f;
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, -1.0f, 1.0f / 60.0f, 8), 0);
+    DTR_ASSERT_EQ_INT(dtr_console_fixed_steps(&acc, 0.0f, 1.0f / 60.0f, 8), 0);
+    DTR_PASS();
+}
+
+// A click on a frame that runs no fixed step is held for the next frame's step, then dropped
+static void test_console_fixed_step_holds_presses(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    dtr_console_iterate(con);
+
+    con->fixed_dt              = 10.0f; // no step this frame
+    con->fixed_acc             = 0.0f;
+    con->mouse->btn_pressed[0] = true;
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->mouse->pending_pressed[0]);
+    DTR_ASSERT(!con->mouse->in_fixed_update);
+
+    con->fixed_dt  = 1.0f / 60.0f; // steps run this frame
+    con->fixed_acc = 1.0f / 60.0f;
+    dtr_console_iterate(con);
+    DTR_ASSERT(!con->mouse->pending_pressed[0]);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// What _fixedUpdate reads: a click once over a two-step frame, and once after a frame with no step
+static void test_console_fixed_update_reads_press_once(void)
+{
+    dtr_console_t *con;
+    const float    step = 1.0f / 60.0f;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "globalThis.__n = 0; globalThis.__t = 0;"
+                                       "globalThis._fixedUpdate = () => {"
+                                       "  __t++; if (mouse.btnp(0)) __n++; }, 0"),
+                      0);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__t = 0, 0"), 0);
+
+    con->fixed_dt              = step;
+    con->fixed_acc             = 2.0f * step;
+    con->mouse->btn_pressed[0] = true;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__t"), 2);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__n"), 1);
+
+    con->fixed_dt              = 10.0f; // no step this frame
+    con->fixed_acc             = 0.0f;
+    con->mouse->btn_pressed[0] = true;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__t"), 2);
+    con->fixed_dt  = step;
+    con->fixed_acc = step;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__t"), 3);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__n"), 2);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// sys.setTargetUps in a step: the frame's remaining steps are counted again at the new size
+static void test_console_fixed_update_ups_change(void)
+{
+    dtr_console_t *con;
+    const float    step = 1.0f / 60.0f;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "globalThis.__t = 0;"
+                                       "globalThis._fixedUpdate = () => {"
+                                       "  __t++; sys.setTargetUps(15); }, 0"),
+                      0);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__t = 0, 0"), 0);
+
+    con->fixed_dt  = step;
+    con->fixed_acc = 2.0f * step;
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "__t"), 1);
+    DTR_ASSERT_NEAR(con->fixed_dt, 1.0f / 15.0f, 0.00001f);
+    // The step not run is still owed, in seconds
+    DTR_ASSERT(con->fixed_acc >= step * 0.5f && con->fixed_acc < step * 1.6f);
+
+    dtr_console_destroy(con);
     DTR_PASS();
 }
 
@@ -2835,6 +2991,11 @@ int main(void)
     DTR_RUN_TEST(test_console_snap_delta_whole_frames);
     DTR_RUN_TEST(test_console_snap_delta_slow_clock);
     DTR_RUN_TEST(test_console_snap_delta_refresh);
+    DTR_RUN_TEST(test_console_fixed_steps_uneven_frames);
+    DTR_RUN_TEST(test_console_fixed_steps_limits);
+    DTR_RUN_TEST(test_console_fixed_step_holds_presses);
+    DTR_RUN_TEST(test_console_fixed_update_reads_press_once);
+    DTR_RUN_TEST(test_console_fixed_update_ups_change);
     DTR_RUN_TEST(test_console_draw_fps_uneven_frames);
     DTR_RUN_TEST(test_console_delta_snapped);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);

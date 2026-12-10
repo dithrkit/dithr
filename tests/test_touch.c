@@ -177,6 +177,42 @@ static void test_touch_pressed_clears_after_update(void)
     DTR_PASS();
 }
 
+// A tap on a frame with no fixed step reaches the next step, once
+static void test_touch_tap_waits_for_fixed_step(void)
+{
+    dtr_touch_state_t *touch;
+
+    touch = dtr_touch_create(320, 180);
+    dtr_touch_on_down(touch, 1, 0.5f, 0.5f, 1.0f);
+    dtr_touch_on_up(touch, 1);
+    dtr_touch_latch_presses(touch);
+    dtr_touch_update(touch); // the frame ends with no step
+    dtr_touch_latch_presses(touch);
+
+    DTR_ASSERT(!dtr_touch_pressed(touch, 0));
+    touch->in_fixed_update = true;
+    DTR_ASSERT(dtr_touch_pressed(touch, 0));
+    DTR_ASSERT(dtr_touch_released(touch, 0));
+    dtr_touch_consume_presses(touch);
+    DTR_ASSERT(!dtr_touch_pressed(touch, 0));
+    DTR_ASSERT(!dtr_touch_released(touch, 0));
+    touch->in_fixed_update = false;
+
+    // A finger lifted on a frame with no step: the next finger takes another slot
+    dtr_touch_on_down(touch, 2, 0.5f, 0.5f, 1.0f);
+    dtr_touch_on_up(touch, 2);
+    dtr_touch_latch_presses(touch);
+    dtr_touch_update(touch);
+    dtr_touch_on_down(touch, 3, 0.5f, 0.5f, 1.0f);
+    DTR_ASSERT(!dtr_touch_active(touch, 0));
+    DTR_ASSERT(dtr_touch_active(touch, 1));
+
+    dtr_touch_latch_presses(NULL);
+    dtr_touch_consume_presses(NULL);
+    dtr_touch_destroy(touch);
+    DTR_PASS();
+}
+
 static void test_touch_released_clears_after_update(void)
 {
     dtr_touch_state_t *touch;
@@ -378,6 +414,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_touch_render_coordinate_normalization);
     DTR_RUN_TEST(test_touch_finger_up);
     DTR_RUN_TEST(test_touch_pressed_clears_after_update);
+    DTR_RUN_TEST(test_touch_tap_waits_for_fixed_step);
     DTR_RUN_TEST(test_touch_released_clears_after_update);
     DTR_RUN_TEST(test_touch_motion);
     DTR_RUN_TEST(test_touch_dx_dy_reset_after_update);

@@ -18,15 +18,17 @@ extern "C" {
  * \brief           State for a single tracked finger
  */
 typedef struct dtr_finger {
-    int64_t id;       /**< SDL finger ID (0 = slot unused) */
-    float   x;        /**< Framebuffer X coordinate */
-    float   y;        /**< Framebuffer Y coordinate */
-    float   dx;       /**< X movement since last frame */
-    float   dy;       /**< Y movement since last frame */
-    float   pressure; /**< 0..1 */
-    bool    active;   /**< Currently touching */
-    bool    pressed;  /**< Just pressed this frame */
-    bool    released; /**< Just released this frame */
+    int64_t id;               /**< SDL finger ID (0 = slot unused) */
+    float   x;                /**< Framebuffer X coordinate */
+    float   y;                /**< Framebuffer Y coordinate */
+    float   dx;               /**< X movement since last frame */
+    float   dy;               /**< Y movement since last frame */
+    float   pressure;         /**< 0..1 */
+    bool    active;           /**< Currently touching */
+    bool    pressed;          /**< Just pressed this frame */
+    bool    released;         /**< Just released this frame */
+    bool    pending_pressed;  /**< Press waiting for fixedUpdate */
+    bool    pending_released; /**< Release waiting for fixedUpdate */
 } dtr_finger_t;
 
 /**
@@ -39,6 +41,8 @@ typedef struct dtr_touch_state {
     // Framebuffer dimensions for coordinate mapping
     int32_t fb_width;
     int32_t fb_height;
+
+    bool in_fixed_update; /**< True during fixedUpdate ticks */
 } dtr_touch_state_t;
 
 dtr_touch_state_t *dtr_touch_create(int32_t fb_width, int32_t fb_height);
@@ -53,6 +57,17 @@ void dtr_touch_set_size(dtr_touch_state_t *touch, int32_t fb_width, int32_t fb_h
  * \brief           End-of-frame update — clear per-frame latches, reset deltas
  */
 void dtr_touch_update(dtr_touch_state_t *touch);
+
+/**
+ * \brief           Hold this frame's presses and releases for the fixed steps, which may run on
+ *                  a later frame
+ */
+void dtr_touch_latch_presses(dtr_touch_state_t *touch);
+
+/**
+ * \brief           Drop the held presses and releases: a fixed step has read them
+ */
+void dtr_touch_consume_presses(dtr_touch_state_t *touch);
 
 /**
  * \brief           Finger down event

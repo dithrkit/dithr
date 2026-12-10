@@ -1203,6 +1203,33 @@ static void prv_end_frame_input(dtr_console_t *con)
 }
 
 /**
+ * \brief           Drop the presses held for the fixed steps: a step has read them
+ */
+static void prv_consume_fixed_presses(dtr_console_t *con)
+{
+    dtr_key_consume_presses(con->keys);
+    dtr_input_consume_presses(con->input);
+    dtr_mouse_consume_presses(con->mouse);
+    dtr_gamepad_consume_presses(con->gamepads);
+    dtr_touch_consume_presses(con->touch);
+}
+
+/**
+ * \brief           Enter or leave the fixed steps: inside them, the btnp-style queries read the
+ *                  presses held since the last step rather than this frame's
+ */
+static void prv_set_fixed_input(dtr_console_t *con, bool fixed)
+{
+    con->keys->in_fixed_update     = fixed;
+    con->input->in_fixed_update    = fixed;
+    con->mouse->in_fixed_update    = fixed;
+    con->gamepads->in_fixed_update = fixed;
+    if (con->touch != NULL) {
+        con->touch->in_fixed_update = fixed;
+    }
+}
+
+/**
  * \brief           A frame the cart does not run (paused, or the error screen): still deliver
  *                  events and age the input, so nothing pressed meanwhile reads as new on resume
  */
@@ -1213,8 +1240,7 @@ static void prv_idle_frame_input(dtr_console_t *con)
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
 
     // Nothing ran to read them: a press made now is not new on the first tick after resume
-    dtr_key_consume_presses(con->keys);
-    dtr_input_consume_presses(con->input);
+    prv_consume_fixed_presses(con);
 
 #ifdef __APPLE__
     /*
@@ -1229,6 +1255,31 @@ static void prv_idle_frame_input(dtr_console_t *con)
 // Frame times within 2 ms of whole frames are rounded to them, up to half a second
 #define PRV_SNAP_TOLERANCE   0.002f
 #define PRV_SNAP_MAX_SECONDS 0.5f
+
+int32_t dtr_console_fixed_steps(float *acc, float delta, float step, int32_t max_steps)
+{
+    int32_t steps;
+
+    if (!(step > 0.0f)) {
+        *acc = 0.0f;
+        return 0;
+    }
+    if (delta > 0.0f) {
+        *acc += delta;
+    }
+    // Nearest whole step, not the floor: the remainder sits half a step from where the count flips
+    steps = (int32_t)((*acc / step) + 0.5f);
+    if (steps < 0) {
+        steps = 0;
+    }
+    if (steps > max_steps) {
+        // Too far behind to catch up: drop the rest rather than run late for frames on end
+        *acc = 0.0f;
+        return max_steps;
+    }
+    *acc -= step * (float)steps;
+    return steps;
+}
 
 float dtr_console_snap_delta(float raw, float rate, float *residue)
 {
@@ -1342,35 +1393,42 @@ void dtr_console_iterate(dtr_console_t *con)
      */
     dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
 
-    // JS _fixedUpdate(fixed_dt) — fixed-timestep accumulator loop
+    /*
+     * JS _fixedUpdate(fixed_dt) — fixed-timestep accumulator loop. With ups equal to fps, a frame
+     * that lasts about one step runs exactly one, even where frames alternate long and short
+     * (60 fps on a 144 Hz display); at most 8 steps, so a slow frame can't spiral
+     */
     {
-        uint64_t t0 = SDL_GetPerformanceCounter();
+        uint64_t t0   = SDL_GetPerformanceCounter();
+        float    step = con->fixed_dt;
+        int32_t  steps;
 
-        con->fixed_acc += con->delta;
+        steps = dtr_console_fixed_steps(&con->fixed_acc, con->delta, step, 8);
 
-        // Cap accumulator to prevent spiral of death (max 8 ticks)
-        if (con->fixed_acc > con->fixed_dt * 8.0f) {
-            con->fixed_acc = con->fixed_dt * 8.0f;
-        }
+        // A press on a frame with no step waits for the next one; a frame with two reads it once
+        dtr_key_latch_presses(con->keys);
+        dtr_mouse_latch_presses(con->mouse);
+        dtr_gamepad_latch_presses(con->gamepads);
+        dtr_touch_latch_presses(con->touch);
+        prv_set_fixed_input(con, true);
 
-        con->keys->in_fixed_update  = true;
-        con->input->in_fixed_update = true;
-
-        while (con->fixed_acc >= con->fixed_dt) {
+        for (int32_t tick = 0; tick < steps; ++tick) {
             JSValue fdt_arg;
 
-            con->fixed_acc -= con->fixed_dt;
+            // sys.setUps in a step: give back the steps not run, to count at the new size
+            if (con->fixed_dt != step) {
+                con->fixed_acc += step * (float)(steps - tick);
+                break;
+            }
             fdt_arg = JS_NewFloat64(con->runtime->ctx, (double)con->fixed_dt);
             dtr_runtime_call_argv(con->runtime, con->runtime->atom_fixed_update, 1, &fdt_arg);
             JS_FreeValue(con->runtime->ctx, fdt_arg);
 
             // Consume pending presses so the next tick won't see them again
-            dtr_key_consume_presses(con->keys);
-            dtr_input_consume_presses(con->input);
+            prv_consume_fixed_presses(con);
         }
 
-        con->keys->in_fixed_update  = false;
-        con->input->in_fixed_update = false;
+        prv_set_fixed_input(con, false);
 
         con->fixed_update_ms =
             (float)((double)(SDL_GetPerformanceCounter() - t0) / (double)freq * 1000.0);
