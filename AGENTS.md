@@ -6,7 +6,8 @@ the linked docs for depth.
 ## What this is
 
 **dithr** is a fantasy console: a C11 engine (SDL3 + QuickJS-NG) that runs
-"carts" — a `cart.json` plus TypeScript game code (bundled to JavaScript) and assets.
+"carts" — a `cart.json` plus TypeScript game code (bundled to JavaScript) and assets,
+either as a project folder or packed into one `.dithr` cart file (a zip).
 Rendering is fully **software** into an 8-bit indexed framebuffer (default
 320×180, up to 256 colours from the cart's `palette.hex`). It targets Windows (MSVC), Linux (GCC/Clang),
 macOS (Clang), and the web (Emscripten/WASM). It ships to npm as `@dithrkit/*`
@@ -82,13 +83,17 @@ ctest --test-dir build/debug -R test_graphics   # single suite
 
 - Single-config generators put the binary at `build/<preset>/dithr`;
   multi-config (MSVC) at `build/<preset>/<Config>/dithr`. Check which exists.
-- Run a cart: `build/debug/dithr examples/hello_world` (folder or `cart.json`).
+- Run a cart: `build/debug/dithr examples/hello_world/cart.json`, or a `.dithr`
+  cart file. The player doesn't take a folder.
 - Example carts are TypeScript; bundle before running a release build:
   `cd examples/<name> && npm ci && npm run build`.
-- Running a cart opens a window; you usually can't see it. Prefer tests, perf
-  benchmarks, or ask the user to run it and report results.
+- Running a cart opens a window; you usually can't see it. To check that a cart
+  boots without errors, run it with `--headless --frames N`. Otherwise prefer
+  tests, perf benchmarks, or ask the user to run it and report results.
 - WASM: `cmake --preset wasm -DDTR_WASM_CART_DIR=examples/hello_world`,
   `cmake --build build/wasm`, `node tools/serve-wasm.js` (needs Emscripten).
+  With `-DDTR_WASM_CART_DIR=` (empty) it builds the cart-free player that web
+  exports and the Pages selector use; it opens a cart file at run time.
 - Perf comparison: `release` preset (optionally `-DDTR_NATIVE_ARCH=ON`) plus
   `examples/spritemark`, or `-DDTR_BUILD_PERF=ON` and `ctest -L perf`.
 - Compile-time console defaults (`DTR_FB_WIDTH`, `DTR_MAX_SPRITES`, …) are
@@ -129,7 +134,8 @@ ctest --test-dir build/debug -R test_graphics   # single suite
 - On Linux/macOS run the `asan` preset for memory-sensitive changes
   (graphics, cart import, runtime). LSan suppressions: `tests/lsan_suppressions.txt`.
 - Parsers / importers have fuzz targets in `tests/fuzz/`; extend them
-  when you add new input-handling surface.
+  when you add new input-handling surface. CI builds them and runs each for
+  60 seconds on pull requests that change `src/` or `tests/fuzz/`.
 - JS-side tests:
     - `test_editor_ui` drives the editor on a project with scripted keys and
       mouse. It is built only after `npm ci --ignore-scripts --prefix packages/editor`
@@ -161,7 +167,12 @@ When adding or changing a function in a namespace (or a new namespace):
   `npm ci --ignore-scripts && npm run lint && npm run typecheck`.
 - Follow `docs/ts-code-style.md`. Engine globals are typed by
   `packages/sdk/types/dithr.d.ts`.
-- New examples must also be listed in `examples/CMakeLists.txt` (install list).
+- New examples must also be listed in `examples/CMakeLists.txt` (install list),
+  the Pages export loop in `.github/workflows/pages.yml`, and the README table.
+- `examples/lamplighter` is the flagship. Its `sprites.hex`, `flags.hex`,
+  `map.json`, `sfx.json` and `music.json` are the editor's own files, and
+  `test_editor_ui` checks that the editor saves them back unchanged: change
+  them through the editor (or in its exact format), never by reformatting.
 - SDK templates in `packages/sdk/templates/` mirror the public API — keep them
   compiling when the API changes.
 

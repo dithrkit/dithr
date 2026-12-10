@@ -60,5 +60,6 @@
   },
   "terminal.integrated.env.windows": {
     "PATH": "C:\\Program Files\\OpenCppCoverage;${env:PATH}"
-  }
+  },
+  "python.terminal.useEnvFile": true
 }
