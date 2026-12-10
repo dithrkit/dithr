@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 
 #if !defined(_WIN32)
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -328,6 +329,24 @@ static void test_write_ok(void)
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, ""));
     DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "sub/package.json"));
 
+    // Letters a file system folds onto ASCII ones, short names and device names
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "\xC5\xBFrc/main.ts"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "node_module\xC5\xBF/x.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "di\xC5\xBFt/main.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "data/caf\xC3\xA9.txt"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "CART~1.JSO"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "PACKAG~1.JSO"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "NODE_M~1/x.js"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "con"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "data/NUL.txt"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "Aux.tar.gz"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "prn"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "com1"));
+    DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "x/LPT9.log"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "com0.txt"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "console.txt"));
+    DTR_ASSERT(dtr_cart_fs_write_ok(&cart, "com10"));
+
     // Code at the top of the folder protects only itself
     SDL_strlcpy(cart.code_path, "main.js", sizeof(cart.code_path));
     DTR_ASSERT(!dtr_cart_fs_write_ok(&cart, "main.js"));
@@ -354,6 +373,39 @@ static void test_save_atomic(void)
     DTR_ASSERT_NOT_NULL(files);
     DTR_ASSERT_EQ_INT(count, 1);
     SDL_free((void *)files);
+#if !defined(_WIN32)
+    // A link at the temporary name is never followed or opened
+    {
+        struct stat info;
+
+        DTR_ASSERT(SDL_SaveFile(TEST_DIR "/atomic/target.txt", "keep", 4));
+        DTR_ASSERT(SDL_SaveFile(TEST_DIR "/atomic/outside.txt", "outside", 7));
+        DTR_ASSERT(chmod(TEST_DIR "/atomic/target.txt", 0640) == 0);
+        DTR_ASSERT(symlink("outside.txt", TEST_DIR "/atomic/target.txt.tmp-00001234") == 0);
+        dtr_cart_fs_set_temp_suffix(0x1234);
+        DTR_ASSERT(!dtr_cart_fs_save_atomic(TEST_DIR "/atomic/target.txt", "changed", 7));
+        dtr_cart_fs_set_temp_suffix(0);
+        data = (char *)SDL_LoadFile(TEST_DIR "/atomic/outside.txt", &size);
+        DTR_ASSERT_NOT_NULL(data);
+        DTR_ASSERT_EQ_INT((int)size, 7);
+        DTR_ASSERT(SDL_memcmp(data, "outside", 7) == 0);
+        SDL_free(data);
+        data = (char *)SDL_LoadFile(TEST_DIR "/atomic/target.txt", &size);
+        DTR_ASSERT_NOT_NULL(data);
+        DTR_ASSERT_EQ_INT((int)size, 4);
+        SDL_free(data);
+        DTR_ASSERT(lstat(TEST_DIR "/atomic/target.txt.tmp-00001234", &info) == 0);
+        DTR_ASSERT(S_ISLNK(info.st_mode));
+        (void)SDL_RemovePath(TEST_DIR "/atomic/target.txt.tmp-00001234");
+
+        // The file replaced keeps its mode
+        DTR_ASSERT(dtr_cart_fs_save_atomic(TEST_DIR "/atomic/target.txt", "changed", 7));
+        DTR_ASSERT(stat(TEST_DIR "/atomic/target.txt", &info) == 0);
+        DTR_ASSERT_EQ_INT((int)(info.st_mode & 07777), 0640);
+        (void)SDL_RemovePath(TEST_DIR "/atomic/target.txt");
+        (void)SDL_RemovePath(TEST_DIR "/atomic/outside.txt");
+    }
+#endif
     // A missing folder fails and leaves nothing
     DTR_ASSERT(!dtr_cart_fs_save_atomic(TEST_DIR "/nope/f.txt", "x", 1));
     (void)SDL_RemovePath(TEST_DIR "/atomic/f.txt");

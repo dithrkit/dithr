@@ -774,6 +774,21 @@ static bool prv_resolve_sandboxed(JSContext           *ctx,
     return dtr_cart_fs_resolve_for(con->cart, rel, access, con->is_editor, full, full_size);
 }
 
+/**
+ * \brief           The exception for a path prv_resolve_sandboxed refused: a protected
+ *                  name when the path itself is fine, else one outside the cart
+ */
+static JSValue prv_throw_refused(JSContext *ctx, const char *what, const char *rel)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+
+    if (dtr_cart_fs_path_ok(rel) && dtr_cart_fs_no_links(con->cart->base_path, rel) &&
+        !con->is_editor && !dtr_cart_fs_write_ok(con->cart, rel)) {
+        return JS_ThrowRangeError(ctx, "%s: a game may not change that file", what);
+    }
+    return JS_ThrowRangeError(ctx, "%s: path outside cart directory", what);
+}
+
 static JSValue js_sys_read_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char *rel;
@@ -823,8 +838,10 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
 
     if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_WRITE, full, sizeof(full))) {
+        JSValue err = prv_throw_refused(ctx, "writeFile", rel);
+
         JS_FreeCString(ctx, rel);
-        return JS_ThrowRangeError(ctx, "writeFile: path outside cart directory");
+        return err;
     }
     // A cart file is read-only
     if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
@@ -870,8 +887,10 @@ js_sys_delete_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     }
 
     if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_WRITE, full, sizeof(full))) {
+        JSValue err = prv_throw_refused(ctx, "deleteFile", rel);
+
         JS_FreeCString(ctx, rel);
-        return JS_ThrowRangeError(ctx, "deleteFile: path outside cart directory");
+        return err;
     }
     if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
         JS_FreeCString(ctx, rel);
@@ -914,14 +933,49 @@ static JSValue prv_list_cart_file(JSContext *ctx, const char *rel, bool dirs_onl
     return arr;
 }
 
+#define PRV_LIST_MAX_DEPTH 32
+
+typedef struct {
+    JSContext *ctx;
+    JSValue    arr;
+    uint32_t   idx;
+    size_t     skip;
+    int32_t    depth;
+} prv_list_tree_t;
+
+/**
+ * \brief           Every entry below a folder, as SDL_GlobDirectory lists them (an entry,
+ *                  then what is in it), but never through a link: a linked file or
+ *                  folder is left out, so it can't lead out of the cart or loop
+ */
+static SDL_EnumerationResult
+prv_list_tree_cb(void *userdata, const char *dirname, const char *fname)
+{
+    prv_list_tree_t *ld = (prv_list_tree_t *)userdata;
+    char             full[1024];
+    SDL_PathInfo     info;
+
+    if (SDL_snprintf(full, sizeof(full), "%s%s", dirname, fname) >= (int)sizeof(full) ||
+        dtr_cart_fs_is_link(full)) {
+        return SDL_ENUM_CONTINUE;
+    }
+    JS_SetPropertyUint32(ld->ctx, ld->arr, ld->idx, JS_NewString(ld->ctx, full + ld->skip));
+    ++ld->idx;
+    if (ld->depth < PRV_LIST_MAX_DEPTH && SDL_GetPathInfo(full, &info) &&
+        info.type == SDL_PATHTYPE_DIRECTORY) {
+        ++ld->depth;
+        SDL_EnumerateDirectory(full, prv_list_tree_cb, ld);
+        --ld->depth;
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
 static JSValue
 js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    const char *rel;
-    char        full[1024];
-    int32_t     count;
-    char      **files;
-    JSValue     arr;
+    const char     *rel;
+    char            full[1024];
+    prv_list_tree_t ld;
 
     (void)this_val;
 
@@ -956,15 +1010,18 @@ js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         JS_FreeCString(ctx, rel);
     }
 
-    files = SDL_GlobDirectory(full, NULL, 0, &count);
-    arr   = JS_NewArray(ctx);
-    if (files != NULL) {
-        for (int32_t idx = 0; idx < count; ++idx) {
-            JS_SetPropertyUint32(ctx, arr, (uint32_t)idx, JS_NewString(ctx, files[idx]));
-        }
-        SDL_free((void *)files);
+    ld.ctx   = ctx;
+    ld.arr   = JS_NewArray(ctx);
+    ld.idx   = 0;
+    ld.depth = 0;
+    ld.skip  = SDL_strlen(full);
+    while (ld.skip > 1 && (full[ld.skip - 1] == '/' || full[ld.skip - 1] == '\\')) {
+        --ld.skip;
     }
-    return arr;
+    // Names are relative to the folder, after the separator
+    ++ld.skip;
+    SDL_EnumerateDirectory(full, prv_list_tree_cb, &ld);
+    return ld.arr;
 }
 
 // ------------------------------------------------------------------
@@ -986,10 +1043,10 @@ prv_list_dirs_cb(void *userdata, const char *dirname, const char *fname)
     SDL_PathInfo         info;
 
     ld = (prv_list_dirs_ctx_t *)userdata;
-    (void)dirname;
 
-    SDL_snprintf(full, sizeof(full), "%s%s", ld->base, fname);
-    if (SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
+    SDL_snprintf(full, sizeof(full), "%s%s", dirname, fname);
+    if (!dtr_cart_fs_is_link(full) && SDL_GetPathInfo(full, &info) &&
+        info.type == SDL_PATHTYPE_DIRECTORY) {
         JS_SetPropertyUint32(ld->ctx, ld->arr, ld->idx, JS_NewString(ld->ctx, fname));
         ++ld->idx;
     }

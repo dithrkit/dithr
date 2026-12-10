@@ -966,10 +966,14 @@ throw a `RangeError`. A game (not the editor) may not write, delete or export
 (`gfx.exportPNG`, `synth.exportWav`) to a path with a segment starting with `.`,
 anything under `node_modules/` or `src/`, anything in the folder of the `code`
 file named in `cart.json` (`dist/` by default), or the top-level `cart.json`,
-`package.json`, `package-lock.json`, `tsconfig.json` and `eslint.config.js`. It
-gets a `RangeError` from `writeFile` and `deleteFile`, and `false` from the
-exports. `writeFile` replaces a file whole: it writes a temporary file in the
-same folder, then renames it over the target.
+`package.json`, `package-lock.json`, `tsconfig.json` and `eslint.config.js`.
+A game may also not use a name with a character beyond ASCII or a `~`, or a
+Windows device name (`CON`, `NUL`, `COM1`, ...). It gets a `RangeError` from
+`writeFile` and `deleteFile`, and `false` from the exports. `listFiles` and
+`listDirs` skip links.
+`writeFile` replaces a file whole: it writes a new temporary file in the same
+folder, then renames it over the target. The file keeps its permissions; a link,
+ACLs and extended attributes on the target are replaced.
 
 A cart run from a cart file (`.dithr`) is read-only: `writeFile` and
 `deleteFile` return `false`, and `listFiles` and `listDirs` list the cart file's

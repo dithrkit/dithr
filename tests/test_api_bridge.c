@@ -2165,6 +2165,37 @@ static void test_sys_file_sandbox(void)
         tc, "sys.writeFile('ok/a.txt', 'two') && sys.readFile('ok/a.txt') === 'two'"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok').length === 1"));
 
+    // Listings never go through a link, and a loop of links ends
+    if (have_link) {
+        DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/ok/sub"));
+        DTR_ASSERT(SDL_SaveFile("dtr_sbx/ok/sub/b.txt", "b", 1));
+        DTR_ASSERT(symlink(out, "dtr_sbx/ok/outdir") == 0);
+        DTR_ASSERT(symlink("../ok", "dtr_sbx/ok/sub/loop") == 0);
+        DTR_ASSERT(symlink("a.txt", "dtr_sbx/ok/alias.txt") == 0);
+        DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok').join(',') === 'a.txt,sub,sub/b.txt'") ||
+                   prv_eval_bool(tc, "sys.listFiles('ok').join(',') === 'sub,sub/b.txt,a.txt'"));
+        DTR_ASSERT(prv_eval_bool(tc, "sys.listDirs('ok').join(',') === 'sub'"));
+        DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok/sub').join(',') === 'b.txt'"));
+        (void)SDL_RemovePath("dtr_sbx/ok/outdir");
+        (void)SDL_RemovePath("dtr_sbx/ok/sub/loop");
+        (void)SDL_RemovePath("dtr_sbx/ok/alias.txt");
+        (void)SDL_RemovePath("dtr_sbx/ok/sub/b.txt");
+        (void)SDL_RemovePath("dtr_sbx/ok/sub");
+    }
+
+    // Names a file system folds onto protected ones, and a protected name's own message
+    DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "\xC5\xBFrc/main.ts"));
+    DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "di\xC5\xBFt/main.js"));
+    DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "PACKAG~1.JSO"));
+    DTR_ASSERT(!prv_sys_ok(tc, "writeFile", "nul.txt"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(()=>{ try { sys.writeFile('package.json', 'x'); return false; }"
+                             " catch(e){ return e instanceof RangeError &&"
+                             " e.message.indexOf('may not change') >= 0; } })()"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(()=>{ try { sys.writeFile('a/../b', 'x'); return false; }"
+                             " catch(e){ return e.message.indexOf('outside') >= 0; } })()"));
+
     (void)SDL_RemovePath("dtr_sbx/link");
     (void)SDL_RemovePath("dtr_sbx_out/secret.txt");
     (void)SDL_RemovePath("dtr_sbx_out");

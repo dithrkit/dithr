@@ -14,7 +14,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 bool dtr_cart_fs_path_ok(const char *rel)
@@ -96,6 +98,13 @@ static bool prv_is_link(const char *path, bool *exists)
 #endif
 }
 
+bool dtr_cart_fs_is_link(const char *path)
+{
+    bool exists;
+
+    return prv_is_link(path, &exists);
+}
+
 bool dtr_cart_fs_no_links(const char *base, const char *rel)
 {
     char   path[1024];
@@ -155,6 +164,27 @@ static bool prv_under(const char *norm, const char *prefix)
     return norm[len] == '\0' || norm[len] == '/';
 }
 
+/**
+ * \brief           Whether a segment is a Windows device name, with or without an extension
+ */
+static bool prv_reserved_name(const char *seg, size_t len)
+{
+    static const char *const devices[] = {"CON", "PRN", "AUX", "NUL"};
+    size_t                   stem      = 0;
+
+    while (stem < len && seg[stem] != '.') {
+        ++stem;
+    }
+    for (size_t idx = 0; idx < SDL_arraysize(devices); ++idx) {
+        if (stem == 3 && SDL_strncasecmp(seg, devices[idx], 3) == 0) {
+            return true;
+        }
+    }
+    return stem == 4 &&
+           (SDL_strncasecmp(seg, "COM", 3) == 0 || SDL_strncasecmp(seg, "LPT", 3) == 0) &&
+           seg[3] >= '1' && seg[3] <= '9';
+}
+
 bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel)
 {
     static const char *const protected_files[] = {
@@ -171,11 +201,21 @@ bool dtr_cart_fs_write_ok(const dtr_cart_t *cart, const char *rel)
     if (cart == NULL || !dtr_cart_fs_entry_name(rel, norm, sizeof(norm)) || norm[0] == '\0') {
         return false;
     }
+    // Only plain ASCII: a file system may fold other characters onto ASCII ones,
+    // and Windows short names ("PACKAG~1.JSO") stand for other files
+    for (const char *pos = norm; *pos != '\0'; ++pos) {
+        if ((unsigned char)*pos >= 0x80u || *pos == '~') {
+            return false;
+        }
+    }
     for (const char *seg = norm; *seg != '\0';) {
         size_t len = 0;
 
         while (seg[len] != '\0' && seg[len] != '/') {
             ++len;
+        }
+        if (prv_reserved_name(seg, len)) {
+            return false;
         }
         // Dot names, and names Windows reads as another name
         if (seg[0] == '.' || seg[len - 1] == '.' || seg[len - 1] == ' ') {
@@ -221,16 +261,164 @@ bool dtr_cart_fs_resolve_for(const dtr_cart_t    *cart,
     return access != DTR_CART_FS_WRITE || is_editor || dtr_cart_fs_write_ok(cart, rel);
 }
 
+static uint32_t prv_temp_suffix_fixed;
+
+void dtr_cart_fs_set_temp_suffix(uint32_t suffix)
+{
+    prv_temp_suffix_fixed = suffix;
+}
+
+static uint32_t prv_temp_suffix(void)
+{
+    static uint32_t counter;
+    uint64_t        state;
+
+    if (prv_temp_suffix_fixed != 0) {
+        return prv_temp_suffix_fixed;
+    }
+    state = SDL_GetPerformanceCounter() ^ (SDL_GetTicksNS() << 7) ^ (uint64_t)(++counter);
+    return SDL_rand_bits_r(&state) | 1u;
+}
+
+/**
+ * \brief           Create a new file, never following a link nor opening an existing file
+ * \param[out]      exists: Whether it failed because something is at the path
+ * \return          An open handle, as a pointer-sized value, or -1
+ */
+#if defined(_WIN32)
+static HANDLE prv_create_new(const char *path, bool *exists)
+{
+    wchar_t wide[1024];
+    HANDLE  file;
+
+    *exists = false;
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, (int)(sizeof(wide) / sizeof(wide[0]))) ==
+        0) {
+        return INVALID_HANDLE_VALUE;
+    }
+    file = CreateFileW(wide,
+                       GENERIC_WRITE,
+                       0,
+                       NULL,
+                       CREATE_NEW,
+                       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                       NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        DWORD err = GetLastError();
+
+        *exists = err == ERROR_FILE_EXISTS || err == ERROR_ALREADY_EXISTS;
+    }
+    return file;
+}
+
+static bool prv_write_all(HANDLE file, const void *data, size_t size)
+{
+    const char *bytes = (const char *)data;
+
+    while (size > 0) {
+        DWORD chunk   = size > 0x40000000u ? 0x40000000u : (DWORD)size;
+        DWORD written = 0;
+
+        if (!WriteFile(file, bytes, chunk, &written, NULL) || written == 0) {
+            return false;
+        }
+        bytes += written;
+        size -= written;
+    }
+    return true;
+}
+#else
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+
+static bool prv_write_all(int fd, const void *data, size_t size)
+{
+    const char *bytes = (const char *)data;
+
+    while (size > 0) {
+        ssize_t written = write(fd, bytes, size);
+
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+        if (written <= 0) {
+            return false;
+        }
+        bytes += written;
+        size -= (size_t)written;
+    }
+    return true;
+}
+#endif
+
 bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
 {
-    char *temp;
-    bool  ok;
+    char *temp = NULL;
+    bool  ok   = false;
+#if defined(_WIN32)
+    HANDLE file = INVALID_HANDLE_VALUE;
+#else
+    int         fd = -1;
+    struct stat old;
+#endif
 
-    if (path == NULL || SDL_asprintf(&temp, "%s.tmp-%u", path, (unsigned)SDL_GetTicks()) < 0) {
+    if (path == NULL) {
         return false;
     }
-    ok = SDL_SaveFile(temp, data, size) && SDL_RenamePath(temp, path);
+    // A fresh name each time, made with "must not exist": a file or link put there
+    // beforehand is never opened
+    for (int32_t attempt = 0; attempt < 16; ++attempt) {
+        bool exists;
+
+        SDL_free(temp);
+        temp = NULL;
+        if (SDL_asprintf(&temp, "%s.tmp-%08x", path, (unsigned)prv_temp_suffix()) < 0) {
+            return false;
+        }
+#if defined(_WIN32)
+        file = prv_create_new(temp, &exists);
+        if (file != INVALID_HANDLE_VALUE) {
+            break;
+        }
+#else
+        fd     = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0666);
+        exists = fd < 0 && errno == EEXIST;
+        if (fd >= 0) {
+            break;
+        }
+#endif
+        if (!exists) {
+            SDL_free(temp);
+            return false;
+        }
+    }
+#if defined(_WIN32)
+    if (file == INVALID_HANDLE_VALUE) {
+        SDL_free(temp);
+        return false;
+    }
+    ok = prv_write_all(file, data, size);
+    ok = CloseHandle(file) && ok;
+#else
+    if (fd < 0) {
+        SDL_free(temp);
+        return false;
+    }
+    // The file replaced keeps its permissions (links, ACLs and extended
+    // attributes on it are replaced, not kept)
+    if (lstat(path, &old) == 0 && S_ISREG(old.st_mode)) {
+        (void)fchmod(fd, old.st_mode & 07777);
+    }
+    ok = prv_write_all(fd, data, size);
+    ok = close(fd) == 0 && ok;
+#endif
+    ok = ok && SDL_RenamePath(temp, path);
     if (!ok) {
+        // Only the file made here
         SDL_RemovePath(temp);
     }
     SDL_free(temp);

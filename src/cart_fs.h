@@ -64,9 +64,24 @@ typedef enum dtr_cart_fs_access {
 bool dtr_cart_fs_no_links(const char *base, const char *rel);
 
 /**
+ * \brief           Whether a path is a symbolic link (a reparse point on Windows),
+ *                  or can't be examined
+ */
+bool dtr_cart_fs_is_link(const char *path);
+
+/**
+ * \brief           Fix the random part of dtr_cart_fs_save_atomic's temporary name
+ *
+ * For tests. 0 returns to a random one.
+ */
+void dtr_cart_fs_set_temp_suffix(uint32_t suffix);
+
+/**
  * \brief           Whether a game (not the editor) may write, delete or export to a path
  *
- * Refuses a segment starting with '.' (or ending in '.' or ' '), anything under
+ * Refuses a byte over 0x7F or a '~' (file systems fold the one, Windows short names
+ * use the other), a Windows device name (CON, NUL, COM1...), a segment starting with
+ * '.' (or ending in '.' or ' '), anything under
  * node_modules/ or src/, anything under the folder of the cart's code file (or the
  * code file itself, when it is at the top), and the top-level files cart.json,
  * package.json, package-lock.json, tsconfig.json and eslint.config.js. Case is
@@ -93,8 +108,10 @@ bool dtr_cart_fs_resolve_for(const dtr_cart_t    *cart,
 /**
  * \brief           Write a file whole, so that it is never seen half-written
  *
- * Writes a temporary file in the same folder, then renames it over \p path.
- * The temporary file is removed if anything fails.
+ * Writes a new temporary file in the same folder (it must not exist, and a link
+ * there is never followed), under a random name, then renames it over \p path.
+ * The file replaced keeps its permissions on POSIX; a link, ACLs and extended
+ * attributes on it are replaced. The temporary file is removed if anything fails.
  */
 bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size);
 
