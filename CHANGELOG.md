@@ -29,6 +29,10 @@
 - In fullscreen, the web player's ✕ button fades out after three seconds
   without input, so it doesn't cover the game's corner, and comes back on a
   tap or a mouse move. It can't be pressed while faded.
+- New projects from `dithrkit create` use `display.scaleMode: "expand"`, so
+  they fill phones held either way by default. The templates read
+  `sys.width()` and `sys.height()`: the platformer's camera follows the player
+  and centres a level smaller than the screen, and its HUD sits at the top.
 
 - The web player hides its toolbar in fullscreen, so the game gets the
   screen's whole height, and shows a small, faint ✕ button in the top right

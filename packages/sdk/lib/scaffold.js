@@ -41,6 +41,8 @@ function scaffoldProject({ dir, name, safeName, template }) {
             height: 180,
             windowWidth: 960,
             windowHeight: 540,
+            // Grow the game's screen to the window's shape, so it fills phones held either way
+            scaleMode: "expand",
             palette: "palette.hex",
         },
         timing: { fps: 60 },

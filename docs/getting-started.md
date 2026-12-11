@@ -157,7 +157,13 @@ Edit `cart.json` to change display settings, audio, and input bindings:
 ```json
 {
     "title": "my-game",
-    "display": { "width": 320, "height": 180, "windowWidth": 960, "windowHeight": 540 },
+    "display": {
+        "width": 320,
+        "height": 180,
+        "windowWidth": 960,
+        "windowHeight": 540,
+        "scaleMode": "expand"
+    },
     "timing": { "fps": 60 },
     "audio": { "channels": 4 },
     "input": {
@@ -170,6 +176,13 @@ Edit `cart.json` to change display settings, audio, and input bindings:
     "code": "dist/main.js"
 }
 ```
+
+New projects use `"scaleMode": "expand"`, so the game fills a phone held
+either way and any window shape. `width` and `height` are the smallest screen
+the game gets, and the screen grows from there: read `sys.width()` and
+`sys.height()` instead of assuming 320×180, as the templates do. See
+[Expand mode](cart-format.md#expand-mode). For a fixed-size screen with bars
+around it, set `"scaleMode": "integer"`.
 
 With input mappings defined, use `input.btn()` / `input.btnp()` in your code
 instead of checking individual keys:
