@@ -197,6 +197,15 @@ directly below it, and the game is centered in the page. Integer and letterbox
 canvases match the image exactly; stretch and overscan canvases fill the
 available area.
 
+On the web, integer mode also counts whole steps in device pixels and takes
+them when they give a larger image than whole CSS pixels: a 2x display with
+room for 2.6x shows the game at 2.5x, five screen pixels to each game pixel.
+On a touch screen (a phone or tablet,
+whose primary pointer is coarse), integer mode instead fills the space like
+letterbox: a phone has too little room for whole steps to be worth the bars,
+and with several device pixels to each game pixel the uneven sizes are hard to
+see.
+
 ### Web toolbar
 
 `web.toolbar` controls the default web shell's footer with the Fullscreen
