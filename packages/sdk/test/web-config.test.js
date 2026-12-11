@@ -115,7 +115,7 @@ test("integer mode fills the space on a touch screen", () => {
     assert.equal(fit({ viewport: [1500, 900], touchScreen: true }).size, "960x540");
     assert.equal(
         fit({ viewport: [844, 390], touchScreen: true, fullscreen: true }).size,
-        "615x346",
+        "693x390",
     );
 });
 
@@ -163,6 +163,18 @@ test("fullscreen uses the scale mode without the window size cap", () => {
     assert.equal(
         fit({ mode: "letterbox", viewport: [1500, 900], fullscreen: true }).size,
         "1500x843",
+    );
+});
+
+test("fullscreen hides the toolbar and gives the game its height", () => {
+    assert.deepEqual(brief(fit({ viewport: [844, 390], fullscreen: true, touchScreen: true })), {
+        size: "693x390",
+        toolbar: "hidden",
+    });
+    assert.equal(fit({ viewport: [1500, 900], fullscreen: true }).size, "1280x720");
+    assert.equal(
+        fit({ viewport: [1500, 900], fullscreen: true, config: { toolbar: true } }).toolbar,
+        "hidden",
     );
 });
 

@@ -126,7 +126,9 @@
 
         var toolbar = document.getElementById("dithr-toolbar");
         if (toolbar) {
-            if (showToolbar(webConfig())) toolbar.style.removeProperty("display");
+            // Fullscreen gives the game the whole screen; the exit button replaces the toolbar
+            if (!isFullscreen() && showToolbar(webConfig()))
+                toolbar.style.removeProperty("display");
             else toolbar.style.setProperty("display", "none", "important");
         }
         var viewport = root.visualViewport || root;
@@ -193,8 +195,43 @@
         root.setTimeout(fitCanvas, 250);
     }
 
+    /**
+     * The button that leaves fullscreen, which hides the toolbar. It sits faintly in the top
+     * right corner, clear of a notch, inside the element that goes fullscreen so that it shows.
+     */
+    function exitButton() {
+        var existing = document.getElementById("dithr-exit-fullscreen");
+        if (existing) return existing;
+        var target = container();
+        if (!target || !target.appendChild || !document.createElement) return null;
+        var button = document.createElement("button");
+        button.type = "button";
+        button.id = "dithr-exit-fullscreen";
+        button.hidden = true;
+        button.title = "Exit fullscreen";
+        button.setAttribute("aria-label", "Exit fullscreen");
+        button.textContent = "\u2715";
+        button.style.cssText =
+            "position: fixed;" +
+            " top: calc(env(safe-area-inset-top, 0px) + 8px);" +
+            " right: calc(env(safe-area-inset-right, 0px) + 8px);" +
+            " z-index: 2147483647;" +
+            " width: 36px; height: 36px; padding: 0;" +
+            " border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 50%;" +
+            " background: rgba(0, 0, 0, 0.45); color: #fff;" +
+            " font: 16px/1 sans-serif; opacity: 0.45; cursor: pointer;" +
+            " touch-action: manipulation;";
+        button.addEventListener("click", function () {
+            exitFullscreen();
+        });
+        target.appendChild(button);
+        return button;
+    }
+
     function updateControls() {
         var active = isFullscreen();
+        var exit = exitButton();
+        if (exit) exit.hidden = !active;
         controls.forEach(function (control) {
             control.setAttribute("aria-pressed", active ? "true" : "false");
             var label = control.querySelector("[data-dithr-fullscreen-label]");
