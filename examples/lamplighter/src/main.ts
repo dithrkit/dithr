@@ -12,7 +12,10 @@
 //   - map.json: the cavern, with the start and the moths on an object layer
 //   - sfx.json, music.json: the sound effects and the looping cave tune
 //
-// On a touch screen, dragging anywhere walks: see touchstick.ts.
+// On a touch screen, dragging anywhere walks: see touchstick.ts. The screen
+// follows the window's shape (display.scaleMode "expand" in cart.json), so the
+// game is laid out for the size it has rather than a fixed 320x180: a phone
+// held upright gets a tall, narrow screen and sideways a wide one.
 
 import { drawDarkness, Light } from './darkness';
 import { createStick, drawStick, releaseStick, stickHeld, updateStick } from './touchstick';
@@ -22,8 +25,8 @@ import { createStick, drawStick, releaseStick, stickHeld, updateStick } from './
 // =====================================================================
 
 const TILE = 8;
-const SCREEN_W = 320;
-const SCREEN_H = 180;
+// The title and end screens are laid out for this height, centred in any taller screen
+const LAYOUT_H = 180;
 const HUD_H = 11;
 
 // Sprites on the sheet
@@ -134,6 +137,9 @@ let lowOilTimer = 0;
 let hint = '';
 let hintTime = 0;
 let originalTiles: number[] = [];
+// The screen's size this frame: at least 320x180, or 180x320 upright
+let screenW = 320;
+let screenH = 180;
 
 // A finger anywhere, the black bars around the game included, takes the stick
 const stick = createStick(-Infinity, -Infinity, Infinity, Infinity);
@@ -162,6 +168,18 @@ export function _init(): void {
 
     const saved = cart.load(BEST_KEY);
     best = saved ? Number(saved) || 0 : 0;
+
+    readScreen();
+    // A phone turned mid-game: put the player back in the middle of the new view
+    evt.on('sys:resize', () => {
+        readScreen();
+        centreCamera(true);
+    });
+}
+
+function readScreen(): void {
+    screenW = sys.width();
+    screenH = sys.height();
 }
 
 function newGame(): void {
@@ -452,10 +470,19 @@ function moveToward(moth: Moth, tx: number, ty: number, speed: number, dt: numbe
 }
 
 function centreCamera(snap: boolean): void {
-    const maxX = mapW * TILE - SCREEN_W;
-    const maxY = mapH * TILE - SCREEN_H;
-    const tx = math.clamp(player.x + 4 - SCREEN_W / 2, 0, maxX);
-    const ty = math.clamp(player.y + 4 - (SCREEN_H + HUD_H) / 2, -HUD_H, maxY);
+    // Follow the player, but keep the cavern's edges at the view's; a view larger than
+    // the cavern, as on a phone held upright, shows all of it in the middle
+    const worldW = mapW * TILE;
+    const worldH = mapH * TILE;
+    const playH = screenH - HUD_H;
+    const tx =
+        worldW <= screenW
+            ? (worldW - screenW) / 2
+            : math.clamp(player.x + 4 - screenW / 2, 0, worldW - screenW);
+    const ty =
+        worldH <= playH
+            ? (worldH - playH) / 2 - HUD_H
+            : math.clamp(player.y + 4 - (screenH + HUD_H) / 2, -HUD_H, worldH - screenH);
     if (snap) {
         camX = tx;
         camY = ty;
@@ -470,6 +497,7 @@ function centreCamera(snap: boolean): void {
 // =====================================================================
 
 export function _draw(): void {
+    readScreen();
     gfx.cls(COL_BLACK);
     if (mode === 'title') {
         drawTitle();
@@ -478,7 +506,7 @@ export function _draw(): void {
 
     drawWorld();
     drawHud();
-    drawStick(stick, SCREEN_W, SCREEN_H, COL_GREY, COL_LIGHT_GREY);
+    drawStick(stick, screenW, screenH, COL_GREY, COL_LIGHT_GREY);
     if (mode === 'won') drawEnd('The cavern is lit', COL_YELLOW);
     if (mode === 'lost') drawEnd('Your lantern went out', COL_LIGHT_GREY);
 }
@@ -509,7 +537,7 @@ function drawWorld(): void {
             lights.push({ x: lamp.cx * TILE + 4, y: lamp.cy * TILE + 3, r: LAMP_LIGHT + flicker });
         }
     }
-    drawDarkness(lights, ox, oy, SCREEN_W, SCREEN_H);
+    drawDarkness(lights, ox, oy, screenW, screenH);
 
     for (const moth of moths) {
         gfx.pset(math.flr(moth.x) + 3, math.flr(moth.y) + 3, COL_LAVENDER);
@@ -528,8 +556,8 @@ function drawPlayer(): void {
 }
 
 function drawHud(): void {
-    gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_BLACK);
-    gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_GREY);
+    gfx.rectfill(0, 0, screenW - 1, HUD_H - 1, COL_BLACK);
+    gfx.line(0, HUD_H - 1, screenW - 1, HUD_H - 1, COL_GREY);
 
     // Oil
     gfx.spr(S_OIL_ICON, 3, 1);
@@ -544,19 +572,22 @@ function drawHud(): void {
 
     // Time
     const time = formatTime(runTime);
-    gfx.print(time, SCREEN_W - 4 - gfx.textWidth(time), 3, COL_LIGHT_GREY);
+    gfx.print(time, screenW - 4 - gfx.textWidth(time), 3, COL_LIGHT_GREY);
 
     if (hintTime > 0 && hint !== '') {
         const w = gfx.textWidth(hint);
-        gfx.rectfill(SCREEN_W / 2 - w / 2 - 3, 15, SCREEN_W / 2 + w / 2 + 2, 24, COL_DARK_BLUE);
-        gfx.print(hint, SCREEN_W / 2 - w / 2, 17, COL_WHITE);
+        gfx.rectfill(screenW / 2 - w / 2 - 3, 15, screenW / 2 + w / 2 + 2, 24, COL_DARK_BLUE);
+        gfx.print(hint, screenW / 2 - w / 2, 17, COL_WHITE);
     }
 }
 
 function drawEnd(title: string, colour: number): void {
-    const top = 62;
-    gfx.rectfill(60, top, SCREEN_W - 61, top + 52, COL_BLACK);
-    gfx.rect(60, top, SCREEN_W - 61, top + 52, colour);
+    // 200 wide, or narrower to fit a screen held upright
+    const boxW = Math.min(200, screenW - 8);
+    const left = math.flr((screenW - boxW) / 2);
+    const top = 62 + layoutTop();
+    gfx.rectfill(left, top, left + boxW - 1, top + 52, COL_BLACK);
+    gfx.rect(left, top, left + boxW - 1, top + 52, colour);
     printCentred(title, top + 8, colour, 1);
     if (mode === 'won') {
         printCentred(`Time ${formatTime(runTime)}`, top + 22, COL_WHITE, 1);
@@ -574,27 +605,41 @@ function drawEnd(title: string, colour: number): void {
 }
 
 function drawTitle(): void {
+    const top = layoutTop();
+
     // A lantern's glow behind the title
     const r = 46 + Math.sin(modeTime * 5) * 1.5;
     gfx.fillp(0x5a5a);
-    gfx.circfill(SCREEN_W / 2, 64, r + 14, COL_DARK_BLUE);
+    gfx.circfill(screenW / 2, top + 64, r + 14, COL_DARK_BLUE);
     gfx.fillp(0);
-    gfx.circfill(SCREEN_W / 2, 64, r, COL_DARK_BLUE);
+    gfx.circfill(screenW / 2, top + 64, r, COL_DARK_BLUE);
 
-    printCentred('LAMPLIGHTER', 50, COL_YELLOW, 2);
-    printCentred('Light every lamp before your oil runs out', 74, COL_WHITE, 1);
+    printCentred('LAMPLIGHTER', top + 50, COL_YELLOW, 2);
+    const goal = 'Light every lamp before your oil runs out';
+    if (gfx.textWidth(goal) <= screenW - 8) {
+        printCentred(goal, top + 74, COL_WHITE, 1);
+    } else {
+        // Too wide for a screen held upright: two lines
+        printCentred('Light every lamp before', top + 72, COL_WHITE, 1);
+        printCentred('your oil runs out', top + 81, COL_WHITE, 1);
+    }
 
     // A phone's first tap starts the game, so the title names both ways to play
-    printCentred('Arrows, WASD or drag to walk', 116, COL_LIGHT_GREY, 1);
-    printCentred('Moths follow the brightest light', 126, COL_LIGHT_GREY, 1);
-    if (best > 0) printCentred(`Best ${formatTime(best)}`, 140, COL_ORANGE, 1);
+    printCentred('Arrows, WASD or drag to walk', top + 116, COL_LIGHT_GREY, 1);
+    printCentred('Moths follow the brightest light', top + 126, COL_LIGHT_GREY, 1);
+    if (best > 0) printCentred(`Best ${formatTime(best)}`, top + 140, COL_ORANGE, 1);
     if (math.flr(modeTime * 2) % 2 === 0)
-        printCentred('Press Z or tap to start', 158, COL_WHITE, 1);
+        printCentred('Press Z or tap to start', top + 158, COL_WHITE, 1);
+}
+
+// Where the screens laid out for LAYOUT_H start, to sit in the middle of a taller screen
+function layoutTop(): number {
+    return math.flr(Math.max(0, screenH - LAYOUT_H) / 2);
 }
 
 function printCentred(text: string, y: number, colour: number, scale: number): void {
     const w = gfx.textWidth(text) * scale;
-    gfx.print(text, math.flr(SCREEN_W / 2 - w / 2), y, colour, scale);
+    gfx.print(text, math.flr(screenW / 2 - w / 2), y, colour, scale);
 }
 
 function formatTime(seconds: number): string {
