@@ -242,6 +242,15 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         const exitBox = await exitButton.boundingBox();
         expect(exitBox.x + exitBox.width).toBeLessThanOrEqual(viewport.width);
         expect(exitBox.y).toBeGreaterThanOrEqual(0);
+        if (viewport.width < viewport.height) {
+            // Left alone, the exit button fades and can't be pressed; a tap brings it back
+            await expect(exitButton).toHaveAttribute("data-faded", "", { timeout: 5000 });
+            expect(
+                await exitButton.evaluate((element) => getComputedStyle(element).pointerEvents),
+            ).toBe("none");
+            await page.touchscreen.tap(viewport.width / 2, viewport.height / 2);
+            await expect(exitButton).not.toHaveAttribute("data-faded", "");
+        }
         await page.touchscreen.tap(exitBox.x + exitBox.width / 2, exitBox.y + exitBox.height / 2);
         await expect
             .poll(() =>

@@ -202,9 +202,14 @@
         root.setTimeout(fitCanvas, 250);
     }
 
+    var EXIT_FADE_MS = 3000;
+    var exitFadeTimer = 0;
+
     /**
      * The button that leaves fullscreen, which hides the toolbar. It sits faintly in the top
      * right corner, clear of a notch, inside the element that goes fullscreen so that it shows.
+     * It fades out while the game is played, so it doesn't cover the game's own corner, and
+     * comes back on a tap or a mouse move. Faded, it can't be pressed by accident.
      */
     function exitButton() {
         var existing = document.getElementById("dithr-exit-fullscreen");
@@ -227,7 +232,7 @@
             " border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 50%;" +
             " background: rgba(0, 0, 0, 0.45); color: #fff;" +
             " font: 16px/1 sans-serif; opacity: 0.45; cursor: pointer;" +
-            " touch-action: manipulation;";
+            " touch-action: manipulation; transition: opacity 0.3s;";
         button.addEventListener("click", function () {
             exitFullscreen();
         });
@@ -235,10 +240,34 @@
         return button;
     }
 
+    function setExitFaded(button, faded) {
+        button.style.opacity = faded ? "0" : "0.45";
+        button.style.pointerEvents = faded ? "none" : "auto";
+        if (faded) button.setAttribute("data-faded", "");
+        else button.removeAttribute("data-faded");
+    }
+
+    /** Show the exit button, then fade it after a while without input. */
+    function revealExit() {
+        var exit = document.getElementById("dithr-exit-fullscreen");
+        if (!exit) return;
+        if (exitFadeTimer) root.clearTimeout(exitFadeTimer);
+        exitFadeTimer = 0;
+        setExitFaded(exit, false);
+        if (exit.hidden) return;
+        exitFadeTimer = root.setTimeout(function () {
+            exitFadeTimer = 0;
+            setExitFaded(exit, true);
+        }, EXIT_FADE_MS);
+    }
+
     function updateControls() {
         var active = isFullscreen();
         var exit = exitButton();
-        if (exit) exit.hidden = !active;
+        if (exit) {
+            exit.hidden = !active;
+            revealExit();
+        }
         controls.forEach(function (control) {
             control.setAttribute("aria-pressed", active ? "true" : "false");
             var label = control.querySelector("[data-dithr-fullscreen-label]");
@@ -562,6 +591,14 @@
         openCart: openCart,
     };
 
+    document.addEventListener("pointerdown", revealExit, true);
+    document.addEventListener(
+        "pointermove",
+        function (event) {
+            if (event.pointerType === "mouse") revealExit();
+        },
+        true,
+    );
     root.addEventListener("resize", fitCanvas);
     root.addEventListener("orientationchange", fitSoon);
     root.addEventListener("dithr:ready", fitSoon);

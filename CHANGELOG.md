@@ -22,6 +22,14 @@
 
 ### Changed
 
+- The `lamplighter` example uses `display.scaleMode: "expand"`, so it fills a
+  phone held either way. Its HUD, title and end screens lay out to the screen's
+  size, the cavern is centred when the screen is larger than it, and turning
+  the phone mid-run keeps playing.
+- In fullscreen, the web player's ✕ button fades out after three seconds
+  without input, so it doesn't cover the game's corner, and comes back on a
+  tap or a mouse move. It can't be pressed while faded.
+
 - The web player hides its toolbar in fullscreen, so the game gets the
   screen's whole height, and shows a small, faint ✕ button in the top right
   corner to leave fullscreen. A phone held sideways now shows a 16:9 game
