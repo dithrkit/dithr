@@ -70,13 +70,24 @@ typedef struct dtr_map_level {
 // Cart display config
 // ------------------------------------------------------------------------
 
+/**
+ * \brief           How the framebuffer is shown in a window (display.scaleMode)
+ */
+typedef enum dtr_scale_mode {
+    DTR_SCALE_INTEGER = 0, /**< Whole-number scales; the default */
+    DTR_SCALE_LETTERBOX,   /**< Largest aspect-correct size at any scale */
+    DTR_SCALE_STRETCH,     /**< Fills the window, distorting the image */
+    DTR_SCALE_OVERSCAN,    /**< Fills the window keeping the aspect, cropping the edges */
+    DTR_SCALE_EXPAND,      /**< The framebuffer grows to the window's shape (dtr_host_fit_expand) */
+} dtr_scale_mode_t;
+
 typedef struct dtr_cart_display {
     int32_t width;
     int32_t height;
     int32_t palette_size;
     int32_t window_width;  // 0 = derive from framebuffer (see dtr_cart_validate)
     int32_t window_height; // 0 = derive from framebuffer (see dtr_cart_validate)
-    int32_t scale_mode;    // 0=integer (default), 1=letterbox, 2=stretch, 3=overscan
+    int32_t scale_mode;    // A dtr_scale_mode_t
     bool    fullscreen;
     bool    vsync; // present on the display's refresh (desktop; the web always does)
     bool    pause_key;

@@ -44,7 +44,7 @@ void dtr_cart_defaults(dtr_cart_t *cart)
     cart->display.height        = CONSOLE_FB_HEIGHT;
     cart->display.window_width  = 0;
     cart->display.window_height = 0;
-    cart->display.scale_mode    = 0; // integer
+    cart->display.scale_mode    = DTR_SCALE_INTEGER;
     cart->display.fullscreen    = false;
     cart->display.vsync         = true;
     cart->display.pause_key     = true;
@@ -217,18 +217,20 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
             JS_FreeValue(ctx, pal);
         }
 
-        // scaleMode: "integer" (default), "letterbox", "stretch", "overscan"
+        // scaleMode: "integer" (default), "letterbox", "stretch", "overscan", "expand"
         {
             char mode_str[32] = "";
             prv_json_str(ctx, sub, "scaleMode", mode_str, sizeof(mode_str), "integer");
             if (SDL_strcmp(mode_str, "letterbox") == 0)
-                cart->display.scale_mode = 1;
+                cart->display.scale_mode = DTR_SCALE_LETTERBOX;
             else if (SDL_strcmp(mode_str, "stretch") == 0)
-                cart->display.scale_mode = 2;
+                cart->display.scale_mode = DTR_SCALE_STRETCH;
             else if (SDL_strcmp(mode_str, "overscan") == 0)
-                cart->display.scale_mode = 3;
+                cart->display.scale_mode = DTR_SCALE_OVERSCAN;
+            else if (SDL_strcmp(mode_str, "expand") == 0)
+                cart->display.scale_mode = DTR_SCALE_EXPAND;
             else
-                cart->display.scale_mode = 0;
+                cart->display.scale_mode = DTR_SCALE_INTEGER;
         }
     }
     JS_FreeValue(ctx, sub);

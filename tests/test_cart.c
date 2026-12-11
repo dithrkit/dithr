@@ -111,6 +111,33 @@ static void test_cart_parse_display(void)
     printf("  PASS test_cart_parse_display\n");
 }
 
+static void test_cart_parse_scale_mode(void)
+{
+    static const struct {
+        const char *json;
+        int32_t     mode;
+    } cases[] = {
+        {"{}", DTR_SCALE_INTEGER},
+        {"{\"display\":{\"scaleMode\":\"integer\"}}", DTR_SCALE_INTEGER},
+        {"{\"display\":{\"scaleMode\":\"letterbox\"}}", DTR_SCALE_LETTERBOX},
+        {"{\"display\":{\"scaleMode\":\"stretch\"}}", DTR_SCALE_STRETCH},
+        {"{\"display\":{\"scaleMode\":\"overscan\"}}", DTR_SCALE_OVERSCAN},
+        {"{\"display\":{\"scaleMode\":\"expand\"}}", DTR_SCALE_EXPAND},
+        {"{\"display\":{\"scaleMode\":\"sideways\"}}", DTR_SCALE_INTEGER},
+    };
+
+    for (size_t idx = 0; idx < sizeof(cases) / sizeof(cases[0]); ++idx) {
+        dtr_cart_t *cart = dtr_cart_create();
+
+        prv_setup();
+        assert(dtr_cart_parse(cart, s_ctx, cases[idx].json, strlen(cases[idx].json)));
+        assert(cart->display.scale_mode == cases[idx].mode);
+        prv_teardown();
+        dtr_cart_destroy(cart);
+    }
+    printf("  PASS test_cart_parse_scale_mode\n");
+}
+
 // ------------------------------------------------------------------
 // Parse meta
 // ------------------------------------------------------------------
@@ -1429,6 +1456,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_defaults);
     DTR_RUN_TEST(test_cart_parse_minimal);
     DTR_RUN_TEST(test_cart_parse_display);
+    DTR_RUN_TEST(test_cart_parse_scale_mode);
     DTR_RUN_TEST(test_cart_parse_meta);
     DTR_RUN_TEST(test_cart_parse_input);
     DTR_RUN_TEST(test_cart_parse_invalid_json);

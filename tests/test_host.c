@@ -6,6 +6,7 @@
 #include "api/api_common.h"
 #include "cart.h"
 #include "console.h"
+#include "event.h"
 #include "gamepad.h"
 #include "graphics.h"
 #include "host.h"
@@ -94,6 +95,64 @@ static void test_host_layout_fixed_crops(void)
     // No panel: nothing shown
     view = prv_layout((SDL_FRect){5.0f, 5.0f, 0.0f, 100.0f}, 0, 1.0f);
     DTR_ASSERT_NEAR(view.rect.w, 0.0f, 0.001f);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Expanding screens (pure)
+// ------------------------------------------------------------------
+
+/**
+ * \brief           Fit a 320x180 cart's expanding screen; checks the scale and size
+ */
+static void prv_expect_expand(int32_t out_w,
+                              int32_t out_h,
+                              int32_t scale_in,
+                              int32_t max_size,
+                              int32_t scale,
+                              int32_t width,
+                              int32_t height)
+{
+    int32_t got_w;
+    int32_t got_h;
+
+    DTR_ASSERT_EQ_INT(
+        dtr_host_fit_expand(out_w, out_h, 320, 180, scale_in, max_size, &got_w, &got_h), scale);
+    DTR_ASSERT_EQ_INT(got_w, width);
+    DTR_ASSERT_EQ_INT(got_h, height);
+}
+
+static void test_host_fit_expand(void)
+{
+    int32_t width;
+    int32_t height;
+
+    // A 16:9 display is the cart's own shape
+    prv_expect_expand(1920, 1080, 0, 0, 6, 320, 180);
+    // A phone held sideways and upright: the same 6 physical pixels a game pixel,
+    // the screen turned to fill each way
+    prv_expect_expand(2532, 1170, 0, 0, 6, 422, 195);
+    prv_expect_expand(1170, 2532, 0, 0, 6, 195, 422);
+    // A tablet, and an ultrawide monitor
+    prv_expect_expand(2360, 1640, 0, 0, 7, 337, 234);
+    prv_expect_expand(3440, 1440, 0, 0, 8, 430, 180);
+    // Wider than twice the cart: capped, the rest shown as bars
+    prv_expect_expand(7680, 1440, 0, 0, 8, 640, 180);
+    // Too small even for 1x: the cart's size, shrunk to fit
+    prv_expect_expand(200, 100, 0, 0, 0, 320, 180);
+    prv_expect_expand(0, 0, 0, 0, 0, 320, 180);
+    // A fixed scale fills at that scale, and never goes below the cart's size
+    prv_expect_expand(1920, 1080, 4, 0, 4, 480, 270);
+    prv_expect_expand(1920, 1080, 20, 0, 20, 320, 180);
+    // Larger game pixels until the screen fits the largest texture
+    prv_expect_expand(3440, 1440, 0, 400, 9, 382, 180);
+    // A limit below the cart's own size: no larger, and stops at the cart's size
+    prv_expect_expand(3440, 1440, 0, 100, 11, 320, 180);
+
+    // A portrait cart is turned the same way: its longer side along the window's
+    DTR_ASSERT_EQ_INT(dtr_host_fit_expand(1920, 1080, 180, 320, 0, 0, &width, &height), 6);
+    DTR_ASSERT_EQ_INT(width, 320);
+    DTR_ASSERT_EQ_INT(height, 180);
     DTR_PASS();
 }
 
@@ -292,6 +351,130 @@ static void prv_key(dtr_host_t *host, SDL_EventType type, SDL_Scancode scancode)
     event.type         = type;
     event.key.scancode = scancode;
     dtr_host_event(host, &event);
+}
+
+/**
+ * \brief           How many events named \p name a program has queued
+ */
+static int32_t prv_queued(const dtr_console_t *con, const char *name)
+{
+    int32_t count = 0;
+
+    for (int32_t idx = 0; idx < con->events->queue_count; ++idx) {
+        if (SDL_strcmp(con->events->queue[idx].name, name) == 0) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+#define TEST_EXPAND_CART "test_host_expand.json"
+
+static void test_host_expanding_main_screen(void)
+{
+    static const char           json[]  = "{\"display\":{\"width\":160,\"height\":90,"
+                                          "\"scaleMode\":\"expand\"},\"audio\":{\"channels\":0}}";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *con;
+    SDL_Event                   event;
+    int                         tex_w;
+    int                         tex_h;
+
+    DTR_ASSERT(SDL_SaveFile(TEST_EXPAND_CART, json, sizeof(json) - 1));
+    host = dtr_host_create(TEST_EXPAND_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    con = dtr_host_main(host);
+    DTR_ASSERT_EQ_INT(con->cart->display.scale_mode, DTR_SCALE_EXPAND);
+    // The default window is 3x the cart: its own shape
+    DTR_ASSERT_EQ_INT(con->fb_width, 160);
+    DTR_ASSERT_EQ_INT(con->fb_height, 90);
+    DTR_ASSERT(dtr_host_iterate(host));
+
+    // The player widens the window: the screen widens at the same scale, and the game
+    // hears of it once
+    DTR_ASSERT(SDL_SetWindowSize(host->window, 600, 270));
+    (void)SDL_SyncWindow(host->window);
+    SDL_zero(event);
+    event.type            = SDL_EVENT_WINDOW_RESIZED;
+    event.window.windowID = SDL_GetWindowID(host->window);
+    dtr_host_event(host, &event);
+    DTR_ASSERT_EQ_INT(con->fb_width, 200);
+    DTR_ASSERT_EQ_INT(con->fb_height, 90);
+    DTR_ASSERT_EQ_INT(prv_queued(con, "sys:resize"), 1);
+    {
+        float tw;
+        float th;
+
+        DTR_ASSERT(SDL_GetTextureSize(host->programs[DTR_HOST_MAIN].texture, &tw, &th));
+        tex_w = (int)tw;
+        tex_h = (int)th;
+    }
+    DTR_ASSERT_EQ_INT(tex_w, 200);
+    DTR_ASSERT_EQ_INT(tex_h, 90);
+    // Touches map to the new size
+    DTR_ASSERT_EQ_INT(con->touch->fb_width, 200);
+
+    // The cart resizes its window mid-frame (sys.windowSize): what it has drawn stays,
+    // and the screen turns upright before its next frame
+    DTR_ASSERT(dtr_host_set_window_size(host, con, 270, 480));
+    DTR_ASSERT_EQ_INT(con->fb_width, 200);
+    DTR_ASSERT(host->expand_due);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->expand_due);
+    DTR_ASSERT_EQ_INT(con->fb_width, 90);
+    DTR_ASSERT_EQ_INT(con->fb_height, 160);
+
+    // Smaller than the cart: its size, shrunk to fit
+    DTR_ASSERT(dtr_host_set_window_size(host, con, 100, 100));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(con->fb_width, 160);
+    DTR_ASSERT_EQ_INT(con->fb_height, 90);
+
+    dtr_host_destroy(host);
+    SDL_RemovePath(TEST_EXPAND_CART);
+    DTR_PASS();
+}
+
+static void test_host_expanding_game_in_a_panel(void)
+{
+    static const char           json[]  = "{\"display\":{\"width\":160,\"height\":90,"
+                                          "\"scaleMode\":\"expand\"},\"audio\":{\"channels\":0}}";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *game;
+    int32_t                     index;
+    SDL_FRect                   rect;
+
+    DTR_ASSERT(SDL_SaveFile(TEST_EXPAND_CART, json, sizeof(json) - 1));
+    host = dtr_host_create("__nonexistent_cart__.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    index = dtr_host_add_program(host, TEST_EXPAND_CART, &options);
+    DTR_ASSERT(index > DTR_HOST_MAIN);
+    game = dtr_host_program(host, index);
+
+    // The main program is 320x180 at 3 physical pixels each: a 300x90 panel is
+    // 900x270 physical, so the game is 300x90 at 3x and fills it
+    rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 300.0f, 90.0f}, 0);
+    DTR_ASSERT_EQ_INT(game->fb_width, 300);
+    DTR_ASSERT_EQ_INT(game->fb_height, 90);
+    DTR_ASSERT_NEAR(rect.w, 300.0f, 0.001f);
+    DTR_ASSERT_NEAR(rect.h, 90.0f, 0.001f);
+
+    // A wider panel stops at twice the cart's width, centred
+    rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 0);
+    DTR_ASSERT_EQ_INT(game->fb_width, 320);
+    DTR_ASSERT_NEAR(rect.x, 40.0f, 0.001f);
+
+    // At a fixed 6x the width fills the panel; the height stays the cart's, cropped
+    (void)dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 6);
+    DTR_ASSERT_EQ_INT(game->fb_width, 200);
+    DTR_ASSERT_EQ_INT(game->fb_height, 90);
+    DTR_ASSERT(dtr_host_iterate(host));
+
+    dtr_host_destroy(host);
+    SDL_RemovePath(TEST_EXPAND_CART);
+    DTR_PASS();
 }
 
 static void test_host_adds_and_removes_programs(void)
@@ -1293,6 +1476,7 @@ int main(void)
     DTR_RUN_TEST(test_host_layout_fit);
     DTR_RUN_TEST(test_host_layout_shrinks_below_1x);
     DTR_RUN_TEST(test_host_layout_fixed_crops);
+    DTR_RUN_TEST(test_host_fit_expand);
     DTR_RUN_TEST(test_host_frame_due);
     DTR_RUN_TEST(test_host_vsync_held);
     DTR_RUN_TEST(test_host_ui_scale);
@@ -1303,6 +1487,8 @@ int main(void)
         DTR_TEST_END();
     }
 
+    DTR_RUN_TEST(test_host_expanding_main_screen);
+    DTR_RUN_TEST(test_host_expanding_game_in_a_panel);
     DTR_RUN_TEST(test_host_adds_and_removes_programs);
     DTR_RUN_TEST(test_host_view_draws_and_maps_mouse);
     DTR_RUN_TEST(test_host_routes_keys_touch_and_text);

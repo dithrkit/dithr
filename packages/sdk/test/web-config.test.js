@@ -149,6 +149,20 @@ test("stretch and overscan fill the capped box regardless of aspect ratio", () =
     }
 });
 
+test("expand mode fills the box for the runtime to grow the game into", () => {
+    // A top-level page: capped at the window size, turned for an upright page
+    assert.equal(fit({ mode: "expand", viewport: [1500, 900] }).size, "960x540");
+    assert.equal(fit({ mode: "expand", viewport: [900, 500] }).size, "900x456");
+    assert.equal(fit({ mode: "expand", viewport: [390, 844] }).size, "390x800");
+    assert.equal(fit({ mode: "expand", viewport: [700, 1500] }).size, "540x960");
+    // Fullscreen: the whole screen, whichever way up
+    assert.deepEqual(brief(fit({ mode: "expand", viewport: [844, 390], fullscreen: true })), {
+        size: "844x390",
+        toolbar: "hidden",
+    });
+    assert.equal(fit({ mode: "expand", viewport: [390, 844], fullscreen: true }).size, "390x844");
+});
+
 test("an iframe ignores the window size, fills the frame, and hides the toolbar", () => {
     assert.deepEqual(brief(fit({ mode: "letterbox", viewport: [836, 470], embedded: true })), {
         size: "835x470",

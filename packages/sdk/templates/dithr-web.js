@@ -22,7 +22,7 @@
         );
     }
 
-    var SCALE_MODES = ["integer", "letterbox", "stretch", "overscan"];
+    var SCALE_MODES = ["integer", "letterbox", "stretch", "overscan", "expand"];
     var DEFAULT_WINDOW_SCALE = 3;
 
     function webConfig() {
@@ -63,11 +63,12 @@
      * screen pixels whatever the device pixel ratio, unless whole CSS pixels give a larger image,
      * as they can at a fractional ratio (non-integer below 1x so it still fits).
      * On a touch screen it fills the box like letterbox instead. Letterbox keeps the aspect ratio
-     * at any size, and stretch / overscan fill the box (the runtime distorts or crops).
+     * at any size, and stretch / overscan fill the box (the runtime distorts or crops). Expand
+     * fills the box too: the runtime grows the game's screen to its shape.
      * Sizes are in CSS pixels and may be fractional, so that whole device pixels stay whole.
      */
     function canvasSize(mode, logicalWidth, logicalHeight, boxWidth, boxHeight, pixelRatio, fill) {
-        if (mode === "stretch" || mode === "overscan") {
+        if (mode === "stretch" || mode === "overscan" || mode === "expand") {
             return { width: Math.floor(boxWidth), height: Math.floor(boxHeight) };
         }
         var ratio = pixelRatio > 0 ? pixelRatio : 1;
@@ -142,6 +143,12 @@
             var capWidth = Number(root.__dithrWindowWidth) || logicalWidth * DEFAULT_WINDOW_SCALE;
             var capHeight =
                 Number(root.__dithrWindowHeight) || logicalHeight * DEFAULT_WINDOW_SCALE;
+            // An expanding game turns to the page's shape, and its window size with it
+            if (scaleMode() === "expand" && boxWidth < boxHeight !== capWidth < capHeight) {
+                var turned = capWidth;
+                capWidth = capHeight;
+                capHeight = turned;
+            }
             boxWidth = Math.min(boxWidth, capWidth);
             boxHeight = Math.min(boxHeight, capHeight);
         }

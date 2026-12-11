@@ -4,6 +4,16 @@
 
 ### Added
 
+- `display.scaleMode: "expand"`: the game's resolution follows the screen's
+  shape, so it fills a phone held either way, a tablet or an ultrawide monitor
+  with no bars, cropping or stretching. The cart's size becomes the smallest
+  screen the game gets, turned to the screen's shape so that a game pixel is
+  the same size upright or sideways; it is shown at a whole-number scale and
+  grows to fill, up to twice the cart's size on each side. A 320×180 cart is
+  422×195 on a phone held sideways and 195×422 upright. Games read
+  `sys.width()` and `sys.height()`, and `sys:resize` fires when the size
+  changes. It works natively, on the web and in the editor's game panel.
+
 - The `lamplighter` example plays on touch screens: dragging anywhere,
   the black bars around the game included, walks with a floating on-screen
   stick, and the prompts say how to play by touch too. The stick is cart code

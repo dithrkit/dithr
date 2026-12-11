@@ -485,7 +485,7 @@ SDL_AppResult SDL_AppIterate(void *appstate)
                 window.__dithrWindowWidth       = $3;
                 window.__dithrWindowHeight      = $4;
                 window.__dithrScaleMode =
-                    "integer letterbox stretch overscan".split(" ")[$5] || "integer";
+                    "integer letterbox stretch overscan expand".split(" ")[$5] || "integer";
                 window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
             dtr_host_main(app->host)->audio != NULL,

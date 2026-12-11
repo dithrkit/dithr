@@ -38,7 +38,7 @@ my-game/
         "windowHeight": 540, // initial window / web size cap (default height x 3)
         "fullscreen": false, // start fullscreen on native platforms
         "vsync": true, // show frames on the display's refresh (default true)
-        "scaleMode": "integer", // "integer", "letterbox", "stretch", or "overscan"
+        "scaleMode": "integer", // "integer", "letterbox", "stretch", "overscan" or "expand"
         "pauseKey": true, // Esc pauses and resumes the game (default true)
         "palette": "palette.hex", // the cart's colours (see Palette below)
     },
@@ -116,7 +116,7 @@ my-game/
 | `display.height`         | int    | 180          | Framebuffer height in pixels                                             |
 | `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                         |
 | `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                        |
-| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`                 |
+| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`      |
 | `display.fullscreen`     | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                  |
 | `display.vsync`          | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does   |
 | `display.pauseKey`       | bool   | `true`       | Whether Esc pauses and resumes the game                                  |
@@ -176,6 +176,7 @@ to the available space using `display.scaleMode`:
 | `"letterbox"` | Largest aspect-correct size at any (non-integer) scale                            |
 | `"stretch"`   | Fills the whole area, distorting the image if the aspect ratio differs            |
 | `"overscan"`  | Fills the whole area keeping the aspect ratio, cropping the overflowing edges     |
+| `"expand"`    | Fills the whole area: the framebuffer grows to its shape (see below)              |
 
 `display.windowWidth` and `display.windowHeight` set the size of the area the
 game is scaled into. They default to 3× the framebuffer (960×540 for 320×180).
@@ -205,6 +206,39 @@ whose primary pointer is coarse), integer mode instead fills the space like
 letterbox: a phone has too little room for whole steps to be worth the bars,
 and with several device pixels to each game pixel the uneven sizes are hard to
 see.
+
+### Expand mode
+
+With `"scaleMode": "expand"` the game's resolution follows the screen, so it
+fills a phone held either way, a tablet or an ultrawide monitor without bars,
+cropping or stretching. `display.width` and `display.height` become the
+smallest screen the game gets:
+
+- The cart's size is turned to the screen's shape, its longer side along the
+  screen's longer side. A 320×180 game held upright gets at least 180×320, so
+  a game pixel is the same size whichever way a phone is held.
+- It is shown at the largest whole number of physical pixels per game pixel
+  at which that size fits, and the framebuffer then grows to fill the screen at
+  that scale, up to twice the cart's size on each side.
+- A screen too small for 1× gets the cart's size, scaled down to fit.
+
+| Screen (physical pixels)    | Game screen for a 320×180 cart |
+| --------------------------- | ------------------------------ |
+| 1920×1080 monitor           | 320×180 at 6×                  |
+| 2532×1170 phone, sideways   | 422×195 at 6×                  |
+| 1170×2532 phone, upright    | 195×422 at 6×                  |
+| 2360×1640 tablet            | 337×234 at 7×                  |
+| 3440×1440 ultrawide monitor | 430×180 at 8×                  |
+
+A game in expand mode must draw for the size it has: read `sys.width()` and
+`sys.height()` each frame rather than fixed numbers, place its HUD from the
+screen's edges, and handle a view larger than its level. The `sys:resize`
+event fires whenever the size changes, such as when a phone turns or a window
+is resized. A new size starts from a cleared screen with the clip rectangle
+reset, so draw the whole screen every frame and set a clip where you draw. A
+size change the game asks for itself, with `sys.windowSize(w, h)`, takes effect
+before its next frame. On the web the canvas fills the space it is given, and in
+the editor the game fills its panel.
 
 ### Web toolbar
 
