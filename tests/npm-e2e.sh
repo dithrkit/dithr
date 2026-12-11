@@ -58,6 +58,17 @@ npm run format:check
 npm run build
 npm run typecheck
 
+# New projects expand to fill the screen. The browser smoke tests run on this
+# project's web export and check integer-mode sizing, so switch to it here;
+# selector.spec.js covers expand mode in the browser.
+test "$(node -p "require('./cart.json').display.scaleMode")" = "expand"
+node -e '
+const fs = require("fs");
+const cart = JSON.parse(fs.readFileSync("cart.json", "utf-8"));
+cart.display.scaleMode = "integer";
+fs.writeFileSync("cart.json", JSON.stringify(cart, null, 4) + "\n");
+'
+
 npx dithrkit --version
 npx dithrkit export --web --out build/web
 npx dithrkit export --desktop --out build/desktop
