@@ -51,22 +51,65 @@
         return SCALE_MODES.indexOf(mode) >= 0 ? mode : "integer";
     }
 
+    // A phone or tablet, whose screen is small and dense enough that filling it matters more
+    // than every game pixel being the same number of screen pixels
+    function isTouchScreen() {
+        return Boolean(root.matchMedia && root.matchMedia("(pointer: coarse)").matches);
+    }
+
     /**
      * Size the canvas for a box using the cart's display.scaleMode.
-     * Integer scales by whole steps (non-integer below 1x so it still fits), letterbox keeps the
-     * aspect ratio at any size, and stretch / overscan fill the box (the runtime distorts or crops).
+     * Integer scales by whole steps of device pixels, so a game pixel is the same number of
+     * screen pixels whatever the device pixel ratio, unless whole CSS pixels give a larger image,
+     * as they can at a fractional ratio (non-integer below 1x so it still fits).
+     * On a touch screen it fills the box like letterbox instead. Letterbox keeps the aspect ratio
+     * at any size, and stretch / overscan fill the box (the runtime distorts or crops).
+     * Sizes are in CSS pixels and may be fractional, so that whole device pixels stay whole.
      */
-    function canvasSize(mode, logicalWidth, logicalHeight, boxWidth, boxHeight) {
+    function canvasSize(mode, logicalWidth, logicalHeight, boxWidth, boxHeight, pixelRatio, fill) {
         if (mode === "stretch" || mode === "overscan") {
             return { width: Math.floor(boxWidth), height: Math.floor(boxHeight) };
         }
+        var ratio = pixelRatio > 0 ? pixelRatio : 1;
         var scale = Math.min(boxWidth / logicalWidth, boxHeight / logicalHeight);
-        if (mode === "integer" && scale >= 1) scale = Math.floor(scale);
+        if (mode === "integer" && !fill) {
+            // The epsilon keeps e.g. 180 * (540 / 180) from flooring to 2 on the limiting side.
+            var steps = Math.floor(scale * ratio + 1e-6);
+            var cssSteps = Math.floor(scale + 1e-6);
+            if (cssSteps >= 1 && cssSteps * ratio > steps) {
+                return { width: logicalWidth * cssSteps, height: logicalHeight * cssSteps };
+            }
+            if (steps >= 1) {
+                return {
+                    width: (logicalWidth * steps) / ratio,
+                    height: (logicalHeight * steps) / ratio,
+                };
+            }
+        }
         // The epsilon keeps e.g. 180 * (470 / 180) from flooring to 469 on the limiting side.
         return {
             width: Math.max(1, Math.floor(logicalWidth * scale + 1e-6)),
             height: Math.max(1, Math.floor(logicalHeight * scale + 1e-6)),
         };
+    }
+
+    /**
+     * Size the canvas from a style sheet rather than its inline style. SDL writes the canvas's
+     * inline size when it closes a window on a high-density screen, and then decides from the
+     * canvas's size whether the page sizes it. Overruled, it sizes the canvas buffer from the
+     * cart's window size instead, so the game is drawn at the wrong scale and shrunk to fit.
+     */
+    function useCanvasSizeRule() {
+        if (document.getElementById("dithr-fit-style")) return;
+        var style = document.createElement("style");
+        style.id = "dithr-fit-style";
+        style.textContent =
+            "#canvas[data-dithr-fit] {" +
+            " width: var(--dithr-canvas-width) !important;" +
+            " height: var(--dithr-canvas-height) !important;" +
+            " max-width: none !important;" +
+            " max-height: none !important; }";
+        (document.head || document.documentElement).appendChild(style);
     }
 
     function fitCanvas() {
@@ -107,12 +150,16 @@
             logicalHeight,
             Math.max(1, boxWidth),
             Math.max(1, boxHeight),
+            root.devicePixelRatio || 1,
+            isTouchScreen(),
         );
 
-        canvas.style.setProperty("width", size.width + "px", "important");
-        canvas.style.setProperty("height", size.height + "px", "important");
-        canvas.style.setProperty("max-width", "none", "important");
-        canvas.style.setProperty("max-height", "none", "important");
+        useCanvasSizeRule();
+        ["width", "height", "max-width", "max-height"].forEach(function (property) {
+            canvas.style.removeProperty(property);
+        });
+        document.documentElement.style.setProperty("--dithr-canvas-width", size.width + "px");
+        document.documentElement.style.setProperty("--dithr-canvas-height", size.height + "px");
         if (toolbar) toolbar.style.setProperty("width", size.width + "px", "important");
         var sizeKey = size.width + "x" + size.height + (root.__dithrReady ? "r" : "");
         if (sizeKey !== fittedSize) {
