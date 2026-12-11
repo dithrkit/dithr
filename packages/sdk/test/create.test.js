@@ -39,6 +39,8 @@ for (const [label, args] of [
 
         // A 16-colour starter palette, starting black, ending peach
         assert.equal(cart.display.palette, "palette.hex");
+        // The screen grows to the window's shape, so phones are filled either way up
+        assert.equal(cart.display.scaleMode, "expand");
         const palette = fs
             .readFileSync(path.join(projectDir, "palette.hex"), "utf-8")
             .trim()

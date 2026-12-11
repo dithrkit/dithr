@@ -7,7 +7,13 @@
 //   - Coyote time (jump grace period after leaving a ledge)
 //   - Collectible coins
 //
-// Extend this by adding enemies, more tile types, scrolling, etc.
+//   - A camera that follows the player on any screen size
+//
+// The screen is at least the cart's size, turned to the window's shape, and
+// grows to fill it ("expand" scale mode), so it may be wider, narrower or
+// taller than the level. Read sys.width() and sys.height() each frame.
+//
+// Extend this by adding enemies, more tile types, etc.
 
 const TILE = 8;
 const MAP_W = 40; // level width in tiles
@@ -208,8 +214,18 @@ export function _fixedUpdate(_dt: number): void {
     }
 }
 
+/** Follow the player, keeping the camera inside the level, or centre a level smaller than the screen. */
+function cameraAxis(target: number, view: number, world: number): number {
+    if (world <= view) return math.flr((world - view) / 2);
+    return math.flr(math.clamp(target - view / 2, 0, world - view));
+}
+
 export function _draw(): void {
     gfx.cls(12);
+    gfx.camera(
+        cameraAxis(px + 3, sys.width(), MAP_W * TILE),
+        cameraAxis(py + 3, sys.height(), MAP_H * TILE),
+    );
 
     // Draw tiles
     for (let ty = 0; ty < MAP_H; ++ty) {
@@ -235,7 +251,8 @@ export function _draw(): void {
     gfx.line(ipx, ipy, ipx + 5, ipy, 8);
     gfx.pset(facing > 0 ? ipx + 3 : ipx + 2, ipy + 1, 0);
 
-    // HUD
+    // HUD, in screen pixels
+    gfx.camera();
     gfx.print(`score: ${score}`, 4, 4, 7);
-    gfx.print('arrows: move  z: jump  x: run', 4, 170, 5);
+    gfx.print('arrows: move  z: jump  x: run', 4, 12, 5);
 }
