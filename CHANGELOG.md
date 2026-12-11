@@ -12,6 +12,11 @@
 
 ### Changed
 
+- The web player hides its toolbar in fullscreen, so the game gets the
+  screen's whole height, and shows a small, faint ✕ button in the top right
+  corner to leave fullscreen. A phone held sideways now shows a 16:9 game
+  edge to edge from top to bottom (about 693×390 CSS pixels instead of
+  615×346).
 - On the web, `display.scaleMode: "integer"` also counts whole steps in device
   pixels, and takes them when they give a larger image than whole CSS pixels.
   A 2x screen with room for 2.6x now shows the game at 2.5x (800×450) rather
