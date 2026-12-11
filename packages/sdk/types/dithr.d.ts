@@ -725,7 +725,9 @@ interface DithrSys {
     volume(vol?: number): number;
 
     // Display
+    /** Framebuffer width; with display.scaleMode "expand" it follows the window (sys:resize). */
     width(): number;
+    /** Framebuffer height; with display.scaleMode "expand" it follows the window (sys:resize). */
     height(): number;
     windowSize(): { width: number; height: number };
     windowSize(width: number, height: number): boolean;
