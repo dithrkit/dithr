@@ -122,6 +122,45 @@ bool dtr_host_vsync_held(uint64_t frame_ns, float refresh_hz)
     return frame_ns * 2u >= period;
 }
 
+int32_t dtr_host_fit_expand(int32_t  out_w,
+                            int32_t  out_h,
+                            int32_t  base_w,
+                            int32_t  base_h,
+                            int32_t  scale,
+                            int32_t  max_size,
+                            int32_t *width,
+                            int32_t *height)
+{
+    int32_t need_w;
+    int32_t need_h;
+    int32_t long_side;
+    int32_t short_side;
+
+    long_side  = SDL_max(SDL_max(base_w, base_h), 1);
+    short_side = SDL_max(SDL_min(base_w, base_h), 1);
+    // The cart's longer side along the window's: a portrait phone gets a portrait screen
+    need_w = (out_w >= out_h) ? long_side : short_side;
+    need_h = (out_w >= out_h) ? short_side : long_side;
+    if (scale <= 0) {
+        scale = SDL_min(SDL_max(out_w, 0) / need_w, SDL_max(out_h, 0) / need_h);
+    }
+    if (scale < 1) {
+        *width  = need_w;
+        *height = need_h;
+        return 0;
+    }
+    for (;;) {
+        *width  = SDL_max(need_w, SDL_min(out_w / scale, need_w * DTR_HOST_EXPAND_MAX));
+        *height = SDL_max(need_h, SDL_min(out_h / scale, need_h * DTR_HOST_EXPAND_MAX));
+        // Larger game pixels until the screen fits in one texture
+        if (max_size <= 0 || (*width <= max_size && *height <= max_size) ||
+            (*width == need_w && *height == need_h)) {
+            return scale;
+        }
+        ++scale;
+    }
+}
+
 // ------------------------------------------------------------------
 // Programs
 // ------------------------------------------------------------------
@@ -176,12 +215,98 @@ static void prv_pixel_scale(const dtr_host_t *host, float *px_x, float *px_y)
     *px_y = dst.h / (float)con->fb_height;
 }
 
+static SDL_Texture *prv_new_texture(SDL_Renderer *renderer, int32_t width, int32_t height);
+static void         prv_upload(dtr_host_program_t *prog);
+
+/**
+ * \brief           Whether a program's screen grows to its window (display.scaleMode "expand")
+ */
+static bool prv_expands(const dtr_console_t *con)
+{
+    return con != NULL && !con->is_editor && con->cart->display.scale_mode == DTR_SCALE_EXPAND;
+}
+
+/**
+ * \brief           Give a program a screen of another size, telling it (sys:resize)
+ *
+ * The new texture comes first: on any failure the program keeps its old size.
+ * A program still being started has no texture yet and gets one made for it.
+ */
+static bool
+prv_resize_program(dtr_host_t *host, dtr_host_program_t *prog, int32_t width, int32_t height)
+{
+    SDL_Texture *texture;
+
+    if (width == prog->con->fb_width && height == prog->con->fb_height) {
+        return true;
+    }
+    texture = NULL;
+    if (prog->texture != NULL) {
+        texture = prv_new_texture(
+            prog->renderer != NULL ? prog->renderer : host->renderer, width, height);
+        if (texture == NULL) {
+            return false;
+        }
+    }
+    if (!dtr_console_resize(prog->con, width, height)) {
+        SDL_Log("Could not resize a screen to %dx%d", (int)width, (int)height);
+        if (texture != NULL) {
+            SDL_DestroyTexture(texture);
+        }
+        return false;
+    }
+    if (texture != NULL) {
+        SDL_DestroyTexture(prog->texture);
+        prog->texture = texture;
+        // A new streaming texture holds nothing defined until it is written: the program
+        // may not run (and upload) before another program's frame presents the window
+        prv_upload(prog);
+    }
+    dtr_event_emit(prog->con->events, "sys:resize", JS_UNDEFINED);
+    return true;
+}
+
+/**
+ * \brief           Size an expanding program's screen to \p out_w by \p out_h physical pixels
+ * \return          The scale it shows at, or 0 when it is shrunk (dtr_host_fit_expand)
+ */
+static int32_t prv_fit_expand(dtr_host_t         *host,
+                              dtr_host_program_t *prog,
+                              int32_t             out_w,
+                              int32_t             out_h,
+                              int32_t             scale)
+{
+    SDL_Renderer *renderer;
+    int32_t       max_size;
+    int32_t       width;
+    int32_t       height;
+
+    renderer = prog->renderer != NULL ? prog->renderer : host->renderer;
+    max_size = 0;
+    if (renderer != NULL) {
+        max_size = (int32_t)SDL_GetNumberProperty(
+            SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+    }
+    scale = dtr_host_fit_expand(out_w,
+                                out_h,
+                                prog->con->cart->display.width,
+                                prog->con->cart->display.height,
+                                scale,
+                                max_size,
+                                &width,
+                                &height);
+    // Kept at its old size, it may not fit at a whole-number scale: shown shrunk instead
+    return prv_resize_program(host, prog, width, height) ? scale : 0;
+}
+
 /**
  * \brief           Place a program other than the main one: in its panel, at
  *                  \p px_x by \p px_y physical pixels per main-program pixel,
- *                  or filling its own window
+ *                  or filling its own window. With \p fit, an expanding
+ *                  program's screen grows to the panel first.
  */
-static void prv_layout_program(dtr_host_program_t *prog, float px_x, float px_y)
+static void
+prv_layout_program(dtr_host_t *host, dtr_host_program_t *prog, float px_x, float px_y, bool fit)
 {
     if (prog->window != NULL) {
         int out_w;
@@ -196,11 +321,22 @@ static void prv_layout_program(dtr_host_program_t *prog, float px_x, float px_y)
         px_x             = 1.0f;
         px_y             = 1.0f;
     }
+    if (fit && prv_expands(prog->con)) {
+        (void)prv_fit_expand(host,
+                             prog,
+                             (int32_t)(prog->view.panel.w * px_x),
+                             (int32_t)(prog->view.panel.h * px_y),
+                             prog->view.scale);
+    }
     dtr_host_layout_view(&prog->view, prog->con->fb_width, prog->con->fb_height, px_x, px_y);
 }
 
 /**
  * \brief           Place every program other than the main one in its panel or window
+ *
+ * An expanding program in its own window is sized to it. One in a panel waits
+ * for the main program to place the panel (dtr_host_set_view): until then the
+ * panel is in the main program's old pixels.
  */
 static void prv_layout_views(dtr_host_t *host)
 {
@@ -212,13 +348,10 @@ static void prv_layout_views(dtr_host_t *host)
         dtr_host_program_t *prog = &host->programs[idx];
 
         if (prog->con != NULL) {
-            prv_layout_program(prog, px_x, px_y);
+            prv_layout_program(host, prog, px_x, px_y, prog->window != NULL);
         }
     }
 }
-
-static SDL_Texture *prv_new_texture(SDL_Renderer *renderer, int32_t width, int32_t height);
-static void         prv_upload(dtr_host_program_t *prog);
 
 #if DEV_BUILD
 int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h)
@@ -264,7 +397,6 @@ static void prv_fit_editor(dtr_host_t *host)
 {
     dtr_host_program_t *prog = &host->programs[DTR_HOST_MAIN];
     dtr_console_t      *con  = prog->con;
-    SDL_Texture        *texture;
     int                 out_w;
     int                 out_h;
     int32_t             width;
@@ -284,36 +416,9 @@ static void prv_fit_editor(dtr_host_t *host)
                                                   0);
     }
     scale = dtr_host_fit_editor(out_w, out_h, scale, max_size, &width, &height);
-    if (width == con->fb_width && height == con->fb_height) {
+    if (prv_resize_program(host, prog, width, height)) {
         host->ui_scale_now = scale;
-        return;
     }
-
-    // The new texture first: on any failure the editor keeps its old size.
-    // A host still being made has no texture yet and creates it itself.
-    texture = NULL;
-    if (prog->texture != NULL) {
-        texture = prv_new_texture(host->renderer, width, height);
-        if (texture == NULL) {
-            return;
-        }
-    }
-    if (!dtr_console_resize(con, width, height)) {
-        SDL_Log("Could not resize the editor's screen to %dx%d", (int)width, (int)height);
-        if (texture != NULL) {
-            SDL_DestroyTexture(texture);
-        }
-        return;
-    }
-    if (texture != NULL) {
-        SDL_DestroyTexture(prog->texture);
-        prog->texture = texture;
-        // A new streaming texture holds nothing defined until it is written: the editor
-        // may not run (and upload) before another program's frame presents the window
-        prv_upload(prog);
-    }
-    host->ui_scale_now = scale;
-    dtr_event_emit(con->events, "sys:resize", JS_UNDEFINED);
 }
 
 /**
@@ -386,7 +491,8 @@ bool dtr_host_set_ui_scale(dtr_host_t *host, int32_t scale)
  * Integer scaling cannot fit an output smaller than the framebuffer (SDL clamps it to 1x and
  * crops), so integer mode falls back to letterbox below 1x. On the web the page already sizes
  * the canvas to the chosen scale, so integer mode letterboxes to fill the canvas exactly even
- * when the device pixel ratio makes the backing buffer a non-integer multiple.
+ * when the device pixel ratio makes the backing buffer a non-integer multiple. An expanding
+ * screen is first sized to the window, then shown at a whole-number scale everywhere.
  */
 static void prv_apply_presentation(dtr_host_t *host)
 {
@@ -404,19 +510,34 @@ static void prv_apply_presentation(dtr_host_t *host)
     if (con->is_editor) {
         // The editor's screen fills the window at its whole-number UI scale
         prv_fit_editor(host);
-        mode = 0;
+        mode = DTR_SCALE_INTEGER;
     }
 #endif
     switch (mode) {
-        case 1:
+        case DTR_SCALE_LETTERBOX:
             lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
             break;
-        case 2:
+        case DTR_SCALE_STRETCH:
             lp = SDL_LOGICAL_PRESENTATION_STRETCH;
             break;
-        case 3:
+        case DTR_SCALE_OVERSCAN:
             lp = SDL_LOGICAL_PRESENTATION_OVERSCAN;
             break;
+        case DTR_SCALE_EXPAND: {
+            int     out_w;
+            int     out_h;
+            int32_t scale;
+
+            scale = 0;
+            if (host->window != NULL && SDL_GetWindowSizeInPixels(host->window, &out_w, &out_h)) {
+                scale = prv_fit_expand(
+                    host, &host->programs[DTR_HOST_MAIN], (int32_t)out_w, (int32_t)out_h, 0);
+            }
+            // Below 1x the screen is shrunk to fit, as integer mode does
+            lp = (scale > 0) ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE :
+                               SDL_LOGICAL_PRESENTATION_LETTERBOX;
+            break;
+        }
         default:
 #ifdef __EMSCRIPTEN__
             lp = SDL_LOGICAL_PRESENTATION_LETTERBOX;
@@ -783,7 +904,7 @@ static bool prv_open_window(dtr_host_t *host, int32_t index)
     prog->window      = window;
     prog->renderer    = renderer;
     prog->view.docked = prog->view.panel;
-    prv_layout_program(prog, 1.0f, 1.0f);
+    prv_layout_program(host, prog, 1.0f, 1.0f, true);
     prv_let_go(host, index);
     // Its last frame at once, rather than nothing until its next
     prv_upload(prog);
@@ -835,7 +956,7 @@ static void prv_close_window(dtr_host_t *host, int32_t index)
     prv_destroy_window(host, prog);
     prog->view.panel = prog->view.docked;
     prv_pixel_scale(host, &px_x, &px_y);
-    prv_layout_program(prog, px_x, px_y);
+    prv_layout_program(host, prog, px_x, px_y, true);
     if (prv_create_texture(host, prog)) {
         // Its last frame, for the panel to show before its next
         prv_upload(prog);
@@ -866,7 +987,11 @@ static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
     if (index == DTR_HOST_MAIN) {
         prv_apply_presentation(host);
     } else {
-        prv_layout_views(host);
+        float px_x;
+        float px_y;
+
+        prv_pixel_scale(host, &px_x, &px_y);
+        prv_layout_program(host, prog, px_x, px_y, true);
     }
     if (!prv_create_texture(host, prog)) {
         return false;
@@ -1230,7 +1355,7 @@ SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, in
         prog->view.panel = panel;
     }
     prv_pixel_scale(host, &px_x, &px_y);
-    prv_layout_program(prog, px_x, px_y);
+    prv_layout_program(host, prog, px_x, px_y, true);
     return prog->view.rect;
 }
 
@@ -1598,14 +1723,17 @@ static bool prv_own_window_event(dtr_host_t *host, int32_t index, SDL_Event *eve
 
         case SDL_EVENT_WINDOW_RESIZED:
             prv_remember_window(host, prog);
-            prv_layout_program(prog, 1.0f, 1.0f);
-            dtr_console_event(prog->con, event);
+            prv_layout_program(host, prog, 1.0f, 1.0f, true);
+            // An expanding program hears of it when its screen changes size (prv_resize_program)
+            if (!prv_expands(prog->con)) {
+                dtr_console_event(prog->con, event);
+            }
             return true;
 
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-            prv_layout_program(prog, 1.0f, 1.0f);
+            prv_layout_program(host, prog, 1.0f, 1.0f, true);
             return true;
 
         case SDL_EVENT_MOUSE_MOTION:
@@ -1787,12 +1915,11 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 host->win_height = win_h;
             }
             prv_apply_presentation(host);
-#if DEV_BUILD
-            // The editor hears of it only when its screen changes size (prv_fit_editor)
-            if (con->is_editor) {
+            // The editor and an expanding game hear of it when their screen changes size
+            // (prv_resize_program)
+            if (con->is_editor || prv_expands(con)) {
                 return;
             }
-#endif
             dtr_console_event(con, event);
             return;
         }
@@ -2023,6 +2150,10 @@ bool dtr_host_iterate(dtr_host_t *host)
 
     if (dtr_host_main(host) == NULL) {
         return false;
+    }
+    if (host->expand_due) {
+        host->expand_due = false;
+        prv_apply_presentation(host);
     }
 #if DEV_BUILD
     if (host->refit) {
@@ -2283,7 +2414,12 @@ bool dtr_host_set_window_size(dtr_host_t          *host,
         }
         (void)SDL_SyncWindow(prog->window);
         prv_remember_window(host, prog);
-        prv_layout_program(prog, 1.0f, 1.0f);
+        // The cart is mid-frame: an expanding screen changes size before its next one
+        if (prv_expands(prog->con)) {
+            host->expand_due = true;
+        } else {
+            prv_layout_program(host, prog, 1.0f, 1.0f, true);
+        }
         return true;
     }
     if (host == NULL || host->window == NULL || con == NULL || con != dtr_host_main(host) ||
@@ -2304,7 +2440,12 @@ bool dtr_host_set_window_size(dtr_host_t          *host,
     main_con->cart->display.window_height = height;
     host->win_width                       = width;
     host->win_height                      = height;
-    prv_apply_presentation(host);
+    // The cart is mid-frame: an expanding screen changes size before its next one
+    if (prv_expands(main_con)) {
+        host->expand_due = true;
+    } else {
+        prv_apply_presentation(host);
+    }
     return true;
 #endif
 }

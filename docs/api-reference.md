@@ -890,8 +890,8 @@ slower frame, or one far from a whole number of frames, is given as measured.
 
 | Function     | Parameters        | Returns                   | Description                                                                                  |
 | ------------ | ----------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
-| `width`      |                   | `int`                     | Framebuffer width                                                                            |
-| `height`     |                   | `int`                     | Framebuffer height                                                                           |
+| `width`      |                   | `int`                     | Framebuffer width; changes with the window in expand mode                                    |
+| `height`     |                   | `int`                     | Framebuffer height; changes with the window in expand mode                                   |
 | `windowSize` | `width?, height?` | `{width, height} \| bool` | Get the current window size, or resize the native window; `false` on the web or when invalid |
 
 `sys.config()` reports the cart's configured `display.windowWidth` and
@@ -1817,7 +1817,7 @@ The engine emits the following events on the `evt` bus. Subscribe with
 | `sys:fullscreen`      | —       | Fullscreen toggled (F11)                           |
 | `sys:focus_lost`      | —       | Window lost focus                                  |
 | `sys:focus_gained`    | —       | Window gained focus                                |
-| `sys:resize`          | —       | Window was resized                                 |
+| `sys:resize`          | —       | Window was resized; in expand mode, screen resized |
 | `sys:assets_reloaded` | —       | Assets were reloaded (F6 or `cart.reloadAssets()`) |
 | `text:input`          | string  | Text input character (from `SDL_EVENT_TEXT_INPUT`) |
 

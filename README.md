@@ -124,7 +124,8 @@ Export builds the code first. With no target it writes all three.
 
 Web exports include a responsive pixel-art shell, user-controlled fullscreen
 button, and Dithr attribution. The canvas follows `display.scaleMode`
-(`"integer"`, `"letterbox"`, `"stretch"`, or `"overscan"`), grows up to
+(`"integer"`, `"letterbox"`, `"stretch"`, `"overscan"`, or `"expand"`, which
+grows the game's resolution to fill phones either way up), grows up to
 `display.windowWidth` × `display.windowHeight` on your own pages, and fills the
 frame when embedded on portals such as itch.io or Poki, where the footer is
 hidden automatically; see

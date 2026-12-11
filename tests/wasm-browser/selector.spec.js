@@ -66,6 +66,17 @@ test.beforeAll(async () => {
             export function _draw() { gfx.cls(2); }`,
         ),
     );
+    fs.writeFileSync(
+        path.join(siteDir, "carts", "expand.dithr"),
+        cartFile(
+            { title: "Expand", code: "main.js", cartFormat: 1, display: { scaleMode: "expand" } },
+            `export function _init() {
+                sys.log("size " + sys.width() + "x" + sys.height());
+                evt.on("sys:resize", () => sys.log("resized " + sys.width() + "x" + sys.height()));
+            }
+            export function _draw() { gfx.cls(3); }`,
+        ),
+    );
     generateSelector(siteDir, { title: "Test carts" });
 
     server = spawn("node", [path.join(ROOT, "tools/serve-wasm.js"), String(PORT)], {
@@ -106,7 +117,7 @@ test("the selector lists the carts by title and starts the one chosen", async ({
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
 
     const cards = page.locator(".dithr-cart-title");
-    await expect(cards).toHaveText(["Clipboard", "Same", "Same"]);
+    await expect(cards).toHaveText(["Clipboard", "Expand", "Same", "Same"]);
     await expect(page.locator("#dithr-selector")).toBeVisible();
     // Nothing runs until a cart is chosen
     await page.waitForTimeout(500);
@@ -180,4 +191,47 @@ test("sys.clipboardGet returns only what the cart itself set", async ({ page, co
         "after: [set by the cart]",
     );
     expect(logs.join("\n")).not.toContain("secret");
+});
+
+test("an expanding cart fills a phone's screen whichever way it is held", async ({ browser }) => {
+    // A phone held sideways, 3 device pixels to a CSS pixel
+    const context = await browser.newContext({
+        viewport: { width: 844, height: 390 },
+        deviceScaleFactor: 3,
+        hasTouch: true,
+    });
+    const page = await context.newPage();
+    // Like an iPhone, which has no element fullscreen: the page's immersive mode
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = undefined;
+        Element.prototype.webkitRequestFullscreen = undefined;
+    });
+    const logs = watchLogs(page);
+    const sizes = () =>
+        logs
+            .map((line) => line.match(/(?:size|resized) (\d+x\d+)/))
+            .filter(Boolean)
+            .map((match) => match[1]);
+    const canvasBox = () =>
+        page.evaluate(() => {
+            const canvas = document.getElementById("canvas");
+            const rect = canvas.getBoundingClientRect();
+            return [Math.round(rect.width), Math.round(rect.height), canvas.width, canvas.height];
+        });
+
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await choose(page, "Expand");
+    await page.evaluate(() => window.DithrWeb.enterFullscreen());
+    await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(true);
+
+    // The canvas is the whole screen at full density, and the game grew to its shape:
+    // 2532x1170 device pixels at 6 a game pixel
+    await expect.poll(canvasBox).toEqual([844, 390, 2532, 1170]);
+    await expect.poll(() => sizes().pop()).toBe("422x195");
+
+    // Upright, the game turns with it at the same pixel size
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(canvasBox).toEqual([390, 844, 1170, 2532]);
+    await expect.poll(() => sizes().pop()).toBe("195x422");
+    await context.close();
 });

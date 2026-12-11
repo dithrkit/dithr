@@ -124,6 +124,7 @@ typedef struct dtr_host {
     int32_t            ui_scale_now;  /**< Window pixels per editor pixel now */
     bool               refit;         /**< Fit the editor's screen again next frame */
 #endif
+    bool expand_due; /**< Size expanding screens before the next frame: a cart resized mid-frame */
 } dtr_host_t;
 
 #if DEV_BUILD
@@ -440,6 +441,38 @@ bool dtr_host_set_window_size(dtr_host_t          *host,
  *                  text input events while the focused program wants them.
  */
 void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable);
+
+/** \brief          The most an expanding screen grows: this many times the cart's size, per side */
+#define DTR_HOST_EXPAND_MAX 2
+
+/**
+ * \brief           An expanding cart's screen size for a window, and the scale it shows at
+ *
+ * The cart's screen is turned to the window's shape, its longer side along the window's
+ * longer side, so that a game pixel is the same size whichever way a phone is held. The
+ * scale is the largest whole number at which that screen fits, or \p scale when it is
+ * given; the screen then grows to fill the window at that scale, up to DTR_HOST_EXPAND_MAX
+ * times the cart's size on each side, and never smaller than the turned cart's size. A
+ * larger scale is taken while the screen would exceed the renderer's largest texture. Pure.
+ *
+ * \param[in]       out_w: The window's width, in physical pixels
+ * \param[in]       out_h: The window's height, in physical pixels
+ * \param[in]       base_w: The cart's screen width (display.width)
+ * \param[in]       base_h: The cart's screen height (display.height)
+ * \param[in]       scale: A fixed scale, or 0 for the largest that fits
+ * \param[in]       max_size: The largest texture side; 0 for no limit
+ * \param[out]      width: The screen width, in game pixels
+ * \param[out]      height: The screen height, in game pixels
+ * \return          The scale it shows at; 0 when even 1x does not fit, and it is shrunk
+ */
+int32_t dtr_host_fit_expand(int32_t  out_w,
+                            int32_t  out_h,
+                            int32_t  base_w,
+                            int32_t  base_h,
+                            int32_t  scale,
+                            int32_t  max_size,
+                            int32_t *width,
+                            int32_t *height);
 
 /**
  * \brief           Place a program's screen in a panel (pure; used by dtr_host_set_view)
