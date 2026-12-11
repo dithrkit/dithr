@@ -214,8 +214,12 @@ button and the "Made with Dithr" link:
 | Value              | Behaviour                                          |
 | ------------------ | -------------------------------------------------- |
 | `"auto"` (default) | Shown on a top-level page, hidden inside an iframe |
-| `true`             | Always shown                                       |
+| `true`             | Shown except in fullscreen                         |
 | `false`            | Always hidden; the canvas gets the full height     |
+
+In fullscreen the toolbar is always hidden, so the game gets the whole screen,
+and a small, faint ✕ button in the top right corner leaves fullscreen instead.
+On a desktop, Esc leaves it too.
 
 Portals provide their own fullscreen controls and may not allow outbound links,
 so `"auto"` hides the footer in their iframes. Any other value fails the export.

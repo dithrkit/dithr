@@ -94,6 +94,8 @@ test("WASM build loads and renders a frame", async ({ page }) => {
 
     const fullscreenButton = page.locator("[data-dithr-fullscreen]");
     await expect(fullscreenButton).toBeVisible();
+    const exitButton = page.locator("#dithr-exit-fullscreen");
+    await expect(exitButton).toBeHidden();
     await expect(page.getByRole("link", { name: "Made with Dithr" })).toBeVisible();
     expect(
         await page.evaluate(
@@ -148,8 +150,11 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     ).toBeLessThanOrEqual(1);
     await fullscreenButton.click();
     await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(true);
+    // Fullscreen hides the toolbar and shows the exit button in its place
+    await expect(page.locator("#dithr-toolbar")).toBeHidden();
+    await expect(exitButton).toBeVisible();
+    await expect.poll(async () => (await canvas.boundingBox()).width).not.toBe(windowedBox.width);
     const fullscreenBox = await canvas.boundingBox();
-    const fullscreenToolbarBox = await page.locator("#dithr-toolbar").boundingBox();
     expect(fullscreenBox.width).toBeGreaterThanOrEqual(windowedBox.width);
     // Filling the space floors each side to whole CSS pixels
     expect(fullscreenBox.width / logicalSize.width).toBeCloseTo(
@@ -159,24 +164,24 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     expect(await canvas.evaluate((element) => getComputedStyle(element).imageRendering)).toMatch(
         /pixelated|crisp-edges/,
     );
-    expect(Math.abs(fullscreenBox.width - fullscreenToolbarBox.width)).toBeLessThanOrEqual(1);
-    expect(
-        Math.abs(fullscreenBox.y + fullscreenBox.height - fullscreenToolbarBox.y),
-    ).toBeLessThanOrEqual(1);
     const desktopViewport = page.viewportSize();
-    // Fullscreen drops the window size cap and fills the screen
+    // Fullscreen drops the window size cap and fills the screen, the toolbar's height included
     const expectedDesktopWidth = Math.floor(
         logicalSize.width *
             Math.min(
                 desktopViewport.width / logicalSize.width,
-                (desktopViewport.height - fullscreenToolbarBox.height) / logicalSize.height,
+                desktopViewport.height / logicalSize.height,
             ) +
             1e-6,
     );
     await expect.poll(async () => (await canvas.boundingBox()).width).toBe(expectedDesktopWidth);
-    expect(fullscreenBox.x).toBeCloseTo((desktopViewport.width - fullscreenBox.width) / 2, 0);
-    await fullscreenButton.click();
+    const filledBox = await canvas.boundingBox();
+    expect(filledBox.x).toBeCloseTo((desktopViewport.width - filledBox.width) / 2, 0);
+    expect(filledBox.y).toBeCloseTo((desktopViewport.height - filledBox.height) / 2, 0);
+    await exitButton.click();
     await expect.poll(() => page.evaluate(() => window.DithrWeb.isFullscreen())).toBe(false);
+    await expect(exitButton).toBeHidden();
+    await expect(page.locator("#dithr-toolbar")).toBeVisible();
     await expect.poll(async () => (await canvas.boundingBox()).width).toBe(windowedBox.width);
 
     await page.evaluate(() => {
@@ -196,7 +201,7 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         )
         .toBe(true);
     await page.waitForTimeout(300);
-    const immersiveButtonBox = await fullscreenButton.boundingBox();
+    const immersiveButtonBox = await exitButton.boundingBox();
     await page.touchscreen.tap(
         immersiveButtonBox.x + immersiveButtonBox.width / 2,
         immersiveButtonBox.y + immersiveButtonBox.height / 2,
@@ -223,17 +228,28 @@ test("WASM build loads and renders a frame", async ({ page }) => {
             )
             .toBe(true);
         await page.waitForTimeout(300);
+        await expect(page.locator("#dithr-toolbar")).toBeHidden();
         const mobileCanvas = await canvas.boundingBox();
-        const mobileToolbar = await page.locator("#dithr-toolbar").boundingBox();
-        expect(mobileCanvas.width).toBeLessThanOrEqual(viewport.width);
-        expect(mobileCanvas.y).toBeGreaterThanOrEqual(0);
+        // The game reaches the screen's edges on its limiting side, centred both ways
+        const fill = Math.min(
+            viewport.width / logicalSize.width,
+            viewport.height / logicalSize.height,
+        );
+        expect(mobileCanvas.width).toBe(Math.floor(logicalSize.width * fill + 1e-6));
+        expect(mobileCanvas.height).toBe(Math.floor(logicalSize.height * fill + 1e-6));
         expect(mobileCanvas.x).toBeCloseTo((viewport.width - mobileCanvas.width) / 2, 0);
-        expect(mobileToolbar.y + mobileToolbar.height).toBeLessThanOrEqual(viewport.height);
-        expect(Math.abs(mobileCanvas.width - mobileToolbar.width)).toBeLessThanOrEqual(1);
-        expect(
-            Math.abs(mobileCanvas.y + mobileCanvas.height - mobileToolbar.y),
-        ).toBeLessThanOrEqual(1);
-        await fullscreenButton.click();
+        expect(mobileCanvas.y).toBeCloseTo((viewport.height - mobileCanvas.height) / 2, 0);
+        const exitBox = await exitButton.boundingBox();
+        expect(exitBox.x + exitBox.width).toBeLessThanOrEqual(viewport.width);
+        expect(exitBox.y).toBeGreaterThanOrEqual(0);
+        await page.touchscreen.tap(exitBox.x + exitBox.width / 2, exitBox.y + exitBox.height / 2);
+        await expect
+            .poll(() =>
+                page
+                    .locator("#dithr-container")
+                    .evaluate((element) => element.classList.contains("dithr-immersive")),
+            )
+            .toBe(false);
     }
 
     await expect
