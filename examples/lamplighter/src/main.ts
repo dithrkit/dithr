@@ -11,8 +11,11 @@
 //   - sprites.hex, flags.hex: the sprite sheet, and flag 0 marking solid tiles
 //   - map.json: the cavern, with the start and the moths on an object layer
 //   - sfx.json, music.json: the sound effects and the looping cave tune
+//
+// On a touch screen, dragging anywhere walks: see touchstick.ts.
 
 import { drawDarkness, Light } from './darkness';
+import { createStick, drawStick, releaseStick, stickHeld, updateStick } from './touchstick';
 
 // =====================================================================
 // Constants
@@ -132,6 +135,11 @@ let hint = '';
 let hintTime = 0;
 let originalTiles: number[] = [];
 
+// A finger anywhere, the black bars around the game included, takes the stick
+const stick = createStick(-Infinity, -Infinity, Infinity, Infinity);
+// Whether the last input was a touch, to word the end screen's prompt for it
+let touchInput = false;
+
 // =====================================================================
 // Setup
 // =====================================================================
@@ -193,6 +201,7 @@ function newGame(): void {
 function setMode(next: Mode): void {
     mode = next;
     modeTime = 0;
+    releaseStick(stick);
 }
 
 function startPressed(): boolean {
@@ -205,6 +214,7 @@ function startPressed(): boolean {
 
 export function _update(dt: number): void {
     modeTime += dt;
+    noteInputKind();
 
     switch (mode) {
         case 'title':
@@ -225,11 +235,21 @@ export function _update(dt: number): void {
     }
 }
 
+function noteInputKind(): void {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        if (touch.pressed(i)) touchInput = true;
+    }
+    for (const action of ['left', 'right', 'up', 'down', 'start']) {
+        if (input.btnp(action)) touchInput = false;
+    }
+}
+
 function updatePlay(dt: number): void {
     runTime += dt;
     if (shake > 0) shake -= dt;
     if (hintTime > 0) hintTime -= dt;
 
+    updateStick(stick);
     movePlayer(dt);
     touchTiles();
     updateMoths(dt);
@@ -256,10 +276,15 @@ function movePlayer(dt: number): void {
         dx *= Math.SQRT1_2;
         dy *= Math.SQRT1_2;
     }
-    if (dx < 0) player.dir = 'left';
-    else if (dx > 0) player.dir = 'right';
-    else if (dy < 0) player.dir = 'up';
-    else if (dy > 0) player.dir = 'down';
+    if (dx === 0 && dy === 0 && stickHeld(stick)) {
+        // The stick's push is already at most 1 long, and partway is slower
+        dx = stick.x;
+        dy = stick.y;
+    }
+
+    // Face along the larger part of the move, sideways on a tie
+    if (dx !== 0 && Math.abs(dx) >= Math.abs(dy)) player.dir = dx < 0 ? 'left' : 'right';
+    else if (dy !== 0) player.dir = dy < 0 ? 'up' : 'down';
 
     player.moving = dx !== 0 || dy !== 0;
     if (player.moving) player.walk += dt;
@@ -453,6 +478,7 @@ export function _draw(): void {
 
     drawWorld();
     drawHud();
+    drawStick(stick, SCREEN_W, SCREEN_H, COL_GREY, COL_LIGHT_GREY);
     if (mode === 'won') drawEnd('The cavern is lit', COL_YELLOW);
     if (mode === 'lost') drawEnd('Your lantern went out', COL_LIGHT_GREY);
 }
@@ -543,7 +569,8 @@ function drawEnd(title: string, colour: number): void {
     } else {
         printCentred(`${litCount} of ${lamps.length} lamps lit`, top + 22, COL_WHITE, 1);
     }
-    if (modeTime > 1) printCentred('Press Z to continue', top + 43, COL_GREY, 1);
+    const prompt = touchInput ? 'Tap to continue' : 'Press Z to continue';
+    if (modeTime > 1) printCentred(prompt, top + 43, COL_GREY, 1);
 }
 
 function drawTitle(): void {
@@ -557,10 +584,12 @@ function drawTitle(): void {
     printCentred('LAMPLIGHTER', 50, COL_YELLOW, 2);
     printCentred('Light every lamp before your oil runs out', 74, COL_WHITE, 1);
 
-    printCentred('Arrows or WASD to walk', 116, COL_LIGHT_GREY, 1);
+    // A phone's first tap starts the game, so the title names both ways to play
+    printCentred('Arrows, WASD or drag to walk', 116, COL_LIGHT_GREY, 1);
     printCentred('Moths follow the brightest light', 126, COL_LIGHT_GREY, 1);
     if (best > 0) printCentred(`Best ${formatTime(best)}`, 140, COL_ORANGE, 1);
-    if (math.flr(modeTime * 2) % 2 === 0) printCentred('Press Z to start', 158, COL_WHITE, 1);
+    if (math.flr(modeTime * 2) % 2 === 0)
+        printCentred('Press Z or tap to start', 158, COL_WHITE, 1);
 }
 
 function printCentred(text: string, y: number, colour: number, scale: number): void {
