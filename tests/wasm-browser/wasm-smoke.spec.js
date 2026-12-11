@@ -117,16 +117,14 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     expect(layout.mode).toBe("integer");
     expect(Math.abs(windowedBox.width - toolbarBox.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(windowedBox.y + windowedBox.height - toolbarBox.y)).toBeLessThanOrEqual(1);
-    // Integer scaling, capped at display.windowWidth/windowHeight on a top-level page
-    const windowedScale = Math.floor(
-        Math.min(
-            Math.min(layout.viewportWidth, layout.windowWidth) / layout.width,
-            Math.min(layout.viewportHeight - toolbarBox.height, layout.windowHeight) /
-                layout.height,
-        ),
+    // This page has a touch screen, so integer mode fills the space, capped at
+    // display.windowWidth/windowHeight on a top-level page
+    const windowedScale = Math.min(
+        Math.min(layout.viewportWidth, layout.windowWidth) / layout.width,
+        Math.min(layout.viewportHeight - toolbarBox.height, layout.windowHeight) / layout.height,
     );
-    expect(windowedBox.width).toBe(layout.width * windowedScale);
-    expect(windowedBox.height).toBe(layout.height * windowedScale);
+    expect(windowedBox.width).toBe(Math.floor(layout.width * windowedScale + 1e-6));
+    expect(windowedBox.height).toBe(Math.floor(layout.height * windowedScale + 1e-6));
     expect(windowedBox.width).toBeLessThanOrEqual(layout.windowWidth);
     // Centered both ways in the page
     expect(windowedBox.x).toBeCloseTo((layout.viewportWidth - windowedBox.width) / 2, 0);
@@ -153,9 +151,10 @@ test("WASM build loads and renders a frame", async ({ page }) => {
     const fullscreenBox = await canvas.boundingBox();
     const fullscreenToolbarBox = await page.locator("#dithr-toolbar").boundingBox();
     expect(fullscreenBox.width).toBeGreaterThanOrEqual(windowedBox.width);
+    // Filling the space floors each side to whole CSS pixels
     expect(fullscreenBox.width / logicalSize.width).toBeCloseTo(
         fullscreenBox.height / logicalSize.height,
-        3,
+        2,
     );
     expect(await canvas.evaluate((element) => getComputedStyle(element).imageRendering)).toMatch(
         /pixelated|crisp-edges/,
@@ -165,14 +164,15 @@ test("WASM build loads and renders a frame", async ({ page }) => {
         Math.abs(fullscreenBox.y + fullscreenBox.height - fullscreenToolbarBox.y),
     ).toBeLessThanOrEqual(1);
     const desktopViewport = page.viewportSize();
-    // Fullscreen drops the window size cap but keeps integer scaling
-    const expectedDesktopWidth =
-        Math.floor(
+    // Fullscreen drops the window size cap and fills the screen
+    const expectedDesktopWidth = Math.floor(
+        logicalSize.width *
             Math.min(
                 desktopViewport.width / logicalSize.width,
                 (desktopViewport.height - fullscreenToolbarBox.height) / logicalSize.height,
-            ),
-        ) * logicalSize.width;
+            ) +
+            1e-6,
+    );
     await expect.poll(async () => (await canvas.boundingBox()).width).toBe(expectedDesktopWidth);
     expect(fullscreenBox.x).toBeCloseTo((desktopViewport.width - fullscreenBox.width) / 2, 0);
     await fullscreenButton.click();
@@ -354,9 +354,100 @@ test("canvas buffer matches its fitted size at startup without a resize", async 
     await context.close();
 });
 
-test("an iframe embed fills the frame past the window size and hides the toolbar", async ({
-    page,
+test("without a touch screen, integer mode scales by whole device pixels", async ({ browser }) => {
+    // A 2x screen with room for 2.6x: 5 device pixels a game pixel, rather than 2 CSS pixels
+    const context = await browser.newContext({
+        viewport: { width: 1000, height: 512 },
+        deviceScaleFactor: 2,
+        hasTouch: false,
+    });
+    const page = await context.newPage();
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await startGame(page);
+    await page.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
+
+    const layout = await page.evaluate(() => ({
+        width: window.__dithrFramebufferWidth,
+        height: window.__dithrFramebufferHeight,
+        windowWidth: window.__dithrWindowWidth,
+        windowHeight: window.__dithrWindowHeight,
+        toolbarHeight: document.getElementById("dithr-toolbar").offsetHeight,
+    }));
+    const boxWidth = Math.min(1000, layout.windowWidth);
+    const boxHeight = Math.min(512 - layout.toolbarHeight, layout.windowHeight);
+    const steps = Math.floor(
+        Math.min(boxWidth / layout.width, boxHeight / layout.height) * 2 + 1e-6,
+    );
+    // Each game pixel is a whole number of device pixels, even when that is not a whole
+    // number of CSS pixels
+    expect(steps % 2).not.toBe(0);
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const canvas = document.getElementById("canvas");
+                return [canvas.width, canvas.height];
+            }),
+        )
+        .toEqual([layout.width * steps, layout.height * steps]);
+    const bounds = await page.evaluate(() => {
+        const rect = document.getElementById("canvas").getBoundingClientRect();
+        return [rect.width, rect.height];
+    });
+    expect(bounds[0]).toBeCloseTo((layout.width * steps) / 2, 1);
+    expect(bounds[1]).toBeCloseTo((layout.height * steps) / 2, 1);
+    await context.close();
+});
+
+test("on a phone, integer mode fills the screen with a full-density buffer", async ({
+    browser,
 }) => {
+    // A phone held sideways, with 3 device pixels to a CSS pixel
+    const context = await browser.newContext({
+        viewport: { width: 844, height: 390 },
+        deviceScaleFactor: 3,
+        hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await startGame(page);
+    await page.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
+
+    const layout = await page.evaluate(() => ({
+        width: window.__dithrFramebufferWidth,
+        height: window.__dithrFramebufferHeight,
+        toolbarHeight: document.getElementById("dithr-toolbar").offsetHeight,
+    }));
+    const scale = Math.min(844 / layout.width, (390 - layout.toolbarHeight) / layout.height);
+    // Whole CSS pixels would give only 1x here
+    expect(scale).toBeLessThan(2);
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const canvas = document.getElementById("canvas");
+                const rect = canvas.getBoundingClientRect();
+                return [
+                    Math.round(rect.width),
+                    Math.round(rect.height),
+                    canvas.width === Math.round(rect.width * 3),
+                    canvas.height === Math.round(rect.height * 3),
+                ];
+            }),
+        )
+        .toEqual([
+            Math.floor(layout.width * scale + 1e-6),
+            Math.floor(layout.height * scale + 1e-6),
+            true,
+            true,
+        ]);
+    await context.close();
+});
+
+test("an iframe embed fills the frame past the window size and hides the toolbar", async ({
+    browser,
+}) => {
+    // Without a touch screen, where integer mode keeps whole steps
+    const context = await browser.newContext({ deviceScaleFactor: 2, hasTouch: false });
+    const page = await context.newPage();
     await page.setViewportSize({ width: 1500, height: 900 });
     // about:blank hosting a localhost frame is cross-origin, like a portal embed
     await page.setContent(
@@ -382,6 +473,7 @@ test("an iframe embed fills the frame past the window size and hides the toolbar
         )
         .toEqual([layout.width * expectedScale, layout.height * expectedScale]);
     expect(layout.width * expectedScale).toBeGreaterThan(layout.windowWidth);
+    await context.close();
 });
 
 test("the /__embed preview page hosts the game cross-origin and sizes the iframe", async ({

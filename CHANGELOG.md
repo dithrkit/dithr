@@ -10,6 +10,25 @@
   built on the `touch` API, in `examples/lamplighter/src/touchstick.ts`, and
   can be copied into other games.
 
+### Changed
+
+- On the web, `display.scaleMode: "integer"` also counts whole steps in device
+  pixels, and takes them when they give a larger image than whole CSS pixels.
+  A 2x screen with room for 2.6x now shows the game at 2.5x (800×450) rather
+  than 2x, still crisp.
+- On a touch screen, integer mode on the web fills the available space like
+  letterbox. A phone held sideways shows the game about 615×346 CSS pixels
+  instead of 320×180, and in portrait it spans the screen's width.
+
+### Fixed
+
+- On a screen whose device pixel ratio is not 1, the web player's canvas
+  buffer stayed at the cart's window size times the ratio whatever size the
+  page showed the game at, so the game was drawn too large and shrunk by the
+  browser, losing pixels unevenly. The page now sizes the canvas with a style
+  rule that SDL's own inline sizes cannot override, and the buffer matches
+  the canvas on every screen.
+
 ## 0.12.0
 
 ### Added
