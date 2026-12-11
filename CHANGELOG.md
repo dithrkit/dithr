@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The `lamplighter` example plays on touch screens: dragging anywhere,
+  the black bars around the game included, walks with a floating on-screen
+  stick, and the prompts say how to play by touch too. The stick is cart code
+  built on the `touch` API, in `examples/lamplighter/src/touchstick.ts`, and
+  can be copied into other games.
+
 ## 0.12.0
 
 ### Added
