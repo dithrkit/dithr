@@ -20,7 +20,8 @@ import {
 import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
 import { drawDividers, updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
-import { clearToolTip } from './toolbar.js';
+import { clearToolTip, drawToolTip } from './toolbar.js';
+import { clearCommand, command } from './commands.js';
 import { clearHint } from './hint.js';
 import {
     ensureVisible,
@@ -448,7 +449,8 @@ function updateEditor(dt: number): void {
     }
 
     // Save All (Ctrl+Shift+S)
-    if (modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S)) {
+    const saveKeys = modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S);
+    if (saveKeys || command('save')) {
         const saved = saveAllCode();
         // The assets with edits are written, after a look at the disk, and those
         // that have no file yet: one with no edits is as its file is
@@ -494,6 +496,8 @@ function updateEditor(dt: number): void {
 
 function drawEditorScreen(): void {
     gfx.cls(BG);
+    // A command of the top bar that no update took is dropped: a prompt had the keys
+    clearCommand();
     drawTabBar();
     if (st.activeTab === TAB_SPRITES) {
         drawSpriteEditor();
@@ -512,6 +516,8 @@ function drawEditorScreen(): void {
             if (st.gotoMode) drawGoto();
         }
     }
+    // The tip of the tool button under the pointer, the top bar's or the tab's
+    drawToolTip();
     if (st.helpOverlay) drawHelpOverlay();
     if (st.settingsOpen) drawSettingsScreen();
     drawGamePanel();

@@ -51,7 +51,8 @@ import {
     scrollCells,
 } from './layout.js';
 import type { Shell } from './layout.js';
-import { ICONS, drawToolTip, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
+import { command } from './commands.js';
+import { ICONS, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
 import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
@@ -1167,9 +1168,11 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Undo (Ctrl+Z)
-    if (ctrl && key.btnp(key.Z) && !shift && st.sprSelFloat) {
+    const wantUndo = (ctrl && key.btnp(key.Z) && !shift) || command('undo');
+    const wantRedo = (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) || command('redo');
+    if (wantUndo && st.sprSelFloat) {
         cancelFloat();
-    } else if (ctrl && key.btnp(key.Z) && !shift) {
+    } else if (wantUndo) {
         const undone = undo(sprHist, (op) => {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
@@ -1182,9 +1185,9 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
-    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z))) && st.sprSelFloat) {
+    if (wantRedo && st.sprSelFloat) {
         cancelFloat();
-    } else if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
+    } else if (wantRedo) {
         const redone = redo(sprHist, (op) => {
             gfx.sset(op.x, op.y, op.prev);
             return { x: op.x, y: op.y, prev: op.next, next: op.prev };
@@ -2273,7 +2276,6 @@ export function drawSpriteEditor() {
 
     // ── The sprite under the pointer in the sheet strip, enlarged ──
     if (!st.sprPalEdit && !st.sprPalRemove && !st.sprGoto) drawStripHover(shell, scroll);
-    drawToolTip();
 
     // ── Colour edit prompt and remove question ──
     if (st.sprPalEdit) {

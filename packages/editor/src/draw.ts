@@ -1,6 +1,10 @@
 // ─── Tab bar (shared across all tabs) ────────────────────────────────────────
 
 import { st } from './state.js';
+import { askCommand } from './commands.js';
+import type { Command } from './commands.js';
+import { ICONS, TOOL_BTN, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
+import type { Toolbar } from './toolbar.js';
 import { drawStatus } from './hint.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
 import {
@@ -44,7 +48,7 @@ import {
     TAB_NAMES,
     textMid,
 } from './config.js';
-import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
+import { clamp, ensureCaches, getCachedBracketMatch, MOD_NAME } from './helpers.js';
 import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
@@ -71,6 +75,13 @@ function ensureFindCache(text: string) {
         findCacheMatches[i] = hits;
     }
 }
+
+/** The buttons of the top bar: their ids are the commands they ask for. */
+const TOP_BAR: Toolbar = [
+    { id: 'undo', icon: ICONS.undo, tip: `Undo (${MOD_NAME}+Z)` },
+    { id: 'redo', icon: ICONS.redo, tip: `Redo (${MOD_NAME}+Y)` },
+    { id: 'save', icon: ICONS.save, tip: `Save all (${MOD_NAME}+Shift+S)` },
+];
 
 export function drawTabBar() {
     const tabs = tabBar();
@@ -120,6 +131,17 @@ export function drawTabBar() {
     const label = ' SETTINGS ';
     const w = label.length * CW;
     const rect = ui.rect(tabs.x + tabs.w - w, tabs.y, w, tabs.h);
+
+    // Undo and redo for the tab shown, and Save All, between the two; a screen
+    // or a question over the editor has the mouse
+    const barX = tx + CW;
+    const barY = tabs.y + Math.floor((tabs.h - TOOL_BTN) / 2);
+    if (barX + toolbarSize(TOP_BAR).w + CW <= rect.x) {
+        const inert = st.settingsOpen || st.helpOverlay || questionOpen();
+        const hit = inert ? null : updateToolbar('top', TOP_BAR, barX, barY, tabs.y + tabs.h + 1);
+        drawToolbar('top', TOP_BAR, barX, barY, () => false);
+        if (hit) askCommand(hit as Command);
+    }
     const settings = ui.press('settings', rect);
     if (st.settingsOpen || settings.hover) {
         gfx.rectfill(rect.x, rect.y, rect.x + rect.w - 1, tabBottom, settings.hover ? TABHOV : BG);

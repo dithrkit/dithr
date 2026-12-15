@@ -58,6 +58,8 @@
 Space+drag: pan` over the map, or how a divider drags. A status message is
   shown in its place while it is up, in the map tab too, where there was no
   room for one.
+- The editor's top bar has **undo, redo and Save All buttons** beside the
+  tabs. Undo and redo act on the tab shown, as Ctrl+Z and Ctrl+Y do.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
   the sheet strip, where it opened at 1x. The zoom chosen is kept in
