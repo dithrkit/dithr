@@ -33,6 +33,7 @@ import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
 import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
 import { loadSharedSettings } from './settings.js';
+import { STRIP_MAX_ZOOM } from './sheet_strip.js';
 import { clearUnloaded, markUnloaded } from './unloaded.js';
 
 /** Seconds after an asset's last edit that it is saved. */
@@ -230,6 +231,8 @@ function prefsJson(): string {
         gameScale: st.gameScale,
         sideW: st.sideW,
         gameH: st.gameH,
+        stripH: st.stripH,
+        stripZoom: st.stripZoom,
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
@@ -249,6 +252,10 @@ export function loadPrefs(): void {
         // Divider positions; kept within the window as it is laid out
         if (Number.isInteger(prefs.sideW) && prefs.sideW > 0) st.sideW = prefs.sideW;
         if (Number.isInteger(prefs.gameH) && prefs.gameH > 0) st.gameH = prefs.gameH;
+        if (Number.isInteger(prefs.stripH) && prefs.stripH >= 0) st.stripH = prefs.stripH;
+        if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
+            st.stripZoom = Math.min(prefs.stripZoom, STRIP_MAX_ZOOM);
+        }
         // Where the game's window was, before it is opened
         const win = prefs.gameWindow;
         if (

@@ -12,3 +12,5 @@ examples/lamplighter/map.json
 examples/lamplighter/music.json
 examples/lamplighter/sfx.json
 examples/tilemap/map.json
+# The editor bundle, written by dithrkit dev and the Run Editor task in a checkout
+packages/sdk/editor/

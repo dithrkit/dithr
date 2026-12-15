@@ -248,6 +248,35 @@ static void prv_area(dtr_console_t *con, const char *name, int rect[4])
     DTR_ASSERT(rect[2] > 0 && rect[3] > 0);
 }
 
+/*
+ * The middle of a sprite's cell in the sheet strip of the tab that shows. `area` is the press
+ * on the strip's sprites: "sprGrid" in the sprite tab, "mapTiles" in the map tab. The strip
+ * must have been drawn, and show the sprite.
+ */
+static void prv_strip_cell(dtr_console_t *con, const char *area, int sprite, int *pos_x, int *pos_y)
+{
+    char code[640];
+    int  rect[4];
+
+    prv_area(con, area, rect);
+    snprintf(code,
+             sizeof(code),
+             "(() => { const a = areas.%s, spr = '%s' === 'sprGrid'; "
+             "const cols = sheetStrip.sheetCols(); "
+             "const cw = sheetStrip.stripCellW(), ch = sheetStrip.stripCellH(); "
+             "const sx = spr ? st.sprScrollX : st.mapPickScrollX; "
+             "const sy = spr ? st.sprScrollY : st.mapPickScrollY; "
+             "return [a.x + (%d %% cols - sx) * cw + (cw >> 1), "
+             "a.y + (Math.floor(%d / cols) - sy) * ch + (ch >> 1)].join(' '); })()",
+             area,
+             area,
+             sprite,
+             sprite);
+    DTR_ASSERT_EQ_INT(sscanf(prv_js(con, code), "%d %d", pos_x, pos_y), 2);
+    DTR_ASSERT(*pos_x >= rect[0] && *pos_x < rect[0] + rect[2]);
+    DTR_ASSERT(*pos_y >= rect[1] && *pos_y < rect[1] + rect[3]);
+}
+
 // How many pixels of the editor's interface layer have an editor palette colour
 static int prv_count_colour(dtr_console_t *con, int colour)
 {
@@ -1840,8 +1869,8 @@ static void test_saving(void)
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
-                      "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200,\"popOut\":false,"
-                      "\"gameWindow\":null}");
+                      "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200,\"stripH\":0,"
+                      "\"stripZoom\":0,\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -2353,6 +2382,7 @@ static void test_dividers(void)
     const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
                                            .settings_dir = EDITOR_UI_SETTINGS_DIR};
     dtr_console_t              *con     = prv_open();
+    int                         strip_y;
 
     // The host makes .dithr, where the settings go; there is no host here
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
@@ -2401,15 +2431,58 @@ static void test_dividers(void)
     prv_drag(con, 481, 300, 300, 300);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.sprDirty].join()"), "400,false");
 
+    // The sheet strip's top edge, in the sprite and map tabs: four rows of 8 by 8 sprites at
+    // 3x until it is dragged
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, sheetStrip.stripHeight()].join()"), "0,97");
+    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
+    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "areas.sprGrid.y - 1")), strip_y);
+    prv_drag(con, 200, strip_y, 200, strip_y - 30);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.sprDirty].join()"), "127,false");
+    // ... up to where the canvas keeps 96 pixels, down to one row of sprites
+    prv_drag(con, 200, strip_y - 30, 200, 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH === sys.height() - config.TAB_H - config.FOOT_H - 96"),
+                      "true");
+    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
+    prv_drag(con, 200, strip_y, 200, 449);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "25");
+    // It is the map tab's too
+    (void)prv_js(con, "st.activeTab = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapTiles.h"), "24");
+    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
+    prv_drag(con, 200, strip_y, 200, strip_y - 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.mapDirty].join()"), "65,false");
+    // ... and not there in the other tabs
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerStrip.w"), "0");
+
     // Where they were left is kept with the project's editor settings
     prv_frames(con, 1);
     DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":400,\"gameH\":382") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"stripH\":65,\"stripZoom\":0") != NULL);
     prv_close(con);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "400,382");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH, st.stripH].join()"), "400,382,65");
+
+    // A double click on the strip's edge puts it, and the strip's zoom, back
+    (void)prv_js(con, "st.activeTab = 1; st.stripZoom = 5; 0");
+    prv_frames(con, 2);
+    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
+    prv_move(con, 200, strip_y);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.stripZoom].join()"), "0,0");
     prv_close(con);
     DTR_PASS();
 }
@@ -3825,7 +3898,7 @@ static dtr_console_t *prv_open_tiled(int tile_w, int tile_h, int sheet_w, int sh
     return prv_open_written();
 }
 
-// The sizes tried: square 16 and a size that does not divide the sheet or fill a picker row
+// The sizes tried: square 16 and a size that does not divide the sheet
 static const int TILED[][4] = {{16, 16, 64, 64}, {12, 8, 50, 32}};
 
 // Picking a tile of the picker paints the tile id the engine draws as that picture
@@ -3835,23 +3908,21 @@ static void test_map_tile_ids_follow_the_tile_size(void)
     size_t idx;
 
     for (idx = 0; idx < sizeof(TILED) / sizeof(TILED[0]); ++idx) {
-        const int      tile_w    = TILED[idx][0];
-        const int      tile_h    = TILED[idx][1];
-        const int      pick_cols = 130 / (tile_w + 2);
-        dtr_console_t *con       = prv_open_tiled(tile_w, tile_h, TILED[idx][2], TILED[idx][3]);
-        int            tiles[4];
+        const int      tile_w = TILED[idx][0];
+        const int      tile_h = TILED[idx][1];
+        dtr_console_t *con    = prv_open_tiled(tile_w, tile_h, TILED[idx][2], TILED[idx][3]);
         int            view[4];
+        int            pick_x;
+        int            pick_y;
         char           code[400];
 
         prv_ctrl(con, SDL_SCANCODE_3);
         prv_frames(con, 1);
-        prv_area(con, "mapTiles", tiles);
         prv_area(con, "mapView", view);
 
-        // The picker's cells hold a tile and a margin of a pixel
-        prv_click(con,
-                  tiles[0] + (PICKED % pick_cols) * (tile_w + 2) + (tile_w + 2) / 2,
-                  tiles[1] + (PICKED / pick_cols) * (tile_h + 2) + (tile_h + 2) / 2);
+        // The sheet strip shows the sheet's tiles in its own columns
+        prv_strip_cell(con, "mapTiles", PICKED, &pick_x, &pick_y);
+        prv_click(con, pick_x, pick_y);
         DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.mapTile")), PICKED);
 
         // A cell of the map is one tile wide and high
@@ -3862,7 +3933,7 @@ static void test_map_tile_ids_follow_the_tile_size(void)
                  "n += map.get(x, y, 0) ? 1 : 0; n + ',' + map.get(1, 2, 0)");
         DTR_ASSERT_EQ_STR(prv_js(con, code), "1,6");
 
-        // The image of the picked tile is the one the map shows, in the picker and at zoom 1
+        // The image of the picked tile is the one the map shows, in the strip and at zoom 1
         snprintf(code,
                  sizeof(code),
                  "const TW = %d, TH = %d; "
@@ -3874,12 +3945,7 @@ static void test_map_tile_ids_follow_the_tile_size(void)
                  tile_h);
         (void)prv_js(con, code);
         prv_frames(con, 2);
-        DTR_ASSERT_EQ_INT(
-            con->graphics
-                ->framebuffer[(tiles[1] + (PICKED / pick_cols) * (tile_h + 2) + 1 + tile_h / 2) *
-                                  con->graphics->width +
-                              tiles[0] + (PICKED % pick_cols) * (tile_w + 2) + 1 + tile_w / 2],
-            5);
+        DTR_ASSERT_EQ_INT(con->graphics->framebuffer[pick_y * con->graphics->width + pick_x], 5);
         DTR_ASSERT_EQ_INT(
             con->graphics->framebuffer[(view[1] + 2 * tile_h + tile_h / 2) * con->graphics->width +
                                        view[0] + tile_w + tile_w / 2],
@@ -3899,7 +3965,6 @@ static void test_map_tile_ids_follow_the_tile_size(void)
 }
 
 // The tile size the next three tests use: wide tiles, and a sheet of seven of them in a row
-// (the tile picker's width)
 enum { WIDE_W = 16, WIDE_H = 8, WIDE_SHEET_W = 112, WIDE_SHEET_H = 32 };
 
 // Start the editor on a project of 16 by 8 tiles with a blank sprites.hex
@@ -3935,8 +4000,9 @@ static void test_png_sheet_follows_the_tile_size(void)
     enum { CHOSEN = 9 };
     dtr_console_t *con;
     int            canvas[4];
-    int            tiles[4];
     int            view[4];
+    int            pick_x;
+    int            pick_y;
     int            hover_x;
     int            hover_y;
     char           want[64];
@@ -3945,14 +4011,12 @@ static void test_png_sheet_follows_the_tile_size(void)
     con = prv_open_wide_png();
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetW() + 'x' + gfx.sheetH()"), "112x32");
 
-    // The map: the picker's cell of tile 9 is the second of the second row of seven
+    // The map: tile 9 is the third of the strip's second row of seven
     prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
-    prv_area(con, "mapTiles", tiles);
     prv_area(con, "mapView", view);
-    prv_click(con,
-              tiles[0] + 2 * (WIDE_W + 2) + (WIDE_W + 2) / 2,
-              tiles[1] + 1 * (WIDE_H + 2) + (WIDE_H + 2) / 2);
+    prv_strip_cell(con, "mapTiles", CHOSEN, &pick_x, &pick_y);
+    prv_click(con, pick_x, pick_y);
     DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.mapTile")), CHOSEN);
     prv_click(con, view[0] + 3 * WIDE_W + WIDE_W / 2, view[1] + 2 * WIDE_H + WIDE_H / 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.get(3, 2, 0)"), "10");
@@ -3988,21 +4052,18 @@ static void test_png_sheet_follows_the_tile_size(void)
     DTR_PASS();
 }
 
-// Pick a stamp in the tile picker, from the cell of one sheet tile to the cell of another
+// Pick a stamp in the sheet strip, from the cell of one sheet tile to the cell of another
 static void prv_pick_stamp(dtr_console_t *con, int from, int to)
 {
-    const int cell_w = WIDE_W + 2;
-    const int cell_h = WIDE_H + 2;
-    const int cols   = WIDE_SHEET_W / WIDE_W;
-    int       tiles[4];
+    int from_x;
+    int from_y;
+    int to_x;
+    int to_y;
 
-    prv_area(con, "mapTiles", tiles);
+    prv_strip_cell(con, "mapTiles", from, &from_x, &from_y);
+    prv_strip_cell(con, "mapTiles", to, &to_x, &to_y);
     prv_key(con, SDL_SCANCODE_LSHIFT, true);
-    prv_drag(con,
-             tiles[0] + (from % cols) * cell_w + cell_w / 2,
-             tiles[1] + (from / cols) * cell_h + cell_h / 2,
-             tiles[0] + (to % cols) * cell_w + cell_w / 2,
-             tiles[1] + (to / cols) * cell_h + cell_h / 2);
+    prv_drag(con, from_x, from_y, to_x, to_y);
     prv_key(con, SDL_SCANCODE_LSHIFT, false);
     prv_frames(con, 1);
 }
@@ -4055,11 +4116,11 @@ static void test_map_stamps_follow_the_tile_size(void)
 }
 
 /*
- * A stamp dragged over a rectangle of the tile picker is the tiles shown in it, whatever the
- * sheet's width: across the picker's wrap point (13 cells of a row at 8 by 8, where the sheet
- * has 16), at 16 by 8, and with a sheet narrower than the picker
+ * A stamp dragged over a rectangle of the sheet strip is the tiles shown in it, in the sheet's
+ * own columns: dragged from right to left on a sheet of 16, at 16 by 8, and on a sheet of an
+ * odd width
  */
-static void test_map_stamps_are_what_the_picker_shows(void)
+static void test_map_stamps_are_what_the_strip_shows(void)
 {
     static const struct {
         int tile_w;
@@ -4078,7 +4139,7 @@ static void test_map_stamps_are_what_the_picker_shows(void)
     for (idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
         const int      tile_w = CASES[idx].tile_w;
         const int      tile_h = CASES[idx].tile_h;
-        const int      cols   = 130 / (tile_w + 2);
+        const int      cols   = CASES[idx].sheet_w / tile_w;
         const int      from_x = CASES[idx].from % cols;
         const int      from_y = CASES[idx].from / cols;
         const int      to_x   = CASES[idx].to % cols;
@@ -4088,30 +4149,21 @@ static void test_map_stamps_are_what_the_picker_shows(void)
         const int      wide   = (from_x > to_x ? from_x : to_x) - left + 1;
         const int      high   = (from_y > to_y ? from_y : to_y) - top + 1;
         dtr_console_t *con = prv_open_tiled(tile_w, tile_h, CASES[idx].sheet_w, CASES[idx].sheet_h);
-        int            tiles[4];
         int            view[4];
         char           code[640];
         char           want[32];
 
         prv_ctrl(con, SDL_SCANCODE_3);
         prv_frames(con, 1);
-        prv_area(con, "mapTiles", tiles);
         prv_area(con, "mapView", view);
-        prv_key(con, SDL_SCANCODE_LSHIFT, true);
-        prv_drag(con,
-                 tiles[0] + from_x * (tile_w + 2) + (tile_w + 2) / 2,
-                 tiles[1] + from_y * (tile_h + 2) + (tile_h + 2) / 2,
-                 tiles[0] + to_x * (tile_w + 2) + (tile_w + 2) / 2,
-                 tiles[1] + to_y * (tile_h + 2) + (tile_h + 2) / 2);
-        prv_key(con, SDL_SCANCODE_LSHIFT, false);
-        prv_frames(con, 1);
+        prv_pick_stamp(con, CASES[idx].from, CASES[idx].to);
         snprintf(want, sizeof(want), "Stamp %dx%d", wide, high);
         DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), want);
 
         prv_click(con, view[0] + 2 * tile_w + 1, view[1] + 1 * tile_h + 1);
 
-        // Each cell of the stamp is the sprite at that cell of the picker, or nothing past the
-        // sheet's last; the map holds those and no other tile
+        // Each cell of the stamp is the sprite at that column and row of the sheet; the map
+        // holds those and no other tile
         snprintf(code,
                  sizeof(code),
                  "const cols = %d, left = %d, top = %d, w = %d, h = %d; "
@@ -4131,7 +4183,7 @@ static void test_map_stamps_are_what_the_picker_shows(void)
                  high,
                  tile_w,
                  tile_h);
-        snprintf(want, sizeof(want), "0,%d", idx == 2 ? wide * high - 1 : wide * high);
+        snprintf(want, sizeof(want), "0,%d", wide * high);
         DTR_ASSERT_EQ_STR(prv_js(con, code), want);
         prv_close(con);
     }
@@ -4177,25 +4229,20 @@ static void test_sprite_flags_follow_the_tile_size(void)
     size_t idx;
 
     for (idx = 0; idx < sizeof(TILED) / sizeof(TILED[0]); ++idx) {
-        const int      tile_w     = TILED[idx][0];
-        const int      tile_h     = TILED[idx][1];
-        const int      sheet_cols = TILED[idx][2] / tile_w;
-        const int      grid_cols  = sheet_cols < 16 ? sheet_cols : 16;
-        const int      cell_w     = 160 / grid_cols;
-        const int      cell_h     = (cell_w * tile_h + tile_w / 2) / tile_w;
-        dtr_console_t *con        = prv_open_tiled(tile_w, tile_h, TILED[idx][2], TILED[idx][3]);
-        int            grid[4];
+        const int      tile_w = TILED[idx][0];
+        const int      tile_h = TILED[idx][1];
+        dtr_console_t *con    = prv_open_tiled(tile_w, tile_h, TILED[idx][2], TILED[idx][3]);
         int            flags[4];
+        int            pick_x;
+        int            pick_y;
 
         prv_ctrl(con, SDL_SCANCODE_2);
         prv_frames(con, 1);
-        prv_area(con, "sprGrid", grid);
         prv_area(con, "sprFlags", flags);
 
-        // The overview wraps where the sheet does
-        prv_click(con,
-                  grid[0] + (CHOSEN % grid_cols) * cell_w + cell_w / 2,
-                  grid[1] + (CHOSEN / grid_cols) * cell_h + cell_h / 2);
+        // The sheet strip has the sheet's columns
+        prv_strip_cell(con, "sprGrid", CHOSEN, &pick_x, &pick_y);
+        prv_click(con, pick_x, pick_y);
         DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.sprSel")), CHOSEN);
 
         // The third flag of eight
@@ -4255,44 +4302,68 @@ static void test_sprite_pixels_follow_the_tile_size(void)
     DTR_PASS();
 }
 
-// With more tile columns than the overview has, it shows the sprites in order and wraps sooner
-static void test_sprite_overview_wraps_before_the_sheet(void)
+// Send the mouse wheel: notches away from the user are positive
+static void prv_wheel(dtr_console_t *con, float notches)
+{
+    SDL_Event evt;
+
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type    = SDL_EVENT_MOUSE_WHEEL;
+    evt.wheel.y = notches;
+    dtr_console_event(con, &evt);
+    prv_frames(con, 1);
+}
+
+/*
+ * The sheet strip on a sheet of 32 columns and rows of 4 by 4 sprites: a click chooses the
+ * sprite under it or the block it lies in, the strip scrolls both ways to the sprite chosen,
+ * and Ctrl+wheel zooms it
+ */
+static void test_sprite_strip_picks_scrolls_and_zooms(void)
 {
     dtr_console_t   *con = prv_open_tiled(4, 4, 128, 128);
     int              grid[4];
     char             code[64];
+    int              pos_x;
+    int              pos_y;
     int              fg;
     int              idx;
-    static const int PICKS[][3] = {
-        // overview column and row of the cell, and the sprite chosen when a block is 2 by 2
-        {4, 1, 20}, // sheet column 20 can be chosen, and lies in the block that starts there
-        {5, 1, 20},
-        {4, 3, 20}, // the overview's row 3 is the sheet's row 1, in the block of row 0
-        {4, 2, 4},  // the cell showing 36 is in the sheet's column 4
-        {15, 0, 14},
+    static const int PICKS[][2] = {
+        // the sprite clicked, and the sprite chosen when a block is 2 by 2
+        {20, 20}, // an even column and row: the block starts there
+        {21, 20},
+        {53, 20}, // row 1 is in the block of row 0
+        {36, 4},
+        {31, 30}, // the sheet's last column is in the block of the one before
     };
 
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 1);
     prv_area(con, "sprGrid", grid);
     fg = SDL_atoi(prv_js(con, "config.FG"));
+    // Every column shows, at the largest zoom that lets them
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.stripZoom(), sheetStrip.stripCellW()].join()"),
+                      "3,12");
 
-    // One tile: the cell's own sprite, whatever its column on the sheet
-    prv_click(con, grid[0] + 4 * 10 + 5, grid[1] + 1 * 10 + 5);
+    // One tile: the sprite under the pointer
+    prv_strip_cell(con, "sprGrid", 20, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "20");
-    prv_click(con, grid[0] + 4 * 10 + 5, grid[1] + 3 * 10 + 5);
+    prv_strip_cell(con, "sprGrid", 52, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "52");
 
     // A block of 2 by 2 tiles starts on an even column and row of the sheet
     (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; st.sprSel = 0; 0");
     prv_frames(con, 1);
     for (idx = 0; idx < (int)(sizeof(PICKS) / sizeof(PICKS[0])); ++idx) {
-        prv_click(con, grid[0] + PICKS[idx][0] * 10 + 5, grid[1] + PICKS[idx][1] * 10 + 5);
-        snprintf(code, sizeof(code), "%d", PICKS[idx][2]);
+        prv_strip_cell(con, "sprGrid", PICKS[idx][0], &pos_x, &pos_y);
+        prv_click(con, pos_x, pos_y);
+        snprintf(code, sizeof(code), "%d", PICKS[idx][1]);
         DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), code);
     }
 
-    // Far down the sheet, the overview scrolls to the sprite and outlines it
+    // Far down the sheet, the strip scrolls to the sprite and outlines it
     (void)prv_js(con, "st.sprSizeW = 1; st.sprSizeH = 1; 0");
     prv_tap(con, SDL_SCANCODE_N);
     prv_type(con, "1000");
@@ -4300,17 +4371,44 @@ static void test_sprite_overview_wraps_before_the_sheet(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel + ',' + (st.sprScrollY > 0)"), "1000,true");
     DTR_ASSERT(prv_count_in(con->graphics->overlay, grid, fg) > 0);
-
-    // Sprite 320 is on the sheet's row 10 and the overview's row 20, its top row when scrolled
-    // there
-    for (idx = 1; idx <= 2; ++idx) {
-        (void)prv_js(con, "st.sprSel = 320; st.sprScrollY = 20; 0");
-        (void)prv_js(con,
-                     idx == 1 ? "st.sprSizeW = 1; st.sprSizeH = 1; 0" :
-                                "st.sprSizeW = 2; st.sprSizeH = 2; 0");
-        prv_frames(con, 2);
-        DTR_ASSERT(prv_count_in(con->graphics->overlay, grid, fg) > 0);
+    // ... and the arrow keys take it along: up 31 rows to the top of the sheet
+    for (idx = 0; idx < 31; ++idx) {
+        prv_tap(con, SDL_SCANCODE_UP);
     }
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprSel, st.sprScrollY].join()"), "8,0");
+
+    // The wheel scrolls the strip a row a notch
+    prv_move(con, grid[0] + 5, grid[1] + 5);
+    prv_wheel(con, -2.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprScrollX, st.sprScrollY].join()"), "0,2");
+    prv_wheel(con, 2.0f);
+
+    // Ctrl+wheel over the strip zooms it: at 8x not every column shows, and it scrolls
+    // sideways to the sprite chosen
+    prv_key(con, SDL_SCANCODE_LCTRL, true);
+    prv_wheel(con, 1.0f);
+    prv_key(con, SDL_SCANCODE_LCTRL, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "4,16");
+    (void)prv_js(con, "st.stripZoom = 8; 0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_type(con, "31");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel + ',' + (st.sprScrollX > 0)"), "31,true");
+    prv_strip_cell(con, "sprGrid", 30, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "30");
+    // Shift turns the wheel sideways
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_wheel(con, 100.0f);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprScrollX"), "0");
+
+    // The zoom is kept with the project's editor settings, and the same in the map tab
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripCellW()"), "32");
     prv_close(con);
     DTR_PASS();
 }
@@ -4688,10 +4786,11 @@ static const char *const MAP_REFERENCE =
 // The sprite canvas as it was drawn pixel by pixel: JavaScript for prv_check_view
 static const char *const SPRITE_REFERENCE =
     "(() => { const cv = areas.sprCanvas; const cw = st.sprSizeW * 8, ch = st.sprSizeH * 8; "
+    "const room = Math.max(1, cv.h - (config.CH + 2) * 3 - 4); "
     "const zoom = st.sprZoom > 0 ? st.sprZoom : "
-    "Math.max(1, Math.floor(Math.min(cv.w, cv.h) / Math.max(cw, ch))); "
+    "Math.max(1, Math.floor(Math.min(cv.w - 2, room - 2) / Math.max(cw, ch))); "
     "const ox = cv.x + Math.floor((cv.w - zoom * cw) / 2) + st.sprPanX; "
-    "const oy = cv.y + Math.floor((cv.h - zoom * ch) / 2) + st.sprPanY; "
+    "const oy = cv.y + Math.floor((room - zoom * ch) / 2) + st.sprPanY; "
     "const x0 = Math.max(ox, cv.x), y0 = Math.max(oy, cv.y); "
     "const x1 = Math.min(ox + zoom * cw, cv.x + cv.w), y1 = Math.min(oy + zoom * ch, cv.y + cv.h); "
     "const cols = Math.floor(gfx.sheetW() / 8); "
@@ -4958,9 +5057,9 @@ int main(void)
     DTR_RUN_TEST(test_sprite_pixels_follow_the_tile_size);
     DTR_RUN_TEST(test_png_sheet_follows_the_tile_size);
     DTR_RUN_TEST(test_map_stamps_follow_the_tile_size);
-    DTR_RUN_TEST(test_map_stamps_are_what_the_picker_shows);
+    DTR_RUN_TEST(test_map_stamps_are_what_the_strip_shows);
     DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
-    DTR_RUN_TEST(test_sprite_overview_wraps_before_the_sheet);
+    DTR_RUN_TEST(test_sprite_strip_picks_scrolls_and_zooms);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);
