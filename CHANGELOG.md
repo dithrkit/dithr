@@ -45,10 +45,12 @@
 - The editor's sprite and map tabs have **tool buttons**, small icons for
   the tools, the switches and the one-key changes, so that they can be found
   without knowing the keys. A button shows its name and its key when the
-  pointer is on it, and the keys work as before.
+  pointer is on it, and the keys work as before. The icons are 12 pixels a
+  side, in buttons of 16.
     - Sprite tab, along the bottom of the canvas in place of the three
       shortcut lines: pen, eraser, fill, rectangle, line, circle, select;
-      filled shapes, dither, mirror; flip, rotate; sprite size, play.
+      filled shapes, dither, mirror; flip, rotate; sprite size, play. They
+      take two rows when the canvas is too narrow for one.
     - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
       objects; grid, dimmed layers, auto-tile, minimap.
 - The editor's map tab lists the **recently used tiles** and stamps below

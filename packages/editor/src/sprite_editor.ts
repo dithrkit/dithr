@@ -50,7 +50,7 @@ import {
     scrollCells,
 } from './layout.js';
 import type { Shell } from './layout.js';
-import { ICONS, TOOL_BTN, drawToolTip, drawToolbar, toolbarW, updateToolbar } from './toolbar.js';
+import { ICONS, drawToolTip, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
 import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
@@ -118,17 +118,14 @@ const SPR_BAR: Toolbar = [
     { id: 'play', icon: ICONS.play, tip: 'Play animation (P)' },
 ];
 
-/** Room the tool buttons take along the bottom of the canvas. */
-const TOOLS_H = TOOL_BTN + 2;
-
-/** The tool buttons' rect: centred along the bottom of the canvas. */
+/** The tool buttons' rect: centred along the bottom of the canvas, in two rows when it is narrow. */
 function toolsRect(canvas: DithrRect): DithrRect {
-    const width = toolbarW(SPR_BAR);
+    const { w, h } = toolbarSize(SPR_BAR, canvas.w - 4);
     return {
-        x: canvas.x + Math.max(0, Math.floor((canvas.w - width) / 2)),
-        y: canvas.y + canvas.h - TOOLS_H,
-        w: width,
-        h: TOOL_BTN,
+        x: canvas.x + Math.max(0, Math.floor((canvas.w - w) / 2)),
+        y: canvas.y + canvas.h - h - 2,
+        w,
+        h,
     };
 }
 
@@ -516,7 +513,7 @@ function computeLayout() {
     const { tw: cw, th: ch } = canvasTileSize();
 
     // The sprite fits, and is centred in, the canvas above the tool buttons
-    const roomH = Math.max(1, canvas.h - TOOLS_H - 4);
+    const roomH = Math.max(1, canvas.h - (toolsRect(canvas).h + 2) - 4);
     const autoZoom = Math.max(1, Math.floor(Math.min(canvas.w - 2, roomH - 2) / Math.max(cw, ch)));
     const zoom = st.sprZoom > 0 ? st.sprZoom : autoZoom;
     const canvasPixW = zoom * cw;
@@ -980,7 +977,7 @@ export function updateSpriteEditor(dt: number) {
     const hit =
         st.sprGoto || st.sprPalEdit || st.sprPalRemove
             ? null
-            : updateToolbar('sprTools', SPR_BAR, tools.x, tools.y);
+            : updateToolbar('sprTools', SPR_BAR, tools.x, tools.y, null, tools.w);
 
     // A press belongs to the panel it starts on: a stroke keeps going when the
     // pointer leaves the canvas, and a drag from another panel does not paint.
@@ -2267,7 +2264,7 @@ export function drawSpriteEditor() {
 
     // ── Tool buttons (along the bottom of the canvas) ──
     const tools = toolsRect(canvas);
-    drawToolbar('sprTools', SPR_BAR, tools.x, tools.y, toolLit);
+    drawToolbar('sprTools', SPR_BAR, tools.x, tools.y, toolLit, tools.w);
 
     // ── The sprite under the pointer in the sheet strip, enlarged ──
     if (!st.sprPalEdit && !st.sprPalRemove && !st.sprGoto) drawStripHover(shell, scroll);

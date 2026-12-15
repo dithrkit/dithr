@@ -4708,6 +4708,29 @@ static void test_tool_buttons(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(toolbar.toolTip)"), "null");
 
+    // A canvas too narrow for the row has the buttons in two, the tools over the rest,
+    // and the sprite is fitted above them
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[areas['sprTools:pen'].w, areas['sprTools:play'].y - "
+                             "areas['sprTools:pen'].y].join()"),
+                      "16,0");
+    (void)prv_js(con, "st.sideW = 400; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprCanvas", canvas);
+    prv_area(con, "sprTools:play", btn);
+    DTR_ASSERT(btn[0] + btn[2] <= canvas[0] + canvas[2]);
+    DTR_ASSERT(btn[1] + btn[3] <= canvas[1] + canvas[3]);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[areas['sprTools:select'].y - areas['sprTools:pen'].y, "
+                             "areas['sprTools:filled'].y - areas['sprTools:pen'].y, "
+                             "areas['sprTools:play'].y - areas['sprTools:filled'].y].join()"),
+                      "0,17,0");
+    prv_click_button(con, "sprTools:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "true");
+    prv_click_button(con, "sprTools:play");
+    (void)prv_js(con, "st.sideW = 320; 0");
+    prv_frames(con, 2);
+
     // A prompt has the tab: its buttons take no press and show no tip
     prv_tap(con, SDL_SCANCODE_N);
     prv_frames(con, 2);
