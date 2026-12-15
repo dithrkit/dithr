@@ -365,6 +365,16 @@ static void prv_ctrl(dtr_console_t *con, SDL_Scancode code)
 }
 
 /*
+ * Open the map tab with the view at zoom 1, which the map tests' places are
+ * worked out for; test_map_opens_with_larger_tiles covers the zoom it opens at.
+ */
+static void prv_map_tab(dtr_console_t *con)
+{
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con, "st.mapZoom = 1; 0");
+}
+
+/*
  * Type text the way a keyboard sends it, one character a frame: the key goes
  * down, the text arrives, the key comes up. Letters and digits have a key;
  * anything else arrives as text only.
@@ -696,7 +706,7 @@ static void test_tabs_switch_by_key_and_click(void)
     dtr_console_t *con = prv_open();
     int            tab[4];
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
     prv_ctrl(con, SDL_SCANCODE_5);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "4");
@@ -817,7 +827,7 @@ static void test_map_resize(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.mapResizeMode, st.mapResizeW, st.mapResizeH, st.mapResizeField].join()"),
@@ -861,7 +871,7 @@ static void test_map_rename_layer(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_tap(con, SDL_SCANCODE_F2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRenameMode"), "true");
     (void)prv_js(con, "globalThis.before = st.mapRenameTxt");
@@ -1689,7 +1699,7 @@ static void test_unreadable_files_are_not_saved_over(void)
     con = prv_open_written();
 
     // The map tab makes an empty map to show; then an edit to each asset
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width()"), "64");
     (void)prv_js(con,
@@ -1768,7 +1778,7 @@ static void test_hex_files_ending_in_a_newline_load(void)
     prv_ctrl(con, SDL_SCANCODE_Z);
     prv_ctrl(con, SDL_SCANCODE_Y);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "false");
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_Z);
     prv_ctrl(con, SDL_SCANCODE_Y);
@@ -1868,7 +1878,7 @@ static void test_saving(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
                       "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200,\"stripH\":0,"
-                      "\"stripZoom\":0,\"mapRecent\":[],\"popOut\":false,"
+                      "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"popOut\":false,"
                       "\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
@@ -2908,7 +2918,7 @@ static void test_map_slow_drag_pans(void)
     int            pos_y;
     int            step;
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 1);
     prv_area(con, "mapView", view);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX, st.mapCamY, st.mapZoom].join()"), "0,0,1");
@@ -2940,7 +2950,7 @@ static void test_map_hover_tile(void)
     char           want[32];
     const char    *hover = "[st.mapHoverX, st.mapHoverY].join()";
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 1);
     prv_area(con, "mapView", view);
 
@@ -3003,7 +3013,7 @@ static void test_levels_have_their_own_files(void)
         con->running = true;
         prv_frames(con, 3);
     }
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha");
 
     // + New level: Ctrl+L, Down, Enter
@@ -3147,7 +3157,7 @@ static void test_map_object_delete_undo(void)
     const char    *objs = "JSON.stringify(map.layerObjects(1).map(function (o) { return "
                           "[o.name, o.x, o.gid, o.props.k]; }))";
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
     (void)prv_js(con,
                  "map.addObject(1, {name: 'A', x: 16, y: 16, w: 16, h: 16, gid: 3, "
@@ -3196,7 +3206,7 @@ static void test_map_float_undo(void)
     const char    *tiles = "[map.get(2, 2, 0), map.get(3, 2, 0), map.get(6, 5, 0), "
                            "map.get(7, 5, 0)].join()";
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 1);
     prv_area(con, "mapView", view);
     x_2 = view[0] + 2 * 8 + 4;
@@ -3353,7 +3363,7 @@ static void test_reload_clears_undo(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sget(0, 0)"), "3");
 
     // Map: a tile drawn, saved, the level file changed
-    prv_ctrl(editor, SDL_SCANCODE_3);
+    prv_map_tab(editor);
     prv_frames(editor, 1);
     prv_area(editor, "mapView", view);
     (void)prv_js(editor, "st.mapTool = 0; st.mapTile = 4; 0");
@@ -3419,7 +3429,7 @@ static void test_undo_history_is_bounded(void)
     (void)prv_js(con, "st.buf = ['']; st.undoStack = []; st.redoStack = []; 0");
 
     // Map: a fill of the whole layer is 60000 edits; two do not both stay
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 1);
     prv_area(con, "mapView", view);
     prv_tap(con, SDL_SCANCODE_F);
@@ -3794,7 +3804,7 @@ static void test_resize_undo_with_a_narrow_layer(void)
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "4x2");
 
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
@@ -3826,7 +3836,7 @@ static void test_map_draw_shows_the_tile_the_game_draws(void)
     int            view[4];
 
     con = prv_open();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     (void)prv_js(con, COUNT);
     prv_frames(con, 2);
     DTR_ASSERT(SDL_atoi(prv_js(con, "globalThis.drawn")) > 0);
@@ -3834,7 +3844,7 @@ static void test_map_draw_shows_the_tile_the_game_draws(void)
 
     con = prv_open_project(
         "{\"code\": \"dist/main.js\", \"sprites\": {\"tileW\": 16, \"tileH\": 16}}");
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     (void)prv_js(con,
                  "for (let y = 0; y < 16; y++) for (let x = 16; x < 32; x++) gfx.sset(x, y, 5); "
                  "map.set(0, 0, 2, 0); map.set(1, 0, 1, 0); 0");
@@ -3915,7 +3925,7 @@ static void test_map_tile_ids_follow_the_tile_size(void)
         int            pick_y;
         char           code[400];
 
-        prv_ctrl(con, SDL_SCANCODE_3);
+        prv_map_tab(con);
         prv_frames(con, 1);
         prv_area(con, "mapView", view);
 
@@ -4011,7 +4021,7 @@ static void test_png_sheet_follows_the_tile_size(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetW() + 'x' + gfx.sheetH()"), "112x32");
 
     // The map: tile 9 is the third of the strip's second row of seven
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 1);
     prv_area(con, "mapView", view);
     prv_strip_cell(con, "mapTiles", CHOSEN, &pick_x, &pick_y);
@@ -4075,7 +4085,7 @@ static void test_map_stamps_follow_the_tile_size(void)
     int            view[4];
 
     con = prv_open_wide();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 1);
     prv_area(con, "mapView", view);
 
@@ -4152,7 +4162,7 @@ static void test_map_stamps_are_what_the_strip_shows(void)
         char           code[640];
         char           want[32];
 
-        prv_ctrl(con, SDL_SCANCODE_3);
+        prv_map_tab(con);
         prv_frames(con, 1);
         prv_area(con, "mapView", view);
         prv_pick_stamp(con, CASES[idx].from, CASES[idx].to);
@@ -4199,7 +4209,7 @@ static void test_map_objects_snap_to_the_tile_size(void)
     int                      view[4];
 
     con = prv_open_wide();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
     (void)prv_js(con, "st.mapLayer = 1; st.mapTool = 5; 0");
     prv_frames(con, 2);
@@ -4405,7 +4415,7 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprScrollX"), "0");
 
     // The zoom is kept with the project's editor settings, and the same in the map tab
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripCellW()"), "32");
     prv_close(con);
@@ -4584,7 +4594,7 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
 
     // The map tab: a click chooses a tile and closes the view
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
@@ -4741,7 +4751,7 @@ static void test_tool_buttons(void)
     prv_frames(con, 2);
 
     // The map tab: tools, then switches, below the layer list; their tips open below them
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     prv_click_button(con, "mapTools:fill");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "2");
@@ -4790,7 +4800,7 @@ static void test_map_recent_tiles(void)
     int            pos_y;
     int            tile;
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     prv_area(con, "mapView", view);
     prv_area(con, "mapRecent", list);
@@ -4866,6 +4876,48 @@ static void test_map_recent_tiles(void)
     DTR_PASS();
 }
 
+// The map view opens with tiles large enough to see and to hit, and keeps the zoom chosen
+static void test_map_opens_with_larger_tiles(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // 8-pixel tiles open at 3x, 24 pixels; Home goes back there
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "2");
+    // The zoom chosen is kept with the editor's settings
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"mapZoom\":1") != NULL);
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
+    prv_close(con);
+
+    // ... and read back; one that is no zoom is not
+    prv_save(".dithr/editor.json", "{\"mapZoom\":2}");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "2");
+    prv_close(con);
+    prv_save(".dithr/editor.json", "{\"mapZoom\":9}");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
+    prv_close(con);
+
+    // Larger tiles open at a smaller zoom: 12 by 8 at 2x, 16 by 16 at 1x
+    con = prv_open_tiled(12, 8, 48, 32);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "2");
+    prv_close(con);
+    con = prv_open_tiled(16, 16, 64, 64);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "1");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -4883,7 +4935,7 @@ static void test_sheet_smaller_than_a_tile(void)
                "if (gfx.sget(x, y)) lit++; lit + ',' + st.sprSel"),
         "0,0");
     // The map tab has no tiles to pick, and keeps running
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 1);
@@ -4904,7 +4956,7 @@ static void test_failed_level_is_not_listed(void)
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     (void)prv_js(con, "map.create = () => false; 0");
     prv_ctrl(con, SDL_SCANCODE_L);
     prv_tap(con, SDL_SCANCODE_DOWN);
@@ -4971,7 +5023,7 @@ static void test_layer_removal_undo(void)
     int            btn_x;
     int            btn_y;
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layerType(1)"), "objectgroup");
     (void)prv_js(con,
@@ -5266,7 +5318,7 @@ static void test_map_view_pixels_at_zoom(void)
     int            view[4];
 
     con = prv_open_lamplighter();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     (void)prv_js(con,
                  "map.addLayer('top'); map.addLayer('hidden'); "
                  "for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
@@ -5361,7 +5413,7 @@ static void test_perf_report(void)
     con = prv_open();
 
     // The map tab on a map as large as the screen shows: 128x128, two layers, all tiles set
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     (void)prv_js(con,
                  "map.resize(128, 128); map.addLayer('b'); "
                  "for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) "
@@ -5418,7 +5470,7 @@ static void test_perf_report(void)
 
     // Lamplighter: the map view at each zoom, and the sprite canvas at its default zoom
     con = prv_open_lamplighter();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_map_tab(con);
     (void)prv_js(con,
                  "map.addLayer('top'); for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
                  "map.set(x, y, 7 + (x + y) % 5, 2); st.mapCamX = 0; st.mapCamY = 0; 0");
@@ -5517,6 +5569,7 @@ int main(void)
     DTR_RUN_TEST(test_sheet_view);
     DTR_RUN_TEST(test_tool_buttons);
     DTR_RUN_TEST(test_map_recent_tiles);
+    DTR_RUN_TEST(test_map_opens_with_larger_tiles);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

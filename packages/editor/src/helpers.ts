@@ -2,6 +2,8 @@
 
 import { st } from './state.js';
 import {
+    MAP_OPEN_TILE,
+    MAP_ZOOM_MAX,
     SCROLL_MARGIN,
     BRACKET_PAIRS,
     TAB_CODE,
@@ -51,6 +53,16 @@ export function handleTabSwitch() {
         return true;
     }
     return false;
+}
+
+/**
+ * The zoom the map view opens at and Home goes back to: the largest at which
+ * a tile is MAP_OPEN_TILE pixels or less, so that an 8-pixel tile is as easy
+ * to see and to hit as it is in the sheet strip.
+ */
+export function mapOpenZoom(): number {
+    const tile = Math.max(tileW(), tileH(), 1);
+    return clamp(Math.floor(MAP_OPEN_TILE / tile), 1, MAP_ZOOM_MAX);
 }
 
 export function status(text: string, sec = 3) {
