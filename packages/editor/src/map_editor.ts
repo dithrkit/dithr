@@ -1,10 +1,10 @@
 // ─── Map editor ──────────────────────────────────────────────────────────────
 //
-// Layout (640×360):
+// Layout:
 //   Row 0         : tab bar (shared drawTabBar)
-//   Left panel    : map viewport with tile painting
-//   Right panel   : tile picker (spritesheet as palette)
-//   Bottom strip  : layer selector, info, grid toggle
+//   Left panel    : layer list
+//   Right panel   : map viewport with tile painting
+//   Bottom strip  : the sprite sheet, to choose tiles from (sheet_strip.ts)
 //
 
 import { readText, writeText } from './fileio.js';
@@ -40,17 +40,21 @@ import {
 } from './config.js';
 import { clamp, modKey, status, tileW, tileH } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
+import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
 import {
-    tabLayout,
-    dialog,
-    inRect,
-    fillRect,
-    beginContent,
-    endContent,
-    cellList,
-    cellSpan,
-    scrollCells,
-} from './layout.js';
+    drawStrip,
+    outlineInStrip,
+    overStrip,
+    sheetCols as stripCols,
+    showInStrip,
+    sheetRows as stripRows,
+    stripBlock,
+    stripClip,
+    stripKey,
+    stripNode,
+    updateStrip,
+} from './sheet_strip.js';
+import type { StripScroll } from './sheet_strip.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
@@ -70,13 +74,10 @@ const TOOL_RECT = 3;
 const TOOL_SEL = 4;
 const TOOL_OBJ = 5;
 
-const MAP_PICKER_W = 130; // right panel width, including its 1px left margin
-
-/** A cell of the tile picker: the tile and a 1px margin around it. */
-const pickCellW = (): number => tileW() + 2;
-const pickCellH = (): number => tileH() + 2;
-/** Tiles per row of the picker; at least one, even if a tile is wider than the panel. */
-const pickCols = (): number => Math.max(1, Math.floor(MAP_PICKER_W / pickCellW()));
+/** Characters of a layer's name the layer list shows. */
+const LAYER_NAME_MAX = 14;
+/** Width of the left panel: a layer's eye, its name and a margin. */
+const sideW = (): number => (LAYER_NAME_MAX + 2) * CW + 4;
 const layerRowH = (): number => CH + 2; // a row of the layer list, in the editor's font
 
 const ZOOM_LEVELS = [1, 2, 3, 4];
@@ -102,11 +103,11 @@ const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(100, MAP_HIST_MAX_WEI
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
-// The map viewport (`view`) fills the left; the right panel holds the tile
-// picker (`picker`) above the layer list (`layerPanel`), whose height follows
-// the number of layers. The picker's `tiles` show whole rows of the sheet and
-// scroll. The `minimap` lies over the bottom-left corner of the
-// viewport and is hidden, so its rect is empty, when it is switched off.
+// The left panel (`side`) holds the layer list (`layerPanel`), whose height
+// follows the number of layers; the map viewport (`view`) fills the rest, above
+// the sheet strip (`strip`), which tiles are chosen from. The `minimap` lies
+// over the bottom-left corner of the viewport and is hidden, so its rect is
+// empty, when it is switched off.
 
 const MINIMAP_MAX_W = 64;
 const MINIMAP_MAX_H = 48;
@@ -125,52 +126,49 @@ function mapShell(layerCount: number) {
     const mmW = Math.max(Math.floor(mw * mmScale), 8);
     const mmH = Math.max(Math.floor(mh * mmScale), 6);
     const mmOff = !st.mapMinimap || mw <= 0 || mh <= 0;
-    const pickRows = Math.ceil(sheetTileCount() / pickCols());
-    const pickCell = pickCellH();
     return tabLayout(
-        `map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${pickRows}:${pickCell}`,
+        `map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${sideW()}:${stripKey()}`,
         FOOT_H,
         () => ({
-            dir: 'row',
+            dir: 'col',
             children: [
                 {
-                    id: 'view',
+                    dir: 'row',
                     grow: 1,
                     children: [
                         {
-                            id: 'minimap',
-                            position: 'absolute',
-                            left: MINIMAP_MARGIN,
-                            bottom: MINIMAP_MARGIN,
-                            w: mmW,
-                            h: mmH,
-                            hidden: mmOff,
-                        },
-                    ],
-                },
-                { w: 1 },
-                {
-                    dir: 'col',
-                    w: MAP_PICKER_W - 1,
-                    children: [
-                        {
-                            id: 'picker',
+                            id: 'side',
                             dir: 'col',
+                            w: sideW(),
+                            children: [{ id: 'layerPanel', h: layerPanelH }],
+                        },
+                        { w: 1 },
+                        {
+                            id: 'view',
                             grow: 1,
                             children: [
                                 {
-                                    ...cellList('tiles', 'col', pickRows, pickCell),
-                                    basis: 0,
-                                    grow: 1,
+                                    id: 'minimap',
+                                    position: 'absolute',
+                                    left: MINIMAP_MARGIN,
+                                    bottom: MINIMAP_MARGIN,
+                                    w: mmW,
+                                    h: mmH,
+                                    hidden: mmOff,
                                 },
                             ],
                         },
-                        { id: 'layerPanel', h: layerPanelH },
                     ],
                 },
+                stripNode(),
             ],
         }),
     );
+}
+
+/** Where the map tab has scrolled the sheet strip to, read from and written back to the state. */
+function stripScroll(): StripScroll {
+    return { x: st.mapPickScrollX, y: st.mapPickScrollY };
 }
 
 /** The map viewport; it does not depend on the layer count. */
@@ -429,12 +427,9 @@ function tileUnderPointer() {
     return at ? { x: at.col, y: at.row } : null;
 }
 
-/**
- * The sprite a cell of the stamp rectangle is. The rectangle is of picker cells, the grid the
- * person dragged over (pickCols() wide), not of the sheet's own columns.
- */
+/** The sprite at a column and row of the sheet, which the stamp rectangle is in. */
 function stampIndex(col: number, row: number): number {
-    return row * pickCols() + col;
+    return row * stripCols() + col;
 }
 
 /** Paint stamp pattern at tile position (tx,ty). Uses mapStampRect for multi-tile. */
@@ -451,7 +446,6 @@ function paintStamp(tx: number, ty: number) {
     for (let dy = 0; dy < stampH; dy++) {
         for (let dx = 0; dx < stampW; dx++) {
             const sprIdx = stampIndex(sr.x0 + dx, sr.y0 + dy);
-            // The picker's last row may stop short of the stamp
             if (sprIdx >= sheetCount) continue;
             paintTile(tx + dx, ty + dy, sprToTile(sprIdx));
         }
@@ -878,13 +872,12 @@ export function updateMapEditor() {
     }
 
     const sw = gfx.sheetW();
-    const sh = gfx.sheetH();
     const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
-    const sheetCount = sheetCols > 0 ? sheetCols * Math.floor(sh / tileH()) : 0;
     const tsw = tileSizeW();
     const tsh = tileSizeH();
     const layers = map.layers();
-    const { view, minimap, picker, tiles, layerPanel } = mapShell(layers.length);
+    const shell = mapShell(layers.length);
+    const { view, minimap, layerPanel } = shell;
 
     // A press belongs to the panel it starts on. The minimap sits on the view,
     // so it is asked first and takes presses that land on it.
@@ -896,7 +889,7 @@ export function updateMapEditor() {
         !mBtn && (st.mapLastPenX >= 0 || mapHist.pending.length > 0 || st.mapSelAnchor !== null);
 
     // ── Zoom (Ctrl+wheel or +/-) ──
-    if (ctrl && wheel !== 0) {
+    if (ctrl && wheel !== 0 && !overStrip(shell)) {
         let zi = ZOOM_LEVELS.indexOf(st.mapZoom);
         if (zi < 0) zi = 0;
         zi = clamp(zi + (wheel > 0 ? 1 : -1), 0, ZOOM_LEVELS.length - 1);
@@ -971,7 +964,7 @@ export function updateMapEditor() {
     if (ui.press('mapLayers', layerPanel).pressed) {
         if (layerRow) {
             const layerIdx = layerRow.row;
-            const eyeX = picker.x + 2;
+            const eyeX = layerPanel.x + 2;
             if (mx >= eyeX && mx < eyeX + CW * 2) {
                 ensureLayerVis(layers.length);
                 st.mapLayerVis[layerIdx] = !st.mapLayerVis[layerIdx];
@@ -987,7 +980,7 @@ export function updateMapEditor() {
         }
         const btnY = layerPanelY + layers.length * layerRowH() + 2;
         if (my >= btnY && my < btnY + layerRowH()) {
-            if (mx >= picker.x + 2 && mx < picker.x + 2 + CW * 3 && layers.length < 8) {
+            if (mx >= layerPanel.x + 2 && mx < layerPanel.x + 2 + CW * 3 && layers.length < 8) {
                 const name = `Layer ${layers.length}`;
                 const newIdx = map.addLayer(name);
                 if (newIdx >= 0) {
@@ -997,8 +990,8 @@ export function updateMapEditor() {
                     status('Layer added');
                 }
             } else if (
-                mx >= picker.x + 2 + CW * 4 &&
-                mx < picker.x + 2 + CW * 7 &&
+                mx >= layerPanel.x + 2 + CW * 4 &&
+                mx < layerPanel.x + 2 + CW * 7 &&
                 layers.length > 1
             ) {
                 const ri = st.mapLayer;
@@ -1045,29 +1038,25 @@ export function updateMapEditor() {
             st.mapTile = tileToSpr(raw);
             st.mapTool = TOOL_PEN;
             st.mapStampRect = null;
+            // The sheet strip shows the tile picked
+            const shown = stripScroll();
+            showInStrip(shell, shown, st.mapTile);
+            st.mapPickScrollX = shown.x;
+            st.mapPickScrollY = shown.y;
             status(`Picked sprite ${st.mapTile}`);
         }
     }
 
-    // ── Tile picker interaction ──
-    if (!ctrl) {
-        st.mapPickScrollY = scrollCells('mapPick', tiles, 'col', pickCellH(), st.mapPickScrollY);
-    }
-
-    const pick = ui.press('mapTiles', tiles);
-    const picked = ui.cell(tiles, pickCellW(), pickCellH(), {
-        firstRow: st.mapPickScrollY,
-        cols: pickCols(),
-        count: sheetCount,
-    });
+    // ── Sheet strip: scroll, zoom, click to choose a tile, Shift+drag for a stamp ──
+    const scroll = stripScroll();
+    const { press: pick, cell: picked } = updateStrip('mapTiles', shell, scroll);
+    st.mapPickScrollX = scroll.x;
+    st.mapPickScrollY = scroll.y;
     if (pick.pressed && picked) {
-        const idx = picked.index;
-        if (shift && sheetCols > 0) {
-            const col = idx % pickCols();
-            const row = Math.floor(idx / pickCols());
-            st.mapStampAnchor = { x: col, y: row };
+        if (shift) {
+            st.mapStampAnchor = { x: picked.col, y: picked.row };
         } else {
-            st.mapTile = idx;
+            st.mapTile = picked.index;
             st.mapStampRect = null;
             st.mapStampAnchor = null;
         }
@@ -1075,8 +1064,7 @@ export function updateMapEditor() {
 
     // Stamp drag
     if (pick.held && st.mapStampAnchor && sheetCols > 0 && picked) {
-        const col = picked.index % pickCols();
-        const row = Math.floor(picked.index / pickCols());
+        const { col, row } = picked;
         st.mapStampRect = {
             x0: Math.min(st.mapStampAnchor.x, col),
             y0: Math.min(st.mapStampAnchor.y, row),
@@ -1824,7 +1812,8 @@ export function drawMapEditor() {
     const tsw = tileSizeW();
     const tsh = tileSizeH();
     const layers = map.layers();
-    const { view, minimap, picker, tiles, layerPanel, footer } = mapShell(layers.length);
+    const shell = mapShell(layers.length);
+    const { view, minimap, side, layerPanel, footer } = shell;
     const visCols = Math.ceil(view.w / tsw) + 1;
     const visRows = Math.ceil(view.h / tsh) + 1;
     const tw = tileW();
@@ -2076,78 +2065,48 @@ export function drawMapEditor() {
         gfx.rect(vx0, vy0, Math.min(vx1, mmX + mmW - 1), Math.min(vy1, mmY + mmH - 1), FG);
     }
 
-    // ── Right panel: tile picker + layer panel ──
-    const layerPanelY = layerPanel.y;
-    const panelRight = layerPanel.x + layerPanel.w - 1;
-
-    // Tile picker
-    fillRect(picker, GUTBG);
-
+    // ── Sheet strip: the tile or stamp chosen is outlined ──
+    const scroll = stripScroll();
+    drawStrip(shell, scroll);
     if (sheetCols > 0) {
-        const pcw = pickCellW();
-        const pch = pickCellH();
-        const pcols = pickCols();
-        const pickRows = Math.ceil(sheetCount / pcols);
-        const visPickRows = cellSpan(tiles, 'col', pch).vis;
-        const shownRows = Math.max(0, Math.min(visPickRows, pickRows - st.mapPickScrollY));
-        // One content window for the rows that are whole, one for a last row that is not
-        const lastCells = sheetCount - (pickRows - 1) * pcols;
-        const lastShown = shownRows > 0 && st.mapPickScrollY + shownRows === pickRows;
-        const partial = lastShown && lastCells < pcols;
-        const wholeRows = partial ? shownRows - 1 : shownRows;
-        const pickW = pcols * pcw;
-        if (wholeRows > 0) {
-            beginContent({ x: tiles.x, y: tiles.y, w: pickW, h: wholeRows * pch });
-        }
-        if (partial) {
-            const win = {
-                x: tiles.x,
-                y: tiles.y + wholeRows * pch,
-                w: lastCells * pcw,
-                h: pch,
-            };
-            // The window of the whole rows is closed before this one opens
-            if (wholeRows > 0) {
-                for (let r = 0; r < wholeRows; r++) drawPickerRow(tiles, r, sheetCols, sheetCount);
-                endContent();
-            }
-            beginContent(win);
-            drawPickerRow(tiles, wholeRows, sheetCols, sheetCount);
-            endContent();
-        } else if (wholeRows > 0) {
-            for (let r = 0; r < wholeRows; r++) drawPickerRow(tiles, r, sheetCols, sheetCount);
-            endContent();
-        }
-        for (let r = 0; r < shownRows; r++) {
-            for (let c = 0; c < pcols; c++) {
-                const idx = (r + st.mapPickScrollY) * pcols + c;
-                if (idx >= sheetCount) break;
-                const dx = tiles.x + c * pcw;
-                const dy = tiles.y + r * pch;
-                // Auto-tile group indicator
-                if (st.mapAutoTile && getAutoGroup(idx) >= 0) {
-                    gfx.pset(dx + pcw - 2, dy + 1, UI_GREEN);
-                }
-                // Highlight current tile or stamp selection
-                let inStamp = false;
-                if (st.mapStampRect && sheetCols > 0) {
-                    const col = idx % pcols;
-                    const row = Math.floor(idx / pcols);
-                    inStamp =
-                        col >= st.mapStampRect.x0 &&
-                        col <= st.mapStampRect.x1 &&
-                        row >= st.mapStampRect.y0 &&
-                        row <= st.mapStampRect.y1;
-                }
-                if (idx === st.mapTile || inStamp) {
-                    gfx.rect(dx, dy, dx + pcw - 1, dy + pch - 1, inStamp ? UI_BLUE : FG);
+        // Auto-tile group indicator: a dot in the sprite's top-right corner
+        if (st.mapAutoTile) {
+            const { stripTiles } = shell;
+            stripClip(shell);
+            for (let row = scroll.y; row < stripRows(); row++) {
+                if (stripBlock(shell, scroll, scroll.x, row).y >= stripTiles.y + stripTiles.h)
+                    break;
+                for (let col = scroll.x; col < sheetCols; col++) {
+                    const cell = stripBlock(shell, scroll, col, row);
+                    if (cell.x >= stripTiles.x + stripTiles.w) break;
+                    if (getAutoGroup(row * sheetCols + col) < 0) continue;
+                    gfx.rectfill(
+                        cell.x + cell.w - 4,
+                        cell.y + 1,
+                        cell.x + cell.w - 2,
+                        cell.y + 3,
+                        UI_GREEN,
+                    );
                 }
             }
+            gfx.clip();
+        }
+        const stamp = st.mapStampRect;
+        if (stamp) {
+            const w = stamp.x1 - stamp.x0 + 1;
+            const h = stamp.y1 - stamp.y0 + 1;
+            outlineInStrip(shell, scroll, stamp.x0, stamp.y0, w, h, UI_BLUE);
+        } else {
+            const col = st.mapTile % sheetCols;
+            outlineInStrip(shell, scroll, col, Math.floor(st.mapTile / sheetCols));
         }
     }
 
-    // Separator
-    gfx.line(layerPanel.x, layerPanelY, panelRight, layerPanelY, SEPC);
+    // ── Left panel: the layer list ──
+    const layerPanelY = layerPanel.y;
+    const panelRight = layerPanel.x + layerPanel.w - 1;
+    fillRect(side, GUTBG);
+    gfx.line(side.x + side.w, side.y, side.x + side.w, side.y + side.h - 1, SEPC);
 
     // Layer panel
     gfx.rectfill(
@@ -2163,18 +2122,18 @@ export function drawMapEditor() {
         const isActive = i === st.mapLayer;
         if (isActive) gfx.rectfill(layerPanel.x, ly, panelRight, ly + layerRowH() - 1, SELBG);
         const vis = st.mapLayerVis[i];
-        gfx.print(vis ? '*' : '-', picker.x + 2, ly + 1, vis ? FG : UI_DARK_GREY);
+        gfx.print(vis ? '*' : '-', layerPanel.x + 2, ly + 1, vis ? FG : UI_DARK_GREY);
         let name = layers[i] || `Layer ${i}`;
         const isObj = isObjectLayer(i);
         if (isObj) name = `\u25A1${name}`;
-        if (name.length > 14) name = `${name.slice(0, 13)}\u2026`;
-        gfx.print(name, picker.x + 2 + CW * 2, ly + 1, isActive ? FG : UI_LIGHT_GREY);
+        if (name.length > LAYER_NAME_MAX) name = `${name.slice(0, LAYER_NAME_MAX - 1)}\u2026`;
+        gfx.print(name, layerPanel.x + 2 + CW * 2, ly + 1, isActive ? FG : UI_LIGHT_GREY);
     }
 
     // Add/remove layer buttons
     const btnY = layerPanelY + 1 + layers.length * layerRowH() + 1;
-    gfx.print('[+]', picker.x + 2, btnY, layers.length < 8 ? FG : UI_DARK_GREY);
-    gfx.print('[-]', picker.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : UI_DARK_GREY);
+    gfx.print('[+]', layerPanel.x + 2, btnY, layers.length < 8 ? FG : UI_DARK_GREY);
+    gfx.print('[-]', layerPanel.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : UI_DARK_GREY);
 
     // ── Footer ──
     const footY = footer.y;
@@ -2235,22 +2194,6 @@ function minimapRuns(mmW: number, mmH: number, mw: number, mh: number): number[]
         }
     }
     return miniRuns;
-}
-
-/** Draw one row of the tile picker's sprites, in the content window that is open. */
-function drawPickerRow(tiles: DithrRect, r: number, sheetCols: number, sheetCount: number): void {
-    const tw = tileW();
-    const th = tileH();
-    const pcw = pickCellW();
-    const pch = pickCellH();
-    const pcols = pickCols();
-    for (let c = 0; c < pcols; c++) {
-        const idx = (r + st.mapPickScrollY) * pcols + c;
-        if (idx >= sheetCount) break;
-        const srcX = (idx % sheetCols) * tw;
-        const srcY = Math.floor(idx / sheetCols) * th;
-        gfx.sspr(srcX, srcY, tw, th, tiles.x + c * pcw, tiles.y + r * pch, pcw, pch);
-    }
 }
 
 /** Fill and outline a dialog box. */
