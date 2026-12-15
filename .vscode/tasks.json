@@ -60,17 +60,22 @@
     {
       "label": "Watch Example TS",
       "type": "shell",
-      "command": "{ [ -x node_modules/.bin/esbuild ] || npm install; } && npm run build -- --watch=forever",
+      "command": "{ [ -x node_modules/.bin/esbuild ] || npm install; } && npm run build -- --watch=forever --abs-paths=log",
       "windows": {
-        "command": "if (-not (Test-Path node_modules/.bin/esbuild.cmd)) { npm install }; npm run build -- --watch=forever"
+        "command": "if (-not (Test-Path node_modules/.bin/esbuild.cmd)) { npm install }; npm run build -- --watch=forever --abs-paths=log"
       },
       "options": { "cwd": "${workspaceFolder}/${input:Example}" },
       "isBackground": true,
       "problemMatcher": {
         "owner": "esbuild",
-        "pattern": { "regexp": "^✘ \\[ERROR\\] (.*)$", "message": 1 },
+        "fileLocation": "absolute",
+        "pattern": [
+          { "regexp": "^[✘▲] \\[(ERROR|WARNING)\\] (.*)$", "severity": 1, "message": 2 },
+          { "regexp": "^$" },
+          { "regexp": "^    (\\S.*?):(\\d+):(\\d+):$", "file": 1, "line": 2, "column": 3 }
+        ],
         "background": {
-          "activeBegin": true,
+          "activeOnStart": true,
           "beginsPattern": "\\[watch\\] build started",
           "endsPattern": "\\[watch\\] build finished"
         }
@@ -120,6 +125,29 @@
         "command": "& \"build/${input:NativeDevBuild}/$(if ('${input:NativeDevBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" \"${workspaceFolder}/${input:Example}/cart.json\""
       },
       "dependsOn": ["Build (Native Dev)", "Watch Example TS"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Bundle Editor",
+      "detail": "Bundle packages/editor into packages/sdk/editor, the folder --editor runs",
+      "type": "shell",
+      "command": "{ [ -d node_modules/esbuild ] || npm install; } && node scripts/bundle-editor.js",
+      "windows": {
+        "command": "if (-not (Test-Path node_modules/esbuild)) { npm install }; node scripts/bundle-editor.js"
+      },
+      "options": { "cwd": "${workspaceFolder}/packages/sdk" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Editor",
+      "detail": "Open an example in the editor on the local dev build; Play hot-reloads the watched TS",
+      "type": "shell",
+      "command": "build/${input:NativeDevBuild}/dithr --editor \"${workspaceFolder}/packages/sdk/editor\" \"${workspaceFolder}/${input:Example}/cart.json\"",
+      "windows": {
+        "command": "& \"build/${input:NativeDevBuild}/$(if ('${input:NativeDevBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" --editor \"${workspaceFolder}/packages/sdk/editor\" \"${workspaceFolder}/${input:Example}/cart.json\""
+      },
+      "dependsOn": ["Bundle Editor", "Build (Native Dev)", "Watch Example TS"],
+      "dependsOrder": "sequence",
       "problemMatcher": []
     },
     {
