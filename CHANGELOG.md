@@ -34,6 +34,8 @@
       same in the two tabs.
     - It scrolls to the sprite chosen with the arrow keys or `N`, and to a
       tile picked from the map with a right click.
+    - The sprite under the pointer is outlined, and shows enlarged in a box
+      above the strip with its number and flags.
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
     - In the sprite tab the 2x preview moved to the left panel, below the
       palette; in the map tab the layer list is on the left.

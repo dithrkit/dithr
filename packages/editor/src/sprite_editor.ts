@@ -52,6 +52,7 @@ import {
 import type { Shell } from './layout.js';
 import {
     drawStrip,
+    drawStripHover,
     sheetCols as stripCols,
     outlineInStrip,
     showInStrip,
@@ -2130,6 +2131,9 @@ export function drawSpriteEditor() {
     for (let i = 0; i < KEYS.length; i++) {
         gfx.print(KEYS[i], keys.x, keys.y + i * keysLineH(), GUTFG);
     }
+
+    // ── The sprite under the pointer in the sheet strip, enlarged ──
+    if (!st.sprPalEdit && !st.sprPalRemove && !st.sprGoto) drawStripHover(shell, scroll);
 
     // ── Colour edit prompt and remove question ──
     if (st.sprPalEdit) {

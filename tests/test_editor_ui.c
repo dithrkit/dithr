@@ -4413,6 +4413,88 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     DTR_PASS();
 }
 
+/*
+ * The sprite under the pointer in the sheet strip shows enlarged in a box above the strip, in
+ * both tabs, with its number and flags; not while a button is down or a prompt is open
+ */
+static void test_sheet_strip_hover(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            box[4];
+    int            pic[4];
+    int            pos_x;
+    int            pos_y;
+    int            tab;
+
+    (void)prv_js(con, "gfx.sset(21 % 16 * 8 + 4, 8 + 4, 6); gfx.fset(21, 5); 0");
+    for (tab = 1; tab <= 2; ++tab) {
+        const char *area = tab == 1 ? "sprGrid" : "mapTiles";
+
+        prv_ctrl(con, tab == 1 ? SDL_SCANCODE_2 : SDL_SCANCODE_3);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.stripHover)"), "null");
+        prv_strip_cell(con, area, 21, &pos_x, &pos_y);
+        prv_move(con, pos_x, pos_y);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "21");
+        DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.flagNames(21)"), "0 2");
+        DTR_ASSERT_EQ_INT(
+            sscanf(prv_js(con,
+                          "(() => { const h = sheetStrip.stripHover; return [h.box.x, "
+                          "h.box.y, h.box.w, h.box.h, h.pic.x, h.pic.y, h.pic.w, "
+                          "h.pic.h].join(' '); })()"),
+                   "%d %d %d %d %d %d %d %d",
+                   &box[0],
+                   &box[1],
+                   &box[2],
+                   &box[3],
+                   &pic[0],
+                   &pic[1],
+                   &pic[2],
+                   &pic[3]),
+            8);
+        // The box is above the strip and within the tab area, the picture 8x and inside it
+        DTR_ASSERT(box[1] + box[3] <= SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2")));
+        DTR_ASSERT(box[0] >= 0 && box[0] + box[2] <= 480);
+        DTR_ASSERT_EQ_INT(pic[2], 64);
+        DTR_ASSERT_EQ_INT(pic[3], 64);
+        DTR_ASSERT(pic[0] > box[0] && pic[0] + pic[2] < box[0] + box[2]);
+        // The sprite's lit pixel, 4,4, is drawn 8 pixels a side in the content layer
+        DTR_ASSERT_EQ_INT(prv_count_in(con->graphics, pic, 6), 64);
+        DTR_ASSERT_EQ_INT(
+            con->graphics->framebuffer[(pic[1] + 4 * 8 + 3) * con->graphics->width + pic[0] + 36],
+            6);
+        // The frame is in the interface layer
+        DTR_ASSERT(prv_count_in(con->graphics->overlay, box, SDL_atoi(prv_js(con, "config.FG"))) >=
+                   2 * (box[2] + box[3]) - 4);
+
+        // A button held hides it; so does leaving the strip
+        prv_button(con, SDL_BUTTON_LEFT, true);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.stripHover)"), "null");
+        prv_button(con, SDL_BUTTON_LEFT, false);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "21");
+        prv_move(con, pos_x, 100);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.stripHover)"), "null");
+    }
+
+    // A prompt has the tab: no box over it
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    prv_strip_cell(con, "sprGrid", 3, &pos_x, &pos_y);
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "3");
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, String(sheetStrip.stripHover)].join()"),
+                      "true,null");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -5060,6 +5142,7 @@ int main(void)
     DTR_RUN_TEST(test_map_stamps_are_what_the_strip_shows);
     DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
     DTR_RUN_TEST(test_sprite_strip_picks_scrolls_and_zooms);
+    DTR_RUN_TEST(test_sheet_strip_hover);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

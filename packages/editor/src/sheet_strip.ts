@@ -6,9 +6,24 @@
 // edge is a divider (dividers.ts) that changes its height. The zoom and the
 // height are the same in both tabs and are settings of the project's, kept in
 // .dithr/editor.json; each tab keeps its own scroll position.
+//
+// The sprite under the pointer is outlined, and shown enlarged with its number
+// and flags in a box above the strip (drawStripHover).
 
 import { st } from './state.js';
-import { FG, FOOT_H, PANELBG, SCROLLFG, SEPC, TAB_H, UI_BLACK } from './config.js';
+import {
+    CH,
+    CW,
+    FG,
+    FOOT_H,
+    GUTFG,
+    PANELBG,
+    SCROLLFG,
+    SEPC,
+    TAB_H,
+    UI_BLACK,
+    UI_LIGHT_GREY,
+} from './config.js';
 import { clamp, modKey, tileH, tileW } from './helpers.js';
 import { beginContent, clipRect, endContent, fillRect, inRect, screenRect } from './layout.js';
 import type { Shell } from './layout.js';
@@ -23,6 +38,21 @@ const STRIP_FIT_CELL = 32;
 const STRIP_BAR_W = 3;
 /** The strip's divider leaves the panels above it this much height. */
 const MIN_ABOVE_H = 96;
+
+/** The hover box shows the sprite this many pixels a side, or as near below it as a whole zoom is. */
+const HOVER_PIC = 64;
+/** Space inside the hover box's frame. */
+const HOVER_PAD = 3;
+
+/** The hover box as it was last drawn: the sprite it shows, its frame and its picture. */
+export interface StripHover {
+    index: number;
+    box: DithrRect;
+    pic: DithrRect;
+}
+
+/** The hover box this frame, or null when the pointer is on no sprite of the strip. */
+export let stripHover: StripHover | null = null;
 
 /** Where a tab has scrolled the strip to: the first column and row it shows. */
 export interface StripScroll {
@@ -263,6 +293,7 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
     const cw = stripCellW();
     const ch = stripCellH();
 
+    stripHover = null;
     fillRect(strip, PANELBG);
     gfx.line(strip.x, strip.y, strip.x + strip.w - 1, strip.y, SEPC);
     if (cols <= 0 || rows <= 0) return;
@@ -291,4 +322,76 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
         const thumbY = bar.y + Math.floor(((bar.h - thumbH) * scroll.y) / (rows - vis.rows));
         gfx.rectfill(bar.x, thumbY, bar.x + bar.w - 1, thumbY + thumbH - 1, SCROLLFG);
     }
+}
+
+/** The flags of a sprite as the hover box names them: the bits set, or a dash. */
+export function flagNames(index: number): string {
+    const flags = gfx.fget(index);
+    const names: number[] = [];
+    for (let bit = 0; bit < 8; bit++) {
+        if ((flags >> bit) & 1) names.push(bit);
+    }
+    return names.length > 0 ? names.join(' ') : '-';
+}
+
+/**
+ * Outline the sprite under the pointer and show it enlarged, with its number
+ * and flags, in a box above the strip. Call it last in a tab's drawing, after
+ * drawStrip, and not while a prompt or dialog has the tab: the box lies over
+ * the panels above the strip. Nothing shows while a mouse button is down.
+ */
+export function drawStripHover(shell: Shell, scroll: StripScroll): void {
+    const { strip, stripTiles: tiles } = shell;
+    const cols = sheetCols();
+    if (cols <= 0 || mouse.btn(mouse.LEFT) || mouse.btn(mouse.RIGHT) || mouse.btn(mouse.MIDDLE)) {
+        return;
+    }
+    const cell = ui.cell(tiles, stripCellW(), stripCellH(), {
+        firstCol: scroll.x,
+        firstRow: scroll.y,
+        cols,
+        count: cols * sheetRows(),
+    });
+    if (!cell || cell.col >= cols) return;
+
+    const lit = clipRect(cell, tiles);
+    gfx.rect(lit.x, lit.y, lit.x + lit.w - 1, lit.y + lit.h - 1, UI_LIGHT_GREY);
+
+    // The picture at a whole zoom, then the sprite's number and its flags
+    const tw = tileW();
+    const th = tileH();
+    const zoom = Math.max(1, Math.floor(HOVER_PIC / Math.max(tw, th)));
+    const number = `#${cell.index}`;
+    const flags = `FLAGS:${flagNames(cell.index)}`;
+    const textW = Math.max(number.length, flags.length) * CW;
+    const boxW = Math.max(tw * zoom, textW) + 2 * HOVER_PAD + 2;
+    const boxH = th * zoom + 2 * CH + 2 * HOVER_PAD + 3;
+    const screen = screenRect();
+    const box = {
+        // Centred on the sprite, within the tab area; above the strip, below the tab bar
+        x: clamp(
+            cell.x + Math.floor((cell.w - boxW) / 2),
+            screen.x + 1,
+            Math.max(screen.x + 1, screen.x + screen.w - boxW - 1),
+        ),
+        y: Math.max(screen.y + TAB_H + 1, strip.y - boxH - 1),
+        w: boxW,
+        h: boxH,
+    };
+    const pic = {
+        x: box.x + Math.floor((boxW - tw * zoom) / 2),
+        y: box.y + HOVER_PAD + 1,
+        w: tw * zoom,
+        h: th * zoom,
+    };
+    fillRect(box, PANELBG);
+    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
+    beginContent(pic);
+    gfx.sspr(cell.col * tw, cell.row * th, tw, th, pic.x, pic.y, pic.w, pic.h);
+    endContent();
+    const textX = box.x + HOVER_PAD + 1;
+    const textY = pic.y + pic.h + 2;
+    gfx.print(number, textX, textY, FG);
+    gfx.print(flags, textX, textY + CH, GUTFG);
+    stripHover = { index: cell.index, box, pic };
 }
