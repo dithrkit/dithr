@@ -22,6 +22,22 @@
 
 ### Changed
 
+- The editor's sprite and map tabs choose sprites and tiles from a **sheet
+  strip** along the bottom of the tab, in place of the small panels at the
+  side. It shows the sheet in its own columns, so a sprite of several tiles
+  stays in one piece, at the largest whole-number zoom that fits them all: an
+  8×8 sprite is 24 pixels a side in the default window, up from 10.
+    - Ctrl+wheel over the strip zooms it, from 1x to 8x. The wheel scrolls it,
+      sideways with Shift or a trackpad when the sheet is wider than the strip.
+    - Its top edge drags to change its height; a double click puts the height
+      and the zoom back. Both are kept in `.dithr/editor.json` and are the
+      same in the two tabs.
+    - It scrolls to the sprite chosen with the arrow keys or `N`, and to a
+      tile picked from the map with a right click.
+    - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
+    - In the sprite tab the 2x preview moved to the left panel, below the
+      palette; in the map tab the layer list is on the left.
+
 - The `lamplighter` example uses `display.scaleMode: "expand"`, so it fills a
   phone held either way. Its HUD, title and end screens lay out to the screen's
   size, the cavern is centred when the screen is larger than it, and turning

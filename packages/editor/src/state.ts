@@ -58,12 +58,15 @@ export const st = {
     gameScale: 0, // the game panel's scale: 0 fits the panel, n is n pixels per game pixel
     sideW: SIDE_W, // the right column's width, as the divider was left (kept within the window)
     gameH: GAME_H, // the game panel's height, likewise
-    dividerHeld: '', // the divider being dragged: 'side', 'game' or ''
+    dividerHeld: '', // the divider being dragged: 'side', 'game', 'strip' or ''
+    stripH: 0, // the sheet strip's height, as its divider was left; 0 shows four rows
+    stripZoom: 0, // the sheet strip's zoom; 0 fits the sheet's columns
 
     // sprite editor state
     sprSel: 0,
     sprCol: 7,
     sprTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect, 4=line, 5=circle
+    sprScrollX: 0, // the sheet strip's first column and row in the sprite tab
     sprScrollY: 0,
     sprHoverX: -1, // pixel coord under cursor (-1 = none)
     sprHoverY: -1,
@@ -114,6 +117,7 @@ export const st = {
     mapTile: 0,
     mapTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect
     mapGridOn: true,
+    mapPickScrollX: 0, // the sheet strip's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom level (1,2,3,4)
     mapHoverX: -1, // tile coord under cursor (-1 = none)
@@ -128,8 +132,8 @@ export const st = {
     mapSelFloat: null as { x: number; y: number; w: number; h: number; tiles: number[] } | null, // {x,y,w,h,tiles[]} floating selection
     mapSelDrag: null as { ox: number; oy: number } | null, // {ox,oy} drag offset when moving float
     mapClipboard: null as { w: number; h: number; tiles: number[] } | null, // {w,h,tiles[]} for copy/paste
-    mapStampAnchor: null as { x: number; y: number } | null, // picker-grid start for stamp selection
-    mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in tile picker cells, as dragged
+    mapStampAnchor: null as { x: number; y: number } | null, // sheet column and row where a stamp's drag started
+    mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in sheet columns and rows
     mapLayerVis: [] as boolean[], // bool per layer (true=visible)
     mapResizeMode: false,
     mapResizeW: '',
