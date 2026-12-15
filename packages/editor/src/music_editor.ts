@@ -8,6 +8,7 @@
 // plays them with mus.play, exactly as the game will.
 
 import { readText, writeText } from './fileio.js';
+import { command } from './commands.js';
 import { drawStatus } from './hint.js';
 import { files } from './project.js';
 import { st } from './state.js';
@@ -354,13 +355,13 @@ export function updateMusicEditor(_dt: number) {
     }
 
     // ── Undo (Ctrl+Z) ──
-    if (ctrl && !shift && key.btnp(key.Z)) {
+    if ((ctrl && !shift && key.btnp(key.Z)) || command('undo')) {
         musUndo();
         return;
     }
 
     // ── Redo (Ctrl+Y or Ctrl+Shift+Z) ──
-    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
+    if ((ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) || command('redo')) {
         musRedo();
         return;
     }

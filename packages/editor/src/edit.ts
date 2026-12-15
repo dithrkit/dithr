@@ -1,6 +1,7 @@
 // ─── Edit-mode update ────────────────────────────────────────────────────────
 
 import { st } from './state.js';
+import { command } from './commands.js';
 import { LINE_H, CODE_CW, TAB } from './config.js';
 import { codeShell, editRows, screenRect } from './layout.js';
 import {
@@ -112,6 +113,16 @@ export function updateEdit() {
         }
         // Any other key dismisses autocomplete
         st.acActive = false;
+    }
+
+    // ── Undo and redo from the top bar ──
+    if (command('undo')) {
+        doUndo();
+        return;
+    }
+    if (command('redo')) {
+        doRedo();
+        return;
     }
 
     // ── Ctrl shortcuts ──

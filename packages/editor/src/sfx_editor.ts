@@ -5,6 +5,7 @@
 // and preview playback via the synth.* JS API.
 
 import { readText, writeText } from './fileio.js';
+import { command } from './commands.js';
 import { drawStatus } from './hint.js';
 import { files } from './project.js';
 import { st } from './state.js';
@@ -560,13 +561,13 @@ export function updateSfxEditor(_dt: number) {
     }
 
     // ── Undo (Ctrl+Z) ──
-    if (ctrl && !shift && key.btnp(key.Z)) {
+    if ((ctrl && !shift && key.btnp(key.Z)) || command('undo')) {
         sfxUndo();
         return;
     }
 
     // ── Redo (Ctrl+Y or Ctrl+Shift+Z) ──
-    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
+    if ((ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) || command('redo')) {
         sfxRedo();
         return;
     }
