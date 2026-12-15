@@ -38,10 +38,12 @@ import {
     UI_RED,
     textMid,
 } from './config.js';
-import { clamp, modKey, status, tileW, tileH } from './helpers.js';
+import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
+import { ICONS, TOOL_BTN, drawToolTip, drawToolbar, updateToolbar } from './toolbar.js';
+import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
     drawStrip,
@@ -80,6 +82,36 @@ const TOOL_FILL = 2;
 const TOOL_RECT = 3;
 const TOOL_SEL = 4;
 const TOOL_OBJ = 5;
+
+/** The tools, in the order of their numbers, by the id of their buttons. */
+const MAP_TOOL_IDS = ['pen', 'eraser', 'fill', 'rect', 'select', 'object'];
+
+/** The tool buttons, below the layer list. */
+const MAP_TOOLS: Toolbar = [
+    { id: 'pen', icon: ICONS.pen, tip: 'Pen (B)' },
+    { id: 'eraser', icon: ICONS.eraser, tip: 'Eraser (E)' },
+    { id: 'fill', icon: ICONS.fill, tip: 'Fill (F)' },
+    { id: 'rect', icon: ICONS.rect, tip: 'Rectangle (R)' },
+    { id: 'select', icon: ICONS.select, tip: 'Select (V)' },
+    { id: 'object', icon: ICONS.object, tip: 'Objects (O)' },
+];
+
+/** The switches, below the tools. */
+const MAP_SWITCHES: Toolbar = [
+    { id: 'grid', icon: ICONS.grid, tip: 'Grid (G)' },
+    { id: 'ghost', icon: ICONS.ghost, tip: 'Other layers, dimmed (H)' },
+    { id: 'autoTile', icon: ICONS.autoTile, tip: `Auto-tile (${MOD_NAME}+A)` },
+    { id: 'minimap', icon: ICONS.minimap, tip: 'Minimap (M)' },
+];
+
+/** Is a tool button or a switch on? */
+function toolLit(id: string): boolean {
+    if (id === 'grid') return st.mapGridOn;
+    if (id === 'ghost') return st.mapGhostLayers;
+    if (id === 'autoTile') return st.mapAutoTile;
+    if (id === 'minimap') return st.mapMinimap;
+    return MAP_TOOL_IDS[st.mapTool] === id;
+}
 
 /** Characters of a layer's name the layer list shows. */
 const LAYER_NAME_MAX = 14;
@@ -147,7 +179,18 @@ function mapShell(layerCount: number) {
                             id: 'side',
                             dir: 'col',
                             w: sideW(),
-                            children: [{ id: 'layerPanel', h: layerPanelH }],
+                            children: [
+                                { id: 'layerPanel', h: layerPanelH },
+                                {
+                                    dir: 'col',
+                                    pad: [4, 0, 0, 2],
+                                    gap: 2,
+                                    children: [
+                                        { id: 'toolRow', h: TOOL_BTN },
+                                        { id: 'switchRow', h: TOOL_BTN },
+                                    ],
+                                },
+                            ],
                         },
                         { w: 1 },
                         {
@@ -1198,11 +1241,17 @@ export function updateMapEditor() {
         }
     }
 
+    // ── Tool buttons and switches (below the layer list) ──
+    const { toolRow, switchRow } = shell;
+    const hit =
+        updateToolbar('mapTools', MAP_TOOLS, toolRow.x, toolRow.y, true) ??
+        updateToolbar('mapSwitches', MAP_SWITCHES, switchRow.x, switchRow.y, true);
+
     // ── Grid toggle ──
-    if (key.btnp(key.G) && !ctrl) st.mapGridOn = !st.mapGridOn;
+    if ((key.btnp(key.G) && !ctrl) || hit === 'grid') st.mapGridOn = !st.mapGridOn;
 
     // ── Ghost layers toggle ──
-    if (key.btnp(key.H) && !ctrl) st.mapGhostLayers = !st.mapGhostLayers;
+    if ((key.btnp(key.H) && !ctrl) || hit === 'ghost') st.mapGhostLayers = !st.mapGhostLayers;
 
     // ── Copy selection (Ctrl+C) ──
     if (ctrl && key.btnp(key.C) && (st.mapSelRect || st.mapSelFloat)) {
@@ -1273,12 +1322,19 @@ export function updateMapEditor() {
         st.mapTool = TOOL_OBJ;
         clearSel();
     }
+    if (hit !== null && MAP_TOOL_IDS.includes(hit)) {
+        st.mapTool = MAP_TOOL_IDS.indexOf(hit);
+        if (st.mapTool !== TOOL_SEL) clearSel();
+        if (st.mapTool === TOOL_OBJ && !isObjectLayer(st.mapLayer)) {
+            status(`Objects need an object layer (${MOD_NAME}+Shift+O adds one)`);
+        }
+    }
 
     // ── Minimap toggle (M) ──
-    if (key.btnp(key.M) && !ctrl) st.mapMinimap = !st.mapMinimap;
+    if ((key.btnp(key.M) && !ctrl) || hit === 'minimap') st.mapMinimap = !st.mapMinimap;
 
     // ── Auto-tile toggle (Ctrl+A) ──
-    if (ctrl && key.btnp(key.A) && !shift) {
+    if ((ctrl && key.btnp(key.A) && !shift) || hit === 'autoTile') {
         st.mapAutoTile = !st.mapAutoTile;
         status(`Auto-tile ${st.mapAutoTile ? 'ON' : 'OFF'}`);
     }
@@ -2235,10 +2291,15 @@ export function drawMapEditor() {
     gfx.print('[+]', layerPanel.x + 2, btnY, layers.length < 8 ? FG : UI_DARK_GREY);
     gfx.print('[-]', layerPanel.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : UI_DARK_GREY);
 
+    // Tool buttons and switches
+    drawToolbar('mapTools', MAP_TOOLS, shell.toolRow.x, shell.toolRow.y, toolLit);
+    drawToolbar('mapSwitches', MAP_SWITCHES, shell.switchRow.x, shell.switchRow.y, toolLit);
+
     drawFooter(footer, layers.length);
 
     // ── The tile under the pointer in the sheet strip, enlarged ──
     if (!st.mapResizeMode && !st.mapRenameMode && !st.mapLevelMode) drawStripHover(shell, scroll);
+    drawToolTip();
 
     // ── Resize dialog overlay ──
     if (st.mapResizeMode) drawResizeDialog();

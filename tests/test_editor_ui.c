@@ -238,10 +238,7 @@ static void prv_area(dtr_console_t *con, const char *name, int rect[4])
 
     snprintf(code,
              sizeof(code),
-             "[areas.%s.x, areas.%s.y, areas.%s.w, areas.%s.h].join(' ')",
-             name,
-             name,
-             name,
+             "(() => { const a = areas['%s']; return [a.x, a.y, a.w, a.h].join(' '); })()",
              name);
     DTR_ASSERT_EQ_INT(
         sscanf(prv_js(con, code), "%d %d %d %d", &rect[0], &rect[1], &rect[2], &rect[3]), 4);
@@ -4624,6 +4621,136 @@ static void test_sheet_view(void)
     DTR_PASS();
 }
 
+// Click the middle of a tool button, named as its press is
+static void prv_click_button(dtr_console_t *con, const char *name)
+{
+    int rect[4];
+
+    prv_area(con, name, rect);
+    prv_click(con, rect[0] + rect[2] / 2, rect[1] + rect[3] / 2);
+    prv_frames(con, 1);
+}
+
+// The tool buttons of the sprite and map tabs do what their keys do, and name themselves
+static void test_tool_buttons(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            btn[4];
+    int            canvas[4];
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+
+    // A tool: the buttons lie on the canvas, and a press on one paints nothing
+    prv_click_button(con, "sprTools:rect");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprTool, st.sprDirty].join()"), "3,false");
+    prv_click_button(con, "sprTools:select");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprTool, st.sprDirty].join()"), "6,false");
+    prv_click_button(con, "sprTools:pen");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprTool"), "0");
+    prv_area(con, "sprTools:pen", btn);
+    prv_area(con, "sprCanvas", canvas);
+    DTR_ASSERT(btn[0] >= canvas[0] && btn[1] + btn[3] <= canvas[1] + canvas[3]);
+    // The keys go on working
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprTool"), "1");
+
+    // The switches
+    prv_click_button(con, "sprTools:filled");
+    prv_click_button(con, "sprTools:mirrorX");
+    prv_click_button(con, "sprTools:mirrorY");
+    prv_click_button(con, "sprTools:dither");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sprFilled, st.sprMirrorX, st.sprMirrorY, st.sprDither].join()"),
+        "true,true,true,1");
+    prv_click_button(con, "sprTools:filled");
+    prv_click_button(con, "sprTools:mirrorX");
+    prv_click_button(con, "sprTools:mirrorY");
+    (void)prv_js(con, "st.sprDither = 0; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprFilled, st.sprMirrorX, st.sprMirrorY].join()"),
+                      "false,false,false");
+
+    // The changes to the sprite: a pixel of sprite 0 goes where a flip and a turn take it
+    (void)prv_js(con, "gfx.sset(1, 2, 6); 0");
+    prv_click_button(con, "sprTools:flipH");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(1, 2), gfx.sget(6, 2)].join()"), "0,6");
+    prv_click_button(con, "sprTools:flipV");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(6, 2), gfx.sget(6, 5)].join()"), "0,6");
+    prv_click_button(con, "sprTools:rotate");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "let n = 0; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) "
+                             "n += gfx.sget(x, y) === 6 ? 1 : 0; [n, gfx.sget(6, 5)].join()"),
+                      "1,0");
+
+    // The size and the animation
+    prv_click_button(con, "sprTools:size");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprSizeW, st.sprSizeH].join()"), "2,1");
+    (void)prv_js(con, "st.sprSizeW = 1; st.sprZoom = 0; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprTools:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "true");
+    prv_click_button(con, "sprTools:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "false");
+
+    // The tip names the button under the pointer and its key, above the button
+    DTR_ASSERT_EQ_STR(prv_js(con, "toolbar.toolTip.text"), "Play animation (P)");
+    prv_area(con, "sprTools:line", btn);
+    prv_move(con, btn[0] + 4, btn[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[toolbar.toolTip.id, toolbar.toolTip.text].join()"),
+                      "sprTools:line,Line (L)");
+    DTR_ASSERT(SDL_atoi(prv_js(con, "toolbar.toolTip.box.y + toolbar.toolTip.box.h")) <= btn[1]);
+    // No pixel of the sprite is under the pointer there: the pointer stays shown
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprHoverX"), "-1");
+    prv_move(con, btn[0] + 4, btn[1] - 40);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(toolbar.toolTip)"), "null");
+
+    // A prompt has the tab: its buttons take no press and show no tip
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_frames(con, 2);
+    prv_click_button(con, "sprTools:fill");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprTool, String(toolbar.toolTip)].join()"),
+                      "true,1,null");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+
+    // The map tab: tools, then switches, below the layer list; their tips open below them
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    prv_click_button(con, "mapTools:fill");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "2");
+    prv_click_button(con, "mapTools:select");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "4");
+    prv_click_button(con, "mapTools:rect");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "3");
+    prv_click_button(con, "mapTools:pen");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
+        "true,true,false,true");
+    prv_click_button(con, "mapSwitches:grid");
+    prv_click_button(con, "mapSwitches:ghost");
+    prv_click_button(con, "mapSwitches:autoTile");
+    prv_click_button(con, "mapSwitches:minimap");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
+        "false,false,true,false");
+    prv_area(con, "mapSwitches:minimap", btn);
+    prv_move(con, btn[0] + 4, btn[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "toolbar.toolTip.text"), "Minimap (M)");
+    DTR_ASSERT(SDL_atoi(prv_js(con, "toolbar.toolTip.box.y")) >= btn[1] + btn[3]);
+
+    // Another tab: the tip does not follow
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(toolbar.toolTip)"), "null");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -4997,7 +5124,7 @@ static const char *const MAP_REFERENCE =
 // The sprite canvas as it was drawn pixel by pixel: JavaScript for prv_check_view
 static const char *const SPRITE_REFERENCE =
     "(() => { const cv = areas.sprCanvas; const cw = st.sprSizeW * 8, ch = st.sprSizeH * 8; "
-    "const room = Math.max(1, cv.h - (config.CH + 2) * 3 - 4); "
+    "const room = Math.max(1, cv.h - (toolbar.TOOL_BTN + 2) - 4); "
     "const zoom = st.sprZoom > 0 ? st.sprZoom : "
     "Math.max(1, Math.floor(Math.min(cv.w - 2, room - 2) / Math.max(cw, ch))); "
     "const ox = cv.x + Math.floor((cv.w - zoom * cw) / 2) + st.sprPanX; "
@@ -5273,6 +5400,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_strip_picks_scrolls_and_zooms);
     DTR_RUN_TEST(test_sheet_strip_hover);
     DTR_RUN_TEST(test_sheet_view);
+    DTR_RUN_TEST(test_tool_buttons);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

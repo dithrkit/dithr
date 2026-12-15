@@ -50,6 +50,8 @@ import {
     scrollCells,
 } from './layout.js';
 import type { Shell } from './layout.js';
+import { ICONS, TOOL_BTN, drawToolTip, drawToolbar, toolbarW, updateToolbar } from './toolbar.js';
+import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
     drawStrip,
@@ -90,16 +92,55 @@ interface SpriteOp {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-// Sizes in the editor's font
-const keysLineH = (): number => CH + 2; // height of one shortcut line
-const keysH = (): number => keysLineH() * KEYS.length; // the shortcut lines above the footer
+/** The tools, in the order of their numbers, by the id of their buttons. */
+const SPR_TOOL_IDS = ['pen', 'eraser', 'fill', 'rect', 'line', 'circle', 'select'];
 
-/** The shortcuts, shown below the canvas. */
-const KEYS = [
-    'B:pen E:era F:fill R:rect L:lin O:cir S:sel G:fill',
-    'M:size N:goto P:anim A/Sh+A:range [/]:fps',
-    'Sh+X/Y:mir -/=:col Home:reset Esc:cancel',
+/** The tool buttons along the bottom of the canvas: tools, switches, changes to the sprite, the rest. */
+const SPR_BAR: Toolbar = [
+    { id: 'pen', icon: ICONS.pen, tip: 'Pen (B)' },
+    { id: 'eraser', icon: ICONS.eraser, tip: 'Eraser (E)' },
+    { id: 'fill', icon: ICONS.fill, tip: 'Fill (F)' },
+    { id: 'rect', icon: ICONS.rect, tip: 'Rectangle (R)' },
+    { id: 'line', icon: ICONS.line, tip: 'Line (L)' },
+    { id: 'circle', icon: ICONS.circle, tip: 'Circle (O)' },
+    { id: 'select', icon: ICONS.select, tip: 'Select (S)' },
+    null,
+    { id: 'filled', icon: ICONS.filled, tip: 'Filled shapes (G)' },
+    { id: 'dither', icon: ICONS.dither, tip: 'Dither pattern (D)' },
+    { id: 'mirrorX', icon: ICONS.mirrorX, tip: 'Mirror left and right (Shift+X)' },
+    { id: 'mirrorY', icon: ICONS.mirrorY, tip: 'Mirror up and down (Shift+Y)' },
+    null,
+    { id: 'flipH', icon: ICONS.flipH, tip: 'Flip left to right (Shift+H)' },
+    { id: 'flipV', icon: ICONS.flipV, tip: 'Flip top to bottom (Shift+V)' },
+    { id: 'rotate', icon: ICONS.rotate, tip: 'Rotate (Shift+R)' },
+    null,
+    { id: 'size', icon: ICONS.size, tip: 'Sprite size (M)' },
+    { id: 'play', icon: ICONS.play, tip: 'Play animation (P)' },
 ];
+
+/** Room the tool buttons take along the bottom of the canvas. */
+const TOOLS_H = TOOL_BTN + 2;
+
+/** The tool buttons' rect: centred along the bottom of the canvas. */
+function toolsRect(canvas: DithrRect): DithrRect {
+    const width = toolbarW(SPR_BAR);
+    return {
+        x: canvas.x + Math.max(0, Math.floor((canvas.w - width) / 2)),
+        y: canvas.y + canvas.h - TOOLS_H,
+        w: width,
+        h: TOOL_BTN,
+    };
+}
+
+/** Is a tool button on? The tool chosen and the switches set are. */
+function toolLit(id: string): boolean {
+    if (id === 'filled') return st.sprFilled;
+    if (id === 'dither') return st.sprDither > 0;
+    if (id === 'mirrorX') return st.sprMirrorX;
+    if (id === 'mirrorY') return st.sprMirrorY;
+    if (id === 'play') return st.sprAnimPlay;
+    return SPR_TOOL_IDS[st.sprTool] === id;
+}
 
 const SPR_PAL_CELL = 10; // palette swatch size
 const SPR_PAL_COLS = 16; // colors per row
@@ -372,8 +413,8 @@ function selBase(sheetCols: number) {
 // it, the sheet strip below both and the footer. The left column holds the
 // palette (`pal`), which shows whole rows and scrolls, the flags and current
 // colour (`palInfo`), and the 2x `preview` of the selection with the animation
-// preview (`animPreview`) beside it while an animation plays. The shortcut
-// lines (`keys`) lie along the bottom of the canvas.
+// preview (`animPreview`) beside it while an animation plays. The tool
+// buttons lie along the bottom of the canvas (`toolsRect`).
 
 const SPR_PREVIEW_SCALE = 2;
 
@@ -454,19 +495,7 @@ function shellLayout() {
                         ],
                     },
                     { id: 'divider', w: 2 },
-                    {
-                        id: 'canvas',
-                        grow: 1,
-                        children: [
-                            {
-                                id: 'keys',
-                                position: 'absolute',
-                                left: 0,
-                                bottom: 2,
-                                h: keysH(),
-                            },
-                        ],
-                    },
+                    { id: 'canvas', grow: 1 },
                 ],
             },
             stripNode(),
@@ -486,8 +515,8 @@ function computeLayout() {
     const sprCount = sheetCols * sheetRows;
     const { tw: cw, th: ch } = canvasTileSize();
 
-    // The sprite fits, and is centred in, the canvas above the shortcut lines
-    const roomH = Math.max(1, canvas.h - keysH() - 4);
+    // The sprite fits, and is centred in, the canvas above the tool buttons
+    const roomH = Math.max(1, canvas.h - TOOLS_H - 4);
     const autoZoom = Math.max(1, Math.floor(Math.min(canvas.w - 2, roomH - 2) / Math.max(cw, ch)));
     const zoom = st.sprZoom > 0 ? st.sprZoom : autoZoom;
     const canvasPixW = zoom * cw;
@@ -946,6 +975,13 @@ export function updateSpriteEditor(dt: number) {
         return;
     }
 
+    // ── Tool buttons: asked before the canvas they lie on; a prompt takes them ──
+    const tools = toolsRect(canvas);
+    const hit =
+        st.sprGoto || st.sprPalEdit || st.sprPalRemove
+            ? null
+            : updateToolbar('sprTools', SPR_BAR, tools.x, tools.y);
+
     // A press belongs to the panel it starts on: a stroke keeps going when the
     // pointer leaves the canvas, and a drag from another panel does not paint.
     const draw = ui.press('sprCanvas', canvas);
@@ -1054,7 +1090,10 @@ export function updateSpriteEditor(dt: number) {
     const wasHovering = st.sprHoverX >= 0;
     st.sprHoverX = -1;
     st.sprHoverY = -1;
-    const pixel = ui.cell(ui.rect(canvasOx, canvasOy, canvasPixW, canvasPixH), zoom);
+    // The tool buttons lie over a sprite zoomed in past them
+    const pixel = inRect(tools, mx, my)
+        ? null
+        : ui.cell(ui.rect(canvasOx, canvasOy, canvasPixW, canvasPixH), zoom);
     if (pixel) {
         st.sprHoverX = pixel.col;
         st.sprHoverY = pixel.row;
@@ -1222,19 +1261,20 @@ export function updateSpriteEditor(dt: number) {
     if (key.btnp(key.L) && !ctrl) st.sprTool = TOOL_LINE;
     if (key.btnp(key.O) && !ctrl) st.sprTool = TOOL_CIRC;
     if (key.btnp(key.S) && !ctrl) st.sprTool = TOOL_SEL;
+    if (hit !== null && SPR_TOOL_IDS.includes(hit)) st.sprTool = SPR_TOOL_IDS.indexOf(hit);
 
     // Toggle filled shapes (G key)
-    if (key.btnp(key.G) && !ctrl && !shift) st.sprFilled = !st.sprFilled;
+    if ((key.btnp(key.G) && !ctrl && !shift) || hit === 'filled') st.sprFilled = !st.sprFilled;
 
     // Cycle dither pattern (D key)
-    if (key.btnp(key.D) && !ctrl && !shift) {
+    if ((key.btnp(key.D) && !ctrl && !shift) || hit === 'dither') {
         st.sprDither = (st.sprDither + 1) % DITHER_PATTERNS.length;
         status(`Dither: ${DITHER_NAMES[st.sprDither]}`);
     }
 
     // Toggle symmetry (Shift+X: horizontal mirror, Shift+Y: vertical mirror)
-    if (shift && !ctrl && key.btnp(key.X)) st.sprMirrorX = !st.sprMirrorX;
-    if (shift && !ctrl && key.btnp(key.Y)) st.sprMirrorY = !st.sprMirrorY;
+    if ((shift && !ctrl && key.btnp(key.X)) || hit === 'mirrorX') st.sprMirrorX = !st.sprMirrorX;
+    if ((shift && !ctrl && key.btnp(key.Y)) || hit === 'mirrorY') st.sprMirrorY = !st.sprMirrorY;
 
     // ── Palette number shortcuts (1-9 → col 1-9, 0 → col 0) ──
     const numKeys = [
@@ -1306,7 +1346,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // ── Multi-tile size cycle (M key) ──
-    if (key.btnp(key.M) && !ctrl) {
+    if ((key.btnp(key.M) && !ctrl) || hit === 'size') {
         let cur = -1;
         for (let i = 0; i < SIZE_PRESETS.length; i++) {
             if (SIZE_PRESETS[i][0] === st.sprSizeW && SIZE_PRESETS[i][1] === st.sprSizeH) {
@@ -1336,13 +1376,13 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // ── Transforms (Shift+H: flip H, Shift+V: flip V, Shift+R: rotate 90°) ──
-    if (shift && !ctrl && key.btnp(key.H)) {
+    if ((shift && !ctrl && key.btnp(key.H)) || hit === 'flipH') {
         transformFlipH(base, cw, ch);
     }
-    if (shift && !ctrl && key.btnp(key.V)) {
+    if ((shift && !ctrl && key.btnp(key.V)) || hit === 'flipV') {
         transformFlipV(base, cw, ch);
     }
-    if (shift && !ctrl && key.btnp(key.R)) {
+    if ((shift && !ctrl && key.btnp(key.R)) || hit === 'rotate') {
         if (cw === ch) {
             transformRotate90(base, cw, ch);
         } else {
@@ -1375,7 +1415,7 @@ export function updateSpriteEditor(dt: number) {
 
     // ── Animation preview ──
     // P: toggle play, A: set range from→current sprite
-    if (key.btnp(key.P) && !ctrl && !shift) {
+    if ((key.btnp(key.P) && !ctrl && !shift) || hit === 'play') {
         st.sprAnimPlay = !st.sprAnimPlay;
         if (st.sprAnimPlay) {
             if (st.sprAnimFrom === st.sprAnimTo) {
@@ -1917,7 +1957,7 @@ export function drawSpriteEditor() {
     }
 
     const shell = shellLayout();
-    const { tabs, pal, palInfo, divider, canvas, preview, animPreview, keys, footer } = shell;
+    const { tabs, pal, palInfo, divider, canvas, preview, animPreview, footer } = shell;
     const lay = computeLayout();
     const { sheetCols } = lay;
     const { cw } = lay;
@@ -2225,13 +2265,13 @@ export function drawSpriteEditor() {
         gfx.print(text, btn.x + 1, line.y, on ? FG : SEPC);
     }
 
-    // ── Shortcuts (right panel, below canvas) ──
-    for (let i = 0; i < KEYS.length; i++) {
-        gfx.print(KEYS[i], keys.x, keys.y + i * keysLineH(), GUTFG);
-    }
+    // ── Tool buttons (along the bottom of the canvas) ──
+    const tools = toolsRect(canvas);
+    drawToolbar('sprTools', SPR_BAR, tools.x, tools.y, toolLit);
 
     // ── The sprite under the pointer in the sheet strip, enlarged ──
     if (!st.sprPalEdit && !st.sprPalRemove && !st.sprGoto) drawStripHover(shell, scroll);
+    drawToolTip();
 
     // ── Colour edit prompt and remove question ──
     if (st.sprPalEdit) {

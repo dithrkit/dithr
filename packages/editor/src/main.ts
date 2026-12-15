@@ -20,6 +20,7 @@ import {
 import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
 import { drawDividers, updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
+import { clearToolTip } from './toolbar.js';
 import {
     ensureVisible,
     resetBlink,
@@ -371,6 +372,7 @@ function updateEditor(dt: number): void {
         if (shownTab === TAB_SPRITES) settleSprites();
         else if (shownTab === TAB_MAP) settleMap();
         closeSheetView();
+        clearToolTip();
         shownTab = st.activeTab;
     }
 
