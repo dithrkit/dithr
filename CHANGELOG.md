@@ -53,6 +53,11 @@
       take two rows when the canvas is too narrow for one.
     - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
       objects; grid, dimmed layers, auto-tile, minimap.
+- The editor's status bar has a **hint line** at its right end: it says what
+  the pointer can do where it is, such as `Right-click: pick tile
+Space+drag: pan` over the map, or how a divider drags. A status message is
+  shown in its place while it is up, in the map tab too, where there was no
+  room for one.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
   the sheet strip, where it opened at 1x. The zoom chosen is kept in

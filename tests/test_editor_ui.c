@@ -4918,6 +4918,87 @@ static void test_map_opens_with_larger_tiles(void)
     DTR_PASS();
 }
 
+// The status bar's right end says what the pointer can do where it is
+static void test_hint_line(void)
+{
+    dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
+    const char    *hint = "hints.currentHint()";
+    int            area[4];
+    int            foot[4];
+    int            pos_x;
+    int            pos_y;
+    int            grey;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.msg = ''; 0");
+    grey = SDL_atoi(prv_js(con, "config.GUTFG"));
+    // The right third of the status bar, where no tab writes at its left
+    foot[0] = 320;
+    foot[1] = SDL_atoi(prv_js(con, "sys.height() - config.FOOT_H"));
+    foot[2] = 160;
+    foot[3] = SDL_atoi(prv_js(con, "config.FOOT_H"));
+
+    // Nothing under the pointer has a hint: nothing is written
+    prv_move(con, 100, 200);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, foot, grey), 0);
+
+    // The palette, the sheet strip, a pixel of the sprite
+    prv_area(con, "sprPal", area);
+    prv_move(con, area[0] + 3, area[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: choose a colour");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) > 40);
+    prv_strip_cell(con, "sprGrid", 3, &pos_x, &pos_y);
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, hint), "Tab: whole sheet") != NULL);
+    prv_area(con, "sprCanvas", area);
+    prv_move(con, area[0] + area[2] / 2, area[1] + area[3] / 3);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, hint), "Right-click: pick colour") != NULL);
+
+    // A status message is news: it is shown in the hint's place
+    (void)prv_js(con, "st.msg = 'Saved'; st.msgT = 3; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) > 0);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) < 80);
+    (void)prv_js(con, "st.msg = ''; 0");
+
+    // The sheet view says how it closes
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: choose  Tab or Esc: close");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+
+    // The map tab: the view, the layer list, the strip
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", area);
+    prv_move(con, area[0] + area[2] / 2, area[1] + 10);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Right-click: pick tile  Space+drag: pan");
+    prv_area(con, "mapLayers", area);
+    prv_move(con, area[0] + 4, area[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, hint), "F2: rename") != NULL);
+    prv_strip_cell(con, "mapTiles", 3, &pos_x, &pos_y);
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, hint), "Shift+drag: stamp") != NULL);
+
+    // A divider says that it drags
+    prv_area(con, "dividerStrip", area);
+    prv_move(con, area[0] + 40, area[1] + area[3] / 2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Drag: resize  Double click: reset");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -5570,6 +5651,7 @@ int main(void)
     DTR_RUN_TEST(test_tool_buttons);
     DTR_RUN_TEST(test_map_recent_tiles);
     DTR_RUN_TEST(test_map_opens_with_larger_tiles);
+    DTR_RUN_TEST(test_hint_line);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

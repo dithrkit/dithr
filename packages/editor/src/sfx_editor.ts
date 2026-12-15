@@ -5,6 +5,7 @@
 // and preview playback via the synth.* JS API.
 
 import { readText, writeText } from './fileio.js';
+import { drawStatus } from './hint.js';
 import { files } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
@@ -1678,9 +1679,6 @@ function drawFooter(data: SfxData) {
         }
     }
 
-    // Status message (right-aligned)
-    if (st.msg) {
-        const msgW = st.msg.length * CW;
-        gfx.print(st.msg, footer.x + footer.w - msgW - 4, ty, FG);
-    }
+    // Status message or hint (right-aligned)
+    drawStatus(footer, FG);
 }
