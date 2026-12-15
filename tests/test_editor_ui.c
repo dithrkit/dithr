@@ -2583,6 +2583,18 @@ static void test_editor_settings(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), dev.uiScale()].join()"), "1,1");
     prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "settings.uiScaleSetting()"), "1");
+    // A scale that does not divide the window still steps up to the largest:
+    // 3200x1800 at 3x is a 1066x600 screen, and 4x fits
+    prv_resize_window(host, 3200, 1800);
+    (void)prv_js(editor, "settings.setUiScale(3), 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "1066,600,3");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "4,UI scale: 4x");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "4");
     // Ctrl+Shift+0 is automatic again
     prv_host_ctrl(host, SDL_SCANCODE_0, true);
     DTR_ASSERT_EQ_STR(

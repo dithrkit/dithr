@@ -49,6 +49,11 @@
 
 ### Fixed
 
+- The editor's UI scale can be stepped back up to the largest that fits after
+  choosing a smaller one. At a scale that doesn't divide the window evenly,
+  such as 3x in a window opened at 4x, the settings screen and Ctrl+Shift+=
+  stopped one short of it.
+
 - On a screen whose device pixel ratio is not 1, the web player's canvas
   buffer stayed at the cart's window size times the ratio whatever size the
   page showed the game at, so the game was drawn too large and shrunk by the
