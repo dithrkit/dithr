@@ -60,6 +60,14 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   room for one.
 - The editor's top bar has **undo, redo and Save All buttons** beside the
   tabs. Undo and redo act on the tab shown, as Ctrl+Z and Ctrl+Y do.
+- The editor's SFX and music tabs have **`- n +` buttons** for values that
+  only keys changed: the sound chosen and its speed in the SFX tab, and the
+  sound of the cell chosen in the music tab. Shift+click goes further at
+  once. Both tabs have a Play button that turns into Stop: the SFX tab's
+  arrows and Play mark could be clicked but were not drawn, and the music
+  tab's `PLAY` was not a button. The SFX name moved above the note grid,
+  and the footer shows the speed of the sound chosen, where it could show
+  another sound's.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
   the sheet strip, where it opened at 1x. The zoom chosen is kept in
