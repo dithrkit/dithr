@@ -122,7 +122,7 @@ export const st = {
     mapRecent: [] as { tile: number; w: number; h: number }[],
     mapPickScrollX: 0, // the sheet strip's first column and row in the map tab
     mapPickScrollY: 0,
-    mapZoom: 1, // zoom level (1,2,3,4)
+    mapZoom: 1, // zoom of the map view, 1 to MAP_ZOOM_MAX; set from mapOpenZoom when a project opens
     mapHoverX: -1, // tile coord under cursor (-1 = none)
     mapHoverY: -1,
     mapDirty: false, // unsaved map changes

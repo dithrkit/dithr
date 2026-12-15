@@ -53,6 +53,10 @@
       take two rows when the canvas is too narrow for one.
     - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
       objects; grid, dimmed layers, auto-tile, minimap.
+- The editor's map view opens zoomed in, at the largest zoom at which a tile
+  is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
+  the sheet strip, where it opened at 1x. The zoom chosen is kept in
+  `.dithr/editor.json`, and Home goes back to the opening zoom.
 - The editor's map tab lists the **recently used tiles** and stamps below
   its tool buttons, the latest first, up to twelve. A tile or stamp is listed
   once it is painted with, and a click chooses it again. The list is kept in

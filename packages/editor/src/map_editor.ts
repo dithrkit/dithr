@@ -37,10 +37,11 @@ import {
     UI_LIGHT_GREY,
     UI_RED,
     textMid,
+    MAP_ZOOM_MAX,
     MAP_RECENT_MAX,
     GUTFG,
 } from './config.js';
-import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
+import { clamp, mapOpenZoom, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
@@ -176,7 +177,7 @@ const LAYER_NAME_MAX = 14;
 const sideW = (): number => (LAYER_NAME_MAX + 2) * CW + 4;
 const layerRowH = (): number => CH + 2; // a row of the layer list, in the editor's font
 
-const ZOOM_LEVELS = [1, 2, 3, 4];
+const ZOOM_LEVELS = Array.from({ length: MAP_ZOOM_MAX }, (_, i) => i + 1);
 
 /**
  * The most the undo history keeps in all, in tile edits; an edit is an object of
@@ -1479,7 +1480,7 @@ export function updateMapEditor() {
     if (key.btnp(key.HOME)) {
         st.mapCamX = 0;
         st.mapCamY = 0;
-        st.mapZoom = 1;
+        st.mapZoom = mapOpenZoom();
     }
 
     // ── Save map (Ctrl+S) ──

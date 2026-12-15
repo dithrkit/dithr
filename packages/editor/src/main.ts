@@ -31,6 +31,7 @@ import {
     MOD_NAME,
     tileW,
     tileH,
+    mapOpenZoom,
 } from './helpers.js';
 import {
     deleteSel,
@@ -200,6 +201,8 @@ function initEditor(): void {
         loadSfxFromDisk();
         loadMusFromDisk();
         if (map.width() === 0) loadMapFromDisk();
+        // The map view opens with tiles of a size to see; the zoom last chosen is in the settings
+        st.mapZoom = mapOpenZoom();
         loadPrefs();
         openFile('src/main.ts');
         // Said last, so that it is what the status line shows when the editor opens
@@ -330,7 +333,7 @@ export function _restore(s: any): void {
     st.mapTile = s.mapTile || 0;
     st.mapTool = s.mapTool || 0;
     st.mapGridOn = s.mapGridOn !== undefined ? s.mapGridOn : true;
-    st.mapZoom = s.mapZoom || 1;
+    st.mapZoom = s.mapZoom || mapOpenZoom();
     st.mapGhostLayers = s.mapGhostLayers !== undefined ? s.mapGhostLayers : true;
     st.mapLayerVis = s.mapLayerVis || [];
     st.mapMinimap = s.mapMinimap !== undefined ? s.mapMinimap : true;
