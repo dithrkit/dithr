@@ -191,6 +191,12 @@ export const TAB_MAP = 2;
 export const TAB_SFX = 3;
 export const TAB_MUSIC = 4;
 
+/** The largest zoom of the map view; the smallest is 1. */
+export const MAP_ZOOM_MAX = 4;
+
+/** A tile's size on screen, in editor pixels, that the map view opens at or just below. */
+export const MAP_OPEN_TILE = 24;
+
 /** How many recently used tiles and stamps the map tab keeps. */
 export const MAP_RECENT_MAX = 12;
 export const TAB_NAMES = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC'];
