@@ -8,6 +8,7 @@
 //
 
 import { readText, writeText } from './fileio.js';
+import { drawStatus, hint, hintOver } from './hint.js';
 import {
     currentLevelFile,
     maxLevels,
@@ -1067,10 +1068,23 @@ export function updateMapEditor() {
             // The tab's own strip, laid out at its own zoom again
             showChosen(mapShell(layers.length));
         }
+        hint('Click: choose  Shift+drag: stamp  Tab or Esc: close');
         return;
     }
     const shell = mapShell(layers.length);
     const { view, minimap, layerPanel } = shell;
+
+    // ── Hints: what the pointer can do where it is ──
+    hintOver(
+        view,
+        isObjectLayer(st.mapLayer)
+            ? `Space+drag: pan  ${MOD_NAME}+wheel: zoom`
+            : 'Right-click: pick tile  Space+drag: pan',
+    );
+    hintOver(minimap, 'Click: go there');
+    hintOver(layerPanel, 'Click: choose  *: show or hide  F2: rename');
+    if (st.mapRecent.length > 0) hintOver(shell.recent, 'Click: choose again');
+    hintOver(shell.strip, 'Click: choose  Shift+drag: stamp  Tab: whole sheet');
 
     // A press belongs to the panel it starts on. The minimap sits on the view,
     // so it is asked first and takes presses that land on it.
@@ -2057,6 +2071,8 @@ function drawFooter(footer: DithrRect, layerCount: number): void {
     // Level name on right
     const lvl = map.currentLevel();
     if (lvl) gfx.print(lvl, footer.x + footer.w - (lvl.length + 1) * CW, footTextY, FOOTFG);
+    // A status message or a hint lies over it
+    drawStatus(footer);
 }
 
 export function drawMapEditor() {

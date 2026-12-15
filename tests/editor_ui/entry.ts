@@ -9,7 +9,8 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
-// `sheetStrip` is the sheet strip of the sprite and map tabs, `toolbar` their tool buttons.
+// `sheetStrip` is the sheet strip of the sprite and map tabs, `toolbar` their tool buttons,
+// `hints` the hint line of the status bar.
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history.
@@ -29,6 +30,7 @@ import { loadSfxFromDisk } from "../../packages/editor/src/sfx_editor.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
+import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
 import { st } from "../../packages/editor/src/state.js";
@@ -51,6 +53,7 @@ Object.assign(globalThis, {
     settings,
     sheetStrip,
     toolbar,
+    hints,
     consoleEntries,
     conflictOpen,
     newColorsOpen,
