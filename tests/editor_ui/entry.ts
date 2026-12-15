@@ -33,6 +33,7 @@ import { conflictOpen } from "../../packages/editor/src/save.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
+import { palGrid } from "../../packages/editor/src/sprite_editor.js";
 import { st } from "../../packages/editor/src/state.js";
 import * as toolbar from "../../packages/editor/src/toolbar.js";
 
@@ -52,6 +53,7 @@ Object.assign(globalThis, {
     config,
     settings,
     sheetStrip,
+    palGrid,
     toolbar,
     hints,
     consoleEntries,

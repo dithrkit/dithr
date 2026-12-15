@@ -2,7 +2,7 @@
 //
 // Layout:
 //   Row 0        : tab bar (shared drawTabBar)
-//   Left panel   : palette picker, flags, the current colour
+//   Left panel   : palette, the current colour, the sprite's number, flags and preview
 //   Right panel  : zoomed pixel canvas for selected sprite
 //   Bottom strip : the sprite sheet, to choose a sprite from (sheet_strip.ts)
 //
@@ -24,9 +24,14 @@ import {
     PANELBG,
     SEPC,
     UI_BLACK,
+    UI_BLUE,
+    UI_DARK_PURPLE,
     UI_GREEN,
     UI_ORANGE,
+    UI_PINK,
     UI_RED,
+    UI_WHITE,
+    UI_YELLOW,
     TABHOV,
     UI_LIGHT_GREY,
     BG,
@@ -52,7 +57,16 @@ import {
 } from './layout.js';
 import type { Shell } from './layout.js';
 import { command } from './commands.js';
-import { ICONS, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
+import {
+    ICONS,
+    TOOL_BTN,
+    drawStepper,
+    drawToolbar,
+    stepperW,
+    toolbarSize,
+    updateStepper,
+    updateToolbar,
+} from './toolbar.js';
 import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
@@ -66,6 +80,7 @@ import {
     viewScroll,
     outlineInStrip,
     showInStrip,
+    stripHeight,
     stripKey,
     stripNode,
     updateStrip,
@@ -141,18 +156,77 @@ function toolLit(id: string): boolean {
     return SPR_TOOL_IDS[st.sprTool] === id;
 }
 
-const SPR_PAL_CELL = 10; // palette swatch size
-const SPR_PAL_COLS = 16; // colors per row
-const SPR_SIDE_W = SPR_PAL_COLS * SPR_PAL_CELL; // width of the left panel
-const palInfoH = (): number => CH * 2 + 6; // flags line and current-colour line below the palette
+const SPR_SIDE_W = 160; // width of the left panel
+
+/** Height of a row of the left panel: buttons, with text beside them. */
+const PANEL_ROW_H = TOOL_BTN + 4;
+
+/** The palette's grids, the largest swatch first: swatches a row, and a swatch's side. */
+const PAL_GRIDS = [
+    { cols: 4, cell: 40 },
+    { cols: 8, cell: 20 },
+    { cols: 16, cell: 10 },
+];
+
+/** How many times its size the preview shows the sprite: 4x for 8 pixels, 48 pixels at most. */
+function previewScale(): number {
+    const { tw, th } = canvasTileSize();
+    return clamp(Math.floor(48 / Math.max(tw, th)), 1, 4);
+}
+
+/** The height the left panel has below its palette: its three rows and the preview. */
+function belowPalH(): number {
+    return 3 * PANEL_ROW_H + 6 + canvasTileSize().th * previewScale() + CH + 5;
+}
+
+/**
+ * The palette's grid: the largest swatch at which every colour shows in the
+ * room the panel has, so that a small palette fills the panel and a large one
+ * is still whole. A palette too large for its room scrolls at the smallest.
+ */
+export function palGrid(): { cols: number; cell: number } {
+    const sideH = screenRect().h - (TAB_H + 1) - stripHeight() - FOOT_H;
+    const room = sideH - belowPalH();
+    const size = dev.paletteSize();
+    for (const grid of PAL_GRIDS) {
+        if (Math.ceil(size / grid.cols) * grid.cell <= room) return grid;
+    }
+    return PAL_GRIDS[PAL_GRIDS.length - 1];
+}
+
+/** The colour's number is written on its swatch in black or white, whichever shows. */
+function inkOn(rgb: number): number {
+    const lum = ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
+    return lum > 128000 ? UI_BLACK : FG;
+}
+
+/** The colour of each flag's button while the flag is set. */
+const FLAG_COLS = [
+    UI_RED,
+    UI_ORANGE,
+    UI_YELLOW,
+    UI_GREEN,
+    UI_BLUE,
+    UI_DARK_PURPLE,
+    UI_PINK,
+    UI_WHITE,
+];
+
+/** The buttons of the current colour's row. */
+const COLOUR_BAR: Toolbar = [
+    { id: 'edit', icon: ICONS.hash, tip: 'Edit the colour' },
+    { id: 'add', icon: ICONS.plus, tip: 'Add a colour' },
+    { id: 'remove', icon: ICONS.bin, tip: 'Remove the colour' },
+];
+
+/** What the tips of the sprite number's buttons say. */
+const SPRITE_TIPS = { less: 'Sprite before (Left)', more: 'Next sprite (Right)' };
+
+/** Set after the colour chosen changes, for the palette to scroll to it once it is laid out. */
+let revealColour = false;
 
 /** The hex digits a colour prompt takes. */
 const HEX_DIGITS = '0123456789abcdefABCDEF';
-
-/** Palette cells: every colour, then one to add a colour while there is room. */
-function palCells() {
-    return Math.min(MAX_COLORS, dev.paletteSize() + 1);
-}
 
 const SPR_TOOLS = ['PEN', 'ERA', 'FIL', 'REC', 'LIN', 'CIR', 'SEL'];
 
@@ -410,12 +484,11 @@ function selBase(sheetCols: number) {
 //
 // The fixed panels of the tab: the left column, the drawing canvas beside
 // it, the sheet strip below both and the footer. The left column holds the
-// palette (`pal`), which shows whole rows and scrolls, the flags and current
-// colour (`palInfo`), and the 2x `preview` of the selection with the animation
-// preview (`animPreview`) beside it while an animation plays. The tool
-// buttons lie along the bottom of the canvas (`toolsRect`).
-
-const SPR_PREVIEW_SCALE = 2;
+// palette (`pal`), which shows whole rows and scrolls, the current colour's
+// row (`colour`), the sprite's number (`spriteRow`) and flags (`flagsRow`),
+// and the `preview` of the selection with the animation preview
+// (`animPreview`) beside it while an animation plays. The tool buttons lie
+// along the bottom of the canvas (`toolsRect`).
 
 /** Where the sprite tab has scrolled the sheet strip to, read from and written back to the state. */
 function stripScroll(): StripScroll {
@@ -459,11 +532,13 @@ function showSelected(shell: Shell): void {
 
 function shellLayout() {
     const { tw, th } = canvasTileSize();
-    const prevW = tw * SPR_PREVIEW_SCALE;
-    const prevH = th * SPR_PREVIEW_SCALE;
+    const prevW = tw * previewScale();
+    const prevH = th * previewScale();
     const anim = st.sprAnimPlay && st.sprAnimFrom < st.sprAnimTo;
-    const palRows = Math.ceil(palCells() / SPR_PAL_COLS);
-    return screenLayout(`sprites:${prevW}x${prevH}:${anim}:${palRows}:${stripKey()}`, () => ({
+    const grid = palGrid();
+    const palRows = Math.ceil(dev.paletteSize() / grid.cols);
+    const key = `sprites:${prevW}x${prevH}:${anim}:${palRows}x${grid.cell}:${stripKey()}`;
+    return screenLayout(key, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H + 1 }, // tab bar + 1px separator
@@ -476,15 +551,17 @@ function shellLayout() {
                         w: SPR_SIDE_W,
                         children: [
                             {
-                                ...cellList('pal', 'col', palRows, SPR_PAL_CELL),
+                                ...cellList('pal', 'col', palRows, grid.cell),
                                 basis: 0,
                                 grow: 1,
-                                maxH: palRows * SPR_PAL_CELL,
+                                maxH: palRows * grid.cell,
                             },
-                            { id: 'palInfo', h: palInfoH() },
+                            { id: 'colour', h: PANEL_ROW_H },
+                            { id: 'spriteRow', h: PANEL_ROW_H },
+                            { id: 'flagsRow', h: PANEL_ROW_H },
                             {
                                 dir: 'row',
-                                pad: [6, 0, 0, 1],
+                                pad: [6, 0, 0, 2],
                                 gap: 6,
                                 children: [
                                     { id: 'preview', w: prevW, h: prevH },
@@ -523,7 +600,7 @@ function computeLayout() {
     const canvasOx = canvas.x + Math.floor((canvas.w - canvasPixW) / 2) + st.sprPanX;
     const canvasOy = canvas.y + Math.floor((roomH - canvasPixH) / 2) + st.sprPanY;
 
-    const { vis: palVisRows, max: palMaxScroll } = cellSpan(pal, 'col', SPR_PAL_CELL);
+    const { vis: palVisRows, max: palMaxScroll } = cellSpan(pal, 'col', palGrid().cell);
 
     return {
         sw,
@@ -780,24 +857,54 @@ export function saveSpritesToDisk(quiet = false) {
 
 // ─── Palette editing ─────────────────────────────────────────────────────────
 //
-// Below the flags, the current colour's line: its number and RGB value, EDIT
-// to type a new value, and REMOVE, which asks which colour takes its place.
-// The cell after the last colour adds one.
+// Below the palette, the current colour's row: its swatch, number and RGB
+// value, and three buttons: one to type a new value, one that adds a colour
+// and one that removes this one, asking which colour takes its place.
 
-/** The current colour's line below the flags, and its two buttons. */
-function colorLine(palInfo: DithrRect) {
-    const y = palInfo.y + CH + 4;
-    const edit = ui.rect(palInfo.x + 8 * CW, y - 1, 4 * CW + 2, CH);
-    const remove = ui.rect(palInfo.x + 13 * CW + 2, y - 1, 6 * CW + 2, CH);
-    return { y, edit, remove };
+/** The current colour's row: its swatch, where its text starts and where its buttons are. */
+function colourRow(row: DithrRect) {
+    const swatch = { x: row.x + 3, y: row.y + 4, w: TOOL_BTN - 4, h: TOOL_BTN - 4 };
+    const bar = { x: row.x + row.w - toolbarSize(COLOUR_BAR).w - 2, y: row.y + 2 };
+    return { swatch, textX: swatch.x + swatch.w + 5, textY: textMid(row.y, row.h), bar };
+}
+
+/** Width of a flag's button with the pixel after it. */
+const FLAG_W = TOOL_BTN - 1;
+
+/** The eight flag buttons, at the right of their row. */
+function flagsRect(row: DithrRect): DithrRect {
+    return ui.rect(row.x + row.w - 8 * FLAG_W - 1, row.y + 2, 8 * FLAG_W, TOOL_BTN);
+}
+
+/** How many characters the sprite's number takes, and where its buttons are in their row. */
+function spriteStepper(row: DithrRect, sprCount: number) {
+    const chars = Math.max(3, `${sprCount - 1}`.length);
+    return { chars, x: row.x + row.w - stepperW(chars) - 2, y: row.y + 2 };
 }
 
 /** Show colour col in the palette, scrolling it into view. */
 function showColor(col: number, palVisRows: number, palMaxScroll: number) {
-    const row = Math.floor(col / SPR_PAL_COLS);
+    const row = Math.floor(col / palGrid().cols);
     if (row < st.sprPalScrollY || row >= st.sprPalScrollY + palVisRows) {
         st.sprPalScrollY = clamp(row, 0, palMaxScroll);
     }
+}
+
+/** Add a copy of the current colour to the palette, and open it to edit at once. */
+function addColourCopy() {
+    if (dev.paletteSize() >= MAX_COLORS) {
+        status(`A palette holds ${MAX_COLORS} colours at most`);
+        return;
+    }
+    const added = addColor(dev.palette()[st.sprCol] ?? 0);
+    if (added < 0) {
+        status('Could not add a colour');
+        return;
+    }
+    st.sprCol = added;
+    // The palette may lay out anew for one more colour: it scrolls to it after that
+    revealColour = true;
+    openColorEdit();
 }
 
 /** Type a new RGB value for the current colour. */
@@ -861,15 +968,16 @@ function updateColorRemove(pal: DithrUiRect) {
         st.sprPalRemove = null;
         return;
     }
-    const swatch = ui.cell(pal, SPR_PAL_CELL, {
+    const grid = palGrid();
+    const swatch = ui.cell(pal, grid.cell, {
         firstRow: st.sprPalScrollY,
-        cols: SPR_PAL_COLS,
+        cols: grid.cols,
         count: size,
     });
     if (ui.press('sprPal', pal).pressed && swatch && swatch.index !== rm.index) {
         rm.replacement = swatch.index;
     }
-    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', SPR_PAL_CELL, st.sprPalScrollY);
+    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', grid.cell, st.sprPalScrollY);
     if (key.btnp(key.ESCAPE)) st.sprPalRemove = null;
     else if (key.btnp(key.ENTER)) confirmColorRemove();
 }
@@ -938,7 +1046,7 @@ function drawColorRemove(canvas: DithrRect) {
 
 export function updateSpriteEditor(dt: number) {
     const shell = shellLayout();
-    const { pal, palInfo, canvas } = shell;
+    const { pal, colour, spriteRow, flagsRow, canvas } = shell;
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
@@ -1018,6 +1126,12 @@ export function updateSpriteEditor(dt: number) {
         // The palette shrank on disk: a prompt open for the colour no longer applies
         st.sprCol = palSize - 1;
         st.sprPalEdit = false;
+    }
+    if (revealColour) {
+        const span = cellSpan(pal, 'col', palGrid().cell);
+        revealColour = false;
+        st.sprPalScrollY = clamp(st.sprPalScrollY, 0, span.max);
+        showColor(st.sprCol, span.vis, span.max);
     }
     if (st.sprPalEdit) {
         updateColorEdit();
@@ -1214,50 +1328,42 @@ export function updateSpriteEditor(dt: number) {
     const { palMaxScroll } = lay;
     st.sprPalScrollY = clamp(st.sprPalScrollY, 0, palMaxScroll);
 
-    // Palette click: a colour, or the cell after the last, which adds one
-    const swatch = ui.cell(pal, SPR_PAL_CELL, {
+    // Palette click: a colour
+    const grid = palGrid();
+    const swatch = ui.cell(pal, grid.cell, {
         firstRow: st.sprPalScrollY,
-        cols: SPR_PAL_COLS,
-        count: palCells(),
+        cols: grid.cols,
+        count: palSize,
     });
-    if (ui.press('sprPal', pal).pressed && swatch) {
-        if (swatch.index < palSize) {
-            st.sprCol = swatch.index;
-        } else {
-            // A copy of the current colour, to edit at once
-            const added = addColor(dev.palette()[st.sprCol] ?? 0);
-            if (added >= 0) {
-                st.sprCol = added;
-                // A new row may not be in the layout yet: the next frame keeps the scroll in range
-                showColor(added, palVisRows, palMaxScroll + 1);
-                openColorEdit();
-            }
-        }
-    }
+    if (ui.press('sprPal', pal).pressed && swatch) st.sprCol = swatch.index;
 
     // Scroll palette with wheel when hovering over it
-    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', SPR_PAL_CELL, st.sprPalScrollY);
+    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', grid.cell, st.sprPalScrollY);
 
-    // ── Flags toggle (below palette, left panel) ──
-    const flagsY = palInfo.y;
-    const flagsX = pal.x + 7 * CW; // after "FLAGS:" label
-    const flags = ui.rect(flagsX, flagsY, 8 * (CW + 2), CH);
+    // ── Flags toggle (left panel) ──
+    const flags = flagsRect(flagsRow);
     hintOver(flags, 'Click: set or clear a flag of the sprite');
-    const flag = ui.cell(flags, CW + 2, CH);
+    const flag = ui.cell(flags, FLAG_W, TOOL_BTN);
     if (ui.press('sprFlags', flags).pressed && flag) {
         gfx.fset(st.sprSel, gfx.fget(st.sprSel) ^ (1 << flag.col));
         st.flagsDirty = true;
         pushAsset('flags');
     }
 
-    // ── The current colour: edit or remove it ──
-    const line = colorLine(palInfo);
-    if (ui.press('sprColEdit', line.edit).pressed) {
+    // ── The current colour: edit it, add a copy of it or remove it ──
+    const colourBar = colourRow(colour).bar;
+    const colourHit = updateToolbar('sprColour', COLOUR_BAR, colourBar.x, colourBar.y);
+    if (colourHit === 'edit') {
         openColorEdit();
         return;
     }
-    if (ui.press('sprColRemove', line.remove).pressed && st.sprCol > 0) {
-        openColorRemove();
+    if (colourHit === 'add') {
+        addColourCopy();
+        return;
+    }
+    if (colourHit === 'remove') {
+        if (st.sprCol > 0) openColorRemove();
+        else status('Colour 0 cannot be removed');
         return;
     }
 
@@ -1325,21 +1431,36 @@ export function updateSpriteEditor(dt: number) {
         st.sprTool = TOOL_PEN;
     }
 
-    // ── Arrow-key sprite navigation (no modifiers) ──
-    if (!ctrl && !shift) {
+    // ── Sprite navigation: the arrow keys (no modifiers), and the number's buttons ──
+    {
         const prevSel = st.sprSel;
-        if (key.btnp(key.LEFT)) {
+        const plain = !ctrl && !shift;
+        const rowStep = sheetCols * st.sprSizeH;
+        const spot = spriteStepper(spriteRow, sprCount);
+        // A click goes a sprite along; with Shift it goes a row up or down
+        const step = updateStepper(
+            'sprNumber',
+            spot.x,
+            spot.y,
+            spot.chars,
+            SPRITE_TIPS,
+            null,
+            rowStep,
+        );
+        const along = Math.abs(step) === 1 ? step : 0;
+        const down = along === 0 ? Math.sign(step) : 0;
+        if ((plain && key.btnp(key.LEFT)) || along < 0) {
             st.sprSel = Math.max(0, st.sprSel - st.sprSizeW);
         }
-        if (key.btnp(key.RIGHT)) {
+        if ((plain && key.btnp(key.RIGHT)) || along > 0) {
             st.sprSel = Math.min(sprCount - 1, st.sprSel + st.sprSizeW);
         }
-        if (key.btnp(key.UP)) {
-            const next = st.sprSel - sheetCols * st.sprSizeH;
+        if ((plain && key.btnp(key.UP)) || down < 0) {
+            const next = st.sprSel - rowStep;
             if (next >= 0) st.sprSel = next;
         }
-        if (key.btnp(key.DOWN)) {
-            const next = st.sprSel + sheetCols * st.sprSizeH;
+        if ((plain && key.btnp(key.DOWN)) || down > 0) {
+            const next = st.sprSel + rowStep;
             if (next < sprCount) st.sprSel = next;
         }
         if (st.sprSel !== prevSel) {
@@ -1962,7 +2083,8 @@ export function drawSpriteEditor() {
     }
 
     const shell = shellLayout();
-    const { tabs, pal, palInfo, divider, canvas, preview, animPreview, footer } = shell;
+    const { tabs, pal, colour, spriteRow, flagsRow, divider, canvas, preview, animPreview } = shell;
+    const { footer } = shell;
     const lay = computeLayout();
     const { sheetCols } = lay;
     const { cw } = lay;
@@ -2143,7 +2265,7 @@ export function drawSpriteEditor() {
     // Reset clip after canvas drawing
     gfx.clip();
 
-    // 2× sprite preview, in the left panel below the palette
+    // The sprite's preview, at the bottom of the left panel
     const previewBottom = preview.y + preview.h;
     gfx.rectfill(preview.x - 1, preview.y - 1, preview.x + preview.w, previewBottom, GRIDC);
     beginContent(preview);
@@ -2181,60 +2303,62 @@ export function drawSpriteEditor() {
     const { palVisRows } = lay;
     const { palMaxScroll } = lay;
 
-    // Swatches in the content layer, then the add cell and the current one's outline
+    // Swatches in the content layer, then their numbers and the current one's outline
     const palSize = dev.paletteSize();
-    const palRows = Math.ceil(palSize / SPR_PAL_COLS);
+    const grid = palGrid();
+    const { cols, cell } = grid;
+    const palRows = Math.ceil(palSize / cols);
+    const colours = dev.palette();
     const swatchRows = clipRect(
-        { x: pal.x, y: pal.y, w: pal.w, h: (palRows - st.sprPalScrollY) * SPR_PAL_CELL },
+        { x: pal.x, y: pal.y, w: pal.w, h: (palRows - st.sprPalScrollY) * cell },
         pal,
     );
     beginContent(swatchRows);
     for (let r = 0; r < palVisRows; r++) {
         const row = r + st.sprPalScrollY;
-        for (let c = 0; c < SPR_PAL_COLS; c++) {
-            const colIdx = row * SPR_PAL_COLS + c;
+        for (let c = 0; c < cols; c++) {
+            const colIdx = row * cols + c;
             if (colIdx >= palSize) break;
-            const px = pal.x + c * SPR_PAL_CELL;
-            const py = pal.y + r * SPR_PAL_CELL;
-            gfx.rectfill(px, py, px + SPR_PAL_CELL - 1, py + SPR_PAL_CELL - 1, colIdx);
+            const px = pal.x + c * cell;
+            const py = pal.y + r * cell;
+            gfx.rectfill(px, py, px + cell - 1, py + cell - 1, colIdx);
         }
     }
     endContent();
     gfx.clip(pal.x, pal.y, pal.w, pal.h);
-    // The rest of the last row is the panel's, apart from the add cell
-    const restX = pal.x + (palSize % SPR_PAL_COLS) * SPR_PAL_CELL;
-    const restY = pal.y + (palRows - 1 - st.sprPalScrollY) * SPR_PAL_CELL;
-    if (palSize % SPR_PAL_COLS !== 0) {
-        gfx.rectfill(restX, restY, pal.x + pal.w - 1, restY + SPR_PAL_CELL - 1, BG);
+    // The rest of the last row is the panel's
+    const restX = pal.x + (palSize % cols) * cell;
+    const restY = pal.y + (palRows - 1 - st.sprPalScrollY) * cell;
+    if (palSize % cols !== 0) {
+        gfx.rectfill(restX, restY, pal.x + pal.w - 1, restY + cell - 1, BG);
     }
-    if (palSize < MAX_COLORS) {
-        const ax = pal.x + (palSize % SPR_PAL_COLS) * SPR_PAL_CELL;
-        const ay = pal.y + (Math.floor(palSize / SPR_PAL_COLS) - st.sprPalScrollY) * SPR_PAL_CELL;
-        const hover = inRect(
-            { x: ax, y: ay, w: SPR_PAL_CELL, h: SPR_PAL_CELL },
-            mouse.x(),
-            mouse.y(),
-        );
-        gfx.rect(ax + 1, ay + 1, ax + SPR_PAL_CELL - 2, ay + SPR_PAL_CELL - 2, hover ? FG : GUTFG);
-        const mid = Math.floor(SPR_PAL_CELL / 2);
-        gfx.line(ax + mid, ay + 3, ax + mid, ay + SPR_PAL_CELL - 4, hover ? FG : GUTFG);
-        gfx.line(ax + 3, ay + mid, ax + SPR_PAL_CELL - 4, ay + mid, hover ? FG : GUTFG);
+    // A swatch with room for it has its colour's number, which code uses
+    if (cell >= 20) {
+        for (let r = 0; r < palVisRows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const colIdx = (r + st.sprPalScrollY) * cols + c;
+                if (colIdx >= palSize) break;
+                gfx.print(
+                    `${colIdx}`,
+                    pal.x + c * cell + 3,
+                    pal.y + r * cell + 3,
+                    inkOn(colours[colIdx] ?? 0),
+                );
+            }
+        }
     }
-    const selRowPal = Math.floor(st.sprCol / SPR_PAL_COLS) - st.sprPalScrollY;
-    if (selRowPal >= 0 && selRowPal < palVisRows) {
-        const px = pal.x + (st.sprCol % SPR_PAL_COLS) * SPR_PAL_CELL;
-        const py = pal.y + selRowPal * SPR_PAL_CELL;
-        gfx.rect(px, py, px + SPR_PAL_CELL - 1, py + SPR_PAL_CELL - 1, FG);
-    }
+    const ring = (col: number, outer: number) => {
+        const row = Math.floor(col / cols) - st.sprPalScrollY;
+        if (row < 0 || row >= palVisRows) return;
+        const px = pal.x + (col % cols) * cell;
+        const py = pal.y + row * cell;
+        gfx.rect(px, py, px + cell - 1, py + cell - 1, outer);
+        gfx.rect(px + 1, py + 1, px + cell - 2, py + cell - 2, UI_BLACK);
+    };
+    ring(st.sprCol, FG);
     // The replacement a removal would use
     const rm = st.sprPalRemove;
-    const repRow = rm ? Math.floor(rm.replacement / SPR_PAL_COLS) - st.sprPalScrollY : -1;
-    if (rm && repRow >= 0 && repRow < palVisRows) {
-        const px = pal.x + (rm.replacement % SPR_PAL_COLS) * SPR_PAL_CELL;
-        const py = pal.y + repRow * SPR_PAL_CELL;
-        gfx.rect(px, py, px + SPR_PAL_CELL - 1, py + SPR_PAL_CELL - 1, UI_ORANGE);
-        gfx.rect(px + 1, py + 1, px + SPR_PAL_CELL - 2, py + SPR_PAL_CELL - 2, UI_BLACK);
-    }
+    if (rm) ring(rm.replacement, UI_ORANGE);
     gfx.clip();
 
     // Scroll indicator (if not all rows visible)
@@ -2245,29 +2369,46 @@ export function drawSpriteEditor() {
         gfx.rectfill(sbRight - 2, sbY, sbRight, sbY + sbH - 1, GUTFG);
     }
 
-    // ── Flags display (below palette, left panel) ──
-    const flagsY = palInfo.y;
-    const flags = gfx.fget(st.sprSel);
-    gfx.print('FLAGS:', pal.x, flagsY, GUTFG);
-    for (let b = 0; b < 8; b++) {
-        const bx = pal.x + 7 * CW + b * (CW + 2);
-        const on = (flags >> b) & 1;
-        gfx.print(`${b}`, bx, flagsY, on ? FG : GUTFG);
-        if (on) gfx.rectfill(bx, flagsY + CH, bx + CW - 1, flagsY + CH + 1, FG);
-    }
+    // ── The current colour: its swatch, number and value, and its buttons ──
+    const line = colourRow(colour);
+    const rgb = colours[st.sprCol] ?? 0;
+    fillRect(colour, PANELBG);
+    gfx.rect(
+        line.swatch.x - 1,
+        line.swatch.y - 1,
+        line.swatch.x + line.swatch.w,
+        line.swatch.y + line.swatch.h,
+        GUTFG,
+    );
+    beginContent(line.swatch, st.sprCol);
+    endContent();
+    gfx.print(`${st.sprCol} #${colorHex(rgb)}`, line.textX, line.textY, FG);
+    drawToolbar('sprColour', COLOUR_BAR, line.bar.x, line.bar.y, () => false);
 
-    // ── The current colour, with EDIT and REMOVE ──
-    const line = colorLine(palInfo);
-    const rgb = dev.palette()[st.sprCol] ?? 0;
-    gfx.print(`#${colorHex(rgb)}`, pal.x, line.y, FG);
-    const canRemove = st.sprCol > 0;
-    for (const [btn, text, on] of [
-        [line.edit, 'EDIT', true],
-        [line.remove, 'REMOVE', canRemove],
-    ] as const) {
-        const hover = on && inRect(btn, mouse.x(), mouse.y());
-        if (hover) fillRect(btn, TABHOV);
-        gfx.print(text, btn.x + 1, line.y, on ? FG : SEPC);
+    // ── The sprite's number between its two buttons ──
+    const spot = spriteStepper(spriteRow, lay.sprCount);
+    gfx.print('SPRITE', spriteRow.x + 3, textMid(spriteRow.y, spriteRow.h), GUTFG);
+    drawStepper('sprNumber', spot.x, spot.y, spot.chars, `${st.sprSel}`);
+
+    // ── The sprite's flags: a numbered button each, in its colour while set ──
+    const flagBtns = flagsRect(flagsRow);
+    const flags = gfx.fget(st.sprSel);
+    gfx.print('FLAGS', flagsRow.x + 3, textMid(flagsRow.y, flagsRow.h), GUTFG);
+    for (let b = 0; b < 8; b++) {
+        const btn = { x: flagBtns.x + b * FLAG_W, y: flagBtns.y, w: FLAG_W - 1, h: TOOL_BTN };
+        const on = ((flags >> b) & 1) === 1;
+        const hover = inRect(btn, mouse.x(), mouse.y());
+        const ink = FLAG_COLS[b] === UI_DARK_PURPLE ? FG : UI_BLACK;
+        fillRect(btn, on ? FLAG_COLS[b] : PANELBG);
+        if (!on || hover) {
+            gfx.rect(btn.x, btn.y, btn.x + btn.w - 1, btn.y + btn.h - 1, hover ? FG : SEPC);
+        }
+        gfx.print(
+            `${b}`,
+            btn.x + Math.floor((btn.w - CW) / 2) + 1,
+            textMid(btn.y, btn.h),
+            on ? ink : GUTFG,
+        );
     }
 
     // ── Tool buttons (along the bottom of the canvas) ──
