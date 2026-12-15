@@ -255,7 +255,7 @@ static void prv_area(dtr_console_t *con, const char *name, int rect[4])
  */
 static void prv_strip_cell(dtr_console_t *con, const char *area, int sprite, int *pos_x, int *pos_y)
 {
-    char code[640];
+    char code[768];
     int  rect[4];
 
     prv_area(con, area, rect);
@@ -264,8 +264,9 @@ static void prv_strip_cell(dtr_console_t *con, const char *area, int sprite, int
              "(() => { const a = areas.%s, spr = '%s' === 'sprGrid'; "
              "const cols = sheetStrip.sheetCols(); "
              "const cw = sheetStrip.stripCellW(), ch = sheetStrip.stripCellH(); "
-             "const sx = spr ? st.sprScrollX : st.mapPickScrollX; "
-             "const sy = spr ? st.sprScrollY : st.mapPickScrollY; "
+             "const view = sheetStrip.sheetViewOpen() ? sheetStrip.viewScroll : null; "
+             "const sx = view ? view.x : spr ? st.sprScrollX : st.mapPickScrollX; "
+             "const sy = view ? view.y : spr ? st.sprScrollY : st.mapPickScrollY; "
              "return [a.x + (%d %% cols - sx) * cw + (cw >> 1), "
              "a.y + (Math.floor(%d / cols) - sy) * ch + (ch >> 1)].join(' '); })()",
              area,
@@ -4495,6 +4496,134 @@ static void test_sheet_strip_hover(void)
     DTR_PASS();
 }
 
+// Tab opens the sheet view: the strip alone, filling the tab at a zoom that shows the whole
+// sheet. A sprite, tile or stamp chosen there closes it, and so do Tab and Escape.
+static void test_sheet_view(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            grid[4];
+    int            box[4];
+    int            pos_x;
+    int            pos_y;
+    int            cell_y;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    // A strip at zoom 1 shows four rows of the sheet's eight
+    (void)prv_js(con, "st.stripZoom = 1; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprGrid", grid);
+    DTR_ASSERT_EQ_INT(grid[3], 4 * 8);
+
+    // The view fills the tab, from the line below the tab bar to the footer, at 3x: 128 by 64
+    // whole
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom(), st.stripZoom].join()"),
+                      "true,3,1");
+    prv_area(con, "sprGrid", grid);
+    DTR_ASSERT_EQ_INT(grid[1], SDL_atoi(prv_js(con, "config.TAB_H + 1")));
+    DTR_ASSERT_EQ_INT(grid[3],
+                      SDL_atoi(prv_js(con, "sys.height() - config.TAB_H - config.FOOT_H - 1")));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.viewScroll.x, sheetStrip.viewScroll.y].join()"),
+                      "0,0");
+
+    // The box of the sprite under the pointer is below a sprite of the first row, and above
+    // one of the last: it does not cover the sprite
+    prv_strip_cell(con, "sprGrid", 5, &pos_x, &pos_y);
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "5");
+    cell_y = grid[1];
+    DTR_ASSERT(SDL_atoi(prv_js(con, "sheetStrip.stripHover.box.y")) >= cell_y + 24);
+    prv_strip_cell(con, "sprGrid", 117, &pos_x, &pos_y);
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "117");
+    cell_y = grid[1] + 7 * 24;
+    DTR_ASSERT_EQ_INT(sscanf(prv_js(con,
+                                    "(() => { const b = sheetStrip.stripHover.box; "
+                                    "return [b.x, b.y, b.w, b.h].join(' '); })()"),
+                             "%d %d %d %d",
+                             &box[0],
+                             &box[1],
+                             &box[2],
+                             &box[3]),
+                      4);
+    DTR_ASSERT(box[1] > grid[1] && box[1] + box[3] <= cell_y);
+
+    // A click chooses the sprite and closes the view; the strip has scrolled to show it,
+    // and the press paints nothing on the canvas that is under it again
+    prv_strip_cell(con, "sprGrid", 100, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, st.sprSel, st.sprDirty].join()"),
+                      "false,100,false");
+    DTR_ASSERT(SDL_atoi(prv_js(con, "st.sprScrollY")) >= 3);
+    prv_strip_cell(con, "sprGrid", 100, &pos_x, &pos_y);
+
+    // Escape and Tab close it and choose nothing
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, st.sprSel].join()"), "false,100");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "true");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, st.sprSel].join()"), "false,100");
+
+    // A prompt has the keys: Tab opens nothing
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sheetView].join()"), "true,false");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+
+    // The map tab: a click chooses a tile and closes the view
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom()].join()"), "true,3");
+    prv_strip_cell(con, "mapTiles", 50, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, st.mapTile].join()"), "false,50");
+    prv_strip_cell(con, "mapTiles", 50, &pos_x, &pos_y);
+
+    // A stamp dragged with Shift closes it when the button is let go
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    prv_pick_stamp(con, 97, 114);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sheetView, st.mapTile].join() + JSON.stringify(st.mapStampRect)"),
+        "false,97{\"x0\":1,\"y0\":6,\"x1\":2,\"y1\":7}");
+    prv_strip_cell(con, "mapTiles", 114, &pos_x, &pos_y);
+    // Nothing was painted on the map under the view
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "let n = 0; for (let y = 0; y < map.height(); y++) "
+                             "for (let x = 0; x < map.width(); x++) "
+                             "n += map.get(x, y, 0) ? 1 : 0; n"),
+                      "0");
+
+    // Another tab closes it
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "true");
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -5143,6 +5272,7 @@ int main(void)
     DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
     DTR_RUN_TEST(test_sprite_strip_picks_scrolls_and_zooms);
     DTR_RUN_TEST(test_sheet_strip_hover);
+    DTR_RUN_TEST(test_sheet_view);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

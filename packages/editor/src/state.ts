@@ -61,6 +61,7 @@ export const st = {
     dividerHeld: '', // the divider being dragged: 'side', 'game', 'strip' or ''
     stripH: 0, // the sheet strip's height, as its divider was left; 0 shows four rows
     stripZoom: 0, // the sheet strip's zoom; 0 fits the sheet's columns
+    sheetView: false, // the sheet view is open: the strip alone, filling the tab
 
     // sprite editor state
     sprSel: 0,
