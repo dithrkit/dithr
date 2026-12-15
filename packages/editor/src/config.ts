@@ -190,6 +190,9 @@ export const TAB_SPRITES = 1;
 export const TAB_MAP = 2;
 export const TAB_SFX = 3;
 export const TAB_MUSIC = 4;
+
+/** How many recently used tiles and stamps the map tab keeps. */
+export const MAP_RECENT_MAX = 12;
 export const TAB_NAMES = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC'];
 
 // ─── Bracket / auto-close tables ─────────────────────────────────────────────
