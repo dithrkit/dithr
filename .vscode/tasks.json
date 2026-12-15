@@ -141,7 +141,8 @@
       "windows": {
         "command": "& \"build/${input:NativeDevBuild}/$(if ('${input:NativeDevBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" --editor \"${workspaceFolder}/packages/sdk/editor\" \"${workspaceFolder}/${input:Example}/cart.json\""
       },
-      "dependsOn": ["Build (Native Dev)", "Bundle Editor", "Watch Example TS"],
+      "dependsOn": ["Bundle Editor", "Build (Native Dev)", "Watch Example TS"],
+      "dependsOrder": "sequence",
       "problemMatcher": []
     },
     {
