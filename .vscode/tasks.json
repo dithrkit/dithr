@@ -75,7 +75,7 @@
           { "regexp": "^    (\\S.*?):(\\d+):(\\d+):$", "file": 1, "line": 2, "column": 3 }
         ],
         "background": {
-          "activeBegin": true,
+          "activeOnStart": true,
           "beginsPattern": "\\[watch\\] build started",
           "endsPattern": "\\[watch\\] build finished"
         }
