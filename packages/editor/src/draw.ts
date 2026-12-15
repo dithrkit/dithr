@@ -1,6 +1,7 @@
 // ─── Tab bar (shared across all tabs) ────────────────────────────────────────
 
 import { st } from './state.js';
+import { drawStatus } from './hint.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
 import {
     CW,
@@ -443,10 +444,7 @@ export function drawEditor() {
     const footTextY = textMid(footY, footer.h);
     const pos = `Ln ${st.cy + 1}, Col ${st.cx + 1}  (${st.buf.length} lines)`;
     gfx.print(pos, gutterPx, footTextY, FOOTFG);
-    if (st.msg) {
-        const rw = gfx.textWidth(st.msg);
-        gfx.print(st.msg, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
-    }
+    drawStatus(footer);
 
     // ── Autocomplete popup ──
     if (st.acActive && st.acItems.length > 0) {

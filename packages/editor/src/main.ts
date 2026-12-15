@@ -21,6 +21,7 @@ import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
 import { drawDividers, updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
 import { clearToolTip } from './toolbar.js';
+import { clearHint } from './hint.js';
 import {
     ensureVisible,
     resetBlink,
@@ -370,6 +371,7 @@ export function _restore(s: any): void {
 }
 
 function updateEditor(dt: number): void {
+    clearHint();
     // Whatever was being moved on the tab left is put down: it is saved as shown
     if (st.activeTab !== shownTab) {
         if (shownTab === TAB_SPRITES) settleSprites();

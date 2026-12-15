@@ -12,6 +12,7 @@
 // tabs see no mouse at all, so a drag over the sprite canvas paints nothing.
 
 import { st } from './state.js';
+import { hint } from './hint.js';
 import { DIVIDER_GRAB, GAME_H, SIDE_W, TAB_MAP, TAB_SPRITES, UI_LIGHT_GREY } from './config.js';
 import { gameHeight, sideShell, sideWidth } from './layout.js';
 import { stripHeight, stripRect } from './sheet_strip.js';
@@ -72,6 +73,7 @@ export function updateDividers(): boolean {
     else if (game.held || game.pressed) st.dividerHeld = 'game';
     else if (strip.held || strip.pressed) st.dividerHeld = 'strip';
     if (st.dividerHeld) lit = st.dividerHeld;
+    if (lit) hint('Drag: resize  Double click: reset', true);
     return st.dividerHeld !== '';
 }
 

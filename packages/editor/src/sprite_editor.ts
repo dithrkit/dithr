@@ -8,6 +8,7 @@
 //
 
 import { writeText } from './fileio.js';
+import { drawStatus, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
@@ -34,7 +35,7 @@ import {
     CAP_TOP,
     CAP_H,
 } from './config.js';
-import { clamp, modKey, status, tileW, tileH } from './helpers.js';
+import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { refuseSave } from './unloaded.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import {
@@ -969,6 +970,7 @@ export function updateSpriteEditor(dt: number) {
             closeSheetView();
             showSelected(shellLayout());
         }
+        hint('Click: choose  Tab or Esc: close');
         return;
     }
 
@@ -1087,6 +1089,10 @@ export function updateSpriteEditor(dt: number) {
     const wasHovering = st.sprHoverX >= 0;
     st.sprHoverX = -1;
     st.sprHoverY = -1;
+    // ── Hints: what the pointer can do where it is ──
+    hintOver(pal, 'Click: choose a colour');
+    hintOver(shell.strip, `Click: choose  ${MOD_NAME}+wheel: zoom  Tab: whole sheet`);
+
     // The tool buttons lie over a sprite zoomed in past them
     const pixel = inRect(tools, mx, my)
         ? null
@@ -1095,6 +1101,7 @@ export function updateSpriteEditor(dt: number) {
         st.sprHoverX = pixel.col;
         st.sprHoverY = pixel.row;
         if (!wasHovering) mouse.hide();
+        hint(`Right-click: pick colour  Wheel: zoom  Middle-drag: pan`);
     } else if (wasHovering) {
         mouse.show();
     }
@@ -1232,6 +1239,7 @@ export function updateSpriteEditor(dt: number) {
     const flagsY = palInfo.y;
     const flagsX = pal.x + 7 * CW; // after "FLAGS:" label
     const flags = ui.rect(flagsX, flagsY, 8 * (CW + 2), CH);
+    hintOver(flags, 'Click: set or clear a flag of the sprite');
     const flag = ui.cell(flags, CW + 2, CH);
     if (ui.press('sprFlags', flags).pressed && flag) {
         gfx.fset(st.sprSel, gfx.fget(st.sprSel) ^ (1 << flag.col));
@@ -1929,11 +1937,8 @@ function drawFooter(footer: DithrRect, zoom: number): void {
     if (st.sprHoverX >= 0) {
         gfx.print(`(${st.sprHoverX},${st.sprHoverY})`, statusX * CW, footTextY, FOOTFG);
     }
-    // Timed status message (right-aligned, like code editor footer)
-    if (st.msg) {
-        const rw = gfx.textWidth(st.msg);
-        gfx.print(st.msg, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
-    }
+    // Timed status message or hint (right-aligned, like code editor footer)
+    drawStatus(footer);
 }
 
 export function drawSpriteEditor() {

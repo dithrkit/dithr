@@ -8,6 +8,7 @@
 // plays them with mus.play, exactly as the game will.
 
 import { readText, writeText } from './fileio.js';
+import { drawStatus } from './hint.js';
 import { files } from './project.js';
 import { st } from './state.js';
 import {
@@ -782,8 +783,5 @@ export function drawMusicEditor() {
     if (st.musPlaying) {
         gfx.print('\u25B6 PLAYING', 4 + CW * 27, ty, PLAY_COL);
     }
-    if (st.msg) {
-        const msgW = st.msg.length * CW;
-        gfx.print(st.msg, footer.x + footer.w - msgW - 4, ty, FG);
-    }
+    drawStatus(footer, FG);
 }
