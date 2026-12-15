@@ -5660,6 +5660,77 @@ static void test_perf_report(void)
 
 // ------------------------------------------------------------------
 
+// A value the keys change has two buttons beside it, and Play is a button
+static void test_steppers(void)
+{
+    dtr_console_t *con   = prv_open_tiled(8, 8, 128, 64);
+    const char    *speed = "synth.get(st.sfxSel).speed";
+    int            btn[4];
+
+    // The SFX tab: the sound chosen
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "0");
+    prv_click_button(con, "sfxIndex:plus");
+    prv_click_button(con, "sfxIndex:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "2");
+    prv_click_button(con, "sfxIndex:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "1");
+    // With Shift a click goes ten at once, and stops at the ends
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_click_button(con, "sfxIndex:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "11");
+    prv_click_button(con, "sfxIndex:minus");
+    prv_click_button(con, "sfxIndex:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 1);
+
+    // Its speed, 16 for a sound not yet made, which one undo puts back
+    prv_click_button(con, "sfxSpeed:plus");
+    prv_click_button(con, "sfxSpeed:plus");
+    prv_click_button(con, "sfxSpeed:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, speed), "17");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxDirty"), "true");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, speed), "18");
+    // The status bar says what Shift does while the pointer is on a button
+    prv_area(con, "sfxSpeed:plus", btn);
+    prv_move(con, btn[0] + 4, btn[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Shift+click: 8");
+    DTR_ASSERT(strstr(prv_js(con, "toolbar.toolTip.text"), "Higher speed") != NULL);
+
+    // Play starts the sound and turns into Stop
+    prv_click_button(con, "sfxPlay:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "true");
+    prv_click_button(con, "sfxPlay:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
+
+    // The music tab: the sound of the cell chosen, from empty
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[st.musSel].ch[st.musCol]"), "-1");
+    prv_click_button(con, "musSfx:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPatterns[st.musSel].ch[st.musCol], st.musDirty].join()"),
+                      "-1,false");
+    prv_click_button(con, "musSfx:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPatterns[st.musSel].ch[st.musCol], st.musDirty].join()"),
+                      "0,true");
+    prv_click_button(con, "musSfx:plus");
+    prv_click_button(con, "musSfx:plus");
+    prv_click_button(con, "musSfx:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[st.musSel].ch[st.musCol]"), "1");
+    // Play and Stop
+    prv_click_button(con, "musPlay:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPlaying"), "true");
+    prv_click_button(con, "musPlay:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPlaying"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -5733,6 +5804,7 @@ int main(void)
     DTR_RUN_TEST(test_map_opens_with_larger_tiles);
     DTR_RUN_TEST(test_hint_line);
     DTR_RUN_TEST(test_top_bar_buttons);
+    DTR_RUN_TEST(test_steppers);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);
