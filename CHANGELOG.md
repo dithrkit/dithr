@@ -51,6 +51,10 @@
       filled shapes, dither, mirror; flip, rotate; sprite size, play.
     - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
       objects; grid, dimmed layers, auto-tile, minimap.
+- The editor's map tab lists the **recently used tiles** and stamps below
+  its tool buttons, the latest first, up to twelve. A tile or stamp is listed
+  once it is painted with, and a click chooses it again. The list is kept in
+  `.dithr/editor.json`.
 
 - The `lamplighter` example uses `display.scaleMode: "expand"`, so it fills a
   phone held either way. Its HUD, title and end screens lay out to the screen's

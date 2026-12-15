@@ -37,6 +37,8 @@ import {
     UI_LIGHT_GREY,
     UI_RED,
     textMid,
+    MAP_RECENT_MAX,
+    GUTFG,
 } from './config.js';
 import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
@@ -103,6 +105,61 @@ const MAP_SWITCHES: Toolbar = [
     { id: 'autoTile', icon: ICONS.autoTile, tip: `Auto-tile (${MOD_NAME}+A)` },
     { id: 'minimap', icon: ICONS.minimap, tip: 'Minimap (M)' },
 ];
+
+/** Width and height of a recently used tile in its list. */
+const RECENT_CELL = 16;
+
+/** A tile or stamp painted with: its top-left tile and its size in tiles. */
+type RecentTile = (typeof st.mapRecent)[number];
+
+/** The tile or stamp chosen now. */
+function chosenTile(): RecentTile {
+    const stamp = st.mapStampRect;
+    if (!stamp) return { tile: st.mapTile, w: 1, h: 1 };
+    return { tile: st.mapTile, w: stamp.x1 - stamp.x0 + 1, h: stamp.y1 - stamp.y0 + 1 };
+}
+
+function sameTile(one: RecentTile, two: RecentTile): boolean {
+    return one.tile === two.tile && one.w === two.w && one.h === two.h;
+}
+
+/** The tile or stamp chosen was painted with: it is the first of the recent ones. */
+function noteRecent(): void {
+    const now = chosenTile();
+    if (st.mapRecent.length > 0 && sameTile(st.mapRecent[0], now)) return;
+    st.mapRecent = [now, ...st.mapRecent.filter((used) => !sameTile(used, now))].slice(
+        0,
+        MAP_RECENT_MAX,
+    );
+}
+
+/** The recent tiles and stamps that are on the sheet as it is now. */
+function recentTiles(): RecentTile[] {
+    const cols = stripCols();
+    const rows = stripRows();
+    return st.mapRecent.filter(
+        (used) =>
+            (used.tile % cols) + used.w <= cols && Math.floor(used.tile / cols) + used.h <= rows,
+    );
+}
+
+/** Columns of the recent tiles' list. */
+function recentCols(list: DithrRect): number {
+    return Math.max(1, Math.floor(list.w / RECENT_CELL));
+}
+
+/** Choose a recent tile or stamp again. */
+function chooseRecent(used: RecentTile): void {
+    const cols = stripCols();
+    const col = used.tile % cols;
+    const row = Math.floor(used.tile / cols);
+    st.mapTile = used.tile;
+    st.mapStampAnchor = null;
+    st.mapStampRect =
+        used.w > 1 || used.h > 1
+            ? { x0: col, y0: row, x1: col + used.w - 1, y1: row + used.h - 1 }
+            : null;
+}
 
 /** Is a tool button or a switch on? */
 function toolLit(id: string): boolean {
@@ -183,11 +240,14 @@ function mapShell(layerCount: number) {
                                 { id: 'layerPanel', h: layerPanelH },
                                 {
                                     dir: 'col',
+                                    grow: 1,
                                     pad: [4, 0, 0, 2],
                                     gap: 2,
                                     children: [
                                         { id: 'toolRow', h: TOOL_BTN },
                                         { id: 'switchRow', h: TOOL_BTN },
+                                        { id: 'recentLabel', h: CH + 1 },
+                                        { id: 'recent', grow: 1 },
                                     ],
                                 },
                             ],
@@ -1139,6 +1199,26 @@ export function updateMapEditor() {
             }
         }
         return;
+    }
+
+    // ── Recently used tiles and stamps (below the tool buttons): a click chooses one again ──
+    const recents = recentTiles();
+    const again = ui.cell(shell.recent, RECENT_CELL, RECENT_CELL, {
+        cols: recentCols(shell.recent),
+        count: recents.length,
+    });
+    if (ui.press('mapRecent', shell.recent).pressed && again) {
+        chooseRecent(recents[again.index]);
+        showChosen(shell);
+    }
+    // A tile or stamp is used once it is painted with
+    if (
+        mPress &&
+        hover &&
+        !isObjectLayer(st.mapLayer) &&
+        (st.mapTool === TOOL_PEN || st.mapTool === TOOL_FILL || st.mapTool === TOOL_RECT)
+    ) {
+        noteRecent();
     }
 
     // ── Tool dispatch ──
@@ -2294,6 +2374,57 @@ export function drawMapEditor() {
     // Tool buttons and switches
     drawToolbar('mapTools', MAP_TOOLS, shell.toolRow.x, shell.toolRow.y, toolLit);
     drawToolbar('mapSwitches', MAP_SWITCHES, shell.switchRow.x, shell.switchRow.y, toolLit);
+
+    // Recently used tiles and stamps, each fitted to its cell; the one chosen is outlined
+    const recents = recentTiles();
+    if (recents.length > 0) {
+        const { recent, recentLabel } = shell;
+        const perRow = recentCols(recent);
+        const now = chosenTile();
+        const under = ui.cell(recent, RECENT_CELL, RECENT_CELL, {
+            cols: perRow,
+            count: recents.length,
+        });
+        gfx.print('RECENT', recentLabel.x, recentLabel.y, GUTFG);
+        for (let i = 0; i < recents.length; i++) {
+            const used = recents[i];
+            const cell = {
+                x: recent.x + (i % perRow) * RECENT_CELL,
+                y: recent.y + Math.floor(i / perRow) * RECENT_CELL,
+                w: RECENT_CELL,
+                h: RECENT_CELL,
+            };
+            const srcW = used.w * tw;
+            const srcH = used.h * th;
+            const fit = Math.min(RECENT_CELL / srcW, RECENT_CELL / srcH);
+            const scale = fit >= 1 ? Math.floor(fit) : fit;
+            const picW = Math.max(1, Math.floor(srcW * scale));
+            const picH = Math.max(1, Math.floor(srcH * scale));
+            const pic = {
+                x: cell.x + Math.floor((RECENT_CELL - picW) / 2),
+                y: cell.y + Math.floor((RECENT_CELL - picH) / 2),
+                w: picW,
+                h: picH,
+            };
+            beginContent(pic);
+            gfx.sspr(
+                (used.tile % sheetCols) * tw,
+                Math.floor(used.tile / sheetCols) * th,
+                srcW,
+                srcH,
+                pic.x,
+                pic.y,
+                picW,
+                picH,
+            );
+            endContent();
+            if (sameTile(used, now)) {
+                gfx.rect(cell.x, cell.y, cell.x + cell.w - 1, cell.y + cell.h - 1, FG);
+            } else if (under && under.index === i) {
+                gfx.rect(cell.x, cell.y, cell.x + cell.w - 1, cell.y + cell.h - 1, UI_LIGHT_GREY);
+            }
+        }
+    }
 
     drawFooter(footer, layers.length);
 
