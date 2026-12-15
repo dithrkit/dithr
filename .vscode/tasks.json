@@ -123,6 +123,28 @@
       "problemMatcher": []
     },
     {
+      "label": "Bundle Editor",
+      "detail": "Bundle packages/editor into packages/sdk/editor, the folder --editor runs",
+      "type": "shell",
+      "command": "{ [ -d node_modules/esbuild ] || npm install; } && node scripts/bundle-editor.js",
+      "windows": {
+        "command": "if (-not (Test-Path node_modules/esbuild)) { npm install }; node scripts/bundle-editor.js"
+      },
+      "options": { "cwd": "${workspaceFolder}/packages/sdk" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Editor",
+      "detail": "Open an example in the editor on the local dev build; Play hot-reloads the watched TS",
+      "type": "shell",
+      "command": "build/${input:NativeDevBuild}/dithr --editor \"${workspaceFolder}/packages/sdk/editor\" \"${workspaceFolder}/${input:Example}/cart.json\"",
+      "windows": {
+        "command": "& \"build/${input:NativeDevBuild}/$(if ('${input:NativeDevBuild}' -eq 'debug') { 'Debug' } else { 'Release' })/dithr.exe\" --editor \"${workspaceFolder}/packages/sdk/editor\" \"${workspaceFolder}/${input:Example}/cart.json\""
+      },
+      "dependsOn": ["Build (Native Dev)", "Bundle Editor", "Watch Example TS"],
+      "problemMatcher": []
+    },
+    {
       "label": "Configure (Web)",
       "type": "shell",
       "command": "cmake --preset ${input:WebBuild} -DDTR_WASM_CART_DIR=\"${workspaceFolder}/${input:Example}\"",
