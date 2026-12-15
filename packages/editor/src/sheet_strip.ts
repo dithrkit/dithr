@@ -9,6 +9,11 @@
 //
 // The sprite under the pointer is outlined, and shown enlarged with its number
 // and flags in a box above the strip (drawStripHover).
+//
+// Tab opens the sheet view in either tab: the strip alone, filling the tab,
+// at a zoom that shows the whole sheet when one does. A sprite chosen there
+// closes it; so do Tab and Esc. It has a scroll position of its own
+// (viewScroll), so the strip is where it was when the view closes.
 
 import { st } from './state.js';
 import {
@@ -24,8 +29,16 @@ import {
     UI_BLACK,
     UI_LIGHT_GREY,
 } from './config.js';
-import { clamp, modKey, tileH, tileW } from './helpers.js';
-import { beginContent, clipRect, endContent, fillRect, inRect, screenRect } from './layout.js';
+import { clamp, modKey, status, tileH, tileW } from './helpers.js';
+import {
+    beginContent,
+    clipRect,
+    endContent,
+    fillRect,
+    inRect,
+    screenRect,
+    tabLayout,
+} from './layout.js';
 import type { Shell } from './layout.js';
 
 /** Rows of sprites the strip shows until its divider is dragged. */
@@ -90,9 +103,23 @@ function fitZoom(): number {
     return zoom;
 }
 
-/** Screen pixels per sprite pixel in the strip: the zoom chosen, or the one that fits. */
+/** The largest zoom at which the sheet view shows the whole sheet; 1 when none does. */
+function wholeSheetZoom(): number {
+    const screen = screenRect();
+    const roomW = screen.w - STRIP_BAR_W;
+    const roomH = screen.h - TAB_H - FOOT_H - 1;
+    const fit = Math.min(roomW / Math.max(1, gfx.sheetW()), roomH / Math.max(1, gfx.sheetH()));
+    return clamp(Math.floor(fit), 1, STRIP_MAX_ZOOM);
+}
+
+/**
+ * Screen pixels per sprite pixel in the strip: the zoom chosen, or the one
+ * that fits. The sheet view is at that zoom or the one that shows the whole
+ * sheet, whichever is larger.
+ */
 export function stripZoom(): number {
-    return st.stripZoom > 0 ? clamp(st.stripZoom, 1, STRIP_MAX_ZOOM) : fitZoom();
+    const zoom = st.stripZoom > 0 ? clamp(st.stripZoom, 1, STRIP_MAX_ZOOM) : fitZoom();
+    return st.sheetView ? Math.max(zoom, wholeSheetZoom()) : zoom;
 }
 
 /** A sprite's width in the strip. */
@@ -120,11 +147,15 @@ export function stripHeight(want = st.stripH): number {
     return clamp(want > 0 ? Math.round(want) : auto, heightOf(1), most);
 }
 
-/** The strip in a tab's layout: `strip`, its sprites (`stripTiles`) and scrollbar (`stripBar`). */
-export function stripNode(): DithrUiNode {
+/**
+ * The strip in a tab's layout: `strip`, its sprites (`stripTiles`) and
+ * scrollbar (`stripBar`). It is stripHeight() tall, or with `fill` takes the
+ * room it is given.
+ */
+export function stripNode(fill = false): DithrUiNode {
     return {
         id: 'strip',
-        h: stripHeight(),
+        ...(fill ? { grow: 1 } : { h: stripHeight() }),
         dir: 'col',
         children: [
             // The divider's line
@@ -336,7 +367,8 @@ export function flagNames(index: number): string {
 
 /**
  * Outline the sprite under the pointer and show it enlarged, with its number
- * and flags, in a box above the strip. Call it last in a tab's drawing, after
+ * and flags, in a box above the strip (beside the sprite in the sheet view).
+ * Call it last in a tab's drawing, after
  * drawStrip, and not while a prompt or dialog has the tab: the box lies over
  * the panels above the strip. Nothing shows while a mouse button is down.
  */
@@ -367,14 +399,19 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const boxW = Math.max(tw * zoom, textW) + 2 * HOVER_PAD + 2;
     const boxH = th * zoom + 2 * CH + 2 * HOVER_PAD + 3;
     const screen = screenRect();
+    // Above the strip; in the sheet view, which has no room there, above the sprite or below it
+    const top = screen.y + TAB_H + 1;
+    let boxY = strip.y - boxH - 1;
+    if (boxY < top) boxY = cell.y - boxH - 2;
+    if (boxY < top) boxY = cell.y + cell.h + 2;
     const box = {
-        // Centred on the sprite, within the tab area; above the strip, below the tab bar
+        // Centred on the sprite, within the tab area
         x: clamp(
             cell.x + Math.floor((cell.w - boxW) / 2),
             screen.x + 1,
             Math.max(screen.x + 1, screen.x + screen.w - boxW - 1),
         ),
-        y: Math.max(screen.y + TAB_H + 1, strip.y - boxH - 1),
+        y: boxY,
         w: boxW,
         h: boxH,
     };
@@ -394,4 +431,36 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     gfx.print(number, textX, textY, FG);
     gfx.print(flags, textX, textY + CH, GUTFG);
     stripHover = { index: cell.index, box, pic };
+}
+
+// ─── The sheet view ──────────────────────────────────────────────────────────
+
+/** Where the sheet view has scrolled to. */
+export const viewScroll: StripScroll = { x: 0, y: 0 };
+
+/** Is the sheet view open? */
+export function sheetViewOpen(): boolean {
+    return st.sheetView;
+}
+
+/** The sheet view's layout: the tab bar (`tabs`), the strip filling the tab, and the `footer`. */
+export function sheetViewShell(): Shell {
+    return tabLayout('sheetView', FOOT_H, () => stripNode(true));
+}
+
+/**
+ * Open the sheet view, scrolled to show the block of `w` by `h` sprites at
+ * `index`, which is the one chosen now.
+ */
+export function openSheetView(index: number, w = 1, h = 1): void {
+    st.sheetView = true;
+    viewScroll.x = 0;
+    viewScroll.y = 0;
+    showInStrip(sheetViewShell(), viewScroll, index, w, h);
+    status('Tab or Esc closes the sheet');
+}
+
+/** Close the sheet view. */
+export function closeSheetView(): void {
+    st.sheetView = false;
 }
