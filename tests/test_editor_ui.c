@@ -4999,6 +4999,86 @@ static void test_hint_line(void)
     DTR_PASS();
 }
 
+// The top bar's buttons undo and redo in the tab shown, and save everything
+static void test_top_bar_buttons(void)
+{
+    dtr_console_t *con   = prv_open_tiled(8, 8, 128, 64);
+    const char    *lit   = "(() => { let n = 0; for (let y = 0; y < 8; y++) "
+                           "for (let x = 0; x < 8; x++) n += gfx.sget(x, y) ? 1 : 0; return n; })()";
+    const char    *tiles = "(() => { let n = 0; for (let y = 0; y < 8; y++) "
+                           "for (let x = 0; x < 8; x++) n += map.get(x, y, 0) ? 1 : 0; return n; })()";
+    int            area[4];
+    int            btn[4];
+
+    // The code tab: a letter typed is undone and redone
+    prv_frames(con, 2);
+    prv_type(con, "q");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0][0]"), "q");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_js(con, "st.buf[0][0]")[0] != 'q');
+    prv_click_button(con, "top:redo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0][0]"), "q");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+
+    // The sprite tab: a pixel painted
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.sprCol = 6; 0");
+    prv_area(con, "sprCanvas", area);
+    prv_click(con, area[0] + area[2] / 2, area[1] + area[3] / 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, lit), "1");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, lit), "0");
+    prv_click_button(con, "top:redo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, lit), "1");
+
+    // The button names itself and its key below the bar
+    prv_area(con, "top:save", btn);
+    prv_move(con, btn[0] + 4, btn[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, "toolbar.toolTip.text"), "Save all (") != NULL);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "toolbar.toolTip.box.y")) >=
+               SDL_atoi(prv_js(con, "config.TAB_H")));
+
+    // Save All writes the sheet
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "true");
+    prv_click_button(con, "top:save");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.msg].join()"), "false,All saved");
+
+    // The map tab: a tile painted
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.mapTile = 5; 0");
+    prv_area(con, "mapView", area);
+    prv_click(con, area[0] + 12, area[1] + 12);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "0");
+    prv_click_button(con, "top:redo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
+
+    // The settings screen is over the bar: its buttons take no press
+    prv_click_button(con, "settings");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -5652,6 +5732,7 @@ int main(void)
     DTR_RUN_TEST(test_map_recent_tiles);
     DTR_RUN_TEST(test_map_opens_with_larger_tiles);
     DTR_RUN_TEST(test_hint_line);
+    DTR_RUN_TEST(test_top_bar_buttons);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

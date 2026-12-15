@@ -46,7 +46,8 @@ import { clamp, mapOpenZoom, modKey, status, tileW, tileH, MOD_NAME } from './he
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
-import { ICONS, TOOL_BTN, drawToolTip, drawToolbar, updateToolbar } from './toolbar.js';
+import { command } from './commands.js';
+import { ICONS, TOOL_BTN, drawToolbar, updateToolbar } from './toolbar.js';
 import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
@@ -1316,9 +1317,11 @@ export function updateMapEditor() {
     }
 
     // Undo (Ctrl+Z)
-    if (ctrl && key.btnp(key.Z) && !shift && st.mapSelFloat) {
+    const wantUndo = (ctrl && key.btnp(key.Z) && !shift) || command('undo');
+    const wantRedo = (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) || command('redo');
+    if (wantUndo && st.mapSelFloat) {
         cancelFloat();
-    } else if (ctrl && key.btnp(key.Z) && !shift) {
+    } else if (wantUndo) {
         // With nothing to undo the map is as it was: it is not saved again
         if (undo(mapHist, applyMapOp)) {
             st.mapDirty = true;
@@ -1327,9 +1330,9 @@ export function updateMapEditor() {
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
-    if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z))) && st.mapSelFloat) {
+    if (wantRedo && st.mapSelFloat) {
         cancelFloat();
-    } else if (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) {
+    } else if (wantRedo) {
         if (redo(mapHist, applyMapOp)) {
             st.mapDirty = true;
             pushAsset('map');
@@ -2449,7 +2452,6 @@ export function drawMapEditor() {
 
     // ── The tile under the pointer in the sheet strip, enlarged ──
     if (!st.mapResizeMode && !st.mapRenameMode && !st.mapLevelMode) drawStripHover(shell, scroll);
-    drawToolTip();
 
     // ── Resize dialog overlay ──
     if (st.mapResizeMode) drawResizeDialog();
