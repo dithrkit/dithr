@@ -43,6 +43,7 @@ import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
 import {
     drawStrip,
+    drawStripHover,
     outlineInStrip,
     overStrip,
     sheetCols as stripCols,
@@ -2161,6 +2162,9 @@ export function drawMapEditor() {
     // Level name on right
     const lvl = map.currentLevel();
     if (lvl) gfx.print(lvl, footer.x + footer.w - (lvl.length + 1) * CW, footTextY, FOOTFG);
+
+    // ── The tile under the pointer in the sheet strip, enlarged ──
+    if (!st.mapResizeMode && !st.mapRenameMode && !st.mapLevelMode) drawStripHover(shell, scroll);
 
     // ── Resize dialog overlay ──
     if (st.mapResizeMode) drawResizeDialog();
