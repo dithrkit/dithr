@@ -1868,7 +1868,8 @@ static void test_saving(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
                       "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200,\"stripH\":0,"
-                      "\"stripZoom\":0,\"popOut\":false,\"gameWindow\":null}");
+                      "\"stripZoom\":0,\"mapRecent\":[],\"popOut\":false,"
+                      "\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -4751,6 +4752,97 @@ static void test_tool_buttons(void)
     DTR_PASS();
 }
 
+// The recent tiles as the map tab keeps them: "tile:w:h" of each, the latest first
+static const char *const RECENT_TILES =
+    "st.mapRecent.map((used) => [used.tile, used.w, used.h].join(':')).join()";
+
+// The map tab lists the tiles and stamps painted with, the latest first; a click chooses one
+static void test_map_recent_tiles(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    char           code[96];
+    int            view[4];
+    int            list[4];
+    int            pos_x;
+    int            pos_y;
+    int            tile;
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    prv_area(con, "mapRecent", list);
+    // The folder of the editor's settings, which the host makes
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+
+    // A tile chosen is not yet used; it is once it is painted with
+    prv_strip_cell(con, "mapTiles", 5, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "");
+    prv_click(con, view[0] + 12, view[1] + 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "5:1:1");
+    prv_strip_cell(con, "mapTiles", 9, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_click(con, view[0] + 20, view[1] + 20);
+    prv_click(con, view[0] + 28, view[1] + 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "9:1:1,5:1:1");
+
+    // A stamp is listed whole
+    prv_pick_stamp(con, 17, 34);
+    prv_click(con, view[0] + 44, view[1] + 44);
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "17:2:2,9:1:1,5:1:1");
+
+    // A click on the list chooses again, and uses nothing: the order stays
+    prv_click(con, list[0] + 2 * 16 + 8, list[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapTile, String(st.mapStampRect)].join()"), "5,null");
+    prv_click(con, list[0] + 8, list[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTile + JSON.stringify(st.mapStampRect)"),
+                      "17{\"x0\":1,\"y0\":1,\"x1\":2,\"y1\":2}");
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "17:2:2,9:1:1,5:1:1");
+    // Past the last of the list is nothing to choose
+    prv_click(con, list[0] + 3 * 16 + 8, list[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTile"), "17");
+
+    // The eraser uses no tile
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_frames(con, 1);
+    prv_click(con, view[0] + 12, view[1] + 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "17:2:2,9:1:1,5:1:1");
+    prv_tap(con, SDL_SCANCODE_B);
+    prv_frames(con, 1);
+
+    // The list keeps the last twelve, and they are saved with the editor's settings
+    for (tile = 40; tile < 53; ++tile) {
+        snprintf(code, sizeof(code), "st.mapTile = %d; st.mapStampRect = null; 0", tile);
+        (void)prv_js(con, code);
+        prv_click(con, view[0] + 12, view[1] + 60);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.mapRecent.length, st.mapRecent[0].tile, "
+                             "st.mapRecent[11].tile].join()"),
+                      "12,52,41");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"mapRecent\":[[52,1,1],[51,1,1],") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"mapRecent\":[[52,1,1],[51,1,1],") != NULL);
+
+    // A tile or stamp that is no longer on the sheet is not listed
+    (void)prv_js(con,
+                 "st.mapRecent = [{ tile: 500, w: 1, h: 1 }, { tile: 15, w: 2, h: 1 }, "
+                 "{ tile: 7, w: 1, h: 1 }]; 0");
+    prv_frames(con, 1);
+    prv_click(con, list[0] + 8, list[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTile"), "7");
+    prv_close(con);
+
+    // The list is read back with the settings, without what is no tile and a size
+    prv_save(".dithr/editor.json",
+             "{\"mapRecent\":[[3,1,1],[4,0,1],\"x\",[5,2,2,2],[-1,1,1],[6,1,2],[7,1.5,1]]}");
+    con = prv_open_written();
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "3:1:1,6:1:2");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sheet smaller than one tile has no sprites: nothing to select or draw on
 static void test_sheet_smaller_than_a_tile(void)
 {
@@ -5401,6 +5493,7 @@ int main(void)
     DTR_RUN_TEST(test_sheet_strip_hover);
     DTR_RUN_TEST(test_sheet_view);
     DTR_RUN_TEST(test_tool_buttons);
+    DTR_RUN_TEST(test_map_recent_tiles);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

@@ -118,6 +118,8 @@ export const st = {
     mapTile: 0,
     mapTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect
     mapGridOn: true,
+    // The tiles and stamps painted with last, the latest first: the top-left tile and the size in tiles
+    mapRecent: [] as { tile: number; w: number; h: number }[],
     mapPickScrollX: 0, // the sheet strip's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom level (1,2,3,4)

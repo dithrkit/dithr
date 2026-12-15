@@ -13,7 +13,7 @@
 import { fileExists, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
-import { CH, CW, FG, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
+import { CH, CW, FG, MAP_RECENT_MAX, PANELBG, TABHOV, TAB_MUSIC, UI_LIGHT_GREY } from './config.js';
 import { status } from './helpers.js';
 import { dialog, fillRect } from './layout.js';
 import { lastEditOf, pushAsset } from './live.js';
@@ -233,6 +233,7 @@ function prefsJson(): string {
         gameH: st.gameH,
         stripH: st.stripH,
         stripZoom: st.stripZoom,
+        mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
@@ -255,6 +256,20 @@ export function loadPrefs(): void {
         if (Number.isInteger(prefs.stripH) && prefs.stripH >= 0) st.stripH = prefs.stripH;
         if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
             st.stripZoom = Math.min(prefs.stripZoom, STRIP_MAX_ZOOM);
+        }
+        // Tiles that are no longer on the sheet are left out where the list is shown
+        if (Array.isArray(prefs.mapRecent)) {
+            st.mapRecent = prefs.mapRecent
+                .filter(
+                    (used: unknown) =>
+                        Array.isArray(used) &&
+                        used.length === 3 &&
+                        used.every((n) => Number.isInteger(n) && n >= 0 && n < 1e6) &&
+                        used[1] > 0 &&
+                        used[2] > 0,
+                )
+                .slice(0, MAP_RECENT_MAX)
+                .map((used: number[]) => ({ tile: used[0], w: used[1], h: used[2] }));
         }
         // Where the game's window was, before it is opened
         const win = prefs.gameWindow;
