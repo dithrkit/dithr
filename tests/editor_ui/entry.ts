@@ -9,7 +9,7 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
-// `sheetStrip` is the sheet strip of the sprite and map tabs.
+// `sheetStrip` is the sheet strip of the sprite and map tabs, `toolbar` their tool buttons.
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history.
@@ -32,6 +32,7 @@ import { conflictOpen } from "../../packages/editor/src/save.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
 import { st } from "../../packages/editor/src/state.js";
+import * as toolbar from "../../packages/editor/src/toolbar.js";
 
 export * from "../../packages/editor/src/main.js";
 
@@ -49,6 +50,7 @@ Object.assign(globalThis, {
     config,
     settings,
     sheetStrip,
+    toolbar,
     consoleEntries,
     conflictOpen,
     newColorsOpen,

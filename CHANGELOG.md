@@ -42,6 +42,15 @@
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
     - In the sprite tab the 2x preview moved to the left panel, below the
       palette; in the map tab the layer list is on the left.
+- The editor's sprite and map tabs have **tool buttons**, small icons for
+  the tools, the switches and the one-key changes, so that they can be found
+  without knowing the keys. A button shows its name and its key when the
+  pointer is on it, and the keys work as before.
+    - Sprite tab, along the bottom of the canvas in place of the three
+      shortcut lines: pen, eraser, fill, rectangle, line, circle, select;
+      filled shapes, dither, mirror; flip, rotate; sprite size, play.
+    - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
+      objects; grid, dimmed layers, auto-tile, minimap.
 
 - The `lamplighter` example uses `display.scaleMode: "expand"`, so it fills a
   phone held either way. Its HUD, title and end screens lay out to the screen's
