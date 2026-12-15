@@ -36,6 +36,9 @@
       tile picked from the map with a right click.
     - The sprite under the pointer is outlined, and shows enlarged in a box
       above the strip with its number and flags.
+    - Tab opens the sheet view: the strip alone, filling the tab, at a zoom
+      that shows the whole sheet when one does. Choosing a sprite, a tile or
+      a stamp there closes it, and so do Tab and Esc.
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
     - In the sprite tab the 2x preview moved to the left panel, below the
       palette; in the map tab the layer list is on the left.

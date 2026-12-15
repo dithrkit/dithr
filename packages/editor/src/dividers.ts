@@ -23,7 +23,9 @@ let lit = '';
 
 /** Does the tab that shows have the sheet strip? */
 function hasStrip(): boolean {
-    return (st.activeTab === TAB_SPRITES || st.activeTab === TAB_MAP) && !st.settingsOpen;
+    const tab = st.activeTab === TAB_SPRITES || st.activeTab === TAB_MAP;
+    // The sheet view is the strip alone: there is nothing to divide it from
+    return tab && !st.settingsOpen && !st.sheetView;
 }
 
 /** The rect of each divider that the mouse can grab; the strip's is empty where it does not show. */

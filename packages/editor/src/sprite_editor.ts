@@ -51,9 +51,15 @@ import {
 } from './layout.js';
 import type { Shell } from './layout.js';
 import {
+    closeSheetView,
     drawStrip,
     drawStripHover,
+    openSheetView,
     sheetCols as stripCols,
+    sheetRows as stripRows,
+    sheetViewOpen,
+    sheetViewShell,
+    viewScroll,
     outlineInStrip,
     showInStrip,
     stripKey,
@@ -379,6 +385,29 @@ function stripScroll(): StripScroll {
 function keepStripScroll(scroll: StripScroll): void {
     st.sprScrollX = scroll.x;
     st.sprScrollY = scroll.y;
+}
+
+/**
+ * Take the mouse for the sheet strip of a layout, scrolled to `scroll`: a
+ * click chooses the sprite under it, or the multi-tile block it lies in.
+ * True when a sprite was chosen.
+ */
+function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
+    const sheet = updateStrip('sprGrid', shell, scroll);
+    if (!sheet.press.pressed || !sheet.cell) return false;
+    // Snap the sprite to the top-left of its multi-tile block on the sheet
+    const cols = stripCols();
+    const gx = Math.max(0, Math.min(sheet.cell.col, cols - st.sprSizeW));
+    const gy = Math.max(0, Math.min(sheet.cell.row, stripRows() - st.sprSizeH));
+    const idx = (gy - (gy % st.sprSizeH)) * cols + (gx - (gx % st.sprSizeW));
+    if (idx !== st.sprSel) {
+        settleSprites();
+        st.sprRectAnchor = null;
+        st.sprLineAnchor = null;
+        st.sprCircAnchor = null;
+    }
+    st.sprSel = idx;
+    return true;
 }
 
 /** Scroll the sheet strip to show the sprite chosen. */
@@ -894,6 +923,29 @@ export function updateSpriteEditor(dt: number) {
     if (sw === 0 || sh === 0) return; // no spritesheet loaded
     if (sw < tileW() || sh < tileH()) return; // not one sprite on it
 
+    // ── The sheet view (Tab): the strip alone; a sprite chosen there closes it ──
+    // It is asked before the panels under it, so that its presses are its own
+    if (key.btnp(key.TAB) && !ctrl && !st.sprGoto && !st.sprPalEdit && !st.sprPalRemove) {
+        if (sheetViewOpen()) {
+            closeSheetView();
+        } else {
+            // The pointer may be hidden over the canvas
+            if (st.sprHoverX >= 0) mouse.show();
+            st.sprHoverX = -1;
+            st.sprHoverY = -1;
+            openSheetView(st.sprSel, st.sprSizeW, st.sprSizeH);
+        }
+    }
+    if (sheetViewOpen()) {
+        if (key.btnp(key.ESCAPE)) {
+            closeSheetView();
+        } else if (pickFromStrip(sheetViewShell(), viewScroll)) {
+            closeSheetView();
+            showSelected(shellLayout());
+        }
+        return;
+    }
+
     // A press belongs to the panel it starts on: a stroke keeps going when the
     // pointer leaves the canvas, and a drag from another panel does not paint.
     const draw = ui.press('sprCanvas', canvas);
@@ -959,21 +1011,8 @@ export function updateSpriteEditor(dt: number) {
 
     // ── Sheet strip: scroll, zoom, click to select a sprite ──
     const scroll = stripScroll();
-    const sheet = updateStrip('sprGrid', shell, scroll);
+    pickFromStrip(shell, scroll);
     keepStripScroll(scroll);
-    if (sheet.press.pressed && sheet.cell) {
-        // Snap the sprite to the top-left of its multi-tile block on the sheet
-        const gx = Math.max(0, Math.min(sheet.cell.col, sheetCols - st.sprSizeW));
-        const gy = Math.max(0, Math.min(sheet.cell.row, sheetRows - st.sprSizeH));
-        const idx = (gy - (gy % st.sprSizeH)) * sheetCols + (gx - (gx % st.sprSizeW));
-        if (idx !== st.sprSel) {
-            settleSprites();
-            st.sprRectAnchor = null;
-            st.sprLineAnchor = null;
-            st.sprCircAnchor = null;
-        }
-        st.sprSel = idx;
-    }
 
     const base = selBase(sheetCols);
 
@@ -1801,11 +1840,79 @@ function fillSpritePixels(
     }
 }
 
+/** Outline the sprite chosen, a block of tiles, in the sheet strip of a layout. */
+function outlineSelected(shell: Shell, scroll: StripScroll): void {
+    const cols = stripCols();
+    if (cols <= 0) return;
+    outlineInStrip(
+        shell,
+        scroll,
+        st.sprSel % cols,
+        Math.floor(st.sprSel / cols),
+        st.sprSizeW,
+        st.sprSizeH,
+    );
+}
+
+/** The status bar: the tool, colour and sprite chosen; `zoom` is the canvas's. */
+function drawFooter(footer: DithrRect, zoom: number): void {
+    const footY = footer.y;
+    fillRect(footer, FOOTBG);
+    const footTextY = textMid(footY, footer.h);
+    gfx.print(`TOOL:${SPR_TOOLS[st.sprTool]}${st.sprFilled ? '*' : ''}`, 1 * CW, footTextY, FOOTFG);
+    gfx.print(`COL:${st.sprCol}`, 14 * CW, footTextY, FOOTFG);
+    // A swatch a little taller than a capital
+    beginContent({ x: 19 * CW, y: footTextY + CAP_TOP - 1, w: CAP_H + 2, h: CAP_H + 2 }, st.sprCol);
+    endContent();
+    gfx.print(`#${st.sprSel}`, 22 * CW, footTextY, FG);
+    gfx.print(`${st.sprSizeW}x${st.sprSizeH}`, 28 * CW, footTextY, FOOTFG);
+    if (st.sprZoom > 0) {
+        gfx.print(`${zoom}x`, 32 * CW, footTextY, GUTFG);
+    }
+    // Status indicators
+    let statusX = 36;
+    if (st.sprDirty || st.flagsDirty) {
+        gfx.print('*', statusX * CW, footTextY, FG);
+        statusX += 2;
+    }
+    if (st.sprMirrorX || st.sprMirrorY) {
+        const mirTxt = `MIR:${st.sprMirrorX ? 'X' : ''}${st.sprMirrorY ? 'Y' : ''}`;
+        gfx.print(mirTxt, statusX * CW, footTextY, UI_RED);
+        statusX += mirTxt.length + 1;
+    }
+    if (st.sprDither > 0) {
+        const dTxt = `DTH:${DITHER_NAMES[st.sprDither]}`;
+        gfx.print(dTxt, statusX * CW, footTextY, UI_ORANGE);
+        statusX += dTxt.length + 1;
+    }
+    if (st.sprAnimPlay) {
+        gfx.print('ANIM', statusX * CW, footTextY, UI_GREEN);
+        statusX += 5;
+    }
+    if (st.sprHoverX >= 0) {
+        gfx.print(`(${st.sprHoverX},${st.sprHoverY})`, statusX * CW, footTextY, FOOTFG);
+    }
+    // Timed status message (right-aligned, like code editor footer)
+    if (st.msg) {
+        const rw = gfx.textWidth(st.msg);
+        gfx.print(st.msg, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
+    }
+}
+
 export function drawSpriteEditor() {
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     if (sw === 0 || sh === 0 || sw < tileW() || sh < tileH()) {
         gfx.print('No spritesheet loaded', 10, screenRect().h / 2, FG);
+        return;
+    }
+
+    if (sheetViewOpen()) {
+        const view = sheetViewShell();
+        drawStrip(view, viewScroll);
+        outlineSelected(view, viewScroll);
+        drawStripHover(view, viewScroll);
+        drawFooter(view.footer, computeLayout().zoom);
         return;
     }
 
@@ -1828,16 +1935,7 @@ export function drawSpriteEditor() {
     // ── Sheet strip, with the sprite chosen outlined ──
     const scroll = stripScroll();
     drawStrip(shell, scroll);
-    if (stripCols() > 0) {
-        outlineInStrip(
-            shell,
-            scroll,
-            st.sprSel % sheetCols,
-            Math.floor(st.sprSel / sheetCols),
-            st.sprSizeW,
-            st.sprSizeH,
-        );
-    }
+    outlineSelected(shell, scroll);
 
     // ── Zoomed canvas ──
     const { zoom } = lay;
@@ -2182,46 +2280,5 @@ export function drawSpriteEditor() {
         printPrompt('sprGoto', st.sprGotoTxt, label.x + goLabel.length * CW, label.y, FG);
     }
 
-    // ── Footer (status bar) ──
-    const footY = footer.y;
-    fillRect(footer, FOOTBG);
-    const footTextY = textMid(footY, footer.h);
-    gfx.print(`TOOL:${SPR_TOOLS[st.sprTool]}${st.sprFilled ? '*' : ''}`, 1 * CW, footTextY, FOOTFG);
-    gfx.print(`COL:${st.sprCol}`, 14 * CW, footTextY, FOOTFG);
-    // A swatch a little taller than a capital
-    beginContent({ x: 19 * CW, y: footTextY + CAP_TOP - 1, w: CAP_H + 2, h: CAP_H + 2 }, st.sprCol);
-    endContent();
-    gfx.print(`#${st.sprSel}`, 22 * CW, footTextY, FG);
-    gfx.print(`${st.sprSizeW}x${st.sprSizeH}`, 28 * CW, footTextY, FOOTFG);
-    if (st.sprZoom > 0) {
-        gfx.print(`${zoom}x`, 32 * CW, footTextY, GUTFG);
-    }
-    // Status indicators
-    let statusX = 36;
-    if (st.sprDirty || st.flagsDirty) {
-        gfx.print('*', statusX * CW, footTextY, FG);
-        statusX += 2;
-    }
-    if (st.sprMirrorX || st.sprMirrorY) {
-        const mirTxt = `MIR:${st.sprMirrorX ? 'X' : ''}${st.sprMirrorY ? 'Y' : ''}`;
-        gfx.print(mirTxt, statusX * CW, footTextY, UI_RED);
-        statusX += mirTxt.length + 1;
-    }
-    if (st.sprDither > 0) {
-        const dTxt = `DTH:${DITHER_NAMES[st.sprDither]}`;
-        gfx.print(dTxt, statusX * CW, footTextY, UI_ORANGE);
-        statusX += dTxt.length + 1;
-    }
-    if (st.sprAnimPlay) {
-        gfx.print('ANIM', statusX * CW, footTextY, UI_GREEN);
-        statusX += 5;
-    }
-    if (st.sprHoverX >= 0) {
-        gfx.print(`(${st.sprHoverX},${st.sprHoverY})`, statusX * CW, footTextY, FOOTFG);
-    }
-    // Timed status message (right-aligned, like code editor footer)
-    if (st.msg) {
-        const rw = gfx.textWidth(st.msg);
-        gfx.print(st.msg, footer.x + footer.w - rw - CW, footTextY, FOOTFG);
-    }
+    drawFooter(footer, zoom);
 }

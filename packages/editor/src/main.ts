@@ -19,6 +19,7 @@ import {
 } from './config.js';
 import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
 import { drawDividers, updateDividers } from './dividers.js';
+import { closeSheetView } from './sheet_strip.js';
 import {
     ensureVisible,
     resetBlink,
@@ -369,6 +370,7 @@ function updateEditor(dt: number): void {
     if (st.activeTab !== shownTab) {
         if (shownTab === TAB_SPRITES) settleSprites();
         else if (shownTab === TAB_MAP) settleMap();
+        closeSheetView();
         shownTab = st.activeTab;
     }
 
@@ -638,6 +640,7 @@ function drawHelpOverlay() {
             'Home        Reset view',
             'Mouse wheel Scroll sheet',
             `${MOD}+Wheel  Zoom sheet`,
+            'Tab         Whole sheet',
             '',
             '── Tabs ──',
             `${MOD}+1-5    Code/Spr/Map/SFX/Mus`,
@@ -659,6 +662,7 @@ function drawHelpOverlay() {
             'O           Object tool',
             'Right-click Pick tile',
             'Sh+drag     Stamp from sheet',
+            'Tab         Whole sheet',
             '',
             '── Selection ──',
             `${MOD}+C      Copy`,

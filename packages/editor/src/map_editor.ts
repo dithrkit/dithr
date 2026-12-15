@@ -41,14 +41,20 @@ import {
 import { clamp, modKey, status, tileW, tileH } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
+import type { Shell } from './layout.js';
 import {
+    closeSheetView,
     drawStrip,
     drawStripHover,
+    openSheetView,
     outlineInStrip,
     overStrip,
     sheetCols as stripCols,
+    sheetViewOpen,
+    sheetViewShell,
     showInStrip,
     sheetRows as stripRows,
+    viewScroll,
     stripBlock,
     stripClip,
     stripKey,
@@ -170,6 +176,61 @@ function mapShell(layerCount: number) {
 /** Where the map tab has scrolled the sheet strip to, read from and written back to the state. */
 function stripScroll(): StripScroll {
     return { x: st.mapPickScrollX, y: st.mapPickScrollY };
+}
+
+/** Scroll the sheet strip of the map tab's layout to show the tile or stamp chosen. */
+function showChosen(shell: Shell): void {
+    const shown = stripScroll();
+    const stamp = st.mapStampRect;
+    if (stamp) {
+        showInStrip(shell, shown, st.mapTile, stamp.x1 - stamp.x0 + 1, stamp.y1 - stamp.y0 + 1);
+    } else {
+        showInStrip(shell, shown, st.mapTile);
+    }
+    st.mapPickScrollX = shown.x;
+    st.mapPickScrollY = shown.y;
+}
+
+/**
+ * Take the mouse for the sheet strip of a layout, scrolled to `scroll`: a
+ * click chooses the tile under it, and a drag with Shift (`shift`) a stamp, a
+ * block of tiles. True when a tile was chosen or a stamp's drag ended.
+ */
+function pickFromStrip(shell: Shell, scroll: StripScroll, shift: boolean): boolean {
+    const { press: pick, cell: picked } = updateStrip('mapTiles', shell, scroll);
+    let chosen = false;
+    if (pick.pressed && picked) {
+        if (shift) {
+            st.mapStampAnchor = { x: picked.col, y: picked.row };
+        } else {
+            st.mapTile = picked.index;
+            st.mapStampRect = null;
+            st.mapStampAnchor = null;
+            chosen = true;
+        }
+    }
+
+    // Stamp drag
+    if (pick.held && st.mapStampAnchor && picked) {
+        const { col, row } = picked;
+        st.mapStampRect = {
+            x0: Math.min(st.mapStampAnchor.x, col),
+            y0: Math.min(st.mapStampAnchor.y, row),
+            x1: Math.max(st.mapStampAnchor.x, col),
+            y1: Math.max(st.mapStampAnchor.y, row),
+        };
+    }
+    if (!pick.held && st.mapStampAnchor) {
+        if (st.mapStampRect) {
+            st.mapTile = stampIndex(st.mapStampRect.x0, st.mapStampRect.y0);
+            const stampW = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
+            const stampH = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
+            status(`Stamp ${stampW}x${stampH}`);
+        }
+        st.mapStampAnchor = null;
+        chosen = true;
+    }
+    return chosen;
 }
 
 /** The map viewport; it does not depend on the layer count. */
@@ -872,11 +933,38 @@ export function updateMapEditor() {
         return;
     }
 
-    const sw = gfx.sheetW();
-    const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
     const tsw = tileSizeW();
     const tsh = tileSizeH();
     const layers = map.layers();
+
+    // ── The sheet view (Tab): the strip alone; a tile or stamp chosen there closes it ──
+    if (key.btnp(key.TAB) && !ctrl) {
+        if (sheetViewOpen()) {
+            closeSheetView();
+        } else {
+            settleMap();
+            st.mapHoverX = -1;
+            st.mapHoverY = -1;
+            const stamp = st.mapStampRect;
+            if (stamp) {
+                const stampW = stamp.x1 - stamp.x0 + 1;
+                openSheetView(st.mapTile, stampW, stamp.y1 - stamp.y0 + 1);
+            } else {
+                openSheetView(st.mapTile);
+            }
+        }
+    }
+    if (sheetViewOpen()) {
+        if (key.btnp(key.ESCAPE)) {
+            st.mapStampAnchor = null;
+            closeSheetView();
+        } else if (pickFromStrip(sheetViewShell(), viewScroll, shift)) {
+            closeSheetView();
+            // The tab's own strip, laid out at its own zoom again
+            showChosen(mapShell(layers.length));
+        }
+        return;
+    }
     const shell = mapShell(layers.length);
     const { view, minimap, layerPanel } = shell;
 
@@ -1039,49 +1127,16 @@ export function updateMapEditor() {
             st.mapTile = tileToSpr(raw);
             st.mapTool = TOOL_PEN;
             st.mapStampRect = null;
-            // The sheet strip shows the tile picked
-            const shown = stripScroll();
-            showInStrip(shell, shown, st.mapTile);
-            st.mapPickScrollX = shown.x;
-            st.mapPickScrollY = shown.y;
+            showChosen(shell);
             status(`Picked sprite ${st.mapTile}`);
         }
     }
 
     // ── Sheet strip: scroll, zoom, click to choose a tile, Shift+drag for a stamp ──
     const scroll = stripScroll();
-    const { press: pick, cell: picked } = updateStrip('mapTiles', shell, scroll);
+    pickFromStrip(shell, scroll, shift);
     st.mapPickScrollX = scroll.x;
     st.mapPickScrollY = scroll.y;
-    if (pick.pressed && picked) {
-        if (shift) {
-            st.mapStampAnchor = { x: picked.col, y: picked.row };
-        } else {
-            st.mapTile = picked.index;
-            st.mapStampRect = null;
-            st.mapStampAnchor = null;
-        }
-    }
-
-    // Stamp drag
-    if (pick.held && st.mapStampAnchor && sheetCols > 0 && picked) {
-        const { col, row } = picked;
-        st.mapStampRect = {
-            x0: Math.min(st.mapStampAnchor.x, col),
-            y0: Math.min(st.mapStampAnchor.y, row),
-            x1: Math.max(st.mapStampAnchor.x, col),
-            y1: Math.max(st.mapStampAnchor.y, row),
-        };
-    }
-    if (!pick.held && st.mapStampAnchor) {
-        if (st.mapStampRect && sheetCols > 0) {
-            st.mapTile = stampIndex(st.mapStampRect.x0, st.mapStampRect.y0);
-            const stampW = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
-            const stampH = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
-            status(`Stamp ${stampW}x${stampH}`);
-        }
-        st.mapStampAnchor = null;
-    }
 
     // ── Viewport scroll with wheel (no ctrl) ──
     if (!ctrl) {
@@ -1798,10 +1853,87 @@ function panByDrag(
 
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
+/** Mark the sheet strip of a layout: the auto-tile groups, and the tile or stamp chosen. */
+function drawStripMarks(shell: Shell, scroll: StripScroll): void {
+    const sheetCols = stripCols();
+    if (sheetCols > 0) {
+        // Auto-tile group indicator: a dot in the sprite's top-right corner
+        if (st.mapAutoTile) {
+            const { stripTiles } = shell;
+            stripClip(shell);
+            for (let row = scroll.y; row < stripRows(); row++) {
+                if (stripBlock(shell, scroll, scroll.x, row).y >= stripTiles.y + stripTiles.h)
+                    break;
+                for (let col = scroll.x; col < sheetCols; col++) {
+                    const cell = stripBlock(shell, scroll, col, row);
+                    if (cell.x >= stripTiles.x + stripTiles.w) break;
+                    if (getAutoGroup(row * sheetCols + col) < 0) continue;
+                    gfx.rectfill(
+                        cell.x + cell.w - 4,
+                        cell.y + 1,
+                        cell.x + cell.w - 2,
+                        cell.y + 3,
+                        UI_GREEN,
+                    );
+                }
+            }
+            gfx.clip();
+        }
+        const stamp = st.mapStampRect;
+        if (stamp) {
+            const w = stamp.x1 - stamp.x0 + 1;
+            const h = stamp.y1 - stamp.y0 + 1;
+            outlineInStrip(shell, scroll, stamp.x0, stamp.y0, w, h, UI_BLUE);
+        } else {
+            const col = st.mapTile % sheetCols;
+            outlineInStrip(shell, scroll, col, Math.floor(st.mapTile / sheetCols));
+        }
+    }
+}
+
+/** The status bar: the layer, zoom, tool and place on the map, and the level's name. */
+function drawFooter(footer: DithrRect, layerCount: number): void {
+    const footY = footer.y;
+    fillRect(footer, FOOTBG);
+    const footTextY = textMid(footY, footer.h);
+    const toolNames = ['pen', 'era', 'fill', 'rect', 'sel', 'obj'];
+    let info = `L:${st.mapLayer}/${layerCount - 1} Z:${st.mapZoom}x ${toolNames[st.mapTool]}`;
+    if (st.mapAutoTile) info += ' AT';
+    if (st.mapHoverX >= 0) info += ` (${st.mapHoverX},${st.mapHoverY})`;
+    else info += ` (${st.mapCamX},${st.mapCamY})`;
+    if (st.mapStampRect) {
+        const sw2 = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
+        const sh2 = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
+        info += ` stamp:${sw2}x${sh2}`;
+    }
+    if (st.mapObjSel >= 0 && isObjectLayer(st.mapLayer)) {
+        const objs = map.layerObjects(st.mapLayer);
+        if (st.mapObjSel < objs.length) {
+            const o = objs[st.mapObjSel];
+            info += ` [${o.name || 'obj'}]`;
+        }
+    }
+    if (st.mapDirty) info = `* ${info}`;
+    gfx.print(info, CW, footTextY, FOOTFG);
+    // Level name on right
+    const lvl = map.currentLevel();
+    if (lvl) gfx.print(lvl, footer.x + footer.w - (lvl.length + 1) * CW, footTextY, FOOTFG);
+}
+
 export function drawMapEditor() {
     const mw = map.width();
     const mh = map.height();
     if (mw === 0 || mh === 0) {
+        return;
+    }
+
+    const layers = map.layers();
+    if (sheetViewOpen()) {
+        const sheet = sheetViewShell();
+        drawStrip(sheet, viewScroll);
+        drawStripMarks(sheet, viewScroll);
+        drawFooter(sheet.footer, layers.length);
+        drawStripHover(sheet, viewScroll);
         return;
     }
 
@@ -1812,7 +1944,6 @@ export function drawMapEditor() {
     const sheetCount = sheetCols * sheetRows;
     const tsw = tileSizeW();
     const tsh = tileSizeH();
-    const layers = map.layers();
     const shell = mapShell(layers.length);
     const { view, minimap, side, layerPanel, footer } = shell;
     const visCols = Math.ceil(view.w / tsw) + 1;
@@ -2069,39 +2200,7 @@ export function drawMapEditor() {
     // ── Sheet strip: the tile or stamp chosen is outlined ──
     const scroll = stripScroll();
     drawStrip(shell, scroll);
-    if (sheetCols > 0) {
-        // Auto-tile group indicator: a dot in the sprite's top-right corner
-        if (st.mapAutoTile) {
-            const { stripTiles } = shell;
-            stripClip(shell);
-            for (let row = scroll.y; row < stripRows(); row++) {
-                if (stripBlock(shell, scroll, scroll.x, row).y >= stripTiles.y + stripTiles.h)
-                    break;
-                for (let col = scroll.x; col < sheetCols; col++) {
-                    const cell = stripBlock(shell, scroll, col, row);
-                    if (cell.x >= stripTiles.x + stripTiles.w) break;
-                    if (getAutoGroup(row * sheetCols + col) < 0) continue;
-                    gfx.rectfill(
-                        cell.x + cell.w - 4,
-                        cell.y + 1,
-                        cell.x + cell.w - 2,
-                        cell.y + 3,
-                        UI_GREEN,
-                    );
-                }
-            }
-            gfx.clip();
-        }
-        const stamp = st.mapStampRect;
-        if (stamp) {
-            const w = stamp.x1 - stamp.x0 + 1;
-            const h = stamp.y1 - stamp.y0 + 1;
-            outlineInStrip(shell, scroll, stamp.x0, stamp.y0, w, h, UI_BLUE);
-        } else {
-            const col = st.mapTile % sheetCols;
-            outlineInStrip(shell, scroll, col, Math.floor(st.mapTile / sheetCols));
-        }
-    }
+    drawStripMarks(shell, scroll);
 
     // ── Left panel: the layer list ──
     const layerPanelY = layerPanel.y;
@@ -2136,32 +2235,7 @@ export function drawMapEditor() {
     gfx.print('[+]', layerPanel.x + 2, btnY, layers.length < 8 ? FG : UI_DARK_GREY);
     gfx.print('[-]', layerPanel.x + 2 + CW * 4, btnY, layers.length > 1 ? FG : UI_DARK_GREY);
 
-    // ── Footer ──
-    const footY = footer.y;
-    fillRect(footer, FOOTBG);
-    const footTextY = textMid(footY, footer.h);
-    const toolNames = ['pen', 'era', 'fill', 'rect', 'sel', 'obj'];
-    let info = `L:${st.mapLayer}/${layers.length - 1} Z:${st.mapZoom}x ${toolNames[st.mapTool]}`;
-    if (st.mapAutoTile) info += ' AT';
-    if (st.mapHoverX >= 0) info += ` (${st.mapHoverX},${st.mapHoverY})`;
-    else info += ` (${st.mapCamX},${st.mapCamY})`;
-    if (st.mapStampRect) {
-        const sw2 = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
-        const sh2 = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
-        info += ` stamp:${sw2}x${sh2}`;
-    }
-    if (st.mapObjSel >= 0 && isObjectLayer(st.mapLayer)) {
-        const objs = map.layerObjects(st.mapLayer);
-        if (st.mapObjSel < objs.length) {
-            const o = objs[st.mapObjSel];
-            info += ` [${o.name || 'obj'}]`;
-        }
-    }
-    if (st.mapDirty) info = `* ${info}`;
-    gfx.print(info, CW, footTextY, FOOTFG);
-    // Level name on right
-    const lvl = map.currentLevel();
-    if (lvl) gfx.print(lvl, footer.x + footer.w - (lvl.length + 1) * CW, footTextY, FOOTFG);
+    drawFooter(footer, layers.length);
 
     // ── The tile under the pointer in the sheet strip, enlarged ──
     if (!st.mapResizeMode && !st.mapRenameMode && !st.mapLevelMode) drawStripHover(shell, scroll);
