@@ -68,6 +68,15 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   tab's `PLAY` was not a button. The SFX name moved above the note grid,
   and the footer shows the speed of the sound chosen, where it could show
   another sound's.
+- The editor's sprite tab has a **reworked left panel**. The palette's
+  swatches are as large as its colours allow: sixteen colours fill the
+  panel four to a row at 40 pixels, more take 20 or 10, and a swatch of 20
+  or more has its colour's number on it. Below it are the current colour
+  with buttons to edit it, add a colour and remove it, in place of the
+  `EDIT` and `REMOVE` words and the small `+` cell; the sprite's number
+  between `-` and `+` buttons, where Shift+click goes a row of the sheet;
+  eight numbered **flag buttons**, each in its own colour while its flag
+  is set; and the preview, at up to 4x where it was 2x.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
   the sheet strip, where it opened at 1x. The zoom chosen is kept in
