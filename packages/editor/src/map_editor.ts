@@ -1323,9 +1323,11 @@ export function updateMapEditor() {
 
     // ── Tool buttons and switches (below the layer list) ──
     const { toolRow, switchRow } = shell;
+    // Their tips open below the two rows, over neither
+    const tipY = switchRow.y + switchRow.h + 1;
     const hit =
-        updateToolbar('mapTools', MAP_TOOLS, toolRow.x, toolRow.y, true) ??
-        updateToolbar('mapSwitches', MAP_SWITCHES, switchRow.x, switchRow.y, true);
+        updateToolbar('mapTools', MAP_TOOLS, toolRow.x, toolRow.y, tipY) ??
+        updateToolbar('mapSwitches', MAP_SWITCHES, switchRow.x, switchRow.y, tipY);
 
     // ── Grid toggle ──
     if ((key.btnp(key.G) && !ctrl) || hit === 'grid') st.mapGridOn = !st.mapGridOn;
