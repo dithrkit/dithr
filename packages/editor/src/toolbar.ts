@@ -8,7 +8,8 @@
 // The icons are 12 by 12 and one colour, drawn here in code: the editor has no
 // sprite sheet of its own, and its palette is fixed.
 
-import { CH, CW, FG, GUTFG, PANELBG, SELBG, SEPC, TABHOV } from './config.js';
+import { CH, CW, FG, GUTFG, PANELBG, SELBG, SEPC, TABHOV, textMid } from './config.js';
+import { hint } from './hint.js';
 import { clamp } from './helpers.js';
 import { fillRect, screenRect } from './layout.js';
 
@@ -273,6 +274,20 @@ export const ICONS = {
         '#.#......#.#',
         '#.#......#.#',
         '############',
+    ),
+    stop: icon(
+        '............',
+        '............',
+        '..########..',
+        '..########..',
+        '..########..',
+        '..########..',
+        '..########..',
+        '..########..',
+        '..########..',
+        '..########..',
+        '............',
+        '............',
     ),
     minus: icon(
         '............',
@@ -572,6 +587,70 @@ export function drawToolTip(): void {
     gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
     gfx.print(text, box.x + 3, box.y + 2, FG);
     toolTip = { id, text, box };
+}
+
+// ─── Steppers ────────────────────────────────────────────────────────────────
+//
+// A stepper is a number between a minus and a plus button: a value that the
+// keys change can be changed with the mouse. Shift makes a click count ten.
+
+/** What the tips of a stepper's two buttons say. */
+export interface StepperTips {
+    less: string;
+    more: string;
+}
+
+/** The width of a stepper's number, `chars` characters wide. */
+function stepperValueW(chars: number): number {
+    return chars * CW + 5;
+}
+
+/** A stepper's width when its number is `chars` characters wide. */
+export function stepperW(chars: number): number {
+    return 2 * TOOL_BTN + stepperValueW(chars);
+}
+
+/**
+ * Take the mouse for the stepper `id` at `x`, `y`: how far to step the
+ * number, 0 when neither button was pressed. A click steps by 1, or by `big`
+ * with Shift. The presses are `<id>:minus` and `<id>:plus`.
+ */
+export function updateStepper(
+    id: string,
+    x: number,
+    y: number,
+    chars: number,
+    tips: StepperTips,
+    tipY: number | null = null,
+    big = 10,
+): number {
+    const less: Toolbar = [{ id: 'minus', icon: ICONS.minus, tip: tips.less }];
+    const more: Toolbar = [{ id: 'plus', icon: ICONS.plus, tip: tips.more }];
+    const by = key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? big : 1;
+    let step = 0;
+    if (updateToolbar(id, less, x, y, tipY)) step = -by;
+    if (updateToolbar(id, more, x + TOOL_BTN + stepperValueW(chars), y, tipY)) step = by;
+    if (big > 1 && hovered !== null && hovered.id.startsWith(`${id}:`)) {
+        hint(`Shift+click: ${big}`);
+    }
+    return step;
+}
+
+/** Draw the stepper `id` at `x`, `y` with its number as `text`, at most `chars` characters. */
+export function drawStepper(id: string, x: number, y: number, chars: number, text: string): void {
+    const valueW = stepperValueW(chars);
+    const box = { x: x + TOOL_BTN, y, w: valueW, h: TOOL_BTN };
+    drawToolbar(id, [{ id: 'minus', icon: ICONS.minus, tip: '' }], x, y, () => false);
+    drawToolbar(id, [{ id: 'plus', icon: ICONS.plus, tip: '' }], box.x + valueW, y, () => false);
+    fillRect(box, PANELBG);
+    gfx.line(box.x, box.y, box.x + box.w - 1, box.y, SEPC);
+    gfx.line(box.x, box.y + box.h - 1, box.x + box.w - 1, box.y + box.h - 1, SEPC);
+    gfx.print(
+        text,
+        box.x + Math.floor((valueW - text.length * CW) / 2) + 1,
+        textMid(y, TOOL_BTN),
+        FG,
+    );
 }
 
 /** Forget the button under the pointer: for a frame that draws no tip. */

@@ -41,6 +41,16 @@ import { clamp, modKey, status } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
+import {
+    ICONS,
+    TOOL_BTN,
+    drawStepper,
+    drawToolbar,
+    stepperW,
+    updateStepper,
+    updateToolbar,
+} from './toolbar.js';
+import type { Toolbar } from './toolbar.js';
 
 // ─── SFX types ───────────────────────────────────────────────────────────────
 
@@ -62,7 +72,7 @@ interface SfxData {
 
 // Sizes in the editor's font
 const listW = (): number => CW * 14; // SFX list panel width
-const toolbarH = (): number => CH + 6; // SFX toolbar height (nav + play buttons)
+const toolbarH = (): number => TOOL_BTN + 4; // height of the rows of buttons: the list's and the grid's
 const noteW = (): number => CW * 3 + 3; // column width per note
 const rowH = (): number => CH + 6; // row height for each field
 const headerH = (): number => CH + 4; // column header height
@@ -74,10 +84,38 @@ const NUM_NOTES = 32;
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
-// Left: the SFX list under its toolbar; its `listRows` show whole rows and
-// scroll. Right: the note grid, made of the column header, the five field rows
+// Left: the SFX list under its toolbar (the sound's number and Play); its
+// `listRows` show whole rows and scroll. Right: the note grid, made of its
+// `controls` (the sound's name and speed), the column header, the five field rows
 // (`cells`, right of the row labels) and the pitch graph (`preview`). The
 // `notes` inside `cells` show whole note columns and scroll sideways.
+
+/** What the tips of the sound number's buttons say. */
+const INDEX_TIPS = { less: 'Sound before', more: 'Next sound' };
+
+/** What the tips of the speed's buttons say. */
+const SPEED_TIPS = { less: 'Lower speed (-)', more: 'Higher speed (=)' };
+
+/** The Play button of the list's toolbar: Stop while the sound plays. */
+function playBar(): Toolbar {
+    return [
+        {
+            id: 'play',
+            icon: st.sfxPlaying ? ICONS.stop : ICONS.play,
+            tip: st.sfxPlaying ? 'Stop (Space)' : 'Play (Space)',
+        },
+    ];
+}
+
+/** Where the Play button is in the list's toolbar: at its right end. */
+function playX(toolbar: DithrRect): number {
+    return toolbar.x + toolbar.w - TOOL_BTN - 3;
+}
+
+/** Where the speed's stepper is in the grid's controls: at their right end. */
+function speedX(controls: DithrRect): number {
+    return controls.x + controls.w - stepperW(2) - 4;
+}
 
 function sfxShell() {
     return tabLayout('sfx', FOOT_H, () => ({
@@ -109,6 +147,7 @@ function sfxShell() {
                 dir: 'col',
                 grow: 1,
                 children: [
+                    { id: 'controls', h: toolbarH() },
                     { id: 'header', h: headerH() },
                     {
                         h: fieldH(),
@@ -492,6 +531,33 @@ const PIANO_KEYS = [
 
 // ─── Update ──────────────────────────────────────────────────────────────────
 
+/** Play the sound chosen, or stop it. */
+function toggleSfxPlay(): void {
+    if (st.sfxPlaying) {
+        synth.stop(0);
+        st.sfxPlaying = false;
+    } else {
+        const data = curSfx();
+        saveSfx(st.sfxSel, data);
+        synth.play(st.sfxSel, 0);
+        st.sfxPlaying = true;
+        st.sfxPlayStart = sys.time();
+    }
+}
+
+/** Change the speed of the sound chosen by `delta`, within what a sound can have. */
+function changeSpeed(delta: number): void {
+    const data = curSfx();
+    const next = clamp(data.speed + delta, 1, 32);
+    if (next === data.speed) return;
+    pushSfxUndo();
+    data.speed = next;
+    st.sfxSpeed = data.speed;
+    saveSfx(st.sfxSel, data);
+    st.sfxDirty = true;
+    pushAsset('sfx');
+}
+
 export function updateSfxEditor(_dt: number) {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
@@ -499,16 +565,7 @@ export function updateSfxEditor(_dt: number) {
     // ── Play/stop preview (only on first press, ignore key repeat) ──
     if (key.btnp(key.SPACE) && !st.sfxSpaceHeld) {
         st.sfxSpaceHeld = true;
-        if (st.sfxPlaying) {
-            synth.stop(0);
-            st.sfxPlaying = false;
-        } else {
-            const data = curSfx();
-            saveSfx(st.sfxSel, data);
-            synth.play(st.sfxSel, 0);
-            st.sfxPlaying = true;
-            st.sfxPlayStart = sys.time();
-        }
+        toggleSfxPlay();
         return;
     }
     if (!key.btn(key.SPACE)) {
@@ -779,23 +836,11 @@ export function updateSfxEditor(_dt: number) {
 
     // ── Speed adjustment ──
     if (key.btnp(key.MINUS)) {
-        pushSfxUndo();
-        const data = curSfx();
-        data.speed = clamp(data.speed - 1, 1, 32);
-        st.sfxSpeed = data.speed;
-        saveSfx(st.sfxSel, data);
-        st.sfxDirty = true;
-        pushAsset('sfx');
+        changeSpeed(-1);
         return;
     }
     if (key.btnp(key.EQUALS)) {
-        pushSfxUndo();
-        const data = curSfx();
-        data.speed = clamp(data.speed + 1, 1, 32);
-        st.sfxSpeed = data.speed;
-        saveSfx(st.sfxSel, data);
-        st.sfxDirty = true;
-        pushAsset('sfx');
+        changeSpeed(1);
         return;
     }
 
@@ -1115,33 +1160,34 @@ export function updateSfxEditor(_dt: number) {
 }
 
 function handleMouse() {
-    const { side, toolbar, listRows, grid, cells, notes, preview } = sfxShell();
+    const { side, toolbar, controls, listRows, grid, cells, notes, preview } = sfxShell();
     const mx = mouse.x();
     const my = mouse.y();
 
-    // Click on toolbar buttons
-    if (ui.press('sfxToolbar', toolbar).pressed) {
-        if (mx < 2 + CW * 2) {
-            // Prev arrow
-            st.sfxSel = clamp(st.sfxSel - 1, 0, 63);
-            ensureSfxVisible();
-        } else if (mx >= 2 + CW * 5 && mx < CW * 8) {
-            // Next arrow
-            st.sfxSel = clamp(st.sfxSel + 1, 0, 63);
-            ensureSfxVisible();
-        } else if (mx >= toolbar.x + toolbar.w - CW * 3 - 4) {
-            // Play/stop button
-            if (st.sfxPlaying) {
-                synth.stop(0);
-                st.sfxPlaying = false;
-            } else {
-                const data = curSfx();
-                saveSfx(st.sfxSel, data);
-                synth.play(st.sfxSel, 0);
-                st.sfxPlaying = true;
-                st.sfxPlayStart = sys.time();
-            }
-        }
+    // The list's toolbar: the sound's number, and Play or Stop
+    const tipY = toolbar.y + toolbar.h + 1;
+    const chosen = updateStepper('sfxIndex', toolbar.x + 2, toolbar.y + 2, 2, INDEX_TIPS, tipY);
+    if (chosen !== 0) {
+        st.sfxSel = clamp(st.sfxSel + chosen, 0, NUM_SFX - 1);
+        ensureSfxVisible();
+        return;
+    }
+    if (updateToolbar('sfxPlay', playBar(), playX(toolbar), toolbar.y + 2, tipY)) {
+        toggleSfxPlay();
+        return;
+    }
+    // The grid's controls: the speed
+    const faster = updateStepper(
+        'sfxSpeed',
+        speedX(controls),
+        controls.y + 2,
+        2,
+        SPEED_TIPS,
+        tipY,
+        8,
+    );
+    if (faster !== 0) {
+        changeSpeed(faster);
         return;
     }
 
@@ -1245,32 +1291,16 @@ function drawSfxList() {
     const listTop = listRows.y;
     const visRows = cellSpan(listRows, 'col', listRowH()).vis;
 
-    // ── Toolbar (prev/next arrows + play button) ──
+    // ── Toolbar (the sound's number and Play) ──
     const tbY = toolbar.y;
     const tbBottom = tbY + toolbar.h - 1;
-    const tbTextY = textMid(tbY, toolbar.h);
     fillRect(toolbar, FOOTBG);
     gfx.line(toolbar.x, tbBottom, toolbar.x + toolbar.w - 1, tbBottom, SEPC);
 
-    // Prev arrow
-    gfx.print('\u25C0', 2, tbTextY, st.sfxSel > 0 ? FG : GUTFG);
-    // SFX index
+    // The sound's number between its two buttons, and Play or Stop
     const label = (st.sfxSel < 10 ? '0' : '') + st.sfxSel;
-    gfx.print(label, 2 + CW * 2 + 2, tbTextY, FG);
-    // Next arrow
-    gfx.print('\u25B6', 2 + CW * 5 + 1, tbTextY, st.sfxSel < 63 ? FG : GUTFG);
-    // SFX name (after nav arrows)
-    if (st.sfxRenaming) {
-        printPrompt('sfxName', st.sfxRenameTxt, CW * 8, tbTextY, NOTE_COL);
-    } else if (sfxNames[st.sfxSel]) {
-        gfx.print(sfxNames[st.sfxSel], CW * 8, tbTextY, GUTFG);
-    }
-    // Play/stop button
-    if (st.sfxPlaying) {
-        gfx.print('\u25A0', toolbar.x + toolbar.w - CW * 3, tbTextY, FX_COL);
-    } else {
-        gfx.print('\u25B6', toolbar.x + toolbar.w - CW * 3, tbTextY, PLAY_COL);
-    }
+    drawStepper('sfxIndex', toolbar.x + 2, toolbar.y + 2, 2, label);
+    drawToolbar('sfxPlay', playBar(), playX(toolbar), toolbar.y + 2, () => st.sfxPlaying);
 
     // Background
     fillRect(list, PANELBG);
@@ -1337,9 +1367,8 @@ function drawSfxList() {
 }
 
 function drawNoteGrid(playNote: number) {
-    const { grid, header, cells } = sfxShell();
+    const { grid, controls, header, cells } = sfxShell();
     const visNotes = visibleNotes();
-    const gridTop = grid.y;
     const contentX = cells.x;
     const contentY = cells.y;
 
@@ -1347,6 +1376,19 @@ function drawNoteGrid(playNote: number) {
     fillRect(grid, BG);
 
     const data = curSfx();
+
+    // ── Controls: the sound's name, or the prompt that renames it, and its speed ──
+    const ctlTextY = textMid(controls.y, controls.h);
+    fillRect(controls, FOOTBG);
+    if (st.sfxRenaming) {
+        gfx.print('NAME:', controls.x + 4, ctlTextY, NOTE_COL);
+        printPrompt('sfxName', st.sfxRenameTxt, controls.x + 4 + CW * 6, ctlTextY, NOTE_COL);
+    } else {
+        gfx.print(sfxNames[st.sfxSel] || 'F2: name', controls.x + 4, ctlTextY, GUTFG);
+    }
+    const stepX = speedX(controls);
+    gfx.print('SPEED', stepX - CW * 6, ctlTextY, GUTFG);
+    drawStepper('sfxSpeed', stepX, controls.y + 2, 2, `${data.speed}`);
 
     // ── Column headers (note indices) ──
     fillRect(header, PANELBG);
@@ -1357,7 +1399,7 @@ function drawNoteGrid(playNote: number) {
 
         // Column number
         const colStr = col < 10 ? `0${col}` : `${col}`;
-        gfx.print(colStr, xx + 1, textMid(gridTop, headerH()), isSelected ? FG : GUTFG);
+        gfx.print(colStr, xx + 1, textMid(header.y, headerH()), isSelected ? FG : GUTFG);
     }
 
     // ── Row labels ──
@@ -1638,7 +1680,7 @@ function drawFooter(data: SfxData) {
     tx += CW * 8;
 
     // Speed
-    gfx.print(`SPD:${st.sfxSpeed}`, tx, ty, FOOTFG);
+    gfx.print(`SPD:${data.speed}`, tx, ty, FOOTFG);
     tx += CW * 7;
 
     // Loop

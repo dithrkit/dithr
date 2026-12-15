@@ -41,12 +41,22 @@ import { clamp, modKey, status } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
+import {
+    ICONS,
+    TOOL_BTN,
+    drawStepper,
+    drawToolbar,
+    stepperW,
+    updateStepper,
+    updateToolbar,
+} from './toolbar.js';
+import type { Toolbar } from './toolbar.js';
 import { pushAsset } from './live.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
 // Sizes in the editor's font
-const toolbarH = (): number => CH + 6;
+const toolbarH = (): number => TOOL_BTN + 4;
 const rowH = (): number => CH + 4;
 const colW = (): number => CW * 8; // a channel's column
 const labelW = (): number => CW * 7 + 1; // the pattern number and name before the channels
@@ -426,22 +436,11 @@ export function updateMusicEditor(_dt: number) {
 
     // +/-: increment/decrement SFX index
     if (key.btnp(key.EQUALS)) {
-        pushMusUndo();
-        const cur = st.musPatterns[st.musSel].ch[st.musCol];
-        st.musPatterns[st.musSel].ch[st.musCol] = clamp(cur + 1, 0, 63);
-        st.musDirty = true;
+        stepCellSfx(1);
         return;
     }
     if (key.btnp(key.MINUS)) {
-        pushMusUndo();
-        const cur = st.musPatterns[st.musSel].ch[st.musCol];
-        if (cur < 0) {
-            // Already empty — clear the undo push and do nothing
-            st.musUndoStack.pop();
-            return;
-        }
-        st.musPatterns[st.musSel].ch[st.musCol] = clamp(cur - 1, 0, 63);
-        st.musDirty = true;
+        stepCellSfx(-1);
         return;
     }
 
@@ -582,10 +581,55 @@ export function updateMusicEditor(_dt: number) {
     handleMusMouse();
 }
 
+/** The sound of the cell chosen goes up or down by `delta`; an empty cell takes sound 0 going up. */
+function stepCellSfx(delta: number): void {
+    const cur = st.musPatterns[st.musSel].ch[st.musCol];
+    // An empty cell has nothing below it
+    if (cur < 0 && delta < 0) return;
+    const next = clamp(cur < 0 ? delta - 1 : cur + delta, 0, 63);
+    if (next === cur) return;
+    pushMusUndo();
+    st.musPatterns[st.musSel].ch[st.musCol] = next;
+    st.musDirty = true;
+}
+
+/** What the tips of the cell's sound buttons say. */
+const CELL_TIPS = { less: 'Sound before (-)', more: 'Next sound (=)' };
+
+/** The Play button of the toolbar: Stop while the music plays. */
+function playBar(): Toolbar {
+    return [
+        {
+            id: 'play',
+            icon: st.musPlaying ? ICONS.stop : ICONS.play,
+            tip: st.musPlaying ? 'Stop (Space)' : 'Play (Space)',
+        },
+    ];
+}
+
+/** Where the toolbar's buttons are: Play at its right end, the cell's sound before it. */
+function toolbarSpots(toolbar: DithrRect): { y: number; playX: number; stepX: number } {
+    const playX = toolbar.x + toolbar.w - TOOL_BTN - 4;
+    return { y: toolbar.y + 2, playX, stepX: playX - CW - stepperW(2) };
+}
+
 function handleMusMouse() {
     const mx = mouse.x();
 
-    const { rows } = musShell();
+    const { rows, toolbar } = musShell();
+    // The toolbar: the sound of the cell chosen, and Play or Stop
+    const spots = toolbarSpots(toolbar);
+    const tipY = toolbar.y + toolbar.h + 1;
+    const step = updateStepper('musSfx', spots.stepX, spots.y, 2, CELL_TIPS, tipY);
+    if (step !== 0) {
+        stepCellSfx(step);
+        return;
+    }
+    if (updateToolbar('musPlay', playBar(), spots.playX, spots.y, tipY)) {
+        if (st.musPlaying) stopMusic();
+        else startMusic();
+        return;
+    }
     const line = ui.cell(rows, rows.w, rowH(), { firstRow: st.musScrollY, count: 64 });
     if (ui.press('musRows', rows).pressed) {
         // The label column selects the row only; a channel column selects both
@@ -636,9 +680,18 @@ export function drawMusicEditor() {
         tbLabel = `PAT ${st.musSel < 10 ? '0' : ''}${st.musSel}: ${musNames[st.musSel]}`;
     }
     gfx.print(tbLabel, 4, tbTextY, st.musRenaming ? UI_GREEN : FG);
-    const playText = st.musPlaying ? '\u25A0 STOP' : '\u25B6 PLAY';
-    const playX = right + 1 - gfx.textWidth(playText) - CW;
-    gfx.print(playText, playX, tbTextY, st.musPlaying ? UI_RED : PLAY_COL);
+    // The sound of the cell chosen between its two buttons, and Play or Stop
+    const spots = toolbarSpots(toolbar);
+    const cellSfx = st.musPatterns[st.musSel].ch[st.musCol];
+    gfx.print('SFX', spots.stepX - CW * 4, tbTextY, GUTFG);
+    drawStepper(
+        'musSfx',
+        spots.stepX,
+        spots.y,
+        2,
+        cellSfx < 0 ? '--' : `${cellSfx < 10 ? '0' : ''}${cellSfx}`,
+    );
+    drawToolbar('musPlay', playBar(), spots.playX, spots.y, () => st.musPlaying);
 
     // Background
     fillRect(grid, BG);
