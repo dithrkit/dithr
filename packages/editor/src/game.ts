@@ -56,12 +56,10 @@ const PLAY_ICON: kit.Icon = [
 ];
 const STOP_ICON: kit.Icon = [2, 3, 4, 5, 6, 7, 8].map((row) => [3, row, 7]);
 
-const PAUSE_ICON: kit.Icon = [2, 3, 4, 5, 6, 7, 8].flatMap(
-    (row): kit.Icon => [
-        [3, row, 2],
-        [7, row, 2],
-    ],
-);
+const PAUSE_ICON: kit.Icon = [2, 3, 4, 5, 6, 7, 8].flatMap((row): kit.Icon => [
+    [3, row, 2],
+    [7, row, 2],
+]);
 
 /** The picture of RESTART: an arrow round to its start. */
 const RESTART_ICON: kit.Icon = [
