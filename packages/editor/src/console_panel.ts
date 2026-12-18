@@ -22,6 +22,7 @@ import {
     UI_RED,
     UI_YELLOW,
 } from './config.js';
+import { buildEnded, settleBuild } from './build_wait.js';
 import { fillRect } from './layout.js';
 import * as kit from './uikit/index.js';
 
@@ -83,8 +84,13 @@ const LEVEL_COL: Record<DevLevel, number> = {
 /** Take the dev runtime's new messages; call every frame. */
 export function takeMessages(): void {
     if (typeof dev === 'undefined') return;
+    settleBuild();
     for (const msg of dev.messages()) {
-        if (msg.clear) removeSource(msg.source);
+        if (msg.clear) {
+            removeSource(msg.source);
+            // A build's first message takes the last one's away
+            if (msg.source === 'build') buildEnded();
+        }
         if (msg.text !== '') entries.push(msg);
         rev++;
     }

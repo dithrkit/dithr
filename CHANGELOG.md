@@ -37,6 +37,8 @@
       one another.
     - The game can be paused (`F6`) and run a frame at a time (`F7`), and it
       pauses by itself while you are on another tab.
+    - `F5` saves your code as well, and plays it once it is built. Before, it
+      played the code as last saved.
     - There is a colour picker, a settings page, undo for layers, flags and
       every sound.
     - `F1`, or HELP, is a tour of the tab you are on: it lights one part after

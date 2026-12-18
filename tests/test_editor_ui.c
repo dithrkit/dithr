@@ -3702,6 +3702,154 @@ static void test_game_states(void)
     DTR_PASS();
 }
 
+// Change the first line of the code file shown, as typing does, without saving it
+static void prv_edit_code(dtr_console_t *editor, const char *line)
+{
+    char code[256];
+
+    SDL_snprintf(code, sizeof(code), "st.buf[0] = '%s'; st.dirty = true; 0", line);
+    (void)prv_js(editor, code);
+}
+
+// A build of dithrkit dev's ends: its first message clears the one before
+static void prv_build_ends(dtr_host_t *host)
+{
+    dtr_dev_msg_t msg;
+
+    dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_BUILD, DTR_DEV_INFO, "");
+    msg.clear = true;
+    dtr_host_message(host, &msg);
+}
+
+/*
+ * F5 saves the code too, and plays once dithrkit dev has built it: not the
+ * code from before. Where nothing builds, or the file is in no build, it does
+ * not wait, or not for long.
+ */
+static void test_play_saves_the_code(void)
+{
+    static const char           game_js[] = "export function _update() {}\n";
+    const dtr_console_options_t options   = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char    *started = "consoleEntries().filter(e => e.text === 'The game started').length";
+    const char    *state   = "[game.gameState(), dev.playing(), st.activeTab, st.dirty].join()";
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_dev_msg_t  msg;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/dist/main.js", game_js, sizeof(game_js) - 1));
+    prv_save("src/types.d.ts", "declare const one: number;\n");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+    (void)prv_js(editor, "st.activeTab = 0; openFile('src/main.ts'); 0");
+    prv_host_frames(host, 2);
+
+    // Nothing has built here: the code is saved, and the game plays at once
+    prv_edit_code(editor, "// one");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,5,false");
+    DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// one\n", 7) == 0);
+    (void)prv_js(editor, "game.stop(); 0");
+    prv_host_frames(host, 2);
+
+    // With dithrkit dev it waits for the build, and the tab says so
+    prv_build_ends(host);
+    prv_host_frames(host, 2);
+    (void)prv_js(editor, "st.activeTab = 0; 0");
+    prv_edit_code(editor, "// two");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 5);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "building,false,5,false");
+    DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// two\n", 7) == 0);
+    // ... whose errors may come a frame after its first message
+    prv_build_ends(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
+    dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_BUILD, DTR_DEV_ERROR, "Expected ;");
+    dtr_host_message(host, &msg);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "notStarted,false,5,false");
+
+    // Put right, it is not told by the errors of the build before
+    prv_edit_code(editor, "// three");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
+    prv_build_ends(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
+
+    // A game that is playing plays on until the new one is built
+    prv_edit_code(editor, "// four");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[game.gameState(), st.msg].join()"),
+                      "playing,Building the code");
+    DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
+    prv_build_ends(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, started), "3");
+
+    // STOP gives the wait up: the end of the build then starts nothing
+    prv_host_click(host, "gamePlay");
+    prv_host_frames(host, 2);
+    prv_edit_code(editor, "// five");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
+    prv_host_click(host, "gamePlay");
+    prv_build_ends(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,5,false");
+
+    // Code saved by hand a moment ago is waited for too
+    (void)prv_js(editor, "st.activeTab = 0; 0");
+    prv_edit_code(editor, "// six");
+    prv_host_ctrl(host, SDL_SCANCODE_S, false);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
+    // ... though not for ever: a file can be one that no build reads
+    for (int idx = 0; idx < 600 && dtr_host_game(host) == NULL; ++idx) {
+        SDL_Delay(10);
+        prv_host_frames(host, 1);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "playing");
+    (void)prv_js(editor, "game.stop(); 0");
+    prv_host_frames(host, 2);
+
+    // Declarations are in none, so they are not waited for
+    (void)prv_js(editor, "st.activeTab = 0; openFile('src/types.d.ts'); 0");
+    prv_host_frames(host, 1);
+    prv_edit_code(editor, "// seven");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,5,false");
+    (void)prv_js(editor, "game.stop(); 0");
+    prv_host_frames(host, 2);
+
+    // A file that changed on disk too is asked about, and nothing plays
+    (void)prv_js(editor, "st.activeTab = 0; 0");
+    prv_edit_code(editor, "// mine");
+    SDL_Delay(20);
+    prv_save("src/types.d.ts", "// theirs, which is longer\n");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,0,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    DTR_ASSERT(strncmp(prv_file("src/types.d.ts"), "// theirs", 9) == 0);
+
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
+    DTR_PASS();
+}
+
 static void test_game_pop_out(void)
 {
     const dtr_console_options_t options = {
@@ -11746,6 +11894,7 @@ int main(void)
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_game_pop_out);
     DTR_RUN_TEST(test_game_states);
+    DTR_RUN_TEST(test_play_saves_the_code);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_problems);
     DTR_RUN_TEST(test_music_through_engine);
