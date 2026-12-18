@@ -120,6 +120,11 @@ typedef struct dtr_console {
     int32_t fps_window_frames; /**< Frames counted in the current window */
     float   fps_history[50];
     int32_t fps_hist_idx;
+
+    // Frames per second as the console itself counts them (dtr_console_count_frame)
+    float   fps_run;        /**< Over the last whole second of its frames; 0 before the first */
+    float   fps_run_time;   /**< Time counted towards the next */
+    int32_t fps_run_frames; /**< Frames counted towards the next */
     int32_t perf_marker_count;
 
     // User perf markers (sys.perfBegin / sys.perfEnd)
@@ -272,6 +277,16 @@ int32_t dtr_console_fixed_steps(float *acc, float delta, float step, int32_t max
  * \return          The frame time to hand to the program
  */
 float dtr_console_snap_delta(float raw, float rate, float *residue);
+
+/**
+ * \brief           Count a frame of con->delta seconds towards con->fps_run
+ *
+ * fps_run is the frames counted over the last whole second of them, so it
+ * holds still between seconds. It is counted for every frame the console
+ * steps, whatever the cart draws; the editor shows the game's.
+ * \param[in,out]   con: The console, with the frame's delta set
+ */
+void dtr_console_count_frame(dtr_console_t *con);
 
 /**
  * \brief           Tear down and free all resources

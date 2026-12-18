@@ -51,6 +51,15 @@
       its tab. A game that is not shown keeps the size of its screen and
       does not have the keyboard. The editor opens next time on the last tab
       that was not GAME.
+    - **The GAME tab says what the game is doing.** Its bar gains RESTART
+      and the game's frames a second. With no game playing the tab says so,
+      with PLAY. When the build has errors, `F5` plays nothing, stops a game
+      that was playing, and the tab shows "Not started", the first error
+      with a link to its place, and SHOW PROBLEMS: the code of the build
+      before is no longer played as if it were the new one. When the game's
+      code throws, the tab shows the error in the editor's own text in place
+      of the game, with a link to the place its stack names and RESTART. The
+      tab's label carries a red mark in both cases.
     - **The console is in the panel**, a drawer above the status bar that is
       the same on every tab. The PANEL button at the right end of the status
       bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab

@@ -23,6 +23,7 @@ const ROW_PAD = 4;
 
 /** The list, its counts and its widest place, made again only when the console's messages change. */
 let found: DevMessage[] = [];
+let broken: DevMessage[] = [];
 let counted = { errors: 0, warnings: 0 };
 let placeChars = 0;
 let foundStamp = '';
@@ -36,6 +37,7 @@ function refresh(): void {
     if (stamp === foundStamp) return;
     foundStamp = stamp;
     found = [];
+    broken = [];
     counted = { errors: 0, warnings: 0 };
     placeChars = 0;
     for (const msg of consoleEntries()) {
@@ -44,6 +46,7 @@ function refresh(): void {
         found.push(msg);
         if (msg.level === 'error') counted.errors++;
         else counted.warnings++;
+        if (msg.source === 'build' && msg.level === 'error') broken.push(msg);
         placeChars = Math.max(placeChars, placeOf(msg).length);
     }
     placeChars = Math.min(placeChars, PLACE_CHARS);
@@ -54,6 +57,12 @@ function refresh(): void {
 export function problems(): readonly DevMessage[] {
     refresh();
     return found;
+}
+
+/** The errors of the last build: with any, there is no new code for the game to play. */
+export function buildErrors(): readonly DevMessage[] {
+    refresh();
+    return broken;
 }
 
 /** How many of them are errors, and how many warnings. */

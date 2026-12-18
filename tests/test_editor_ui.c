@@ -1572,8 +1572,9 @@ static void test_help_covers_the_content(void)
 // Playing the game beside the editor (the dev runtime's host)
 // ------------------------------------------------------------------
 
-// Run host frames, every program stepping each one
-static void prv_host_frames(dtr_host_t *host, int count)
+// Run host frames, every program stepping each one. A game that threw fails
+// the test unless the test is about one (game_may_throw); the editor always does
+static void prv_host_run(dtr_host_t *host, int count, bool game_may_throw)
 {
     for (int idx = 0; idx < count; ++idx) {
         for (int prog = 0; prog < DTR_HOST_MAX_PROGRAMS; ++prog) {
@@ -1583,12 +1584,20 @@ static void prv_host_frames(dtr_host_t *host, int count)
         for (int prog = 0; prog < DTR_HOST_MAX_PROGRAMS; ++prog) {
             const dtr_console_t *con = host->programs[prog].con;
 
+            if (game_may_throw && prog != DTR_HOST_MAIN) {
+                continue;
+            }
             if (con != NULL && con->runtime->error_active) {
                 fprintf(stderr, "  JS error in program %d: %s\n", prog, con->runtime->error_msg);
             }
             DTR_ASSERT(con == NULL || !con->runtime->error_active);
         }
     }
+}
+
+static void prv_host_frames(dtr_host_t *host, int count)
+{
+    prv_host_run(host, count, false);
 }
 
 // An input event through the host, which routes it; then a frame
@@ -2921,6 +2930,141 @@ static void test_editor_settings(void)
 }
 
 // A click through the host on an area the editor drew, by id
+// Click an area of the editor's, through the host, while the game may have thrown
+static void prv_host_click_past_error(dtr_host_t *host, const char *area)
+{
+    static const SDL_EventType steps[] = {
+        SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP};
+    SDL_Event evt;
+    int       rect[4];
+
+    prv_area(dtr_host_main(host), area, rect);
+    for (size_t idx = 0; idx < sizeof(steps) / sizeof(steps[0]); ++idx) {
+        SDL_memset(&evt, 0, sizeof(evt));
+        evt.type = steps[idx];
+        if (steps[idx] == SDL_EVENT_MOUSE_MOTION) {
+            evt.motion.x = (float)(rect[0] + 2);
+            evt.motion.y = (float)(rect[1] + 2);
+        } else {
+            evt.button.button = SDL_BUTTON_LEFT;
+            evt.button.clicks = 1;
+            evt.button.x      = (float)(rect[0] + 2);
+            evt.button.y      = (float)(rect[1] + 2);
+        }
+        dtr_host_event(host, &evt);
+        prv_host_run(host, 1, true);
+    }
+}
+
+/*
+ * What the GAME tab shows: a line and PLAY while nothing plays; why an F5
+ * played nothing when the build has errors; and the error of a game whose
+ * code threw, with RESTART.
+ */
+static void test_game_states(void)
+{
+    static const char           game_js[] = "let frames = 0;\n"
+                                            "export function _update() {\n"
+                                            "    frames++;\n"
+                                            "    if (frames > 30) throw new Error('boom');\n"
+                                            "}\n";
+    const dtr_console_options_t options   = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char    *started = "consoleEntries().filter(e => e.text === 'The game started').length";
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/dist/main.js", game_js, sizeof(game_js) - 1));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+
+    // Nothing plays: the tab says so. RESTART is for a game that plays
+    (void)prv_js(editor, "st.activeTab = 5; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[game.gameState(), dev.gameStats()].join()"), "stopped,");
+    prv_host_click(host, "gameRestart");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing()"), "false");
+
+    // A build with errors: F5 does not play the code of the build before it,
+    // and the GAME tab says why
+    (void)prv_js(editor,
+                 "st.activeTab = 0; consoleEntries().push("
+                 "{source: 'build', level: 'error', text: 'Expected ;', file: 'src/main.ts',"
+                 " line: 4, col: 3},"
+                 "{source: 'build', level: 'error', text: 'Unexpected }'}); 0");
+    prv_host_frames(host, 2);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState(), st.activeTab].join()"),
+                      "false,notStarted,5");
+    // Its button opens the panel on the problems
+    prv_host_click(host, "gameStateButton");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "true,0");
+    prv_host_frames(host, 1);
+    // ... and the first error's place is a link to it
+    prv_host_click(host, "gameErrorLink");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/main.ts,3,2");
+    // Once the build is whole there is nothing left to say
+    (void)prv_js(editor, "st.activeTab = 5; consoleEntries().length = 0; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "stopped");
+
+    // PLAY in the middle of the tab plays, as the bar's does
+    prv_host_click(host, "gameStateButton");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[game.gameState(), dev.gameStats().error].join()"),
+                      "playing,");
+    // Its frames a second are the game's own count of them: none in its first second
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.gameStats().fps"), "0");
+    dtr_host_game(host)->fps_run = 30.0f;
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.gameStats().fps"), "30");
+    DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, started), "1");
+
+    // Its code throws: the tab shows the error in place of the game, which
+    // no longer has the keyboard
+    prv_host_run(host, 40, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "threw");
+    DTR_ASSERT(strstr(prv_js(editor, "dev.gameStats().error.split('\\n')[0]"), "boom") != NULL);
+    DTR_ASSERT_EQ_INT((int)host->programs[host->game].view.rect.w, 0);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    // The place its stack names first is a link: the game's code is its bundle
+    prv_host_click_past_error(host, "gameErrorLink");
+    prv_host_run(host, 1, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,dist/main.js,3,31");
+    prv_host_click_past_error(host, "tab:5");
+    prv_host_run(host, 1, true);
+    // RESTART plays it from the start
+    prv_host_click_past_error(host, "gameStateButton");
+    prv_host_run(host, 3, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "playing");
+    // ... and so does the bar's, while a game plays
+    prv_host_click(host, "tab:5");
+    prv_host_click(host, "gameRestart");
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, started), "3");
+
+    // Stopped by hand, it is only stopped
+    prv_host_click(host, "tab:5");
+    prv_host_click(host, "gamePlay");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState()].join()"), "false,stopped");
+
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
+    DTR_PASS();
+}
+
 static void test_game_pop_out(void)
 {
     const dtr_console_options_t options = {
@@ -6654,6 +6798,7 @@ int main(void)
     DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_game_pop_out);
+    DTR_RUN_TEST(test_game_states);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_problems);
     DTR_RUN_TEST(test_music_through_engine);

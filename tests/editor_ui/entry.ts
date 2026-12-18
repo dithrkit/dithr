@@ -7,7 +7,7 @@
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console's messages, `consoleFollows` tells whether its list stays at the
 // newest, `problems` is the list of what builds and checks found wrong
-// (problems.ts), `conflictOpen` tells whether the editor asks
+// (problems.ts), `game` the GAME tab (game.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
@@ -35,6 +35,7 @@ import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
+import * as game from "../../packages/editor/src/game.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
@@ -81,6 +82,7 @@ Object.assign(globalThis, {
     toolbar,
     hints,
     problems,
+    game,
     consoleEntries,
     consoleFollows,
     conflictOpen,
