@@ -11,7 +11,7 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
-// `sheetStrip` is the sheet of the sprite and map tabs, `toolbar` their tool buttons,
+// `sheetStrip` is the sheet of the sprite and map tabs,
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
@@ -61,7 +61,6 @@ import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
 import { palGrid } from "../../packages/editor/src/sprite_layout.js";
 import { st } from "../../packages/editor/src/state.js";
-import * as toolbar from "../../packages/editor/src/toolbar.js";
 import * as uikit from "../../packages/editor/src/uikit/index.js";
 import { _draw as editorDraw, _update as editorUpdate } from "../../packages/editor/src/main.js";
 import { drawKitScene, kitScene } from "./kit_scene.js";
@@ -99,7 +98,6 @@ Object.assign(globalThis, {
     settings,
     sheetStrip,
     palGrid,
-    toolbar,
     help,
     hints,
     problems,

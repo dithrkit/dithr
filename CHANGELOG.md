@@ -22,10 +22,46 @@
 
 ### Changed
 
+- **The editor is redesigned.** Every tab has a new layout on a larger screen,
+  and the game has a tab of its own. Your project's files keep their formats.
+  [The Editor](docs/editor.md) is a new guide to it, with a picture of each tab.
+    - The game and the console leave the right-hand column. The game plays on
+      the GAME tab, and the console is in a panel at the foot of any tab, beside
+      a list of problems that `F8` goes through.
+    - The Code tab has the project's files as a tree, where files and folders
+      are made, moved and deleted, and it finds and replaces in every file.
+    - The Sprites and Map tabs draw with both mouse buttons: each has a colour,
+      or a tile, of its own.
+    - On the SFX tab notes and loops are drawn with the mouse, and on the Music
+      tab sounds are put in with it. The Music tab shows how the patterns follow
+      one another.
+    - There is a colour picker, a settings page, undo for layers, flags and
+      every sound, and a list of keys (`F1`) for each tab.
+    - Below 2× the editor fills the window at a fraction, so its text is larger
+      on a 1080p monitor.
+
+    These keys and clicks do something else now:
+
+    | Tab     | Was                                        | Is now                                                                |
+    | ------- | ------------------------------------------ | --------------------------------------------------------------------- |
+    | Code    | `Ctrl+F`, `Ctrl+H`: a prompt for this file | The SEARCH pane, for every file                                       |
+    | Code    | `Ctrl+O`: a list over the code             | The FILES tree takes the keys                                         |
+    | Sprites | `-` and `=`: the colour before and after   | Zoom. The colours are on `,` and `.`                                  |
+    | Sprites | Right click: pick a colour up              | Draws in the right button's colour. `Alt`+click picks up              |
+    | Map     | Right click: pick a tile up                | Paints the right button's tile, or erases. `Alt`+click picks up       |
+    | Map     | `W`, `A`, `S`, `D`: move the view          | `S` selects. The arrow keys, the wheel and `Space`+drag move the view |
+    | Map     | `Ctrl+L`: the list of maps                 | MAPS, at the left                                                     |
+    | Map     | `Shift`+click: place an object             | Drag draws one; `Shift`+click copies the one chosen                   |
+    | SFX     | `1` to `8`: volumes 0 to 7                 | `0` to `7`, the volume itself                                         |
+    | SFX     | `Backspace`: clear the note                | Takes it out, and the notes after it move along. `Delete` clears      |
+    | Music   | `N`: name the pattern                      | `F2`                                                                  |
+    | Music   | `Ctrl+Shift+Delete`: take the row out      | Clears the pattern, after asking                                      |
+
+    In detail:
+
 - The editor's smallest screen is **960×500** editor pixels, up from 800×450,
-  and its window opens at that size times the UI scale. This is the first step
-  of the editor redesign (`docs/editor-redesign-design.md`): the tabs have 160
-  more pixels across and 50 more down.
+  and its window opens at that size times the UI scale. The tabs have 160 more
+  pixels across and 50 more down.
 - The editor's **UI scale can be a fraction below 2×**. A window with no room
   for the 960×500 screen at 2× used to drop to 1×, with small text on a 1080p
   monitor. It now shows that screen at the fraction that fills the window,
@@ -37,10 +73,9 @@
       1× still gives the most room.
     - The window leaves room for its title bar when it opens, where the
       system reports the bar's size.
-    - The game in its panel keeps a whole number of window pixels for each
+    - The game keeps a whole number of window pixels for each
       game pixel at any UI scale.
-- The editor has a **new shell**, the second step of its redesign. The game
-  and the console leave the right column, which is gone, and every tab has
+- The editor has a **new shell**. The right column is gone, and every tab has
   the whole window.
     - **GAME is a sixth tab** (`Ctrl+6`), where the game plays. Its bar has
       PLAY or STOP, the scale (FIT, 1X to 4X) and POP OUT. `F5` on any tab
@@ -204,8 +239,9 @@
           click did, and Alt+drag a stamp of any tiles of the map, which need
           not lie together on the sheet.
         - TILE has the two tiles, L's size, which can be set there as well as by
-          a drag over the sheet, its flags, and the tiles used lately. EDIT IN
-          SPRITES shows it in the sprite tab.
+          a drag over the sheet, its flags, and the tiles and stamps painted
+          with lately, up to twelve, to choose again. EDIT IN SPRITES shows it
+          in the sprite tab.
         - OBJECT takes TILE's place on an object layer: the name, type, place
           and size of the object chosen, which could not be edited, and
           DELETE. With the object tool a drag from an empty place draws a new
@@ -340,30 +376,14 @@
       that shows the whole sheet when one does. Choosing a sprite, a tile or
       a stamp there closes it, and so do Tab and Esc.
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
-- The editor's sprite and map tabs have **tool buttons**, small icons for
-  the tools, the switches and the one-key changes, so that they can be found
-  without knowing the keys. A button shows its name and its key when the
-  pointer is on it, and the keys work as before. The icons are 12 pixels a
-  side, in buttons of 16.
-    - Sprite tab, in a column beside the canvas in place of the three
-      shortcut lines: pen, eraser, fill, rectangle, line, circle, select;
-      filled shapes, dither, mirror.
-    - Map tab, in a column beside the map: pen, eraser, fill, rectangle,
-      select, objects; grid, other layers, minimap.
 - The editor's status bar has a **hint line** at its right end: it says what
   the pointer can do where it is, such as `Alt+click: pick up
 Space+drag: pan` over the map, or how a divider drags. A status message is
   shown in its place while it is up, in the map tab too, where there was no
   room for one.
-- The editor's top bar has **undo, redo and Save All buttons** beside the
-  tabs. Undo and redo act on the tab shown, as Ctrl+Z and Ctrl+Y do.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, where it opened at 1x. The zoom chosen is kept in
   `.dithr/editor.json`, and Home goes back to the opening zoom.
-- The editor's map tab lists the **recently used tiles** and stamps in
-  TILE, the latest first, up to twelve. A tile or stamp is listed
-  once it is painted with, and a click chooses it again. The list is kept in
-  `.dithr/editor.json`.
 
 - The `lamplighter` example uses `display.scaleMode: "expand"`, so it fills a
   phone held either way. Its HUD, title and end screens lay out to the screen's

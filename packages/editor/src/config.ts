@@ -1,35 +1,9 @@
-// ─── dithr editor ─────────────────────────────────────────────────────────────
+// ─── The editor's constants ──────────────────────────────────────────────────
 //
-// A minimal text editor built on the dithr fantasy console engine.
-// Text is measured in the editor's font (useFont below), never with fixed
-// glyph sizes.
-//
-// Shortcuts (Cmd on macOS, Ctrl elsewhere):
-//   Mod+O   Keys to the files       Mod+S   Save file
-//   Mod+Z   Undo                    Mod+Y / Mod+Shift+Z   Redo
-//   Mod+X   Cut (selection/line)    Mod+C   Copy (selection/line)
-//   Mod+V   Paste                   Mod+A   Select all
-//   Mod+D   Duplicate line          Mod+Shift+D  Duplicate selection
-//   Mod+Shift+K  Delete line        Mod+/   Toggle line comment
-//   Mod+F   Find                    Mod+H   Find & replace
-//   Mod+G   Go to line
-//   Mod+Left/Right  Word navigation
-//   Mod+Shift+Up/Down  Move line    Mod+Shift+Enter  Insert line above
-//   Mod+Backspace  Delete word left Mod+Delete  Delete word right
-//   Tab   Indent selection   Shift+Tab  Dedent selection   Esc  Clear sel
-//   Mod+Tab / Mod+Shift+Tab  Cycle open files
-//   Mod+W   Close current file tab
-//   Home  Smart home (toggle col 0 / first non-blank)
-//   Mod+= / Mod+-  Code text size     Mod+0  Its default
-//   Mod+Shift+= / Mod+Shift+-  UI scale   Mod+Shift+0  Automatic (settings.ts)
-//   Mod+,   Settings screen (settings_screen.ts)
-//   Double-click  Select word        Triple-click  Select line
-//
-// Features:  Bracket matching & rainbow colorization, indent guides,
-//   minimap, scrollbar, modified line indicators, smooth scrolling,
-//   persistent find highlights, smart auto-indent after {, tab rendering
-//
-// ──────────────────────────────────────────────────────────────────────────────
+// Sizes, colours, the tabs' names and the code editor's tables. Text is
+// measured in the editor's font (useFont below), never with fixed glyph sizes.
+// The keys are declared by the controls they belong to, and F1 lists them
+// (help.ts).
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
@@ -163,8 +137,6 @@ export const BG = UI_BLACK;
 export const FG = UI_WHITE;
 export const GUTBG = UI_DARK_BLUE;
 export const GUTFG = UI_LIGHT_GREY;
-export const HEADBG = UI_DARK_BLUE;
-export const HEADFG = UI_WHITE;
 export const FOOTBG = UI_DARK_BLUE;
 export const FOOTFG = UI_LIGHT_GREY;
 export const CURFG = UI_WHITE; // cursor colour
@@ -174,7 +146,6 @@ export const KWCOL = UI_BLUE; // keywords
 export const STRCOL = UI_GREEN; // strings
 export const COMCOL = UI_DARK_GREY; // comments
 export const NUMCOL = UI_ORANGE; // numbers
-export const DIRTCOL = UI_RED; // unsaved indicator
 export const TRAILBG = UI_DARK_GREY; // trailing whitespace
 export const MATCHBG = UI_ORANGE; // find match highlight
 export const BRACKETBG = UI_RAISED; // matching bracket highlight
@@ -183,11 +154,7 @@ export const SCROLLBG = UI_SHADE; // scrollbar track
 export const SCROLLFG = UI_LIGHT_GREY; // scrollbar thumb
 export const ADDCOL = UI_GREEN; // added line indicator
 export const MODCOL = UI_BLUE; // modified line indicator
-export const TABBG = UI_DARK_BLUE; // tab bar background
-export const FILETABBG = UI_DARK_BLUE; // file sub-header background (same family as main tab)
-export const TABFG = UI_WHITE; // active tab text
-export const TABINACT = UI_DARK_GREY; // inactive tab text
-export const TABHOV = UI_SHADE; // tab hover background
+export const FILETABBG = UI_DARK_BLUE; // the bar of the open files
 export const GRIDC = UI_SHADE; // sprite/map grid lines
 export const PANELBG = UI_PANEL; // panel background (distinct from header/footer)
 export const SEPC = UI_RAISED; // separator / panel grid lines

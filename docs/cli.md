@@ -111,8 +111,8 @@ dithrkit run --no-build   # skip auto-build
 ### `dithrkit dev [cart-dir]`
 
 Build TypeScript in watch mode and open the project in the editor, run by
-`dithr-dev`, the dev runtime. F5 or the Play button plays the game beside the
-editor and takes the keyboard; Esc or the Stop button stops it. While it
+`dithr-dev`, the dev runtime. [The Editor](editor.md) describes its tabs. F5 or
+PLAY plays the game on the GAME tab and gives it the keyboard; Esc or STOP stops it. While it
 plays, edits to sprites, flags, maps, sound effects, music and the palette reach it at once, and
 each save rebuilds the code, which the runtime reloads within about half a
 second, keeping state through `_save` and `_restore`. The editor saves asset
@@ -139,7 +139,7 @@ The project's own TypeScript compiler checks types in the background
 installed in the project's own `node_modules`: a compiler hoisted to a folder
 above the project (as in a monorepo) is not run, and type checking is off with
 a message. The editor's
-panel (the PANEL button, or Ctrl+J) lists type errors and esbuild's errors and warnings under PROBLEMS, and in its console beside the
+panel (the PANEL button, or Ctrl+J) lists type errors and esbuild's errors and warnings under PROBLEMS, and in its console with the
 game's logs and uncaught errors; the terminal shows them too. Type errors do
 not stop the build or the game. `dithrkit dev` sends these to the runtime on
 its standard input, one JSON object per line.

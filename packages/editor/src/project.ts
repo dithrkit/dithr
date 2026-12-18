@@ -67,7 +67,7 @@ export function loadProjectFiles(): void {
     Object.assign(files, projectFilesFrom(readText('cart.json')));
 }
 
-/** Whether the sprite sheet is a .hex file, the only kind the editor can save yet. */
+/** Whether the sprite sheet is a .hex file, which holds colour numbers; a PNG holds colours. */
 export function sheetIsHex(): boolean {
     return files.sheet.toLowerCase().endsWith('.hex');
 }

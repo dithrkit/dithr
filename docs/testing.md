@@ -128,9 +128,8 @@ draws. `selector.spec.js` tests the Pages cartridge selector and runs only when
 `tests/test_editor_ui.c` runs the editor (`packages/editor`) through the real
 console, on a project the way `dithr-dev --editor` does. Each test starts the
 editor on a fresh project in the build folder, sends SDL keyboard and mouse
-events, runs frames, and reads the editor's state back with JavaScript. It covers the text prompts, find and
-replace, tab switching, and clicks and drags in the
-code, the sprite palette and canvas, and the map. It also opens the flagship
+events, runs frames, and reads the editor's state back with JavaScript. It covers every
+tab, the panel, the pop-ups, the settings page, and files and folders. It also opens the flagship
 example, `examples/lamplighter`, and checks that the editor reads all its files
 and saves them back unchanged, so the example stays a project the editor can
 edit.

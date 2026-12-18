@@ -17,7 +17,6 @@ import {
 } from './config.js';
 import { updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
-import { clearToolTip, drawToolTip } from './toolbar.js';
 import { clearCommand, command } from './commands.js';
 import { clearHint } from './hint.js';
 import {
@@ -393,7 +392,6 @@ function updateEditor(dt: number): void {
         if (shownTab === TAB_SPRITES) leaveSprites();
         else if (shownTab === TAB_MAP) settleMap();
         closeSheetView();
-        clearToolTip();
         // The tree of files is read again when its tab is shown
         if (st.activeTab === TAB_CODE) filesChanged();
         shownTab = st.activeTab;
@@ -575,8 +573,6 @@ function drawTabScreen(): void {
     // The game shows on its own tab alone, with nothing over it: the top bar
     // may just have opened help or the settings, or shown another tab
     if (st.activeTab !== TAB_GAME || st.helpOverlay || st.settingsOpen) hideGame();
-    // The tip of the tab's tool button under the pointer
-    drawToolTip();
     if (st.helpOverlay) drawHelp(own, kit.keysSoFar().slice(own.length));
 }
 

@@ -1,0 +1,184 @@
+# The editor
+
+`npx dithrkit dev` (or `npm start`) opens your project in the editor: code,
+sprites, maps, sound effects and music, with the game playing in the same
+window. This page says what is where. For the keys of the tab you are on,
+press **F1**. On a Mac, Ctrl is Cmd.
+
+- [The window](#the-window)
+- [Playing the game](#playing-the-game)
+- [Saving](#saving)
+- [Code](#code)
+- [Sprites](#sprites)
+- [Map](#map)
+- [Sound effects](#sound-effects)
+- [Music](#music)
+- [Problems and the console](#problems-and-the-console)
+- [Settings](#settings)
+
+![The Code tab: files at the left, open files as tabs over the code](editor/code.png)
+
+## The window
+
+- **The top bar** has six tabs (Ctrl+1 to Ctrl+6), UNDO, REDO, SAVE, SAVE ALL,
+  HELP and SETTINGS. A dot on a tab says that something in it is not saved.
+- **The status bar** says where you are and what a click does there. At its
+  right end are the counts of errors and warnings, and PANEL.
+- **The panel** (PANEL, or Ctrl+J) opens over the foot of any tab, with the
+  problems and the console.
+
+Rest the pointer on a button for its name, its key and what it does.
+
+These work on every tab that has a use for them:
+
+| Key                          | What it does                          |
+| ---------------------------- | ------------------------------------- |
+| F5 or Ctrl+R                 | Save, and play from the start         |
+| Shift+F5 or Ctrl+.           | Stop the game                         |
+| F8 or Alt+Down               | Go to the next problem                |
+| Shift+F8 or Alt+Up           | Go to the problem before              |
+| F1 or Ctrl+?                 | The keys of the tab                   |
+| Ctrl+Z, Ctrl+Y               | Undo, redo                            |
+| F2, or a double-click        | Rename what is chosen                 |
+| Ctrl+Shift+= or Ctrl+Shift+- | Make the whole editor larger, smaller |
+
+## Playing the game
+
+![The GAME tab, with the game playing](editor/game.png)
+
+F5 saves, plays the game from the start and shows the GAME tab. The game then
+has the keyboard: Esc stops it. Click the editor to take the keyboard back, and
+click the game to give it back again.
+
+The game plays on when you go to another tab. Edits to sprites, maps, sounds,
+music and colours reach it at once, and saved code reloads it, keeping its
+state if it has [`_save` and `_restore`](api-reference.md). What the game
+itself changes, such as a tile it breaks, is gone when it stops: your project
+is never changed by playing.
+
+**Scale** shows the game at 1X to 4X, or as large as fits. **POP OUT** gives it
+a window of its own, which can go on a second screen.
+
+If the code does not build, F5 plays nothing, and the tab shows the first error
+with a link to its line. If the game's code throws, it shows that error.
+
+## Saving
+
+Sprites, maps, sounds, music and colours are saved on their own, half a second
+after you stop. Code is saved with Ctrl+S, which rebuilds it.
+
+When another program changes a file, the editor loads it again. If you have
+edits to that file that are not saved, it asks which to keep.
+
+In a new project, name the files the editor makes in `cart.json`. The game has
+them without that while it plays in the editor, but an exported game loads only
+the files that `cart.json` names:
+
+```json
+{
+    "sprites": { "sheet": "sprites.hex", "flags": "flags.hex", "tileW": 8, "tileH": 8 },
+    "maps": ["map.json"],
+    "audio": { "sfx": "sfx.json", "music": "music.json" }
+}
+```
+
+Keep what those sections already have. The editor makes each file the first
+time it saves it, and adds the maps you make with `+ NEW` to the list itself.
+
+## Code
+
+**FILES**, at the left, is the project as a tree. Click a file to open it.
+`+ NEW` makes a file or a folder, and the three dots rename, move, duplicate and
+delete what is chosen. You can also drag a row onto a folder. If `cart.json`
+names a file you move, its path there is changed too. The imports in your code
+are not.
+
+![Replacing a word in every file](editor/search.png)
+
+**SEARCH** (Ctrl+F) finds text in every file. Ctrl+H (Cmd+Option+F on a Mac)
+opens a second field for the new text, and the list shows what each line
+becomes before you change anything. A replacement is an edit like any other:
+undo takes it back, and SAVE ALL writes it.
+
+Ctrl+Space completes a name, Ctrl+G goes to a line, and Ctrl+B hides the
+column at the left.
+
+## Sprites
+
+![The Sprites tab: palette, canvas, sheet, and an animation along the foot](editor/sprites.png)
+
+- **Each mouse button has a colour.** Click a colour in PALETTE for the left
+  button, right-click one for the right. The right button starts with colour 0,
+  which is see-through, so it erases. Alt+click picks a colour up from the
+  canvas.
+- **SHEET** chooses the sprite. **SPRITE** sets how many tiles you draw on at
+  once, up to 4×4, turns it, and sets its flags, which your code reads with
+  `gfx.fget`.
+- **PALETTE** edits the cart's colours: EDIT opens a colour picker, and `+ NEW`
+  adds a colour.
+- **ANIMATION** plays a run of sprites, to see how they look in motion. Your
+  code chooses its own frames.
+
+## Map
+
+![The Map tab: maps and layers, the map, and the sheet](editor/map.png)
+
+- **Choose a tile in SHEET and paint.** As with colours, each mouse button has
+  its own: the right button starts empty, so it erases. Drag over the sheet
+  with Shift for a stamp of several tiles. Alt+click picks a tile up from the
+  map.
+- **Move** with the arrow keys, the wheel or Space and a drag. Ctrl and the
+  wheel zoom.
+- **LAYERS** are drawn from the bottom of the list up. Drag one to move it, and
+  click its dot to hide it.
+- **Objects** are named rectangles on an object layer, for what is not a tile,
+  such as where the player starts. With the object tool, drag on an empty place
+  to draw one, and give it a name and a type in OBJECT. Your code finds it with
+  `map.object("player_spawn")`.
+- **MAPS** has the project's maps. `map.load(name)` goes to one by its name.
+
+## Sound effects
+
+![The SFX tab: the sounds, the notes of one, and the brush](editor/sfx.png)
+
+A cart has 64 sounds of 32 notes. `sfx.play(0)` plays sound 0.
+
+- **Draw the notes** with the mouse: higher is a higher pitch. **BRUSH** sets
+  their wave, volume and effect. The right button clears a note, and Alt+click
+  picks one up.
+- **Or play them** on KEYS, the piano, whose white keys are Z to M.
+- **Drag along the row marked Loop** to make a part repeat.
+- Space plays the sound. **IN PATTERN** plays it in the music that uses it.
+
+## Music
+
+![The Music tab, playing: the song, a lane for each channel, and the sounds](editor/music.png)
+
+Music is made of the sounds you have: a pattern plays up to four of them at the
+same time, one on each channel, and a song is patterns one after another.
+`mus.play(0)` plays from pattern 0.
+
+- **Choose a sound in SOUNDS**, then click a cell of SONG or a lane to put it
+  in. The right button takes it out.
+- **PATTERN** says what happens when a pattern ends: go on to the next, start a
+  loop, go back to where the loop starts, or stop. SONG shows a loop with a
+  bracket.
+- **MUTE** and **SOLO** are for listening only, and are not saved.
+
+## Problems and the console
+
+![The panel, with two errors and a warning](editor/problems.png)
+
+**PROBLEMS** lists the errors and warnings of the last build, type errors, and
+files that `cart.json` names but the project does not have. Click one, or press
+F8, to go to it. Type errors do not stop the game from playing.
+
+**CONSOLE** shows those as they come, with what your game logs with `sys.log`
+and the errors it throws.
+
+## Settings
+
+SETTINGS (Ctrl+,) has the size of the code's text, the indent, how the game is
+shown and the scale of the editor. Beside each setting is whom it is for: you
+in every project, you in this one, or everyone who works on the project.
+[The CLI reference](cli.md#dithrkit-dev-cart-dir) says where they are kept.

@@ -133,12 +133,6 @@ export const size = {
 /**
  * Where the font's capital letters sit in a line of text: the rows above
  * them and their height. Text is centred in a control by its capitals. The
- * numbers here are those of the engine's `sm` font; setCaps gives another's.
+ * numbers here are those of the engine's `sm` font, which the editor uses.
  */
 export const caps = { top: 1, h: 6 };
-
-/** Tell the kit where the capitals of the font in use sit. */
-export function setCaps(top: number, h: number): void {
-    caps.top = top;
-    caps.h = h;
-}

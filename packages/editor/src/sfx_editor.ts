@@ -95,7 +95,7 @@ import { showTab } from './shell.js';
 import { drawSounds } from './sounds_list.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
-import { ICONS } from './toolbar.js';
+import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
 
 /** The tools, in the order of their numbers. They have no keys: the letters are the piano. */

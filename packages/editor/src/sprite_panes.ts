@@ -14,7 +14,7 @@ import { paneRow, titleRight } from './pane_layout.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
 import { nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
 import { SWATCH_NAMES, blocks, paletteView, palGrid, swatchSize } from './sprite_layout.js';
-import { ICONS } from './toolbar.js';
+import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
 
 /** Between two swatches. */

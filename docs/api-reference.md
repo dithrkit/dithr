@@ -1825,7 +1825,7 @@ The engine emits the following events on the `evt` bus. Subscribe with
 
 ## Dev Keybindings (dev runtime only)
 
-`dithrkit dev` opens the editor. Keys go to the editor or to the game,
+`dithrkit dev` opens [the editor](editor.md). Keys go to the editor or to the game,
 whichever has the keyboard: Play gives it to the game, and a click gives it to
 the editor or the game under the pointer.
 
