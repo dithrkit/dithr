@@ -9,10 +9,16 @@
 // The tree is read from disk, a folder at a time, when the tab is shown, when
 // a file changes on disk, after the editor writes or removes one, and on
 // Mod+O: not every frame.
+//
+// + NEW in the pane's title makes a file in the folder of the row chosen, and
+// the three dots rename, duplicate or delete the file chosen (file_ops.ts):
+// the row the keys chose while the tree has them, else the file shown. F2
+// renames it while the tree has the keys.
 
 import { st } from './state.js';
 import { openFile } from './buffer.js';
 import { listFolder, writeStamp } from './fileio.js';
+import { askDelete, askNewFile, askRename, duplicateFile, fixedFile } from './file_ops.js';
 import * as kit from './uikit/index.js';
 
 /** A row of the tree: a folder or a file, `depth` folders down. */
@@ -64,6 +70,12 @@ let shownStale = true;
 let at = 0;
 /** Something lay over the pane when it was last drawn (the help, a question). */
 let covered = false;
+/**
+ * The row the keys chose when the pane's menu was opened, by its path: the
+ * press that opens the menu takes the keys from the tree, and the menu is
+ * still about that row.
+ */
+let keyPath: string | null = null;
 
 /** Read the tree again before it is next shown. */
 export function filesChanged(): void {
@@ -157,6 +169,17 @@ function openRow(row: FileRow): void {
     kit.setFocus(null);
 }
 
+/** The lines of the pane's menu. */
+const MENU_RENAME = 0;
+const MENU_DUPLICATE = 1;
+const MENU_DELETE = 3;
+
+/** The folder a path is in; '' for the project's own. */
+function dirOf(path: string): string {
+    const cut = path.lastIndexOf('/');
+    return cut < 0 ? '' : path.slice(0, cut);
+}
+
 /** Whether a file is open with edits that are not saved. */
 function unsaved(path: string): boolean {
     if (path === st.fname) return st.dirty;
@@ -165,13 +188,47 @@ function unsaved(path: string): boolean {
 
 /** Draw the pane in `rect`, and take its presses and its keys. */
 export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
-    const { body } = kit.pane('files:pane', rect, 'FILES');
     const rows = fileRows();
     const focused = filesFocused();
-    const chosen = focused ? at : rows.findIndex((row) => row.path === st.fname);
     const wasCovered = covered;
 
+    if (focused) keyPath = rows[at]?.path ?? null;
+    else if (!kit.overlayOpen()) keyPath = null;
+    const keyAt = keyPath === null ? -1 : rows.findIndex((row) => row.path === keyPath);
+    const chosen = focused
+        ? at
+        : keyAt >= 0
+          ? keyAt
+          : rows.findIndex((row) => row.path === st.fname);
+    // What + NEW and the menu are about: a file that is not one of the cart's own
+    const target: FileRow | undefined = rows[chosen];
+    const free = target !== undefined && !target.dir && !fixedFile(target.path);
+    const { body, pressed, picked } = kit.pane('files:pane', rect, 'FILES', {
+        buttons: [{ id: 'new', label: '+ NEW', tip: 'Make a file', disabled }],
+        // No menu under the help or a question
+        menu: disabled
+            ? undefined
+            : [
+                  { label: 'Rename', key: 'F2', disabled: !free },
+                  { label: 'Duplicate', disabled: !target || target.dir },
+                  'line',
+                  { label: 'Delete', disabled: !free },
+              ],
+    });
+
     covered = disabled;
+    if (pressed === 'new') {
+        // In the folder chosen, or the one the file chosen is in
+        const dir = !target ? '' : target.dir ? target.path : dirOf(target.path);
+        kit.setFocus(null);
+        askNewFile(dir);
+    }
+    if (target && picked !== null) {
+        kit.setFocus(null);
+        if (picked === MENU_RENAME) askRename(target.path);
+        else if (picked === MENU_DUPLICATE) duplicateFile(target.path);
+        else if (picked === MENU_DELETE) askDelete(target.path);
+    }
 
     if (rows.length === 0) {
         kit.emptyState('files:none', body, 'No files');
@@ -232,6 +289,11 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
         return;
     }
     if (!focused) return;
+    if (free && target && !disabled && key.btnp(key.F2)) {
+        kit.setFocus(null);
+        askRename(target.path);
+        return;
+    }
     at = res.chosen;
     if (res.opened && rows[at]) openRow(rows[at]);
 }

@@ -351,6 +351,7 @@ reference.
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
+| `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
 | `dev.gameStats()`                    | The game's frames over its last second, and the uncaught error that stopped its code, if one did    |
@@ -456,10 +457,16 @@ The editor's screen is its shell around the tab shown
   Ctrl+O, not every frame. A press opens a file or shuts a folder. Ctrl+O
   gives the tree the keys (`kit.setFocus('files')`); while a control of the
   kit has them the code takes none, and a press in the code takes them back.
+  `+ NEW` and the pane's three dots make, rename, duplicate and delete files
+  (`file_ops.ts`): a name is asked for in a pop-up, a delete in a question,
+  and the cart's own files (`fixedFile`) keep their names. A file is renamed
+  and copied by the engine (`dev.moveFile`, `dev.copyFile`), its bytes as
+  they are, and neither is a change on disk to ask about.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
 [the code tab's FILES pane](editor-redesign/code-1.png),
+[a new file's name](editor-redesign/code-2.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).

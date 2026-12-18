@@ -69,6 +69,7 @@ import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused } from './files_pane.js';
+import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, settleSprites } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk } from './sfx_editor.js';
@@ -435,6 +436,13 @@ function updateEditor(dt: number): void {
     // While a divider is dragged, nothing else takes the mouse or the keys
     if (updateDividers()) return;
 
+    // A question of the editor's own comes before one of the FILES pane's
+    if (
+        fileOpOpen() &&
+        (closeAskOpen() || conflictOpen() || newColorsOpen() || st.activeTab !== TAB_CODE)
+    ) {
+        cancelFileOp();
+    }
     // A question about a file changed on disk takes the keyboard until answered
     if (closeAskOpen()) {
         updateCloseAsk();
@@ -448,6 +456,8 @@ function updateEditor(dt: number): void {
         updateNewColors();
         return;
     }
+    // The FILES pane asks for a name, or about a delete: its keys are taken where it is drawn
+    if (fileOpOpen()) return;
 
     // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
     if (updateSettingsKeys()) return;
@@ -562,6 +572,7 @@ function drawEditorScreen(): void {
     if (closeAskOpen()) drawCloseAsk();
     else if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();
+    else if (fileOpOpen()) drawFileOp();
     // The tip of the shell's control under the pointer, over everything
     kit.end();
 }
@@ -612,6 +623,7 @@ function drawHelpOverlay() {
             `${MOD}+G      Go to line`,
             `${MOD}+Space  Autocomplete`,
             `${MOD}+O      Choose a file with the keys`,
+            'F2          Rename the file chosen there',
             `${MOD}+S      Save`,
             `${MOD}+Sh+S   Save all`,
             `${MOD}+W      Close file`,
