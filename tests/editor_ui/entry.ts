@@ -13,7 +13,8 @@
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs, `toolbar` their tool buttons,
 // `hints` the hint line of the status bar. `mapAsk` is what the map tab asks (map_ask.ts), and
-// `mapFiles` what is done to the project's maps (map_files.ts).
+// `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
+// `mapTiles` what the two buttons paint (map_tiles.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history. `uikit` is the editor's control kit and
@@ -44,6 +45,7 @@ import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
 import * as mapAsk from "../../packages/editor/src/map_ask.js";
 import { mapHist } from "../../packages/editor/src/map_history.js";
+import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
@@ -116,5 +118,6 @@ Object.assign(globalThis, {
     mapAsk,
     mapFiles,
     mapHist,
+    mapTiles,
     kitScene,
 });

@@ -499,7 +499,7 @@ The editor's screen is its shell around the tab shown
   with the control kit, and give back what a press asks for;
   `sprite_editor.ts` has the canvas with its tools, the undo history, and
   does what they ask. The rail is `rail.ts`, a column of icon buttons that any
-  tab can use. Each mouse button draws in its own colour (`canvasPress`):
+  tab can use. Each mouse button draws in its own colour (`canvasPress`, over `buttons.ts`):
   `sprCol` on the left, `sprColR` on the right. While a number is typed into a pane, or its menu is
   open, the tab's keys and the canvas's presses are off. The block of tiles
   chosen is always whole on the sheet (`fitBlock`), and a flag is set on all
@@ -520,8 +520,11 @@ The editor's screen is its shell around the tab shown
   history in `map_history.ts`. `map_view.ts` draws the view and the minimap
   and has the camera; `viewHasPointer` says whether the pointer is the
   view's, and not the zoom's or the minimap's that lie over it.
-  `map_tiles.ts` has the tile or stamp that is painted with, and
-  `map_editor.ts` the tools, the objects, the keys, and what the panes ask.
+  `map_tiles.ts` has what each mouse button paints (a `Brush`: a block of the
+  sheet, or tiles picked up from the map), `map_objects.ts` the object tool
+  and the edits of the OBJECT pane, and `map_editor.ts` the other tools, the keys,
+  and what the panes ask. Which of the two buttons has the map, or the sprite's
+  canvas, is `buttons.ts`.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
@@ -531,6 +534,7 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [replacing in it](editor-redesign/code-5.png),
 [the sprite tab](editor-redesign/sprites-1.png),
 [the map tab](editor-redesign/map-1.png),
+[an object on it](editor-redesign/map-2.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).

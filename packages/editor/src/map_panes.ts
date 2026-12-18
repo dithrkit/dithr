@@ -10,8 +10,10 @@ import type { Shell } from './layout.js';
 import { mapRoom, mapsLoaded, shownSlot } from './map_files.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { layerRoom } from './map_layers.js';
-import { chosenTile, recentTiles, sameTile } from './map_tiles.js';
-import type { RecentTile } from './map_tiles.js';
+import { OBJECT_TEXT_MAX, chosenObject } from './map_objects.js';
+import type { ObjectFields } from './map_objects.js';
+import { brushCell, brushOf, recentTiles, sameTile, tileToSpr } from './map_tiles.js';
+import type { Brush } from './map_tiles.js';
 import { paneRow } from './pane_layout.js';
 import { files } from './project.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
@@ -278,16 +280,21 @@ const RECENT_CELL = 16;
 
 /** What a press on TILE asks for. */
 export interface TileAsk {
-    /** The size of the stamp, in tiles. */
+    /** The size of the left button's stamp, in tiles. */
     size?: { w: number; h: number };
-    /** A tile or stamp painted with lately, to choose again. */
-    again?: RecentTile;
+    /** A tile or stamp painted with lately, to choose again; for the right button with `right`. */
+    again?: Brush;
+    right?: boolean;
+    /** Swap what the two buttons paint. */
+    swap?: boolean;
+    /** The right button is to erase. */
+    emptyRight?: boolean;
     /** Show the tile in the sprite tab. */
     edit?: boolean;
 }
 
-/** Draw a tile or stamp fitted into `cell`, in its middle. */
-function drawTilePic(used: RecentTile, cell: DithrRect): void {
+/** Draw what a button paints fitted into `cell`, in its middle. */
+function drawTilePic(used: Brush, cell: DithrRect): void {
     const cols = sheetCols();
     const srcW = used.w * tileW();
     const srcH = used.h * tileH();
@@ -295,35 +302,47 @@ function drawTilePic(used: RecentTile, cell: DithrRect): void {
     const scale = fit >= 1 ? Math.floor(fit) : fit;
     const wide = Math.max(1, Math.floor(srcW * scale));
     const tall = Math.max(1, Math.floor(srcH * scale));
-    const pic = {
-        x: cell.x + ((cell.w - wide) >> 1),
-        y: cell.y + ((cell.h - tall) >> 1),
-        w: wide,
-        h: tall,
+    const x = cell.x + ((cell.w - wide) >> 1);
+    const y = cell.y + ((cell.h - tall) >> 1);
+    const draw = (spr: number, w: number, h: number, at: DithrRect) => {
+        const srcX = (spr % cols) * tileW();
+        const srcY = Math.floor(spr / cols) * tileH();
+        gfx.sspr(srcX, srcY, w * tileW(), h * tileH(), at.x, at.y, at.w, at.h);
     };
-    beginContent(pic);
-    gfx.sspr(
-        (used.tile % cols) * tileW(),
-        Math.floor(used.tile / cols) * tileH(),
-        srcW,
-        srcH,
-        pic.x,
-        pic.y,
-        wide,
-        tall,
-    );
+
+    beginContent({ x, y, w: wide, h: tall });
+    if (!used.cells) draw(used.tile, used.w, used.h, { x, y, w: wide, h: tall });
+    // Of a large stamp no more tiles are drawn than there are pixels
+    const stepX = Math.max(1, Math.ceil(used.w / wide));
+    const stepY = Math.max(1, Math.ceil(used.h / tall));
+    for (let row = 0; used.cells && row < used.h; row += stepY) {
+        for (let col = 0; col < used.w; col += stepX) {
+            const spr = tileToSpr(brushCell(used, col, row));
+            if (spr < 0) continue;
+            const left = Math.floor((col * wide) / used.w);
+            const top = Math.floor((row * tall) / used.h);
+            draw(spr, 1, 1, {
+                x: x + left,
+                y: y + top,
+                w: Math.max(1, Math.floor(((col + 1) * wide) / used.w) - left),
+                h: Math.max(1, Math.floor(((row + 1) * tall) / used.h) - top),
+            });
+        }
+    }
     endContent();
 }
 
 /** The flags that a tile of the block has, as a line of text. */
-function flagText(used: RecentTile): string {
-    const cols = sheetCols();
+function flagText(used: Brush | null): string {
     let any = 0;
     let every = 0xff;
 
+    if (!used) return 'none';
     for (let row = 0; row < used.h; row++) {
         for (let col = 0; col < used.w; col++) {
-            const flags = gfx.fget(used.tile + row * cols + col);
+            const spr = tileToSpr(brushCell(used, col, row));
+            if (spr < 0) continue;
+            const flags = gfx.fget(spr);
             any |= flags;
             every &= flags;
         }
@@ -334,12 +353,22 @@ function flagText(used: RecentTile): string {
     return names.join(' ') + (any === every ? '' : '  (not on every tile)');
 }
 
-/** Draw TILE: the tile or stamp that is painted with, its size and flags, and those used lately. */
+/** What a button paints in a few letters. */
+function brushName(side: string, used: Brush | null): string {
+    if (!used) return `${side} empty`;
+    return used.w * used.h > 1 ? `${side} ${used.w}x${used.h}` : `${side} tile ${used.tile}`;
+}
+
+/** Draw TILE: what each button paints, the left one's size and flags, and the tiles used lately. */
 export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
     const { body } = kit.pane('mapTile', rect, 'TILE');
     const high = kit.size.ctrl;
     const step = high + kit.size.gap;
-    const now = chosenTile();
+    const left = brushOf(false);
+    const right = brushOf(true);
+    // The size is of a block of the sheet, from its first tile on
+    const block = left && !left.cells ? left : null;
+    const now = block ?? { tile: 0, w: left?.w ?? 1, h: left?.h ?? 1 };
     const cols = sheetCols();
     const ask: TileAsk = {};
     // The press that ends the typing of a size chooses nothing: the size is this tile's
@@ -347,14 +376,40 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
     let top = body.y;
 
     const line = kit.formRow(paneRow(body, top), 'Tile', LABEL_W);
-    const well = { x: line.x, y: top, w: high, h: high };
-    kit.fill(well, kit.theme.back);
-    drawTilePic(now, { x: well.x + 1, y: well.y + 1, w: high - 2, h: high - 2 });
-    kit.edge(well, kit.theme.held);
-    kit.label(
-        { x: well.x + high + kit.size.gap + 2, y: top, w: 150, h: high },
-        now.w * now.h > 1 ? `tiles from ${now.tile}` : `tile ${now.tile}`,
+    const well = (x: number, used: Brush | null) => {
+        const box = { x, y: top, w: high, h: high };
+        kit.fill(box, kit.theme.back);
+        if (used) drawTilePic(used, { x: x + 1, y: top + 1, w: high - 2, h: high - 2 });
+        kit.edge(box, kit.theme.held);
+        return box;
+    };
+    const nameW = kit.textW('R tile 999') + 2;
+    const name = (x: number, text: string) =>
+        kit.label({ x, y: top, w: nameW, h: high }, text, { kind: 'plain' });
+    well(line.x, left);
+    name(line.x + high + 4, brushName('L', left));
+    const rightX = line.x + high + 4 + nameW;
+    const empty = kit.control(
+        'mapTileR',
+        { x: rightX, y: top, w: high, h: high },
+        {
+            name: right ? 'Empty R' : 'R is empty',
+            tip: 'With no tile the right button erases',
+            disabled: disabled || !right,
+        },
     );
+    well(rightX, right);
+    name(rightX + high + 4, brushName('R', right));
+    if (empty.pressed) ask.emptyRight = true;
+    const swapW = kit.buttonW('SWAP');
+    const swapAt = { x: body.x + body.w - swapW, y: top, w: swapW, h: high };
+    const swap = kit.button('mapTileSwap', swapAt, 'SWAP', {
+        name: 'Swap L and R',
+        key: 'X',
+        tip: 'The left mouse button paints L, the right one R',
+        disabled,
+    });
+    if (swap.pressed) ask.swap = true;
 
     top += step;
     const sizes = kit.formRow(paneRow(body, top), 'Size', LABEL_W);
@@ -366,7 +421,7 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
             max: Math.max(1, max),
             name: text === 'W' ? 'Tiles across' : 'Tiles down',
             tip: 'Or drag with Shift over the sheet',
-            disabled,
+            disabled: disabled || !block,
         });
     };
     const tallX = sizes.x + 10 + sideW + kit.size.group;
@@ -375,7 +430,7 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
     if (wide.changed || tall.changed) ask.size = { w: wide.value, h: tall.value };
 
     top += step;
-    kit.label(kit.formRow(paneRow(body, top), 'Flags', LABEL_W), flagText(now));
+    kit.label(kit.formRow(paneRow(body, top), 'Flags', LABEL_W), flagText(left));
 
     top += step;
     const cells = {
@@ -400,14 +455,105 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
             h: RECENT_CELL,
         };
         drawTilePic(item, cell);
-        if (sameTile(item, now)) kit.edge(cell, kit.theme.text);
+        if (sameTile(item, left)) kit.edge(cell, kit.theme.text);
         else if (press.hover && under && under.index === idx) kit.edge(cell, kit.theme.textDim);
     });
-    if (press.pressed && under && !typing) ask.again = used[under.index];
+    const other = disabled ? false : ui.press('mapRecent', cells, mouse.RIGHT).pressed;
+    if ((press.pressed || other) && under && !typing) {
+        ask.again = used[under.index];
+        ask.right = !press.pressed;
+    }
 
     const edit = 'EDIT IN SPRITES';
     const foot = { ...footRow(body), w: kit.buttonW(edit) };
-    if (kit.button('mapEditTile', foot, edit, { disabled }).pressed) ask.edit = true;
+    if (kit.button('mapEditTile', foot, edit, { disabled: disabled || !left }).pressed)
+        ask.edit = true;
+    return ask;
+}
+
+// ─── OBJECT ──────────────────────────────────────────────────────────────────
+
+/** What a press on OBJECT, or the typing in it, asks for. */
+export interface ObjectAsk {
+    fields?: ObjectFields;
+    remove?: boolean;
+}
+
+/** The furthest an object is from the map's corner, and the most it is across, in pixels. */
+const OBJECT_MIN = -9999;
+const OBJECT_MAX = 99999;
+
+/** Draw OBJECT, in the place of TILE on an object layer: the object chosen. */
+export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
+    const obj = chosenObject();
+    const props = obj?.props ? Object.keys(obj.props).length : 0;
+    const { body } = kit.pane('mapObject', rect, 'OBJECT');
+    const high = kit.size.ctrl;
+    const step = high + kit.size.gap;
+    const ask: ObjectAsk = {};
+    let top = body.y;
+
+    if (!obj) {
+        const lines = [
+            'None chosen. Press one on the map to',
+            'choose it, or drag over an empty place',
+            'to draw a new one.',
+        ];
+        for (const line of lines) {
+            kit.label({ ...body, y: top, h: kit.size.line }, line, { kind: 'dim' });
+            top += kit.size.line;
+        }
+        return ask;
+    }
+    const text = (id: string, label: string, field: 'name' | 'type', hint: string) => {
+        const at = kit.formRow(paneRow(body, top), label, LABEL_W);
+        const res = kit.textField(id, at, obj[field], { max: OBJECT_TEXT_MAX, hint, disabled });
+        if (res.changed) ask.fields = { ...ask.fields, [field]: res.text };
+        top += step;
+    };
+    text('mapObjName', 'Name', 'name', 'what map.object() finds it by');
+    text('mapObjType', 'Type', 'type', 'a kind, such as door');
+
+    const sideW = kit.stepperW(5);
+    const number = (id: string, x: number, label: string, field: 'x' | 'y' | 'w' | 'h') => {
+        kit.label({ x, y: top, w: 10, h: high }, label, { kind: 'dim' });
+        const res = kit.stepper(
+            id,
+            { x: x + 10, y: top, w: sideW, h: high },
+            Math.round(obj[field]),
+            {
+                min: field === 'x' || field === 'y' ? OBJECT_MIN : 0,
+                max: OBJECT_MAX,
+                big: field === 'x' || field === 'w' ? tileW() : tileH(),
+                name: { x: 'Left', y: 'Top', w: 'Width', h: 'Height' }[field],
+                tip: 'In pixels of the map',
+                disabled,
+            },
+        );
+        if (res.changed) ask.fields = { ...ask.fields, [field]: res.value };
+    };
+    const second = body.x + LABEL_W + 10 + sideW + kit.size.group;
+    kit.formRow(paneRow(body, top), 'Place', LABEL_W);
+    number('mapObjX', body.x + LABEL_W, 'X', 'x');
+    number('mapObjY', second, 'Y', 'y');
+    top += step;
+    kit.formRow(paneRow(body, top), 'Size', LABEL_W);
+    number('mapObjW', body.x + LABEL_W, 'W', 'w');
+    number('mapObjH', second, 'H', 'h');
+
+    const foot = { ...footRow(body), w: kit.buttonW('DELETE') };
+    const gone = kit.button('mapObjDelete', foot, 'DELETE', {
+        kind: 'danger',
+        name: 'Delete the object',
+        key: 'Delete',
+        disabled,
+    });
+    if (gone.pressed) ask.remove = true;
+    if (props > 0) {
+        const at = foot.x + foot.w + kit.size.group;
+        const note = `${props} ${props === 1 ? 'property' : 'properties'}, kept as ${props === 1 ? 'it is' : 'they are'}`;
+        kit.label({ x: at, y: foot.y, w: body.x + body.w - at, h: high }, note, { kind: 'dim' });
+    }
     return ask;
 }
 

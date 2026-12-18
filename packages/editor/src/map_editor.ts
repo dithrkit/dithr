@@ -5,19 +5,22 @@
 // the panes are map_panes.ts, the view map_view.ts, the history
 // map_history.ts, and the project's maps and their files map_files.ts.
 
+import { stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import {
     CW,
+    FG,
     FOOTBG,
     FOOTFG,
     MAP_ZOOM_MAX,
     TAB_SPRITES,
     UI_BLUE,
+    UI_DARK_GREY,
     UI_GREEN,
     textMid,
 } from './config.js';
 import { readText, writeText } from './fileio.js';
-import { MOD_NAME, mapOpenZoom, modKey, status, tileH, tileW } from './helpers.js';
+import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
 import type { Shell } from './layout.js';
@@ -40,7 +43,6 @@ import {
     isObjectLayer,
     mapCommit,
     mapHist,
-    objectSpec,
     revertStroke,
     snapshotTiles,
 } from './map_history.js';
@@ -57,13 +59,21 @@ import {
 } from './map_layers.js';
 import { mapShell } from './map_layout.js';
 import {
+    deleteObject,
+    dropObjectEdit,
+    editObject,
+    objectTool,
+    settleObject,
+} from './map_objects.js';
+import {
     drawLayersPane,
     drawMapSideShut,
     drawMapsPane,
+    drawObjectPane,
     drawTilePane,
     drawZoomBox,
 } from './map_panes.js';
-import type { LayersAsk, MapsAsk } from './map_panes.js';
+import type { LayersAsk, MapsAsk, ObjectAsk, TileAsk } from './map_panes.js';
 import {
     TOOL_ERA,
     TOOL_FILL,
@@ -71,16 +81,23 @@ import {
     TOOL_PEN,
     TOOL_RECT,
     TOOL_SEL,
-    chooseRecent,
+    brushCell,
+    brushInHand,
+    brushOf,
+    brushTile,
     chooseSize,
     chosenTile,
     getAutoGroup,
     noteRecent,
-    sheetTileCount,
+    pickBrush,
+    setBrush,
     sprToTile,
     stampIndex,
+    swapBrushes,
+    takeBrush,
     tileToSpr,
 } from './map_tiles.js';
+import type { Brush } from './map_tiles.js';
 import {
     clampCam,
     drawMapView,
@@ -135,7 +152,7 @@ const MAP_TOOLS: Omit<RailButton, 'on'>[] = [
     { id: 'eraser', icon: ICONS.eraser, name: 'Eraser', key: 'E' },
     { id: 'fill', icon: ICONS.fill, name: 'Fill', key: 'F' },
     { id: 'rect', icon: ICONS.rect, name: 'Rectangle', key: 'R' },
-    { id: 'select', icon: ICONS.select, name: 'Select', key: 'V' },
+    { id: 'select', icon: ICONS.select, name: 'Select', key: 'S' },
     { id: 'object', icon: ICONS.object, name: 'Objects', key: 'O' },
 ];
 
@@ -183,6 +200,9 @@ function tapped(code: number): boolean {
     return !busy && key.btnp(code);
 }
 
+/** The left and the right button on the map. */
+const buttons = twoButtons();
+
 /** What the mouse does where nothing asks it. */
 const NO_PRESS: DithrUiPress = {
     hover: false,
@@ -216,52 +236,44 @@ function showChosen(shell: Shell): void {
 }
 
 /**
- * Take the mouse for the sheet of a layout, scrolled to `scroll`: a
- * click chooses the tile under it, and a drag with Shift (`shift`) a stamp, a
- * block of tiles. True when a tile was chosen or a stamp's drag ended.
+ * Take the mouse for the sheet of a layout, scrolled to `scroll`: a press
+ * chooses the tile under it for its button, and a drag with Shift (`shift`) a
+ * stamp, a block of tiles. True when a tile was chosen or a stamp's drag ended.
  */
 function pickFromStrip(shell: Shell, scroll: StripScroll, shift: boolean): boolean {
-    const { press: pick, cell: picked } = updateStrip('mapTiles', shell, scroll);
-    let chosen = false;
-    if (pick.pressed && picked) {
-        if (shift) {
-            st.mapStampAnchor = { x: picked.col, y: picked.row };
-        } else {
-            st.mapTile = picked.index;
-            st.mapStampRect = null;
-            st.mapStampAnchor = null;
-            chosen = true;
-        }
-    }
+    const { press: left, cell } = updateStrip('mapTiles', shell, scroll);
+    const right = ui.press('mapTiles', shell.stripTiles, mouse.RIGHT);
+    const from = st.mapStampAnchor;
 
-    // Stamp drag
-    if (pick.held && st.mapStampAnchor && picked) {
-        const { col, row } = picked;
-        st.mapStampRect = {
-            x0: Math.min(st.mapStampAnchor.x, col),
-            y0: Math.min(st.mapStampAnchor.y, row),
-            x1: Math.max(st.mapStampAnchor.x, col),
-            y1: Math.max(st.mapStampAnchor.y, row),
-        };
-    }
-    if (!pick.held && st.mapStampAnchor) {
-        if (st.mapStampRect) {
-            st.mapTile = stampIndex(st.mapStampRect.x0, st.mapStampRect.y0);
-            const stampW = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
-            const stampH = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
-            status(`Stamp ${stampW}x${stampH}`);
+    if (from) {
+        if (!(from.right ? right : left).held) {
+            const brush = brushOf(from.right);
+            if (brush) status(`Stamp ${brush.w}x${brush.h}`);
+            st.mapStampAnchor = null;
+            return true;
         }
-        st.mapStampAnchor = null;
-        chosen = true;
+        if (cell) {
+            const { col, row } = cell;
+            setBrush(from.right, {
+                tile: stampIndex(Math.min(from.x, col), Math.min(from.y, row)),
+                w: Math.abs(col - from.x) + 1,
+                h: Math.abs(row - from.y) + 1,
+            });
+        }
+        return false;
     }
-    return chosen;
+    if (!cell || !(left.pressed || right.pressed)) return false;
+    setBrush(!left.pressed, { tile: cell.index, w: 1, h: 1 });
+    if (shift) st.mapStampAnchor = { x: cell.col, y: cell.row, right: !left.pressed };
+    return !shift;
 }
 
 /**
  * Put a floating selection back on the map and commit the stroke in
- * progress. Before the map is saved on quit, Play or leaving the tab.
+ * progress and the object being edited. Before the map is saved on quit, Play or leaving the tab.
  */
 export function settleMap(): void {
+    settleObject();
     if (st.mapSelFloat) dropSelection();
     if (mapHist.pending.length > 0) mapCommit();
 }
@@ -278,15 +290,21 @@ function paintTile(tx: number, ty: number, newTile: number) {
     }
 }
 
-/** Bresenham line between two tile coords, calling paintTile for each. */
-function bresenhamLine(x0: number, y0: number, x1: number, y1: number, tile: number) {
+/** Call `place` for each tile of the line from one tile to another, both included. */
+function tileLine(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    place: (tx: number, ty: number) => void,
+) {
     const ddx = Math.abs(x1 - x0);
     const ddy = Math.abs(y1 - y0);
     const sx = x0 < x1 ? 1 : -1;
     const sy = y0 < y1 ? 1 : -1;
     let err = ddx - ddy;
     while (true) {
-        paintTile(x0, y0, tile);
+        place(x0, y0);
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
         if (e2 > -ddy) {
@@ -337,22 +355,12 @@ function floodFill(sx: number, sy: number, replacement: number) {
     }
 }
 
-/** Paint stamp pattern at tile position (tx,ty). Uses mapStampRect for multi-tile. */
-function paintStamp(tx: number, ty: number) {
-    const sr = st.mapStampRect;
-    if (!sr) {
-        paintTile(tx, ty, sprToTile(st.mapTile));
-        return;
-    }
-    const sw = gfx.sheetW();
-    const sheetCount = sw > 0 ? sheetTileCount() : 0;
-    const stampW = sr.x1 - sr.x0 + 1;
-    const stampH = sr.y1 - sr.y0 + 1;
-    for (let dy = 0; dy < stampH; dy++) {
-        for (let dx = 0; dx < stampW; dx++) {
-            const sprIdx = stampIndex(sr.x0 + dx, sr.y0 + dy);
-            if (sprIdx >= sheetCount) continue;
-            paintTile(tx + dx, ty + dy, sprToTile(sprIdx));
+/** Paint a stamp with its top left at a tile; what has no tile in it leaves the map as it is. */
+function paintStamp(tx: number, ty: number, stamp: Brush) {
+    for (let dy = 0; dy < stamp.h; dy++) {
+        for (let dx = 0; dx < stamp.w; dx++) {
+            const tile = brushCell(stamp, dx, dy);
+            if (tile > 0) paintTile(tx + dx, ty + dy, tile);
         }
     }
 }
@@ -376,6 +384,7 @@ export function clearMapHistory(): void {
     st.mapSelDrag = null;
     st.mapSelRect = null;
     st.mapObjSel = -1;
+    dropObjectEdit();
     liftSource = null;
 }
 
@@ -734,7 +743,11 @@ function doLayers(ask: LayersAsk): void {
 
 /** Show the tile that is painted with in the sprite tab. */
 function editTile(): void {
-    const { tile, w, h } = chosenTile();
+    const brush = brushOf(false);
+    if (!brush) return;
+    const { tile } = brush;
+    // Tiles picked from the map are not one block of the sheet
+    const { w, h } = brush.cells ? { w: 1, h: 1 } : brush;
     showTab(TAB_SPRITES);
     showSprite(tile, w, h);
 }
@@ -782,6 +795,7 @@ function toggleAutoGroup(): void {
 
 /** Undo or redo; with a selection that floats, both take it back to where it was. */
 function stepHistory(step: typeof undo): void {
+    settleObject();
     if (st.mapSelFloat) {
         cancelFloat();
         return;
@@ -847,7 +861,7 @@ export function updateMapEditor() {
             // The pane, laid out at its own zoom again
             showChosen(mapShell());
         }
-        hint('Click: choose  Shift+drag: stamp  Tab or Esc: close');
+        hint('Click: choose for L or R  Shift+drag: stamp  Tab or Esc: close');
         return;
     }
     const shell = mapShell();
@@ -857,13 +871,13 @@ export function updateMapEditor() {
     hintOver(
         view,
         isObjectLayer(st.mapLayer)
-            ? `Space+drag: pan  ${MOD_NAME}+wheel: zoom`
-            : 'Right-click: pick tile  Space+drag: pan',
+            ? 'Drag: move, or draw one  Shift+click: copy'
+            : 'Alt+click: pick up  Space+drag: pan',
     );
     hintOver(zoomBox, `${MOD_NAME}+wheel: zoom`);
     hintOver(minimap, 'Click or drag: go there');
     hintOver(shell.layersPane, 'Click: choose  Dot: show or hide  F2: rename');
-    hintOver(shell.strip, 'Click: choose  Shift+drag: stamp  Tab: whole sheet');
+    hintOver(shell.strip, 'Click: choose for L or R  Shift+drag: stamp  Tab: whole sheet');
 
     // A press belongs to the panel it starts on. The minimap and the zoom lie on the
     // view, which is not asked while the pointer is on them
@@ -872,13 +886,19 @@ export function updateMapEditor() {
         button === undefined ? ui.press('mapView', view) : ui.press('mapView', view, button);
     const free = !busy && viewHasPointer();
     const mayGoOn = !busy && (free || !inRect(view, mouse.x(), mouse.y()));
-    const tool = mayGoOn ? ask() : NO_PRESS;
+    const left = mayGoOn ? ask() : NO_PRESS;
+    const right = mayGoOn ? ask(mouse.RIGHT) : NO_PRESS;
     const pan = mayGoOn ? ask(mouse.MIDDLE) : NO_PRESS;
-    const pick = mayGoOn ? ask(mouse.RIGHT) : NO_PRESS;
     // ... up to the frame it ends on, which the tools finish what they do on
-    holdView([tool, pan, pick].some((press) => press.held || press.released));
-    const mBtn = tool.held;
-    const mPress = tool.pressed;
+    holdView([left, right, pan].some((press) => press.held || press.released));
+    // Each button paints with its own tile, which it keeps until it comes up
+    const objects = isObjectLayer(st.mapLayer);
+    const alt = key.btn(key.LALT) || key.btn(key.RALT);
+    if (!buttons.hold) takeBrush(undefined);
+    const press = stepButtons(buttons, left, right, alt && !objects);
+    if (press.pressed) takeBrush(brushOf(buttons.hold?.right ?? false));
+    const mBtn = press.held;
+    const mPress = press.pressed;
     const mRelease =
         !mBtn && (st.mapLastPenX >= 0 || mapHist.pending.length > 0 || st.mapSelAnchor !== null);
 
@@ -900,13 +920,13 @@ export function updateMapEditor() {
     const tsw = tileSizeW();
     const tsh = tileSizeH();
 
-    // ── Map viewport panning (arrow keys / WASD) ──
+    // ── Map viewport panning (arrow keys) ──
     if (!busy) {
         const speed = shift ? 4 : 1;
-        if (key.btn(key.LEFT) || (key.btn(key.A) && !ctrl)) st.mapCamX -= speed;
-        if (key.btn(key.RIGHT) || (key.btn(key.D) && !ctrl)) st.mapCamX += speed;
-        if (key.btn(key.UP) || (key.btn(key.W) && !ctrl)) st.mapCamY -= speed;
-        if (key.btn(key.DOWN) || (key.btn(key.S) && !ctrl)) st.mapCamY += speed;
+        if (key.btn(key.LEFT)) st.mapCamX -= speed;
+        if (key.btn(key.RIGHT)) st.mapCamX += speed;
+        if (key.btn(key.UP)) st.mapCamY -= speed;
+        if (key.btn(key.DOWN)) st.mapCamY += speed;
     }
     clampCam();
 
@@ -914,8 +934,8 @@ export function updateMapEditor() {
     if (pan.held) panByDrag(midPan, pan.dragX, pan.dragY, tsw, tsh, pan.pressed);
 
     // ── Spacebar+drag pan ──
-    if (!busy && key.btn(key.SPACE) && mBtn) {
-        panByDrag(spacePan, tool.dragX, tool.dragY, tsw, tsh, !st.mapSpacePan);
+    if (!busy && key.btn(key.SPACE) && left.held) {
+        panByDrag(spacePan, left.dragX, left.dragY, tsw, tsh, !st.mapSpacePan);
         st.mapSpacePan = true;
         return;
     }
@@ -941,8 +961,11 @@ export function updateMapEditor() {
             st.mapSelAnchor = null;
         } else {
             st.mapRectAnchor = null;
+            st.mapPickFrom = null;
             st.mapStampRect = null;
             st.mapStampAnchor = null;
+            // A stamp picked from the map is put away as one of the sheet is
+            if (st.mapLeft !== null) st.mapLeft = 'sheet';
             revertStroke();
         }
     }
@@ -954,42 +977,32 @@ export function updateMapEditor() {
         !isObjectLayer(st.mapLayer) &&
         (st.mapTool === TOOL_PEN || st.mapTool === TOOL_FILL || st.mapTool === TOOL_RECT)
     ) {
-        noteRecent();
+        const used = brushInHand();
+        if (used && !used.cells) noteRecent(used);
     }
+    if (!objects) pickFromMap(hover);
 
     // ── Tool dispatch ──
     if (isObjectLayer(st.mapLayer)) {
         if (st.mapTool !== TOOL_OBJ) st.mapTool = TOOL_OBJ;
-        handleObjectTool(mBtn, mPress, mRelease);
+        const choosing = !buttons.hold?.right;
+        objectTool(mBtn && choosing, mPress && choosing);
+        if (tapped(key.DELETE)) deleteObject();
+        // Once neither the mouse nor the keys are changing it, the change is one step back
+        if (!mouse.btn(mouse.LEFT) && !kit.typing()) settleObject();
     } else if (st.mapTool === TOOL_PEN || st.mapTool === TOOL_ERA) {
-        handlePenEraser(mBtn, mPress, mRelease, tsw);
+        handlePenEraser(mBtn);
     } else if (st.mapTool === TOOL_FILL) {
         handleFill(mPress);
     } else if (st.mapTool === TOOL_RECT) {
         handleRect(mBtn, mPress, mRelease);
     } else if (st.mapTool === TOOL_SEL) {
-        handleSelection(mBtn, mPress, mRelease);
+        // Only the left button selects
+        const selects = !buttons.hold?.right;
+        handleSelection(mBtn && selects, mPress && selects);
     }
 
-    // Pick tile from map (right-click)
-    if (
-        pick.pressed &&
-        hover &&
-        !isObjectLayer(st.mapLayer) &&
-        hover.x < map.width() &&
-        hover.y < map.height()
-    ) {
-        const raw = map.get(hover.x, hover.y, st.mapLayer);
-        if (raw > 0) {
-            st.mapTile = tileToSpr(raw);
-            st.mapTool = TOOL_PEN;
-            st.mapStampRect = null;
-            showChosen(shell);
-            status(`Picked sprite ${st.mapTile}`);
-        }
-    }
-
-    // ── The sheet: scroll, zoom, click to choose a tile, Shift+drag for a stamp ──
+    // ── The sheet: scroll, zoom, press to choose a tile for a button, Shift+drag for a stamp ──
     if (!busy) {
         const scroll = stripScroll();
         pickFromStrip(shell, scroll, shift);
@@ -1048,8 +1061,10 @@ export function updateMapEditor() {
     if (tapped(key.E) && !ctrl) chooseTool(TOOL_ERA);
     if (tapped(key.F) && !ctrl) chooseTool(TOOL_FILL);
     if (tapped(key.R) && !ctrl && !shift) chooseTool(TOOL_RECT);
-    if (tapped(key.V) && !ctrl) chooseTool(TOOL_SEL);
+    if ((tapped(key.S) || tapped(key.V)) && !ctrl) chooseTool(TOOL_SEL);
     if (tapped(key.O) && !ctrl) chooseTool(TOOL_OBJ);
+
+    if (tapped(key.X) && !ctrl) swapBrushes();
 
     // ── Auto-tile (Ctrl+A), and its groups (Ctrl+Shift+A) ──
     if (ctrl && tapped(key.A) && !shift) {
@@ -1079,68 +1094,64 @@ export function updateMapEditor() {
 
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
-function handlePenEraser(mBtn: boolean, _mPress: boolean, _mRelease: boolean, _ts: number) {
-    const hover = tileUnderPointer();
-    if (!hover) return;
+/** The end of a press with Alt picks up what it went over, for its button. */
+let pickRight = false;
+let pickTo = { x: 0, y: 0 };
 
-    if (mBtn) {
-        const mw = map.width();
-        const mh = map.height();
-        const tx = hover.x;
-        const ty = hover.y;
-        if (tx < 0 || tx >= mw || ty < 0 || ty >= mh) return;
-
-        if (st.mapTool === TOOL_ERA) {
-            if (st.mapAutoTile) {
-                if (st.mapLastPenX >= 0 && (st.mapLastPenX !== tx || st.mapLastPenY !== ty)) {
-                    const ddx = Math.abs(tx - st.mapLastPenX);
-                    const ddy = Math.abs(ty - st.mapLastPenY);
-                    const bsx = st.mapLastPenX < tx ? 1 : -1;
-                    const bsy = st.mapLastPenY < ty ? 1 : -1;
-                    let berr = ddx - ddy;
-                    let cx = st.mapLastPenX;
-                    let cy = st.mapLastPenY;
-                    while (true) {
-                        eraseAutoTile(cx, cy);
-                        if (cx === tx && cy === ty) break;
-                        const e2 = 2 * berr;
-                        if (e2 > -ddy) {
-                            berr -= ddy;
-                            cx += bsx;
-                        }
-                        if (e2 < ddx) {
-                            berr += ddx;
-                            cy += bsy;
-                        }
-                    }
-                } else {
-                    eraseAutoTile(tx, ty);
-                }
-            } else if (st.mapLastPenX >= 0 && (st.mapLastPenX !== tx || st.mapLastPenY !== ty)) {
-                bresenhamLine(st.mapLastPenX, st.mapLastPenY, tx, ty, 0);
-            } else {
-                paintTile(tx, ty, 0);
-            }
-        } else if (st.mapStampRect) {
-            // Stamp brush — paint only when position changes
-            if (st.mapLastPenX !== tx || st.mapLastPenY !== ty || st.mapLastPenX < 0) {
-                paintStamp(tx, ty);
-            }
-        } else if (st.mapAutoTile && getAutoGroup(st.mapTile) >= 0) {
-            if (st.mapLastPenX !== tx || st.mapLastPenY !== ty || st.mapLastPenX < 0) {
-                paintAutoTile(tx, ty, st.mapTile);
-            }
-        } else {
-            const newTile = sprToTile(st.mapTile);
-            if (st.mapLastPenX >= 0 && (st.mapLastPenX !== tx || st.mapLastPenY !== ty)) {
-                bresenhamLine(st.mapLastPenX, st.mapLastPenY, tx, ty, newTile);
-            } else {
-                paintTile(tx, ty, newTile);
-            }
-        }
-        st.mapLastPenX = tx;
-        st.mapLastPenY = ty;
+/** Pick up the tile under a press with Alt, or the block of tiles that a drag goes over. */
+function pickFromMap(hover: { x: number; y: number } | null): void {
+    if (buttons.hold?.pick) {
+        if (!hover) return;
+        pickRight = buttons.hold.right;
+        pickTo = hover;
+        st.mapPickFrom ??= { ...hover };
+        return;
     }
+    const from = st.mapPickFrom;
+    if (!from) return;
+    st.mapPickFrom = null;
+    const x = Math.min(from.x, pickTo.x);
+    const y = Math.min(from.y, pickTo.y);
+    const w = Math.min(Math.max(from.x, pickTo.x) + 1, map.width()) - x;
+    const h = Math.min(Math.max(from.y, pickTo.y) + 1, map.height()) - y;
+    if (w <= 0 || h <= 0) return;
+    const brush = pickBrush(x, y, w, h);
+    setBrush(pickRight, brush);
+    if (st.mapTool === TOOL_ERA || st.mapTool === TOOL_SEL) chooseTool(TOOL_PEN);
+    if (brush && !brush.cells && !pickRight) showChosen(mapShell());
+    status(`Picked up ${brushText(brush)} for ${pickRight ? 'R' : 'L'}`);
+}
+
+function handlePenEraser(held: boolean) {
+    const hover = tileUnderPointer();
+    if (!hover || !held) return;
+    const { x: tx, y: ty } = hover;
+    if (tx >= map.width() || ty >= map.height()) return;
+    const brush = st.mapTool === TOOL_ERA ? null : brushInHand();
+    const onSheet = brush !== null && !brush.cells && brush.w * brush.h === 1;
+    const still = st.mapLastPenX === tx && st.mapLastPenY === ty;
+
+    if (brush && !onSheet) {
+        // A stamp goes where the pointer is, not on every tile on the way
+        if (!still) paintStamp(tx, ty, brush);
+    } else if (!still) {
+        const auto = st.mapAutoTile;
+        tileLine(
+            st.mapLastPenX >= 0 ? st.mapLastPenX : tx,
+            st.mapLastPenX >= 0 ? st.mapLastPenY : ty,
+            tx,
+            ty,
+            (atX, atY) => {
+                if (!brush) {
+                    if (auto) eraseAutoTile(atX, atY);
+                    else paintTile(atX, atY, 0);
+                } else if (auto) paintAutoTile(atX, atY, brush.tile);
+                else paintTile(atX, atY, sprToTile(brush.tile));
+            },
+        );
+    }
+    st.mapLastPenX = tx;
+    st.mapLastPenY = ty;
 }
 
 function handleFill(mPress: boolean) {
@@ -1150,7 +1161,7 @@ function handleFill(mPress: boolean) {
     const mw = map.width();
     const mh = map.height();
     if (hover.x < 0 || hover.x >= mw || hover.y < 0 || hover.y >= mh) return;
-    floodFill(hover.x, hover.y, sprToTile(st.mapTile));
+    floodFill(hover.x, hover.y, brushTile(brushInHand()));
     if (mapHist.pending.length > 0) mapCommit();
 }
 
@@ -1165,6 +1176,7 @@ function handleRect(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
 
     if (!mBtn && st.mapRectAnchor !== null) {
         // Commit the rectangle
+        const tile = brushTile(brushInHand());
         const ax = st.mapRectAnchor.x;
         const ay = st.mapRectAnchor.y;
         const bx = hover.x;
@@ -1175,7 +1187,7 @@ function handleRect(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
         const y1 = Math.max(ay, by);
         for (let ry = y0; ry <= y1; ry++) {
             for (let rx = x0; rx <= x1; rx++) {
-                paintTile(rx, ry, sprToTile(st.mapTile));
+                paintTile(rx, ry, tile);
             }
         }
         if (mapHist.pending.length > 0) mapCommit();
@@ -1183,7 +1195,7 @@ function handleRect(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
     }
 }
 
-function handleSelection(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
+function handleSelection(mBtn: boolean, mPress: boolean) {
     const hover = tileUnderPointer();
     if (!hover) return;
 
@@ -1249,166 +1261,6 @@ function handleSelection(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
     }
 }
 
-function handleObjectTool(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
-    const mx = mouse.x();
-    const my = mouse.y();
-    const tw = tileW();
-    const th = tileH();
-    const tsw = tw * st.mapZoom;
-    const tsh = th * st.mapZoom;
-    const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
-
-    const { view } = mapShell();
-    if (!viewHasPointer()) return;
-
-    // Convert mouse to pixel coords in map space
-    const mapPx = ((mx - view.x) / tsw) * tw + st.mapCamX * tw;
-    const mapPy = ((my - view.y) / tsh) * th + st.mapCamY * th;
-
-    const objs = map.layerObjects(st.mapLayer);
-
-    // Drag in progress
-    if (mBtn && st.mapObjDrag && st.mapObjSel >= 0 && st.mapObjSel < objs.length) {
-        if (st.mapObjDrag.resize) {
-            const nw = Math.max(
-                tw,
-                Math.round(st.mapObjDrag.startW + (mapPx - st.mapObjDrag.anchorX)),
-            );
-            const nh = Math.max(
-                th,
-                Math.round(st.mapObjDrag.startH + (mapPy - st.mapObjDrag.anchorY)),
-            );
-            map.setObject(st.mapLayer, st.mapObjSel, { w: nw, h: nh });
-        } else {
-            const nx = Math.round(mapPx - st.mapObjDrag.ox);
-            const ny = Math.round(mapPy - st.mapObjDrag.oy);
-            map.setObject(st.mapLayer, st.mapObjSel, { x: nx, y: ny });
-        }
-        st.mapDirty = true;
-        pushAsset('map');
-        return;
-    }
-    if (!mBtn && st.mapObjDrag) {
-        if (st.mapObjSel >= 0 && st.mapObjSel < objs.length) {
-            const o = objs[st.mapObjSel];
-            if (st.mapObjDrag.resize) {
-                if (o.w !== st.mapObjDrag.startW || o.h !== st.mapObjDrag.startH) {
-                    record(mapHist, {
-                        type: 'resizeObj',
-                        layer: st.mapObjDrag.layer,
-                        idx: st.mapObjSel,
-                        prevW: st.mapObjDrag.startW,
-                        prevH: st.mapObjDrag.startH,
-                        nextW: o.w,
-                        nextH: o.h,
-                    });
-                    mapCommit();
-                }
-            } else if (o.x !== st.mapObjDrag.startX || o.y !== st.mapObjDrag.startY) {
-                record(mapHist, {
-                    type: 'moveObj',
-                    layer: st.mapObjDrag.layer,
-                    idx: st.mapObjSel,
-                    prevX: st.mapObjDrag.startX,
-                    prevY: st.mapObjDrag.startY,
-                    nextX: o.x,
-                    nextY: o.y,
-                });
-                mapCommit();
-            }
-        }
-        st.mapObjDrag = null;
-        return;
-    }
-
-    if (mPress) {
-        // Hit test: find object under cursor
-        let hit = -1;
-        for (let i = objs.length - 1; i >= 0; i--) {
-            const o = objs[i];
-            const ow = o.w > 0 ? o.w : tw;
-            const oh = o.h > 0 ? o.h : th;
-            if (mapPx >= o.x && mapPx < o.x + ow && mapPy >= o.y && mapPy < o.y + oh) {
-                hit = i;
-                break;
-            }
-        }
-
-        if (hit >= 0) {
-            st.mapObjSel = hit;
-            const o = objs[hit];
-            const ow = o.w > 0 ? o.w : tw;
-            const oh = o.h > 0 ? o.h : th;
-            // Check if near bottom-right corner for resize
-            const hDistX = tw * 0.6;
-            const hDistY = th * 0.6;
-            if (Math.abs(mapPx - (o.x + ow)) < hDistX && Math.abs(mapPy - (o.y + oh)) < hDistY) {
-                st.mapObjDrag = {
-                    resize: true,
-                    startW: ow,
-                    startH: oh,
-                    startX: o.x,
-                    startY: o.y,
-                    anchorX: mapPx,
-                    anchorY: mapPy,
-                    layer: st.mapLayer,
-                };
-            } else {
-                st.mapObjDrag = {
-                    ox: mapPx - o.x,
-                    oy: mapPy - o.y,
-                    startX: o.x,
-                    startY: o.y,
-                    layer: st.mapLayer,
-                };
-            }
-        } else if (shift) {
-            // Shift+click: add new object
-            const name = `obj_${st.mapObjCounter}`;
-            st.mapObjCounter++;
-            const snapX = Math.floor(mapPx / tw) * tw;
-            const snapY = Math.floor(mapPy / th) * th;
-            const obj = {
-                name,
-                type: '',
-                x: snapX,
-                y: snapY,
-                w: tw * 2,
-                h: th * 2,
-            };
-            const idx = map.addObject(st.mapLayer, obj);
-            if (idx >= 0) {
-                record(mapHist, { type: 'addObj', layer: st.mapLayer, idx, obj });
-                mapCommit();
-                st.mapObjSel = idx;
-                st.mapDirty = true;
-                pushAsset('map');
-                status(`Added ${name}`);
-            }
-        } else {
-            st.mapObjSel = -1;
-        }
-    }
-
-    // Delete selected object
-    if (tapped(key.DELETE) && st.mapObjSel >= 0 && st.mapObjSel < objs.length) {
-        // Every field and the props: undo puts the object back as it was
-        const obj = objectSpec(st.mapLayer, st.mapObjSel);
-        map.removeObject(st.mapLayer, st.mapObjSel);
-        record(mapHist, {
-            type: 'removeObj',
-            layer: st.mapLayer,
-            idx: st.mapObjSel,
-            obj,
-        });
-        mapCommit();
-        status('Removed object');
-        st.mapObjSel = -1;
-        st.mapDirty = true;
-        pushAsset('map');
-    }
-}
-
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
 /** Mark the sheet of a layout: the auto-tile groups, and the tile or stamp chosen. */
@@ -1437,7 +1289,14 @@ function drawStripMarks(shell: Shell, scroll: StripScroll): void {
             }
             gfx.clip();
         }
+        const other = st.mapRight;
+        if (other && !other.cells) {
+            const row = Math.floor(other.tile / sheetCols);
+            const col = other.tile % sheetCols;
+            outlineInStrip(shell, scroll, col, row, other.w, other.h, UI_DARK_GREY);
+        }
         const stamp = st.mapStampRect;
+        if (st.mapLeft !== 'sheet') return;
         if (stamp) {
             const w = stamp.x1 - stamp.x0 + 1;
             const h = stamp.y1 - stamp.y0 + 1;
@@ -1449,34 +1308,41 @@ function drawStripMarks(shell: Shell, scroll: StripScroll): void {
     }
 }
 
-/** The status bar: the layer, zoom, tool and place on the map, and the level's name. */
-function drawFooter(footer: DithrRect, layerCount: number): void {
-    const footY = footer.y;
+/** What a button paints, in words. */
+function brushText(brush: Brush | null): string {
+    if (!brush) return 'empty';
+    if (brush.w * brush.h === 1) return `tile ${brush.tile}`;
+    return brush.cells ? `${brush.w}x${brush.h} tiles` : `${brush.w}x${brush.h} from ${brush.tile}`;
+}
+
+/** What the two buttons do with the tool chosen. */
+function buttonsText(): string {
+    if (isObjectLayer(st.mapLayer)) return 'Click: choose · Drag: move, or draw a new one';
+    if (st.mapTool === TOOL_SEL) return 'Drag: select, or move what is selected';
+    if (st.mapTool === TOOL_ERA) return 'Left and right erase';
+    const verb = st.mapTool === TOOL_FILL ? 'fills with' : 'paints';
+    const does = (brush: Brush | null) => (brush ? `${verb} ${brushText(brush)}` : 'erases');
+    return `Left ${does(brushOf(false))} · Right ${does(brushOf(true))}`;
+}
+
+/** The status bar: the map, the layer, the tool, the tile pointed at; what the buttons do. */
+function drawFooter(footer: DithrRect): void {
+    const textY = textMid(footer.y, footer.h);
+    const name = (text: string) => kit.cutText(text, 20 * kit.charW());
+    const parts = [
+        name(map.currentLevel()),
+        name(map.layers()[st.mapLayer] ?? ''),
+        MAP_TOOLS[st.mapTool].name,
+    ];
+    if (st.mapAutoTile) parts.push('auto-tile');
+    if (st.mapHoverX >= map.width() || st.mapHoverY >= map.height()) parts.push('outside the map');
+    else if (st.mapHoverX >= 0) parts.push(`tile ${st.mapHoverX},${st.mapHoverY}`);
+    const text = parts.join(' · ');
+
     fillRect(footer, FOOTBG);
-    const footTextY = textMid(footY, footer.h);
-    const toolNames = ['pen', 'era', 'fill', 'rect', 'sel', 'obj'];
-    let info = `L:${st.mapLayer}/${layerCount - 1} Z:${st.mapZoom}x ${toolNames[st.mapTool]}`;
-    if (st.mapAutoTile) info += ' AT';
-    if (st.mapHoverX >= 0) info += ` (${st.mapHoverX},${st.mapHoverY})`;
-    else info += ` (${st.mapCamX},${st.mapCamY})`;
-    if (st.mapStampRect) {
-        const sw2 = st.mapStampRect.x1 - st.mapStampRect.x0 + 1;
-        const sh2 = st.mapStampRect.y1 - st.mapStampRect.y0 + 1;
-        info += ` stamp:${sw2}x${sh2}`;
-    }
-    if (st.mapObjSel >= 0 && isObjectLayer(st.mapLayer)) {
-        const objs = map.layerObjects(st.mapLayer);
-        if (st.mapObjSel < objs.length) {
-            const o = objs[st.mapObjSel];
-            info += ` [${o.name || 'obj'}]`;
-        }
-    }
-    if (st.mapDirty) info = `* ${info}`;
-    gfx.print(info, CW, footTextY, FOOTFG);
-    // Level name on right
-    const lvl = map.currentLevel();
-    if (lvl) gfx.print(lvl, footer.x + footer.w - (lvl.length + 1) * CW, footTextY, FOOTFG);
-    // A status message or a hint lies over it
+    kit.print(text, footer.x + CW, textY, FG);
+    kit.print(buttonsText(), footer.x + kit.textW(text) + 3 * CW, textY, FOOTFG);
+    // The status message, or the hint, at the right
     drawStatus(footer);
 }
 
@@ -1492,7 +1358,7 @@ export function drawMapEditor(covered: boolean): void {
         const sheet = sheetViewShell();
         drawStrip(sheet, viewScroll);
         drawStripMarks(sheet, viewScroll);
-        drawFooter(sheet.footer, count);
+        drawFooter(sheet.footer);
         drawStripHover(sheet, viewScroll);
         return;
     }
@@ -1518,21 +1384,30 @@ export function drawMapEditor(covered: boolean): void {
     const tools = MAP_TOOLS.map((item, at) => ({ ...item, on: at === st.mapTool }));
     const railAsk = drawRail('mapTools', shell.rail, tools, railSwitches(), covered);
     drawSheetPane('mapSheet', shell, covered);
-    const tileAsk = tilePane.h > 0 ? drawTilePane(tilePane, covered) : {};
+    let tileAsk: TileAsk = {};
+    let objectAsk: ObjectAsk = {};
+    if (tilePane.h > 0) {
+        if (isObjectLayer(st.mapLayer)) objectAsk = drawObjectPane(tilePane, covered);
+        else tileAsk = drawTilePane(tilePane, covered);
+    }
 
     // ── The sheet, with the tile or stamp chosen outlined ──
     const scroll = stripScroll();
     drawStrip(shell, scroll);
     drawStripMarks(shell, scroll);
-    drawFooter(shell.footer, count);
+    drawFooter(shell.footer);
     if (!covered && !kit.overlayOpen()) drawStripHover(shell, scroll);
 
     if (zoom !== null) zoomMiddle(zoom);
     if (unfold) st.mapSideShut = false;
     if (railAsk !== null) pressRail(railAsk);
     if (tileAsk.size) chooseSize(tileAsk.size.w, tileAsk.size.h);
-    if (tileAsk.again) chooseRecent(tileAsk.again);
-    if (tileAsk.size || tileAsk.again) showChosen(shell);
+    if (tileAsk.again) setBrush(tileAsk.right ?? false, tileAsk.again);
+    if (tileAsk.size || (tileAsk.again && !tileAsk.right)) showChosen(shell);
+    if (tileAsk.swap) swapBrushes();
+    if (tileAsk.emptyRight) setBrush(true, null);
+    if (objectAsk.fields) editObject(objectAsk.fields);
+    if (objectAsk.remove) deleteObject();
     if (mapsAsk !== null) doMaps(mapsAsk);
     if (layersAsk !== null) doLayers(layersAsk);
     if (tileAsk.edit) editTile();
