@@ -490,13 +490,15 @@ The editor's screen is its shell around the tab shown
   about a change on disk waiting (`hasConflict`) is not replaced in, and
   nor is a line longer than what is searched of one (`LINE_MOST`).
   Mod+G's prompt for a line is `goto.ts`, on the tab's footer.
-- **The sprite tab** is panes: PALETTE, the CANVAS, SHEET over SPRITE, and
+- **The sprite tab** is panes: PALETTE, the tool rail, the CANVAS, SHEET over SPRITE, and
   ANIMATION and PREVIEW along the foot. `sprite_layout.ts` has their rects,
   and what gives way when the panel is dragged up over them: the animation
   folds, then SPRITE goes. `sprite_panes.ts` and `sprite_anim.ts` draw them
   with the control kit, and give back what a press asks for;
   `sprite_editor.ts` has the canvas with its tools, the undo history, and
-  does what they ask. While a number is typed into a pane, or its menu is
+  does what they ask. The rail is `rail.ts`, a column of icon buttons that any
+  tab can use. Each mouse button draws in its own colour (`canvasPress`):
+  `sprCol` on the left, `sprColR` on the right. While a number is typed into a pane, or its menu is
   open, the tab's keys and the canvas's presses are off. The block of tiles
   chosen is always whole on the sheet (`fitBlock`), and a flag is set on all
   of it. Which sprites are an animation's frames, and the order they play in,

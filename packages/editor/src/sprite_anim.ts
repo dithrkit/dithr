@@ -201,7 +201,7 @@ function drawControls(body: DithrRect, disabled: boolean): void {
     const playOpts: kit.ButtonOpts = {
         kind: st.sprAnimPlay ? 'danger' : 'accent',
         icon: st.sprAnimPlay ? ICONS.stop : ICONS.play,
-        key: 'P',
+        key: 'Space',
         tip: st.sprAnimPlay ? 'Stop the animation' : 'Play the frames in PREVIEW',
         disabled,
     };

@@ -132,8 +132,9 @@
       button shows its name, its key and what it does when the pointer rests
       on it. A tab's dot now says that any of its files is not saved: for
       CODE, any open file.
-    - **The sprite tab is panes**: PALETTE at the left, the CANVAS, SHEET
-      over SPRITE at the right, ANIMATION and PREVIEW along the foot. The
+    - **The sprite tab is panes**: PALETTE at the left, then a column of
+      tool buttons, the CANVAS, SHEET over SPRITE at the right, ANIMATION
+      and PREVIEW along the foot. The
       left panel and the sheet strip are gone from it; the strip stays in the
       map tab.
         - PALETTE has three sizes of swatch, S, M and L. Until one is picked
@@ -156,6 +157,20 @@
           frames went a tile at a time. It can play once or round and round,
           and back and forth. PREVIEW beside it plays them. The two fold away
           with the arrow in PREVIEW's title.
+        - **Each mouse button draws in a colour of its own**: the left in L,
+          the right in R, with every tool that draws. Click a swatch for L,
+          right-click it for R; `X` or SWAP swaps the two. R starts as colour
+          0, so the right button erases. Alt+click on the canvas picks a
+          colour up for the button pressed, where a right click did.
+        - The keys `-` and `=` zoom the canvas, as they do the map. They went
+          through the colours, which `,` and `.` now do. Space plays the
+          animation and stops it, as `P` does.
+        - When some tiles of the block have a flag and others do not, the
+          canvas outlines the ones that have it. With the pointer on a flag
+          in SPRITE, it outlines that flag's tiles.
+        - The status bar says the tool, the sprite, the pixel under the
+          pointer, the zoom when it is not the automatic one, and what each
+          button draws.
         - The size of the swatches and the fold are kept in
           `.dithr/editor.json`.
     - Help covers the tab only: the top bar and the status bar stay.
@@ -164,7 +179,6 @@
       written. The sheet strip's divider is as before.
     - The sheet strip and the sheet view have the wider tab: an 8×8 sprite is
       32 pixels a side in the strip of the smallest window, up from 24.
-    - The sprite tab's tool buttons are always one row.
 
 - The editor's sprite and map tabs choose sprites and tiles from a **sheet
   strip** along the bottom of the tab (in the sprite tab since a SHEET pane,
@@ -190,7 +204,7 @@
   without knowing the keys. A button shows its name and its key when the
   pointer is on it, and the keys work as before. The icons are 12 pixels a
   side, in buttons of 16.
-    - Sprite tab, along the bottom of the canvas in place of the three
+    - Sprite tab, in a column beside the canvas in place of the three
       shortcut lines: pen, eraser, fill, rectangle, line, circle, select;
       filled shapes, dither, mirror.
     - Map tab, below the layer list: pen, eraser, fill, rectangle, select,

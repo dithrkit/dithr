@@ -71,7 +71,7 @@ import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settin
 import { filesChanged, filesFocused } from './files_pane.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
-import { updateSpriteEditor, drawSpriteEditor, settleSprites } from './sprite_editor.js';
+import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk } from './sfx_editor.js';
 import { updateMusicEditor, drawMusicEditor, loadMusFromDisk, syncMusic } from './music_editor.js';
@@ -233,6 +233,7 @@ export function _save() {
         activeTab: st.activeTab,
         sprSel: st.sprSel,
         sprCol: st.sprCol,
+        sprColR: st.sprColR,
         sprTool: st.sprTool,
         sprScrollY: st.sprScrollY,
         sprSizeW: st.sprSizeW,
@@ -320,7 +321,8 @@ export function _restore(s: any): void {
     }
     st.activeTab = s.activeTab || TAB_CODE;
     st.sprSel = s.sprSel || 0;
-    st.sprCol = s.sprCol || 7;
+    st.sprCol = s.sprCol ?? 7;
+    st.sprColR = s.sprColR ?? 0;
     st.sprTool = s.sprTool || 0;
     st.sprScrollY = s.sprScrollY || 0;
     st.sprSizeW = s.sprSizeW || 1;
@@ -384,7 +386,7 @@ function updateEditor(dt: number): void {
     clearHint();
     // Whatever was being moved on the tab left is put down: it is saved as shown
     if (st.activeTab !== shownTab) {
-        if (shownTab === TAB_SPRITES) settleSprites();
+        if (shownTab === TAB_SPRITES) leaveSprites();
         else if (shownTab === TAB_MAP) settleMap();
         closeSheetView();
         clearToolTip();
@@ -670,15 +672,17 @@ function drawHelpOverlay() {
             'S           Selection',
             'G           Toggle filled',
             'M           Cycle size',
-            'P           Anim play/stop',
+            'Space or P  Anim play/stop',
             'A           Anim range start',
             'Sh+A        Anim range end',
             '[/]         Anim FPS -/+',
             '',
             '── Drawing ──',
-            '0-9         Palette color',
-            '-/=         Prev/next color',
-            'Right-click Eyedropper',
+            'Left/Right  Draw in L or R color',
+            '0-9         Color on L',
+            ',/.         Prev/next color',
+            'X           Swap L and R',
+            'Alt+click   Eyedropper',
             'Sh+X        Mirror X',
             'Sh+Y        Mirror Y',
             'D           Cycle dither',
@@ -702,8 +706,10 @@ function drawHelpOverlay() {
             '── Navigation ──',
             'Arrows      Select sprite',
             'N           Goto sprite',
+            'Wheel, -/=  Zoom canvas',
+            'Mid-drag    Pan canvas',
             'Home        Reset view',
-            'Mouse wheel Scroll sheet',
+            'Wheel       Scroll sheet',
             `${MOD}+Wheel  Zoom sheet`,
             'Tab         Whole sheet',
             '',
