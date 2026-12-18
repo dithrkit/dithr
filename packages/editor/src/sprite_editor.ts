@@ -29,6 +29,7 @@ import { refuseSave } from './unloaded.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
 import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
 import type { Shell } from './layout.js';
+import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { drawRail } from './rail.js';
 import { ICONS } from './toolbar.js';
@@ -472,8 +473,7 @@ function clearAnchors(): void {
 
 /** End the press on the canvas with nothing more drawn: a prompt or another tab has the mouse. */
 function dropPress(): void {
-    hold = null;
-    late = null;
+    dropButtons(buttons);
     clearAnchors();
 }
 
@@ -617,44 +617,24 @@ function zoomCanvas(by: number, pivotX: number, pivotY: number): void {
 
 // ─── The mouse on the canvas ─────────────────────────────────────────────────
 
-/** The press on the canvas that goes on: the button it began with, and whether it picks colours. */
-let hold: { right: boolean; pick: boolean } | null = null;
-
-/** The button that went down as the other came up: its press begins a frame later. */
-let late: { right: boolean } | null = null;
+/** The press on the canvas that goes on. */
+const buttons = twoButtons();
 
 /** The colour that the press draws in. */
 let ink = 0;
 
-/**
- * The left or the right button on the canvas. The one that went down first
- * has it until it comes up, and the other does nothing. With Alt the press
- * picks colours up. `held` and `pressed` are of a press that draws.
- */
+/** The left or the right button on the canvas: the press that draws, in `ink`. */
 function canvasPress(canvas: DithrRect): { held: boolean; pressed: boolean } {
-    const left = ui.press('sprCanvas', canvas);
-    const right = ui.press('sprCanvas', canvas, mouse.RIGHT);
-    const pick = key.btn(key.LALT) || key.btn(key.RALT);
-    let pressed = false;
-
-    if (hold && !(hold.right ? right : left).held) {
-        // It came up: the tools have this frame to end what they were drawing in its colour
-        hold = null;
-        late = left.pressed || right.pressed ? { right: !left.pressed } : null;
-        return { held: false, pressed: false };
-    }
-    if (!hold) {
-        const first = left.pressed || right.pressed ? { right: !left.pressed } : late;
-        late = null;
-        if (first && (first.right ? right : left).held) {
-            hold = { right: first.right, pick };
-            pressed = !pick;
-            ink = hold.right ? st.sprColR : st.sprCol;
-        }
-    }
+    const press = stepButtons(
+        buttons,
+        ui.press('sprCanvas', canvas),
+        ui.press('sprCanvas', canvas, mouse.RIGHT),
+        key.btn(key.LALT) || key.btn(key.RALT),
+    );
+    if (press.pressed) ink = buttons.hold?.right ? st.sprColR : st.sprCol;
     // The palette may have shrunk on disk since
     ink = Math.min(ink, dev.paletteSize() - 1);
-    return { held: hold !== null && !hold.pick, pressed };
+    return press;
 }
 
 // ─── Per-tool handlers ───────────────────────────────────────────────────────
@@ -1252,7 +1232,7 @@ export function updateSpriteEditor(dt: number) {
     handleRect(mBtn, mPress, symSet);
     handleLine(mBtn, mPress, cw, ch, symSet);
     handleCircle(mBtn, mPress, cw, ch, symSet);
-    const selects = hold === null || !hold.right;
+    const selects = !buttons.hold?.right;
     handleSelection(mBtn && selects, mPress && selects, base, cw, ch);
 
     // Clear selection when switching away from sel tool
@@ -1370,9 +1350,9 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Alt and a press pick a colour up from the canvas, for the button pressed
-    if (hold && hold.pick && st.sprHoverX >= 0) {
+    if (buttons.hold?.pick && st.sprHoverX >= 0) {
         const under = gfx.sget(base.x + st.sprHoverX, base.y + st.sprHoverY);
-        if (hold.right) st.sprColR = under;
+        if (buttons.hold.right) st.sprColR = under;
         else st.sprCol = under;
         showColour(shell, under);
     }

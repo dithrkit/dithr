@@ -185,10 +185,29 @@
           shows a layer or hides it, a drag moves it in the stack, and the
           three dots rename it, duplicate it, move it or delete it. Undo takes
           every one of these back, where a layer's new name stayed.
-        - TILE has the tile or stamp that is painted with, its size, which can
-          be set there as well as by a drag with Shift over the sheet, the
-          flags, and the tiles used lately. EDIT IN SPRITES shows it in the
-          sprite tab.
+        - **Each mouse button paints a tile of its own**: the left in L, the
+          right in R, with every tool that paints. A press on the sheet
+          chooses for the button that makes it, and a drag with Shift a stamp.
+          `X` or SWAP swaps the two. R starts empty, so the right button
+          erases.
+        - Alt+click picks a tile up from the map for its button, where a right
+          click did, and Alt+drag a stamp of any tiles of the map, which need
+          not lie together on the sheet.
+        - TILE has the two tiles, L's size, which can be set there as well as by
+          a drag over the sheet, its flags, and the tiles used lately. EDIT IN
+          SPRITES shows it in the sprite tab.
+        - OBJECT takes TILE's place on an object layer: the name, type, place
+          and size of the object chosen, which could not be edited, and
+          DELETE. With the object tool a drag from an empty place draws a new
+          object, and Shift+click puts a copy of the one chosen at the
+          pointer, with its properties.
+        - `S` selects, as in the sprite tab; `V` still does. WASD no longer
+          moves the view: the arrow keys, the wheel and Space+drag do.
+        - The layers that are not chosen show from the start, where `H` had to
+          be pressed, and for an object layer the minimap shows the tiles
+          under it.
+        - The status bar says the map, the layer, the tool, the tile under the
+          pointer and what each button paints.
         - The map scrolls past its right and lower edges by half a view, and
           what is past the edge is striped. `Ctrl`+wheel zooms about the
           pointer, and `-` and `=` about the middle.
@@ -210,7 +229,7 @@
       sideways with Shift or a trackpad when the sheet is wider than the pane.
       The zoom is kept in `.dithr/editor.json`, and is the same in the two tabs.
     - It scrolls to the sprite chosen with the arrow keys or `N`, and to a
-      tile picked from the map with a right click.
+      tile picked up from the map.
     - The sprite under the pointer is outlined, and shows enlarged in a box
       with its number and flags, left of the pane.
     - Tab opens the sheet view: the sheet alone, filling the tab, at a zoom
@@ -228,7 +247,7 @@
     - Map tab, in a column beside the map: pen, eraser, fill, rectangle,
       select, objects; grid, other layers, minimap.
 - The editor's status bar has a **hint line** at its right end: it says what
-  the pointer can do where it is, such as `Right-click: pick tile
+  the pointer can do where it is, such as `Alt+click: pick up
 Space+drag: pan` over the map, or how a divider drags. A status message is
   shown in its place while it is up, in the map tab too, where there was no
   room for one.

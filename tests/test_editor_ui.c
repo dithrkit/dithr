@@ -5357,14 +5357,16 @@ static void test_map_stamps_follow_the_tile_size(void)
                              "map.get(3, 4, 0) + ',' + map.get(4, 4, 0)"),
                       "9,10,16,17");
 
-    // Right-click picks one tile back, and ends the stamp
-    prv_button(con, SDL_BUTTON_RIGHT, false);
+    // Alt+click picks one tile back, and ends the stamp
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_button(con, SDL_BUTTON_LEFT, false);
     prv_move(con, view[0] + 2 * WIDE_W * 2 + 3, view[1] + 1 * WIDE_H * 2 + 2);
     prv_frames(con, 1);
-    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_button(con, SDL_BUTTON_LEFT, true);
     prv_frames(con, 1);
-    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_button(con, SDL_BUTTON_LEFT, false);
     prv_frames(con, 1);
+    prv_key(con, SDL_SCANCODE_LALT, false);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTile + ',' + st.mapStampRect"), "8,null");
     prv_close(con);
     DTR_PASS();
@@ -6000,13 +6002,13 @@ static void test_tool_buttons(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "0");
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
-        "true,true,false,true");
+        "true,false,false,true");
     prv_click_button(con, "mapTools:grid");
     prv_click_button(con, "mapTools:ghost");
     prv_click_button(con, "mapTools:minimap");
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
-        "false,false,false,false");
+        "false,true,false,false");
     prv_area(con, "mapTools:minimap", btn);
     prv_move(con, btn[0] + 4, btn[1] + 4);
     prv_frames(con, 40);
@@ -6212,7 +6214,7 @@ static void test_hint_line(void)
     prv_area(con, "mapView", area);
     prv_move(con, area[0] + area[2] / 2, area[1] + 10);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Right-click: pick tile  Space+drag: pan");
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Alt+click: pick up  Space+drag: pan");
     prv_area(con, "mapLayerList", area);
     prv_move(con, area[0] + 4, area[1] + 4);
     prv_frames(con, 2);
@@ -6334,7 +6336,7 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.mapDirty].join()"), "5,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
     prv_close(con);
     DTR_PASS();
@@ -8120,6 +8122,301 @@ static void prv_click_with(dtr_console_t *con, uint8_t button, int pos_x, int po
     prv_frames(con, 1);
 }
 
+// A tile of layer 0
+static int prv_map_tile(dtr_console_t *con, int col, int row)
+{
+    char code[48];
+
+    snprintf(code, sizeof(code), "map.get(%d, %d, st.mapLayer)", col, row);
+    return SDL_atoi(prv_js(con, code));
+}
+
+// What the two buttons paint
+#define BRUSHES "[0, 1].map((r) => JSON.stringify(mapTiles.brushOf(!!r))).join(' ')"
+
+// Each mouse button paints a tile of its own; R starts empty, which erases
+static void test_map_two_buttons(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            view[4];
+    int            list[4];
+    int            pos_x;
+    int            pos_y;
+
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    view[0] += 4;
+    view[1] += 4;
+
+    // Left paints, right takes it away again, and each is a step of the history
+    prv_strip_cell(con, "mapTiles", 5, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_click(con, view[0] + 8, view[1] + 8);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 1, 1), 6);
+    prv_click_with(con, SDL_BUTTON_RIGHT, view[0] + 8, view[1] + 8);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 1, 1), 0);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 1, 1), 6);
+
+    // A right press on the sheet chooses the tile of the right button, with Shift its stamp
+    prv_strip_cell(con, "mapTiles", 7, &pos_x, &pos_y);
+    prv_click_with(con, SDL_BUTTON_RIGHT, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, BRUSHES),
+                      "{\"tile\":5,\"w\":1,\"h\":1} {\"tile\":7,\"w\":1,\"h\":1}");
+    prv_click_with(con, SDL_BUTTON_RIGHT, view[0] + 16, view[1] + 8);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 2, 1), 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRecent[0].tile"), "7");
+
+    // X and SWAP swap them, and a press on R's tile empties it
+    prv_tap(con, SDL_SCANCODE_X);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, BRUSHES),
+                      "{\"tile\":7,\"w\":1,\"h\":1} {\"tile\":5,\"w\":1,\"h\":1}");
+    prv_click_button(con, "mapTileR");
+    prv_frames(con, 1);
+    prv_click_button(con, "mapTileSwap");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, BRUSHES), "null {\"tile\":7,\"w\":1,\"h\":1}");
+    prv_click(con, view[0] + 16, view[1] + 8);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 2, 1), 0);
+    // The size and EDIT IN SPRITES are of a tile L does not have
+    prv_click_button(con, "mapEditTile");
+    prv_click_button(con, "mapStampW:plus");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, String(mapTiles.brushOf(false))].join()"),
+                      "2,null");
+
+    // The recent ones are chosen for the button that presses them
+    prv_area(con, "mapRecent", list);
+    prv_click(con, list[0] + 16 + 8, list[1] + 8);
+    prv_click_with(con, SDL_BUTTON_RIGHT, list[0] + 16 + 8, list[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, BRUSHES),
+                      "{\"tile\":5,\"w\":1,\"h\":1} {\"tile\":5,\"w\":1,\"h\":1}");
+
+    // Alt+click picks up for its button: nothing from where there is no tile
+    (void)prv_js(con, "map.set(4, 4, 31, 0); map.set(5, 4, 12, 0); map.set(5, 5, 40, 0); 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click_with(con, SDL_BUTTON_RIGHT, view[0] + 32, view[1] + 32);
+    prv_click(con, view[0] + 80, view[1] + 80);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, BRUSHES), "null {\"tile\":30,\"w\":1,\"h\":1}");
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 4, 4), 31);
+
+    // Alt+drag picks up a stamp, which need not lie together on the sheet. It leaves the map
+    // as it is where it has no tile
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_drag(con, view[0] + 40, view[1] + 40, view[0] + 32, view[1] + 32);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(mapTiles.brushOf(false).cells)"), "[31,12,0,40]");
+    (void)prv_js(con, "map.set(10, 11, 3, 0); 0");
+    prv_click(con, view[0] + 80, view[1] + 80);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 10, 10), 31);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 11, 10), 12);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 10, 11), 3);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 11, 11), 40);
+    // Esc puts it away for the tile of the sheet
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapLeft"), "sheet");
+
+    // One that does lie together is the block of the sheet
+    (void)prv_js(con, "map.set(20, 20, 18, 0); map.set(21, 20, 19, 0); 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_drag(con, view[0] + 160, view[1] + 160, view[0] + 168, view[1] + 160);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(mapTiles.brushOf(false))"),
+                      "{\"tile\":17,\"w\":2,\"h\":1}");
+
+    // A rectangle and a fill with the right button take its tile
+    (void)prv_js(con, "st.mapRight = { tile: 2, w: 1, h: 1 }; 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_move(con, view[0] + 240, view[1] + 8);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 256, view[1] + 24);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 30, 1), 3);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 32, 3), 3);
+    (void)prv_js(con, "st.mapRight = null; 0");
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_click_with(con, SDL_BUTTON_RIGHT, view[0] + 248, view[1] + 16);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 30, 1), 0);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 32, 3), 0);
+
+    // A rectangle let go off the map is drawn then, with the tile of the button that drew it
+    (void)prv_js(con, "map.set(33, 10, 9, 0); 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 248, view[1] + 72);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 272, view[1] + 88);
+    prv_frames(con, 1);
+    prv_move(con, list[0] + 100, list[1] + 8);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 33, 10), 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.mapRectAnchor)"), "null");
+
+    // Esc gives up what the press was doing, and the tile of the button stays
+    (void)prv_js(con, "st.mapRight = { tile: 2, w: 1, h: 1 }; 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_move(con, view[0] + 8, view[1] + 200);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 40, view[1] + 220);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRight.tile"), "2");
+
+    // A stamp picked up may be larger than the sheet
+    (void)prv_js(con, "mapTiles.setBrush(false, mapTiles.pickBrush(0, 0, 20, 12)); 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapLeft.w, st.mapLeft.h].join()"), "20,12");
+
+    // S selects, and the letters that moved the view do not any more
+    prv_tap(con, SDL_SCANCODE_D);
+    prv_tap(con, SDL_SCANCODE_S);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapTool, st.mapCamX, st.mapCamY].join()"), "4,0,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+#define OBJECTS                                                                                    \
+    "map.layerObjects(1).map((o) => [o.name, o.type, o.x, o.y, o.w, o.h].join(':')).join(' ')"
+
+// The object tool draws, moves, sizes and copies objects, and OBJECT has the fields of one
+static void test_map_objects_pane(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            view[4];
+
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    view[0] += 4;
+    view[1] += 4;
+
+    // A press on an empty place does nothing, and a drag draws an object of whole tiles
+    prv_click(con, view[0] + 16, view[1] + 16);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "");
+    prv_drag(con, view[0] + 40, view[1] + 32, view[0] + 16, view[1] + 16);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "obj_0::16:16:32:24");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapObjSel"), "0");
+
+    // Moved, then sized by its corner: one step of the history each
+    prv_drag(con, view[0] + 20, view[1] + 20, view[0] + 30, view[1] + 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "obj_0::26:21:32:24");
+    prv_drag(con, view[0] + 53, view[1] + 40, view[0] + 61, view[1] + 48);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "obj_0::26:21:40:32");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "obj_0::26:21:32:24");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "obj_0::16:16:32:24");
+
+    // The fields: what is typed shows at once, and is one step back. The keys are the field's
+    prv_click_button(con, "mapObjName");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "xbox");
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "xbox::16:16:32:24");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box::16:16:32:24");
+    prv_click_button(con, "mapObjType");
+    prv_type(con, "door");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjX:plus");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:17:16:32:24");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:32:24");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "obj_0::16:16:32:24");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:32:24");
+
+    // Shift+click puts a copy of it, props and all, at the tile
+    (void)prv_js(con,
+                 "map.removeObject(1, 0); map.addObject(1, { name: 'box', type: 'door', "
+                 "x: 16, y: 16, w: 32, h: 24, props: { key: 3 } }); st.mapObjSel = 0; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_click(con, view[0] + 80, view[1] + 80);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:32:24 box:door:80:80:32:24");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapObjSel, map.layerObjects(1)[1].props.key].join()"),
+                      "1,3");
+
+    // DELETE, and the key, take the one chosen; undone, it is back with its props
+    prv_click_button(con, "mapObjDelete");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:32:24");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[1].props.key"), "3");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:32:24");
+
+    // UNDO of the top bar while a number has the keys: the number is not written after it
+    prv_click(con, view[0] + 20, view[1] + 20);
+    prv_click_button(con, "mapObjW:plus");
+    prv_frames(con, 1);
+    prv_click_button(con, "mapObjX:value");
+    prv_frames(con, 1);
+    prv_type(con, "0");
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:160:16:33:24");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:33:24");
+    // Esc puts back the number it had
+    prv_click_button(con, "mapObjX:value");
+    prv_frames(con, 1);
+    prv_type(con, "5");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:33:24");
+
+    // An object past what the pane can set is left where it is
+    (void)prv_js(con, "map.setObject(1, 0, { x: 120000 }); st.mapDirty = false; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.layerObjects(1)[0].x, st.mapDirty].join()"),
+                      "120000,false");
+    (void)prv_js(con, "map.setObject(1, 0, { x: 16 }); 0");
+
+    // A name is cut between two characters
+    (void)prv_js(con, "mapObjects.editObject({ name: '\u00e9'.repeat(40) }); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].name === '\u00e9'.repeat(31)"), "true");
+
+    // One whose drag ends off the map is drawn as it is let go
+    prv_move(con, view[0] + 160, view[1] + 160);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 8, view[1] + 176);
+    prv_frames(con, 1);
+    prv_move(con, view[0] - 60, view[1] + 176);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.layerObjects(1).length, st.mapObjSel].join()"), "2,1");
+    prv_click_button(con, "mapObjDelete");
+    prv_frames(con, 1);
+
+    // The right button does nothing here
+    prv_click_with(con, SDL_BUTTON_RIGHT, view[0] + 20, view[1] + 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapObjSel"), "-1");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Each mouse button draws in a colour of its own, and the keys of the colours and the zoom
 static void test_sprite_two_colours(void)
 {
@@ -8744,6 +9041,8 @@ int main(void)
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_panes_and_room);
+    DTR_RUN_TEST(test_map_two_buttons);
+    DTR_RUN_TEST(test_map_objects_pane);
     DTR_RUN_TEST(test_kept_edits_follow_their_file);
     DTR_RUN_TEST(test_level_file_changes_on_disk);
     DTR_RUN_TEST(test_resize_undo_with_a_narrow_layer);

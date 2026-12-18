@@ -1,8 +1,8 @@
 // ─── The map's undo history ──────────────────────────────────────────────────
 //
 // What can be undone on the map shown, as ops: tiles set, the map's size, its
-// layers added, removed, moved and renamed, its objects added, removed, moved
-// and sized. applyMapOp takes an op back and gives the one that does it again.
+// layers added, removed, moved and renamed, its objects added, removed and
+// edited. applyMapOp takes an op back and gives the one that does it again.
 
 import { clamp } from './helpers.js';
 import { pushAsset } from './live.js';
@@ -218,29 +218,12 @@ export function applyMapOp(op: MapOp): MapOp {
         st.mapObjSel = idx;
         return { type: 'addObj', layer: op.layer, idx: idx >= 0 ? idx : 0, obj: op.obj };
     }
-    if (op.type === 'moveObj') {
-        map.setObject(op.layer, op.idx, { x: op.prevX, y: op.prevY });
-        return {
-            type: 'moveObj',
-            layer: op.layer,
-            idx: op.idx,
-            prevX: op.nextX,
-            prevY: op.nextY,
-            nextX: op.prevX,
-            nextY: op.prevY,
-        };
-    }
-    if (op.type === 'resizeObj') {
-        map.setObject(op.layer, op.idx, { w: op.prevW, h: op.prevH });
-        return {
-            type: 'resizeObj',
-            layer: op.layer,
-            idx: op.idx,
-            prevW: op.nextW,
-            prevH: op.nextH,
-            nextW: op.prevW,
-            nextH: op.prevH,
-        };
+    if (op.type === 'editObj') {
+        const now: any = map.layerObjects(op.layer)[op.idx] ?? {};
+        const was: Record<string, unknown> = {};
+        for (const name of Object.keys(op.was)) was[name] = now[name];
+        map.setObject(op.layer, op.idx, op.was);
+        return { type: 'editObj', layer: op.layer, idx: op.idx, was };
     }
     map.set(op.x, op.y, op.prev, op.layer);
     return { x: op.x, y: op.y, layer: op.layer, prev: op.next, next: op.prev };
