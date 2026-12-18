@@ -1072,6 +1072,113 @@ static void test_replace(void)
     DTR_PASS();
 }
 
+/*
+ * The find bar's buttons: the next match and the one before, the arrow that
+ * opens the replace row, REPLACE and ALL, and the cross. A press on the bar
+ * is not a press in the code under it, a press in the code is the code's
+ * with the bar still open, and the code's chords work from its fields
+ */
+static void test_find_bar_buttons(void)
+{
+    dtr_console_t *con = prv_open();
+    int            text[4];
+    int            field[4];
+
+    prv_ctrl(con, SDL_SCANCODE_F);
+    prv_type(con, "score");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.findField].join()"), "find:text,0");
+    prv_click_button(con, "find:next");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "0,3,8");
+    prv_click_button(con, "find:next");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "1,4,9");
+    prv_click_button(con, "find:prev");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "0,3,8");
+    // The bar keeps the keys after a press on one: Enter goes on, and is not the code's
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.cy, st.anchor.x, st.buf[0]].join()"),
+                      "find:text,1,4,// score keeper");
+    prv_click_button(con, "find:prev");
+
+    // Under the help the bar takes no key, and the Esc that shuts the help is not the bar's
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    prv_type(con, "q");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.findText, st.cy].join()"), "true,score,0");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.findMode, uikit.focus()].join()"),
+                      "false,true,find:text");
+
+    // The arrow opens the replace row, whose field takes the keys
+    prv_click_button(con, "find:more");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findReplace, uikit.focus(), st.findField].join()"),
+                      "true,find:replace,1");
+    prv_type(con, "n");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findText, st.replaceText, st.buf[0]].join()"),
+                      "score,n,// score keeper");
+    // A press on the bar, which now lies over the code, is not a press in the code
+    prv_area(con, "codeText", text);
+    prv_area(con, "find:text", field);
+    DTR_ASSERT(field[1] < text[1] + text[3]);
+    prv_click(con, text[0] + text[2] - 80, field[1] + 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.cy, st.anchor.x, st.cx].join()"), "true,0,3,8");
+    // REPLACE replaces the match chosen and goes to the next
+    prv_click_button(con, "find:one");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.cy, st.anchor.x].join()"), "// n keeper,1,4");
+    // ... and Ctrl+Enter in the replace field every one that is left
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "find:replace");
+    prv_ctrl(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[1], st.buf[4], st.buf[8]].join('|')"),
+                      "let n = 0;|    n = n + points;|    n = 0;");
+    // ... as ALL does: Tab goes to the find field, its text chosen
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_type(con, "keeper");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.findText].join()"), "find:text,keeper");
+    prv_click_button(con, "find:all");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], uikit.focus()].join()"), "// n n,find:text");
+
+    // A press in the code is the code's, with the bar still open; Esc there shuts it
+    prv_click(con, text[0] + 2, text[1] + 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, String(uikit.focus()), st.cy, st.cx].join()"),
+                      "true,null,0,0");
+    prv_type(con, "z");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.findText].join()"), "z// n n,keeper");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.findMode"), "false");
+
+    // The code's chords are the code's from the bar's fields: replace opens, the file is saved
+    prv_ctrl(con, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findReplace, uikit.focus()].join()"), "false,find:text");
+    prv_ctrl(con, SDL_SCANCODE_H);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findReplace, uikit.focus()].join()"), "true,find:text");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.dirty"), "true");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.findMode].join()"), "false,true");
+    // ... and nothing typed with Ctrl held went into the field
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.findText"), "keeper");
+    // Go to a line is on the bar's row: the bar shuts for it
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.gotoMode, String(uikit.focus())].join()"),
+                      "false,true,null");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_ctrl(con, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+
+    // The cross shuts the bar
+    prv_click_button(con, "find:close");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, String(uikit.focus())].join()"), "false,null");
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_goto_line(void)
 {
     dtr_console_t *con = prv_open();
@@ -7229,6 +7336,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_goto);
     DTR_RUN_TEST(test_find);
     DTR_RUN_TEST(test_replace);
+    DTR_RUN_TEST(test_find_bar_buttons);
     DTR_RUN_TEST(test_goto_line);
     DTR_RUN_TEST(test_no_vim_mode);
     DTR_RUN_TEST(test_code_click_places_cursor);

@@ -1,5 +1,6 @@
 // ─── Edit-mode update ────────────────────────────────────────────────────────
 
+import { closeFind, openFind } from './find.js';
 import { st } from './state.js';
 import { command } from './commands.js';
 import { LINE_H, CODE_CW, TAB } from './config.js';
@@ -252,18 +253,16 @@ export function updateEdit() {
         }
         if (key.btnp(key.F)) {
             // With Alt it opens replace: on macOS, Cmd+H hides the window instead
-            st.findMode = true;
-            st.findReplace = key.btn(key.LALT) || key.btn(key.RALT);
-            st.findField = 0;
+            openFind(key.btn(key.LALT) || key.btn(key.RALT));
             return;
         }
         if (key.btnp(key.H)) {
-            st.findMode = true;
-            st.findReplace = true;
-            st.findField = 0;
+            openFind(true);
             return;
         }
         if (key.btnp(key.G)) {
+            // The find bar is on the same row: it shuts
+            closeFind();
             st.gotoMode = true;
             st.gotoText = '';
             return;
@@ -652,7 +651,9 @@ export function updateEdit() {
     }
 
     if (key.btnp(key.ESCAPE)) {
-        st.anchor = null;
+        // The find bar first, if it is open: then what is chosen
+        if (st.findMode) closeFind();
+        else st.anchor = null;
     }
 
     // ── Mouse ──

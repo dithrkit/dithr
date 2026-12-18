@@ -65,7 +65,7 @@ import {
 } from './save.js';
 import { drawFileTabs, drawEditor } from './draw.js';
 import { drawNewColors, loadPaletteText, newColorsOpen, updateNewColors } from './palette.js';
-import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
+import { drawFind, findFocused, overFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused } from './files_pane.js';
@@ -89,7 +89,7 @@ function onTextInput(ch: string) {
     // A question is answered with a key: what is typed under it is not for the code
     if (conflictOpen() || newColorsOpen() || closeAskOpen()) return;
     if (modKey()) return;
-    if (st.findMode || st.gotoMode) return;
+    if (st.gotoMode) return;
 
     // Skip over matching closing bracket already at cursor
     if ((ch === ')' || ch === ']' || ch === '}') && st.buf[st.cy][st.cx] === ch) {
@@ -519,18 +519,19 @@ function updateEditor(dt: number): void {
 
     // While the tree of files has the keys the code takes none; a press in
     // the code takes them back, and is the code's
-    if (kit.hasKeys() && !mouse.btnp(mouse.LEFT)) {
+    // ... nor a press on the find bar, which lies over the code's last lines
+    if ((kit.hasKeys() && !mouse.btnp(mouse.LEFT)) || (mouse.btnp(mouse.LEFT) && overFind())) {
         // Save, close, the next file, find, replace, go to a line and Mod+O
-        // are the code's from the tree too, and take the keys with them
+        // are the code's from the tree and the find bar too, and take the
+        // keys with them
         const chord = modKey() && CODE_CHORDS.some((code) => key.btnp(code));
-        if (!filesFocused() || !chord) {
+        if ((!filesFocused() && !findFocused()) || !chord) {
             scrollCode();
             return;
         }
         kit.setFocus(null);
     }
-    if (st.findMode) updateFind();
-    else if (st.gotoMode) updateGoto();
+    if (st.gotoMode) updateGoto();
     else updateEdit();
 }
 
@@ -554,7 +555,7 @@ function drawEditorScreen(): void {
     } else {
         drawFileTabs();
         drawEditor();
-        if (st.findMode) drawFind();
+        if (st.findMode) drawFind(covered);
         if (st.gotoMode) drawGoto();
     }
     drawDividers();

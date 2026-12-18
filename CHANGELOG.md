@@ -79,6 +79,16 @@
       names for the sheet, the maps, the sounds and the music, `src/main.ts`,
       `package.json` and `tsconfig.json` keep their names and are not
       deleted here.
+    - **The find bar has buttons, and stays open while you edit.** Its
+      fields are the redesign's: text in them is chosen with the mouse or
+      Shift, cut, copied and pasted. Beside the find field are the count of
+      matches (`2 of 8`), arrows for the match before and the next, and a
+      cross; an arrow at its left opens the replace row, with REPLACE and
+      ALL, under it. A press in the code gives the code the keys with the
+      bar still open, `Ctrl+F` gives them back to the bar, and Esc shuts it
+      from either. `Ctrl+S` and the code's other chords work from its
+      fields. The keys are as they were: Enter and Shift+Enter, Tab between
+      the fields, `Ctrl+Enter` to replace all.
     - **The console is in the panel**, a drawer above the status bar that is
       the same on every tab. The PANEL button at the right end of the status
       bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab
