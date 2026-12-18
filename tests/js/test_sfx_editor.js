@@ -1,7 +1,7 @@
-// ─── SFX editor — pure function tests ────────────────────────────────────────
+// ─── The notes of a sound ────────────────────────────────────────────────────
 //
-// Self-contained: functions under test are inlined (no ES module imports)
-// so this file can be evaluated by a bare QuickJS context.
+// The SFX tab's own source (packages/editor/src/sfx_notes.ts, bundled as
+// `SfxNotes`) runs before this file.
 
 var __failures = 0;
 var __tests = 0;
@@ -28,261 +28,157 @@ function assertEq(a, b, msg) {
     }
 }
 
-// ─── Inlined constants ───────────────────────────────────────────────────────
+var N = SfxNotes;
 
-var OCT_OFFSET = 2;
-var MIN_INT_OCT = 3;
-var MAX_INT_OCT = 6;
-var MIN_PITCH = MIN_INT_OCT * 12 + 1; // 37
-var MAX_PITCH = (MAX_INT_OCT + 1) * 12; // 84
-
-// ─── Inlined: clamp ──────────────────────────────────────────────────────────
-
-function clamp(v, lo, hi) {
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
+/** The pitches of a sound up to its last note. */
+function pitches(data) {
+    return data.notes
+        .map((note) => note.pitch)
+        .join()
+        .replace(/(,0)+$/, "");
 }
 
-// ─── Inlined: makePitch ──────────────────────────────────────────────────────
-
-function makePitch(noteInOctave, octave) {
-    return clamp(octave, MIN_INT_OCT, MAX_INT_OCT) * 12 + noteInOctave + 1;
-}
-
-// ─── Inlined: cloneSfx ──────────────────────────────────────────────────────
-
-function cloneSfx(data) {
-    var notes = [];
-    for (var i = 0; i < 32; i++) {
-        var n = data.notes[i];
-        notes.push({ pitch: n.pitch, waveform: n.waveform, volume: n.volume, effect: n.effect });
-    }
-    return { notes: notes, speed: data.speed, loopStart: data.loopStart, loopEnd: data.loopEnd };
-}
-
-// ─── Inlined: loop marker validation ─────────────────────────────────────────
-
-function setLoopStart(data, noteIdx) {
-    data.loopStart = noteIdx;
-    if (data.loopEnd > 0 && data.loopStart > data.loopEnd) {
-        var tmp = data.loopStart;
-        data.loopStart = data.loopEnd;
-        data.loopEnd = tmp;
-    }
+/** A sound with these pitches. */
+function sound(list) {
+    var data = N.emptySfx();
+    list.forEach((pitch, at) => {
+        if (pitch > 0) data.notes[at] = { pitch, waveform: at % 8, volume: 5, effect: 0 };
+    });
     return data;
 }
 
-function setLoopEnd(data, noteIdx) {
-    data.loopEnd = noteIdx + 1;
-    if (data.loopStart > 0 && data.loopStart >= data.loopEnd) {
-        var tmp = data.loopStart;
-        data.loopStart = data.loopEnd;
-        data.loopEnd = tmp;
+function loop(data) {
+    return N.hasLoop(data) ? data.loopStart + "-" + data.loopEnd : "none";
+}
+
+// ─── Pitches ─────────────────────────────────────────────────────────────────
+
+assertEq(N.MIN_PITCH, 25, "C in octave 0");
+assertEq(N.MAX_PITCH, 96, "B in octave 5, the engine's highest");
+assertEq(N.makePitch(0, 0), N.MIN_PITCH, "the lowest note");
+assertEq(N.makePitch(11, 5), N.MAX_PITCH, "the highest note");
+assertEq(N.makePitch(9, 2), 58, "A in octave 2 is the engine's A-4");
+assertEq(N.makePitch(0, -3), N.MIN_PITCH, "no lower octave");
+assertEq(N.makePitch(0, 9), N.makePitch(0, 5), "no higher octave");
+for (var oct = 0; oct <= N.OCT_MAX; oct++) {
+    for (var key = 0; key < 12; key++) {
+        var made = N.makePitch(key, oct);
+        assertEq(N.octaveOf(made), oct, "octave of " + made);
+        assertEq(N.noteOf(made), key, "note of " + made);
     }
-    return data;
 }
+assertEq(N.letterOf(58), "A", "a white key");
+assertEq(N.letterOf(59), "A#", "a black key");
+assertEq(N.octaveOf(24), -1, "one below the octaves the tab writes in");
+assertEq(N.octaveOf(1), -2, "the engine's lowest");
 
-// ─── Piano key mapping ──────────────────────────────────────────────────────
+// ─── Copies ──────────────────────────────────────────────────────────────────
 
-var PIANO_KEYS = [
-    { key: "Z", note: 0 },
-    { key: "S", note: 1 },
-    { key: "X", note: 2 },
-    { key: "D", note: 3 },
-    { key: "C", note: 4 },
-    { key: "V", note: 5 },
-    { key: "G", note: 6 },
-    { key: "B", note: 7 },
-    { key: "H", note: 8 },
-    { key: "N", note: 9 },
-    { key: "J", note: 10 },
-    { key: "M", note: 11 },
-];
+var first = sound([40, 0, 42]);
+var copy = N.cloneSfx(first);
+assert(N.sameSfx(first, copy), "a copy is the same");
+copy.notes[0].pitch = 41;
+assertEq(first.notes[0].pitch, 40, "and shares nothing");
+["speed", "loopStart", "loopEnd"].forEach((field) => {
+    var other = N.cloneSfx(first);
+    other[field]++;
+    assert(!N.sameSfx(first, other), "another " + field);
+});
+["pitch", "waveform", "volume", "effect"].forEach((field) => {
+    var other = N.cloneSfx(first);
+    other.notes[31][field]++;
+    assert(!N.sameSfx(first, other), "another " + field + " in the last note");
+});
 
-// ─── Helper: empty SFX ──────────────────────────────────────────────────────
+// ─── Notes ───────────────────────────────────────────────────────────────────
 
-function emptySfx() {
-    var notes = [];
-    for (var i = 0; i < 32; i++) {
-        notes.push({ pitch: 0, waveform: 0, volume: 0, effect: 0 });
-    }
-    return { notes: notes, speed: 16, loopStart: 0, loopEnd: 0 };
+var data = sound([40, 41, 42, 43]);
+assertEq(N.lastNote(data), 3, "the last note");
+assertEq(N.lastNote(N.emptySfx()), -1, "no last note");
+N.insertRest(data, 1);
+assertEq(pitches(data), "40,0,41,42,43", "a rest put in");
+assertEq(data.notes[2].waveform, 1, "a note moves whole");
+assertEq(data.notes.length, 32, "still 32");
+N.removeNotes(data, 1, 1);
+assertEq(pitches(data), "40,41,42,43", "and taken out");
+N.removeNotes(data, 1, 2);
+assertEq(pitches(data), "40,43", "two taken out");
+assertEq(data.notes.length, 32, "still 32");
+N.removeNotes(data, 0, 31);
+assertEq(N.lastNote(data), -1, "all taken out");
+assertEq(data.notes.length, 32, "still 32");
+
+data = N.emptySfx();
+data.notes[31].pitch = 50;
+N.insertRest(data, 31);
+assertEq(N.lastNote(data), -1, "the last one falls off");
+
+data = sound([40, 41]);
+N.clearNote(data, 0);
+assertEq(JSON.stringify(data.notes[0]), JSON.stringify(N.emptySfx().notes[0]), "a rest");
+
+data = sound([30, 0, 95]);
+assert(N.transpose(data, 0, 2, 1), "up by one");
+assertEq(pitches(data), "31,0,96", "a rest stays a rest");
+assert(!N.transpose(data, 0, 2, 1), "no higher");
+assertEq(pitches(data), "31,0,96", "and the others stay with it");
+assert(N.transpose(data, 0, 1, 12), "the first alone");
+assertEq(pitches(data), "43,0,96", "an octave up");
+assert(!N.transpose(data, 1, 1, 1), "a rest alone");
+data = sound([10]);
+assert(!N.transpose(data, 0, 0, -1), "below the octaves: not lower");
+assert(N.transpose(data, 0, 0, 1), "but higher");
+
+data = sound([40, 0, 42]);
+N.setField(data, 0, 2, "volume", 3);
+assertEq(
+    data.notes
+        .map((note) => note.volume)
+        .slice(0, 3)
+        .join(),
+    "3,0,3",
+    "rests have none",
+);
+assertEq(N.commonField(data, 0, 2, "volume"), 3, "all the same, rests left out");
+assertEq(N.commonField(data, 0, 2, "waveform"), -1, "not the same");
+assertEq(N.commonField(data, 1, 1, "volume"), -1, "only a rest");
+
+// ─── Lines ───────────────────────────────────────────────────────────────────
+
+function line(a, b, c, d) {
+    return N.lineBetween({ col: a, value: b }, { col: c, value: d })
+        .map((point) => point.col + ":" + point.value)
+        .join(" ");
 }
+assertEq(line(2, 10, 5, 40), "2:10 3:20 4:30 5:40", "to the right");
+assertEq(line(5, 40, 2, 10), "5:40 4:30 3:20 2:10", "to the left");
+assertEq(line(3, 7, 3, 9), "3:9", "straight up: where it ends");
 
-// ═════════════════════════════════════════════════════════════════════════════
-//  Tests: makePitch
-// ═════════════════════════════════════════════════════════════════════════════
+// ─── The loop ────────────────────────────────────────────────────────────────
 
-// C at minimum octave (internal octave 3 = display octave 1)
-assertEq(makePitch(0, MIN_INT_OCT), 37, "C at min octave");
-
-// A at octave 4 (A-4 = pitch 58)
-assertEq(makePitch(9, 4), 58, "A at octave 4 = pitch 58");
-
-// B at max octave (internal octave 6 = display octave 4)
-assertEq(makePitch(11, MAX_INT_OCT), 84, "B at max octave");
-
-// Clamps below MIN_INT_OCT
-assertEq(makePitch(0, 0), makePitch(0, MIN_INT_OCT), "octave clamped low");
-
-// Clamps above MAX_INT_OCT
-assertEq(makePitch(0, 99), makePitch(0, MAX_INT_OCT), "octave clamped high");
-
-// C# at octave 5
-assertEq(makePitch(1, 5), 62, "C# at octave 5");
-
-// All 12 notes in octave 3 produce sequential pitches
-for (var i = 0; i < 12; i++) {
-    assertEq(makePitch(i, 3), 37 + i, "note " + i + " at octave 3");
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  Tests: piano key mapping covers all 12 semitones
-// ═════════════════════════════════════════════════════════════════════════════
-
-assertEq(PIANO_KEYS.length, 12, "12 piano keys mapped");
-
-// All note values 0-11 are present exactly once
-var noteSet = {};
-for (var i = 0; i < PIANO_KEYS.length; i++) {
-    var n = PIANO_KEYS[i].note;
-    assert(n >= 0 && n <= 11, "note in range: " + n);
-    assert(!noteSet[n], "note " + n + " not duplicated");
-    noteSet[n] = true;
-}
-for (var i = 0; i < 12; i++) {
-    assert(noteSet[i], "note " + i + " covered");
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  Tests: cloneSfx (deep copy)
-// ═════════════════════════════════════════════════════════════════════════════
-
-{
-    var orig = emptySfx();
-    orig.notes[0].pitch = 49;
-    orig.notes[0].volume = 7;
-    orig.speed = 8;
-    orig.loopStart = 4;
-    orig.loopEnd = 16;
-
-    var copy = cloneSfx(orig);
-
-    // Values match
-    assertEq(copy.notes[0].pitch, 49, "clone pitch matches");
-    assertEq(copy.speed, 8, "clone speed matches");
-    assertEq(copy.loopStart, 4, "clone loopStart matches");
-    assertEq(copy.loopEnd, 16, "clone loopEnd matches");
-
-    // Modifying clone doesn't affect original
-    copy.notes[0].pitch = 60;
-    copy.speed = 4;
-    assertEq(orig.notes[0].pitch, 49, "original not mutated (pitch)");
-    assertEq(orig.speed, 8, "original not mutated (speed)");
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  Tests: loop marker validation
-// ═════════════════════════════════════════════════════════════════════════════
-
-// Setting loop start before existing end — no swap needed
-{
-    var sfx = emptySfx();
-    sfx.loopEnd = 20;
-    setLoopStart(sfx, 4);
-    assertEq(sfx.loopStart, 4, "loop start set");
-    assertEq(sfx.loopEnd, 20, "loop end unchanged");
-}
-
-// Setting loop start after existing end — swap
-{
-    var sfx = emptySfx();
-    sfx.loopEnd = 10;
-    setLoopStart(sfx, 15);
-    assert(sfx.loopStart <= sfx.loopEnd, "swapped: start <= end");
-    assertEq(sfx.loopStart, 10, "swapped start");
-    assertEq(sfx.loopEnd, 15, "swapped end");
-}
-
-// Setting loop end after existing start — no swap needed
-{
-    var sfx = emptySfx();
-    sfx.loopStart = 4;
-    setLoopEnd(sfx, 19); // loopEnd = 20
-    assertEq(sfx.loopStart, 4, "start unchanged");
-    assertEq(sfx.loopEnd, 20, "end set");
-}
-
-// Setting loop end before existing start — swap
-{
-    var sfx = emptySfx();
-    sfx.loopStart = 20;
-    setLoopEnd(sfx, 4); // loopEnd = 5
-    assert(sfx.loopStart <= sfx.loopEnd, "swapped: start <= end");
-    assertEq(sfx.loopStart, 5, "swapped start after setLoopEnd");
-    assertEq(sfx.loopEnd, 20, "swapped end after setLoopEnd");
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  Tests: undo/redo snapshot integrity
-// ═════════════════════════════════════════════════════════════════════════════
-
-{
-    var MAX_UNDO = 50;
-    var undoStack = [];
-    var redoStack = [];
-
-    // Simulate pushing undos
-    var sfx = emptySfx();
-    sfx.notes[0].pitch = 49;
-
-    // Push undo
-    undoStack.push(cloneSfx(sfx));
-    redoStack = [];
-
-    // Modify current
-    sfx.notes[0].pitch = 60;
-
-    // Push another undo
-    undoStack.push(cloneSfx(sfx));
-    redoStack = [];
-
-    assertEq(undoStack.length, 2, "two undo snapshots");
-    assertEq(undoStack[0].notes[0].pitch, 49, "first snapshot has original pitch");
-    assertEq(undoStack[1].notes[0].pitch, 60, "second snapshot has modified pitch");
-
-    // Simulate undo
-    redoStack.push(cloneSfx(sfx));
-    sfx = undoStack.pop();
-    assertEq(sfx.notes[0].pitch, 60, "undo restores previous state");
-    assertEq(undoStack.length, 1, "one undo remaining");
-    assertEq(redoStack.length, 1, "one redo available");
-
-    // Simulate redo
-    undoStack.push(cloneSfx(sfx));
-    sfx = redoStack.pop();
-    assertEq(sfx.notes[0].pitch, 60, "redo restores forward state");
-
-    // Max undo depth
-    undoStack = [];
-    for (var i = 0; i < MAX_UNDO + 10; i++) {
-        var s = emptySfx();
-        s.notes[0].pitch = i + 1;
-        undoStack.push(cloneSfx(s));
-        if (undoStack.length > MAX_UNDO) undoStack.shift();
-    }
-    assertEq(undoStack.length, MAX_UNDO, "undo stack capped at MAX_UNDO");
-    assertEq(undoStack[0].notes[0].pitch, 11, "oldest undo is correct after overflow");
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  Tests: pitch range boundaries
-// ═════════════════════════════════════════════════════════════════════════════
-
-assertEq(MIN_PITCH, 37, "MIN_PITCH = 37");
-assertEq(MAX_PITCH, 84, "MAX_PITCH = 84");
-
-// makePitch at boundaries
-assertEq(makePitch(0, MIN_INT_OCT), MIN_PITCH, "makePitch floor = MIN_PITCH");
-assertEq(makePitch(11, MAX_INT_OCT), MAX_PITCH, "makePitch ceiling = MAX_PITCH");
+data = sound([40, 41, 42, 43, 44, 45]);
+assertEq(N.playLength(data), (6 * 16) / 128, "to the end of the last note");
+N.loopFrom(data, 2);
+assertEq(loop(data), "2-5", "a new loop ends with the sound");
+assertEq(N.playLength(data), (4 * 16) / 128, "one round");
+assert(!N.isHeard(data, 1) && N.isHeard(data, 2), "nothing before it is heard");
+assert(N.isHeard(data, 5) && !N.isHeard(data, 6), "nor after it");
+N.loopTo(data, 4);
+assertEq(loop(data), "2-4", "its last note is the one given, not the one after");
+N.loopFrom(data, 9);
+assertEq(loop(data), "4-9", "a start past the end: the ends change places");
+N.loopTo(data, 1);
+assertEq(loop(data), "1-4", "and an end before the start");
+N.loopTo(data, 4);
+assertEq(loop(data), "none", "the same end again takes it away");
+assert(N.isHeard(data, 0), "all is heard");
+N.loopTo(data, 31);
+assertEq(loop(data), "0-31", "a new loop to a note starts at 0, and may end with the last");
+N.loopFrom(data, 0);
+assertEq(loop(data), "none", "the same start again takes it away");
+N.loopFrom(data, 20);
+assertEq(loop(data), "20-20", "a loop of one note, past the last");
+N.setLoop(data, 0, 0);
+assertEq(loop(data), "0-1", "which the file cannot say of note 0");
+N.clearLoop(data);
+assertEq(data.loopStart + data.loopEnd, 0, "none is 0 and 0, as in the file");

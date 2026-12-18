@@ -810,41 +810,48 @@ static void test_tabs_switch_by_key_and_click(void)
 
 static void test_sfx_rename(void)
 {
-    dtr_console_t *con = prv_open();
+    dtr_console_t *con  = prv_open();
+    const char    *name = "sfxData.sfxNames[st.sfxSel]";
 
     prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
-    // The key that opens the prompt is not typed into it
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRenaming, st.sfxRenameTxt].join()"), "true,");
-
+    prv_frames(con, 1);
+    // The letters are the name's now, not the piano's
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "sfxName");
     prv_type(con, "abc");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abc");
-    // Eight characters at most
-    prv_type(con, "defghij");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abcdefgh");
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "abc");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.hasNotes(0)"), "false");
+    // Twelve characters at most
+    prv_type(con, "defghijklmn");
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijkl");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abcdef");
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijk");
 
-    // Enter keeps the name
+    // Enter keeps the name: the letters are the piano's again
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRenaming, st.sfxDirty].join()"), "false,true");
-    prv_tap(con, SDL_SCANCODE_F2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abcdef");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijk");
 
     // Escape drops the change
-    prv_type(con, "x");
-    prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenaming"), "false");
     prv_tap(con, SDL_SCANCODE_F2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abcdef");
-
-    // A shortcut types nothing
-    prv_key(con, SDL_SCANCODE_LCTRL, true);
-    prv_type(con, "s");
-    prv_key(con, SDL_SCANCODE_LCTRL, false);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRenaming, st.sfxRenameTxt].join()"), "true,abcdef");
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "x");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijk");
+    // It is one step back, however long it took to type, and the dropped one is none
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxUndoStack.length"), "1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijk");
+
+    // A name is written to the file
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"nm\":\"abcdefghijk\"") != NULL);
 
     prv_close(con);
     DTR_PASS();
@@ -854,35 +861,35 @@ static void test_prompt_caret(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_4);
-    prv_tap(con, SDL_SCANCODE_F2);
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_tap(con, SDL_SCANCODE_N);
     prv_type(con, "abcd");
 
     // Typing and deleting happen at the caret
     prv_tap(con, SDL_SCANCODE_LEFT);
     prv_tap(con, SDL_SCANCODE_LEFT);
     prv_type(con, "X");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abXcd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "abXcd");
     prv_tap(con, SDL_SCANCODE_DELETE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "abXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "abXd");
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_type(con, "12");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "12abXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12abXd");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "12bXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12bXd");
     prv_tap(con, SDL_SCANCODE_END);
     prv_type(con, "9");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "12bXd9");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12bXd9");
     prv_tap(con, SDL_SCANCODE_RETURN);
 
     // A prompt that opens again has its caret at the end, not where it was left
-    prv_tap(con, SDL_SCANCODE_F2);
+    prv_tap(con, SDL_SCANCODE_N);
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    prv_tap(con, SDL_SCANCODE_F2);
+    prv_tap(con, SDL_SCANCODE_N);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenameTxt"), "12bXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12bXd");
 
     prv_close(con);
     DTR_PASS();
@@ -907,7 +914,7 @@ static void test_music_rename(void)
 
 // The pop-up of the map tab that is open: its name, its size and what is wrong with it
 #define MAP_FORM                                                                                   \
-    "(() => { const f = mapAsk.shownForm(); return f ? [f.name, f.w, f.h, f.error].join() : "      \
+    "(() => { const f = tabAsk.shownForm(); return f ? [f.name, f.w, f.h, f.error].join() : "      \
     "'none'; })()"
 
 static void test_map_resize(void)
@@ -940,7 +947,7 @@ static void test_map_resize(void)
     prv_type(con, "8");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.width(), map.height()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.width(), map.height()].join()"),
                       "false,128,60");
 
     // Escape leaves the size alone: once for the field, once for the pop-up
@@ -951,7 +958,7 @@ static void test_map_resize(void)
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.width()].join()"), "false,128");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.width()].join()"), "false,128");
 
     // While it is open the keys are its own: B in the name chooses no tool, and the view stays
     (void)prv_js(con, "st.mapTool = 1; 0");
@@ -959,8 +966,8 @@ static void test_map_resize(void)
     prv_frames(con, 2);
     prv_type(con, "bad");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapTool, st.mapCamX].join() + " MAP_FORM), "1,0bad,128,60,");
-    prv_click_button(con, "mapAsk:cancel");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.currentLevel()].join()"),
+    prv_click_button(con, "tabAsk:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.currentLevel()].join()"),
                       "false,default");
 
     prv_close(con);
@@ -979,7 +986,7 @@ static void test_map_rename_layer(void)
     prv_type(con, "ground two");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.layers().join()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.layers().join()].join()"),
                       "false,ground two");
 
     // It can be undone and done again
@@ -992,7 +999,7 @@ static void test_map_rename_layer(void)
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 2);
     prv_type(con, "0123456789012345678901234567890123456789");
-    DTR_ASSERT_EQ_STR(prv_js(con, "mapAsk.shownForm().name.length"), "31");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name.length"), "31");
     prv_ctrl(con, SDL_SCANCODE_A);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_tap(con, SDL_SCANCODE_RETURN);
@@ -1000,7 +1007,7 @@ static void test_map_rename_layer(void)
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), ",0,0,Give it a name");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.layers().join()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.layers().join()].join()"),
                       "false,ground two");
 
     prv_close(con);
@@ -1479,10 +1486,11 @@ static void test_code_font_size(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[config.CW, config.CH].join()"), "6,10");
 
     // On the SFX tab Ctrl+- is the code font's too, not the sound's speed as - is
-    (void)prv_js(con, "st.activeTab = 3; globalThis.speed = st.sfxSpeed; 0");
+    (void)prv_js(con, "st.activeTab = 3; globalThis.speed = synth.get(0).speed; 0");
     prv_frames(con, 1);
     prv_ctrl(con, SDL_SCANCODE_MINUS);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, st.sfxSpeed === speed].join()"), "xs,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, synth.get(0).speed === speed].join()"),
+                      "xs,true");
 
     // Without the dev runtime's host there is no settings file
     DTR_ASSERT_EQ_STR(prv_js(con, "String(dev.settings())"), "undefined");
@@ -4401,17 +4409,16 @@ static void test_move_lines_with_an_upward_selection(void)
     DTR_PASS();
 }
 
-// N is a piano key in the sounds tab; F2 renames
+// N is a piano key in the sounds tab
 static void test_sfx_n_is_a_note(void)
 {
     dtr_console_t *con = prv_open();
 
     prv_ctrl(con, SDL_SCANCODE_4);
     prv_tap(con, SDL_SCANCODE_N);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenaming"), "false");
-    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[0].pitch > 0"), "true");
-    prv_tap(con, SDL_SCANCODE_F2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxRenaming"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    // A, in octave 2 until another is chosen
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[0].pitch"), "58");
 
     prv_close(con);
     DTR_PASS();
@@ -4902,7 +4909,7 @@ static void test_maps_pane(void)
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "alpha,0,0,There is a map alpha");
     prv_ctrl(con, SDL_SCANCODE_A);
     prv_type(con, "cave");
-    prv_click_button(con, "mapAsk:go");
+    prv_click_button(con, "tabAsk:go");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "cave,alpha/cave");
     DTR_ASSERT(strstr(prv_file("b.json"), "\"cave\"") != NULL);
@@ -4921,10 +4928,10 @@ static void test_maps_pane(void)
     // + NEW, with the size set by the steppers of the pop-up
     prv_click_button(con, "mapNew");
     prv_frames(con, 2);
-    prv_click_button(con, "mapAsk:w:minus");
-    prv_click_button(con, "mapAsk:h:plus");
+    prv_click_button(con, "tabAsk:w:minus");
+    prv_click_button(con, "tabAsk:h:plus");
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "map_3,63,65,");
-    prv_click_button(con, "mapAsk:go");
+    prv_click_button(con, "tabAsk:go");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), map.height()].join()"),
                       "map_3,63,65");
@@ -4933,12 +4940,12 @@ static void test_maps_pane(void)
     prv_click_button(con, "mapMaps:more");
     prv_click_button(con, "mapMaps:more:menu:3");
     prv_frames(con, 2);
-    prv_click_button(con, "mapSure:0");
+    prv_click_button(con, "tabSure:0");
     DTR_ASSERT(prv_project_has("map_3.json"));
     prv_click_button(con, "mapMaps:more");
     prv_click_button(con, "mapMaps:more:menu:3");
     prv_frames(con, 2);
-    prv_click_button(con, "mapSure:1");
+    prv_click_button(con, "tabSure:1");
     prv_frames(con, 2);
     DTR_ASSERT(!prv_project_has("map_3.json"));
     DTR_ASSERT(strstr(prv_file("cart.json"), "map_3") == NULL);
@@ -7182,7 +7189,7 @@ static void test_layer_removal_undo(void)
     prv_click_button(con, "mapLayers:more:menu:5");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().length"), "3");
-    prv_click_button(con, "mapSure:1");
+    prv_click_button(con, "tabSure:1");
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Top");
     prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Objects,Top");
@@ -7657,7 +7664,6 @@ static void test_steppers(void)
 {
     dtr_console_t *con   = prv_open_tiled(8, 8, 128, 64);
     const char    *speed = "synth.get(st.sfxSel).speed";
-    int            btn[4];
 
     // The SFX tab: the sound chosen
     prv_ctrl(con, SDL_SCANCODE_4);
@@ -7668,7 +7674,7 @@ static void test_steppers(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "2");
     prv_click_button(con, "sfxIndex:minus");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "1");
-    // With Shift a click goes ten at once, and stops at the ends
+    // With Shift a press goes ten at once, and stops at the ends
     prv_key(con, SDL_SCANCODE_LSHIFT, true);
     prv_click_button(con, "sfxIndex:plus");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "11");
@@ -7687,17 +7693,10 @@ static void test_steppers(void)
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, speed), "18");
-    // The status bar says what Shift does while the pointer is on a button
-    prv_area(con, "sfxSpeed:plus", btn);
-    prv_move(con, btn[0] + 4, btn[1] + 4);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Shift+click: 8");
-    DTR_ASSERT(strstr(prv_js(con, "toolbar.toolTip.text"), "Higher speed") != NULL);
-
     // Play starts the sound and turns into Stop
-    prv_click_button(con, "sfxPlay:play");
+    prv_click_button(con, "sfxPlay");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "true");
-    prv_click_button(con, "sfxPlay:play");
+    prv_click_button(con, "sfxPlay");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
 
     // The music tab: the sound of the cell chosen, from empty
@@ -8417,6 +8416,522 @@ static void test_map_objects_pane(void)
     DTR_PASS();
 }
 
+/*
+ * The middle of a note's column on a part of the SFX tab's board: the `loop`, the `numbers`, a
+ * row of `rows`, or where the pitch or the volume `value` is on `pitches` or `volumes`
+ */
+static void prv_sfx_pos(dtr_console_t *con, const char *part, int note, int value, int pos[2])
+{
+    char        code[512];
+    const char *text;
+
+    snprintf(code,
+             sizeof(code),
+             "globalThis.sfxB = sfxLayout.sfxBoard(sfxLayout.sfxShell().board); "
+             "globalThis.sfxR = sfxB.%s; globalThis.sfxAt = { pitches: sfxView.pitchAt, "
+             "volumes: sfxView.volumeAt }.%s; globalThis.sfxY = sfxR.y + 4 + 12 * %d; "
+             "if (sfxAt) for (sfxY = sfxR.y; sfxAt(sfxR, sfxY) !== %d; sfxY++); "
+             "(sfxR.x + %d * sfxB.colW + 6) + ',' + sfxY",
+             part,
+             part,
+             value,
+             value,
+             note);
+    text   = prv_js(con, code);
+    pos[0] = SDL_atoi(text);
+    pos[1] = SDL_atoi(strchr(text, ',') + 1);
+}
+
+/** Drag a button over a part of the board, from one note and value to another */
+static void prv_sfx_drag(dtr_console_t *con,
+                         uint8_t        button,
+                         const char    *part,
+                         const int      from[2],
+                         const int      to[2])
+{
+    int pos[2];
+
+    prv_sfx_pos(con, part, from[0], from[1], pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, button, true);
+    prv_frames(con, 1);
+    prv_sfx_pos(con, part, to[0], to[1], pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_frames(con, 1);
+    prv_button(con, button, false);
+    prv_frames(con, 2);
+}
+
+#define SFX_PITCHES                                                                                \
+    "synth.get(st.sfxSel).notes.map((n) => n.pitch).join().replace(/(,0)+$/, '').replace(/^0$/, "  \
+    "'')"
+#define SFX_LOOP   "[synth.get(st.sfxSel).loopStart, synth.get(st.sfxSel).loopEnd].join()"
+#define SFX_SELECT "[st.sfxSelStart, st.sfxSelEnd, st.sfxNote, st.sfxField].join()"
+
+// The notes of a sound are drawn, with the brush, and cleared with the right button
+static void test_sfx_board(void)
+{
+    dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
+    const char    *note = "Object.values(synth.get(0).notes[4]).join()";
+    int            pos[2];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+
+    // BRUSH says what a press draws: its wave, its volume, its effect
+    prv_click_button(con, "sfxWave:3");
+    prv_click_button(con, "sfxVolume:6");
+    prv_click_button(con, "sfxEffect:2");
+    prv_frames(con, 1);
+    prv_sfx_pos(con, "pitches", 4, 60, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "60,3,6,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxDirty, st.sfxNote].join()"), "true,4");
+
+    // A drag leaves no note out, however fast it goes, and is one step back
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "pitches", (int[]){4, 60}, (int[]){8, 64});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "0,0,0,0,60,61,62,63,64");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "0,0,0,0,60");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+
+    // A line goes from where the press was to where it ends: what it passed over is as it was
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_sfx_pos(con, "pitches", 0, 40, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_sfx_pos(con, "pitches", 6, 70, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_frames(con, 1);
+    prv_sfx_pos(con, "pitches", 2, 50, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "40,45,50,0,60,61,62,63,64");
+
+    // Esc gives up the press that goes on, with what it drew
+    prv_sfx_pos(con, "pitches", 12, 60, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[12].pitch"), "60");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[12].pitch"), "0");
+
+    // The volumes: of the notes there are
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "volumes", (int[]){2, 3}, (int[]){4, 3});
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes.slice(0, 6).map((n) => n.volume).join()"),
+                      "6,6,3,0,3,6");
+
+    // Alt+click picks a note up into the brush
+    (void)prv_js(con, "st.sfxWave = 0; st.sfxVol = 1; st.sfxFx = 0; 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_sfx_pos(con, "pitches", 4, 30, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxWave, st.sfxVol, st.sfxFx, st.sfxOct].join()"),
+                      "3,3,2,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "60,3,3,2");
+
+    // The right button clears, and so does the left with the eraser
+    prv_sfx_drag(con, SDL_BUTTON_RIGHT, "pitches", (int[]){5, 60}, (int[]){7, 60});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "40,45,50,0,60,0,0,0,64");
+    prv_click_button(con, "sfxTools:erase");
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "pitches", (int[]){7, 30}, (int[]){9, 30});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "40,45,50,0,60");
+    // The line tool needs no key
+    prv_click_button(con, "sfxTools:line");
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "pitches", (int[]){10, 50}, (int[]){12, 54});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "40,45,50,0,60,0,0,0,0,0,50,52,54");
+
+    // A drag over the notes' values selects them; BRUSH then shows them and changes them
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "rows", (int[]){10, 3}, (int[]){12, 3});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_SELECT), "10,12,12,3");
+    prv_click_button(con, "sfxVolume:2");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes.slice(9, 13).map((n) => n.volume).join()"),
+                      "0,2,2,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxVol"), "3");
+    // A press alone selects none
+    prv_sfx_pos(con, "rows", 4, 0, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_SELECT), "-1,-1,4,0");
+
+    // The loop is a drag along its row; then its ends are dragged. A press alone makes none
+    prv_sfx_pos(con, "loop", 3, 0, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "0,0");
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "loop", (int[]){4, 0}, (int[]){12, 0});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "4,12");
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "loop", (int[]){12, 0}, (int[]){31, 0});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "4,31");
+    prv_sfx_drag(con, SDL_BUTTON_LEFT, "loop", (int[]){4, 0}, (int[]){2, 0});
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "2,31");
+    // ... its numbers in SOUND, and OFF and ON, which puts it round the sound
+    prv_click_button(con, "sfxLoopTo:minus");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "2,30");
+    prv_click_button(con, "sfxLoop:1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "0,0");
+    prv_click_button(con, "sfxLoop:0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "0,12");
+
+    // A name being typed ends with a press on the board, which draws nothing
+    prv_click_button(con, "sfxName");
+    prv_frames(con, 1);
+    prv_type(con, "pip");
+    prv_sfx_pos(con, "pitches", 20, 60, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sfxData.sfxNames[0], synth.get(0).notes[20].pitch].join()"),
+                      "pip,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The keys of the SFX tab: the piano, the cursor, the values and the loop
+static void test_sfx_keys(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+
+    // Letters write on every row, in the octave of KEYS, and go on
+    (void)prv_js(con, "st.sfxField = 4; 0");
+    prv_tap(con, SDL_SCANCODE_Z);
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_tap(con, SDL_SCANCODE_S);
+    prv_click_button(con, "sfxOctave:minus");
+    prv_frames(con, 1);
+    prv_click_button(con, "sfxKey:M");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "49,62,60");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxNote, synth.get(0).notes[0].volume].join()"), "3,5");
+
+    // A note written over one keeps its wave, its volume and its effect
+    (void)prv_js(con, "st.sfxWave = 4; st.sfxField = 0; 0");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_tap(con, SDL_SCANCODE_X);
+    DTR_ASSERT_EQ_STR(prv_js(con, "Object.values(synth.get(0).notes[0]).join()"), "51,0,5,0");
+
+    // Enter puts a rest in, Backspace takes a note out, Delete clears it
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "51,0,62,60");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxNote"), "2");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "51,62,60");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "51,0,60");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "51,62,60");
+
+    // Shift with the arrows selects, and what a key does is done to all of them
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_SELECT), "0,2,2,0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "52,63,61");
+    prv_tap(con, SDL_SCANCODE_0);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[synth.get(0).notes.slice(0, 4).map((n) => n.volume), st.sfxVol].join()"),
+        "0,0,0,0,5");
+    prv_tap(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[synth.get(0).notes.slice(0, 4).map((n) => n.waveform), st.sfxWave].join()"),
+        "1,1,1,0,4");
+    // Copied, and pasted at the cursor
+    prv_ctrl(con, SDL_SCANCODE_C);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_SELECT), "-1,-1,2,0");
+    prv_tap(con, SDL_SCANCODE_END);
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes.slice(29).map((n) => n.pitch).join()"),
+                      "0,52,63");
+
+    // A digit is the volume at the cursor and of the brush, or the value of the cursor's row
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_tap(con, SDL_SCANCODE_7);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[synth.get(0).notes[0].volume, st.sfxVol].join()"), "7,7");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[0].pitch"), "28");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(0).notes[0].waveform"), "6");
+
+    // The loop starts here, ends here with that note in it, and the same again takes it away
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_ctrl(con, SDL_SCANCODE_L);
+    DTR_ASSERT(strncmp(prv_js(con, SFX_LOOP), "1,", 2) == 0);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_L);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "1,3");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_L);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_LOOP), "0,0");
+
+    // Space plays it, and Shift+Space from the cursor on
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "true");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
+    (void)prv_js(con, "synth.set(0, synth.get(0).notes, 32, 0, 0); st.sfxNote = 9; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, synth.noteIdx(0) >= 9].join()"), "true,true");
+    // Another sound chosen: it stops
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, st.sfxPlaying].join()"), "1,false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// One history for all the sounds; a sound is copied, cleared, and heard in the music
+static void test_sfx_sounds(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            link[4];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_Z);
+    prv_click_row(con, "sfxList", 2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "2");
+    prv_tap(con, SDL_SCANCODE_X);
+
+    // Undo goes back to the sound each change was made to
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, sfxData.hasNotes(2)].join()"), "2,false");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, sfxData.hasNotes(0), st.msg].join()"),
+                      "0,false,Undo in sound 00");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sfxSel, synth.get(0).notes[0].pitch, "
+                             "synth.get(2).notes[1].pitch].join()"),
+                      "2,49,51");
+
+    // A copy goes to the next sound that is empty, which is chosen. One with a name is not
+    (void)prv_js(con, "sfxData.sfxNames[2] = 'two'; sfxData.sfxNames[3] = 'kept'; 0");
+    prv_ctrl(con, SDL_SCANCODE_D);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sfxSel, synth.get(4).notes[1].pitch, "
+                             "sfxData.sfxNames[4]].join()"),
+                      "4,51,");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.hasNotes(4)"), "false");
+
+    // Clear... in SOUND's menu asks first. Undone, the sound is back with its name
+    prv_click_row(con, "sfxList", 2);
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxSound:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxSound:more:menu:3");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.tabAskOpen()"), "true");
+    prv_click_button(con, "tabSure:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.hasNotes(2)"), "true");
+    prv_click_button(con, "sfxSound:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxSound:more:menu:3");
+    prv_frames(con, 2);
+    prv_click_button(con, "tabSure:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sfxData.hasNotes(2), sfxData.sfxNames[2]].join()"), "false,");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sfxData.hasNotes(2), sfxData.sfxNames[2]].join()"), "true,two");
+
+    // The music patterns that use the sound: heard in the first, and shown on their tab
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas.sfxUsedBy)"), "undefined");
+    (void)prv_js(con, "st.musPatterns[5].ch[1] = 2; st.musPatterns[7].ch[0] = 2; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxInPattern");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.current()"), "5");
+    prv_click_button(con, "sfxPlay");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.current()"), "-1");
+    prv_area(con, "sfxUsedBy", link);
+    prv_click(con, link[0] + 4, link[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "4,5");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What is one step back, when one change comes right after another
+static void test_sfx_steps(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            pos[2];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+
+    // A name typed, and the speed pressed with no Enter between them
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_type(con, "pip");
+    prv_click_button(con, "sfxSpeed:plus");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sfxData.sfxNames[0], synth.get(0).speed].join()"), "pip,17");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sfxData.sfxNames[0], synth.get(0).speed].join()"), "pip,16");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.sfxNames[0]"), "");
+
+    // The left button goes down in the frame the right one comes up. The line it draws leaves
+    // what the right cleared
+    (void)prv_js(con,
+                 "{ const d = synth.get(0); for (const i of [4, 10]) d.notes[i] = { pitch: 60, "
+                 "waveform: 0, volume: 5, effect: 0 }; synth.set(0, d.notes, 16, 0, 0); } "
+                 "st.sfxTool = 1; 0");
+    prv_sfx_pos(con, "pitches", 4, 60, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "0,0,0,0,0,0,0,0,0,0,60");
+    prv_sfx_pos(con, "pitches", 6, 50, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 3);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[4, 5, 6, 10].map((i) => synth.get(0).notes[i].pitch).join()"),
+                      "0,0,50,60");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[4, 5, 6, 10].map((i) => synth.get(0).notes[i].pitch).join()"),
+                      "0,0,0,60");
+
+    // All selected, the cursor is at the end: the selection goes on from there
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSelStart, st.sfxSelEnd].join()"), "0,30");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Run frames until some code says "true". Sound fades out in real time, whatever a frame takes
+static bool prv_until(dtr_console_t *con, const char *code)
+{
+    for (int32_t i = 0; i < 2000; ++i) {
+        if (strcmp(prv_js(con, code), "true") == 0) {
+            return true;
+        }
+        SDL_Delay(1);
+        prv_frames(con, 1);
+    }
+    return false;
+}
+
+// When a sound that plays stops, and when "keep playing" starts it again
+static void test_sfx_keep_playing(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_X);
+    (void)prv_js(con,
+                 "for (const i of [0, 1]) synth.set(i, synth.get(i).notes, 64, 0, 0); "
+                 "st.musPatterns[0].ch[1] = 1; st.musSel = 0; 0");
+    prv_click_button(con, "sfxTools:repeat");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRepeat, st.sfxPlaying].join()"), "true,true");
+    // It ended, and starts again
+    (void)prv_js(con,
+                 "globalThis.sfxPlays = 0; globalThis.sfxPlay0 = synth.play; "
+                 "synth.play = (...args) => { sfxPlays++; return sfxPlay0(...args); }; "
+                 "synth.stop(0); 0");
+    DTR_ASSERT(prv_until(con, "sfxPlays === 1"));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, synth.playing(0)].join()"), "true,true");
+
+    // Not on another tab, nor on coming back
+    prv_ctrl(con, SDL_SCANCODE_5);
+    (void)prv_js(con, "synth.stop(0); 0");
+    DTR_ASSERT(prv_until(con, "!synth.playing(0)"));
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, sfxPlays].join()"), "false,1");
+
+    // Music takes its place, and is left alone
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,0");
+    prv_ctrl(con, SDL_SCANCODE_4);
+    DTR_ASSERT(prv_until(con, "!synth.playing(0)"));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,0");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,-1");
+
+    // Undo goes to another sound: the one that played stops
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "true");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, st.sfxPlaying].join()"), "0,false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What has no room goes when the panel is dragged up over the SFX tab, and the rest still works
+static void test_sfx_small(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 9999; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['keysPane', 'soundPane'].map((id) => "
+                             "sfxLayout.sfxShell()[id].h).join()"),
+                      "0,0");
+    prv_tap(con, SDL_SCANCODE_Z);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[synth.get(0).notes[0].pitch, uikit.focus()].join()"), "49,");
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "No room for SOUND") != NULL);
+    (void)prv_js(con, "st.panelH = 112; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['keysPane', 'soundPane'].every((id) => "
+                             "sfxLayout.sfxShell()[id].h > 0)"),
+                      "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Each mouse button draws in a colour of its own, and the keys of the colours and the zoom
 static void test_sprite_two_colours(void)
 {
@@ -9083,6 +9598,12 @@ int main(void)
     DTR_RUN_TEST(test_cursor_stays_off_split_characters);
     DTR_RUN_TEST(test_move_lines_with_an_upward_selection);
     DTR_RUN_TEST(test_sfx_n_is_a_note);
+    DTR_RUN_TEST(test_sfx_board);
+    DTR_RUN_TEST(test_sfx_keys);
+    DTR_RUN_TEST(test_sfx_sounds);
+    DTR_RUN_TEST(test_sfx_steps);
+    DTR_RUN_TEST(test_sfx_keep_playing);
+    DTR_RUN_TEST(test_sfx_small);
     DTR_RUN_TEST(test_long_level_name_keeps_its_file);
     DTR_RUN_TEST(test_close_asks_and_save_all);
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);

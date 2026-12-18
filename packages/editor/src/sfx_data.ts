@@ -1,0 +1,288 @@
+// ─── The project's sounds ────────────────────────────────────────────────────
+//
+// The sounds are in the engine (synth.get and synth.set), their names here,
+// and both in the project's sfx.json. This module has the one chosen, every
+// change made to it, the history of those changes, and the file.
+//
+// The history is one for all the sounds: a step is a whole sound as it was,
+// with its name, and going back to it shows that sound.
+
+import { readText, writeText } from './fileio.js';
+import { status } from './helpers.js';
+import { pushAsset } from './live.js';
+import { files } from './project.js';
+import { SPEED_DEFAULT, SPEED_MAX, cloneSfx, emptySfx, lastNote, sameSfx } from './sfx_notes.js';
+import type { SfxData } from './sfx_notes.js';
+import { st } from './state.js';
+import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
+
+/** How many sounds a project has. */
+export const NUM_SFX = 64;
+
+/** The longest name a sound can be given here, in characters. */
+export const SFX_NAME_MAX = 12;
+
+/** The sounds' names, which only the editor uses. */
+export const sfxNames: string[] = new Array(NUM_SFX).fill('');
+
+/** A sound's number as the tab shows it. */
+export function sfxNumber(idx: number): string {
+    return `${idx}`.padStart(2, '0');
+}
+
+/** The pitches of each sound, as its row in SOUNDS draws them; null for one to be read again. */
+const pitches: (number[] | null)[] = new Array(NUM_SFX).fill(null);
+
+/** The pitch of each note of a sound, 0 for a rest. */
+export function sfxPitches(idx: number): number[] {
+    let have = pitches[idx];
+    if (!have) {
+        have = getSfx(idx).notes.map((note) => note.pitch);
+        pitches[idx] = have;
+    }
+    return have;
+}
+
+/** Whether a sound has a note. */
+export function hasNotes(idx: number): boolean {
+    return sfxPitches(idx).some((pitch) => pitch > 0);
+}
+
+/** A sound, as the engine has it. */
+export function getSfx(idx: number): SfxData {
+    const data = synth.get(idx);
+
+    if (!data) return emptySfx();
+    // One never set has no speed
+    data.speed = Math.min(Math.max(data.speed || SPEED_DEFAULT, 1), SPEED_MAX);
+    return data as SfxData;
+}
+
+/** Give the engine a sound, here and in the game that plays. */
+function putSfx(idx: number, data: SfxData): void {
+    synth.set(idx, data.notes, data.speed, data.loopStart, data.loopEnd);
+    pitches[idx] = null;
+    st.sfxDirty = true;
+    pushAsset('sfx');
+}
+
+// ─── Changes, and their history ──────────────────────────────────────────────
+
+/** A sound as it was before a change, or before one was taken back. */
+export interface SfxStep {
+    slot: number;
+    data: SfxData;
+    name: string;
+}
+
+/** How many steps can be taken back. */
+const STEPS_MAX = 100;
+
+/** The sound as it was before the change that goes on: a drag, or a name being typed. */
+let before: SfxStep | null = null;
+
+function stepOf(slot: number): SfxStep {
+    return { slot, data: cloneSfx(getSfx(slot)), name: sfxNames[slot] };
+}
+
+/** Whether a sound is no longer as a step has it. */
+function differs(step: SfxStep): boolean {
+    return sfxNames[step.slot] !== step.name || !sameSfx(getSfx(step.slot), step.data);
+}
+
+/** End the change that goes on: it is one step back, if it changed anything. */
+export function settleSfx(): void {
+    const step = before;
+
+    before = null;
+    if (!step || !differs(step)) return;
+    st.sfxUndoStack.push(step);
+    if (st.sfxUndoStack.length > STEPS_MAX) st.sfxUndoStack.shift();
+    st.sfxRedoStack = [];
+}
+
+/** Give the change that goes on up: the sound is as it was before it. */
+export function revertSfx(): void {
+    const step = before;
+
+    before = null;
+    if (step && differs(step)) putStep(step);
+}
+
+/**
+ * Change the sound chosen as part of what goes on, which settleSfx ends. With
+ * `fresh` the change is made to the sound as it was before that began, as for
+ * a line that follows the pointer.
+ */
+export function strokeSfx(change: (data: SfxData) => void, fresh = false): void {
+    if (before && before.slot !== st.sfxSel) settleSfx();
+    if (!before) before = stepOf(st.sfxSel);
+    const now = getSfx(st.sfxSel);
+    const data = cloneSfx(fresh ? before.data : now);
+    change(data);
+    if (!sameSfx(data, now)) putSfx(st.sfxSel, data);
+}
+
+/** Change the sound chosen as a step of its own. */
+export function editSfx(change: (data: SfxData) => void): void {
+    settleSfx();
+    strokeSfx(change);
+    settleSfx();
+}
+
+/** Name the sound chosen, as part of what goes on: a name is typed letter by letter. */
+export function nameSfx(name: string): void {
+    if (before && before.slot !== st.sfxSel) settleSfx();
+    if (sfxNames[st.sfxSel] === name) return;
+    if (!before) before = stepOf(st.sfxSel);
+    sfxNames[st.sfxSel] = name;
+    st.sfxDirty = true;
+    pushAsset('sfx');
+}
+
+/** Replace a sound and its name, as a step of its own, and choose it. */
+export function replaceSfx(slot: number, data: SfxData, name: string): void {
+    settleSfx();
+    before = stepOf(slot);
+    sfxNames[slot] = name;
+    putSfx(slot, cloneSfx(data));
+    chooseSfx(slot);
+    settleSfx();
+}
+
+/** Make a sound what a step has. */
+function putStep(step: SfxStep): void {
+    sfxNames[step.slot] = step.name;
+    putSfx(step.slot, step.data);
+    chooseSfx(step.slot);
+}
+
+/** Take the last change back, or make it again, on the sound it was made to. */
+function stepHistory(from: SfxStep[], to: SfxStep[], done: string): void {
+    const step = from.pop();
+
+    if (!step) {
+        status(`Nothing to ${done.toLowerCase()}`);
+        return;
+    }
+    const elsewhere = step.slot !== st.sfxSel;
+    to.push(stepOf(step.slot));
+    putStep(step);
+    status(elsewhere ? `${done} in sound ${sfxNumber(step.slot)}` : done);
+}
+
+export function undoSfx(): void {
+    settleSfx();
+    stepHistory(st.sfxUndoStack, st.sfxRedoStack, 'Undo');
+}
+
+export function redoSfx(): void {
+    settleSfx();
+    stepHistory(st.sfxRedoStack, st.sfxUndoStack, 'Redo');
+}
+
+/** Forget the history: the sounds were read again from the disk. */
+export function clearSfxHistory(): void {
+    before = null;
+    st.sfxUndoStack = [];
+    st.sfxRedoStack = [];
+}
+
+/** Choose a sound to work on. */
+export function chooseSfx(slot: number): void {
+    if (slot === st.sfxSel || slot < 0 || slot >= NUM_SFX) return;
+    st.sfxSel = slot;
+    st.sfxSelStart = -1;
+    st.sfxSelEnd = -1;
+}
+
+/** The first empty sound after the one chosen, or before it, or -1. */
+export function freeSfx(): number {
+    for (let i = 1; i < NUM_SFX; i++) {
+        const slot = (st.sfxSel + i) % NUM_SFX;
+        if (!hasNotes(slot) && !sfxNames[slot]) return slot;
+    }
+    return -1;
+}
+
+/** The music patterns that play a sound. */
+export function patternsWith(idx: number): number[] {
+    const found: number[] = [];
+
+    st.musPatterns?.forEach((pattern, at) => {
+        if (pattern.ch.includes(idx)) found.push(at);
+    });
+    return found;
+}
+
+// ─── The file ────────────────────────────────────────────────────────────────
+
+/** Write every sound to sfx.json, or to another path. `quiet` says nothing when it went well. */
+export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
+    if (refuseSave(path)) return false;
+    const all = [];
+    for (let i = 0; i < NUM_SFX; i++) {
+        const data = getSfx(i);
+        const { speed, loopStart, loopEnd } = data;
+        // A sound that is as a new one is (no notes, the default speed, no loop, no name) is not saved
+        const plain = speed === SPEED_DEFAULT && !loopStart && !loopEnd && !sfxNames[i];
+        if (plain && lastNote(data) < 0) continue;
+        const entry: any = {
+            i,
+            n: data.notes.map((note) => [note.pitch, note.waveform, note.volume, note.effect]),
+            s: speed,
+            ls: loopStart,
+            le: loopEnd,
+        };
+        if (sfxNames[i]) entry.nm = sfxNames[i];
+        all.push(entry);
+    }
+    const ok = writeText(path, JSON.stringify(all));
+    if (ok && path === files.sfx) st.sfxDirty = false;
+    if (!quiet || !ok) status(ok ? 'SFX saved' : 'SFX save failed');
+    return ok;
+}
+
+/**
+ * Read the sounds from disk: during _init, and again when the file changes on
+ * disk, which replaces every sound (replace). false if it could not be read:
+ * a file that is there but is not a list of sounds is then not saved over.
+ */
+export function loadSfxFromDisk(replace = false): boolean {
+    clearUnloaded(files.sfx);
+    const json = readText(files.sfx);
+    if (json === undefined) return false;
+    let all;
+    try {
+        // An empty file holds no sounds, and nothing to lose
+        all = json.trim() === '' ? [] : JSON.parse(json);
+    } catch {
+        all = null;
+    }
+    if (!Array.isArray(all)) {
+        markUnloaded(files.sfx);
+        status(`Bad ${files.sfx}: the editor will not save over it`, 8);
+        return false;
+    }
+    if (replace) {
+        const empty = emptySfx();
+        for (let i = 0; i < NUM_SFX; i++) {
+            synth.set(i, empty.notes, empty.speed, empty.loopStart, empty.loopEnd);
+            sfxNames[i] = '';
+        }
+    }
+    for (const entry of all) {
+        if (!entry || !Array.isArray(entry.n) || !Number.isInteger(entry.i)) continue;
+        if (entry.i < 0 || entry.i >= NUM_SFX) continue;
+        const notes = [];
+        for (let n = 0; n < 32; n++) {
+            const src = Array.isArray(entry.n[n]) ? entry.n[n] : [0, 0, 0, 0];
+            notes.push({ pitch: src[0], waveform: src[1], volume: src[2], effect: src[3] });
+        }
+        synth.set(entry.i, notes, entry.s, entry.ls, entry.le);
+        // A name that is not text is no name
+        if (typeof entry.nm === 'string' && entry.nm) sfxNames[entry.i] = entry.nm;
+    }
+    pitches.fill(null);
+    return true;
+}

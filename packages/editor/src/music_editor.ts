@@ -293,18 +293,22 @@ function followPlayer() {
     st.musPlaying = cur >= 0;
 }
 
-function startMusic() {
+/** Play the music from a pattern on: the one chosen, or another tab's. */
+export function startMusic(from = st.musSel) {
+    // The SFX tab's sound would play on over it, on a channel the music may use
+    if (st.sfxPlaying) synth.stop(0);
+    st.sfxPlaying = false;
     syncMusic();
     applyMute();
-    if (!mus.play(st.musSel)) {
+    if (!mus.play(from)) {
         status('Pattern empty');
         return;
     }
     followPlayer();
-    status(`Playing pattern ${st.musSel}`);
+    status(`Playing pattern ${from}`);
 }
 
-function stopMusic() {
+export function stopMusic() {
     mus.stop();
     st.musPlaying = false;
     status('Stopped');

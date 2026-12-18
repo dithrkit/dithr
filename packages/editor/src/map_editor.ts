@@ -26,7 +26,7 @@ import { bodyRect, fillRect, inRect } from './layout.js';
 import type { Shell } from './layout.js';
 import { currentLevelFile, setLevelFile } from './levels.js';
 import { pushAsset } from './live.js';
-import { askMap, askName, askSure } from './map_ask.js';
+import { askMap, askName, askSure } from './tab_ask.js';
 import {
     MAP_NAME_MAX,
     NEW_MAP_SIZE,

@@ -12,7 +12,7 @@
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs, `toolbar` their tool buttons,
-// `hints` the hint line of the status bar. `mapAsk` is what the map tab asks (map_ask.ts), and
+// `hints` the hint line of the status bar. `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -32,7 +32,9 @@ import {
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import { musNames } from "../../packages/editor/src/music_editor.js";
 import { files } from "../../packages/editor/src/project.js";
-import { loadSfxFromDisk } from "../../packages/editor/src/sfx_editor.js";
+import * as sfxData from "../../packages/editor/src/sfx_data.js";
+import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
+import * as sfxView from "../../packages/editor/src/sfx_view.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
@@ -43,7 +45,7 @@ import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
-import * as mapAsk from "../../packages/editor/src/map_ask.js";
+import * as tabAsk from "../../packages/editor/src/tab_ask.js";
 import { mapHist } from "../../packages/editor/src/map_history.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
@@ -112,11 +114,14 @@ Object.assign(globalThis, {
     settleSprites,
     musNames,
     files,
-    loadSfxFromDisk,
+    loadSfxFromDisk: sfxData.loadSfxFromDisk,
+    sfxData,
+    sfxLayout,
+    sfxView,
     uikit,
     fileio,
     fileOps,
-    mapAsk,
+    tabAsk,
     mapFiles,
     mapHist,
     mapObjects,

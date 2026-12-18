@@ -1,10 +1,12 @@
-// ─── What the map tab asks ───────────────────────────────────────────────────
+// ─── What a tab asks ─────────────────────────────────────────────────────────
 //
-// The pop-ups of the MAPS and LAYERS panes: a name, a map's name and size,
-// and whether to delete. What is to be done with the answer comes with the
-// question. One is open at a time, over the tab.
+// The pop-ups of the panes: a name, a map's name and size, and whether to
+// delete or to clear something. What is to be done with the answer comes with
+// the question. One is open at a time, over the tab that asks; showing another
+// tab drops it.
 
 import { MAP_SIZE_MAX } from './map_files.js';
+import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
 /** What is asked: for a name, with a size or without, or before a delete. */
@@ -24,21 +26,30 @@ interface FormAsk {
     start: boolean;
     run: (name: string, w: number, h: number) => string;
 }
-type MapAsk = { form: FormAsk } | { sure: string; run: () => void };
+type TabAsk = { form: FormAsk } | { sure: string; go: string; run: () => void };
 
-let open: MapAsk | null = null;
+let open: TabAsk | null = null;
+
+/** The tab that asks. */
+let askedOn = -1;
+
+function openAsk(ask: TabAsk): void {
+    open = ask;
+    askedOn = st.activeTab;
+}
 
 /** The pop-up's width, and the label of its rows. */
 const POP_W = 290;
 const LABEL_W = 48;
 
 /** The fields, in the order Tab goes through them: the controls that have the keys. */
-const NAME_ID = 'mapAsk:name';
-const WIDE_ID = 'mapAsk:w';
-const TALL_ID = 'mapAsk:h';
+const NAME_ID = 'tabAsk:name';
+const WIDE_ID = 'tabAsk:w';
+const TALL_ID = 'tabAsk:h';
 
-/** Whether the map tab is asking something: the keys are the question's. */
-export function mapAskOpen(): boolean {
+/** Whether the tab shown is asking something: the keys are the question's. */
+export function tabAskOpen(): boolean {
+    if (askedOn !== st.activeTab) open = null;
     return open !== null;
 }
 
@@ -49,8 +60,8 @@ export function shownForm(): { name: string; w: number; h: number; error: string
     return { name, w: size?.w ?? 0, h: size?.h ?? 0, error };
 }
 
-/** Drop the question, as when the tab is left. */
-export function cancelMapAsk(): void {
+/** Drop the question. */
+export function cancelTabAsk(): void {
     open = null;
 }
 
@@ -61,19 +72,19 @@ export function askName(
     max: number,
     run: (name: string) => string,
 ): void {
-    open = {
+    openAsk({
         form: { title, go: 'RENAME', name, max, note: '', error: '', start: true, run },
-    };
+    });
 }
 
 /** Ask for a map's name and size. */
 export function askMap(form: Omit<FormAsk, 'error' | 'start'>): void {
-    open = { form: { ...form, error: '', start: true } };
+    openAsk({ form: { ...form, error: '', start: true } });
 }
 
-/** Ask before something is deleted; `run` deletes it. */
-export function askSure(text: string, run: () => void): void {
-    open = { sure: text, run };
+/** Ask before something is deleted or cleared, as the button `go` says; `run` does it. */
+export function askSure(text: string, run: () => void, go = 'DELETE'): void {
+    openAsk({ sure: text, go, run });
 }
 
 /**
@@ -119,7 +130,7 @@ function drawForm(form: FormAsk): void {
         nextField(form, key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? -1 : 1);
     }
     const res = kit.popup(
-        'mapAsk',
+        'tabAsk',
         form.title,
         POP_W,
         inside + kit.size.title + kit.size.inner + 1,
@@ -168,10 +179,10 @@ function drawForm(form: FormAsk): void {
             kit.label({ x: body.x, y: foot, w: noX - body.x - 4, h: high }, form.error, {
                 kind: 'error',
             });
-            if (kit.button('mapAsk:cancel', { x: noX, y: foot, w: noW, h: high }, 'CANCEL').pressed)
+            if (kit.button('tabAsk:cancel', { x: noX, y: foot, w: noW, h: high }, 'CANCEL').pressed)
                 quit = true;
             if (
-                kit.button('mapAsk:go', { x: goX, y: foot, w: goW, h: high }, form.go, {
+                kit.button('tabAsk:go', { x: goX, y: foot, w: goW, h: high }, form.go, {
                     kind: 'accent',
                 }).pressed
             ) {
@@ -188,7 +199,7 @@ function drawForm(form: FormAsk): void {
 }
 
 /** Draw the question that is open, over the tab, and take its answer. */
-export function drawMapAsk(): void {
+export function drawTabAsk(): void {
     const ask = open;
 
     if (!ask) return;
@@ -196,7 +207,7 @@ export function drawMapAsk(): void {
         drawForm(ask.form);
         return;
     }
-    const answer = kit.ask('mapSure', ask.sure, ['CANCEL', { label: 'DELETE', kind: 'danger' }]);
+    const answer = kit.ask('tabSure', ask.sure, ['CANCEL', { label: ask.go, kind: 'danger' }]);
     if (answer === null) return;
     open = null;
     if (answer === 1) ask.run();

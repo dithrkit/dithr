@@ -249,6 +249,21 @@ js_dev_move_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewBool(ctx, dtr_map_level_move_layer(cart->maps[cart->current_map], from, to));
 }
 
+// dev.playSfx(idx, note, channel) — play one of the editor's sounds from a note on
+static JSValue js_dev_play_sfx(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+    return JS_NewBool(ctx,
+                      dtr_synth_sfx_play_from(con->synth,
+                                              con->audio,
+                                              dtr_api_opt_int(ctx, argc, argv, 0, -1),
+                                              dtr_api_opt_int(ctx, argc, argv, 2, 0),
+                                              dtr_api_opt_int(ctx, argc, argv, 1, 0)));
+}
+
 // dev.fileChanges(now) — project files changed on disk since the last call;
 // now looks at once instead of using the host's last look
 static JSValue
@@ -865,6 +880,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
+    JS_CFUNC_DEF("playSfx", 2, js_dev_play_sfx),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
     JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),
     JS_CFUNC_DEF("moveFile", 2, js_dev_move_file),

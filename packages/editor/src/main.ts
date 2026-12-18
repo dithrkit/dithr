@@ -72,9 +72,11 @@ import { filesChanged, filesFocused } from './files_pane.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
-import { cancelMapAsk, drawMapAsk, mapAskOpen } from './map_ask.js';
+import { cancelTabAsk, drawTabAsk, tabAskOpen } from './tab_ask.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
-import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk } from './sfx_editor.js';
+import { loadSfxFromDisk } from './sfx_data.js';
+import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
+import { followSfx } from './sfx_play.js';
 import { updateMusicEditor, drawMusicEditor, loadMusFromDisk, syncMusic } from './music_editor.js';
 
 import { markUnloaded, unloadedPaths } from './unloaded.js';
@@ -266,12 +268,13 @@ export function _save() {
         sfxSel: st.sfxSel,
         sfxNote: st.sfxNote,
         sfxField: st.sfxField,
-        sfxSpeed: st.sfxSpeed,
+        sfxOct: st.sfxOct,
+        sfxTool: st.sfxTool,
+        sfxHear: st.sfxHear,
+        sfxRepeat: st.sfxRepeat,
         sfxWave: st.sfxWave,
         sfxVol: st.sfxVol,
         sfxFx: st.sfxFx,
-        sfxListScroll: st.sfxListScroll,
-        sfxScrollX: st.sfxScrollX,
         musPatterns: st.musPatterns,
         musSel: st.musSel,
         musCol: st.musCol,
@@ -356,12 +359,13 @@ export function _restore(s: any): void {
     st.sfxSel = s.sfxSel || 0;
     st.sfxNote = s.sfxNote || 0;
     st.sfxField = s.sfxField || 0;
-    st.sfxSpeed = s.sfxSpeed || 16;
+    st.sfxOct = s.sfxOct ?? 2;
+    st.sfxTool = s.sfxTool || 0;
+    st.sfxHear = s.sfxHear ?? true;
+    st.sfxRepeat = s.sfxRepeat || false;
     st.sfxWave = s.sfxWave || 0;
-    st.sfxVol = s.sfxVol || 5;
+    st.sfxVol = s.sfxVol ?? 5;
     st.sfxFx = s.sfxFx || 0;
-    st.sfxListScroll = s.sfxListScroll || 0;
-    st.sfxScrollX = s.sfxScrollX || 0;
     st.musPatterns = s.musPatterns || null;
     st.musSel = s.musSel || 0;
     st.musCol = s.musCol || 0;
@@ -436,6 +440,7 @@ function updateEditor(dt: number): void {
     takeMessages();
     syncPanel();
     syncMusic();
+    followSfx(st.activeTab === TAB_SFX);
     checkFiles();
     autosave();
     updateGameKeys();
@@ -445,7 +450,7 @@ function updateEditor(dt: number): void {
     // A question of the editor's own comes before one of a tab's
     const asked = closeAskOpen() || conflictOpen() || newColorsOpen();
     if (fileOpOpen() && (asked || st.activeTab !== TAB_CODE)) cancelFileOp();
-    if (mapAskOpen() && (asked || st.activeTab !== TAB_MAP)) cancelMapAsk();
+    if (tabAskOpen() && asked) cancelTabAsk();
     // A question about a file changed on disk takes the keyboard until answered
     if (closeAskOpen()) {
         updateCloseAsk();
@@ -460,8 +465,8 @@ function updateEditor(dt: number): void {
         return;
     }
     // The FILES pane asks for a name, or about a delete: its keys are taken where it is drawn
-    // So does the map tab, for a map or a layer
-    if (fileOpOpen() || mapAskOpen()) return;
+    // So do the other tabs, for a map, a layer or a sound
+    if (fileOpOpen() || tabAskOpen()) return;
 
     // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
     if (updateSettingsKeys()) return;
@@ -511,7 +516,7 @@ function updateEditor(dt: number): void {
         return;
     }
     if (st.activeTab === TAB_SFX) {
-        updateSfxEditor(dt);
+        updateSfxEditor();
         return;
     }
     if (st.activeTab === TAB_MUSIC) {
@@ -555,7 +560,7 @@ function drawEditorScreen(): void {
     } else if (st.activeTab === TAB_MAP) {
         drawMapEditor(covered);
     } else if (st.activeTab === TAB_SFX) {
-        drawSfxEditor();
+        drawSfxEditor(covered);
     } else if (st.activeTab === TAB_MUSIC) {
         drawMusicEditor();
     } else {
@@ -578,7 +583,7 @@ function drawEditorScreen(): void {
     else if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();
     else if (fileOpOpen()) drawFileOp();
-    else if (mapAskOpen()) drawMapAsk();
+    else if (tabAskOpen()) drawTabAsk();
     // The tip of the shell's control under the pointer, over everything
     kit.end();
 }
@@ -800,49 +805,50 @@ function drawHelpOverlay() {
         }
     } else if (st.activeTab === TAB_SFX) {
         const left = [
-            '── Note Input ──',
-            'Z-M         Piano keys',
-            '             Z=C S=C# X=D ...',
+            '── Notes ──',
+            'Z X C V B N M  The white keys',
+            'S D G H J   The black keys',
             '[/]         Octave down/up',
-            'W           Cycle waveform',
-            'E           Cycle effect',
-            '1-8         Set volume (vol row)',
-            'Delete      Clear note/sel',
-            'Sh+Up/Down  Nudge value +/-',
+            'Enter       Put a rest in',
+            'Backspace   Take the note out',
+            'Delete      Clear the note',
+            '0-7         Volume, or the value in the row',
+            'W / E       Next wave / effect',
+            'Sh+Up/Down  Change the value',
+            `${MOD}+Sh+Up/Dn Notes up/down a step`,
             '',
-            '── Navigation ──',
-            'Left/Right  Prev/next note',
-            'Sh+Left/Rt  Extend selection',
-            'Up/Down     Prev/next field',
-            'Tab         Cycle field',
+            '── Moving about ──',
+            'Arrows      Move the cursor',
+            'Sh+Left/Rt  Select notes',
+            `${MOD}+A      Select them all`,
+            'Esc         Select none',
             'Home/End    First/last note',
-            `${MOD}+Up/Dn  Prev/next SFX`,
-            'Scroll      List / grid scroll',
+            'Tab         Next row',
+            `${MOD}+Up/Dn  The sound before/after`,
         ];
         const right = [
-            '── Playback ──',
+            '── The mouse ──',
+            'Left/right  Draw / clear',
+            'Shift+drag  Draw a line',
+            'Alt+click   Pick up a note',
+            'Drag above  Select, or set the loop',
+            '',
+            '── The sound ──',
             'Space       Play / stop',
+            'Shift+Space Play from the cursor',
+            '-/=         Speed down/up: lower is faster',
+            `${MOD}+L      Loop starts here`,
+            `${MOD}+Sh+L   Loop ends here`,
+            'F2          Name it',
+            `${MOD}+D      Duplicate it`,
+            `${MOD}+Sh+E   Export a WAV`,
             '',
             '── Edit ──',
             `${MOD}+Z      Undo`,
             `${MOD}+Y      Redo`,
-            `${MOD}+A      Select all notes`,
-            `${MOD}+C      Copy (sel/SFX)`,
-            `${MOD}+V      Paste (sel/SFX)`,
-            `${MOD}+D      Duplicate SFX`,
-            'Mouse drag  Paint pitch graph',
-            `${MOD}+Sh+\u2191/\u2193 Transpose sel`,
-            '',
-            '── File ──',
-            `${MOD}+S      Save SFX to disk`,
+            `${MOD}+C / V  Copy / paste notes, or the sound`,
+            `${MOD}+S      Save`,
             `${MOD}+Sh+S   Save all`,
-            `${MOD}+Sh+E   Export WAV`,
-            '',
-            '── Settings ──',
-            '-/=         Speed down/up',
-            `${MOD}+L      Set loop start`,
-            `${MOD}+Sh+L   Set loop end`,
-            'F2          Rename SFX',
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)

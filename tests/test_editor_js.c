@@ -167,7 +167,7 @@ static void test_music_editor(void)
 
 static void test_sfx_editor(void)
 {
-    prv_run_js_test("test_sfx_editor.js");
+    prv_run_js_test_with("test_sfx_editor.js", "sfx_notes");
     DTR_PASS();
 }
 

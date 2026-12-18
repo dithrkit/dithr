@@ -1554,6 +1554,21 @@ static void test_synth_plays_on_device(void)
     }
     DTR_ASSERT(note > 0);
 
+    // From a note on: also one before the loop, which synth.play starts at, or after it
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "synth.set(1, Array.from({length: 32}, () => "
+                             "({pitch: 49, waveform: 0, volume: 7})), 32, 8, 12)"));
+    DTR_ASSERT(dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 0, 3));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), 3);
+    DTR_ASSERT(dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 0, 31));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), 31);
+    prv_eval_void(tc, "synth.play(1, 0)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), 8);
+    DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 0, 32));
+    DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 64, 0, 0));
+    DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 4, 0));
+    DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, NULL, 1, 0, 0));
+
     prv_eval_void(tc, "synth.stop()");
     prv_release_synth(tc);
     dtr_audio_destroy(tc->con.audio);
@@ -1584,6 +1599,7 @@ static void test_synth_without_device(void)
     prv_eval_void(tc, "synth.playNote(49, 0, 7, 0, 4)");
     DTR_ASSERT(!prv_eval_bool(tc, "synth.playing(0)"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), -1);
+    DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 0, 0, 0));
 
     prv_release_synth(tc);
     dtr_audio_destroy(tc->con.audio);
