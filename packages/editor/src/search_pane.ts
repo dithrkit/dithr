@@ -10,27 +10,42 @@
 // Three switches beside the field: match case (Aa), whole word (ab) and
 // regular expression (.*).
 //
+// An arrow at the field's left opens a second field, for what the matches
+// are replaced with. While it is open each line of the list shows what it
+// becomes, a button on the line under the pointer replaces that line's
+// matches, Enter in the field replaces the match the code has chosen and
+// goes on, and ALL (Mod+Enter) replaces every match in every file. Nothing
+// is written: a replacement is an edit, undone as one, and a file that was
+// not open is opened with it.
+//
 // A file that is open is searched as it is in the editor, edits and all; the
 // others as they are on disk. The search runs a moment after what it looks
 // for or a file last changed, not every frame, and stops at MOST matches.
 
 import { st } from './state.js';
 import { MATCHBG } from './config.js';
-import { openFile, selOrdered } from './buffer.js';
+import { keptFor, openFile, pushUndo, selOrdered } from './buffer.js';
+import { askFirst } from './file_ops.js';
 import { readText, writeStamp } from './fileio.js';
 import { filesStamp, projectFiles } from './files_pane.js';
-import { clamp, ensureVisible, resetBlink, snapCol, status } from './helpers.js';
+import { MOD_NAME, clamp, ensureVisible, modKey, resetBlink, snapCol, status } from './helpers.js';
 import {
+    Change,
+    ChangeMark,
     Hit,
+    LINE_MOST,
     LineHits,
     Query,
     compile,
     context,
     lineHits,
+    preview,
+    replaceLine,
     searchLines,
     stepHit,
     wrapRows,
 } from './search_text.js';
+import { hasConflict } from './save.js';
 import { SEARCH_FIELD, SIDE_SEARCH, showSide, sideHead } from './side.js';
 import * as kit from './uikit/index.js';
 
@@ -49,7 +64,8 @@ interface Row {
     part: number;
     parts: number;
     text: string;
-    marks: Hit[];
+    /** The matches on it; with a replacement, what goes and what comes. */
+    marks: (Hit & { kind?: ChangeMark['kind'] })[];
 }
 
 /** The most matches found in all, and in one file. */
@@ -69,8 +85,16 @@ const LOCK_FILE = /(^|\/)package-lock\.json$/;
 /** Between the list's edge and a row's text. */
 const PAD = 2;
 
+/** The field for what the matches are replaced with. */
+const REPLACE_FIELD = 'search:replace';
+
 /** What is looked for. */
 const query: Query = { text: '', matchCase: false, word: false, regex: false };
+
+/** The replace field shows, what is in it, and whether the new text takes the case of the old. */
+let replaceOpen = false;
+let replaceText = '';
+let keepCase = false;
 
 /** What the last search found, why it found nothing, and whether it stopped at MOST. */
 let results: FileHits[] = [];
@@ -100,8 +124,36 @@ let rows: Row[] = [];
 let rowsFor = '';
 let rowsStale = true;
 
-/** The field had the keys when something came to lie over the pane. */
-let held = false;
+/** The field that had the keys when something came to lie over the pane. */
+let held: string | null = null;
+/** Whether ALL asked its question in this frame, which is drawn after the pane. */
+let asking = false;
+
+/** The arrow that opens the replace field, and the one that shuts it. */
+const MORE_ICON: kit.Icon = [
+    [4, 3, 2],
+    [4, 4, 3],
+    [4, 5, 4],
+    [4, 6, 5],
+    [4, 7, 4],
+    [4, 8, 3],
+    [4, 9, 2],
+];
+const LESS_ICON: kit.Icon = [
+    [2, 5, 8],
+    [3, 6, 6],
+    [4, 7, 4],
+    [5, 8, 2],
+];
+/** Two arrows, one each way: replace this line's matches. */
+const SWAP_ICON: kit.Icon = [
+    [7, 2, 1],
+    [2, 3, 7],
+    [7, 4, 1],
+    [3, 6, 1],
+    [3, 7, 7],
+    [3, 8, 1],
+];
 
 /** The matches in the file shown, line by line, and what they were found for. */
 let marks: Hit[][] = [];
@@ -112,7 +164,15 @@ function queryKey(): string {
     return JSON.stringify(query);
 }
 
-/** The lines of a file: as the editor has them if it is open, else as on disk. */
+/** What a match is replaced with, and how. */
+function change(): Change {
+    return { text: replaceText, regex: query.regex, keepCase };
+}
+
+/**
+ * The lines of a file as the editor has them, or as opening it would show
+ * them: the text on disk, or the edits kept for it from last time.
+ */
 function linesOf(path: string): readonly string[] | null {
     if (path === st.fname) return st.buf;
     const open = st.openFiles.find((file) => file.path === path);
@@ -120,10 +180,12 @@ function linesOf(path: string): readonly string[] | null {
     let lines = onDisk.get(path);
     if (lines === undefined) {
         const text = readText(path);
-        lines =
-            text === undefined || text.includes('\0')
-                ? null
-                : text.replace(/\r\n/g, '\n').split('\n');
+        if (text === undefined || text.includes('\0')) {
+            lines = null;
+        } else {
+            const kept = keptFor(path, text);
+            lines = (kept && !kept.stale ? kept.text : text).replace(/\r\n/g, '\n').split('\n');
+        }
         onDisk.set(path, lines);
     }
     return lines;
@@ -225,12 +287,20 @@ function numChars(): number {
 
 /** Make the rows of the list, for lines of `chars` characters. */
 function makeRows(chars: number): void {
+    // With the replace field open a line shows what it becomes
+    const re = replaceOpen ? compile(query) : null;
+
     rows = [];
     results.forEach((file, at) => {
         rows.push({ file: at, entry: -1, part: 0, parts: 1, text: '', marks: [] });
         if (shut.has(file.path)) return;
         file.found.forEach((line, entry) => {
-            const shown = context(line.text, line.hits, chars * LINE_ROWS);
+            const shown: { text: string; marks: Row['marks'] } =
+                re instanceof RegExp && line.text.length <= LINE_MOST
+                    ? (({ text, marks }) => context(text, marks, chars * LINE_ROWS))(
+                          preview(re, line.text, change()),
+                      )
+                    : context(line.text, line.hits, chars * LINE_ROWS);
             const pieces = wrapRows(shown.text, chars, LINE_ROWS);
             const parts = pieces.length;
             for (let part = 0; part < parts; part++) {
@@ -248,7 +318,11 @@ function makeRows(chars: number): void {
                         .filter((hit) => hit.x < to && hit.x + hit.len > from)
                         .map((hit) => {
                             const x = Math.max(hit.x, from);
-                            return { x: x - from, len: Math.min(hit.x + hit.len, to) - x };
+                            return {
+                                ...hit,
+                                x: x - from,
+                                len: Math.min(hit.x + hit.len, to) - x,
+                            };
                         }),
                 });
             }
@@ -309,9 +383,9 @@ function showing(): boolean {
     return !st.sideShut && st.sideTab === SIDE_SEARCH;
 }
 
-/** Whether the pane's field has the keys. */
+/** Whether one of the pane's fields has the keys. */
 export function searchFocused(): boolean {
-    return kit.focus() === SEARCH_FIELD;
+    return kit.focus() === SEARCH_FIELD || kit.focus() === REPLACE_FIELD;
 }
 
 /** Whether there is something to step through: F3 is the pane's then. */
@@ -324,9 +398,21 @@ export function searchFor(text: string): void {
     query.text = text;
 }
 
+/** Replace with a text, as typing it in the replace field does; the field shows. */
+export function replaceWith(text: string): void {
+    replaceOpen = true;
+    replaceText = text;
+    rowsStale = true;
+}
+
 /** What is looked for, and how. */
 export function searchQuery(): Query {
     return { ...query };
+}
+
+/** What the matches are replaced with, how, and whether the replace field shows. */
+export function searchChange(): Change & { open: boolean } {
+    return { ...change(), open: replaceOpen };
 }
 
 /**
@@ -337,12 +423,19 @@ export function searchFound(): { matches: number; files: string[]; error: string
     return { matches: total, files: results.map((file) => file.path), error };
 }
 
-/** Show the pane and give its field the keys, looking for what the code has chosen (Mod+Shift+F). */
-export function openSearch(): void {
+/**
+ * Show the pane and give its field the keys, looking for what the code has
+ * chosen (Mod+F); with `replace` the replace field shows too (Mod+H).
+ */
+export function openSearch(replace = false): void {
     const sel = selOrdered();
 
     if (sel && sel.a.y === sel.b.y && sel.b.x > sel.a.x) {
         searchFor(st.buf[sel.a.y].slice(sel.a.x, sel.b.x));
+    }
+    if (replace && !replaceOpen) {
+        replaceOpen = true;
+        rowsStale = true;
     }
     showSide(SIDE_SEARCH);
     kit.setFocus(SEARCH_FIELD, true);
@@ -363,7 +456,179 @@ export function searchMarks(): readonly Hit[][] | null {
     return marks;
 }
 
-/** The line under the field: how many matches, or why there are none. */
+// ─── Replacing ───────────────────────────────────────────────────────────────
+
+/**
+ * Replace matches in a file, as one edit that undo takes back: all of them,
+ * or those of one line, or with `x` the one that starts at that column of
+ * the line. The file is shown, opened if it was not. Gives how many were
+ * replaced: none while a question about the file waits for its answer,
+ * which may put another text in place of this one.
+ */
+function replaceIn(path: string, re: RegExp, line?: number, x?: number): number {
+    if (path !== st.fname) openFile(path);
+    if (st.fname !== path || hasConflict(path)) return 0;
+    const from = line ?? 0;
+    const to = line === undefined ? st.buf.length : Math.min(line + 1, st.buf.length);
+    let count = 0;
+
+    for (let at = from; at < to; at++) {
+        const res = replaceLine(re, st.buf[at], change(), x);
+        if (res.count === 0) continue;
+        // The file as it was, once, before its first line changes
+        if (count === 0) pushUndo();
+        st.buf[at] = res.text;
+        count += res.count;
+    }
+    if (count > 0) {
+        st.dirty = true;
+        st.invalidateCaches();
+        st.cy = clamp(st.cy, 0, st.buf.length - 1);
+        st.cx = snapCol(st.buf[st.cy], Math.min(st.cx, st.buf[st.cy].length));
+        st.anchor = null;
+    }
+    return count;
+}
+
+/** The pattern to replace with, after a search for what the field now holds; null with a word why not. */
+function ready(): RegExp | null {
+    if (wait >= 0 || queryKey() !== ranQuery) run();
+    const re = compile(query);
+    if (re instanceof RegExp) return re;
+    if (typeof re === 'string') status(re, 4);
+    return null;
+}
+
+/**
+ * Replace the match the code has chosen, if what it has chosen is one, and
+ * go to the next: Enter in the replace field.
+ */
+function replaceChosen(): void {
+    const re = ready();
+    const sel = selOrdered();
+
+    if (re === null) return;
+    if (sel && sel.a.y === sel.b.y) {
+        const hit = lineHits(re, st.buf[sel.a.y]).find(
+            (found) => found.x === sel.a.x && found.len === sel.b.x - sel.a.x,
+        );
+        if (hit) {
+            const before = st.buf[sel.a.y].length;
+            if (replaceIn(st.fname, re, sel.a.y, hit.x) > 0) {
+                // The cursor after what came, so that the next is looked for past it
+                st.cy = sel.a.y;
+                st.cx = snapCol(st.buf[st.cy], hit.x + hit.len + st.buf[st.cy].length - before);
+                run();
+            }
+        }
+    }
+    stepSearch(1);
+}
+
+/** Replace the matches of a line of the list, and show the line. */
+function replaceEntry(file: FileHits, entry: number): void {
+    const re = ready();
+    const line = file.found[entry];
+
+    if (re === null || line === undefined) return;
+    goTo(file.path, line.line, line.hits[0]);
+    // It could not be opened, which the status line says
+    if (st.fname !== file.path) return;
+    if (hasConflict(file.path)) {
+        status(`Answer the question about ${file.path} first`, 4);
+        return;
+    }
+    // The list is of a search before the last edit: the line is another now
+    if (st.buf[line.line] !== line.text) {
+        st.anchor = null;
+        status('That line has changed: the list is made again', 4);
+        run();
+        return;
+    }
+    const count = replaceIn(file.path, re, line.line);
+    st.cx = snapCol(st.buf[st.cy], Math.min(line.hits[0].x, st.buf[st.cy].length));
+    st.anchor = null;
+    if (count > 0) status(`Replaced ${count} in ${file.path}`);
+    else if (line.text.length > LINE_MOST) status('That line is too long to replace in', 4);
+    else status('Nothing to replace there');
+    run();
+}
+
+/** The files with a match, every one and not only the first MOST matches, and how many matches. */
+function everyMatch(re: RegExp): { paths: string[]; count: number } {
+    const paths: string[] = [];
+    let count = 0;
+
+    for (const path of projectFiles()) {
+        if (NOT_TEXT.test(path) || LOCK_FILE.test(path)) continue;
+        const lines = linesOf(path);
+        if (lines === null) continue;
+        let here = 0;
+        for (const line of lines) here += replaceLine(re, line, change()).count;
+        if (here === 0) continue;
+        paths.push(path);
+        count += here;
+    }
+    return { paths, count };
+}
+
+/** Replace every match in the files given, and show the file that was shown again. */
+function replaceEvery(re: RegExp, paths: string[]): void {
+    const shown = st.fname;
+    let count = 0;
+    let files = 0;
+    let left = 0;
+
+    for (const path of paths) {
+        const here = replaceIn(path, re);
+        // A file with a question to answer first is opened, and left as it is
+        if (here === 0 && hasConflict(path)) left++;
+        if (here === 0) continue;
+        count += here;
+        files++;
+    }
+    if (shown && st.fname !== shown) openFile(shown);
+    const waits = left > 0 ? `. ${left} more wait${left === 1 ? 's' : ''} for your answer` : '';
+    status(`Replaced ${count} in ${files} file${files === 1 ? '' : 's'}: not saved yet${waits}`, 5);
+    run();
+}
+
+/**
+ * Replace every match in every file: ALL, or Mod+Enter in the replace
+ * field. It asks first when a file other than the one shown would change.
+ */
+function replaceAll(): void {
+    const re = ready();
+
+    if (re === null) return;
+    const all = everyMatch(re);
+    if (all.count === 0) {
+        status(`Not found: ${query.text}`);
+        return;
+    }
+    if (all.paths.length === 1 && all.paths[0] === st.fname) {
+        replaceEvery(re, all.paths);
+        return;
+    }
+    const files = `${all.paths.length} file${all.paths.length === 1 ? '' : 's'}`;
+    const what = `${all.count} match${all.count === 1 ? '' : 'es'}`;
+    // The field has the keys again when the question is answered
+    if (searchFocused()) {
+        held = kit.focus();
+        asking = true;
+    }
+    kit.setFocus(null);
+    askFirst(
+        `Replace ${what} in ${files}? Each file is opened with the change as an edit: ` +
+            'nothing is saved until you save it.',
+        'REPLACE ALL',
+        () => replaceEvery(re, all.paths),
+    );
+}
+
+// ─── Drawing ─────────────────────────────────────────────────────────────────
+
+/** The line under the fields: how many matches, or why there are none. */
 function countLine(): { text: string; bad: boolean } {
     if (!query.text) return { text: '', bad: false };
     if (error) return { text: error, bad: true };
@@ -385,24 +650,36 @@ function drawLine(row: Row, box: DithrRect, numW: number): void {
         const num = String(line.line + 1);
         kit.print(num, box.x + PAD + numW - kit.textW(num), midY, kit.theme.textDim);
     }
+    // A match, or what comes in its place, stands on a mark
     for (const mark of row.marks) {
+        if (mark.kind === 'old') continue;
         gfx.rectfill(
             left + mark.x * wide - 1,
             box.y,
             left + (mark.x + mark.len) * wide - 1,
             box.y + box.h - 2,
-            MATCHBG,
+            mark.kind === 'new' ? kit.theme.good : MATCHBG,
         );
     }
     kit.print(row.text, left, midY, kit.theme.text);
-    // The match itself in a colour that is read on its mark
     for (const mark of row.marks) {
-        kit.print(
-            row.text.slice(mark.x, mark.x + mark.len),
-            left + mark.x * wide,
-            midY,
-            kit.theme.back,
-        );
+        const from = left + mark.x * wide;
+        const text = row.text.slice(mark.x, mark.x + mark.len);
+
+        if (mark.kind === 'old') {
+            // What goes is struck out
+            kit.print(text, from, midY, kit.theme.error);
+            gfx.line(
+                from - 1,
+                box.y + (box.h >> 1),
+                from + mark.len * wide - 1,
+                box.y + (box.h >> 1),
+                kit.theme.error,
+            );
+        } else {
+            // In a colour that is read on its mark
+            kit.print(text, from, midY, kit.theme.back);
+        }
     }
 }
 
@@ -412,29 +689,39 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
     const body = head.body;
     const high = kit.size.ctrl;
     const switchW = 18;
-    const fieldW = body.w - 3 * switchW - 2 - kit.size.gap;
+    const moreW = high + 2;
+    const fieldX = body.x + moreW;
+    const fieldW = body.w - moreW - 3 * switchW - 2 - kit.size.gap;
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
-    let x = body.x + fieldW + kit.size.gap;
+    let x = fieldX + fieldW + kit.size.gap;
+    let top = body.y;
 
     if (head.left) return;
-    // Under the help, the settings or a question the field takes no key, and
+    // Under the help, the settings or a question a field takes no key, and
     // has the keys again when that is gone: after this frame's keys, so that
     // the Esc that shut the help is not its own
     if (disabled && searchFocused()) {
-        held = true;
+        held = kit.focus();
         kit.setFocus(null);
     }
 
+    if (
+        kit.button('search:more', { x: body.x, y: top, w: high, h: high }, '', {
+            icon: replaceOpen ? LESS_ICON : MORE_ICON,
+            name: replaceOpen ? 'Hide replace' : 'Replace',
+            key: `${MOD_NAME}+H`,
+            disabled,
+        }).pressed
+    ) {
+        replaceOpen = !replaceOpen;
+        rowsStale = true;
+        kit.setFocus(replaceOpen ? REPLACE_FIELD : SEARCH_FIELD, true);
+    }
     const field = kit.textField(
         SEARCH_FIELD,
-        { x: body.x, y: body.y, w: fieldW, h: high },
+        { x: fieldX, y: top, w: fieldW, h: high },
         query.text,
-        {
-            hint: 'Search',
-            keepKeys: true,
-            invalid: error !== '',
-            disabled,
-        },
+        { hint: 'Search', keepKeys: true, invalid: error !== '', disabled },
     );
     // Esc gives the keys to the code; what was typed is still what is looked for
     if (!field.cancelled) query.text = field.text;
@@ -443,7 +730,7 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
         ['search:word', 'ab', 'Whole word', 'word'],
         ['search:regex', '.*', 'Regular expression', 'regex'],
     ] as [string, string, string, 'matchCase' | 'word' | 'regex'][]) {
-        const res = kit.toggle(id, { x, y: body.y, w: switchW, h: high }, label, query[flag], {
+        const res = kit.toggle(id, { x, y: top, w: switchW, h: high }, label, query[flag], {
             name,
             disabled,
         });
@@ -456,14 +743,55 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
     }
     watch();
     if (field.entered) stepSearch(shift ? -1 : 1);
-    // F3 from the field, as from the code
-    else if (!disabled && searchFocused() && key.btnp(key.F3)) stepSearch(shift ? -1 : 1);
+    top += high + 2;
+
+    // The replace field, under it
+    if (replaceOpen) {
+        const allW = body.x + body.w - (fieldX + fieldW + kit.size.gap + switchW + 1);
+        const was = replaceText;
+        const repl = kit.textField(
+            REPLACE_FIELD,
+            { x: fieldX, y: top, w: fieldW, h: high },
+            replaceText,
+            { hint: 'Replace', keepKeys: true, disabled },
+        );
+
+        if (!repl.cancelled) replaceText = repl.text;
+        x = fieldX + fieldW + kit.size.gap;
+        const keep = kit.toggle('search:keep', { x, y: top, w: switchW, h: high }, 'AB', keepCase, {
+            name: 'Keep the case',
+            tip: 'Lamp gives Lantern, LAMP gives LANTERN',
+            disabled,
+        });
+        if (keep.changed) {
+            keepCase = keep.value;
+            kit.setFocus(REPLACE_FIELD, true);
+        }
+        if (replaceText !== was || keep.changed) rowsStale = true;
+        x += switchW + 1;
+        const all = kit.button('search:all', { x, y: top, w: allW, h: high }, 'ALL', {
+            tip: 'Replace every match in every file',
+            key: `${MOD_NAME}+Enter`,
+            disabled: disabled || !query.text || error !== '',
+        });
+        // With Mod a field is given no key, Enter among them
+        const chord = !disabled && kit.focus() === REPLACE_FIELD && modKey() && key.btnp(key.ENTER);
+        if (all.pressed || chord) replaceAll();
+        else if (repl.entered) replaceChosen();
+        // Tab goes from one field to the other
+        if (!disabled && searchFocused() && key.btnp(key.TAB) && !modKey()) {
+            kit.setFocus(kit.focus() === SEARCH_FIELD ? REPLACE_FIELD : SEARCH_FIELD, true);
+        }
+        top += high + 2;
+    }
+    // F3 from a field, as from the code
+    if (!disabled && searchFocused() && key.btnp(key.F3)) stepSearch(shift ? -1 : 1);
 
     const count = countLine();
-    const countBox = { x: body.x, y: body.y + high + 2, w: body.w, h: kit.size.line };
+    const countBox = { x: body.x, y: top, w: body.w, h: kit.size.line };
     kit.label(countBox, count.text, { kind: count.bad ? 'error' : 'dim' });
 
-    const top = countBox.y + countBox.h + 2;
+    top = countBox.y + countBox.h + 2;
     const listBox = { x: rect.x, y: top, w: rect.w, h: body.y + body.h - top };
     if (!query.text) {
         kit.emptyState('search:none', listBox, 'Search every file', {
@@ -472,9 +800,12 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
     } else if (results.length > 0) {
         drawResults(listBox, disabled);
     }
-    if (!disabled && held) {
-        kit.setFocus(SEARCH_FIELD, true);
-        held = false;
+    if (asking) {
+        // The question opened in this frame: the field waits for its answer
+        asking = false;
+    } else if (!disabled && held !== null) {
+        kit.setFocus(held, true);
+        held = null;
     }
 }
 
@@ -488,6 +819,8 @@ function drawResults(box: DithrRect, disabled: boolean): void {
         Math.floor((box.w - 2 * PAD - numW - kit.charW() - kit.size.bar) / kit.charW()),
     );
     const key2 = `${chars}:${digits}`;
+    /** The line whose button was pressed, to replace once the list is drawn. */
+    let swap: { file: FileHits; entry: number } | null = null;
 
     if (rowsStale || rowsFor !== key2) {
         makeRows(chars);
@@ -540,16 +873,35 @@ function drawResults(box: DithrRect, disabled: boolean): void {
                 h: row.parts * rowBox.h,
             };
             const own2 = first === chosen;
-            const lit = own2 ? kit.theme.on : over && kit.pointerIn(whole) ? kit.theme.raised : -1;
+            const under = over && kit.pointerIn(whole);
+            const lit = own2 ? kit.theme.on : under ? kit.theme.raised : -1;
             // The list has lit the row chosen and the one under the pointer itself
             if (lit >= 0 && index !== chosen && (own2 || !state.hover)) kit.fill(rowBox, lit);
             drawLine(row, rowBox, numW);
+            // The line under the pointer has a button that replaces its matches
+            if (replaceOpen && under && row.part === 0) {
+                const side = rowBox.h;
+                const hit = { x: rowBox.x + rowBox.w - side - 1, y: rowBox.y, w: side, h: side };
+                kit.fill(hit, lit);
+                if (
+                    kit.button('search:one', hit, '', {
+                        icon: SWAP_ICON,
+                        name: 'Replace in this line',
+                        disabled,
+                    }).pressed
+                ) {
+                    swap = { file, entry: row.entry };
+                }
+            }
         },
         { disabled, name: 'Matches' },
     );
     // A press is not a wish for the keys: they are the code's, at the match
     if (kit.focus() === 'search:list') kit.setFocus(null);
-    if (res.pressed !== null) {
+    if (swap !== null) {
+        const { file, entry } = swap as { file: FileHits; entry: number };
+        replaceEntry(file, entry);
+    } else if (res.pressed !== null) {
         const row = rows[res.pressed];
         if (row && row.entry >= 0) {
             const line = results[row.file].found[row.entry];

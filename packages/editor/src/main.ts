@@ -65,7 +65,7 @@ import {
 } from './save.js';
 import { drawFileTabs, drawEditor } from './draw.js';
 import { drawNewColors, loadPaletteText, newColorsOpen, updateNewColors } from './palette.js';
-import { drawFind, findFocused, overFind, updateGoto, drawGoto } from './find.js';
+import { updateGoto, drawGoto } from './goto.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused } from './files_pane.js';
@@ -518,18 +518,17 @@ function updateEditor(dt: number): void {
     // The GAME tab's controls are pressed where they are drawn
     if (st.activeTab === TAB_GAME) return;
 
-    // While the tree of files has the keys the code takes none; a press in
-    // the code takes them back, and is the code's
-    // ... nor a press on the find bar, which lies over the code's last lines
-    if ((kit.hasKeys() && !mouse.btnp(mouse.LEFT)) || (mouse.btnp(mouse.LEFT) && overFind())) {
-        // Save, close, the next file, find, replace, go to a line and Mod+O
-        // are the code's from the tree and the find bar too, and take the
+    // While the tree of files or a field of the search has the keys the
+    // code takes none; a press in the code takes them back, and is the code's
+    if (kit.hasKeys() && !mouse.btnp(mouse.LEFT)) {
+        // Save, close, the next file, search, replace, go to a line and Mod+O
+        // are the code's from the tree and the search too, and take the
         // keys with them
         // ... and Mod+Shift+E, which shows the tree
         const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
         const chord =
             modKey() && (CODE_CHORDS.some((code) => key.btnp(code)) || (shift && key.btnp(key.E)));
-        if ((!filesFocused() && !findFocused() && !searchFocused()) || !chord) {
+        if ((!filesFocused() && !searchFocused()) || !chord) {
             scrollCode();
             return;
         }
@@ -559,7 +558,6 @@ function drawEditorScreen(): void {
     } else {
         drawFileTabs();
         drawEditor();
-        if (st.findMode) drawFind(covered);
         if (st.gotoMode) drawGoto();
     }
     drawDividers();
@@ -623,12 +621,11 @@ function drawHelpOverlay() {
         ];
         const right = [
             '── Navigation ──',
-            `${MOD}+F      Find`,
-            IS_MAC ? 'Cmd+Opt+F  Find & Replace' : `${MOD}+H      Find & Replace`,
+            `${MOD}+F      Search every file`,
+            IS_MAC ? 'Cmd+Opt+F  Search & replace' : `${MOD}+H      Search & replace`,
+            'F3          Next match',
             `${MOD}+G      Go to line`,
             `${MOD}+Space  Autocomplete`,
-            `${MOD}+Sh+F   Search every file`,
-            'F3          Next match there',
             `${MOD}+O      Choose a file with the keys`,
             'F2          Rename the file chosen there',
             `${MOD}+B      Hide files and search`,
