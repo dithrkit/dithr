@@ -725,6 +725,12 @@ var R = ui.rect(10, 10, 60, 14);
         kit.label(box, "main.ts", { kind: "link" });
     });
     assertEq(drawn[1][0], "line", "a link is underlined");
+    // A colour of the caller's takes the place of the kind's
+    frame(function () {
+        kit.label(box, "main.ts", { kind: "link", col: T.error });
+    });
+    assertEq(drawn[0][4], T.error);
+    assertEq(drawn[1][0], "line");
 
     // Text that does not fit is cut, and the whole of it is the tip
     point(12, 205);
@@ -1304,6 +1310,11 @@ function fillIndex(x, y, col) {
     assertEq(chosen, 3);
     assertEq(kit.focus(), "l");
     assert(!kit.typing(), "a list takes no text");
+    // The row a press lands on is told, chosen already or not, on that frame alone
+    assertEq(click(12, 47, scene).pressed, 3);
+    assertEq(chosen, 3);
+    frame(scene);
+    assertEq(res.pressed, null);
     // A control in a row gets the press before the list
     click(75, 24, scene);
     assertEq(rowPress, 1);

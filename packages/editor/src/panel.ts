@@ -2,15 +2,19 @@
 //
 // A drawer above the status bar, the same on every tab: the tab shown makes
 // room for it. It opens and shuts with the PANEL button at the right end of
-// the status bar, or Mod+J, and never by itself. It has one page so far, the
-// CONSOLE (console_panel.ts). Whether it is open is a setting of the
-// project's, kept in .dithr/editor.json.
+// the status bar, or Mod+J, and never by itself. It has two pages: PROBLEMS
+// (problems.ts) and the CONSOLE (console_panel.ts). Beside the PANEL button
+// the status bar counts the problems; a press there opens the panel on them.
+// The panel's top edge drags (dividers.ts). Whether it is open, its page and
+// its height are settings of the project's, kept in .dithr/editor.json.
 
 import { st } from './state.js';
-import { BG } from './config.js';
-import { clearConsole, consoleCounts, drawConsoleList } from './console_panel.js';
+import { BG, STATUS_END_W } from './config.js';
+import { clearConsole, drawConsoleList } from './console_panel.js';
+import { panelDividerLit } from './dividers.js';
 import { MOD_NAME, modKey } from './helpers.js';
 import { fillRect, panelRect, statusEnd } from './layout.js';
+import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
 
@@ -40,6 +44,31 @@ const CROSS_ICON: kit.Icon = [
     [8, 8, 1],
 ];
 
+/** The panel's pages. */
+export const PAGE_PROBLEMS = 0;
+export const PAGE_CONSOLE = 1;
+
+/** The grab mark in the middle of the panel's top edge: how wide it is. */
+const GRAB_W = 24;
+
+/** Between the status bar's counts and their edges, and between the two counts. */
+const COUNT_PAD = 5;
+
+/** The width of the counts on the status bar. */
+function countsWidth(): number {
+    const { errors, warnings } = problemCounts();
+    const marks = 2 * (kit.MARK_W + 2);
+    return 3 * COUNT_PAD + marks + kit.textW(String(errors)) + kit.textW(String(warnings));
+}
+
+/**
+ * Size the right end of the status bar for the counts it shows. Call each
+ * frame before the tabs are laid out.
+ */
+export function syncPanel(): void {
+    st.statusEndW = STATUS_END_W + countsWidth();
+}
+
 /** Mod+J opens and shuts the panel. True when it took this frame's keys. */
 export function updatePanelKeys(): boolean {
     if (!modKey() || !key.btnp(key.J)) return false;
@@ -58,20 +87,30 @@ export function drawPanel(): void {
 
     if (rect.h < head.h) return;
     kit.fill(head, kit.theme.panel);
-    // Its top edge, against a tab that is as dark
-    gfx.line(head.x, head.y, head.x + head.w - 1, head.y, kit.theme.edge);
+    // Its top edge, against a tab that is as dark: it is lit while it can be dragged
+    const lit = panelDividerLit();
+    const grabX = head.x + ((head.w - GRAB_W) >> 1);
+    gfx.line(head.x, head.y, head.x + head.w - 1, head.y, lit ? kit.theme.textDim : kit.theme.edge);
+    // The mark that says so
+    gfx.rectfill(
+        grabX,
+        head.y,
+        grabX + GRAB_W - 1,
+        head.y + 1,
+        lit ? kit.theme.focus : kit.theme.held,
+    );
 
     // Its pages, then at the right what the page shown offers, and the cross
-    const pages: kit.Tab[] = [{ label: 'CONSOLE', counts: consoleCounts() }];
-    kit.tabs(
+    const pages: kit.Tab[] = [{ label: 'PROBLEMS', counts: problemCounts() }, { label: 'CONSOLE' }];
+    const page = kit.tabs(
         'panelPage',
-        { x: head.x, y: head.y + 1, w: kit.tabsW(pages), h: head.h - 1 },
+        { x: head.x, y: head.y + 2, w: kit.tabsW(pages), h: head.h - 2 },
         pages,
-        0,
-        {
-            bar: true,
-        },
+        st.panelPage,
+        { bar: true, disabled },
     );
+    if (page.changed) st.panelPage = page.value;
+    const onConsole = st.panelPage === PAGE_CONSOLE;
 
     const shutRect = {
         x: head.x + head.w - kit.size.gap - kit.size.ctrl,
@@ -86,10 +125,12 @@ export function drawPanel(): void {
         w: clearW,
         h: kit.size.ctrl,
     };
-    const clear = kit.button('consoleClear', clearRect, 'CLEAR', {
-        tip: 'Clear what the game and the editor said. Build results stay.',
-        disabled,
-    });
+    const clear = onConsole
+        ? kit.button('consoleClear', clearRect, 'CLEAR', {
+              tip: 'Clear what the game and the editor said. Build results stay.',
+              disabled,
+          })
+        : { pressed: false };
     const shut = kit.button('panelShut', shutRect, '', {
         icon: CROSS_ICON,
         name: 'Close the panel',
@@ -99,26 +140,71 @@ export function drawPanel(): void {
     if (clear.pressed) clearConsole();
     if (shut.pressed) st.panelOpen = false;
 
-    if (body.h > 0) drawConsoleList(body);
-    else fillRect(body, BG);
+    if (body.h <= 0) {
+        fillRect(body, BG);
+    } else if (onConsole) {
+        const followed = drawConsoleList(body, disabled);
+        if (followed) goToPlace(followed);
+    } else {
+        drawProblemList(body, disabled);
+    }
 }
 
-/** Draw the right end of the status bar: the PANEL button. */
+/** The line a count's tip says: `2 errors`, `1 warning`. */
+function countText(count: number, what: string): string {
+    return `${count === 0 ? 'No' : count} ${what}${count === 1 ? '' : 's'}`;
+}
+
+/** Draw the counts of problems on the status bar; a press opens the panel on them, or shuts it. */
+function drawCounts(rect: DithrRect, disabled: boolean): void {
+    const { errors, warnings } = problemCounts();
+    const res = kit.control('problemCounts', rect, {
+        name: `${countText(errors, 'error')}, ${countText(warnings, 'warning').toLowerCase()}`,
+        tip: 'Click to list them, or to shut the list. F8 goes to the next one, Shift+F8 to the one before.',
+        disabled,
+    });
+    const markY = rect.y + ((rect.h - kit.MARK_W) >> 1);
+    const midY = kit.textMid(rect.y, rect.h);
+    let pen = rect.x + COUNT_PAD;
+
+    if ((res.hover || res.held) && !disabled) kit.fill(rect, kit.theme.hover);
+    for (const [count, runs, col] of [
+        [errors, kit.ERROR_MARK, kit.theme.error],
+        [warnings, kit.WARNING_MARK, kit.theme.warning],
+    ] as [number, number[][], number][]) {
+        // A count of none is there, dim: the bar does not jump as a build fails
+        const shown = count > 0 ? col : kit.theme.textDim;
+        kit.drawRuns(runs, pen, markY, shown);
+        kit.print(String(count), pen + kit.MARK_W + 2, midY, shown);
+        pen += kit.MARK_W + 2 + kit.textW(String(count)) + COUNT_PAD;
+    }
+    if (!res.pressed) return;
+    if (st.panelOpen && st.panelPage === PAGE_PROBLEMS) {
+        st.panelOpen = false;
+    } else {
+        st.panelOpen = true;
+        st.panelPage = PAGE_PROBLEMS;
+    }
+}
+
+/** Draw the right end of the status bar: the counts of problems, and the PANEL button. */
 export function drawPanelButton(): void {
     const end = statusEnd();
+    const disabled = questionOpen() || st.settingsOpen;
     const rect = {
-        x: end.x + 4,
+        x: end.x + end.w - STATUS_END_W + 4,
         y: end.y + ((end.h - kit.size.ctrl) >> 1),
-        w: end.w - 8,
+        w: STATUS_END_W - 8,
         h: kit.size.ctrl,
     };
     kit.fill(end, kit.theme.bar);
+    drawCounts({ x: end.x, y: end.y, w: end.w - STATUS_END_W, h: end.h }, disabled);
     const pressed = kit.button('panel', rect, 'PANEL', {
         icon: st.panelOpen ? DOWN_ICON : UP_ICON,
         key: `${MOD_NAME}+J`,
-        tip: st.panelOpen ? 'Close the panel' : 'Open the panel: the console',
+        tip: st.panelOpen ? 'Close the panel' : 'Open the panel: problems and the console',
         on: st.panelOpen,
-        disabled: questionOpen() || st.settingsOpen,
+        disabled,
     }).pressed;
     if (pressed) st.panelOpen = !st.panelOpen;
 }
