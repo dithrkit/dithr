@@ -1,19 +1,21 @@
-// ─── The settings screen ─────────────────────────────────────────────────────
+// ─── The settings page ───────────────────────────────────────────────────────
 //
-// Opened with Mod+, or the SETTINGS button at the right of the top bar. It lists
-// the editor's settings by where they are kept (see settings.ts), with the file
-// each group is saved in. Up and Down choose a setting, Left and Right change
-// it, and Esc or Mod+, closes the screen; a click on a setting's < or > changes
-// it too. Every change is saved at once.
+// Opened with Mod+, or the SETTINGS button at the right of the top bar. It
+// fills the window: a bar with its name and the cross that closes it, a pane
+// for each part of the editor with its settings, and at the foot the files
+// they are kept in (see settings.ts). Every change is saved at once, so there
+// is nothing to confirm: the bar says so, or says what went wrong.
+//
+// Up and Down choose a setting, Left and Right change it, and Esc or Mod+,
+// closes the page. The controls are the kit's, pressed as they are drawn.
 
-import { fileOpOpen } from './file_ops.js';
-import { tabAskOpen } from './tab_ask.js';
-import { CH, CODE_FONT, CW, FG, FONT_SIZES, PANELBG, TABHOV, UI_LIGHT_GREY } from './config.js';
-import { GAME_SCALES, setPopOut } from './game.js';
-import { modKey, status } from './helpers.js';
-import { setEditorNumber } from './json_edit.js';
-import { dialog, fillRect } from './layout.js';
 import { closeAskOpen } from './close_ask.js';
+import { CODE_FONT, FONT_SIZES } from './config.js';
+import { fileOpOpen } from './file_ops.js';
+import { GAME_SCALES, SCALE_NAMES, setPopOut } from './game.js';
+import { MOD_NAME, modKey, status } from './helpers.js';
+import { setEditorNumber } from './json_edit.js';
+import { tabBar } from './layout.js';
 import { newColorsOpen } from './palette.js';
 import { PREFS_FILE, conflictOpen, rewriteFile } from './save.js';
 import {
@@ -28,32 +30,87 @@ import {
     uiScaleSetting,
 } from './settings.js';
 import { st } from './state.js';
+import { tabAskOpen } from './tab_ask.js';
+import * as kit from './uikit/index.js';
 
 /** The file the shared settings are kept in. */
 const CART_FILE = 'cart.json';
 
-/** A setting on the screen: its name, its value as shown, and a step through its values. */
+/** Whom a setting is for, which says where it is kept. */
+type Owner = 'all' | 'project' | 'shared';
+
+const OWNERS: Record<Owner, { label: string; where: () => string }> = {
+    all: {
+        label: 'You, in every project',
+        where: () => dev.settingsPath() || 'Not kept: there is no settings folder',
+    },
+    project: { label: 'You, in this project', where: () => PREFS_FILE },
+    shared: {
+        label: 'Everyone on this project',
+        where: () => `${CART_FILE}, in its "editor" section`,
+    },
+};
+
+/** A setting: its name, whom it is for, its control, and a step through its values for the keys. */
 interface Row {
     label: string;
-    value: () => string;
+    owner: Owner;
+    draw: (id: string, rect: DithrRect, disabled: boolean) => void;
     step: (dir: number) => void;
 }
 
-/** A group of settings, and where they are kept. */
+/** The settings of a part of the editor. */
 interface Group {
     title: string;
-    where: () => string;
     rows: Row[];
 }
 
-/** The value dir steps from at in values, kept within them; undefined when it would leave them. */
-function stepIn<T>(values: T[], at: T, dir: number): T | undefined {
-    return values[values.indexOf(at) + dir];
-}
+/** The gap between the panes, and round them. */
+const GAP = 4;
+/** The space between two settings. */
+const ROW_GAP = 5;
+/** How tall a setting's row is: its control, and the space to the next. */
+const ROW_H = kit.size.ctrl + ROW_GAP;
+/** Where the controls of a row start, and where it says whom it is for. */
+const CONTROL_X = 92;
+const OWNER_X = 560;
+/** Where the paths at the foot start. */
+const WHERE_X = 160;
+/** What the bar says while there is no message. */
+const HINT = 'Up/Down choose   Left/Right change   Saved as you change them';
+/** The indents offered, in spaces. */
+const INDENTS = Array.from({ length: MAX_INDENT }, (_, idx) => idx + 1);
 
-/** The UI scales to choose from: automatic, then up to the largest the window shows. */
-function uiScales(): number[] {
-    return [0, ...scalesUpTo(Math.max(uiScaleSetting(), largestFit()))];
+/** A setting that is one of a few values, shown side by side with the one in use lit. */
+function oneOf<T>(
+    label: string,
+    owner: Owner,
+    tip: string,
+    values: () => T[],
+    names: (value: T) => string,
+    get: () => T,
+    set: (value: T) => void,
+    note: () => string = () => '',
+): Row {
+    return {
+        label,
+        owner,
+        draw: (id, rect, disabled) => {
+            const all = values();
+            const options = all.map(names);
+            const wide = kit.choiceW(options);
+            const at = all.indexOf(get());
+            const res = kit.choice(id, { ...rect, w: wide }, options, at, { tip, disabled });
+            const left = rect.x + wide + 2 * kit.size.gap;
+            kit.label({ ...rect, x: left, w: rect.x + rect.w - left }, note(), { kind: 'dim' });
+            if (res.changed) set(all[res.value]);
+        },
+        step: (dir) => {
+            const all = values();
+            const next = all[all.indexOf(get()) + dir];
+            if (next !== undefined) set(next);
+        },
+    };
 }
 
 /** Indent the project's code by a number of spaces, kept in cart.json for everyone. */
@@ -66,87 +123,88 @@ export function setIndent(spaces: number): boolean {
 
 const GROUPS: Group[] = [
     {
-        title: 'For you, in every project',
-        where: () =>
-            (typeof dev !== 'undefined' && dev.settingsPath()) || 'Not kept: no settings folder',
+        title: 'CODE',
         rows: [
-            {
-                label: 'UI scale',
-                value: () => {
+            oneOf(
+                'Text size',
+                'all',
+                `${MOD_NAME}+= and ${MOD_NAME}+- change it on any tab`,
+                () => FONT_SIZES,
+                (size) => size.toUpperCase(),
+                () => CODE_FONT,
+                setCodeFont,
+            ),
+            oneOf(
+                'Indent',
+                'shared',
+                'What Tab puts in the code',
+                () => INDENTS,
+                String,
+                indentSetting,
+                setIndent,
+                () => 'spaces',
+            ),
+        ],
+    },
+    {
+        title: 'GAME',
+        rows: [
+            oneOf(
+                'Scale',
+                'project',
+                "FIT is the largest whole scale that fits. The others are that many pixels for each of the game's",
+                () => GAME_SCALES,
+                (scale) => SCALE_NAMES[GAME_SCALES.indexOf(scale)],
+                () => st.gameScale,
+                (scale) => {
+                    st.gameScale = scale;
+                },
+            ),
+            oneOf(
+                'Shown in',
+                'project',
+                'Where the game plays',
+                () => [false, true],
+                (out) => (out ? 'ITS OWN WINDOW' : 'THE GAME TAB'),
+                () => dev.popOut(),
+                setPopOut,
+            ),
+        ],
+    },
+    {
+        title: 'WINDOW',
+        rows: [
+            oneOf(
+                'UI scale',
+                'all',
+                `AUTO is the largest that fits the window. ${MOD_NAME}+Shift+= and ${MOD_NAME}+Shift+- change it on any tab`,
+                // Up to the largest the window shows
+                () => [0, ...scalesUpTo(Math.max(uiScaleSetting(), largestFit()))],
+                (scale) => (scale === 0 ? 'AUTO' : scaleText(scale).toUpperCase()),
+                uiScaleSetting,
+                setUiScale,
+                // What it comes to, when the choice does not say
+                () => {
                     const now = dev.uiScale();
-                    const chosen = uiScaleSetting();
-                    if (chosen === 0) return `Automatic (${scaleText(now)})`;
-                    return chosen === now
-                        ? scaleText(chosen)
-                        : `${scaleText(chosen)} (shows ${scaleText(now)})`;
+                    return uiScaleSetting() === now ? '' : `now ${scaleText(now).toUpperCase()}`;
                 },
-                step: (dir) => {
-                    const next = stepIn(uiScales(), uiScaleSetting(), dir);
-                    if (next !== undefined) setUiScale(next);
-                },
-            },
-            {
-                label: 'Code text size',
-                value: () => CODE_FONT,
-                step: (dir) => {
-                    const next = stepIn(FONT_SIZES, CODE_FONT, dir);
-                    if (next !== undefined) setCodeFont(next);
-                },
-            },
-        ],
-    },
-    {
-        title: 'For you, in this project',
-        where: () => PREFS_FILE,
-        rows: [
-            {
-                label: 'Game scale',
-                value: () => (st.gameScale === 0 ? 'Fit' : `${st.gameScale}x`),
-                step: (dir) => {
-                    const next = stepIn(GAME_SCALES, st.gameScale, dir);
-                    if (next !== undefined) st.gameScale = next;
-                },
-            },
-            {
-                label: 'Game shown in',
-                value: () => (dev.popOut() ? 'Its own window' : 'The GAME tab'),
-                step: (dir) => {
-                    const next = stepIn([false, true], dev.popOut(), dir);
-                    if (next !== undefined) setPopOut(next);
-                },
-            },
-        ],
-    },
-    {
-        title: 'Shared with everyone on the project',
-        where: () => `${CART_FILE}, in its "editor" section`,
-        rows: [
-            {
-                label: 'Indent',
-                value: () => {
-                    const spaces = indentSetting();
-                    return `${spaces} ${spaces === 1 ? 'space' : 'spaces'}`;
-                },
-                step: (dir) => {
-                    const next = indentSetting() + dir;
-                    if (next >= 1 && next <= MAX_INDENT) setIndent(next);
-                },
-            },
+            ),
         ],
     },
 ];
 
 const ROWS: Row[] = GROUPS.flatMap((group) => group.rows);
 
-/** A press with nothing happening to it. */
-const IDLE = { hover: false, pressed: false };
-
-/** Open or close the settings screen. */
+/** Open or close the settings page. */
 export function toggleSettings(): void {
     st.settingsOpen = !st.settingsOpen;
+    // Neither a control of the tab under it nor one of its own keeps the keys
+    kit.setFocus(null);
     if (!st.settingsOpen) return;
     st.helpOverlay = false;
-    // The sprite canvas hides the pointer while it is over it; the screen is clicked
+    // What its bar says is about the settings
+    st.msg = '';
+    // The sprite canvas hides the pointer while it is over it; the page is clicked
     mouse.show();
 }
 
@@ -156,7 +214,7 @@ export function questionOpen(): boolean {
 }
 
 /**
- * Take the keyboard for the settings screen: Mod+, opens and closes it, and
+ * Take the keyboard for the settings page: Mod+, opens and closes it, and
  * while it is open it takes every key. True when it took this frame's keys.
  */
 export function updateSettingsScreen(): boolean {
@@ -165,7 +223,7 @@ export function updateSettingsScreen(): boolean {
         return true;
     }
     if (!st.settingsOpen) return false;
-    if (key.btnp(key.ESCAPE)) st.settingsOpen = false;
+    if (key.btnp(key.ESCAPE)) toggleSettings();
     else if (key.btnr(key.UP)) st.settingsRow = Math.max(0, st.settingsRow - 1);
     else if (key.btnr(key.DOWN)) st.settingsRow = Math.min(ROWS.length - 1, st.settingsRow + 1);
     else if (key.btnr(key.LEFT)) ROWS[st.settingsRow].step(-1);
@@ -173,55 +231,98 @@ export function updateSettingsScreen(): boolean {
     return true;
 }
 
-/** A line of text, cut from the left to fit w pixels. */
-function fit(text: string, w: number): string {
-    const max = Math.floor(w / CW);
-    return text.length <= max ? text : `...${text.slice(text.length - max + 3)}`;
+/** The bar of the page: its name, what became of the last change, and the cross. */
+function drawBar(bar: DithrRect, disabled: boolean): void {
+    const top = bar.y + ((bar.h - kit.size.ctrl) >> 1);
+    const cross = {
+        x: bar.x + bar.w - kit.size.gap - kit.size.ctrl,
+        y: top,
+        w: kit.size.ctrl,
+        h: kit.size.ctrl,
+    };
+    const left = bar.x + kit.size.inner + kit.textW('SETTINGS') + kit.size.group;
+
+    kit.fill(bar, kit.theme.bar);
+    kit.label({ x: bar.x + kit.size.inner, y: bar.y, w: bar.w, h: bar.h }, 'SETTINGS');
+    kit.label({ x: left, y: bar.y, w: cross.x - kit.size.group - left, h: bar.h }, st.msg || HINT, {
+        kind: st.msg ? 'plain' : 'dim',
+        align: 'right',
+    });
+    const shut = kit.button('settings:close', cross, '', {
+        icon: kit.CROSS_ICON,
+        name: 'Close',
+        key: 'Esc',
+        disabled,
+    });
+    if (shut.pressed) toggleSettings();
 }
 
-/** Draw the settings screen over the tabs, and take its clicks. */
-export function drawSettingsScreen(): void {
-    const lineH = CH + 4;
-    const lines = GROUPS.reduce((n, group) => n + 2 + group.rows.length, 0) + GROUPS.length - 1;
-    const { box, title, body, hint } = dialog(CW * 64, CH + 6 + lines * lineH + CH + 14);
-    fillRect(box, PANELBG);
-    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-    gfx.print('Settings', title.x, title.y, FG);
+/** A setting's row, `at` among them all. */
+function drawRow(row: Row, at: number, rect: DithrRect, disabled: boolean): void {
+    const control = {
+        x: rect.x + CONTROL_X,
+        y: rect.y,
+        w: OWNER_X - CONTROL_X - kit.size.group,
+        h: kit.size.ctrl,
+    };
+    const chosen = at === st.settingsRow;
+    const owner = { x: rect.x + OWNER_X, y: rect.y, w: rect.w - OWNER_X, h: control.h };
 
-    const asking = questionOpen();
-    const valueX = body.x + CW * 22;
-    const valueW = CW * 24;
-    let y = body.y;
-    let index = 0;
-    for (const group of GROUPS) {
-        gfx.print(group.title, body.x, y + 2, FG);
-        y += lineH;
-        gfx.print(fit(group.where(), body.w), body.x, y + 2, UI_LIGHT_GREY);
-        y += lineH;
-        for (const row of group.rows) {
-            const at = index++;
-            const chosen = at === st.settingsRow;
-            const rowRect = ui.rect(body.x, y, body.w, lineH);
-            const less = ui.rect(valueX, y, CW * 2, lineH);
-            const more = ui.rect(valueX + valueW - CW * 2, y, CW * 2, lineH);
-            // An open question takes the clicks: the screen is only drawn
-            const lessPress = asking ? IDLE : ui.press(`settingsLess${at}`, less);
-            const morePress = asking ? IDLE : ui.press(`settingsMore${at}`, more);
-            const rowPress = asking ? IDLE : ui.press(`settingsRow${at}`, rowRect);
-            if (chosen) fillRect(rowRect, TABHOV);
-            const textCol = chosen ? FG : UI_LIGHT_GREY;
-            gfx.print(row.label, body.x + CW * 2, y + 2, textCol);
-            gfx.print('<', less.x + Math.floor(CW / 2), y + 2, lessPress.hover ? FG : textCol);
-            gfx.print('>', more.x + Math.floor(CW / 2), y + 2, morePress.hover ? FG : textCol);
-            const value = row.value();
-            const textX = valueX + Math.floor((valueW - gfx.textWidth(value)) / 2);
-            gfx.print(value, textX, y + 2, textCol);
-            if (lessPress.pressed || morePress.pressed || rowPress.pressed) st.settingsRow = at;
-            if (lessPress.pressed) row.step(-1);
-            else if (morePress.pressed) row.step(1);
-            y += lineH;
-        }
-        y += lineH;
+    // The one the keys change is marked at the pane's edge
+    if (chosen) {
+        kit.fill({ x: rect.x - kit.size.inner, y: rect.y, w: 2, h: control.h }, kit.theme.focus);
     }
-    gfx.print('Up/Down choose   Left/Right change   Esc close', hint.x, hint.y, UI_LIGHT_GREY);
+    kit.label({ x: rect.x, y: rect.y, w: CONTROL_X - kit.size.gap, h: control.h }, row.label, {
+        kind: chosen ? 'plain' : 'dim',
+    });
+    kit.label(owner, OWNERS[row.owner].label, { kind: 'dim' });
+    row.draw(`settings:${at}`, control, disabled);
+    // A press anywhere on it chooses it: asked after its control, whose press it is first
+    const id = `settings:row:${at}`;
+    const whole = kit.control(id, { ...rect, h: control.h }, { disabled });
+    const onIts = kit.hovered()?.startsWith(`settings:${at}:`) && mouse.btnp(mouse.LEFT);
+    if (whole.pressed || (onIts && !disabled)) st.settingsRow = at;
+}
+
+/** Draw the settings page over the whole window, and take its presses. */
+export function drawSettingsScreen(): void {
+    const bar = tabBar();
+    const disabled = questionOpen();
+    const wide = sys.width() - 2 * GAP;
+    let top = bar.y + bar.h + GAP;
+    let at = 0;
+
+    kit.fill({ x: 0, y: 0, w: sys.width(), h: sys.height() }, kit.theme.back);
+    drawBar(bar, disabled);
+    for (const group of GROUPS) {
+        const tall = kit.size.title + group.rows.length * ROW_H - ROW_GAP + kit.size.inner;
+        const { body } = kit.pane(
+            `settings:pane:${group.title}`,
+            { x: GAP, y: top, w: wide, h: tall },
+            group.title,
+        );
+        group.rows.forEach((row, idx) => {
+            const rect = { x: body.x, y: body.y + idx * ROW_H, w: body.w, h: ROW_H };
+            drawRow(row, at++, rect, disabled);
+        });
+        top += tall + GAP;
+    }
+
+    // Where they are kept, at the foot of the window
+    const owners = Object.values(OWNERS);
+    const footH = kit.size.title + owners.length * kit.size.line + kit.size.inner;
+    const foot = kit.pane(
+        'settings:pane:where',
+        { x: GAP, y: sys.height() - GAP - footH, w: wide, h: footH },
+        'WHERE THESE ARE KEPT',
+    ).body;
+    owners.forEach((owner, idx) => {
+        const line = {
+            x: foot.x,
+            y: foot.y + idx * kit.size.line,
+            w: foot.w,
+            h: kit.size.line,
+        };
+        kit.label(kit.formRow(line, owner.label, WHERE_X), owner.where());
+    });
 }

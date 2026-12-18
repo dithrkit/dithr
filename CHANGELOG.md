@@ -282,6 +282,13 @@
           that pattern.
         - Undo shows the pattern it changes. SONG folds away, and that is kept
           in `.dithr/editor.json`.
+    - **The settings are a page** that fills the window, in place of a box
+      over the tab. CODE, GAME and WINDOW have a pane each, every value a
+      setting can have is shown and chosen with one press, and beside each
+      setting is whom it is for: you in every project, you in this one, or
+      everyone on the project. The foot lists the file each of those is kept
+      in. With UI scale on AUTO the page says what it comes to. The arrow
+      keys work as they did, and the cross, `Esc` or `Ctrl+,` closes it.
     - Help covers the tab only: the top bar and the status bar stay.
     - The dividers of the right column are gone. Where they were left
       (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or

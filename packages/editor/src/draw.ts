@@ -50,8 +50,8 @@ import * as kit from './uikit/index.js';
 
 export function drawFileTabs() {
     const { files } = codeShell();
-    // Not under the settings screen, a question or the help
-    const disabled = st.settingsOpen || questionOpen() || st.helpOverlay;
+    // Not under a question or the help
+    const disabled = questionOpen() || st.helpOverlay;
     const items: kit.Tab[] = st.openFiles.map((file, at) => ({
         label: file.path.split('/').pop() ?? file.path,
         dot: at === st.fileIdx ? st.dirty : file.dirty,
