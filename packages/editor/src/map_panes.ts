@@ -7,12 +7,13 @@ import { SIDE_SHUT_W } from './config.js';
 import { MOD_NAME, tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
-import { mapRoom, shownSlot } from './map_files.js';
+import { mapRoom, mapsLoaded, shownSlot } from './map_files.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { layerRoom } from './map_layers.js';
 import { chosenTile, recentTiles, sameTile } from './map_tiles.js';
 import type { RecentTile } from './map_tiles.js';
 import { paneRow } from './pane_layout.js';
+import { files } from './project.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
 import { FOLD_ICON, UNFOLD_ICON } from './side.js';
 import { st } from './state.js';
@@ -95,7 +96,7 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
                   { label: 'Rename…' },
                   { label: 'Duplicate', disabled: full },
                   'line',
-                  { label: 'Delete…', disabled: levels.length < 2 },
+                  { label: 'Delete…', disabled: mapsLoaded() < 2 },
               ],
         after: [foldButton(disabled)],
     });
@@ -107,7 +108,7 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
     const list = kit.list(
         'mapList',
         listRect(pane.body),
-        levels.length,
+        Math.max(levels.length, files.maps.length),
         shown,
         (row, at, state) => {
             if (levels[row] === undefined) {
@@ -341,6 +342,8 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
     const now = chosenTile();
     const cols = sheetCols();
     const ask: TileAsk = {};
+    // The press that ends the typing of a size chooses nothing: the size is this tile's
+    const typing = kit.typing();
     let top = body.y;
 
     const line = kit.formRow(paneRow(body, top), 'Tile', LABEL_W);
@@ -400,7 +403,7 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
         if (sameTile(item, now)) kit.edge(cell, kit.theme.text);
         else if (press.hover && under && under.index === idx) kit.edge(cell, kit.theme.textDim);
     });
-    if (press.pressed && under) ask.again = used[under.index];
+    if (press.pressed && under && !typing) ask.again = used[under.index];
 
     const edit = 'EDIT IN SPRITES';
     const foot = { ...footRow(body), w: kit.buttonW(edit) };

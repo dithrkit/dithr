@@ -875,7 +875,8 @@ export function updateMapEditor() {
     const tool = mayGoOn ? ask() : NO_PRESS;
     const pan = mayGoOn ? ask(mouse.MIDDLE) : NO_PRESS;
     const pick = mayGoOn ? ask(mouse.RIGHT) : NO_PRESS;
-    holdView(tool.held || pan.held || pick.held);
+    // ... up to the frame it ends on, which the tools finish what they do on
+    holdView([tool, pan, pick].some((press) => press.held || press.released));
     const mBtn = tool.held;
     const mPress = tool.pressed;
     const mRelease =
@@ -989,7 +990,7 @@ export function updateMapEditor() {
     }
 
     // ── The sheet: scroll, zoom, click to choose a tile, Shift+drag for a stamp ──
-    if (!menuOpen) {
+    if (!busy) {
         const scroll = stripScroll();
         pickFromStrip(shell, scroll, shift);
         st.mapPickScrollX = scroll.x;

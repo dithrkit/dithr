@@ -108,6 +108,11 @@ declare const dev: {
      */
     removeMap(slot: number): boolean;
     /**
+     * Put a layer of the map in use at another place in its stack, `to` being
+     * its index once it is moved. False if there is no such layer or place.
+     */
+    moveLayer(from: number, to: number): boolean;
+    /**
      * Project files changed on disk since the last call, relative to the
      * project folder: not the editor's own writes, nor dist/, node_modules/,
      * dot names or temporary files. The host looks every 250 ms; now looks at

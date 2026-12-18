@@ -81,8 +81,7 @@ export function duplicateLayer(): void {
     if (!spec || !layerRoom()) return;
     spec.name = freeName(spec.name);
     const shown = isLayerVisible(st.mapLayer);
-    const count = map.layers().length;
-    if (insertLayer(at, spec) < 0 || map.layers().length !== count + 1) {
+    if (insertLayer(at, spec) < 0) {
         status('Could not add a layer: the maps are too large');
         return;
     }

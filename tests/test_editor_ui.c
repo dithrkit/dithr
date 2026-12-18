@@ -4953,6 +4953,76 @@ static void test_maps_pane(void)
     DTR_PASS();
 }
 
+/*
+ * Deleting a map leaves each of the others with its own file: the ones with no name, which are
+ * called by their slot, and two of one name, of which the first is the one shown
+ */
+static void test_map_delete_keeps_files(void)
+{
+    static const char NAMELESS[] =
+        "{\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"
+        "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[5,0]}]}";
+    static const char NAMELESS_2[] =
+        "{\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"
+        "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[6,0]}]}";
+    static const char SAME[] =
+        "{\"name\":\"same\",\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"
+        "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[5,0]}]}";
+    static const char SAME_2[] =
+        "{\"name\":\"same\",\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"
+        "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[6,0]}]}";
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\","
+                      " \"maps\": [\"a.json\", \"b.json\", \"map_1.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    prv_save("b.json", NAMELESS);
+    prv_save("map_1.json", NAMELESS_2);
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "alpha,alpha/map_1/map_2");
+    (void)prv_js(con, "mapFiles.deleteMap(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "map_0,map_0/map_1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(0, 0, 0), currentLevelFile()].join()"), "5,b.json");
+    (void)prv_js(con, "mapFiles.showMap(1); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(0, 0, 0), currentLevelFile()].join()"), "6,map_1.json");
+    DTR_ASSERT_EQ_STR(prv_file("map_1.json"), NAMELESS_2);
+    prv_close(con);
+
+    prv_write_project("{\"code\": \"dist/main.js\","
+                      " \"maps\": [\"b.json\", \"map_1.json\", \"a.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    prv_save("b.json", SAME);
+    prv_save("map_1.json", SAME_2);
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "mapFiles.showMap(2); mapFiles.deleteMap(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(0, 0, 0), currentLevelFile()].join()"), "5,b.json");
+    prv_close(con);
+
+    // A file that is not a map is not shown in the place of the one deleted, nor counted
+    prv_write_project("{\"code\": \"dist/main.js\","
+                      " \"maps\": [\"a.json\", \"b.json\", \"map_1.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    prv_save("b.json", "not a map");
+    prv_save("map_1.json", SAME_2);
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "mapFiles.deleteMap(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.get(0, 0, 0)].join()"), "same,6");
+    (void)prv_js(con, "mapFiles.deleteMap(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel()"), "same");
+    DTR_ASSERT_EQ_STR(prv_file("map_1.json"), SAME_2);
+    DTR_ASSERT_EQ_STR(prv_file("b.json"), "not a map");
+    prv_close(con);
+    DTR_PASS();
+}
+
 #define LAYERS_NOW "[st.mapLayer, map.layers().join('/')].join()"
 
 // LAYERS lists the layer drawn last at the top; what is done to them can be undone
@@ -4991,6 +5061,12 @@ static void test_layers_pane(void)
     prv_ctrl(con, SDL_SCANCODE_Y);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join('/') + map.get(2, 2, 1)"),
                       "ground/ground 2/Layer 25");
+    // Undone with another layer chosen, that one stays chosen
+    (void)prv_js(con, "st.mapLayer = 2; 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, LAYERS_NOW), "1,ground/Layer 2");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, LAYERS_NOW), "1,ground/ground 2/Layer 2");
 
     // Move up, in the menu: the layer stays chosen; undone, it is back
     prv_click_row(con, "mapLayerList", 1);
@@ -5058,6 +5134,13 @@ static void test_map_view_overlays(void)
     prv_drag(con, view[0] + 100, view[1] + 8, view[0] + view[2] - 8, view[1] + 8);
     DTR_ASSERT_EQ_STR(prv_js(con, "mapHist.undoStack.length"), "1");
     DTR_ASSERT_EQ_STR(prv_js(con, "map.get(Math.floor((areas.mapView.w - 9) / 16), 0, 0)"), "4");
+
+    // A rectangle that ends under the minimap is drawn as it is let go
+    (void)prv_js(con, "st.mapTool = 3; 0");
+    prv_frames(con, 1);
+    prv_area(con, "mapMinimap", mini);
+    prv_drag(con, mini[0] - 60, mini[1] - 60, mini[0] + 20, mini[1] + 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapHist.undoStack.length, st.mapRectAnchor].join()"), "2,");
     prv_close(con);
     DTR_PASS();
 }
@@ -5068,6 +5151,8 @@ static void test_map_panes_and_room(void)
     dtr_console_t *con;
     int            view[4];
     int            wide;
+    int            pos_x;
+    int            pos_y;
 
     con = prv_open_tiled(8, 8, 128, 64);
     prv_map_tab(con);
@@ -5097,6 +5182,20 @@ static void test_map_panes_and_room(void)
     prv_click_button(con, "mapStampW:minus");
     prv_click_button(con, "mapStampH:minus");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapStampRect, st.mapTile].join()"), ",14");
+    // The press on the sheet that ends the typing of a size chooses nothing: the size is the tile's
+    prv_click_button(con, "mapStampW:value");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "2");
+    prv_strip_cell(con, "mapTiles", 0, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.mapStampRect)"),
+                      "{\"x0\":14,\"y0\":0,\"x1\":15,\"y1\":0}");
+    prv_click(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapStampRect, st.mapTile].join()"), ",0");
+    (void)prv_js(con, "st.mapTile = 14; 0");
 
     // With the panel dragged up the panes used least make room, and come back after it
     (void)prv_js(con,
@@ -8641,6 +8740,7 @@ int main(void)
     DTR_RUN_TEST(test_map_hover_tile);
     DTR_RUN_TEST(test_levels_have_their_own_files);
     DTR_RUN_TEST(test_maps_pane);
+    DTR_RUN_TEST(test_map_delete_keeps_files);
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_panes_and_room);

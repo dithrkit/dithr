@@ -350,6 +350,7 @@ reference.
 | `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
+| `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
 | `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |

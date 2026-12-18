@@ -99,20 +99,12 @@ function appendLayer(spec: LayerSpec): number {
     return idx;
 }
 
-/**
- * Put a layer back at index `at`. The map can only add layers at the end, so
- * the layers that were above it are taken off and added again behind it.
- */
+/** Put a layer made from a spec at index `at`; that index, or -1 when there is no room for it. */
 export function insertLayer(at: number, spec: LayerSpec): number {
-    const count = map.layers().length;
-    const above: LayerSpec[] = [];
-    for (let i = at; i < count; i++) {
-        const above1 = layerSpec(i);
-        if (above1) above.push(above1);
-    }
-    for (let i = count - 1; i >= at; i--) map.removeLayer(i);
-    const idx = appendLayer(spec);
-    for (const layer of above) appendLayer(layer);
+    const last = appendLayer(spec);
+    if (last < 0) return -1;
+    const idx = Math.min(at, last);
+    dev.moveLayer(last, idx);
     return idx;
 }
 
@@ -153,15 +145,12 @@ export function snapshotTiles(): MapOp {
     return { type: 'resize', w: map.width(), h: map.height(), layers, widths };
 }
 
-/** Take a layer out and put it back at index `to`; it stays shown or hidden, and chosen. */
+/** Put a layer at index `to`; it stays shown or hidden, and chosen. */
 export function shiftLayer(from: number, to: number): void {
-    const spec = layerSpec(from);
-    if (!spec || from === to) return;
+    if (from === to || !dev.moveLayer(from, to)) return;
     ensureLayerVis(map.layers().length);
     const chosen = st.mapLayer;
     const [vis] = st.mapLayerVis.splice(from, 1);
-    map.removeLayer(from);
-    insertLayer(to, spec);
     st.mapLayerVis.splice(to, 0, vis);
     if (chosen === from) st.mapLayer = to;
     else if (from < chosen && to >= chosen) st.mapLayer = chosen - 1;
@@ -192,7 +181,9 @@ export function applyMapOp(op: MapOp): MapOp {
         const vis = isLayerVisible(idx);
         map.removeLayer(idx);
         if (idx < st.mapLayerVis.length) st.mapLayerVis.splice(idx, 1);
-        if (st.mapLayer >= map.layers().length) st.mapLayer = Math.max(0, map.layers().length - 1);
+        // The layer chosen stays so; for the one that goes, it is the one under it
+        if (idx <= st.mapLayer) st.mapLayer = Math.max(0, st.mapLayer - 1);
+        st.mapObjSel = -1;
         return { type: 'removeLayer', idx, name: spec?.name ?? 'Layer', spec, vis };
     }
     if (op.type === 'removeLayer') {

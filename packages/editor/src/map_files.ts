@@ -19,6 +19,7 @@ import {
 } from './levels.js';
 import { pushAsset } from './live.js';
 import { clearMapHistory, saveMapToDisk, settleMap } from './map_editor.js';
+import { files } from './project.js';
 import { checkFiles, hasConflict } from './save.js';
 import { st } from './state.js';
 import { clearUnloaded, refuseSave } from './unloaded.js';
@@ -34,7 +35,12 @@ export const NEW_MAP_SIZE = 64;
 
 /** Whether the project has room for another map. */
 export function mapRoom(): boolean {
-    return map.levels().length < maxLevels();
+    return Math.max(map.levels().length, files.maps.length) < maxLevels();
+}
+
+/** How many maps the project has that are loaded: a file that is not a map leaves a gap. */
+export function mapsLoaded(): number {
+    return map.levels().filter(Boolean).length;
 }
 
 /** Where the map shown is among the project's. */
@@ -82,7 +88,10 @@ function showFresh(): void {
 /** Write the map shown to its file before another is, if it has edits; false if that failed. */
 function putAway(): boolean {
     settleMap();
+    // An edit on disk since the host last looked is asked about, not written over
+    checkFiles(true);
     const file = currentLevelFile();
+    if (file !== null && hasConflict(file)) return false;
     if (!st.mapDirty && (file === null || readText(file) !== undefined)) return true;
     return saveMapToDisk(true);
 }
@@ -93,6 +102,16 @@ export function showMap(slot: number): void {
     if (!name || name === map.currentLevel() || !putAway()) return;
     if (!map.load(name)) return;
     showFresh();
+}
+
+/** Whether a map file gives its map no name: the engine then names it by its slot. */
+function isNameless(path: string): boolean {
+    try {
+        const name = JSON.parse(readText(path) ?? '')?.name;
+        return typeof name !== 'string' || name === '';
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -177,11 +196,14 @@ export function renameMap(text: string): string {
 
 /** Delete the map shown, with its file, and show the one that takes its place. */
 export function deleteMap(): void {
+    // cart.json may have been edited since the host last looked
+    checkFiles(true);
     const name = map.currentLevel();
     const slot = shownSlot();
     const path = currentLevelFile();
 
-    if (map.levels().length < 2 || slot < 0 || path === null) return;
+    if (mapsLoaded() < 2 || slot < 0 || path === null) return;
+    if (hasConflict('cart.json') || hasConflict(path)) return;
     // It is taken from cart.json first: a map that is listed has its file
     if (!dropLevelFile(path)) {
         status('cart.json cannot be written: save it first', 4);
@@ -189,6 +211,15 @@ export function deleteMap(): void {
     }
     dev.removeMap(slot);
     removeText(path);
+    // A map with no name in its file is called by its slot, which has changed: its name must
+    // be the one its file is found by. None of these has edits: only the map shown can
+    for (let at = slot; at < files.maps.length; at++) {
+        if (isNameless(files.maps[at])) dev.loadMap(files.maps[at], at);
+    }
+    // Shown by its name, as everywhere: of two maps of one name, the first is the one edited
+    const left = map.levels();
+    const next = left[slot] ?? left.slice(0, slot).filter(Boolean).pop() ?? left.find(Boolean);
+    if (next) map.load(next);
     clearUnloaded(path);
     const at = st.openFiles.findIndex((file) => file.path === path);
     if (at >= 0) closeFile(at);
