@@ -2125,6 +2125,12 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing() && dev.gameFocused()"), "true");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
 
+    // A step needs a paused game; dev.gameStats counts the frames
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[dev.pause(), dev.step(), dev.pause(true), dev.pause(), dev.step(),"
+                             " dev.pause(false), dev.step()].join()"),
+                      "false,false,true,true,true,false,false");
+    DTR_ASSERT_EQ_INT(atoi(prv_js(editor, "dev.gameStats().frame")), (int)game->frame_count);
     // The game has the tab below its bar, and it starts with the editor's assets
     prv_host_frames(host, 2);
     prv_area(editor, "gamePlay", game_view);

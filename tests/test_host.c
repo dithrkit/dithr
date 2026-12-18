@@ -4,6 +4,7 @@
  */
 
 #include "api/api_common.h"
+#include "audio.h"
 #include "cart.h"
 #include "console.h"
 #include "event.h"
@@ -975,6 +976,187 @@ static void test_host_play_push_and_stop(void)
     DTR_PASS();
 }
 
+/**
+ * \brief           Run a host frame in which every program is due
+ */
+static void prv_due_frame(dtr_host_t *host)
+{
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        host->programs[idx].next_due_ns = 0;
+    }
+    DTR_ASSERT(dtr_host_iterate(host));
+}
+
+// A paused game runs nothing and makes no sound until it goes on; a step is one frame of it
+static void test_host_pause_and_step(void)
+{
+    static const char json[] = "{\"display\":{\"width\":160,\"height\":90}}";
+    dtr_host_t       *host;
+    dtr_console_t    *game;
+    int32_t           index;
+    double            time;
+    SDL_AudioDeviceID device;
+
+    // With sound, on the dummy driver
+    DTR_ASSERT(SDL_SaveFile(TEST_GAME_CART, json, sizeof(json) - 1));
+    host = dtr_host_create(TEST_GAME_CART, NULL);
+    DTR_ASSERT_NOT_NULL(host);
+
+    // Without a game there is nothing to pause
+    dtr_host_pause_game(host, true);
+    DTR_ASSERT(!dtr_host_game_paused(host));
+    DTR_ASSERT(!dtr_host_step_game(host));
+
+    index = dtr_host_play(host);
+    DTR_ASSERT(index > DTR_HOST_MAIN);
+    game = dtr_host_program(host, index);
+    DTR_ASSERT_NOT_NULL(game->audio);
+    device = game->audio->synth_device;
+    DTR_ASSERT_NOT_NULL(dtr_host_main(host)->audio);
+    DTR_ASSERT(!dtr_host_game_paused(host));
+    DTR_ASSERT_EQ_INT(prv_eval(game,
+                               "globalThis.ups = 0; globalThis.fixed = 0; globalThis.dts = [];"
+                               "globalThis.down = 0; globalThis.hits = 0; globalThis.evts = 0;"
+                               "globalThis._fixedUpdate = () => { ++fixed; };"
+                               "globalThis._update = (dt) => { ++ups; dts.push(dt);"
+                               " down = key.btn(key.SPACE) ? 1 : 0;"
+                               " if (key.btnp(key.SPACE)) ++hits; };"
+                               "evt.on('ping', () => { ++evts; }); 0"),
+                      0);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups"), 1);
+
+    // Not running: a step is refused, and then nothing runs however long it takes
+    DTR_ASSERT(!dtr_host_step_game(host));
+    dtr_host_pause_game(host, true);
+    DTR_ASSERT(dtr_host_game_paused(host));
+    time = game->time;
+    DTR_ASSERT_EQ_INT(prv_eval(game, "evt.emit('ping'), 0"), 0);
+    prv_due_frame(host);
+    SDL_Delay(150);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups * 10 + evts"), 10);
+    DTR_ASSERT(game->time == time);
+    DTR_ASSERT(SDL_AudioDevicePaused(device));
+    // The main program runs on, with its sound
+    DTR_ASSERT(dtr_host_main(host)->frame_count >= 3);
+    DTR_ASSERT(!SDL_AudioDevicePaused(dtr_host_main(host)->audio->synth_device));
+
+    // A step is one frame, of the length its rate gives, with one fixed step; a key pressed
+    // since the last frame is newly pressed in it, and only there
+    DTR_ASSERT_EQ_INT(prv_eval(game, "fixed = 0"), 0);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE);
+    DTR_ASSERT(dtr_host_step_game(host));
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups"), 1);
+    DTR_ASSERT(dtr_host_iterate(host)); // due or not
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups * 1000 + fixed * 100 + hits * 10 + down"), 2111);
+    DTR_ASSERT_NEAR(game->time - time, 1.0 / 60.0, 1.0e-6);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "evts"), 1);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups"), 2);
+    DTR_ASSERT(SDL_AudioDevicePaused(device));
+    DTR_ASSERT(dtr_host_step_game(host));
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups * 1000 + fixed * 100 + hits * 10 + down"), 3211);
+
+    // Going on: the pause is not handed to the game, and a key pressed in it is down, not new
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_SPACE);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE);
+    SDL_Delay(150);
+    time = game->time;
+    dtr_host_pause_game(host, false);
+    prv_due_frame(host);
+    DTR_ASSERT(!dtr_host_game_paused(host));
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups * 100 + hits * 10 + down"), 411);
+    DTR_ASSERT(game->time - time < 0.05);
+    DTR_ASSERT(!SDL_AudioDevicePaused(device));
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_SPACE);
+
+    // A step asked for and given up by going on is not left for the next pause
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    DTR_ASSERT(dtr_host_step_game(host));
+    dtr_host_pause_game(host, false);
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "ups"), 4);
+
+    // The main program's assets still reach it
+    DTR_ASSERT_EQ_INT(prv_eval(dtr_host_main(host), "map.create(4, 4, 'one'), map.set(1, 1, 7), 0"),
+                      0);
+    dtr_host_push(host, DTR_ASSET_MAP);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.get(1, 1) * 10 + ups"), 74);
+
+    // Restarting itself it stays paused; played anew it is not
+    game->restart = true;
+    prv_due_frame(host);
+    DTR_ASSERT(dtr_host_game_paused(host));
+    prv_due_frame(host);
+    DTR_ASSERT(host->game_held);
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    DTR_ASSERT(!dtr_host_game_paused(host));
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT((int32_t)dtr_host_game(host)->frame_count, 1);
+
+    // Stopped while paused, with a step waiting
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    DTR_ASSERT(dtr_host_step_game(host));
+    dtr_host_stop_game(host);
+    DTR_ASSERT(!dtr_host_game_paused(host));
+    prv_due_frame(host);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// Paused in a window of its own: its picture is shown on, and an expanding screen is sized to
+// the window only once the game goes on, as a new size has no picture
+static void test_host_pause_in_own_window(void)
+{
+    static const char           json[]  = "{\"display\":{\"width\":160,\"height\":90,\"scaleMode\":"
+                                          "\"expand\"},\"audio\":{\"channels\":0}}";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *game;
+    dtr_host_program_t         *prog;
+    int32_t                     width;
+    int32_t                     height;
+
+    DTR_ASSERT(SDL_SaveFile(TEST_GAME_CART, json, sizeof(json) - 1));
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(dtr_host_pop_out(host, true));
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    prog = &host->programs[host->game];
+    game = prog->con;
+    DTR_ASSERT_NOT_NULL(prog->window);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis._draw = () => { gfx.cls(7); }; 0"), 0);
+    prv_due_frame(host);
+    width  = game->fb_width;
+    height = game->fb_height;
+    DTR_ASSERT_EQ_INT(game->graphics->framebuffer[0], 7);
+
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    DTR_ASSERT(SDL_SetWindowSize(prog->window, 500, 700));
+    prv_window_event(host, prog->window, SDL_EVENT_WINDOW_RESIZED);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(game->fb_width, width);
+    DTR_ASSERT_EQ_INT(game->fb_height, height);
+    DTR_ASSERT_EQ_INT(game->graphics->framebuffer[0], 7);
+
+    dtr_host_pause_game(host, false);
+    prv_due_frame(host);
+    prv_due_frame(host);
+    DTR_ASSERT(game->fb_width < game->fb_height);
+    DTR_ASSERT_EQ_INT(game->graphics->framebuffer[0], 7);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static void test_host_game_window(void)
 {
     const dtr_console_options_t options = {.mute = true};
@@ -1357,6 +1539,57 @@ static void prv_remove_watch_files(void)
     }
 }
 
+// Code saved while the game is paused is loaded at once, and the game stays paused
+static void test_host_paused_game_reloads_code(void)
+{
+    static const char json[]   = "{\"audio\":{\"channels\":0},\"code\":\"" TEST_CODE_JS "\"}";
+    static const char first[]  = "globalThis.made = 1; globalThis.ups = 0;\n"
+                                 "export function _update() { ++ups; }\n";
+    static const char second[] = "globalThis.made = 2; globalThis.ups = 0;\n"
+                                 "export function _update() { ++ups; }\n";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *game;
+    char                       *cwd;
+    char                        cart_path[1024];
+    uint64_t                    until;
+
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_CART, json, sizeof(json) - 1));
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_JS, first, sizeof(first) - 1));
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_snprintf(cart_path, sizeof(cart_path), "%s%s", cwd, TEST_CODE_CART);
+    SDL_free(cwd);
+    host = dtr_host_create(cart_path, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+    prv_due_frame(host);
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "made * 10 + ups"), 11);
+
+    // Another time than the first save's, whatever the disk's clock counts in
+    DTR_ASSERT(SDL_SaveFile(TEST_CODE_JS, second, sizeof(second) - 1));
+    game->watch_mtime -= 1;
+    until = SDL_GetTicks() + 10000;
+    while (prv_eval(game, "made") != 2 && SDL_GetTicks() < until) {
+        prv_due_frame(host);
+        SDL_Delay(5);
+    }
+    DTR_ASSERT_EQ_INT(prv_eval(game, "made * 10 + ups"), 20);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "made * 10 + ups"), 20);
+    dtr_host_pause_game(host, false);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "made * 10 + ups"), 21);
+
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(TEST_CODE_CART);
+    (void)SDL_RemovePath(TEST_CODE_JS);
+    DTR_PASS();
+}
+
 static void test_host_watch_project(void)
 {
     static const char     project[] = "{\"display\":{\"width\":160,\"height\":90},"
@@ -1654,9 +1887,12 @@ int main(void)
     DTR_RUN_TEST(test_host_background_retries_save);
     DTR_RUN_TEST(test_host_play_push_and_stop);
     DTR_RUN_TEST(test_host_game_window);
+    DTR_RUN_TEST(test_host_pause_and_step);
+    DTR_RUN_TEST(test_host_pause_in_own_window);
     DTR_RUN_TEST(test_host_game_keeps_main_assets);
 #if DEV_BUILD
     DTR_RUN_TEST(test_host_console_messages);
+    DTR_RUN_TEST(test_host_paused_game_reloads_code);
     DTR_RUN_TEST(test_host_watch_project);
 #endif
 

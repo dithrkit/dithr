@@ -1349,6 +1349,11 @@ void dtr_console_iterate(dtr_console_t *con)
         dtr_console_snap_delta(con->delta,
                                con->frame_hz > 0.0f ? con->frame_hz : (float)con->target_fps,
                                &con->delta_residue);
+    if (con->step_delta > 0.0f) {
+        con->delta         = con->step_delta;
+        con->step_delta    = 0.0f;
+        con->delta_residue = 0.0f;
+    }
 
     /*
      * A hidden tab, a sleep or a reload must not hand the cart the whole gap.
@@ -1523,6 +1528,43 @@ void dtr_console_iterate(dtr_console_t *con)
     // Hot-reload: poll JS source directory for changes (every 200 ms)
     prv_poll_file_changes(con);
 #endif
+}
+
+// ------------------------------------------------------------------
+// Holding and stepping (the editor's pause)
+// ------------------------------------------------------------------
+
+void dtr_console_set_held(dtr_console_t *con, bool held)
+{
+    dtr_audio_set_held(con->audio, held);
+    if (held) {
+        return;
+    }
+    con->time_prev     = SDL_GetPerformanceCounter();
+    con->delta_residue = 0.0f;
+    con->step_delta    = 0.0f;
+    // Nothing ran to read them: a press made during the hold is not new after it
+    dtr_input_update(con->input, con->keys, con->gamepads, con->mouse, con->touch);
+    prv_consume_fixed_presses(con);
+    prv_end_frame_input(con);
+}
+
+void dtr_console_held_frame(dtr_console_t *con)
+{
+#ifdef __APPLE__
+    // As in prv_idle_frame_input: a left-over flag makes the host drop every QUIT
+    con->mac_cmd_close_frames = 0;
+#endif
+#if DEV_BUILD
+    prv_poll_file_changes(con);
+#else
+    (void)con;
+#endif
+}
+
+void dtr_console_step(dtr_console_t *con)
+{
+    con->step_delta = 1.0f / (float)(con->target_fps > 0 ? con->target_fps : CONSOLE_TARGET_FPS);
 }
 
 // ------------------------------------------------------------------

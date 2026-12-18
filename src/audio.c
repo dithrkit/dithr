@@ -81,3 +81,21 @@ float dtr_audio_get_master_volume(dtr_audio_t *aud)
     }
     return aud->master_volume;
 }
+
+// ------------------------------------------------------------------
+// Holding
+// ------------------------------------------------------------------
+
+void dtr_audio_set_held(dtr_audio_t *aud, bool held)
+{
+    bool done;
+
+    if (aud == NULL) {
+        return;
+    }
+    done =
+        held ? SDL_PauseAudioDevice(aud->synth_device) : SDL_ResumeAudioDevice(aud->synth_device);
+    if (!done) {
+        SDL_Log("Audio: could not %s: %s", held ? "pause" : "go on", SDL_GetError());
+    }
+}
