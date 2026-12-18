@@ -62,6 +62,8 @@ export function drawKeysPane(rect: DithrRect, disabled: boolean): KeysAsk {
         const res = kit.control(`sfxKey:${item.key}`, box, {
             name: 'Write this note',
             key: item.key,
+            // The list of keys has the piano on two lines
+            does: '',
             disabled,
         });
         if (res.pressed) ask.note = item.note;
@@ -96,7 +98,8 @@ export function drawKeysPane(rect: DithrRect, disabled: boolean): KeysAsk {
         min: 0,
         max: OCT_MAX,
         name: 'Octave of the keys',
-        key: '[/]',
+        key: '[ and ]',
+        does: 'An octave down · up',
         disabled,
     });
     if (octave.changed) ask.octave = octave.value;
@@ -128,7 +131,8 @@ export function drawSfxHead(rect: DithrRect, disabled: boolean): HeadAsk {
         min: 0,
         max: NUM_SFX - 1,
         name: 'Sound',
-        key: `${MOD_NAME}+Up/Down`,
+        key: `${MOD_NAME}+Up and Down`,
+        does: 'The sound before · after',
         disabled,
     });
     if (number.changed) ask.choose = number.value;
@@ -136,7 +140,11 @@ export function drawSfxHead(rect: DithrRect, disabled: boolean): HeadAsk {
         kind: sfxNames[st.sfxSel] ? 'plain' : 'dim',
     });
     const playing = st.sfxPlaying;
-    const playOpts: kit.ButtonOpts = { icon: playing ? ICONS.stop : ICONS.play, key: 'Space' };
+    const playOpts: kit.ButtonOpts = {
+        icon: playing ? ICONS.stop : ICONS.play,
+        key: 'Space',
+        does: 'Play the sound, or stop it',
+    };
     const playW = kit.buttonW('PLAY', playOpts);
     const play = kit.button('sfxPlay', place(playW, kit.size.gap), playing ? 'STOP' : 'PLAY', {
         ...playOpts,
@@ -263,7 +271,8 @@ export function drawBrushPane(
         const now = value('volume', st.sfxVol);
         const volume = kit.choice('sfxVolume', paneRow(body, top), levels, now, {
             name: 'Volume',
-            key: '0-7',
+            key: '0 to 7',
+            does: 'The volume, or the value in the row',
             disabled,
         });
         if (volume.changed) ask = { field: 'volume', value: volume.value };
@@ -305,14 +314,13 @@ export function drawSoundPane(
 ): SoundAsk {
     const ask: SoundAsk = {};
     const pane = kit.pane('sfxSound', rect, `SOUND ${sfxNumber(st.sfxSel)}`, {
-        menu: disabled
-            ? undefined
-            : [
-                  { label: 'Duplicate', key: `${MOD_NAME}+D` },
-                  { label: 'Export WAV', key: `${MOD_NAME}+Shift+E` },
-                  'line',
-                  { label: 'Clear…' },
-              ],
+        disabled,
+        menu: [
+            { label: 'Duplicate', key: `${MOD_NAME}+D`, does: 'Duplicate the sound' },
+            { label: 'Export WAV', key: `${MOD_NAME}+Shift+E` },
+            'line',
+            { label: 'Clear…' },
+        ],
     });
     if (pane.picked === 0) ask.picked = 'duplicate';
     if (pane.picked === 1) ask.picked = 'export';
@@ -332,6 +340,7 @@ export function drawSoundPane(
         hint: 'no name',
         name: 'Name of the sound',
         key: 'F2',
+        does: 'Name the sound',
         disabled,
     });
     if (name.changed) ask.name = name.text;
@@ -342,7 +351,8 @@ export function drawSoundPane(
         max: SPEED_MAX,
         big: 8,
         name: 'Speed',
-        key: '-/=',
+        key: '- and =',
+        does: 'The speed down · up: lower is faster',
         tip: 'How long each note lasts: a lower number plays faster',
         disabled,
     });
@@ -363,6 +373,7 @@ export function drawSoundPane(
     const onOff = kit.choice('sfxLoop', loopAt, ['ON', 'OFF'], loops ? 0 : 1, {
         name: 'Loop',
         key: `${MOD_NAME}+L`,
+        does: 'The loop starts at the cursor',
         tip: 'Go round and round a part of the sound',
         disabled,
     });
@@ -378,6 +389,7 @@ export function drawSoundPane(
         max: loops ? data.loopEnd : 0,
         name: 'First note of the loop',
         key: `${MOD_NAME}+L`,
+        does: 'The loop starts at the cursor',
         disabled: disabled || !loops,
     });
     kit.label({ x: toX, y: spanAt.y, w: 16, h: high }, 'to', { kind: 'dim' });
@@ -386,6 +398,7 @@ export function drawSoundPane(
         max: loops ? NUM_NOTES - 1 : 0,
         name: 'Last note of the loop',
         key: `${MOD_NAME}+Shift+L`,
+        does: 'The loop ends at the cursor',
         disabled: disabled || !loops,
     });
     if (from.changed || to.changed) ask.loop = { from: from.value, to: to.value };

@@ -17,7 +17,7 @@
 import { st } from './state.js';
 import { FOOTBG, FOOTFG, TAB_GAME, UI_BLACK, textMid } from './config.js';
 import { fileExists, normalPath } from './fileio.js';
-import { MOD_NAME, status } from './helpers.js';
+import { MOD_NAME, modKey, status } from './helpers.js';
 import { drawStatus } from './hint.js';
 import { fillRect, tabLayout } from './layout.js';
 import type { Shell } from './layout.js';
@@ -157,10 +157,15 @@ export function setPopOut(out: boolean): void {
 export function updateGameKeys(): void {
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
+    // Each with its second key: Mod+R plays and Mod+. stops. With Alt, Ctrl is
+    // AltGr, which types
+    const alt = key.btn(key.LALT) || key.btn(key.RALT);
+    const chord = modKey() && !shift && !alt;
     if (key.btnp(key.F5)) {
         if (shift) stop();
         else play();
-    }
+    } else if (chord && key.btnp(key.R)) play();
+    else if (chord && key.btnp(key.PERIOD)) stop();
     // A game that comes back from its own window is seen, and so is one that
     // has the keyboard
     const out = dev.popOut();
@@ -307,8 +312,20 @@ export function drawGameTab(covered: boolean): void {
     kit.fill(bar, kit.theme.panel);
     const playLabel = playing ? 'STOP' : 'PLAY';
     const playOpts: kit.ButtonOpts = playing
-        ? { kind: 'danger', icon: STOP_ICON, key: 'Shift+F5', tip: 'Stop the game' }
-        : { kind: 'accent', icon: PLAY_ICON, key: 'F5', tip: 'Save, and play from the start' };
+        ? {
+              kind: 'danger',
+              icon: STOP_ICON,
+              key: 'Shift+F5',
+              key2: `${MOD_NAME}+.`,
+              tip: 'Stop the game',
+          }
+        : {
+              kind: 'accent',
+              icon: PLAY_ICON,
+              key: 'F5',
+              key2: `${MOD_NAME}+R`,
+              tip: 'Save, and play from the start',
+          };
     const playRect = { x: left, y: top, w: kit.buttonW(playLabel, playOpts), h: kit.size.ctrl };
     if (kit.button('gamePlay', playRect, playLabel, { ...playOpts, disabled: covered }).pressed) {
         if (playing) stop();
@@ -319,6 +336,7 @@ export function drawGameTab(covered: boolean): void {
     const againOpts: kit.ButtonOpts = {
         icon: RESTART_ICON,
         key: 'F5',
+        key2: `${MOD_NAME}+R`,
         tip: 'Save, and play again from the start',
     };
     const againRect = { x: left, y: top, w: kit.buttonW('RESTART', againOpts), h: kit.size.ctrl };
@@ -460,6 +478,7 @@ export function drawGameTab(covered: boolean): void {
             button: 'PLAY',
             icon: PLAY_ICON,
             key: 'F5',
+            key2: `${MOD_NAME}+R`,
             showKey: true,
             disabled: covered,
         });

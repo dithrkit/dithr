@@ -448,8 +448,21 @@ The editor's screen is its shell around the tab shown
   the last one's, after one for each file that `cart.json` names and the
   project does not have (`missingFiles` in `cart_files.ts`, looked at when a
   file changes). The PROBLEMS page lists each with its place and its text. A
-  press on one, or F8 and Shift+F8 from any tab, shows the code tab with the
-  file open at the line and column.
+  press on one, or F8 and Shift+F8 (Alt+Down and Alt+Up) from any tab, shows
+  the code tab with the file open at the line and column.
+- **The list of keys** (`help.ts`; F1, Ctrl+?, HELP) lies over the tab. A key
+  that a button, a field or a line of a menu stands for is listed from what
+  that control declares (`kit.keysSoFar()`), so a new button needs no line in
+  the list. Keys with no control, such as the code's editing keys and what the
+  mouse does, are in tables in `help.ts`; a line of a table gives way to a
+  control on screen that declares its key. The tables also have the keys of
+  controls that may be folded away, or have no room: those keys work then too. The tab is still drawn under the
+  list, inside `kit.cover`, so that its controls declare their keys and keep
+  the keyboard, but take no press. Pictures:
+  [the code tab's](editor-redesign/keys-1.png),
+  [the map tab's](editor-redesign/keys-2.png),
+  [the SFX tab's](editor-redesign/keys-3.png), and
+  [a tip with both keys](editor-redesign/keys-4.png).
 - **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
   STOP, RESTART, the scale, the game's frames a second and POP OUT, and the
   rest of the tab for the game. When no game shows there, the room says why
@@ -478,7 +491,8 @@ The editor's screen is its shell around the tab shown
   `+ NEW` under the tree, the three dots at the pane's head and a row dragged
   onto a folder make, rename, duplicate, move and delete files and folders
   (`file_ops.ts`): a name or a folder is asked for in a pop-up, a delete in a
-  question. They are about the row chosen: the one the keys are on, else the
+  question. F2 and a double press on a row ask for a name too, and Ctrl+D
+  duplicates a file while the tree has the keys. They are about the row chosen: the one the keys are on, else the
   folder last pressed, else the file shown. The engine does it on disk, the
   bytes as they are, and none of it is a change on disk to ask about.
   `relocate` is the one way to another path: it moves the file or folder,
@@ -671,8 +685,8 @@ dropped.
   A push replaces whatever the game had, including its own changes.
 - **Code.** The game is an ordinary program of the dev runtime, so its file
   watcher hot-reloads it when `dithrkit dev` rebuilds the code.
-- **Stopping.** Esc while the game has the keys, Shift+F5 in the editor or the
-  Stop button destroys the game program. Only its copies changed, so nothing
+- **Stopping.** Esc while the game has the keys, Shift+F5 or Ctrl+. in the
+  editor or the Stop button destroys the game program. Only its copies changed, so nothing
   it did survives. `sys.quit()` in the game stops it too, and `sys.restart()`
   plays it again from the start. Its fullscreen and window-size calls are
   ignored with a note in the console while it is on its tab, as only
@@ -815,10 +829,13 @@ kit.end();
 - **Colours are asked for by role** (`theme.raised`, `theme.on`,
   `theme.focus`, …), never by number. One table in `theme.ts` ties each role
   to one of the interface layer's 16 colours; `setTheme` changes it.
-- **Tips and keys.** Every control takes a `tip`, a `key` and a `name`. Its
-  tip shows when the pointer has rested on it for half a second: the name and
-  key, then what it does, wrapped at 35 characters. `keys()` lists the keys
-  the controls on screen declared.
+- **Tips and keys.** Every control takes a `tip`, a `key` and a `name`, and
+  may have a second key (`key2`). Its tip shows when the pointer has rested on
+  it for half a second: the name and the keys, then what it does, wrapped at
+  35 characters. `keys()` lists the keys the controls on screen declared,
+  those of a menu's lines among them, with `does` in place of the name where
+  the name does not say what the key is for. `keysSoFar()` is the same for the
+  frame being drawn.
 - **The keys.** One control at a time has the keys (`focus()`): a text field
   or a stepper while it is typed into, a slider or a list after a press.
   `hasKeys()` tells the caller to leave its shortcuts on the arrows, Enter and
@@ -831,7 +848,10 @@ kit.end();
   control under the highest layer of the frame before is told nothing: no
   press, no hover, no tip. A menu takes its presses where it is called and is
   drawn by `end()`. A pop-up or a question is drawn where it is called, so it
-  is called last. `overlayOpen()` says that one of them is open. Code that
+  is called last. `overlayOpen()` says that one of them is open. For
+  something the caller draws itself over some controls, `cover(true)` and
+  `cover(false)` go round them: they are told nothing either, but the one
+  that has the keys keeps them. Code that
   asks `ui.press` itself, outside the kit, has to leave its areas alone then.
 - **Clipping.** `clipPush` and `clipPop` cut drawing and presses to a rect; a
   scroll area and a list use them. The kit calls `gfx.clip` itself, because

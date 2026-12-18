@@ -15,7 +15,7 @@ import { consoleEntries, consoleStamp, placeOf } from './console_panel.js';
 import { missingFiles } from './cart_files.js';
 import { fileExists, normalPath } from './fileio.js';
 import { filesFocused } from './files_pane.js';
-import { clamp, ensureVisible, resetBlink, snapCol, status } from './helpers.js';
+import { clamp, ensureVisible, modKey, resetBlink, snapCol, status } from './helpers.js';
 import * as kit from './uikit/index.js';
 
 /** The longest place a row shows whole, in characters: longer ones are cut. */
@@ -134,10 +134,33 @@ export function stepProblem(dir: number): void {
     else showProblem((at + dir + count) % count);
 }
 
-/** F8 goes to the next problem and Shift+F8 to the one before. True when it took this frame's keys. */
+/** An arrow pressed with Alt is still down, or came up in the last frame. */
+let arrowTaken = false;
+
+/**
+ * F8 goes to the next problem and Shift+F8 to the one before, as Alt+Down and
+ * Alt+Up do. True when they have this frame's keys: an arrow pressed
+ * with Alt is theirs until it has come up, and moves nothing on the tab.
+ */
 export function updateProblemKeys(): boolean {
-    if (!key.btnp(key.F8)) return false;
-    stepProblem(key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? -1 : 1);
+    const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+    const alt = key.btn(key.LALT) || key.btn(key.RALT);
+
+    if (key.btnp(key.F8)) {
+        stepProblem(shift ? -1 : 1);
+        return true;
+    }
+    const mine = arrowTaken;
+    if (mine) kit.takeArrows();
+    // A key can repeat once more in the frame it comes up: that one is taken too
+    if (!key.btn(key.DOWN) && !key.btn(key.UP)) arrowTaken = false;
+    // A menu that is open has the arrows
+    if (!alt || shift || modKey() || kit.overlayOpen()) return mine;
+    const down = key.btnp(key.DOWN);
+    if (!down && !key.btnp(key.UP)) return mine;
+    stepProblem(down ? 1 : -1);
+    arrowTaken = true;
+    kit.takeArrows();
     return true;
 }
 

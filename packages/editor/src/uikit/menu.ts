@@ -9,6 +9,7 @@ import { ButtonOpts, button } from './button.js';
 import {
     appeared,
     control,
+    declareKey,
     drawLater,
     enterLayer,
     leaveLayer,
@@ -27,6 +28,8 @@ export type MenuItem =
           tick?: boolean;
           /** Its key as text, shown at its right. */
           key?: string;
+          /** What its key does, in the list of keys, where its label does not say it. */
+          does?: string;
           /** It cannot be picked. */
           disabled?: boolean;
       };
@@ -179,8 +182,11 @@ export function menuButton(
 ): { picked: number | null; open: boolean } {
     let picked: number | null = null;
 
-    // A button that was not on screen has no menu open
-    if (appeared(id) && openId === id) openId = null;
+    // What its lines do has keys that work with the menu shut
+    for (const item of items)
+        if (item !== 'line') declareKey(item.does ?? item.label, item.key ?? '');
+    // A button that was not on screen, or cannot be pressed, has no menu open
+    if ((appeared(id) || opts.disabled) && openId === id) openId = null;
     if (button(id, rect, label, { ...opts, on: opts.on || openId === id }).pressed) openId = id;
     if (openId === id) {
         const res = menu(`${id}:menu`, rect, items);

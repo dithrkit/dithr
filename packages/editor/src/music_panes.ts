@@ -201,7 +201,8 @@ export function drawMusHead(rect: DithrRect, disabled: boolean): MusHeadAsk {
         min: 0,
         max: NUM_PATTERNS - 1,
         name: 'Pattern',
-        key: 'Up/Down',
+        key: 'Up and Down',
+        does: 'The pattern before · after',
         disabled,
     });
     if (number.changed) ask.choose = number.value;
@@ -209,7 +210,11 @@ export function drawMusHead(rect: DithrRect, disabled: boolean): MusHeadAsk {
     kit.label(place(kit.textW('0'.repeat(MUS_NAME_MAX))), name || 'no name', {
         kind: name ? 'plain' : 'dim',
     });
-    const playOpts: kit.ButtonOpts = { icon: playing ? ICONS.stop : ICONS.play, key: 'Space' };
+    const playOpts: kit.ButtonOpts = {
+        icon: playing ? ICONS.stop : ICONS.play,
+        key: 'Space',
+        does: 'Play the music, or stop it',
+    };
     const play = kit.button(
         'musPlay',
         place(kit.buttonW('PLAY', playOpts), kit.size.gap),
@@ -276,19 +281,19 @@ export function drawLaneHeads(heads: DithrRect[], disabled: boolean): LaneAsk | 
         const rowH = Math.min(head.h, high);
         const tag = kit.textW('CH0 ');
 
-        if (head.h >= high && sound >= 0 && !disabled) {
+        if (head.h >= high && sound >= 0) {
             const dots = { x: head.x + head.w - high, y: head.y, w: high, h: high };
             const { picked } = kit.menuButton(
                 `musLane:${channel}:more`,
                 dots,
                 '',
                 [
-                    { label: 'Edit in SFX', key: 'Tab' },
-                    { label: 'Hear it', key: 'Enter' },
+                    { label: 'Edit in SFX', key: 'Tab', does: "The cell's sound on the SFX tab" },
+                    { label: 'Hear it', key: 'Enter', does: "Hear the cell's sound" },
                     'line',
-                    { label: 'Clear', key: 'Delete' },
+                    { label: 'Clear', key: 'Delete', does: 'No sound in the cell' },
                 ],
-                { icon: kit.DOTS_ICON, name: 'More' },
+                { icon: kit.DOTS_ICON, name: 'More', disabled },
             );
             if (picked === 0) ask = { channel, what: 'edit' };
             if (picked === 1) ask = { channel, what: 'hear' };
@@ -309,6 +314,7 @@ export function drawLaneHeads(heads: DithrRect[], disabled: boolean): LaneAsk | 
             const mute = kit.button(`musMute:${channel}`, muteAt, 'MUTE', {
                 on: muted,
                 key: 'M',
+                does: 'Silence the channel, or hear it again',
                 name: muted ? 'Hear the channel again' : 'Silence the channel',
                 disabled,
             });
@@ -316,6 +322,7 @@ export function drawLaneHeads(heads: DithrRect[], disabled: boolean): LaneAsk | 
             const alone = kit.button(`musSolo:${channel}`, soloAt, 'SOLO', {
                 on: solo,
                 key: 'S',
+                does: 'Hear the channel alone, or with the others',
                 name: solo ? 'Hear every channel' : 'Hear this channel alone',
                 disabled,
             });
@@ -388,15 +395,14 @@ function lengthTexts(): [string, string] {
 export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk {
     const ask: PatternAsk = {};
     const pane = kit.pane('musPattern', rect, `PATTERN ${sfxNumber(st.musSel)}`, {
-        menu: disabled
-            ? undefined
-            : [
-                  { label: 'Insert one here', key: `${MOD_NAME}+Shift+I` },
-                  { label: 'Duplicate', key: `${MOD_NAME}+D` },
-                  { label: 'Take it out' },
-                  'line',
-                  { label: 'Clear…', key: `${MOD_NAME}+Shift+Del` },
-              ],
+        disabled,
+        menu: [
+            { label: 'Insert one here', key: `${MOD_NAME}+Shift+I`, does: 'Insert a pattern here' },
+            { label: 'Duplicate', key: `${MOD_NAME}+D`, does: 'Duplicate the pattern' },
+            { label: 'Take it out' },
+            'line',
+            { label: 'Clear…', key: `${MOD_NAME}+Shift+Del`, does: 'Clear the pattern' },
+        ],
     });
     if (pane.picked === 0) ask.picked = 'insert';
     if (pane.picked === 1) ask.picked = 'duplicate';
@@ -410,6 +416,7 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
         hint: 'no name',
         name: 'Name of the pattern',
         key: 'F2',
+        does: 'Name the pattern',
         disabled,
     });
     if (name.changed) ask.name = name.text;
@@ -424,6 +431,7 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
             name: text,
             tip: end === END_LOOP_BACK ? 'To the nearest pattern above that starts one' : undefined,
             key: 'F',
+            does: 'The next ending',
             disabled,
         });
         const on = end === flags;

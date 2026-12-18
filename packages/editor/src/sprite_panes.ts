@@ -396,6 +396,7 @@ export function drawSpritePane(rect: DithrRect, disabled: boolean): SpriteAsk {
             },
             name: 'Sprite',
             key: 'Arrows',
+            does: 'The next sprite, that way',
             tip: 'With Shift, a row of them down the sheet',
             disabled,
         },
@@ -432,6 +433,7 @@ export function drawSpritePane(rect: DithrRect, disabled: boolean): SpriteAsk {
             max: Math.max(1, Math.min(BLOCK_MAX, most)),
             name,
             key: 'M',
+            does: 'The next block size',
             disabled,
         });
     let next = row.x;

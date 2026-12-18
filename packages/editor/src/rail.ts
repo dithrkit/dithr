@@ -13,6 +13,8 @@ export interface RailButton {
     icon: kit.Icon;
     name: string;
     key: string;
+    /** What its key does, in the list of keys, where its name does not say it. */
+    does?: string;
     tip?: string;
     /** The tool is the one chosen; or the switch is on. */
     on: boolean;
@@ -68,6 +70,7 @@ export function drawRail(
                 icon: item.icon,
                 name: item.name,
                 key: item.key,
+                does: item.does,
                 tip: item.tip,
                 on: !isSwitch && item.on,
                 // A switch that is on is lit as under the pointer, with its mark
