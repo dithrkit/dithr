@@ -23,8 +23,30 @@ export function readText(path: string): string | undefined {
     }
 }
 
+/**
+ * How many times the editor has written or removed a file: the host does not
+ * report those. Not its own files under a dot name (`.dithr/`), which it
+ * writes often and no list of the project's files shows.
+ */
+let writes = 0;
+
+function countWrite(path: string): void {
+    if (
+        !normalPath(path)
+            .split('/')
+            .some((name) => name.startsWith('.'))
+    )
+        writes += 1;
+}
+
+/** A number that changes when the editor writes or removes a project file. */
+export function writeStamp(): number {
+    return writes;
+}
+
 /** Write a project file; false if it could not be written or the path is not allowed. */
 export function writeText(path: string, text: string): boolean {
+    countWrite(path);
     try {
         return sys.writeFile(path, text);
     } catch {
@@ -34,6 +56,7 @@ export function writeText(path: string, text: string): boolean {
 
 /** Remove a project file; false if there was none or the path is not allowed. */
 export function removeText(path: string): boolean {
+    countWrite(path);
     try {
         return sys.deleteFile(path);
     } catch {
@@ -65,5 +88,14 @@ export function listFolders(dir: string): string[] {
         return sys.listDirs(dir) ?? [];
     } catch {
         return [];
+    }
+}
+
+/** The files and the folders in one project folder, and nothing below it; none if it cannot be listed. */
+export function listFolder(dir: string): { files: string[]; dirs: string[] } {
+    try {
+        return dev.listFolder(dir) ?? { files: [], dirs: [] };
+    } catch {
+        return { files: [], dirs: [] };
     }
 }

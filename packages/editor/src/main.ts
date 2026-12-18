@@ -46,7 +46,7 @@ import {
     keepUnsavedCode,
 } from './buffer.js';
 import { closeAskOpen, drawCloseAsk, updateCloseAsk } from './close_ask.js';
-import { updateEdit } from './edit.js';
+import { scrollCode, updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame } from './game.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
 import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.js';
@@ -68,7 +68,7 @@ import { drawNewColors, loadPaletteText, newColorsOpen, updateNewColors } from '
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
-import { updateBrowser, drawBrowser } from './browser.js';
+import { filesChanged, filesFocused } from './files_pane.js';
 import { updateSpriteEditor, drawSpriteEditor, settleSprites } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk } from './sfx_editor.js';
@@ -81,7 +81,8 @@ import { markUnloaded, unloadedPaths } from './unloaded.js';
 function onTextInput(ch: string) {
     // The prompts (find, go to, rename, …) read the keyboard with ui.textField
     if (st.activeTab !== TAB_CODE) return;
-    if (st.brMode) return;
+    // The tree of files, or another of the kit's controls, has the keys
+    if (kit.hasKeys()) return;
     // Nothing is typed under the settings screen or the help
     if (st.settingsOpen || st.helpOverlay) return;
     // A question is answered with a key: what is typed under it is not for the code
@@ -227,7 +228,6 @@ export function _save() {
     return {
         openFiles: st.openFiles,
         fileIdx: st.fileIdx,
-        brDir: st.brDir,
         activeTab: st.activeTab,
         sprSel: st.sprSel,
         sprCol: st.sprCol,
@@ -316,7 +316,6 @@ export function _restore(s: any): void {
             st.fileIdx = 0;
         }
     }
-    st.brDir = s.brDir || '';
     st.activeTab = s.activeTab || TAB_CODE;
     st.sprSel = s.sprSel || 0;
     st.sprCol = s.sprCol || 7;
@@ -376,6 +375,9 @@ export function _restore(s: any): void {
     st.invalidateCaches();
 }
 
+/** The keys that, with Mod, are the code's while the tree of files has the keys. */
+const CODE_CHORDS = [key.S, key.W, key.TAB, key.F, key.H, key.G, key.O];
+
 function updateEditor(dt: number): void {
     clearHint();
     // Whatever was being moved on the tab left is put down: it is saved as shown
@@ -384,6 +386,8 @@ function updateEditor(dt: number): void {
         else if (shownTab === TAB_MAP) settleMap();
         closeSheetView();
         clearToolTip();
+        // The tree of files is read again when its tab is shown
+        if (st.activeTab === TAB_CODE) filesChanged();
         shownTab = st.activeTab;
     }
     // The tab the editor opens on next time: the last one that is not the game's
@@ -503,8 +507,19 @@ function updateEditor(dt: number): void {
     // The GAME tab's controls are pressed where they are drawn
     if (st.activeTab === TAB_GAME) return;
 
-    if (st.brMode) updateBrowser();
-    else if (st.findMode) updateFind();
+    // While the tree of files has the keys the code takes none; a press in
+    // the code takes them back, and is the code's
+    if (kit.hasKeys() && !mouse.btnp(mouse.LEFT)) {
+        // Save, close, the next file, find, replace, go to a line and Mod+O
+        // are the code's from the tree too, and take the keys with them
+        const chord = modKey() && CODE_CHORDS.some((code) => key.btnp(code));
+        if (!filesFocused() || !chord) {
+            scrollCode();
+            return;
+        }
+        kit.setFocus(null);
+    }
+    if (st.findMode) updateFind();
     else if (st.gotoMode) updateGoto();
     else updateEdit();
 }
@@ -528,12 +543,9 @@ function drawEditorScreen(): void {
         drawMusicEditor();
     } else {
         drawFileTabs();
-        if (st.brMode) drawBrowser();
-        else {
-            drawEditor();
-            if (st.findMode) drawFind();
-            if (st.gotoMode) drawGoto();
-        }
+        drawEditor();
+        if (st.findMode) drawFind();
+        if (st.gotoMode) drawGoto();
     }
     drawDividers();
     // The shell lies around the tab: the top bar, the panel, the status bar's end
@@ -599,7 +611,7 @@ function drawHelpOverlay() {
             IS_MAC ? 'Cmd+Opt+F  Find & Replace' : `${MOD}+H      Find & Replace`,
             `${MOD}+G      Go to line`,
             `${MOD}+Space  Autocomplete`,
-            `${MOD}+O      Open file`,
+            `${MOD}+O      Choose a file with the keys`,
             `${MOD}+S      Save`,
             `${MOD}+Sh+S   Save all`,
             `${MOD}+W      Close file`,
