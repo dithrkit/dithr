@@ -7638,8 +7638,10 @@ static void test_sprite_animation(void)
     prv_click_button(con, "sprAnimLoop");
     prv_click_button(con, "sprAnimBack");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprAnimLoop, st.sprAnimBack].join()"), "false,true");
-    (void)prv_js(con, "seen = []; 0");
+    // (slow until the frames are listed, so that the first is not over before that)
+    (void)prv_js(con, "seen = []; st.sprAnimFps = 1; 0");
     prv_tap(con, SDL_SCANCODE_P);
+    (void)prv_js(con, "st.sprAnimFps = 60; 0");
     DTR_ASSERT_EQ_STR(prv_play_frames(con, "!st.sprAnimPlay"), "true");
     DTR_ASSERT_EQ_STR(prv_js(con, "seen.join('')"), "0123456");
     // A press on a frame chooses its sprite; the last place adds one
