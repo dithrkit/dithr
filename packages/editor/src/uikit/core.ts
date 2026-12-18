@@ -152,6 +152,11 @@ export function cover(on: boolean): void {
     under = on;
 }
 
+/** Whether the caller said that something of its own lies over the controls asked about now. */
+export function covered(): boolean {
+    return under;
+}
+
 /** Whether a pop-up or a menu is open. */
 export function overlayOpen(): boolean {
     return blockLayer > 0 || topLayer > 0;

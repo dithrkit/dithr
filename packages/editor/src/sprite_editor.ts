@@ -1987,7 +1987,7 @@ export function drawSpriteEditor(disabled: boolean) {
     gfx.clip();
 
     // ── The sprite under the pointer in the sheet, enlarged ──
-    if (!disabled) drawStripHover(shell, scroll);
+    if (!disabled && !kit.blocked()) drawStripHover(shell, scroll);
 
     drawFooter(footer, zoom);
 

@@ -1,0 +1,487 @@
+// ─── The cards of the help tour ──────────────────────────────────────────────
+//
+// What the tour (help_tour.ts) says of each part of each tab, in the order it
+// goes through them, and where the part is. A card says what the part is and
+// how to read it, then the few keys that matter there: the list of them all is
+// help.ts. What changes in a tab is to be changed here too.
+
+import { TAB_CODE, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import type { TourStep } from './editui/tour.js';
+import { gameShell } from './game.js';
+import { IS_MAC, MOD_NAME } from './helpers.js';
+import { codeShell, panelRect, statusEnd } from './layout.js';
+import { isObjectLayer } from './map_history.js';
+import { mapShell } from './map_layout.js';
+import { musShell } from './music_layout.js';
+import { railUsed } from './rail.js';
+import { sfxBoard, sfxShell } from './sfx_layout.js';
+import { spriteShell } from './sprite_layout.js';
+import { st } from './state.js';
+
+const MOD = MOD_NAME;
+
+/** The first of two rects that has a size: a pane, or the strip it is when folded away. */
+function either(pane: DithrRect, strip: DithrRect): DithrRect {
+    return pane.w > 0 && pane.h > 0 ? pane : strip;
+}
+
+/** A card's text, which says so when its part is folded away to a strip. */
+function foldable(text: string, isShut: boolean): string {
+    return isShut ? `${text} It is folded away now: the arrow opens it.` : text;
+}
+
+/** The panel, on the tabs whose work goes on in it. */
+function panelCard(text: string, keys: TourStep['keys']): TourStep {
+    // Shut, it is the end of the status bar, with its button and the counts
+    return {
+        title: 'THE PANEL',
+        rect: either(panelRect(), statusEnd()),
+        badge: st.panelOpen ? undefined : 'before',
+        text,
+        keys: [[`${MOD}+J`, 'open or close the panel'], ...keys],
+    };
+}
+
+function codeCards(): TourStep[] {
+    const { files, fileTabs, edit } = codeShell();
+    return [
+        {
+            title: 'FILES AND SEARCH',
+            rect: files,
+            text: foldable(
+                'FILES has every file of the project. A dot marks one with changes that are not saved. The three dots rename, move and delete. SEARCH finds a word in every file, and can replace it. The sprites, the maps, the sounds and the music are edited on their own tabs.',
+                st.sideShut,
+            ),
+            keys: [
+                ['Click', 'open the file'],
+                [`${MOD}+O`, 'go to FILES with the keys'],
+                [`${MOD}+F`, 'search every file'],
+                [IS_MAC ? 'Cmd+Alt+F' : `${MOD}+H`, 'search and replace'],
+                [`${MOD}+B`, 'hide this column, or show it'],
+            ],
+        },
+        {
+            title: 'OPEN FILES',
+            rect: fileTabs,
+            text: 'The files you have open, with the one below it lit. A dot marks one that is not saved.',
+            keys: [
+                [`${MOD}+Tab`, 'the next file'],
+                [`${MOD}+Shift+Tab`, 'the one before'],
+                [`${MOD}+W`, 'close the file'],
+                ['Middle click', 'close any of them'],
+            ],
+        },
+        {
+            title: 'CODE',
+            rect: edit,
+            text: "Your game's TypeScript. Saving builds the game, and one that is playing goes on with the new code. The small picture at the right is the whole file: click it to go there.",
+            keys: [
+                [`${MOD}+S`, 'save and build'],
+                ['F5', 'save, and play the game'],
+                [`${MOD}+Space`, 'complete a name'],
+                [`${MOD}+G`, 'go to a line by its number'],
+                [`${MOD}+/`, 'comment the lines'],
+                [`${MOD}+D`, 'copy the line below itself'],
+                [`${MOD}+Shift+Up and Down`, 'move the line'],
+            ],
+        },
+        panelCard(
+            'One panel, the same on every tab. PROBLEMS lists what is wrong now: the errors of the last build, and of the check of your types. CONSOLE is the log: what the game printed and what the build did, the newest last. Open or not, the bar under it counts the errors and the warnings.',
+            [
+                ['Drag its top', 'make it taller or shorter'],
+                ['Click a row', 'go to the place'],
+                ['F8', 'the next problem'],
+                ['Shift+F8', 'the one before'],
+            ],
+        ),
+    ];
+}
+
+function spriteCards(): TourStep[] {
+    const { palPane, canvasPane, sheetPane, spritePane, animPane, previewPane } = spriteShell();
+    return [
+        {
+            title: 'PALETTE',
+            rect: palPane,
+            text: "The cart's colours. A left click puts a colour on the left mouse button, L, and a right click puts it on the right one, R. Colour 0 is see-through. EDIT changes a colour and + NEW adds one. S, M and L are the size of the swatches.",
+            keys: [
+                ['0 to 9', 'colours 0 to 9, on L'],
+                [', and .', 'the colour before, and after'],
+                ['X', 'swap L and R'],
+            ],
+        },
+        {
+            title: 'TOOLS',
+            rect: railUsed(),
+            badge: 'below',
+            text: 'The tools are at the top, from the pen to select. Under the line is how they draw: filled shapes, a pattern of dots, and a mirror each way. An orange mark says that one of these is on.',
+            keys: [
+                ['B E F', 'pen, eraser, fill'],
+                ['R L O', 'rectangle, line, circle'],
+                ['S', 'select'],
+                ['G', 'filled shapes'],
+                ['D', 'the next pattern'],
+                ['Shift+X or Y', 'mirror'],
+            ],
+        },
+        {
+            title: 'CANVAS',
+            rect: canvasPane,
+            text: 'The sprite, enlarged. The left button draws in L and the right button in R. R starts as colour 0, which is see-through, so the right button erases.',
+            keys: [
+                ['Alt+click', 'pick up a colour'],
+                ['Wheel', 'zoom'],
+                ['Middle drag', 'move the view'],
+                ['Shift+arrows', 'nudge the picture'],
+                ['Delete', 'clear the sprite'],
+                ['Esc', 'give up a shape'],
+            ],
+        },
+        {
+            title: 'SHEET',
+            rect: sheetPane,
+            text: 'Every sprite of the cart. Click one to draw it. The Map tab shows the same sheet, to paint with.',
+            keys: [
+                ['Arrows', 'the next sprite, that way'],
+                ['N', 'go to a sprite by its number'],
+                [`${MOD}+wheel`, 'zoom'],
+                ['Tab', 'the whole sheet'],
+            ],
+        },
+        {
+            title: 'SPRITE',
+            rect: spritePane,
+            text: 'The sprite you draw: its number, its size in tiles, and its flags. A larger size puts up to 4x4 tiles on the canvas as one picture. A flag is a yes or a no that your game reads, such as solid. A click sets it on every tile of the sprite; a striped one is on some of them.',
+            keys: [
+                ['M', 'the next size'],
+                ['Shift+H or V', 'flip'],
+                ['Shift+R', 'rotate'],
+            ],
+        },
+        {
+            title: 'ANIMATION',
+            rect: animPane,
+            text: 'A run of sprites, played to see how they move. Click a frame to draw it. This is only for looking: the code of your game chooses its own frames.',
+            keys: [
+                ['Space', 'play, and stop'],
+                ['A', 'the frames start at this sprite'],
+                ['Shift+A', 'the frames end at this sprite'],
+                ['[ and ]', 'slower, and faster'],
+            ],
+        },
+        {
+            title: 'PREVIEW',
+            rect: previewPane,
+            text: 'The animation as it plays. While it is stopped this is the sprite on the canvas, so you see each stroke small as you make it. The arrow folds both away.',
+            keys: [['Space', 'play, and stop']],
+        },
+    ];
+}
+
+function mapCards(): TourStep[] {
+    const shell = mapShell();
+    const { mapsPane, layersPane, sideShut, view, miniPane, sheetPane, tilePane } = shell;
+    return [
+        {
+            title: 'MAPS',
+            rect: either(mapsPane, sideShut),
+            text: foldable(
+                'The maps of the cart, each with its size in tiles. Your game goes to one with map.load and its name. SETTINGS has the name and the size of the map shown.',
+                st.mapSideShut,
+            ),
+            keys: [
+                ['Click', 'open a map'],
+                ['+ NEW', 'add a map'],
+                [`${MOD}+Shift+R`, 'name and size'],
+            ],
+        },
+        {
+            title: 'LAYERS',
+            rect: either(layersPane, sideShut),
+            text: foldable(
+                'The layers of this map, the top one drawn last. A tile layer has tiles. An object layer has rectangles with a name that your game looks for, such as a door. The dot hides a layer here, not in the game.',
+                st.mapSideShut,
+            ),
+            keys: [
+                ['[ and ]', 'the layer below, and above'],
+                ['Drag', 'put a layer higher or lower'],
+                ['F2', 'rename the layer'],
+                [`${MOD}+Shift+O`, 'a new object layer'],
+            ],
+        },
+        {
+            title: 'TOOLS',
+            rect: railUsed(),
+            badge: 'below',
+            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the other layers, and the minimap. An orange mark says that one of these is on.',
+            keys: [
+                ['B E F', 'pen, eraser, fill'],
+                ['R S', 'rectangle, select'],
+                ['O', 'objects'],
+                ['G', 'the grid'],
+                ['H', 'the other layers'],
+                ['M', 'the minimap'],
+            ],
+        },
+        {
+            title: 'MAP VIEW',
+            rect: view,
+            text: 'The map you paint on. The left button paints the tile on L and the right button the one on R. R starts empty, so the right button erases.',
+            keys: [
+                ['Alt+click', 'pick up a tile'],
+                ['Alt+drag', 'pick up a stamp of tiles'],
+                ['Arrows', 'move the view'],
+                ['Space+drag', 'move it too'],
+                ['- and =', 'zoom out, and in'],
+                ['Home', 'the view as it opens'],
+            ],
+        },
+        {
+            title: 'MINIMAP',
+            rect: miniPane,
+            text: 'The whole map, small. The box on it is what the view shows.',
+            keys: [
+                ['Click, or drag', 'go there'],
+                ['M', 'hide it, or show it'],
+            ],
+        },
+        {
+            title: 'SHEET',
+            rect: sheetPane,
+            text: 'The sprites, the same as on the Sprites tab. The one you click is what the left button paints, and a right click puts one on the right button.',
+            keys: [
+                ['Click', 'choose a tile'],
+                ['Shift+drag', 'choose a stamp of several'],
+                [`${MOD}+wheel`, 'zoom'],
+                ['Tab', 'the whole sheet'],
+            ],
+        },
+        isObjectLayer(st.mapLayer)
+            ? {
+                  title: 'OBJECT',
+                  rect: tilePane,
+                  text: 'The object you chose on the map: its name, its type, its place and its size in pixels. Your game finds it by its name, with map.object. On a tile layer this pane is TILE.',
+                  keys: [
+                      ['Drag', 'draw an object on an empty place, or move one'],
+                      ['Shift+click', 'a copy of the one chosen'],
+                      ['Delete', 'delete it'],
+                  ],
+              }
+            : {
+                  title: 'TILE',
+                  rect: tilePane,
+                  text: 'What each mouse button paints, the size of the stamp, the flags of the tile, and the tiles you used last. On an object layer this pane is OBJECT: the name, the type and the place of the object you chose.',
+                  keys: [
+                      ['X', 'swap L and R'],
+                      ['Click a recent', 'paint with it again'],
+                  ],
+              },
+    ];
+}
+
+function sfxCards(): TourStep[] {
+    const { soundsPane, keysPane, head, board, brushPane, soundPane } = sfxShell();
+    const { rows, pitches, volumes } = sfxBoard(board);
+    const across = (part: DithrRect): DithrRect => ({
+        x: board.x,
+        y: part.y - 2,
+        w: board.w,
+        h: part.h > 0 ? part.h + 4 : 0,
+    });
+    return [
+        {
+            title: 'SOUNDS',
+            rect: soundsPane,
+            text: 'The 64 sounds of the cart. Click one to work on it. The dots beside a name are its notes, the high ones higher, and a green note marks a sound that the music uses.',
+            keys: [
+                ['F2', 'name the sound'],
+                [`${MOD}+D`, 'copy it to the next empty one'],
+                [`${MOD}+Up and Down`, 'the sound before, and after'],
+            ],
+        },
+        {
+            title: 'KEYS',
+            rect: keysPane,
+            text: 'Your keyboard is a piano. A letter plays its note and writes it at the cursor, in the octave shown here.',
+            keys: [
+                ['Z X C V B N M', 'the white keys'],
+                ['S D G H J', 'the black keys'],
+                ['[ and ]', 'an octave down, and up'],
+            ],
+        },
+        {
+            title: 'TOOLS',
+            rect: railUsed(),
+            badge: 'below',
+            text: 'Draw, Line and Erase work on the pitches and on the volumes. Under the line are two switches: hear each note as you write it, and play the sound again when it ends. They have no keys, as the letters are the piano.',
+            keys: [
+                ['Left button', 'draw'],
+                ['Right button', 'clear'],
+                ['Shift+drag', 'a straight line'],
+                ['Alt+click', 'pick up a note'],
+            ],
+        },
+        {
+            title: 'NOTES',
+            rect: { x: head.x, y: head.y, w: head.w, h: rows.y + rows.h + 3 - head.y },
+            text: 'The 32 notes of the sound, one a column: the note, its octave, wave, volume and effect. A dot is a rest. Drag along the row marked Loop to make a part go round and round. IN PATTERN plays the sound in the music that uses it.',
+            keys: [
+                ['Arrows', 'move the cursor'],
+                ['Shift+Left and Right', 'select notes'],
+                ['Enter', 'put a rest in'],
+                ['Backspace', 'take the note out'],
+                ['Delete', 'clear the note'],
+                ['Space', 'play the sound'],
+                ['Shift+Space', 'play from the cursor'],
+            ],
+        },
+        {
+            title: 'PITCHES',
+            rect: across(pitches),
+            text: 'The same notes as bars: a taller one is higher, and there is a line at each C. Draw here with the mouse. The cap of a bar has the colour of its wave, and the mark over it is its effect.',
+            keys: [
+                ['Drag', 'draw notes with the brush'],
+                ['Right drag', 'clear them'],
+                [`${MOD}+Shift+Up and Down`, 'the notes chosen, a step up or down'],
+            ],
+        },
+        {
+            title: 'VOLUMES',
+            rect: across(volumes),
+            text: 'How loud each note is, from 0 to 7. Draw here as you do the pitches.',
+            keys: [['0 to 7', 'the volume at the cursor']],
+        },
+        {
+            title: 'BRUSH',
+            rect: brushPane,
+            text: 'What a click draws: a wave, a volume and an effect. While notes are selected this pane shows those, and a click here changes them.',
+            keys: [
+                ['W', 'the next wave'],
+                ['E', 'the next effect'],
+            ],
+        },
+        {
+            title: 'SOUND',
+            rect: soundPane,
+            text: 'What belongs to the whole sound: its name, its speed and its loop. A lower speed plays faster. At the foot are the patterns of the music that use it.',
+            keys: [
+                ['- and =', 'the speed down, and up'],
+                [`${MOD}+L`, 'the loop starts at the cursor'],
+                [`${MOD}+Shift+L`, 'the loop ends at the cursor'],
+                [`${MOD}+Shift+E`, 'export a WAV file'],
+            ],
+        },
+    ];
+}
+
+function musicCards(): TourStep[] {
+    const { songPane, songShut, head, board, soundsPane, patternPane } = musShell();
+    return [
+        {
+            title: 'SONG',
+            rect: either(songPane, songShut),
+            text: foldable(
+                'The 64 patterns of the cart, one a row, with the sound on each of its four channels. They play from the top down. A green bracket is a loop.',
+                st.musSongShut,
+            ),
+            keys: [
+                ['Click a cell', 'put the chosen sound in'],
+                ['Right click', 'clear the cell'],
+                ['Alt+click', 'pick up its sound'],
+                ['Drag down', 'fill a column'],
+                ['Up and Down', 'the pattern before, and after'],
+            ],
+        },
+        {
+            title: 'PLAY',
+            rect: head,
+            text: 'PLAY starts the music at this pattern. PATTERN plays this one alone, round and round, while you work on it. With Follow on, the pattern shown is the one that plays.',
+            keys: [
+                ['Space', 'play the music, and stop it'],
+                ['Shift+Space', 'play this pattern alone'],
+            ],
+        },
+        {
+            title: 'CHANNELS',
+            rect: board,
+            text: 'The four channels of the pattern, drawn to time. A bar is a note, and a taller one is higher. A sound with a loop goes round to the end of the pattern, its repeats darker; one without is silent once its notes are over. The moving line is where the music is.',
+            keys: [
+                ['Click a lane', 'put the chosen sound in'],
+                ['M', 'silence the channel'],
+                ['S', 'hear the channel alone'],
+                ['Tab', 'its sound, on the SFX tab'],
+            ],
+        },
+        {
+            title: 'SOUNDS',
+            rect: soundsPane,
+            text: 'The sounds of the cart, the same list as on the SFX tab. The lit one is what a click puts in the song. A green note marks one that a pattern uses.',
+            keys: [
+                ['Its arrow', 'hear the sound'],
+                ['Enter', 'hear the sound in the cell'],
+                ['Double-click', 'open it on the SFX tab'],
+            ],
+        },
+        {
+            title: 'PATTERN',
+            rect: patternPane,
+            text: 'The pattern shown: its name, and what the music does when it ends. It can go on to the next, start a loop, go back to where the loop starts, or stop. A pattern lasts as long as its slowest sound.',
+            keys: [
+                ['F', 'the next ending'],
+                ['F2', 'name the pattern'],
+                [`${MOD}+Shift+I`, 'insert a pattern here'],
+                [`${MOD}+D`, 'duplicate it'],
+            ],
+        },
+    ];
+}
+
+function gameCards(): TourStep[] {
+    const { bar, game } = gameShell();
+    return [
+        {
+            title: 'THE BAR',
+            rect: bar,
+            text: 'PLAY saves the project and plays it from the start. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs.',
+            keys: [
+                ['F5', 'save, and play from the start'],
+                ['Shift+F5', 'stop'],
+                ['F6', 'pause, and go on'],
+                ['F7', 'one frame, while paused'],
+            ],
+        },
+        {
+            title: 'THE GAME',
+            rect: game,
+            text: "The game itself. A white frame means that it has the keyboard: all keys but Esc, F5, F6 and those that change tabs are the game's. A dashed frame means that it is paused. It pauses while you are on another tab, and what you change there is in it when you come back.",
+            keys: [
+                ['Esc', 'give the keyboard back'],
+                ['Click the game', 'give it the keyboard'],
+            ],
+        },
+        panelCard(
+            'The same panel as on every tab. CONSOLE has what the game printed with sys.log, and the error if its code failed. PROBLEMS has the errors that keep the game from starting.',
+            [
+                ['Click a row', 'go to the place in the code'],
+                ['F8', 'the next problem'],
+            ],
+        ),
+    ];
+}
+
+/** The cards of a tab, without those of a part that is not on screen. Call it once the tab is drawn. */
+export function tourCards(tab: number): TourStep[] {
+    const cards =
+        tab === TAB_CODE
+            ? codeCards()
+            : tab === TAB_SPRITES
+              ? spriteCards()
+              : tab === TAB_MAP
+                ? mapCards()
+                : tab === TAB_SFX
+                  ? sfxCards()
+                  : tab === TAB_MUSIC
+                    ? musicCards()
+                    : gameCards();
+    return cards.filter(({ rect }) => rect.w > 0 && rect.h > 0);
+}

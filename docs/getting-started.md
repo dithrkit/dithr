@@ -75,7 +75,7 @@ Press F5 to play. The editor goes to its GAME tab, where the game shows
   Ctrl+J). PROBLEMS lists build errors and type errors: click one, or press
   F8, to go to its line. CONSOLE lists what the game logs with `sys.log`, and
   its errors.
-- **F1** lists the keys of the tab you are on.
+- **F1** walks you through the tab you are on, and lists its keys.
 
 [The Editor](editor.md) goes through each tab.
 

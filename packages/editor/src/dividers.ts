@@ -9,6 +9,7 @@
 // no mouse at all, so a drag over the sprite canvas paints nothing.
 
 import { st } from './state.js';
+import { tourOpen } from './help_tour.js';
 import { hint } from './hint.js';
 import { DIVIDER_GRAB } from './config.js';
 import { panelHeightFor, panelRect } from './layout.js';
@@ -23,8 +24,9 @@ let panelLit = false;
 /** The rect of the panel's top edge that the mouse can grab; empty while it cannot be dragged. */
 function panelGrab(): DithrRect {
     const half = Math.floor(DIVIDER_GRAB / 2);
-    // A question or the settings have the editor
-    if (!st.panelOpen || st.settingsOpen || questionOpen()) return ui.rect(0, 0, 0, 0);
+    // A question, the settings or the help's tour have the editor
+    if (!st.panelOpen || st.settingsOpen || questionOpen() || tourOpen())
+        return ui.rect(0, 0, 0, 0);
     const panel = panelRect();
     // A window too short for the panel shows none: there is no edge to grab
     if (panel.h < size.title) return ui.rect(0, 0, 0, 0);

@@ -60,7 +60,8 @@ import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused, renameShown } from './files_pane.js';
-import { drawHelp, updateHelp } from './help.js';
+import { drawHelp } from './help.js';
+import { drawTour, toggleHelp, tourOpen, updateHelpScreen } from './help_tour.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
@@ -485,20 +486,18 @@ function updateEditor(dt: number): void {
         return;
     }
 
-    // The list of keys (F1, Ctrl+?, which is Ctrl+Shift+/)
+    // The help (F1, Ctrl+?, which is Ctrl+Shift+/)
     // With Alt, Ctrl is AltGr, which types
     const alt = key.btn(key.LALT) || key.btn(key.RALT);
     if (key.btnp(key.F1) || (modKey() && shift && !alt && key.btnp(key.SLASH))) {
-        st.helpOverlay = !st.helpOverlay;
-        // The sprite canvas hides the pointer while it is over it
-        mouse.show();
+        toggleHelp();
         return;
     }
     if (st.helpOverlay) {
         if (key.btnp(key.ESCAPE)) {
             st.helpOverlay = false;
             escTaken = true;
-        } else updateHelp();
+        } else updateHelpScreen();
         return; // block all input while help is shown
     }
 
@@ -547,19 +546,21 @@ function updateEditor(dt: number): void {
 /** Draw the tab shown and the shell round it. */
 function drawTabScreen(): void {
     const covered = st.helpOverlay || questionOpen();
+    // Under the tour the tab is drawn as it is when it can be used, for the part that is lit
+    const off = covered && (questionOpen() || !tourOpen());
 
-    // The list of keys lies over the tab: its controls take no press and no wheel
+    // The help lies over the tab: its controls take no press and no wheel
     kit.cover(st.helpOverlay || escTaken);
     if (st.activeTab === TAB_GAME) {
         drawGameTab(covered);
     } else if (st.activeTab === TAB_SPRITES) {
-        drawSpriteEditor(covered);
+        drawSpriteEditor(off);
     } else if (st.activeTab === TAB_MAP) {
-        drawMapEditor(covered);
+        drawMapEditor(off);
     } else if (st.activeTab === TAB_SFX) {
-        drawSfxEditor(covered);
+        drawSfxEditor(off);
     } else if (st.activeTab === TAB_MUSIC) {
-        drawMusicEditor(covered);
+        drawMusicEditor(off);
     } else {
         drawFileTabs();
         drawEditor();
@@ -568,12 +569,16 @@ function drawTabScreen(): void {
     kit.cover(false);
     // The shell lies around the tab: the top bar, the panel, the status bar's end
     drawTopBar();
+    // The tour is of the panel too, and lies over it
+    kit.cover(tourOpen());
     drawPanel();
+    kit.cover(false);
     drawPanelButton();
     // The game shows on its own tab alone, with nothing over it: the top bar
     // may just have opened help or the settings, or shown another tab
     if (st.activeTab !== TAB_GAME || st.helpOverlay || st.settingsOpen) hideGame();
-    if (st.helpOverlay) drawHelp(own, kit.keysSoFar().slice(own.length));
+    if (tourOpen()) drawTour();
+    else if (st.helpOverlay) drawHelp(own, kit.keysSoFar().slice(own.length));
 }
 
 function drawEditorScreen(): void {

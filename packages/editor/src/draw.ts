@@ -44,6 +44,7 @@ import { selOrdered, switchToFile, requestClose } from './buffer.js';
 import { drawFilesPane } from './files_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
+import { tourOpen } from './help_tour.js';
 import * as kit from './uikit/index.js';
 
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
@@ -60,7 +61,7 @@ export function drawFileTabs() {
     }));
 
     // The left column: the tree of the project's files, or the search
-    if (st.sideShut) drawSideShut(files, disabled);
+    if (st.sideShut) drawSideShut(files, disabled && !tourOpen());
     else if (st.sideTab === SIDE_SEARCH) drawSearchPane(files, disabled);
     else drawFilesPane(files, disabled);
     // A press that showed its other pane, or folded it, gave it another

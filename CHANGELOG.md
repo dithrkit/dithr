@@ -38,7 +38,10 @@
     - The game can be paused (`F6`) and run a frame at a time (`F7`), and it
       pauses by itself while you are on another tab.
     - There is a colour picker, a settings page, undo for layers, flags and
-      every sound, and a list of keys (`F1`) for each tab.
+      every sound.
+    - `F1`, or HELP, is a tour of the tab you are on: it lights one part after
+      another, with a card that says what the part is and its keys. ALL KEYS on
+      a card lists every key of the tab.
     - Below 2× the editor fills the window at a fraction, so its text is larger
       on a 1080p monitor.
 
@@ -187,7 +190,7 @@
       the file there, in place of starting with it.
     - **The top bar** has the six tabs, UNDO and REDO, SAVE for the tab shown
       (it is dim when that tab has nothing to save) and SAVE ALL, and at the
-      right HELP, which shows the tab's keys as `F1` does, and SETTINGS. A
+      right HELP, which is the tour that `F1` opens, and SETTINGS. A
       button shows its name, its key and what it does when the pointer rests
       on it. A tab's dot now says that any of its files is not saved: for
       CODE, any open file.
@@ -362,7 +365,7 @@
       layer on the map tab, and the file while FILES has the keys; in the code
       it copies the line, as before. (On the Music tab a double-click on a
       sound still shows it on the SFX tab.)
-    - **The list of keys (`F1`) is made from the buttons themselves**, so it
+    - **ALL KEYS, the help's list of keys, is made from the buttons themselves**, so it
       and the tips say the same. The keys of every tab are in a box at the
       left, the keys of the tab shown beside it, and the list scrolls where
       the panel leaves it too little room. It covers the tab only: the top bar

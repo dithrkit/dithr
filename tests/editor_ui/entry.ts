@@ -17,7 +17,7 @@
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
-// bound of a code file's undo history. `uikit` is the editor's control kit and
+// bound of a code file's undo history. `tourShown` is the help's tour as it was last drawn. `uikit` is the editor's control kit and
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
 
@@ -56,6 +56,7 @@ import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as help from "../../packages/editor/src/help.js";
+import { tourShown } from "../../packages/editor/src/editui/tour.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
@@ -99,6 +100,7 @@ Object.assign(globalThis, {
     sheetStrip,
     palGrid,
     help,
+    tourShown,
     hints,
     problems,
     game,
