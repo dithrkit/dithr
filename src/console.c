@@ -2191,9 +2191,19 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     return true;
 }
 
-bool dtr_console_reload_sheet(dtr_console_t *con)
+bool dtr_console_reload_sheet(dtr_console_t *con, const char *path)
 {
-    return con != NULL && con->cart != NULL && prv_load_sheet(con);
+    if (con == NULL || con->cart == NULL) {
+        return false;
+    }
+    if (path != NULL) {
+        if (!dtr_cart_fs_path_ok(path) ||
+            SDL_strlen(path) >= sizeof(con->cart->sprite_sheet_path)) {
+            return false;
+        }
+        SDL_strlcpy(con->cart->sprite_sheet_path, path, sizeof(con->cart->sprite_sheet_path));
+    }
+    return prv_load_sheet(con);
 }
 
 bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)

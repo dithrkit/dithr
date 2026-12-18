@@ -10,8 +10,9 @@
 // into the game. One with unsaved edits brings up a question: keep the
 // editor's version, or load the one on disk.
 
-import { fileExists, normalPath, readText, removeText, writeText } from './fileio.js';
+import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
+import { cartFilesChanged } from './cart_files.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import {
@@ -123,6 +124,14 @@ const dirtySince: Record<SaveKind, number | null> = {
 /** Paths changed on disk while the editor had unsaved edits to them, oldest first. */
 const conflicts: string[] = [];
 
+/** The asset files deleted in the FILES pane. */
+const deleted = new Set<string>();
+
+/** Whether an asset's file was deleted in the FILES pane and is still gone. */
+export function wasDeleted(path: string): boolean {
+    return deleted.has(normalPath(path)) && !fileExists(path);
+}
+
 /** Whether an asset waits on a question about a change on disk. */
 function waiting(kind: SaveKind): boolean {
     return conflicts.some((path) => assetOf(path) === kind && holdsEdits(kind, path));
@@ -136,7 +145,13 @@ function holdsEdits(kind: SaveKind, path: string): boolean {
     if (!isDirty(kind)) return false;
     if (kind !== 'map') return true;
     const own = currentLevelFile();
-    return own !== null && normalPath(own) === normalPath(path);
+    return own !== null && isFileAt(own, path);
+}
+
+/** Whether the project file at a path is an asset with edits that are not saved. */
+export function assetDirty(path: string): boolean {
+    const kind = assetOf(path);
+    return kind !== null && holdsEdits(kind, path);
 }
 
 /** Take in the files changed on disk; now: look at once, as before a save. */
@@ -219,7 +234,10 @@ export function saveAssets(quitting = false, missing = false): boolean {
         if (!isDirty(kind)) {
             // A cart may have no palette.hex: one is not made for it, nor a map file
             // before there is a map
-            const wanted = kind !== 'palette' && (kind !== 'map' || map.width() > 0);
+            const wanted =
+                kind !== 'palette' &&
+                (kind !== 'map' || map.width() > 0) &&
+                !wasDeleted(ownFile(kind));
             if (missing && wanted && !fileExists(ownFile(kind)) && !saveKind(kind, true)) {
                 all = false;
             }
@@ -346,9 +364,8 @@ export function savePrefs(): void {
 
 /** The asset a project file holds, if it is one: any of the project's map files is a level. */
 function assetOf(path: string): SaveKind | null {
-    const norm = normalPath(path);
-    if (files.maps.some((mapPath) => normalPath(mapPath) === norm)) return 'map';
-    return KINDS.find((kind) => normalPath(fileOf(kind)) === norm) ?? null;
+    if (files.maps.some((mapPath) => isFileAt(mapPath, path))) return 'map';
+    return KINDS.find((kind) => isFileAt(fileOf(kind), path)) ?? null;
 }
 
 /** The open code file at a path, or -1. */
@@ -369,7 +386,7 @@ function loadKind(kind: SaveKind, text: string, path: string): boolean {
             return loadPaletteText(text);
         case 'sheet':
             // The engine reads a PNG sheet as it did at the start
-            return sheetIsHex() ? gfx.sheetLoad(text) : dev.loadSheet();
+            return sheetIsHex() ? gfx.sheetLoad(text) : dev.loadSheet(files.sheet);
         case 'flags':
             return gfx.flagsLoad(text);
         case 'map':
@@ -436,7 +453,7 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     status(`Loaded ${path} again: it changed on disk`);
     // A PNG sheet is quantised to the palette: load it again with the new colours,
     // and ask about a reloaded sheet's colours the palette does not have
-    if (kind === 'palette' && !sheetIsHex() && !isDirty('sheet') && dev.loadSheet()) {
+    if (kind === 'palette' && !sheetIsHex() && !isDirty('sheet') && dev.loadSheet(files.sheet)) {
         pushAsset('sheet');
     }
     if (kind === 'sheet') checkSheetColors();
@@ -472,7 +489,10 @@ function reloadCode(idx: number): void {
 /** Take in project files changed on disk. */
 function onFilesChanged(paths: string[]): void {
     // The tree of files may have one more, or one fewer
-    if (paths.length > 0) filesChanged();
+    if (paths.length > 0) {
+        filesChanged();
+        cartFilesChanged();
+    }
     for (const path of paths) {
         // Its editor section holds the settings shared with the project
         if (normalPath(path) === 'cart.json') {
@@ -506,6 +526,23 @@ export function codeSaved(path: string): void {
     if (!kind) return;
     if (!holdsEdits(kind, path)) reloadAsset(kind, path);
     else if (!hasConflict(path)) conflicts.push(normalPath(path));
+}
+
+/**
+ * What to do once the editor has deleted a project file: the unsaved edits of
+ * an asset in it go with it, and Save All does not make it again. The next
+ * edit does. Ask before the delete, while the disk can tell which file it is.
+ */
+export function whenDeleted(path: string): () => void {
+    const kind = assetOf(path);
+    const edited = kind !== null && holdsEdits(kind, path);
+    const named = [...files.maps, ...KINDS.map(fileOf)].filter((own) => isFileAt(own, path));
+
+    return () => {
+        clearUnloaded(path);
+        for (const own of named) deleted.add(normalPath(own));
+        if (kind && edited) setClean(kind);
+    };
 }
 
 /**

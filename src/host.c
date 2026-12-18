@@ -2694,4 +2694,11 @@ void dtr_host_wrote(dtr_host_t *host, const dtr_console_t *con, const char *path
     }
 }
 
+void dtr_host_moved(dtr_host_t *host, const dtr_console_t *con, const char *from, const char *dest)
+{
+    if (host != NULL && host->watching && con == dtr_host_main(host)) {
+        dtr_dev_watch_moved(&host->watch, from, dest);
+    }
+}
+
 #endif // DEV_BUILD

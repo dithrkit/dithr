@@ -2,7 +2,8 @@
 //
 // The left of the code tab: the project's folders and files as a tree. A
 // press on a file opens it, or shows it if it is open; a press on a folder
-// shuts or opens it. Mod+O gives the tree the keys: Up and Down move the
+// shuts or opens it, and chooses it. A row dragged onto a folder, or onto a
+// file in one, goes there. Mod+O gives the tree the keys: Up and Down move the
 // choice, Enter opens it, Esc gives the keys back to the code. Tool folders
 // (node_modules, build, dist) and names that start with a dot are left out.
 //
@@ -15,16 +16,26 @@
 // a file changes on disk, after the editor writes or removes one, and on
 // Mod+O: not every frame.
 //
-// + NEW under the tree makes a file in the folder of the row chosen, and
-// the three dots at the pane's head rename, duplicate or delete the file
-// chosen (file_ops.ts):
-// the row the keys chose while the tree has them, else the file shown. F2
-// renames it while the tree has the keys.
+// + NEW under the tree makes a file or a folder in the folder of the row
+// chosen, and the three dots at the pane's head rename, duplicate, move or
+// delete the row chosen (file_ops.ts): the one the keys chose while the tree
+// has them, else the folder last pressed, else the file shown. F2 renames it
+// while the tree has the keys.
 
 import { st } from './state.js';
 import { openFile } from './buffer.js';
 import { listFolder, writeStamp } from './fileio.js';
-import { askDelete, askNewFile, askRename, duplicateFile, fixedFile } from './file_ops.js';
+import {
+    askDelete,
+    askMove,
+    askNewFile,
+    askNewFolder,
+    askRename,
+    dirOf,
+    dropInto,
+    duplicateFile,
+    fixedFile,
+} from './file_ops.js';
 import { SIDE_FILES, showSide, sideHead } from './side.js';
 import * as kit from './uikit/index.js';
 
@@ -38,10 +49,10 @@ export interface FileRow {
 }
 
 /** Folders that tools fill: not for browsing. */
-const HIDDEN = new Set(['node_modules', 'build', 'dist']);
+export const HIDDEN = new Set(['node_modules', 'build', 'dist']);
 
 /** How deep the tree is read, and how many rows at most: a project is not a disk. */
-const MAX_DEPTH = 8;
+export const MAX_DEPTH = 8;
 const MAX_ROWS = 2000;
 
 /** How far a row is set in for each folder it is in, and before the first. */
@@ -83,6 +94,11 @@ let shown: FileRow[] = [];
 let shownStale = true;
 /** The row the keys chose, while the tree has them. */
 let at = 0;
+/**
+ * The row a press went down on, by its path: the tree may be read again, and
+ * its rows be others, before the press is let go.
+ */
+let heldPath = '';
 /** Something lay over the pane when it was last drawn (the help, a question). */
 let covered = false;
 /**
@@ -91,6 +107,12 @@ let covered = false;
  * still about that row.
  */
 let keyPath: string | null = null;
+/**
+ * The row chosen by a press on a folder, or by what was just made or moved, by
+ * its path; and the file shown then: the choice goes when another is.
+ */
+let pickPath: string | null = null;
+let pickFor = '';
 
 /** Read the tree again before it is next shown. */
 export function filesChanged(): void {
@@ -218,6 +240,20 @@ export function projectFiles(): string[] {
     return all.filter((row) => !row.dir).map((row) => row.path);
 }
 
+/** Every folder of the tree, in its order, whatever folders are shut. */
+export function projectFolders(): string[] {
+    fileRows();
+    return all.filter((row) => row.dir).map((row) => row.path);
+}
+
+/** Choose a row by its path, and open the folders it is in. */
+export function pickRow(path: string): void {
+    fileRows();
+    reveal(path);
+    pickPath = path;
+    pickFor = st.fname;
+}
+
 /** A number that changes each time the tree is read from disk. */
 export function filesStamp(): number {
     return reads;
@@ -244,8 +280,11 @@ export function focusFiles(): void {
 function openRow(row: FileRow): void {
     if (row.dir) {
         setOpen(row.path, !isOpen(row.path));
+        pickPath = row.path;
+        pickFor = st.fname;
         return;
     }
+    pickPath = null;
     openFile(row.path);
     // The keys go with it, to the code
     kit.setFocus(null);
@@ -254,12 +293,46 @@ function openRow(row: FileRow): void {
 /** The lines of the pane's menu. */
 const MENU_RENAME = 0;
 const MENU_DUPLICATE = 1;
-const MENU_DELETE = 3;
+const MENU_MOVE = 2;
+const MENU_DELETE = 4;
 
-/** The folder a path is in; '' for the project's own. */
-function dirOf(path: string): string {
-    const cut = path.lastIndexOf('/');
-    return cut < 0 ? '' : path.slice(0, cut);
+/** The lines of + NEW's menu. */
+const NEW_FILE = 0;
+
+/** Between the pointer and the label of a row being dragged. */
+const DRAG_GAP = 8;
+
+/** The folder a row let go at row `over` goes to, or null when it cannot go there. */
+function dropDir(rows: readonly FileRow[], from: number, over: number): string | null {
+    const row = rows[from];
+    const on = rows[over];
+    const dir = !on ? '' : on.dir ? on.path : dirOf(on.path);
+
+    // cart.json stays; nothing goes where it is, nor a folder into itself
+    if (fixedFile(row.path) || dir === dirOf(row.path)) return null;
+    return row.dir && `${dir}/`.startsWith(`${row.path}/`) ? null : dir;
+}
+
+/** The label of a row being dragged: its name, and where it would go. */
+function drawDrag(name: string, dir: string | null): void {
+    const text = dir === null ? name : `${name} to ${dir ? `${dir}/` : "the project's own folder"}`;
+    const box = {
+        x: mouse.x() + DRAG_GAP,
+        y: mouse.y() + DRAG_GAP,
+        w: kit.textW(text) + 2 * PAD,
+        h: kit.size.line,
+    };
+
+    kit.drawLater(() => {
+        kit.fill(box, kit.theme.raised);
+        kit.edge(box, kit.theme.popEdge);
+        kit.print(
+            text,
+            box.x + PAD,
+            kit.textMid(box.y, box.h),
+            dir === null ? kit.theme.textDim : kit.theme.text,
+        );
+    });
 }
 
 /** Whether a file is open with edits that are not saved. */
@@ -277,17 +350,17 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     if (focused) keyPath = rows[at]?.path ?? null;
     else if (!kit.overlayOpen()) keyPath = null;
     const keyAt = keyPath === null ? -1 : rows.findIndex((row) => row.path === keyPath);
-    const chosen = focused
-        ? at
-        : keyAt >= 0
-          ? keyAt
-          : rows.findIndex((row) => row.path === st.fname);
-    // What + NEW and the menu are about: a file that is not one of the cart's own
+    if (pickFor !== st.fname) pickPath = null;
+    const pickAt = pickPath === null ? -1 : rows.findIndex((row) => row.path === pickPath);
+    const own = pickAt >= 0 ? pickAt : rows.findIndex((row) => row.path === st.fname);
+    const chosen = focused ? at : keyAt >= 0 ? keyAt : own;
+    // What + NEW and the menu are about: anything but cart.json
     const target: FileRow | undefined = rows[chosen];
-    const free = target !== undefined && !target.dir && !fixedFile(target.path);
+    const free = target !== undefined && !fixedFile(target.path);
     const head = sideHead(rect, disabled, [
         { label: 'Rename', key: 'F2', disabled: !free },
         { label: 'Duplicate', disabled: !target || target.dir },
+        { label: 'Move to…', disabled: !free },
         'line',
         { label: 'Delete', disabled: !free },
     ]);
@@ -305,23 +378,34 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     covered = disabled;
     // The other pane shows from the next frame
     if (head.left) return;
-    if (kit.button('files:pane:new', newBox, '+ NEW', { tip: 'Make a file', disabled }).pressed) {
+    const made = kit.menuButton(
+        'files:pane:new',
+        newBox,
+        '+ NEW',
+        [{ label: 'File' }, { label: 'Folder' }],
+        { tip: 'Make a file or a folder', disabled },
+    );
+    if (made.picked !== null) {
         // In the folder chosen, or the one the file chosen is in
         const dir = !target ? '' : target.dir ? target.path : dirOf(target.path);
         kit.setFocus(null);
-        askNewFile(dir);
+        if (made.picked === NEW_FILE) askNewFile(dir);
+        else askNewFolder(dir);
     }
     if (target && picked !== null) {
         kit.setFocus(null);
-        if (picked === MENU_RENAME) askRename(target.path);
+        if (picked === MENU_RENAME) askRename(target.path, target.dir);
         else if (picked === MENU_DUPLICATE) duplicateFile(target.path);
-        else if (picked === MENU_DELETE) askDelete(target.path);
+        else if (picked === MENU_MOVE) askMove(target.path, target.dir);
+        else if (picked === MENU_DELETE) askDelete(target.path, target.dir);
     }
 
     if (rows.length === 0) {
         kit.emptyState('files:none', body, 'No files');
         return;
     }
+    // Where the row being dragged would go
+    let dragDir: string | null = null;
     const res = kit.list(
         'files',
         body,
@@ -363,7 +447,15 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
                 );
             }
         },
-        { disabled, name: 'Files' },
+        {
+            disabled,
+            name: 'Files',
+            dropOn: (from, over) => {
+                dragDir = rows[from]?.path === heldPath ? dropDir(rows, from, over) : null;
+                if (dragDir === null) return null;
+                return rows.findIndex((row) => row.dir && row.path === dragDir);
+            },
+        },
     );
     // The Esc that shut what lay over the pane was not the tree's
     if (focused && wasCovered && !disabled && !filesFocused() && key.btnp(key.ESCAPE)) {
@@ -373,13 +465,27 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     if (!focused && filesFocused()) kit.setFocus(null);
     if (res.pressed !== null) {
         kit.setFocus(null);
-        openRow(rows[res.pressed]);
+        heldPath = rows[res.pressed].path;
+    }
+    if (res.dragged !== null) {
+        drawDrag(heldPath.slice(heldPath.lastIndexOf('/') + 1), dragDir);
+        return;
+    }
+    if (res.dropped && dragDir !== null) {
+        const row = rows[res.dropped.from];
+        dropInto(row.path, row.dir, dragDir);
+        return;
+    }
+    // A row opens when it is let go: until then it may be one to drag
+    if (res.clicked !== null) {
+        const row = rows.find((other) => other.path === heldPath);
+        if (row) openRow(row);
         return;
     }
     if (!focused) return;
     if (free && target && !disabled && key.btnp(key.F2)) {
         kit.setFocus(null);
-        askRename(target.path);
+        askRename(target.path, target.dir);
         return;
     }
     at = res.chosen;

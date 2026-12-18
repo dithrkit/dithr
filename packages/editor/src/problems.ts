@@ -1,7 +1,8 @@
 // ─── Problems ────────────────────────────────────────────────────────────────
 //
 // What the last build and the last type check found wrong: the errors and
-// warnings among the console's `build` and `types` messages (console_panel.ts).
+// warnings among the console's `build` and `types` messages (console_panel.ts),
+// after the files that cart.json names and that are not there (cart_files.ts).
 // A new build or check replaces the last one's, so the list is always the
 // current state. The PROBLEMS page of the panel lists them (panel.ts), the
 // status bar counts them, and F8 and Shift+F8 step through them from any tab:
@@ -11,6 +12,7 @@ import { st } from './state.js';
 import { TAB_CODE } from './config.js';
 import { openFile } from './buffer.js';
 import { consoleEntries, consoleStamp, placeOf } from './console_panel.js';
+import { missingFiles } from './cart_files.js';
 import { fileExists, normalPath } from './fileio.js';
 import { filesFocused } from './files_pane.js';
 import { clamp, ensureVisible, resetBlink, snapCol, status } from './helpers.js';
@@ -22,7 +24,7 @@ const PLACE_CHARS = 32;
 /** Between a row's edge and its mark, and between its parts. */
 const ROW_PAD = 4;
 
-/** The list, its counts and its widest place, made again only when the console's messages change. */
+/** The list, its counts and its widest place, made again only when what it is made from changes. */
 let found: DevMessage[] = [];
 let broken: DevMessage[] = [];
 let counted = { errors: 0, warnings: 0 };
@@ -32,17 +34,18 @@ let foundStamp = '';
 /** The problem last gone to, while it is still listed. */
 let current: DevMessage | null = null;
 
-/** Make the list again if the console's messages changed. */
+/** Make the list again if the console's messages changed, or the files that are missing. */
 function refresh(): void {
-    const stamp = consoleStamp();
+    const { list, stamp: looks } = missingFiles();
+    const stamp = `${consoleStamp()}/${looks}`;
     if (stamp === foundStamp) return;
     foundStamp = stamp;
     found = [];
     broken = [];
     counted = { errors: 0, warnings: 0 };
     placeChars = 0;
-    for (const msg of consoleEntries()) {
-        if (msg.source !== 'build' && msg.source !== 'types') continue;
+    for (const msg of [...list, ...consoleEntries()]) {
+        if (!list.includes(msg) && msg.source !== 'build' && msg.source !== 'types') continue;
         if (msg.level !== 'error' && msg.level !== 'warning') continue;
         found.push(msg);
         if (msg.level === 'error') counted.errors++;
@@ -149,7 +152,7 @@ export function drawProblemList(rect: DithrRect, disabled: boolean): void {
         if (rect.h >= 2 * kit.size.line) {
             kit.emptyState('problemsNone', rect, 'No problems', {
                 tone: 'good',
-                detail: 'What a build or a type check finds wrong is listed here',
+                detail: 'What a build or a type check finds wrong is listed here, and files that are missing',
             });
         }
         return;
