@@ -5520,7 +5520,7 @@ static void test_tool_buttons(void)
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 2);
 
-    // A tool: the buttons lie on the canvas, and a press on one paints nothing
+    // A tool: the buttons are a rail beside the canvas, and a press on one paints nothing
     prv_click_button(con, "sprTools:rect");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprTool, st.sprDirty].join()"), "3,false");
     prv_click_button(con, "sprTools:select");
@@ -5529,7 +5529,7 @@ static void test_tool_buttons(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprTool"), "0");
     prv_area(con, "sprTools:pen", btn);
     prv_area(con, "sprCanvas", canvas);
-    DTR_ASSERT(btn[0] >= canvas[0] && btn[1] + btn[3] <= canvas[1] + canvas[3]);
+    DTR_ASSERT(btn[0] + btn[2] <= canvas[0] && btn[2] == 18 && btn[3] == 18);
     // The keys go on working
     prv_tap(con, SDL_SCANCODE_E);
     prv_frames(con, 1);
@@ -5562,43 +5562,60 @@ static void test_tool_buttons(void)
                              "n += gfx.sget(x, y) === 6 ? 1 : 0; [n, gfx.sget(6, 5)].join()"),
                       "1,0");
 
-    // The tip names the button under the pointer and its key, above the button
+    // The tip names the button under the pointer and its key
     prv_area(con, "sprTools:line", btn);
     prv_move(con, btn[0] + 4, btn[1] + 4);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[toolbar.toolTip.id, toolbar.toolTip.text].join()"),
-                      "sprTools:line,Line (L)");
-    DTR_ASSERT(SDL_atoi(prv_js(con, "toolbar.toolTip.box.y + toolbar.toolTip.box.h")) <= btn[1]);
-    // No pixel of the sprite is under the pointer there: the pointer stays shown
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprHoverX"), "-1");
-    prv_move(con, btn[0] + 4, btn[1] - 40);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "String(toolbar.toolTip)"), "null");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.tipShown().id, uikit.tipShown().lines[0]].join()"),
+                      "sprTools:line,Line \xc2\xb7 L");
 
-    // The buttons are one row, inside the canvas, with the panel open too
+    // The rail is one column, and stays in its place with the panel open too, in two when the
+    // panel leaves it little room
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[areas['sprTools:pen'].w, areas['sprTools:mirrorY'].y - "
-                             "areas['sprTools:pen'].y].join()"),
-                      "16,0");
+                             "[areas['sprTools:mirrorY'].x - areas['sprTools:pen'].x, "
+                             "areas['sprTools:fill'].y - areas['sprTools:pen'].y].join()"),
+                      "0,36");
     (void)prv_js(con, "st.panelOpen = true; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
     prv_area(con, "sprTools:mirrorY", btn);
-    DTR_ASSERT(btn[0] + btn[2] <= canvas[0] + canvas[2]);
-    DTR_ASSERT(btn[1] + btn[3] <= canvas[1] + canvas[3]);
-    DTR_ASSERT(canvas[1] + canvas[3] <= SDL_atoi(prv_js(con, "sys.height() - config.FOOT_H")));
+    DTR_ASSERT(btn[1] + btn[3] <= canvas[1] + canvas[3] + 8);
+    (void)prv_js(con, "st.panelH = 330; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprTools:mirrorY", btn);
+    prv_area(con, "sprCanvas", canvas);
+    DTR_ASSERT(btn[1] + btn[3] <= canvas[1] + canvas[3] + 8);
+    DTR_ASSERT(btn[0] + btn[2] <= canvas[0]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas['sprTools:eraser'].x > areas['sprTools:pen'].x"), "true");
+    // Every button of it is between the palette and the canvas, whatever the height
+    for (int high = 60; high <= 420; high += 20) {
+        char code[64];
+
+        SDL_snprintf(code, sizeof(code), "st.panelH = %d; 0", high);
+        (void)prv_js(con, code);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(
+            prv_js(con,
+                   "{ const rail = Object.keys(areas).filter((id) => id.startsWith('sprTools:'))"
+                   ".map((id) => areas[id]); const cv = areas.sprCanvas; "
+                   "[rail.length, new Set(rail.map((at) => at.x + ',' + at.y)).size, "
+                   "rail.every((at) => at.x + at.w <= cv.x && at.x >= 175 && "
+                   "at.y + at.h <= cv.y + cv.h + 8)].join(); }"),
+            "11,11,true");
+    }
+    (void)prv_js(con, "st.panelH = 330; 0");
+    prv_frames(con, 2);
     prv_click_button(con, "sprTools:mirrorY");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprMirrorY"), "true");
     prv_click_button(con, "sprTools:mirrorY");
-    (void)prv_js(con, "st.panelOpen = false; 0");
+    (void)prv_js(con, "st.panelOpen = false; st.panelH = 0; 0");
     prv_frames(con, 2);
 
-    // A prompt has the tab: its buttons take no press and show no tip
+    // A prompt has the tab: its buttons take no press
     prv_tap(con, SDL_SCANCODE_N);
     prv_frames(con, 2);
     prv_click_button(con, "sprTools:fill");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprTool, String(toolbar.toolTip)].join()"),
-                      "true,1,null");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprTool].join()"), "true,1");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 2);
 
@@ -5802,7 +5819,7 @@ static void test_hint_line(void)
     prv_area(con, "sprPal", area);
     prv_move(con, area[0] + 3, area[1] + 3);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: choose a colour");
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: the colour on L  Right-click: on R");
     DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) > 40);
     prv_strip_cell(con, "sprGrid", 3, &pos_x, &pos_y);
     prv_move(con, pos_x, pos_y);
@@ -5811,7 +5828,7 @@ static void test_hint_line(void)
     prv_area(con, "sprCanvas", area);
     prv_move(con, area[0] + area[2] / 2, area[1] + area[3] / 3);
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_js(con, hint), "Right-click: pick colour") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, hint), "Alt+click: pick colour") != NULL);
 
     // A status message is news: it is shown in the hint's place
     (void)prv_js(con, "st.msg = 'Saved'; st.msgT = 3; 0");
@@ -7053,11 +7070,10 @@ static const char *const MAP_REFERENCE =
 // The sprite canvas as it was drawn pixel by pixel: JavaScript for prv_check_view
 static const char *const SPRITE_REFERENCE =
     "(() => { const cv = areas.sprCanvas; const cw = st.sprSizeW * 8, ch = st.sprSizeH * 8; "
-    "const room = Math.max(1, cv.h - (toolbar.TOOL_BTN + 2) - 4); "
     "const zoom = st.sprZoom > 0 ? st.sprZoom : "
-    "Math.max(1, Math.floor(Math.min(cv.w - 2, room - 2) / Math.max(cw, ch))); "
+    "Math.max(1, Math.floor(Math.min((cv.w - 2) / cw, (cv.h - 2) / ch))); "
     "const ox = cv.x + Math.floor((cv.w - zoom * cw) / 2) + st.sprPanX; "
-    "const oy = cv.y + Math.floor((room - zoom * ch) / 2) + st.sprPanY; "
+    "const oy = cv.y + Math.floor((cv.h - zoom * ch) / 2) + st.sprPanY; "
     "const x0 = Math.max(ox, cv.x), y0 = Math.max(oy, cv.y); "
     "const x1 = Math.min(ox + zoom * cw, cv.x + cv.w), y1 = Math.min(oy + zoom * ch, cv.y + cv.h); "
     "const cols = Math.floor(gfx.sheetW() / 8); "
@@ -7385,7 +7401,7 @@ static void test_sprite_palette_pane(void)
     prv_drag(con, area[0] + 157, area[1] + 5, area[0] + 157, 499);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalScrollY > 30, st.sprDirty].join()"), "true,false");
     // The keys go through the colours, and the palette follows
-    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_tap(con, SDL_SCANCODE_PERIOD);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprPalScrollY].join()"), "15,3");
 
@@ -7716,6 +7732,231 @@ static void test_sprite_animation(void)
     prv_click_button(con, "sprNumber:plus");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.sprAnimPlay, st.sprSel].join()"),
                       "true,false,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Press and release a mouse button at a point
+static void prv_click_with(dtr_console_t *con, uint8_t button, int pos_x, int pos_y)
+{
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 1);
+    prv_button(con, button, true);
+    prv_frames(con, 1);
+    prv_button(con, button, false);
+    prv_frames(con, 1);
+}
+
+// Each mouse button draws in a colour of its own, and the keys of the colours and the zoom
+static void test_sprite_two_colours(void)
+{
+    dtr_console_t *con   = prv_open_tiled(8, 8, 128, 64);
+    const char    *both  = "[st.sprCol, st.sprColR].join()";
+    const char    *under = "gfx.sget(st.sprHoverX, st.sprHoverY)";
+    int            canvas[4];
+    int            mid[2];
+    int            pos_x;
+    int            pos_y;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    prv_area(con, "sprCanvas", canvas);
+    mid[0] = canvas[0] + canvas[2] / 2 + 5;
+    mid[1] = canvas[1] + canvas[3] / 2 + 5;
+
+    // A press on a swatch is of the button pressed
+    prv_swatch(con, 3, &pos_x, &pos_y);
+    prv_click_with(con, SDL_BUTTON_LEFT, pos_x, pos_y);
+    prv_swatch(con, 9, &pos_x, &pos_y);
+    prv_click_with(con, SDL_BUTTON_RIGHT, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "3,9");
+
+    // The pen draws in the colour of its button, and undo takes each back
+    prv_click_with(con, SDL_BUTTON_LEFT, mid[0], mid[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "3");
+    prv_click_with(con, SDL_BUTTON_RIGHT, mid[0], mid[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "9");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "3");
+    // So do the fill and the shapes
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_click_with(con, SDL_BUTTON_RIGHT, mid[0], mid[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "9");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_move(con, mid[0], mid[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    // ... and the other button does nothing while one is down
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, mid[0] + 100, mid[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "9");
+    // One button up and the other down in one frame: the first shape is drawn, then the second
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "3");
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "9");
+
+    // A shape held as another tab is shown, or a prompt opens, is not drawn later
+    (void)prv_js(con, "globalThis.before = gfx.sheetData(); 0");
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetData() === before"), "true");
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, gfx.sheetData() === before].join()"), "false,true");
+
+    // The select tool is the left button's, and the eraser is one with either
+    prv_tap(con, SDL_SCANCODE_S);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.sprSelAnchor)"), "null");
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprSelRect, gfx.sheetData() === before].join()"), ",true");
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_click_with(con, SDL_BUTTON_RIGHT, mid[0] + 100, mid[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_tap(con, SDL_SCANCODE_B);
+
+    // Alt and a press pick the colour up for that button, and draw nothing
+    (void)prv_js(con, "globalThis.before = gfx.sheetData(); st.sprColR = 1; 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click_with(con, SDL_BUTTON_LEFT, mid[0] + 100, mid[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "9,1");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click_with(con, SDL_BUTTON_RIGHT, canvas[0] + canvas[2] / 2 - 100, canvas[1] + 10);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "9,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sheetData() === before, st.sprTool].join()"), "true,0");
+
+    // X swaps them, as the button does; , and . go through the colours on the left
+    prv_tap(con, SDL_SCANCODE_X);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "0,9");
+    prv_click_button(con, "sprColour:swap");
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "9,0");
+    prv_tap(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "8,0");
+    prv_tap(con, SDL_SCANCODE_PERIOD);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "9,0");
+    prv_tap(con, SDL_SCANCODE_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "3,0");
+    // With Shift, X is the mirror's; and a number being typed has the keys
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_X);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprColR, st.sprMirrorX].join()"), "3,0,true");
+    (void)prv_js(con, "st.sprMirrorX = false; 0");
+    prv_click_button(con, "sprNumber:value");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.typing()"), "true");
+    prv_tap(con, SDL_SCANCODE_X);
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprColR, st.sprZoom, st.sprAnimPlay].join()"),
+                      "3,0,0,false");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+
+    // - and = zoom the canvas about its middle, and Home fits it again
+    (void)prv_js(con, "globalThis.fits = null; 0");
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fits = st.sprZoom, [st.sprPanX, st.sprPanY].join()"), "0,0");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fits - st.sprZoom"), "1");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprZoom"), "0");
+    // The wheel zooms about the pointer: the pixel there stays under it
+    prv_move(con, canvas[0] + canvas[2] / 2 + 70, canvas[1] + canvas[3] / 2 - 60);
+    prv_frames(con, 1);
+    (void)prv_js(con, "globalThis.at = [st.sprHoverX, st.sprHoverY].join(); 0");
+    prv_wheel(con, 5.0f);
+    prv_wheel(con, 5.0f);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sprZoom > fits, at === [st.sprHoverX, st.sprHoverY].join()].join()"),
+        "true,true");
+
+    // With the panel up the canvas's own zoom is less: = does not make the one chosen smaller
+    (void)prv_js(con, "st.sprZoom = 160; st.panelOpen = true; st.panelH = 330; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprZoom"), "160");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprZoom"), "159");
+    (void)prv_js(con, "st.sprZoom = 0; st.panelOpen = false; st.panelH = 0; 0");
+    prv_frames(con, 2);
+
+    // Space plays the animation and stops it
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "true");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "false");
+
+    // A colour removed renumbers both
+    (void)prv_js(con, "st.sprCol = 4; st.sprColR = 9; st.sprPalRemove = null; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "3,8");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The canvas outlines the tiles that have a flag which others of the block do not
+static void test_sprite_flag_tiles(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            canvas[4];
+    int            pink;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprCanvas", canvas);
+    pink = SDL_atoi(prv_js(con, "config.UI_PINK"));
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, canvas, pink), 0);
+    (void)prv_js(con, "gfx.fset(1, 4); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, canvas, pink) > 400);
+    // With the flag on them all there is nothing to tell apart, until the pointer asks
+    prv_click_button(con, "sprFlagSame");
+    prv_move(con, 400, 480);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, canvas, pink), 0);
+    prv_click_button(con, "sprFlag:2");
+    prv_click_button(con, "sprFlag:2");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, canvas, pink) > 400);
     prv_close(con);
     DTR_PASS();
 }
@@ -8151,6 +8392,8 @@ int main(void)
     DTR_RUN_TEST(test_sprite_palette_pane);
     DTR_RUN_TEST(test_sprite_pane);
     DTR_RUN_TEST(test_sprite_animation);
+    DTR_RUN_TEST(test_sprite_two_colours);
+    DTR_RUN_TEST(test_sprite_flag_tiles);
     DTR_RUN_TEST(test_uikit_controls);
     DTR_RUN_TEST(test_uikit_second_set);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
