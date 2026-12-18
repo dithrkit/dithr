@@ -91,9 +91,10 @@ declare const dev: {
     sheetNewColors(): number[];
     /**
      * Load the project's sprite sheet again from the file its cart.json names,
-     * PNG or hex, as the engine loaded it at the start. false if it could not.
+     * PNG or hex, as the engine loaded it at the start; or from another, which
+     * is then the project's. false if it could not.
      */
-    loadSheet(): boolean;
+    loadSheet(path?: string): boolean;
     /**
      * Replace the map in a slot (the first) with the project file at path, in
      * the editor's map.json format. false, keeping the map, if the slot is
@@ -148,6 +149,15 @@ declare const dev: {
     moveFile(from: string, to: string): boolean;
     /** Make a second file of a project file, under the rules of moveFile. */
     copyFile(from: string, to: string): boolean;
+    /** Make a folder in one that is there; false when something has the name. No name in it starts with a dot. */
+    makeFolder(path: string): boolean;
+    /**
+     * Put a project folder somewhere else with all that is in it, under the
+     * rules of makeFolder and moveFile; false for one put inside itself.
+     */
+    moveFolder(from: string, to: string): boolean;
+    /** Delete a project folder and all that is in it; false if something is left. A link in it is not followed. */
+    deleteFolder(path: string): boolean;
     /** Play the project from its files once this frame ends; a game playing restarts. */
     play(): void;
     /** Stop the game once this frame ends, discarding everything it changed. */

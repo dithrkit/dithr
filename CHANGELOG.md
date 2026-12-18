@@ -72,16 +72,26 @@
       that tools fill (`node_modules`, `build`, `dist`) and names that start
       with a dot are left out. The open files' tabs above the code are the
       redesign's tabs: a cross on each closes it, as a middle click does.
-    - **Files are made, renamed, copied and deleted in the editor.** `+ NEW`
-      under the FILES tree asks for a name and makes an empty file in
-      the folder of the file shown. The three dots at the pane's head rename the file
-      shown (`F2` while the tree has the keys), duplicate it as it is on
-      disk (`enemy.ts` gives `enemy-copy.ts`), or delete it. Delete always
-      asks, and says so when the file has edits that are not saved. A
-      renamed file keeps its tab and its edits. `cart.json`, the files it
-      names for the sheet, the maps, the sounds and the music, `src/main.ts`,
-      `package.json` and `tsconfig.json` keep their names and are not
-      deleted here.
+    - **Files and folders are made, renamed, moved, copied and deleted in the
+      editor.** `+ NEW` under the FILES tree makes an empty file or a folder,
+      in the folder chosen: the one last pressed, or the one of the file
+      shown. The three dots at the pane's head rename what is chosen (`F2`
+      while the tree has the keys), move it to another folder, duplicate a
+      file as it is on disk (`enemy.ts` gives `enemy-copy.ts`), or delete it.
+      Dragging a row onto a folder moves it too. Delete always asks, says how
+      many files go with a folder, and says when edits that are not saved go too. A
+      file that is renamed or moved keeps its tab and its edits; the imports
+      in the code are yours to change, and the build says which.
+    - **The cart's own files can be moved too.** Rename or move the palette,
+      the sheet, the flags, a map, the sounds, the music or the web export's
+      page, or a folder with some of them in it, and `cart.json` gets the new
+      path, with the rest of it as it was; the pop-up says so first. Where a
+      file is found by its name alone, as `src/main.ts` is, the pop-up says
+      what stops working. A delete says what the file is to the cart. Only
+      `cart.json` itself stays as it is.
+    - **PROBLEMS lists the files that are missing**: each one that `cart.json`
+      names and the project does not have, and `src/main.ts`, with what the
+      game goes without. A press goes to the line of `cart.json` that names it.
     - **Finding and replacing is a SEARCH pane**, a tab beside FILES at
       the head of the code tab's left column, in place of the prompt at the
       tab's foot. `Ctrl+F` shows it, looking for what the code has chosen.
@@ -344,6 +354,7 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
 
 ### Fixed
 
+- The `platformer` example's `cart.json` named a sprite sheet it does not have.
 - In the editor's SFX tab, `Ctrl+Shift+L` ended the loop one note after the
   cursor.
 - In the editor's music tab, a space typed in a pattern's name also started or

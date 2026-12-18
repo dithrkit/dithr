@@ -962,6 +962,46 @@ static void test_console_runs_editor_on_project(void)
                                        "'main.js,three.hex' && "
                                        "sys.deleteFile('dist/three.hex') ? 1 : 0"),
                       1);
+    // Folders are made, moved with what is in them, and deleted, all inside the project
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con,
+                         "dev.makeFolder('art') && !dev.makeFolder('art') && "
+                         "dev.makeFolder('art/small') && !dev.makeFolder('none/small') && "
+                         "!dev.makeFolder('cart.json') && "
+                         "dev.copyFile('palette.hex', 'art/small/two.hex') && "
+                         "sys.writeFile('art/.hidden', 'x') && "
+                         "dev.moveFolder('art/small', 'tiny') && "
+                         "dev.listFolder().dirs.sort().join() === 'art,dist,tiny' && "
+                         "sys.readFile('tiny/two.hex') === sys.readFile('palette.hex') && "
+                         "dev.moveFolder('tiny', 'art/tiny') ? 1 : 0"),
+        1);
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con,
+                         "['', '.', '..', './art', 'art/', 'art/.hid', '../art2', '/art2', 'a//b']"
+                         ".some(p => { for (const f of [p => dev.makeFolder(p), "
+                         "p => dev.deleteFolder(p), p => dev.moveFolder(p, 'ok'), "
+                         "p => dev.moveFolder('art', p)]) { if (f(p)) return true; } "
+                         "return false; }) ? 1 : 0"),
+        0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "[dev.moveFolder('art', 'dist'), "
+                                       "dev.moveFolder('art', 'art/in'), "
+                                       "dev.moveFolder('cart.json', 'cart2'), "
+                                       "dev.moveFolder('none', 'some'), dev.moveFolder('art'), "
+                                       "dev.deleteFolder('none'), dev.deleteFolder('cart.json'), "
+                                       "dev.deleteFolder(), dev.makeFolder()]"
+                                       ".some(Boolean) ? 1 : 0"),
+                      0);
+#if !defined(_WIN32)
+    // A link in a folder is deleted, and not what it leads to
+    DTR_ASSERT_EQ_INT(symlink("../dist", "test_console_editor/project/art/out"), 0);
+#endif
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "dev.deleteFolder('art') && "
+                                       "dev.listFolder().dirs.join() === 'dist' && "
+                                       "dev.listFolder('dist').files.join() === 'main.js' "
+                                       "? 1 : 0"),
+                      1);
     // The engine's screens ignore the camera the editor left on its layer
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
     con->paused = true;

@@ -1428,6 +1428,55 @@ function fillIndex(x, y, col) {
     point(12, 30, false);
     assertEq(frame(scene).moved, null);
 
+    // Dragged onto others, a row is told of when it is let go: on the one that dropOn gives,
+    // which is outlined until then
+    var asked = [];
+    opts = {
+        dropOn: function (from, over) {
+            asked = [from, over];
+            return over === 4 ? null : over - 1;
+        },
+    };
+    point(12, 23, true);
+    frame(scene);
+    assertEq(res.clicked, null);
+    point(12, 25, true);
+    assertEq(frame(scene).dragged, null, "a little is not a drag");
+    point(12, 47, true);
+    frame(scene);
+    assertEq([res.dragged, asked.join()].join(), "1,1,3");
+    point(12, 47, false);
+    assertEq(JSON.stringify(frame(scene).dropped), JSON.stringify({ from: 1, to: 2 }));
+    assertEq(res.clicked, null);
+    assertEq(frame(scene).dropped, null);
+    // ... not where it cannot go, nor off the list, nor after Esc
+    point(12, 23, true);
+    frame(scene);
+    point(12, 59, true);
+    assertEq(frame(scene).dragged, 1);
+    point(12, 59, false);
+    assertEq(frame(scene).dropped, null);
+    point(12, 23, true);
+    frame(scene);
+    point(300, 47, true);
+    frame(scene);
+    point(300, 47, false);
+    assertEq(frame(scene).dropped, null);
+    point(12, 23, true);
+    frame(scene);
+    point(12, 47, true);
+    frame(scene);
+    hit(key.ESCAPE, scene);
+    assertEq(res.dragged, null);
+    point(12, 47, false);
+    frame(scene);
+    assertEq(res.dropped, null);
+    assertEq(res.clicked, null);
+    // One let go where it went down was pressed, not dragged
+    click(12, 23, scene);
+    assertEq(res.clicked, 1);
+    kit.scrollTo("l", 0);
+
     // Disabled, it takes no press
     opts = { disabled: true };
     click(12, 47, scene);

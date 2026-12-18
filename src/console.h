@@ -317,9 +317,10 @@ bool dtr_console_reload_assets(dtr_console_t *con);
 
 /**
  * \brief           Re-read only the sprite sheet cart.json names, from PNG or hex
+ * \param[in]       path: The name cart.json has for it now, or NULL for the one it was loaded by
  * \return          false if there is none or it could not be read
  */
-bool dtr_console_reload_sheet(dtr_console_t *con);
+bool dtr_console_reload_sheet(dtr_console_t *con, const char *path);
 
 /**
  * \brief           Replace the map in a slot with one read from \p path, in the

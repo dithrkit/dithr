@@ -10,7 +10,7 @@
 // (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
-// `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
+// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs, `toolbar` their tool buttons,
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
@@ -30,6 +30,7 @@ import {
     reserveLevelFile,
 } from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
+import * as jsonEdit from "../../packages/editor/src/json_edit.js";
 import { musNames } from "../../packages/editor/src/music_data.js";
 import * as musLayout from "../../packages/editor/src/music_layout.js";
 import * as musSong from "../../packages/editor/src/music_song.js";
@@ -113,6 +114,7 @@ Object.assign(globalThis, {
     UNDO_MAX_SLOTS,
     reserveLevelFile,
     setEditorNumber,
+    jsonEdit,
     settleSprites,
     musNames,
     files,

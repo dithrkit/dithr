@@ -224,6 +224,27 @@ static void test_watch_skips_own_writes(void)
     DTR_ASSERT_EQ_INT(watch.count, 4);
     DTR_ASSERT_EQ_STR(prv_poll(&watch), "");
 
+    // A folder moved: its files are known where they are now, and forgotten where none is watched
+    prv_write("src/deep/a.ts", "let a;");
+    prv_write("srcs.txt", "not in it");
+    (void)prv_poll(&watch);
+    DTR_ASSERT(SDL_RenamePath(ROOT "/src", ROOT "/code"));
+    dtr_dev_watch_moved(&watch, "src", "./code/");
+    DTR_ASSERT_EQ_STR(prv_poll(&watch), "");
+    prv_write("code/deep/a.ts", "let a = 12;");
+    DTR_ASSERT_EQ_STR(prv_poll(&watch), "code/deep/a.ts");
+    DTR_ASSERT(SDL_RenamePath(ROOT "/code", ROOT "/.code"));
+    dtr_dev_watch_moved(&watch, "code", ".code");
+    DTR_ASSERT_EQ_STR(prv_poll(&watch), "");
+    DTR_ASSERT(SDL_RenamePath(ROOT "/.code", ROOT "/src"));
+    dtr_dev_watch_moved(&watch, "missing", "there");
+    dtr_dev_watch_moved(&watch, NULL, "there");
+    DTR_ASSERT_EQ_STR(prv_poll(&watch), "src/deep/a.ts|src/dist/keep.txt|src/main.ts");
+    prv_remove("src/deep/a.ts");
+    prv_remove("srcs.txt");
+    DTR_ASSERT(SDL_RemovePath(ROOT "/src/deep"));
+    (void)prv_poll(&watch);
+
     // Only a change made before the record was taken in is missed
     prv_write("map.json", "{\"w\": 1}");
     prv_write("sprites.hex", "00000000");

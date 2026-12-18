@@ -392,6 +392,48 @@ void dtr_dev_watch_wrote(dtr_dev_watch_t *watch, const char *path)
     }
 }
 
+void dtr_dev_watch_moved(dtr_dev_watch_t *watch, const char *from, const char *dest)
+{
+    char    was[DTR_DEV_WATCH_PATH_LEN];
+    char    now[DTR_DEV_WATCH_PATH_LEN];
+    size_t  was_len;
+    int32_t kept;
+
+    if (watch == NULL || from == NULL || dest == NULL || !prv_normalise(from, was, sizeof(was)) ||
+        !prv_normalise(dest, now, sizeof(now))) {
+        return;
+    }
+    was_len = SDL_strlen(was);
+    kept    = 0;
+    for (int32_t idx = 0; idx < watch->count; ++idx) {
+        dtr_dev_watch_file_t file;
+        char                 path[DTR_DEV_WATCH_PATH_LEN];
+
+        // A move keeps a file's time and size: only its path is another
+        file = watch->files[idx];
+        if (SDL_strncmp(file.path, was, was_len) == 0 && file.path[was_len] == '/') {
+            char *copy;
+            int   len;
+
+            len  = SDL_snprintf(path, sizeof(path), "%s%s", now, file.path + was_len);
+            copy = NULL;
+            if (len > 0 && (size_t)len < sizeof(path) && prv_is_watched(path)) {
+                copy = SDL_strdup(path);
+            }
+            DTR_FREE(file.path);
+            if (copy == NULL) {
+                continue; // somewhere that is not watched
+            }
+            file.path = copy;
+        }
+        watch->files[kept++] = file;
+    }
+    watch->count = kept;
+    if (kept > 1) {
+        SDL_qsort(watch->files, (size_t)kept, sizeof(*watch->files), prv_cmp_file);
+    }
+}
+
 void dtr_dev_watch_free(dtr_dev_watch_t *watch)
 {
     if (watch == NULL) {

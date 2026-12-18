@@ -19,7 +19,7 @@ import {
     setFocus,
 } from './core.js';
 import { scrollBar, scrollPos, scrollTo } from './scroll.js';
-import { charW, cutText, drawRuns, fill, print, textMid, textW } from './text.js';
+import { charW, cutText, drawRuns, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
 /** What a row is told when it is drawn. */
@@ -34,6 +34,12 @@ export interface ListOpts extends ControlOpts {
     rowH?: number;
     /** Its rows can be dragged to another place in it. */
     canMove?: boolean;
+    /**
+     * Its rows can be dragged onto others. Given the row dragged and the one
+     * under the pointer, -1 below the last: the row it would go to, -1 for the
+     * list itself, or null when it cannot be let go there.
+     */
+    dropOn?: (from: number, over: number) => number | null;
 }
 
 /** What a list gives back. */
@@ -47,6 +53,12 @@ export interface ListResult {
     pressed: number | null;
     /** A row was dragged: put row `from` before row `to`, both as they are numbered now. */
     moved: { from: number; to: number } | null;
+    /** The row a press was let go on this frame without having been dragged, or null. */
+    clicked: number | null;
+    /** The row being dragged onto others. */
+    dragged: number | null;
+    /** A row was let go on another: `to` as dropOn gave it. */
+    dropped: { from: number; to: number } | null;
 }
 
 /** The row each list last had chosen: a new choice is brought into view. */
@@ -63,6 +75,10 @@ let lastRow = -1;
 
 /** How far the pointer goes before a press on a row becomes a move. */
 const MOVE_SLACK = 3;
+
+/** How near an edge a dragged row scrolls the list, and how far in a frame. */
+const EDGE = 8;
+const EDGE_STEP = 2;
 
 /**
  * A list of `count` rows with row `chosen` lit, or none with -1. `drawRow`
@@ -88,6 +104,9 @@ export function list(
     let opened = false;
     let pressed: number | null = null;
     let moved: ListResult['moved'] = null;
+    let clicked: number | null = null;
+    let dragged: number | null = null;
+    let dropped: ListResult['dropped'] = null;
 
     // A choice made elsewhere, or with the keys, is brought into view
     if (shown.get(id) !== chosen && chosen >= 0 && chosen < count) {
@@ -141,7 +160,38 @@ export function list(
         lastId = id;
         lastRow = row;
     }
-    if (moveId === id) {
+    if (moveId === id && opts.dropOn) {
+        const from = moveFrom;
+        const far = Math.max(Math.abs(res.dragX), Math.abs(res.dragY)) > MOVE_SLACK;
+        if (res.held && far) moving = true;
+        // Esc gives the drag up, and so does what takes the list's presses
+        if (from >= count || (moving && key.btnp(key.ESCAPE)) || (!res.held && !res.released)) {
+            moveId = '';
+        } else if (!moving) {
+            if (res.released) clicked = from;
+        } else {
+            const on = Math.floor((mouse.y() - view.y + pos) / rowH);
+            const to = pointerIn(view) ? opts.dropOn(from, on < count ? on : -1) : null;
+            if (res.released) {
+                if (to !== null) dropped = { from, to };
+            } else {
+                dragged = from;
+                if (to !== null) {
+                    const top = view.y + to * rowH - pos;
+                    clipPush(view);
+                    edge(to < 0 ? view : { ...view, y: top, h: rowH }, theme.focus);
+                    clipPop();
+                }
+                if (pointerIn(view)) {
+                    const y = mouse.y() - view.y;
+                    if (y < EDGE) scrollTo(id, Math.max(0, pos - EDGE_STEP));
+                    else if (y >= view.h - EDGE) scrollTo(id, Math.min(most, pos + EDGE_STEP));
+                }
+            }
+        }
+        if (!res.held) moveId = '';
+        if (moveId !== id) moving = false;
+    } else if (moveId === id) {
         const before = Math.max(0, Math.min(count, Math.round((res.y + pos) / rowH)));
         if (opts.canMove && res.held && Math.abs(res.dragY) > MOVE_SLACK) moving = true;
         if (moving && res.held) {
@@ -158,6 +208,7 @@ export function list(
             );
         }
         if (!res.held) {
+            if (!moving && res.released) clicked = moveFrom;
             // A row put where it was has not moved
             if (moving && res.released && before !== moveFrom && before !== moveFrom + 1) {
                 moved = { from: moveFrom, to: before };
@@ -168,7 +219,16 @@ export function list(
     }
 
     scrollBar(id, view, bar, content, 3 * rowH);
-    return { changed: next !== chosen, chosen: next, opened, pressed, moved };
+    return {
+        changed: next !== chosen,
+        chosen: next,
+        opened,
+        pressed,
+        moved,
+        clicked,
+        dragged,
+        dropped,
+    };
 }
 
 /** What a fold row takes. */

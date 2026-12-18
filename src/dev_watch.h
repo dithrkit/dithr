@@ -82,6 +82,13 @@ int32_t dtr_dev_watch_poll(dtr_dev_watch_t *watch, dtr_dev_watch_fn fn, void *us
 void dtr_dev_watch_wrote(dtr_dev_watch_t *watch, const char *path);
 
 /**
+ * \brief           Record a folder the editor moved, so the next poll does not report its files
+ * \param[in]       from: Where it was, relative to the project folder
+ * \param[in]       dest: Where it is now
+ */
+void dtr_dev_watch_moved(dtr_dev_watch_t *watch, const char *from, const char *dest);
+
+/**
  * \brief           Free the list of files
  */
 void dtr_dev_watch_free(dtr_dev_watch_t *watch);

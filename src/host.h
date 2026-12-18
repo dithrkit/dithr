@@ -334,6 +334,13 @@ JSValue dtr_host_take_changes(dtr_host_t *host, JSContext *ctx);
 void dtr_host_wrote(dtr_host_t *host, const dtr_console_t *con, const char *path);
 
 /**
+ * \brief           Record a project folder \p con moved, as dtr_host_wrote does a file
+ * \param[in]       from: Where it was, relative to the project folder
+ * \param[in]       dest: Where it is now
+ */
+void dtr_host_moved(dtr_host_t *host, const dtr_console_t *con, const char *from, const char *dest);
+
+/**
  * \brief           The UI scale the editor's window opens at on a display
  *
  * The largest at which DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor

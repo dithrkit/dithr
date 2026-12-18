@@ -5,7 +5,7 @@
 // sprite_panes.ts and sprite_anim.ts draw them. Here are the canvas and its
 // tools, the undo history, and everything that changes the sheet.
 
-import { writeText } from './fileio.js';
+import { makeFoldersFor, writeText } from './fileio.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
@@ -849,7 +849,9 @@ function handleSelection(
  */
 export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
     if (refuseSave(path)) return false;
-    const ok = sheetIsHex() ? writeText(path, gfx.sheetData()) : gfx.exportPNG(path);
+    const ok = sheetIsHex()
+        ? writeText(path, gfx.sheetData())
+        : gfx.exportPNG(path) || (makeFoldersFor(path) && gfx.exportPNG(path));
     if (ok && path === files.sheet) st.sprDirty = false;
     if (!quiet || !ok) status(ok ? 'Sprites saved' : `Could not save ${path}`);
     return ok;

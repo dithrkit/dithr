@@ -62,9 +62,13 @@ export function resetLevelFiles(): void {
 function indexLevels(): void {
     if (indexed) return;
     indexed = true;
+    const gone: number[] = [];
     files.maps.forEach((path, idx) => {
         const text = readText(path);
-        if (text === undefined) return;
+        if (text === undefined) {
+            gone.push(idx);
+            return;
+        }
         try {
             const data = JSON.parse(text);
             const name =
@@ -78,6 +82,12 @@ function indexLevels(): void {
             // A file that is not a map has no level
         }
     });
+    // One deleted since it was loaded: its level is still saved there, not to a new file.
+    // Asked last: cart.json may list others now, and a level that a file holds is that file's
+    for (const idx of gone) {
+        const level = map.levels()[idx];
+        if (level && !levelFiles.has(level)) levelFiles.set(level, files.maps[idx]);
+    }
 }
 
 /**

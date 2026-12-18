@@ -142,7 +142,7 @@ function answerNewColors(add: boolean): void {
             status('Could not add the colours');
         } else {
             paletteEdited(false);
-            const loaded = dev.loadSheet();
+            const loaded = dev.loadSheet(files.sheet);
             if (loaded) pushAsset('sheet');
             const added = `Added ${fit} colour${fit === 1 ? '' : 's'} to the palette`;
             status(loaded ? added : `${added}; could not load ${files.sheet} again`);
