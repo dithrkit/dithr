@@ -31,7 +31,7 @@ import * as kit from './uikit/index.js';
 export const GAME_SCALES = [0, 1, 2, 3, 4];
 
 /** The scales as the bar names them. */
-const SCALE_NAMES = ['FIT', '1X', '2X', '3X', '4X'];
+export const SCALE_NAMES = ['FIT', '1X', '2X', '3X', '4X'];
 
 /** The bar's height: a row of buttons and the room around it. */
 const BAR_H = 22;
