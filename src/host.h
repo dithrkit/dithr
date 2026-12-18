@@ -90,6 +90,9 @@ typedef struct dtr_host {
     int32_t  game;         /**< The game program the main one plays (dtr_host_play), or -1 */
     uint32_t pushes;       /**< dtr_asset_kind_t flags to copy into the game next frame */
     int32_t  game_request; /**< 1 = play, -1 = stop, after this frame (dtr_host_request_game) */
+    bool     game_paused;  /**< The game is to stand still (dtr_host_pause_game) */
+    bool     game_held;    /**< ...and does: its console is held (dtr_console_set_held) */
+    bool     game_step;    /**< Run one frame of it, paused as it is (dtr_host_step_game) */
     uint32_t game_assets;  /**< The game's assets_loaded when it last got the main program's */
     bool     pop_out;      /**< The game is shown in a window of its own (dtr_host_pop_out) */
     SDL_Rect pop_rect; /**< Where that window was last, in desktop coordinates; w = 0: unknown */
@@ -229,6 +232,31 @@ void dtr_host_stop_game(dtr_host_t *host);
  * while it runs. The last request in a frame wins.
  */
 void dtr_host_request_game(dtr_host_t *host, bool play);
+
+/**
+ * \brief           Make the game stand still from its next frame on, or go on
+ *
+ * A paused game runs none of its code and makes no sound; its last frame
+ * stays on screen, at the size it has. It still takes the main program's
+ * assets, and code saved meanwhile is loaded. This is not the cart's own pause
+ * (sys.pause), which the cart sees. Nothing happens when no game is playing,
+ * and a game played anew is not paused; one that restarts itself stays so.
+ */
+void dtr_host_pause_game(dtr_host_t *host, bool paused);
+
+/**
+ * \brief           Whether a game is playing and is paused (dtr_host_pause_game)
+ */
+bool dtr_host_game_paused(const dtr_host_t *host);
+
+/**
+ * \brief           Run one frame of the paused game, in this host frame or the next
+ *
+ * The frame lasts one frame of the game's target rate. What was pressed since
+ * the frame before is newly pressed in it; its sounds wait for the game to go on.
+ * \return          false, doing nothing, when no paused game is there
+ */
+bool dtr_host_step_game(dtr_host_t *host);
 
 /**
  * \brief           The game program, or NULL when none is playing

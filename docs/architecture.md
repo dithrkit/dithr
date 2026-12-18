@@ -103,6 +103,13 @@ a console with its own texture.
   fastest program's rate through `SDL_HINT_MAIN_CALLBACK_RATE`, so a 30 FPS
   game steps every other frame of a 60 FPS editor. On the web frames follow the
   display (`requestAnimationFrame`) and programs step when due.
+- **Pausing the game:** the main program can make the game stand still
+  (`dtr_host_pause_game`). The host then runs no frame of it, and holds its
+  console (`dtr_console_set_held`): its sound device is paused, and the time
+  the pause took is not handed to the cart. Its last picture stays, at the size
+  it has. Its file watcher runs on, so saved code is loaded. `dtr_host_step_game`
+  runs one frame, which lasts exactly one frame of the game's rate. The game
+  does not know of any of it, unlike the cart's own pause (`sys.pause`).
 
 The host handles window events itself (quit, resize, F11). After the programs
 step it uploads each new frame to its texture and presents, then carries out
@@ -364,7 +371,8 @@ reference.
 | `dev.deleteFolder(path)`             | Delete a project folder and all that is in it; a link in it goes, not what it leads to              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
-| `dev.gameStats()`                    | The game's frames over its last second, and the uncaught error that stopped its code, if one did    |
+| `dev.pause(on?)`, `dev.step()`       | Make the game stand still or go on, and run one frame of it while it stands still                   |
+| `dev.gameStats()`                    | The game's frames over its last second and in all, and the uncaught error that stopped its code     |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
 | `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                |
 | `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                   |

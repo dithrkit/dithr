@@ -100,6 +100,7 @@ typedef struct dtr_console {
     double   time;
     float    delta;
     float    delta_residue; /**< Time measured but not yet handed out (dtr_console_snap_delta) */
+    float    step_delta;    /**< The next frame lasts this, not the clock's time (a step); else 0 */
     int32_t  target_fps;
     float    frame_hz; /**< The display rate its frames are shown at, when waiting; else 0 */
 
@@ -245,6 +246,33 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event);
  * \param[in]       con: Console instance
  */
 void dtr_console_iterate(dtr_console_t *con);
+
+/**
+ * \brief           Begin or end a hold: the console runs no frames, and time stops for the cart
+ *
+ * Unlike the pause screen (con->paused), none of the cart's code runs, the
+ * last frame stays as it is, and its sound stops where it is. The host holds
+ * the console by not calling dtr_console_iterate, which it does again after
+ * the hold. Keys and buttons pressed during it are then down, not newly
+ * pressed, and the time it took is not handed to the cart.
+ */
+void dtr_console_set_held(dtr_console_t *con, bool held);
+
+/**
+ * \brief           What a held console still does in place of a frame
+ *
+ * A development build looks for changed files, so that saved code is loaded,
+ * and its errors are reported, at once.
+ */
+void dtr_console_held_frame(dtr_console_t *con);
+
+/**
+ * \brief           Make the next dtr_console_iterate last exactly one frame of the target
+ *                  rate, however long ago the last was: a step of a held console
+ *
+ * Keys and buttons pressed since the last frame are newly pressed in it.
+ */
+void dtr_console_step(dtr_console_t *con);
 
 /**
  * \brief           How many fixed steps a frame runs

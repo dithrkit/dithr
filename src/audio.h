@@ -37,6 +37,13 @@ void         dtr_audio_destroy(dtr_audio_t *aud);
 void  dtr_audio_set_master_volume(dtr_audio_t *aud, float vol);
 float dtr_audio_get_master_volume(dtr_audio_t *aud);
 
+/**
+ * \brief           Stop everything the synth plays where it is, or let it go on from there
+ *
+ * Sounds started meanwhile wait, and are heard once it goes on.
+ */
+void dtr_audio_set_held(dtr_audio_t *aud, bool held);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
