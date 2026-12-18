@@ -10,23 +10,9 @@ import { drawStatus, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
-import {
-    CW,
-    CH,
-    FG,
-    FOOTBG,
-    FOOTFG,
-    GRIDC,
-    UI_BLACK,
-    UI_PINK,
-    UI_RED,
-    TABHOV,
-    UI_LIGHT_GREY,
-    textMid,
-} from './config.js';
+import { CW, FG, FOOTBG, FOOTFG, GRIDC, UI_BLACK, UI_PINK, UI_RED, textMid } from './config.js';
 import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { refuseSave } from './unloaded.js';
-import { DIGITS, printPrompt, promptField } from './prompt.js';
 import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
 import type { Shell } from './layout.js';
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
@@ -72,15 +58,10 @@ import {
 import type { PartFlag } from './sprite_panes.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
-import {
-    MAX_COLORS,
-    addColor,
-    colorHex,
-    parseColor,
-    removeColor,
-    renumber,
-    setColor,
-} from './palette.js';
+import { MAX_COLORS, addColor, removeColor, renumber } from './palette.js';
+import { pickColour } from './color_picker.js';
+import { askRemoval } from './color_remove.js';
+import { askNumber } from './tab_ask.js';
 import * as kit from './uikit/index.js';
 
 // ─── Sprite op type ──────────────────────────────────────────────────────────
@@ -110,9 +91,6 @@ const SPR_TOOLS = [
 
 /** Set after the colour chosen changes, for the palette to scroll to it once it is laid out. */
 let revealColour = false;
-
-/** The hex digits a colour prompt takes. */
-const HEX_DIGITS = '0123456789abcdefABCDEF';
 
 // Tool indices
 const TOOL_PEN = 0;
@@ -475,6 +453,25 @@ function clearAnchors(): void {
 function dropPress(): void {
     dropButtons(buttons);
     clearAnchors();
+}
+
+/** Let go of the canvas: a pop-up over it has the mouse, and the pointer is not on a pixel. */
+function letGo(): void {
+    dropPress();
+    st.sprHoverX = -1;
+    st.sprHoverY = -1;
+}
+
+/** Ask for the sprite to show. */
+function askSprite(): void {
+    const last = stripCols() * stripRows() - 1;
+
+    letGo();
+    askNumber('GO TO SPRITE', 'Sprite', `0 to ${last}`, (index) => {
+        if (index > last) return `The last sprite is ${last}`;
+        chooseSprite(index);
+        return '';
+    });
 }
 
 /** Put the sprites down as another tab is shown. */
@@ -875,8 +872,9 @@ export function saveSpritesToDisk(quiet = false) {
 
 // ─── Palette editing ─────────────────────────────────────────────────────────
 //
-// PALETTE's buttons: one types a new value for the colour chosen, one adds a
-// colour, and its menu removes this one, asking which takes its place.
+// PALETTE's buttons: one opens the picker on the colour chosen (color_picker.ts),
+// one adds a colour, and its menu removes this one, asking which takes its
+// place (color_remove.ts).
 
 /** Add a copy of the current colour to the palette, and open it to edit at once. */
 function addColourCopy() {
@@ -901,24 +899,21 @@ function swapColours(): void {
     revealColour = true;
 }
 
-/** Type a new RGB value for the current colour. */
+/** Open the picker on the current colour. */
 function openColorEdit() {
-    st.sprPalEdit = true;
-    st.sprPalEditTxt = colorHex(dev.palette()[st.sprCol] ?? 0);
+    letGo();
+    pickColour(st.sprCol);
 }
 
 /** Ask which colour replaces the current colour, before removing it. */
 function openColorRemove() {
     if (st.sprCol <= 0 || st.sprCol >= dev.paletteSize()) return;
-    st.sprPalRemove = { index: st.sprCol, replacement: st.sprCol - 1 };
+    letGo();
+    askRemoval(st.sprCol, replaceColour);
 }
 
-/** Remove the colour asked about, renumbering what the editor holds as the sheet was. */
-function confirmColorRemove() {
-    const rm = st.sprPalRemove;
-    st.sprPalRemove = null;
-    if (!rm) return;
-    const { index, replacement } = rm;
+/** Remove a colour, renumbering what the editor holds as the sheet was. */
+function replaceColour(index: number, replacement: number): void {
     if (!removeColor(index, replacement)) {
         status(`Could not remove colour ${index}`);
         return;
@@ -937,106 +932,6 @@ function confirmColorRemove() {
     st.sprCol = map(st.sprCol);
     st.sprColR = map(st.sprColR);
     status(`Removed colour ${index}`);
-}
-
-/** The colour edit prompt: Enter sets the colour, Escape cancels. */
-function updateColorEdit() {
-    const field = promptField('sprPalEdit', st.sprPalEditTxt, { allow: HEX_DIGITS, max: 6 });
-    st.sprPalEditTxt = field.text;
-    if (field.submitted) {
-        const rgb = parseColor(st.sprPalEditTxt);
-        if (rgb === null) {
-            status('A colour is six hex digits: rrggbb');
-            return;
-        }
-        if (!setColor(st.sprCol, rgb)) status(`Could not change colour ${st.sprCol}`);
-        st.sprPalEdit = false;
-    }
-    if (field.cancelled) st.sprPalEdit = false;
-}
-
-/** The remove question: a palette click picks the replacement; Enter removes, Escape cancels. */
-function updateColorRemove(shell: Shell) {
-    const rm = st.sprPalRemove!;
-    const size = dev.paletteSize();
-    // The palette changed on disk under the question
-    if (rm.index >= size || rm.replacement >= size) {
-        st.sprPalRemove = null;
-        return;
-    }
-    const picked = swatchAt(shell);
-    if (ui.press('sprPal', paletteView(shell).pal).pressed && picked !== null) {
-        if (picked !== rm.index) rm.replacement = picked;
-    }
-    scrollPalette(shell);
-    if (key.btnp(key.ESCAPE)) st.sprPalRemove = null;
-    else if (key.btnp(key.ENTER)) confirmColorRemove();
-}
-
-/** Which colour numbers change when colour idx of size is removed. */
-function renumberNote(idx: number, size: number): string {
-    const last = size - 1;
-    if (idx >= last) return 'No other colour changes number.';
-    if (idx + 1 === last) return `Colour ${last} becomes ${last - 1}.`;
-    return `Colours ${idx + 1}-${last} become ${idx}-${last - 1}.`;
-}
-
-/** The remove question, centred on the canvas. */
-function drawColorRemove(canvas: DithrRect, covered: boolean) {
-    const rm = st.sprPalRemove;
-    if (!rm) return;
-    const lines = [
-        `Remove colour ${rm.index}`,
-        `Its pixels become colour ${rm.replacement}:`,
-        'click a colour in the palette to change it.',
-        renumberNote(rm.index, dev.paletteSize()),
-        'Code that uses colour numbers is not changed.',
-    ];
-    const w = 48 * CW;
-    const h = (lines.length + 2) * (CH + 2) + 6;
-    const box = ui.rect(
-        canvas.x + Math.floor((canvas.w - w) / 2),
-        canvas.y + Math.floor((canvas.h - h) / 2),
-        w,
-        h,
-    );
-    fillRect(box, FOOTBG);
-    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-    const tx = box.x + CW + 2;
-    let ty = box.y + 4;
-    for (let i = 0; i < lines.length; i++) {
-        gfx.print(lines[i], tx, ty, i === 0 || i === 3 ? FG : UI_LIGHT_GREY);
-        if (i === 1) {
-            // The replacement colour, as the project's palette shows it
-            const sx = tx + lines[i].length * CW + 2;
-            gfx.rect(sx - 1, ty - 1, sx + CH - 1, ty + CH - 1, FG);
-            beginContent({ x: sx, y: ty, w: CH - 1, h: CH - 1 }, rm.replacement);
-            endContent();
-        }
-        ty += CH + 2;
-    }
-
-    // Two buttons along the bottom
-    const removeText = ' Enter: remove ';
-    const cancelText = ' Esc: cancel ';
-    const by = box.y + box.h - CH - 4;
-    const removeRect = ui.rect(tx, by - 1, removeText.length * CW, CH + 1);
-    const cancelW = cancelText.length * CW;
-    const cancelRect = ui.rect(box.x + box.w - CW - 2 - cancelW, by - 1, cancelW, CH + 1);
-    // What lies over the tab has the mouse
-    if (covered) {
-        gfx.print(removeText, removeRect.x, by, FG);
-        gfx.print(cancelText, cancelRect.x, by, FG);
-        return;
-    }
-    const removeBtn = ui.press('sprPalRemoveOk', removeRect);
-    const cancelBtn = ui.press('sprPalRemoveCancel', cancelRect);
-    if (removeBtn.hover) fillRect(removeRect, TABHOV);
-    if (cancelBtn.hover) fillRect(cancelRect, TABHOV);
-    gfx.print(removeText, removeRect.x, by, FG);
-    gfx.print(cancelText, cancelRect.x, by, FG);
-    if (removeBtn.pressed) confirmColorRemove();
-    else if (cancelBtn.pressed) st.sprPalRemove = null;
 }
 
 // ─── Update ──────────────────────────────────────────────────────────────────
@@ -1067,7 +962,7 @@ export function updateSpriteEditor(dt: number) {
 
     // ── The sheet view (Tab): the strip alone; a sprite chosen there closes it ──
     // It is asked before the panels under it, so that its presses are its own
-    if (tapped(key.TAB) && !ctrl && !st.sprGoto && !st.sprPalEdit && !st.sprPalRemove) {
+    if (tapped(key.TAB) && !ctrl) {
         if (sheetViewOpen()) {
             closeSheetView();
         } else {
@@ -1090,61 +985,20 @@ export function updateSpriteEditor(dt: number) {
     }
 
     const palSize = dev.paletteSize();
-    if (st.sprCol >= palSize) {
-        // The palette shrank on disk: a prompt open for the colour no longer applies
-        st.sprCol = palSize - 1;
-        st.sprPalEdit = false;
-    }
+    // The palette may have shrunk on disk
+    if (st.sprCol >= palSize) st.sprCol = palSize - 1;
     if (st.sprColR >= palSize) st.sprColR = 0;
 
     // A press belongs to the panel it starts on: a stroke keeps going when the
-    // pointer leaves the canvas, and a drag from another panel does not paint.
-    // Neither is a press on the remove question, which lies on the canvas
-    const asking = st.sprGoto || st.sprPalEdit || st.sprPalRemove !== null;
-    if (busy || asking) dropPress();
-    const draw = busy || asking ? null : canvasPress(canvas);
+    // pointer leaves the canvas, and a drag from another panel does not paint
+    if (busy) dropPress();
+    const draw = busy ? null : canvasPress(canvas);
     const mBtn = draw !== null && draw.held;
     const mPress = draw !== null && draw.pressed;
 
-    let sheetCols = Math.floor(sw / tileW());
-    const sprCount = sheetCols * Math.floor(sh / tileH());
-
-    // ── Sprite goto input (N to open, Enter to confirm, Escape to cancel) ──
-    if (st.sprGoto) {
-        const field = promptField('sprGoto', st.sprGotoTxt, { allow: DIGITS });
-
-        st.sprGotoTxt = field.text;
-        if (field.submitted) {
-            const n = parseInt(st.sprGotoTxt, 10);
-            if (n >= 0 && n < sprCount) {
-                chooseSprite(n);
-            }
-            st.sprGoto = false;
-            st.sprGotoTxt = '';
-        }
-        if (field.cancelled) {
-            st.sprGoto = false;
-            st.sprGotoTxt = '';
-        }
-        return; // block all other sprite editor input while goto is active
-    }
-
-    // ── Palette editing: a colour's prompt or the remove question takes all input ──
-    if (revealColour) {
-        revealColour = false;
-        showColour(shell, st.sprCol);
-    }
-    if (st.sprPalEdit) {
-        updateColorEdit();
-        return;
-    }
-    if (st.sprPalRemove) {
-        updateColorRemove(shell);
-        return;
-    }
     if (tapped(key.N) && !ctrl && !shift) {
-        st.sprGoto = true;
-        st.sprGotoTxt = '';
+        askSprite();
+        return;
     }
 
     // ── Zoom: the wheel over the canvas, at the pointer; - and =, at its middle ──
@@ -1174,8 +1028,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     const lay = computeLayout();
-    sheetCols = lay.sheetCols;
-    const { cw, ch, zoom, canvasPixW, canvasPixH, canvasOx, canvasOy } = lay;
+    const { sheetCols, cw, ch, zoom, canvasPixW, canvasPixH, canvasOx, canvasOy } = lay;
 
     // ── Sheet strip: scroll, zoom, click to select a sprite ──
     const scroll = stripScroll();
@@ -1916,10 +1769,10 @@ function canvasText(): string {
 }
 
 /**
- * Draw the sprite tab. `covered` is true while something lies over it: its
+ * Draw the sprite tab. `disabled` is true while something lies over it: its
  * controls are then drawn and take no press.
  */
-export function drawSpriteEditor(covered: boolean) {
+export function drawSpriteEditor(disabled: boolean) {
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     if (sw === 0 || sh === 0 || sw < tileW() || sh < tileH()) {
@@ -1937,16 +1790,19 @@ export function drawSpriteEditor(covered: boolean) {
     }
 
     const shell = spriteShell();
+    if (revealColour) {
+        // Scrolled here, once the palette is laid out with the colour just added
+        revealColour = false;
+        showColour(shell, st.sprCol);
+    }
     const { rail, canvasPane, canvas, spritePane, animPane, previewPane, footer } = shell;
-    const asking = st.sprPalEdit || st.sprPalRemove !== null || st.sprGoto;
-    const disabled = covered || asking;
     const lay = computeLayout();
     const { sheetCols } = lay;
     const { cw } = lay;
     const { ch } = lay;
 
     // ── The panes round the canvas; what they ask for is done after the drawing ──
-    const colourAsk = drawPalettePane(shell, st.sprPalRemove?.replacement ?? null, disabled);
+    const colourAsk = drawPalettePane(shell, disabled);
     drawSheetPane('sprSheet', shell, disabled);
     const spriteAsk = spritePane.h > 0 ? drawSpritePane(spritePane, disabled) : {};
     const part = spritePane.h > 0 ? shownFlag() : null;
@@ -2132,53 +1988,6 @@ export function drawSpriteEditor(covered: boolean) {
 
     // ── The sprite under the pointer in the sheet, enlarged ──
     if (!disabled) drawStripHover(shell, scroll);
-
-    // ── Colour edit prompt and remove question ──
-    if (st.sprPalEdit) {
-        const editLabel = `Colour ${st.sprCol}: #`;
-        // Room for six digits and the caret after them
-        const { box, label } = ui.layout(canvas, {
-            justify: 'center',
-            align: 'center',
-            children: [
-                {
-                    id: 'box',
-                    top: -3,
-                    pad: [3, CW + 2, 5, CW + 2],
-                    children: [{ id: 'label', text: `${editLabel}rrggbb_` }],
-                },
-            ],
-        });
-        fillRect(box, FOOTBG);
-        gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-        gfx.print(editLabel, label.x, label.y, FG);
-        printPrompt('sprPalEdit', st.sprPalEditTxt, label.x + editLabel.length * CW, label.y, FG);
-    }
-    drawColorRemove(canvas, covered);
-
-    // ── Goto sprite overlay ──
-    if (st.sprGoto) {
-        const goLabel = 'Go to sprite #: ';
-        // The box leaves a cell for the caret after the last digit
-        const goTxt = `${goLabel}${st.sprGotoTxt}_`;
-        // A box that fits its text, centred on the canvas and raised 3 pixels
-        const { box, label } = ui.layout(canvas, {
-            justify: 'center',
-            align: 'center',
-            children: [
-                {
-                    id: 'box',
-                    top: -3,
-                    pad: [3, CW + 2, 5, CW + 2],
-                    children: [{ id: 'label', text: goTxt }],
-                },
-            ],
-        });
-        fillRect(box, FOOTBG);
-        gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-        gfx.print(goLabel, label.x, label.y, FG);
-        printPrompt('sprGoto', st.sprGotoTxt, label.x + goLabel.length * CW, label.y, FG);
-    }
 
     drawFooter(footer, zoom);
 

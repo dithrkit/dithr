@@ -573,34 +573,6 @@ function noteLines(note: string): { lines: string[]; h: number } {
     return { lines, h: lines.length > 0 ? lines.length * kit.size.line + 4 : 0 };
 }
 
-/** The foot of a pop-up: what is wrong, CANCEL, and the button that does it. */
-function drawFoot(
-    body: DithrRect,
-    go: string,
-    error: string,
-    disabled = false,
-): { done: boolean; quit: boolean } {
-    const high = kit.size.ctrl;
-    const goW = kit.buttonW(go);
-    const noW = kit.buttonW('CANCEL');
-    const top = body.y + body.h - high;
-    const right = body.x + body.w;
-
-    if (error) {
-        kit.label(ui.rect(body.x, top, body.w - goW - noW - 8, high), error, { kind: 'error' });
-    }
-    const quit = kit.button(
-        'fileOp:cancel',
-        ui.rect(right - goW - noW - 4, top, noW, high),
-        'CANCEL',
-    ).pressed;
-    const done = kit.button('fileOp:go', ui.rect(right - goW, top, goW, high), go, {
-        kind: 'accent',
-        disabled,
-    }).pressed;
-    return { done, quit };
-}
-
 /** The pop-up for a name. */
 function drawName(ask: NameOp): void {
     const titles = { file: 'NEW FILE', folder: 'NEW FOLDER', rename: 'RENAME' };
@@ -628,7 +600,9 @@ function drawName(ask: NameOp): void {
         if (field.changed) ask.error = '';
         ask.text = field.text;
         drawNote(note.lines, body.x, row(2).y);
-        const foot = drawFoot(body, ask.kind === 'rename' ? 'RENAME' : 'CREATE', ask.error);
+        const foot = kit.popupFoot('fileOp', body, ask.kind === 'rename' ? 'RENAME' : 'CREATE', {
+            error: ask.error,
+        });
         done = field.entered || foot.done;
         quit = field.cancelled || foot.quit;
     });
@@ -680,7 +654,7 @@ function drawMove(ask: MoveOp): void {
         drawNote(note.lines, body.x, box.y + box.h + 4);
         // Not to the folder it is in
         const same = ask.folders[ask.at] === dirOf(ask.path);
-        const foot = drawFoot(body, 'MOVE', ask.error, same);
+        const foot = kit.popupFoot('fileOp', body, 'MOVE', { error: ask.error, disabled: same });
         done = (list.opened || foot.done) && !same;
         quit = foot.quit;
     });

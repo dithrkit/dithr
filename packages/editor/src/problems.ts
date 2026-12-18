@@ -93,11 +93,10 @@ export function goToPlace(msg: DevMessage): boolean {
         status(`${path} is not a file of this project`, 4);
         return false;
     }
-    // The code shows, with nothing over it or asking for a line
+    // The code shows, with nothing over it
     st.activeTab = TAB_CODE;
     mouse.show();
     st.helpOverlay = false;
-    st.gotoMode = false;
     // ... and the keys, if the tree of files had them
     if (filesFocused()) kit.setFocus(null);
     openFile(path);

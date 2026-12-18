@@ -171,6 +171,12 @@ static void test_sfx_editor(void)
     DTR_PASS();
 }
 
+static void test_color_math(void)
+{
+    prv_run_js_test_with("test_color_math.js", "color_math");
+    DTR_PASS();
+}
+
 static void test_tokenizer(void)
 {
     prv_run_js_test("test_tokenizer.js");
@@ -214,6 +220,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_algo);
     DTR_RUN_TEST(test_music_editor);
     DTR_RUN_TEST(test_sfx_editor);
+    DTR_RUN_TEST(test_color_math);
     DTR_RUN_TEST(test_tokenizer);
     DTR_RUN_TEST(test_search_text);
     DTR_RUN_TEST(test_sprite_frames);

@@ -84,34 +84,70 @@ static JSValue js_dev_palette(JSContext *ctx, JSValueConst this_val, int argc, J
     return out;
 }
 
+/**
+ * \brief           Read an array of 0xRRGGBB numbers
+ * \param[out]      rgb: room for \p most
+ * \return          How many there are, -1 if it is not an array of \p most at most, or -2
+ *                  with an exception pending
+ */
+static int32_t prv_read_colors(JSContext *ctx, JSValueConst list, uint32_t *rgb, int32_t most)
+{
+    int64_t len;
+
+    if (!JS_IsArray(list)) {
+        return -1;
+    }
+    if (JS_GetLength(ctx, list, &len) != 0) {
+        return -2;
+    }
+    if (len < 0 || len > most) {
+        return -1;
+    }
+    for (int64_t idx = 0; idx < len; ++idx) {
+        JSValue item = JS_GetPropertyUint32(ctx, list, (uint32_t)idx);
+        int     err  = JS_ToUint32(ctx, &rgb[idx], item);
+
+        JS_FreeValue(ctx, item);
+        if (err != 0) {
+            return -2;
+        }
+    }
+    return (int32_t)len;
+}
+
 // dev.setPalette(colors) — replace the palette with 1 to 256 0xRRGGBB numbers
 static JSValue
 js_dev_set_palette(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     uint32_t rgb[CONSOLE_PALETTE_SIZE];
-    int64_t  len;
+    int32_t  count;
 
     (void)this_val;
-    if (argc < 1 || !JS_IsArray(argv[0])) {
-        return JS_FALSE;
-    }
-    if (JS_GetLength(ctx, argv[0], &len) != 0) {
+    count = argc < 1 ? -1 : prv_read_colors(ctx, argv[0], rgb, CONSOLE_PALETTE_SIZE);
+    if (count == -2) {
         return JS_EXCEPTION;
     }
-    if (len < 1 || len > CONSOLE_PALETTE_SIZE) {
+    if (count < 1) {
         return JS_FALSE;
     }
-    for (int64_t idx = 0; idx < len; ++idx) {
-        JSValue item = JS_GetPropertyUint32(ctx, argv[0], (uint32_t)idx);
-        int     err  = JS_ToUint32(ctx, &rgb[idx], item);
+    return JS_NewBool(ctx, dtr_gfx_set_palette(dtr_api_get_console(ctx)->graphics, rgb, count));
+}
 
-        JS_FreeValue(ctx, item);
-        if (err != 0) {
-            return JS_EXCEPTION;
-        }
+// dev.uiColors(colors) — colours of the interface layer's own, numbered from 17
+static JSValue js_dev_ui_colors(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    uint32_t rgb[DTR_OVERLAY_EXTRA_MAX];
+    int32_t  count;
+
+    (void)this_val;
+    count = argc < 1 ? -1 : prv_read_colors(ctx, argv[0], rgb, DTR_OVERLAY_EXTRA_MAX);
+    if (count == -2) {
+        return JS_EXCEPTION;
     }
-    return JS_NewBool(ctx,
-                      dtr_gfx_set_palette(dtr_api_get_console(ctx)->graphics, rgb, (int32_t)len));
+    if (count < 0) {
+        return JS_FALSE;
+    }
+    return JS_NewBool(ctx, dtr_gfx_overlay_colors(dtr_api_get_console(ctx)->graphics, rgb, count));
 }
 
 // dev.loadPalette(text) — replace the palette with palette.hex text
@@ -1144,6 +1180,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("paletteSize", 0, js_dev_palette_size),
     JS_CFUNC_DEF("palette", 0, js_dev_palette),
     JS_CFUNC_DEF("setPalette", 1, js_dev_set_palette),
+    JS_CFUNC_DEF("uiColors", 1, js_dev_ui_colors),
     JS_CFUNC_DEF("loadPalette", 1, js_dev_load_palette),
     JS_CFUNC_DEF("removeColor", 2, js_dev_remove_color),
     JS_CFUNC_DEF("sheetNewColors", 0, js_dev_sheet_new_colors),

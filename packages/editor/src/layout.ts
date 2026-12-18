@@ -19,7 +19,6 @@ import {
     MIN_TAB_H,
     LINE_H,
     GUTTER,
-    CH,
     CODE_CW,
     MINIMAP_W,
     SCROLLBAR_W,
@@ -218,44 +217,6 @@ export function editRows(): number {
 /** Number of characters that fit across the code text area. */
 export function editCols(): number {
     return Math.floor(codeShell().text.w / CODE_CW);
-}
-
-const DIALOG_PAD = 4; // inner margin of a dialog box
-const DIALOG_HINT_BOTTOM = 2; // space below the hint line
-
-/**
- * A `w` by `h` dialog centred on the framebuffer: its frame (`box`), the
- * `title` line at the top, the `body` below it and the key `hint` line along
- * the bottom edge.
- */
-export function dialog(w: number, h: number): Shell {
-    return screenLayout(`dialog:${w}x${h}`, () => ({
-        justify: 'center',
-        align: 'center',
-        children: [
-            {
-                id: 'box',
-                position: 'absolute',
-                dir: 'col',
-                w,
-                h,
-                pad: DIALOG_PAD,
-                children: [
-                    // The title line and the space below it
-                    { id: 'title', h: CH + 6 },
-                    { id: 'body', grow: 1 },
-                    {
-                        id: 'hint',
-                        position: 'absolute',
-                        left: DIALOG_PAD,
-                        right: DIALOG_PAD,
-                        bottom: DIALOG_HINT_BOTTOM,
-                        h: CH,
-                    },
-                ],
-            },
-        ],
-    }));
 }
 
 /** Is the point inside the rect? */

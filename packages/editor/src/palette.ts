@@ -16,14 +16,12 @@ import { files, sheetIsHex } from './project.js';
 import { pushAsset } from './live.js';
 import { status } from './helpers.js';
 import { refuseSave } from './unloaded.js';
-import { disarm, ready } from './question.js';
-import { dialog, fillRect } from './layout.js';
-import { CH, CW, FG, PANELBG, TABHOV, UI_LIGHT_GREY } from './config.js';
+import * as kit from './uikit/index.js';
 
 /** The most colours a palette holds. */
 export const MAX_COLORS = 256;
 
-/** A colour as the hex prompt shows it: rrggbb. */
+/** A colour as the colour picker shows it: rrggbb. */
 export function colorHex(rgb: number): string {
     return rgb.toString(16).padStart(6, '0');
 }
@@ -135,7 +133,6 @@ function newColorsFit(): number {
 
 /** Add the new colours that fit, and load the sheet again to use them; or keep the nearest. */
 function answerNewColors(add: boolean): void {
-    disarm('newColors');
     const fit = newColorsFit();
     if (add && fit > 0) {
         if (!dev.setPalette([...dev.palette(), ...newColors.slice(0, fit)])) {
@@ -151,39 +148,30 @@ function answerNewColors(add: boolean): void {
     newColors = [];
 }
 
-/** Answer the question: A adds the colours, N keeps the nearest. */
-export function updateNewColors(): void {
-    if (!ready('newColors', [key.A, key.N])) return;
-    if (key.btnp(key.A)) answerNewColors(true);
-    else if (key.btnp(key.N)) answerNewColors(false);
-}
-
+/**
+ * Draw the question, over everything, and do what is answered. It opens by
+ * itself, when the sheet changes on disk, so no answer is given by an Enter or
+ * an Esc that was meant for the code.
+ */
 export function drawNewColors(): void {
     if (!newColorsOpen()) return;
     const fit = newColorsFit();
-    const { box, title, body, hint } = dialog(CW * 52, CH * 8);
-    fillRect(box, PANELBG);
-    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-    gfx.print('New colours', title.x, title.y, FG);
     const count = newColors.length;
-    gfx.print(`${files.sheet} has ${count} colour${count === 1 ? '' : 's'}`, body.x, body.y, FG);
-    let note = 'that the palette does not have.';
-    if (fit === 0) note = 'The palette is full: they use the nearest.';
-    else if (fit < count) note = `Only ${fit} fit; the rest use the nearest.`;
-    gfx.print(note, body.x, body.y + CH + 2, UI_LIGHT_GREY);
+    const have = `${files.sheet} has ${count} colour${count === 1 ? '' : 's'}`;
+    const nearest = { label: 'USE THE NEAREST', code: key.N, key: 'N' };
 
-    // Two buttons along the bottom
-    const addText = ' A: add them ';
-    const nearText = ' N: use the nearest ';
-    const addRect = ui.rect(hint.x, hint.y - 2, addText.length * CW, CH + 2);
-    const nearW = nearText.length * CW;
-    const nearRect = ui.rect(hint.x + hint.w - nearW, hint.y - 2, nearW, CH + 2);
-    const addBtn = ui.press('newColorsAdd', addRect);
-    const nearBtn = ui.press('newColorsNear', nearRect);
-    if (addBtn.hover && fit > 0) fillRect(addRect, TABHOV);
-    if (nearBtn.hover) fillRect(nearRect, TABHOV);
-    gfx.print(addText, addRect.x, hint.y, fit > 0 ? FG : UI_LIGHT_GREY);
-    gfx.print(nearText, nearRect.x, hint.y, FG);
-    if (addBtn.pressed) answerNewColors(true);
-    else if (nearBtn.pressed) answerNewColors(false);
+    if (fit === 0) {
+        const text = `${have} that the palette does not have, and the palette is full.`;
+        const only = kit.ask('newColors', text, [nearest], { unsafe: true });
+        if (only !== null) answerNewColors(false);
+        return;
+    }
+    const some = fit < count ? ` Only ${fit} fit: the rest use the nearest.` : '';
+    const answer = kit.ask(
+        'newColors',
+        `${have} that the palette does not have.${some}`,
+        [nearest, { label: 'ADD THEM', kind: 'accent', code: key.A, key: 'A' }],
+        { unsafe: true },
+    );
+    if (answer !== null) answerNewColors(answer === 1);
 }

@@ -122,6 +122,8 @@ var key = {
     X: 23,
     LALT: 24,
     RALT: 25,
+    K: 26,
+    L: 27,
     btn: function (code) {
         return !!keysDown[code];
     },
@@ -1945,4 +1947,89 @@ function fillIndex(x, y, col) {
     hit(key.ESCAPE, ask);
     frame(ask);
     assertEq(kit.overlayOpen(), false);
+
+    // Dropped with its second answer chosen, then asked again from a menu, which
+    // holds its first frames back: the safe answer has the keys
+    asking = true;
+    frame(ask);
+    frame(ask);
+    hit(key.RIGHT, ask);
+    assertEq(kit.focus(), "q:1");
+    frame(scene);
+    frame(scene);
+    var menu = function () {
+        kit.leaveLayer(kit.enterLayer(true));
+    };
+    frame(menu);
+    frame(function () {
+        menu();
+        ask();
+    });
+    frame(ask);
+    frame(ask);
+    assertEq(kit.focus(), "q:0");
+    hit(key.ESCAPE, ask);
+    frame(ask);
+
+    // An answer's own key gives it. A question with no safe answer takes no Enter
+    // until one is chosen, and no Esc
+    var file = function () {
+        var out = kit.ask(
+            "file",
+            "It changed.",
+            [
+                { label: "KEEP", code: key.K, key: "K" },
+                { label: "LOAD", code: key.L, key: "L" },
+            ],
+            { unsafe: true },
+        );
+        if (out !== null) answer = out;
+    };
+    answer = null;
+    frame(file);
+    assertEq(kit.focus(), null);
+    hit(key.ENTER, file);
+    assertEq(answer, null);
+    hit(key.ESCAPE, file);
+    assertEq(answer, null);
+    hit(key.L, file);
+    assertEq(answer, 1);
+    hit(key.K, file);
+    assertEq(answer, 0);
+    frame(file);
+    hit(key.LEFT, file);
+    assertEq(kit.focus(), "file:1");
+    hit(key.RIGHT, file);
+    assertEq(kit.focus(), "file:0");
+    answer = null;
+    hit(key.ENTER, file);
+    assertEq(answer, 0);
+    frame(scene);
+    frame(scene);
+
+    // The foot of a pop-up: CANCEL and what it does, with what is wrong at the left
+    var foot = { done: false, quit: false };
+    var error = "";
+    var asked = function () {
+        kit.popup("foot", "NAME", 200, 60, function (body) {
+            var now = kit.popupFoot("foot", body, "MAKE", { error: error, disabled: error !== "" });
+            foot = { done: foot.done || now.done, quit: foot.quit || now.quit };
+        });
+    };
+    frame(asked);
+    frame(asked);
+    var right = { x: 480 + 100 - 6 - 8, y: 250 + 30 - 6 - 7 };
+    click(right.x, right.y, asked);
+    assert(foot.done && !foot.quit);
+    foot = { done: false, quit: false };
+    click(right.x - 60, right.y, asked);
+    assert(foot.quit && !foot.done);
+    foot = { done: false, quit: false };
+    error = "No name";
+    frame(asked);
+    assert(printed().indexOf("No name") >= 0);
+    click(right.x, right.y, asked);
+    assert(!foot.done);
+    frame(scene);
+    frame(scene);
 })();

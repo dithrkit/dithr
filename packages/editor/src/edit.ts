@@ -32,6 +32,7 @@ import {
 import { focusFiles } from './files_pane.js';
 import { openSearch, searchOn, stepSearch } from './search_pane.js';
 import { foldSide } from './side.js';
+import { askLine } from './goto.js';
 
 // ─── Autocomplete word cache ─────────────────────────────────────────────────
 let acWordCacheVersion = -1;
@@ -272,8 +273,7 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.G)) {
-            st.gotoMode = true;
-            st.gotoText = '';
+            askLine();
             return;
         }
         if (key.btnp(key.SPACE)) {
