@@ -113,6 +113,12 @@ declare const dev: {
      */
     moveLayer(from: number, to: number): boolean;
     /**
+     * Play a sound of the editor's from a note on, where synth.play starts at
+     * the first one, or at the loop's. False if there is no such sound, note
+     * or channel (the first unless given), or nothing to hear it on.
+     */
+    playSfx(idx: number, note: number, channel?: number): boolean;
+    /**
      * Project files changed on disk since the last call, relative to the
      * project folder: not the editor's own writes, nor dist/, node_modules/,
      * dot names or temporary files. The host looks every 250 ms; now looks at

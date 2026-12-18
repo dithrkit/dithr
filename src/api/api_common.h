@@ -214,6 +214,17 @@ int32_t
 dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t idx, int32_t channel);
 
 /**
+ * \brief           Play SFX \p idx on voice \p channel (0-3) from note \p note on, where
+ *                  dtr_synth_sfx_play starts at the first note, or at the loop's
+ * \return          false if there is no such SFX, voice or note, or no device
+ */
+bool dtr_synth_sfx_play_from(dtr_synth_store_t *store,
+                             dtr_audio_t       *aud,
+                             int32_t            idx,
+                             int32_t            channel,
+                             int32_t            note);
+
+/**
  * \brief           Stop \p channel, or with -1 every channel the music is not using
  */
 void dtr_synth_sfx_stop(dtr_synth_store_t *store, int32_t channel);

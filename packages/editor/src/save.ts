@@ -40,7 +40,7 @@ import {
 } from './sprite_editor.js';
 import { currentLevelFile, resetLevelFiles, setLevelFile } from './levels.js';
 import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
-import { loadSfxFromDisk, saveSfxToDisk } from './sfx_editor.js';
+import { clearSfxHistory, loadSfxFromDisk, saveSfxToDisk } from './sfx_data.js';
 import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
 import { GAME_SCALES } from './game.js';
 import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
@@ -425,10 +425,8 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     // would write a mixture. The map keeps the history of the level on screen only.
     if (kind === 'sheet') clearSpriteHistory();
     else if (kind === 'map' && normalPath(currentLevelFile() ?? '') === path) clearMapHistory();
-    else if (kind === 'sfx') {
-        st.sfxUndoStack = [];
-        st.sfxRedoStack = [];
-    } else if (kind === 'music') {
+    else if (kind === 'sfx') clearSfxHistory();
+    else if (kind === 'music') {
         st.musUndoStack = [];
         st.musRedoStack = [];
     }

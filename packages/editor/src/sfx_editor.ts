@@ -1,1726 +1,791 @@
-// ─── SFX Editor ──────────────────────────────────────────────────────────────
+// ─── The SFX tab ─────────────────────────────────────────────────────────────
 //
-// Chip-tune synthesizer editor. Each SFX is 32 notes with pitch, waveform,
-// volume, and effect per note. Uses the C-side synth engine for PCM rendering
-// and preview playback via the synth.* JS API.
+// What the mouse and the keys do to the sound chosen, and what the panes ask
+// for. The tab is laid out by sfx_layout.ts, the panes are sfx_panes.ts, the
+// board with the notes sfx_view.ts. The sounds, their history and their file
+// are sfx_data.ts, what can be done to one's notes sfx_notes.ts, and hearing
+// it sfx_play.ts.
 
-import { readText, writeText } from './fileio.js';
+import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
-import { drawStatus } from './hint.js';
-import { files } from './project.js';
-import { st } from './state.js';
-import { pushAsset } from './live.js';
-import {
-    CW,
-    CH,
-    FG,
-    BG,
-    PANELBG,
-    SEPC,
-    GUTFG,
-    FOOTBG,
-    FOOTFG,
-    UI_BLUE,
-    UI_GREEN,
-    UI_ORANGE,
-    UI_PINK,
-    UI_SHADE,
-    UI_DARK_PURPLE,
-    UI_DARK_GREEN,
-    UI_DARK_BLUE,
-    UI_LIGHT_GREY,
-    UI_RED,
-    UI_WHITE,
-    UI_YELLOW,
-    textMid,
-    CAP_TOP,
-    CAP_H,
-} from './config.js';
+import { CW, FG, FOOTBG, FOOTFG, TAB_MUSIC, textMid } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
-import { tabLayout, inRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
-import { printPrompt, promptField } from './prompt.js';
+import { drawStatus, hintOver } from './hint.js';
+import { fillRect, inRect } from './layout.js';
+import type { Shell } from './layout.js';
+import { drawRail } from './rail.js';
+import type { RailButton } from './rail.js';
 import {
-    ICONS,
-    TOOL_BTN,
-    drawStepper,
-    drawToolbar,
-    stepperW,
-    updateStepper,
-    updateToolbar,
-} from './toolbar.js';
-import type { Toolbar } from './toolbar.js';
+    NUM_SFX,
+    chooseSfx,
+    editSfx,
+    freeSfx,
+    getSfx,
+    hasNotes,
+    nameSfx,
+    patternsWith,
+    redoSfx,
+    replaceSfx,
+    revertSfx,
+    saveSfxToDisk,
+    settleSfx,
+    sfxNames,
+    sfxNumber,
+    strokeSfx,
+    undoSfx,
+} from './sfx_data.js';
+import {
+    NUM_ROWS,
+    ROW_FX,
+    ROW_H,
+    ROW_NOTE,
+    ROW_OCT,
+    ROW_VOL,
+    ROW_WAVE,
+    sfxBoard,
+    sfxShell,
+} from './sfx_layout.js';
+import type { SfxBoard } from './sfx_layout.js';
+import {
+    MAX_PITCH,
+    MIN_PITCH,
+    NUM_NOTES,
+    OCT_MAX,
+    SPEED_MAX,
+    clearLoop,
+    clearNote,
+    cloneSfx,
+    emptySfx,
+    hasLoop,
+    insertRest,
+    lastNote,
+    lineBetween,
+    loopFrom,
+    loopTo,
+    makePitch,
+    noteOf,
+    octaveOf,
+    removeNotes,
+    setField,
+    setLoop,
+    transpose,
+} from './sfx_notes.js';
+import type { NoteField, NotePoint, SfxData } from './sfx_notes.js';
+import {
+    NAME_FIELD,
+    PIANO_KEYS,
+    drawBrushPane,
+    drawKeysPane,
+    drawSfxHead,
+    drawSoundPane,
+    drawSoundsPane,
+} from './sfx_panes.js';
+import type { SoundAsk } from './sfx_panes.js';
+import { hearNote, heardNote, playSfx, stopSfx, togglePattern, togglePlay } from './sfx_play.js';
+import {
+    drawAim,
+    drawBoard,
+    noteAt,
+    noteText,
+    pitchAt,
+    selectedNotes,
+    volumeAt,
+} from './sfx_view.js';
+import { showTab } from './shell.js';
+import { st } from './state.js';
+import { askSure } from './tab_ask.js';
+import { ICONS } from './toolbar.js';
+import * as kit from './uikit/index.js';
 
-// ─── SFX types ───────────────────────────────────────────────────────────────
+/** The tools, in the order of their numbers. They have no keys: the letters are the piano. */
+const SFX_TOOLS: Omit<RailButton, 'on' | 'key'>[] = [
+    { id: 'draw', icon: ICONS.pen, name: 'Draw', tip: 'Shift+drag draws a line with it' },
+    { id: 'line', icon: ICONS.line, name: 'Line', tip: 'Pitches or volumes in a straight line' },
+    { id: 'erase', icon: ICONS.eraser, name: 'Erase', tip: 'The right button does it too' },
+];
+const TOOL_LINE = 1;
+const TOOL_ERASE = 2;
 
-interface SfxNote {
-    pitch: number;
-    waveform: number;
-    volume: number;
-    effect: number;
-}
-
-interface SfxData {
-    notes: SfxNote[];
-    speed: number;
-    loopStart: number;
-    loopEnd: number;
-}
-
-// ─── Layout constants ────────────────────────────────────────────────────────
-
-// Sizes in the editor's font
-const listW = (): number => CW * 14; // SFX list panel width
-const toolbarH = (): number => TOOL_BTN + 4; // height of the rows of buttons: the list's and the grid's
-const noteW = (): number => CW * 3 + 3; // column width per note
-const rowH = (): number => CH + 6; // row height for each field
-const headerH = (): number => CH + 4; // column header height
-const fieldH = (): number => rowH() * 5; // total height of the 5 field rows
-const labelW = (): number => CW * 6; // row label width
-const listRowH = (): number => CH + 2; // height of one SFX list row
-const NUM_SFX = 64;
-const NUM_NOTES = 32;
-
-// ─── Layout ──────────────────────────────────────────────────────────────────
-//
-// Left: the SFX list under its toolbar (the sound's number and Play); its
-// `listRows` show whole rows and scroll. Right: the note grid, made of its
-// `controls` (the sound's name and speed), the column header, the five field rows
-// (`cells`, right of the row labels) and the pitch graph (`preview`). The
-// `notes` inside `cells` show whole note columns and scroll sideways.
-
-/** What the tips of the sound number's buttons say. */
-const INDEX_TIPS = { less: 'Sound before', more: 'Next sound' };
-
-/** What the tips of the speed's buttons say. */
-const SPEED_TIPS = { less: 'Lower speed (-)', more: 'Higher speed (=)' };
-
-/** The Play button of the list's toolbar: Stop while the sound plays. */
-function playBar(): Toolbar {
+/** The switches of the rail. */
+function railSwitches(): RailButton[] {
     return [
         {
-            id: 'play',
-            icon: st.sfxPlaying ? ICONS.stop : ICONS.play,
-            tip: st.sfxPlaying ? 'Stop (Space)' : 'Play (Space)',
+            id: 'hear',
+            icon: ICONS.speaker,
+            name: 'Hear the notes',
+            key: '',
+            tip: 'Each note sounds as you write it',
+            on: st.sfxHear,
+        },
+        {
+            id: 'repeat',
+            icon: ICONS.repeat,
+            name: 'Keep playing',
+            key: '',
+            tip: 'PLAY starts again at the end',
+            on: st.sfxRepeat,
         },
     ];
 }
 
-/** Where the Play button is in the list's toolbar: at its right end. */
-function playX(toolbar: DithrRect): number {
-    return toolbar.x + toolbar.w - TOOL_BTN - 3;
+/** Do what a button of the rail does. */
+function pressRail(id: string): void {
+    if (id === 'hear') st.sfxHear = !st.sfxHear;
+    else if (id === 'repeat') st.sfxRepeat = !st.sfxRepeat;
+    else st.sfxTool = SFX_TOOLS.findIndex((tool) => tool.id === id);
 }
 
-/** Where the speed's stepper is in the grid's controls: at their right end. */
-function speedX(controls: DithrRect): number {
-    return controls.x + controls.w - stepperW(2) - 4;
-}
-
-function sfxShell() {
-    return tabLayout('sfx', () => ({
-        dir: 'row',
-        children: [
-            {
-                id: 'side',
-                dir: 'col',
-                w: listW(),
-                children: [
-                    { id: 'toolbar', h: toolbarH() },
-                    {
-                        id: 'list',
-                        dir: 'col',
-                        grow: 1,
-                        children: [
-                            {
-                                ...cellList('listRows', 'col', NUM_SFX, listRowH()),
-                                basis: 0,
-                                grow: 1,
-                            },
-                        ],
-                    },
-                ],
-            },
-            { id: 'divider', w: 1 },
-            {
-                id: 'grid',
-                dir: 'col',
-                grow: 1,
-                children: [
-                    { id: 'controls', h: toolbarH() },
-                    { id: 'header', h: headerH() },
-                    {
-                        h: fieldH(),
-                        pad: [0, 0, 0, labelW()],
-                        children: [
-                            {
-                                id: 'cells',
-                                grow: 1,
-                                children: [
-                                    {
-                                        ...cellList('notes', 'row', NUM_NOTES, noteW()),
-                                        basis: 0,
-                                        grow: 1,
-                                    },
-                                ],
-                            },
-                        ],
-                    },
-                    {
-                        grow: 1,
-                        pad: [8, 4, 4, labelW()],
-                        children: [{ id: 'preview', grow: 1 }],
-                    },
-                ],
-            },
-        ],
-    }));
-}
-
-/** Number of note columns that fit in the grid. */
-function visibleNotes() {
-    return cellSpan(sfxShell().notes, 'row', noteW()).vis;
-}
-
-// Octave mapping — display octave = internal octave - OCT_OFFSET
-// Display 1-4 corresponds to internal octaves 3-6
-const OCT_OFFSET = 2;
-const MIN_INT_OCT = 3; // internal octave for display octave 1
-const MAX_INT_OCT = 6; // internal octave for display octave 4
-const MIN_PITCH = MIN_INT_OCT * 12 + 1; // 37 = C at internal octave 3
-const MAX_PITCH = (MAX_INT_OCT + 1) * 12; // 84 = B at internal octave 6
-
-// Colors
-const NOTE_COL = UI_BLUE; // blue for note names
-const WAVE_COL = UI_GREEN; // green for waveform
-const VOL_COL = UI_ORANGE; // orange for volume
-const FX_COL = UI_PINK; // pink for effects
-const REST_COL = UI_SHADE; // dim for rests
-const SEL_COL = UI_DARK_PURPLE; // selection highlight
-const LOOP_COL = UI_DARK_GREEN; // loop marker color
-const PLAY_COL = UI_GREEN; // playback cursor color
-
-// Waveform colors for pitch graph caps
-const WAVE_COLORS = [
-    UI_ORANGE, // triangle
-    UI_WHITE, // tiltsaw
-    UI_RED, // saw
-    UI_GREEN, // square
-    UI_PINK, // pulse
-    UI_BLUE, // organ
-    UI_LIGHT_GREY, // noise
-    UI_YELLOW, // phaser
-];
-
-// ─── SFX list hasData cache ──────────────────────────────────────────────────
-
-let sfxHasData: boolean[] | null = null;
-let sfxSparkCache: (number[] | null)[] | null = null; // cached pitch arrays per SFX (null = needs rebuild)
-let cachedWaveNames: string[] | null = null;
-let cachedFxNames: string[] | null = null;
-
-// Per-SFX names (editor-only, stored in sfx.json)
-export const sfxNames = new Array(64).fill('');
-
-function getWaveNames() {
-    if (!cachedWaveNames) cachedWaveNames = synth.waveNames();
-    return cachedWaveNames;
-}
-
-function getFxNames() {
-    if (!cachedFxNames) cachedFxNames = synth.fxNames();
-    return cachedFxNames;
-}
-
-function initHasDataCache() {
-    sfxHasData = new Array(64);
-    sfxSparkCache = new Array(64);
-    for (let i = 0; i < 64; i++) {
-        const data = synth.get(i);
-        sfxHasData[i] = false;
-        sfxSparkCache[i] = null;
-        if (data) {
-            for (let n = 0; n < 32; n++) {
-                if (data.notes[n].pitch > 0) {
-                    sfxHasData[i] = true;
-                    break;
-                }
-            }
-        }
-    }
-}
-
-function markSfxHasData(idx: number, knownTrue = false) {
-    if (!sfxHasData) return;
-    if (sfxSparkCache) sfxSparkCache[idx] = null; // invalidate sparkline cache
-    if (knownTrue) {
-        sfxHasData[idx] = true;
-        return;
-    }
-    const data = synth.get(idx);
-    sfxHasData[idx] = false;
-    if (data) {
-        for (let n = 0; n < 32; n++) {
-            if (data.notes[n].pitch > 0) {
-                sfxHasData[idx] = true;
-                break;
-            }
-        }
-    }
-}
-
-// ─── Data helpers ────────────────────────────────────────────────────────────
-
-/** Load SFX data from C into a JS array of note objects. */
-function loadSfx(idx: number): SfxData {
-    const data = synth.get(idx);
-    if (data) {
-        // Clamp speed to valid range (C struct may be zero-initialized)
-        data.speed = clamp(data.speed || 16, 1, 32);
-        return data as SfxData;
-    }
-    return emptySfx();
-}
-
-/** An SFX with no notes. */
-function emptySfx(): SfxData {
-    const notes = [];
-    for (let i = 0; i < 32; i++) notes.push({ pitch: 0, waveform: 0, volume: 0, effect: 0 });
-    return { notes, speed: 16, loopStart: 0, loopEnd: 0 };
-}
-
-/** Push current SFX data to the C synth engine. */
-function saveSfx(idx: number, data: SfxData) {
-    synth.set(idx, data.notes, data.speed, data.loopStart, data.loopEnd);
-}
-
-/** Save all SFX data to disk as JSON. */
-export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
-    if (refuseSave(path)) return false;
-    const all = [];
-    for (let i = 0; i < 64; i++) {
-        const data = synth.get(i);
-        if (!data) continue;
-        let hasNotes = false;
-        for (let n = 0; n < 32; n++) {
-            if (data.notes[n].pitch > 0) {
-                hasNotes = true;
-                break;
-            }
-        }
-        // A slot that is as a new one is (no notes, the default speed, no loop, no name) is not saved
-        const plain = !data.speed || data.speed === emptySfx().speed;
-        if (!hasNotes && plain && !data.loopStart && !data.loopEnd && !sfxNames[i]) continue;
-        const notes = [];
-        for (let n = 0; n < 32; n++) {
-            const nt = data.notes[n];
-            notes.push([nt.pitch, nt.waveform, nt.volume, nt.effect]);
-        }
-        const entry: any = { i, n: notes, s: data.speed, ls: data.loopStart, le: data.loopEnd };
-        if (sfxNames[i]) entry.nm = sfxNames[i];
-        all.push(entry);
-    }
-    const json = JSON.stringify(all);
-    const ok = writeText(path, json);
-    if (ok && path === files.sfx) st.sfxDirty = false;
-    if (!quiet || !ok) status(ok ? 'SFX saved' : 'SFX save failed');
-    return ok;
-}
+/** The engine's names of the waves and of the effects. */
+let waves: string[] = [];
+let effects: string[] = [];
 
 /**
- * Load SFX data from disk: during _init, and again when the file changes on
- * disk, which replaces every slot (replace). false if it could not be read:
- * a file that is there but is not a list of sounds is then not saved over.
+ * Whether the keys are a control's: a name or a number is typed into a pane,
+ * or a menu is open. The press that ends that draws nothing.
  */
-export function loadSfxFromDisk(replace = false): boolean {
-    clearUnloaded(files.sfx);
-    const json = readText(files.sfx);
-    if (json === undefined) return false;
-    let all;
-    try {
-        // An empty file holds no sounds, and nothing to lose
-        all = json.trim() === '' ? [] : JSON.parse(json);
-    } catch {
-        all = null;
-    }
-    if (!Array.isArray(all)) {
-        markUnloaded(files.sfx);
-        status(`Bad ${files.sfx}: the editor will not save over it`, 8);
-        return false;
-    }
-    if (replace) {
-        for (let i = 0; i < 64; i++) {
-            const empty = emptySfx();
-            synth.set(i, empty.notes, empty.speed, empty.loopStart, empty.loopEnd);
-            sfxNames[i] = '';
-        }
-        sfxHasData = null;
-    }
-    for (let si = 0; si < all.length; si++) {
-        const entry = all[si];
-        if (!entry || !Array.isArray(entry.n) || !Number.isInteger(entry.i)) continue;
-        if (entry.i < 0 || entry.i >= 64) continue;
-        const notes = [];
-        for (let n = 0; n < 32; n++) {
-            const src = Array.isArray(entry.n[n]) ? entry.n[n] : [0, 0, 0, 0];
-            notes.push({ pitch: src[0], waveform: src[1], volume: src[2], effect: src[3] });
-        }
-        synth.set(entry.i, notes, entry.s, entry.ls, entry.le);
-        // A name that is not text is no name
-        if (typeof entry.nm === 'string' && entry.nm) sfxNames[entry.i] = entry.nm;
-    }
-    sfxHasData = null; // force cache rebuild
-    return true;
+let busy = false;
+
+/** The left and the right button on the board. */
+const buttons = twoButtons();
+
+/** What a press on the board is doing, from where it began; null for none. */
+type Drag =
+    | { kind: 'select'; from: number }
+    | { kind: 'loop'; fixed: number; from: number; moved: boolean }
+    | { kind: 'pitch' | 'volume'; line: boolean; from: NotePoint; last: NotePoint; heard: string };
+let drag: Drag | null = null;
+
+/** Choose a sound; the one that plays stops. */
+function choose(slot: number): void {
+    const to = clamp(slot, 0, NUM_SFX - 1);
+
+    if (to === st.sfxSel) return;
+    settleSfx();
+    stopSfx();
+    chooseSfx(to);
 }
 
-/** Get the currently loaded SFX data. */
-function curSfx() {
-    return loadSfx(st.sfxSel);
-}
-
-/** Modify a note field and push to C. Accepts optional pre-loaded data
- *  to avoid redundant JS→C roundtrips when caller already has it. */
-function setNoteField(noteIdx: number, field: string, value: number, data: SfxData | null = null) {
-    if (!data) data = curSfx();
-    (data.notes[noteIdx] as unknown as Record<string, number>)[field] = value;
-    saveSfx(st.sfxSel, data);
-    markSfxHasData(st.sfxSel);
-    st.sfxDirty = true;
-    pushAsset('sfx');
-}
-
-/** Generate a pitch value from note name index (0-11) and internal octave. */
-function makePitch(noteInOctave: number, octave: number) {
-    return clamp(octave, MIN_INT_OCT, MAX_INT_OCT) * 12 + noteInOctave + 1;
-}
-
-/** Nudge the current field value up or down by `dir` (+1 or -1). */
-function nudgeField(dir: number) {
-    pushSfxUndo();
-    const data = curSfx();
-    const note = data.notes[st.sfxNote];
-    if (st.sfxField === 0) {
-        let p = note.pitch + dir;
-        if (p < 0) p = 0;
-        if (p > 0 && p < MIN_PITCH) p = dir > 0 ? MIN_PITCH : 0;
-        if (p > MAX_PITCH) p = MAX_PITCH;
-        setNoteField(st.sfxNote, 'pitch', p, data);
-    } else if (st.sfxField === 1) {
-        setNoteField(st.sfxNote, 'waveform', clamp(note.waveform + dir, 0, 7), data);
-    } else if (st.sfxField === 2) {
-        setNoteField(st.sfxNote, 'volume', clamp(note.volume + dir, 0, 7), data);
-    } else if (st.sfxField === 3) {
-        setNoteField(st.sfxNote, 'effect', clamp(note.effect + dir, 0, 7), data);
-    } else if (st.sfxField === 4) {
-        if (note.pitch > 0) {
-            const noteInOct = (note.pitch - 1) % 12;
-            const curOct = Math.floor((note.pitch - 1) / 12);
-            const newOct = clamp(curOct + dir, MIN_INT_OCT, MAX_INT_OCT);
-            setNoteField(st.sfxNote, 'pitch', makePitch(noteInOct, newOct), data);
-        }
-    }
-}
-
-/** Get the currently playing note index, or -1 if not playing. */
-function getPlaybackNote() {
-    if (!st.sfxPlaying) return -1;
-    return synth.noteIdx();
-}
-
-// ─── Undo / Redo ─────────────────────────────────────────────────────────────
-
-const MAX_SFX_UNDO = 50;
-
-function cloneSfx(data: SfxData): SfxData {
-    const notes = [];
-    for (let i = 0; i < 32; i++) {
-        const n = data.notes[i];
-        notes.push({ pitch: n.pitch, waveform: n.waveform, volume: n.volume, effect: n.effect });
-    }
-    return { notes, speed: data.speed, loopStart: data.loopStart, loopEnd: data.loopEnd };
-}
-
-/** The slot the undo history is of: a history is never used on another sound. */
-let undoSlot = -1;
-
-function syncUndoSlot() {
-    if (undoSlot === st.sfxSel) return;
-    undoSlot = st.sfxSel;
-    st.sfxUndoStack = [];
-    st.sfxRedoStack = [];
-}
-
-function pushSfxUndo() {
-    syncUndoSlot();
-    const snap = cloneSfx(curSfx());
-    st.sfxUndoStack.push(snap);
-    if (st.sfxUndoStack.length > MAX_SFX_UNDO) st.sfxUndoStack.shift();
-    st.sfxRedoStack = [];
-}
-
-function sfxUndo() {
-    syncUndoSlot();
-    if (st.sfxUndoStack.length === 0) {
-        status('Nothing to undo');
-        return;
-    }
-    st.sfxRedoStack.push(cloneSfx(curSfx()));
-    const prev = st.sfxUndoStack.pop();
-    saveSfx(st.sfxSel, prev);
-    st.sfxSpeed = prev.speed;
-    st.sfxLoopStart = prev.loopStart;
-    st.sfxLoopEnd = prev.loopEnd;
-    markSfxHasData(st.sfxSel);
-    st.sfxDirty = true;
-    pushAsset('sfx');
-    status('Undo');
-}
-
-function sfxRedo() {
-    syncUndoSlot();
-    if (st.sfxRedoStack.length === 0) {
-        status('Nothing to redo');
-        return;
-    }
-    st.sfxUndoStack.push(cloneSfx(curSfx()));
-    const next = st.sfxRedoStack.pop();
-    saveSfx(st.sfxSel, next);
-    st.sfxSpeed = next.speed;
-    st.sfxLoopStart = next.loopStart;
-    st.sfxLoopEnd = next.loopEnd;
-    markSfxHasData(st.sfxSel);
-    st.sfxDirty = true;
-    pushAsset('sfx');
-    status('Redo');
-}
-
-// ─── Selection helpers ───────────────────────────────────────────────────────
-
-function hasSelection() {
-    return st.sfxSelStart >= 0 && st.sfxSelEnd >= 0;
-}
-
-function selMin() {
-    return Math.min(st.sfxSelStart, st.sfxSelEnd);
-}
-function selMax() {
-    return Math.max(st.sfxSelStart, st.sfxSelEnd);
-}
-
-function clearSelection() {
+/** Select no notes. */
+function clearSelection(): void {
     st.sfxSelStart = -1;
     st.sfxSelEnd = -1;
 }
 
-// Key-to-note mapping (piano keyboard layout)
-// Z=C, S=C#, X=D, D=D#, C=E, V=F, G=F#, B=G, H=G#, N=A, J=A#, M=B
-const PIANO_KEYS = [
-    { key: 'Z', note: 0 },
-    { key: 'S', note: 1 },
-    { key: 'X', note: 2 },
-    { key: 'D', note: 3 },
-    { key: 'C', note: 4 },
-    { key: 'V', note: 5 },
-    { key: 'G', note: 6 },
-    { key: 'B', note: 7 },
-    { key: 'H', note: 8 },
-    { key: 'N', note: 9 },
-    { key: 'J', note: 10 },
-    { key: 'M', note: 11 },
-];
+/** The notes that a key changes: those selected, or the one at the cursor. */
+function target(): { from: number; to: number } {
+    return selectedNotes() ?? { from: st.sfxNote, to: st.sfxNote };
+}
+
+/** `note 04`, or `notes 04 to 09`. */
+function targetText(): string {
+    const { from, to } = target();
+    return from === to ? `note ${sfxNumber(from)}` : `notes ${sfxNumber(from)} to ${sfxNumber(to)}`;
+}
+
+/** Move the cursor; with `select` the notes it passes are selected. */
+function moveCursor(to: number, select = false): void {
+    const at = clamp(to, 0, NUM_NOTES - 1);
+
+    if (!select) clearSelection();
+    else if (!selectedNotes()) st.sfxSelStart = st.sfxNote;
+    if (select) st.sfxSelEnd = at;
+    st.sfxNote = at;
+}
+
+// ─── What the keys and the panes do ──────────────────────────────────────────
+
+/** Write a note of the piano at the cursor, and move on. One already there keeps its sound. */
+function writeNote(pianoNote: number): void {
+    const at = st.sfxNote;
+
+    clearSelection();
+    editSfx((data) => {
+        const note = data.notes[at];
+        if (note.pitch === 0) {
+            data.notes[at] = {
+                pitch: 0,
+                waveform: st.sfxWave,
+                volume: st.sfxVol,
+                effect: st.sfxFx,
+            };
+        }
+        data.notes[at].pitch = makePitch(pianoNote, st.sfxOct);
+        hearNote(data.notes[at], data.speed);
+    });
+    moveCursor(at + 1);
+}
+
+/** The state that holds each value of the brush. */
+function setBrushField(field: NoteField, value: number): void {
+    if (field === 'waveform') st.sfxWave = value;
+    else if (field === 'volume') st.sfxVol = value;
+    else st.sfxFx = value;
+}
+
+/**
+ * Set a wave, a volume or an effect: of the notes selected when some are, or
+ * of the brush, and of the note at the cursor too when `atCursor` says so.
+ */
+function setValue(field: NoteField, value: number, atCursor: boolean): void {
+    const names = { waveform: waves[value], volume: `volume ${value}`, effect: effects[value] };
+    const chosen = selectedNotes();
+
+    if (!chosen) setBrushField(field, value);
+    if (chosen || atCursor) {
+        const { from, to } = target();
+        editSfx((data) => setField(data, from, to, field, value));
+    }
+    status(`${chosen ? targetText() : 'Brush'}: ${names[field]}`);
+}
+
+/** Set the octave of the notes selected, or of the one at the cursor. */
+function setOctave(octave: number): void {
+    const { from, to } = target();
+
+    editSfx((data) => {
+        for (const note of data.notes.slice(from, to + 1)) {
+            if (note.pitch > 0) note.pitch = makePitch(noteOf(note.pitch), octave);
+        }
+    });
+}
+
+/** Step the value in the cursor's row up or down, of the notes selected or the one at the cursor. */
+function nudge(by: number): void {
+    const { from, to } = target();
+    const row = st.sfxField;
+
+    if (row === ROW_NOTE || row === ROW_OCT) {
+        move(row === ROW_OCT ? by * 12 : by);
+        return;
+    }
+    const field: NoteField = row === ROW_WAVE ? 'waveform' : row === ROW_VOL ? 'volume' : 'effect';
+    editSfx((data) => {
+        for (const note of data.notes.slice(from, to + 1)) {
+            if (note.pitch > 0) note[field] = clamp(note[field] + by, 0, 7);
+        }
+    });
+}
+
+/** Move the notes selected, or the one at the cursor, by semitones. */
+function move(by: number): void {
+    const { from, to } = target();
+    let done = false;
+
+    editSfx((data) => {
+        done = transpose(data, from, to, by);
+        if (done && from === to) hearNote(data.notes[from], data.speed);
+    });
+    if (!done) status(by > 0 ? 'No note can go higher' : 'No note can go lower');
+}
+
+/** The next wave or effect: of the notes selected, or of the brush. */
+function nextValue(field: 'waveform' | 'effect'): void {
+    const chosen = selectedNotes();
+    const onRow = st.sfxField === (field === 'waveform' ? ROW_WAVE : ROW_FX);
+    const note = getSfx(st.sfxSel).notes[chosen?.from ?? st.sfxNote];
+    const brush = field === 'waveform' ? st.sfxWave : st.sfxFx;
+    const now = (chosen || onRow) && note.pitch > 0 ? note[field] : brush;
+
+    setValue(field, (now + 1) % 8, onRow);
+}
+
+/** Type a digit at the cursor: its row's value, or on the row of notes their volume. */
+function typeDigit(digit: number): void {
+    if (st.sfxField === ROW_OCT) {
+        if (digit <= OCT_MAX) setOctave(digit);
+        return;
+    }
+    if (digit > 7) return;
+    if (st.sfxField === ROW_WAVE) setValue('waveform', digit, true);
+    else if (st.sfxField === ROW_FX) setValue('effect', digit, true);
+    else setValue('volume', digit, true);
+}
+
+function copy(): void {
+    const data = getSfx(st.sfxSel);
+    const chosen = selectedNotes();
+
+    if (chosen) {
+        st.sfxNoteClip = cloneSfx(data).notes.slice(chosen.from, chosen.to + 1);
+        status(`Copied ${targetText()}`);
+        return;
+    }
+    st.sfxClipboard = cloneSfx(data);
+    st.sfxNoteClip = null;
+    status(`Copied sound ${sfxNumber(st.sfxSel)}`);
+}
+
+/** Paste notes at the cursor, or a whole sound over the one chosen, which keeps its name. */
+function paste(): void {
+    const clip = st.sfxNoteClip;
+    const whole = st.sfxClipboard;
+
+    if (clip) {
+        editSfx((data) => {
+            clip.slice(0, NUM_NOTES - st.sfxNote).forEach((note, at) => {
+                data.notes[st.sfxNote + at] = { ...note };
+            });
+        });
+        status(
+            `Pasted ${clip.length} note${clip.length === 1 ? '' : 's'} at ${sfxNumber(st.sfxNote)}`,
+        );
+    } else if (whole) {
+        editSfx((data) => Object.assign(data, cloneSfx(whole)));
+        status('Pasted the sound');
+    } else {
+        status('Nothing to paste');
+    }
+}
+
+/** Copy the sound to the next empty one, and choose that. */
+function duplicate(): void {
+    const from = st.sfxSel;
+    const to = freeSfx();
+
+    if (to < 0) {
+        status('No sound is empty');
+        return;
+    }
+    stopSfx();
+    replaceSfx(to, getSfx(from), '');
+    status(`Sound ${sfxNumber(from)} copied to ${sfxNumber(to)}`);
+}
+
+function exportWav(): void {
+    const name = `sfx_${sfxNumber(st.sfxSel)}.wav`;
+    status(synth.exportWav(st.sfxSel, name) ? `Exported ${name}` : 'Export failed');
+}
+
+/** Ask, and then make the sound an empty one with no name. */
+function askClear(): void {
+    const slot = st.sfxSel;
+    const name = sfxNames[slot];
+    const what = `sound ${sfxNumber(slot)}${name ? ` (${name})` : ''}`;
+    const used = patternsWith(slot).length > 0 ? ' The music uses it.' : '';
+
+    if (!hasNotes(slot) && !name) {
+        status(`Sound ${sfxNumber(slot)} is empty`);
+        return;
+    }
+    askSure(
+        `Clear ${what}?${used}`,
+        () => {
+            stopSfx();
+            replaceSfx(slot, emptySfx(), '');
+            status(`Cleared ${what}`);
+        },
+        'CLEAR',
+    );
+}
+
+/** Say what the loop is now. */
+function tellLoop(): void {
+    const data = getSfx(st.sfxSel);
+    const { loopStart, loopEnd } = data;
+    status(
+        hasLoop(data) ? `Loop from ${sfxNumber(loopStart)} to ${sfxNumber(loopEnd)}` : 'No loop',
+    );
+}
+
+/** Change the speed's number. */
+function changeSpeed(by: number): void {
+    editSfx((data) => {
+        data.speed = clamp(data.speed + by, 1, SPEED_MAX);
+    });
+}
+
+/** What SOUND changed last: going on with it is the same step back. */
+let asked = '';
+
+/** Go on with a change in SOUND, or begin another: a name typed just before is then a step. */
+function askOn(what: string): void {
+    if (what !== asked) settleSfx();
+    asked = what;
+}
+
+/** Do what SOUND asks. A button held, and a name being typed, are one step back. */
+function doSound(ask: SoundAsk): void {
+    const { name, speed, loop, pattern } = ask;
+
+    if (name !== undefined) {
+        askOn('name');
+        nameSfx(name);
+    }
+    if (speed !== undefined) {
+        askOn('speed');
+        strokeSfx((data) => {
+            data.speed = speed;
+        });
+    }
+    if (ask.loopOn) {
+        const chosen = selectedNotes();
+        editSfx((data) => setLoop(data, chosen?.from ?? 0, chosen?.to ?? lastNote(data)));
+    }
+    if (loop) {
+        askOn('loop');
+        strokeSfx((data) => setLoop(data, loop.from, loop.to));
+    } else if (loop === null) editSfx(clearLoop);
+    if (ask.picked === 'duplicate') duplicate();
+    if (ask.picked === 'export') exportWav();
+    if (ask.picked === 'clear') askClear();
+    if (pattern !== undefined) {
+        st.musSel = pattern;
+        showTab(TAB_MUSIC);
+    }
+}
+
+// ─── The keys ────────────────────────────────────────────────────────────────
+
+/** The keys with Ctrl held. */
+function chordKeys(shift: boolean): void {
+    if (key.btnp(key.S) && !shift) saveSfxToDisk();
+    else if (key.btnp(key.Z)) (shift ? redoSfx : undoSfx)();
+    else if (key.btnp(key.Y)) redoSfx();
+    else if (key.btnp(key.E) && shift) exportWav();
+    else if (key.btnp(key.C)) copy();
+    else if (key.btnp(key.V)) paste();
+    else if (key.btnp(key.D)) duplicate();
+    else if (key.btnp(key.A)) {
+        st.sfxSelStart = 0;
+        st.sfxSelEnd = NUM_NOTES - 1;
+        st.sfxNote = NUM_NOTES - 1;
+    } else if (key.btnp(key.L)) {
+        editSfx((data) => (shift ? loopTo : loopFrom)(data, st.sfxNote));
+        tellLoop();
+    } else if (key.btnr(key.UP)) {
+        if (shift) move(1);
+        else choose(st.sfxSel - 1);
+    } else if (key.btnr(key.DOWN)) {
+        if (shift) move(-1);
+        else choose(st.sfxSel + 1);
+    }
+}
+
+/** Take notes out, or put a rest in. True when the key was one of these. */
+function cutKeys(): boolean {
+    const { from, to } = target();
+
+    if (key.btnr(key.DELETE)) {
+        editSfx((data) => {
+            for (let at = from; at <= to; at++) clearNote(data, at);
+        });
+    } else if (key.btnr(key.BACKSPACE)) {
+        editSfx((data) => removeNotes(data, from, to));
+        moveCursor(from);
+    } else if (key.btnr(key.ENTER)) {
+        const at = st.sfxNote;
+        editSfx((data) => insertRest(data, at));
+        moveCursor(at + 1);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/** The keys without Ctrl. */
+function plainKeys(shift: boolean): void {
+    if (key.btnp(key.SPACE)) {
+        if (shift) playSfx(st.sfxNote);
+        else togglePlay();
+        return;
+    }
+    if (key.btnp(key.F2)) {
+        // The field has the keys from the next frame on
+        if (sfxShell().soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
+        else status('No room for SOUND: make the panel smaller to name it');
+        return;
+    }
+    if (key.btnr(key.LEFT)) moveCursor(st.sfxNote - 1, shift);
+    if (key.btnr(key.RIGHT)) moveCursor(st.sfxNote + 1, shift);
+    if (key.btnp(key.HOME)) moveCursor(0, shift);
+    if (key.btnp(key.END)) moveCursor(NUM_NOTES - 1, shift);
+    for (const [code, by] of [
+        [key.UP, 1],
+        [key.DOWN, -1],
+    ]) {
+        if (!key.btnr(code)) continue;
+        if (shift) nudge(by);
+        else st.sfxField = clamp(st.sfxField - by, 0, NUM_ROWS - 1);
+    }
+    if (key.btnp(key.TAB)) {
+        st.sfxField = (st.sfxField + (shift ? NUM_ROWS - 1 : 1)) % NUM_ROWS;
+    }
+    if (key.btnr(key.MINUS)) changeSpeed(-1);
+    if (key.btnr(key.EQUALS)) changeSpeed(1);
+    if (key.btnp(key.LBRACKET)) st.sfxOct = Math.max(0, st.sfxOct - 1);
+    if (key.btnp(key.RBRACKET)) st.sfxOct = Math.min(OCT_MAX, st.sfxOct + 1);
+    if (cutKeys() || shift) return;
+    if (key.btnp(key.W)) nextValue('waveform');
+    if (key.btnp(key.E)) nextValue('effect');
+    for (let digit = 0; digit <= 7; digit++) {
+        if (key.btnp(key.NUM0 + digit)) typeDigit(digit);
+    }
+    const codes = key as unknown as Record<string, number>;
+    const played = PIANO_KEYS.find((item) => key.btnp(codes[item.key]));
+    if (played) writeNote(played.note);
+}
+
+// ─── The mouse on the board ──────────────────────────────────────────────────
+
+/** Begin what a press does where it went down. */
+function beginDrag(board: SfxBoard, right: boolean, shift: boolean): void {
+    const x = mouse.x();
+    const y = mouse.y();
+    const col = noteAt(board, x);
+    const inside = (rect: DithrRect) => inRect(rect, x, y);
+
+    // A press can come in the frame that ends the one before: each is a step of its own
+    settleSfx();
+    if (inside(board.loop)) {
+        const data = getSfx(st.sfxSel);
+        if (right) editSfx(clearLoop);
+        else if (hasLoop(data) && col === data.loopStart) {
+            drag = { kind: 'loop', fixed: data.loopEnd, from: col, moved: false };
+        } else if (hasLoop(data) && col === data.loopEnd) {
+            drag = { kind: 'loop', fixed: data.loopStart, from: col, moved: false };
+        } else {
+            drag = { kind: 'loop', fixed: col, from: col, moved: false };
+        }
+    } else if (inside(board.rows) || inside(board.numbers)) {
+        if (right) {
+            editSfx((data) => clearNote(data, col));
+            return;
+        }
+        if (inside(board.rows)) st.sfxField = Math.floor((y - board.rows.y) / ROW_H);
+        if (shift) {
+            // From the cursor to here
+            moveCursor(col, true);
+            drag = { kind: 'select', from: st.sfxSelStart };
+        } else {
+            moveCursor(col);
+            drag = { kind: 'select', from: col };
+        }
+    } else if (inside(board.pitches) || inside(board.volumes)) {
+        const kind = inside(board.pitches) ? 'pitch' : 'volume';
+        const from = { col, value: valueAt(board, kind, y) };
+        const line = !right && (shift || st.sfxTool === TOOL_LINE);
+        clearSelection();
+        drag = { kind, line, from, last: from, heard: '' };
+    }
+}
+
+/** The pitch or the volume under a y. */
+function valueAt(board: SfxBoard, kind: 'pitch' | 'volume', y: number): number {
+    return kind === 'pitch' ? pitchAt(board.pitches, y) : volumeAt(board.volumes, y);
+}
+
+/** Draw points with the brush: pitches, or the volumes of the notes there are. */
+function drawPoints(data: SfxData, kind: 'pitch' | 'volume', points: NotePoint[]): void {
+    for (const { col, value } of points) {
+        if (kind === 'volume') setField(data, col, col, 'volume', value);
+        else {
+            data.notes[col] = {
+                pitch: clamp(value, MIN_PITCH, MAX_PITCH),
+                waveform: st.sfxWave,
+                volume: st.sfxVol,
+                effect: st.sfxFx,
+            };
+        }
+    }
+}
+
+/** Go on with the press: the pointer may have moved. */
+function goOnDrag(board: SfxBoard, right: boolean): void {
+    const col = noteAt(board, mouse.x());
+
+    if (!drag) return;
+    if (drag.kind === 'select') {
+        if (col === drag.from && !selectedNotes()) return;
+        st.sfxSelStart = drag.from;
+        st.sfxSelEnd = col;
+        st.sfxNote = col;
+        return;
+    }
+    if (drag.kind === 'loop') {
+        const { fixed } = drag;
+        if (col !== drag.from) drag.moved = true;
+        // A press alone makes no loop: a drag does
+        if (drag.moved) strokeSfx((data) => setLoop(data, fixed, col));
+        return;
+    }
+    const { kind, line, from, last } = drag;
+    const now = { col, value: valueAt(board, kind, mouse.y()) };
+    if (right || st.sfxTool === TOOL_ERASE) {
+        strokeSfx((data) => {
+            for (const point of lineBetween(last, now)) {
+                if (kind === 'volume') setField(data, point.col, point.col, 'volume', 0);
+                else clearNote(data, point.col);
+            }
+        });
+    } else if (line) {
+        strokeSfx((data) => drawPoints(data, kind, lineBetween(from, now)), true);
+    } else {
+        strokeSfx((data) => drawPoints(data, kind, lineBetween(last, now)));
+    }
+    drag.last = now;
+    st.sfxNote = col;
+    // Each note once, as the pointer comes to it
+    const heard = `${col}:${now.value}`;
+    if (heard !== drag.heard && !right && st.sfxTool !== TOOL_ERASE) {
+        const data = getSfx(st.sfxSel);
+        hearNote(data.notes[col], data.speed);
+    }
+    drag.heard = heard;
+}
+
+/** Take the wave, the volume and the effect of the note under the pointer into the brush. */
+function pickUp(board: SfxBoard): void {
+    if (mouse.y() < board.numbers.y) return;
+    const col = noteAt(board, mouse.x());
+    const note = getSfx(st.sfxSel).notes[col];
+
+    moveCursor(col);
+    if (note.pitch === 0) {
+        status('A rest: nothing to pick up');
+        return;
+    }
+    st.sfxWave = note.waveform;
+    st.sfxVol = note.volume;
+    st.sfxFx = note.effect;
+    st.sfxOct = clamp(octaveOf(note.pitch), 0, OCT_MAX);
+    status(`Picked up ${noteText(note, waves, effects)}`);
+}
+
+/** The presses on the board. */
+function boardPresses(shell: Shell, shift: boolean): void {
+    const board = sfxBoard(shell.board);
+    // From the first note to the last, and from the loop to the volumes
+    const area = {
+        x: board.loop.x,
+        y: board.loop.y,
+        w: board.loop.w,
+        h: shell.board.y + shell.board.h - board.loop.y,
+    };
+    const left = ui.press('sfxBoard', area);
+    const right = ui.press('sfxBoard', area, mouse.RIGHT);
+
+    // The press that ends the typing of a name, or a menu, draws nothing
+    if (busy) {
+        dropButtons(buttons);
+        drag = null;
+        return;
+    }
+    const wasHeld = buttons.hold;
+    const press = stepButtons(buttons, left, right, key.btn(key.LALT) || key.btn(key.RALT));
+    if (buttons.hold?.pick && !wasHeld) pickUp(board);
+    if (press.pressed) beginDrag(board, buttons.hold?.right ?? false, shift);
+    if (press.held) goOnDrag(board, buttons.hold?.right ?? false);
+    else if (drag) {
+        if (drag.kind === 'loop' && drag.moved) tellLoop();
+        drag = null;
+    }
+}
 
 // ─── Update ──────────────────────────────────────────────────────────────────
 
-/** Play the sound chosen, or stop it. */
-function toggleSfxPlay(): void {
-    if (st.sfxPlaying) {
-        synth.stop(0);
-        st.sfxPlaying = false;
-    } else {
-        const data = curSfx();
-        saveSfx(st.sfxSel, data);
-        synth.play(st.sfxSel, 0);
-        st.sfxPlaying = true;
-        st.sfxPlayStart = sys.time();
-    }
-}
-
-/** Change the speed of the sound chosen by `delta`, within what a sound can have. */
-function changeSpeed(delta: number): void {
-    const data = curSfx();
-    const next = clamp(data.speed + delta, 1, 32);
-    if (next === data.speed) return;
-    pushSfxUndo();
-    data.speed = next;
-    st.sfxSpeed = data.speed;
-    saveSfx(st.sfxSel, data);
-    st.sfxDirty = true;
-    pushAsset('sfx');
-}
-
-export function updateSfxEditor(_dt: number) {
-    const ctrl = modKey();
+export function updateSfxEditor(): void {
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+    const shell = sfxShell();
 
-    // ── Play/stop preview (only on first press, ignore key repeat) ──
-    if (key.btnp(key.SPACE) && !st.sfxSpaceHeld) {
-        st.sfxSpaceHeld = true;
-        toggleSfxPlay();
-        return;
-    }
-    if (!key.btn(key.SPACE)) {
-        st.sfxSpaceHeld = false;
-    }
+    busy = kit.typing() || kit.overlayOpen();
+    // Once neither the mouse nor the keys are changing the sound, the change is one step back
+    if (!drag && !mouse.btn(mouse.LEFT) && !kit.typing()) settleSfx();
 
-    // Stop tracking when playback finishes
-    if (st.sfxPlaying && !synth.playing()) {
-        st.sfxPlaying = false;
-    }
+    if (command('undo')) undoSfx();
+    if (command('redo')) redoSfx();
+    if (command('save')) saveSfxToDisk();
 
-    // Init hasData cache on first frame
-    if (!sfxHasData) initHasDataCache();
+    hintOver(shell.soundsPane, 'Click: choose  Double-click: name');
+    hintOver(shell.keysPane, 'Click or letters: write a note  [ ]: octave');
+    const { loop, rows, numbers, pitches, volumes } = sfxBoard(shell.board);
+    hintOver(loop, 'Drag: the loop, or one of its ends');
+    hintOver(numbers, 'Drag: select  Alt+click: pick up');
+    hintOver(rows, 'Drag: select  Alt+click: pick up');
+    hintOver(pitches, 'Shift+drag: a line  Alt+click: pick up');
+    hintOver(volumes, 'Drag: volumes  Shift+drag: a line');
 
-    // ── SFX rename mode ──
-    if (st.sfxRenaming) {
-        const name = promptField('sfxName', st.sfxRenameTxt, { max: 8 });
-
-        st.sfxRenameTxt = name.text;
-        if (name.cancelled) {
-            st.sfxRenaming = false;
-        } else if (name.submitted) {
-            sfxNames[st.sfxSel] = st.sfxRenameTxt;
-            st.sfxRenaming = false;
-            st.sfxDirty = true;
-            pushAsset('sfx');
-        }
-        return;
-    }
-
-    // ── Save to disk (Ctrl+S) ──
-    if ((ctrl && !shift && key.btnp(key.S)) || command('save')) {
-        saveSfxToDisk();
-        return;
-    }
-
-    // ── Export WAV (Ctrl+Shift+E) ──
-    if (ctrl && shift && key.btnp(key.E)) {
-        const name = `sfx_${st.sfxSel < 10 ? '0' : ''}${st.sfxSel}.wav`;
-        const ok = synth.exportWav(st.sfxSel, name);
-        status(ok ? `Exported ${name}` : 'Export failed');
-        return;
-    }
-
-    // ── Rename SFX (F2): N is a piano key ──
-    if (!ctrl && key.btnp(key.F2)) {
-        st.sfxRenaming = true;
-        st.sfxRenameTxt = sfxNames[st.sfxSel] || '';
-        return;
-    }
-
-    // ── Undo (Ctrl+Z) ──
-    if ((ctrl && !shift && key.btnp(key.Z)) || command('undo')) {
-        sfxUndo();
-        return;
-    }
-
-    // ── Redo (Ctrl+Y or Ctrl+Shift+Z) ──
-    if ((ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) || command('redo')) {
-        sfxRedo();
-        return;
-    }
-
-    // ── Copy (Ctrl+C) — range if selection, else full SFX ──
-    if (ctrl && key.btnp(key.C)) {
-        const data = curSfx();
-        if (hasSelection()) {
-            const lo = selMin();
-            const hi = selMax();
-            const clip = [];
-            for (let i = lo; i <= hi; i++) {
-                const n = data.notes[i];
-                clip.push({
-                    pitch: n.pitch,
-                    waveform: n.waveform,
-                    volume: n.volume,
-                    effect: n.effect,
-                });
-            }
-            st.sfxNoteClip = clip;
-            status(`Copied notes ${lo}-${hi}`);
-        } else {
-            const notesCopy = [];
-            for (let i = 0; i < 32; i++) {
-                const n = data.notes[i];
-                notesCopy.push({
-                    pitch: n.pitch,
-                    waveform: n.waveform,
-                    volume: n.volume,
-                    effect: n.effect,
-                });
-            }
-            st.sfxClipboard = {
-                notes: notesCopy,
-                speed: data.speed,
-                loopStart: data.loopStart,
-                loopEnd: data.loopEnd,
-            };
-            st.sfxNoteClip = null;
-            status(`Copied SFX ${st.sfxSel}`);
-        }
-        return;
-    }
-
-    // ── Paste (Ctrl+V) — range if note clip, else full SFX ──
-    if (ctrl && key.btnp(key.V)) {
-        if (st.sfxNoteClip) {
-            pushSfxUndo();
-            const data = curSfx();
-            for (let i = 0; i < st.sfxNoteClip.length && st.sfxNote + i < 32; i++) {
-                const src = st.sfxNoteClip[i];
-                const dst = data.notes[st.sfxNote + i];
-                dst.pitch = src.pitch;
-                dst.waveform = src.waveform;
-                dst.volume = src.volume;
-                dst.effect = src.effect;
-            }
-            saveSfx(st.sfxSel, data);
-            markSfxHasData(st.sfxSel);
-            st.sfxDirty = true;
-            pushAsset('sfx');
-            status(`Pasted ${st.sfxNoteClip.length} notes at ${st.sfxNote}`);
-        } else if (st.sfxClipboard) {
-            pushSfxUndo();
-            saveSfx(st.sfxSel, st.sfxClipboard);
-            st.sfxSpeed = st.sfxClipboard.speed;
-            st.sfxLoopStart = st.sfxClipboard.loopStart;
-            st.sfxLoopEnd = st.sfxClipboard.loopEnd;
-            markSfxHasData(st.sfxSel);
-            st.sfxDirty = true;
-            pushAsset('sfx');
-            status(`Pasted to SFX ${st.sfxSel}`);
-        } else {
-            status('Nothing to paste');
-        }
-        return;
-    }
-
-    // ── Select all (Ctrl+A) ──
-    if (ctrl && key.btnp(key.A)) {
-        st.sfxSelStart = 0;
-        st.sfxSelEnd = 31;
-        st.sfxNote = 31;
-        status('Selected all notes');
-        return;
-    }
-
-    // ── Duplicate SFX to next empty slot (Ctrl+D) ──
-    if (ctrl && key.btnp(key.D)) {
-        const data = curSfx();
-        let target = -1;
-        for (let i = st.sfxSel + 1; i < 64; i++) {
-            if (!sfxHasData || !sfxHasData[i]) {
-                target = i;
-                break;
-            }
-        }
-        if (target < 0) {
-            for (let i = 0; i < st.sfxSel; i++) {
-                if (!sfxHasData || !sfxHasData[i]) {
-                    target = i;
-                    break;
-                }
-            }
-        }
-        if (target >= 0) {
-            saveSfx(target, cloneSfx(data));
-            markSfxHasData(target, true);
-            st.sfxDirty = true;
-            pushAsset('sfx');
-            status(`Duplicated SFX ${st.sfxSel} → ${target}`);
-        } else {
-            status('No empty SFX slot');
-        }
-        return;
-    }
-
-    // ── SFX list navigation ──
-    if (ctrl && key.btnp(key.UP)) {
-        st.sfxSel = clamp(st.sfxSel - 1, 0, 63);
-        st.sfxUndoStack = [];
-        st.sfxRedoStack = [];
-        clearSelection();
-        ensureSfxVisible();
-        return;
-    }
-    if (ctrl && key.btnp(key.DOWN)) {
-        st.sfxSel = clamp(st.sfxSel + 1, 0, 63);
-        st.sfxUndoStack = [];
-        st.sfxRedoStack = [];
-        clearSelection();
-        ensureSfxVisible();
-        return;
-    }
-
-    // ── Note cursor movement ──
-    // Shift+Left/Right: extend selection
-    if (!ctrl && shift && key.btnp(key.LEFT)) {
-        if (!hasSelection()) {
-            st.sfxSelStart = st.sfxNote;
-            st.sfxSelEnd = st.sfxNote;
-        }
-        st.sfxNote = clamp(st.sfxNote - 1, 0, 31);
-        st.sfxSelEnd = st.sfxNote;
-        ensureNoteVisible();
-        return;
-    }
-    if (!ctrl && shift && key.btnp(key.RIGHT)) {
-        if (!hasSelection()) {
-            st.sfxSelStart = st.sfxNote;
-            st.sfxSelEnd = st.sfxNote;
-        }
-        st.sfxNote = clamp(st.sfxNote + 1, 0, 31);
-        st.sfxSelEnd = st.sfxNote;
-        ensureNoteVisible();
-        return;
-    }
-    if (!ctrl && !shift && key.btnp(key.LEFT)) {
-        clearSelection();
-        st.sfxNote = clamp(st.sfxNote - 1, 0, 31);
-        ensureNoteVisible();
-        return;
-    }
-    if (!ctrl && !shift && key.btnp(key.RIGHT)) {
-        clearSelection();
-        st.sfxNote = clamp(st.sfxNote + 1, 0, 31);
-        ensureNoteVisible();
-        return;
-    }
-
-    // ── Home/End keys ──
-    if (key.btnp(key.HOME)) {
-        clearSelection();
-        st.sfxNote = 0;
-        ensureNoteVisible();
-        return;
-    }
-    if (key.btnp(key.END)) {
-        clearSelection();
-        st.sfxNote = 31;
-        ensureNoteVisible();
-        return;
-    }
-    if (!ctrl && !shift && key.btnp(key.UP)) {
-        st.sfxField = clamp(st.sfxField - 1, 0, 4);
-        return;
-    }
-    if (!ctrl && !shift && key.btnp(key.DOWN)) {
-        st.sfxField = clamp(st.sfxField + 1, 0, 4);
-        return;
-    }
-
-    // ── Value nudging (Shift+Up/Down) ──
-    if (!ctrl && shift && key.btnp(key.UP)) {
-        nudgeField(1);
-        return;
-    }
-    if (!ctrl && shift && key.btnp(key.DOWN)) {
-        nudgeField(-1);
-        return;
-    }
-
-    // ── Tab to cycle field ──
-    if (key.btnp(key.TAB)) {
-        st.sfxField = (st.sfxField + 1) % 5;
-        return;
-    }
-
-    // ── Speed adjustment ──
-    if (key.btnp(key.MINUS)) {
-        changeSpeed(-1);
-        return;
-    }
-    if (key.btnp(key.EQUALS)) {
-        changeSpeed(1);
-        return;
-    }
-
-    // ── Octave adjustment ([ and ] change selected note's octave) ──
-    if (key.btnp(key.LBRACKET)) {
-        const data = curSfx();
-        const note = data.notes[st.sfxNote];
-        if (note.pitch > 0) {
-            pushSfxUndo();
-            const noteInOct = (note.pitch - 1) % 12;
-            const curOct = Math.floor((note.pitch - 1) / 12);
-            const newOct = clamp(curOct - 1, MIN_INT_OCT, MAX_INT_OCT);
-            setNoteField(st.sfxNote, 'pitch', makePitch(noteInOct, newOct), data);
-            status(`Octave: ${newOct - OCT_OFFSET}`);
-        }
-        return;
-    }
-    if (key.btnp(key.RBRACKET)) {
-        const data = curSfx();
-        const note = data.notes[st.sfxNote];
-        if (note.pitch > 0) {
-            pushSfxUndo();
-            const noteInOct = (note.pitch - 1) % 12;
-            const curOct = Math.floor((note.pitch - 1) / 12);
-            const newOct = clamp(curOct + 1, MIN_INT_OCT, MAX_INT_OCT);
-            setNoteField(st.sfxNote, 'pitch', makePitch(noteInOct, newOct), data);
-            status(`Octave: ${newOct - OCT_OFFSET}`);
-        }
-        return;
-    }
-
-    // ── Waveform cycle (W key) ──
-    if (key.btnp(key.W)) {
-        if (st.sfxField === 1) {
-            pushSfxUndo();
-            const data = curSfx();
-            if (hasSelection()) {
-                const lo = selMin();
-                const hi = selMax();
-                const nw = (data.notes[st.sfxNote].waveform + 1) % 8;
-                for (let i = lo; i <= hi; i++) data.notes[i].waveform = nw;
-                saveSfx(st.sfxSel, data);
-                st.sfxDirty = true;
-                pushAsset('sfx');
-                status(`Wave ${getWaveNames()[nw]} (${lo}-${hi})`);
+    if (!busy) {
+        if (key.btnp(key.ESCAPE)) {
+            if (buttons.hold) {
+                // The press that goes on is given up, with what it drew
+                dropButtons(buttons);
+                drag = null;
+                revertSfx();
             } else {
-                const nw = (data.notes[st.sfxNote].waveform + 1) % 8;
-                setNoteField(st.sfxNote, 'waveform', nw, data);
-                status(`Note wave: ${getWaveNames()[nw]}`);
+                clearSelection();
             }
-        } else {
-            st.sfxWave = (st.sfxWave + 1) % 8;
-            status(`Brush wave: ${getWaveNames()[st.sfxWave]}`);
-        }
-        return;
-    }
-
-    // ── Effect cycle (E key) ──
-    if (key.btnp(key.E)) {
-        if (st.sfxField === 3) {
-            pushSfxUndo();
-            const data = curSfx();
-            if (hasSelection()) {
-                const lo = selMin();
-                const hi = selMax();
-                const nf = (data.notes[st.sfxNote].effect + 1) % 8;
-                for (let i = lo; i <= hi; i++) data.notes[i].effect = nf;
-                saveSfx(st.sfxSel, data);
-                st.sfxDirty = true;
-                pushAsset('sfx');
-                status(`FX ${getFxNames()[nf]} (${lo}-${hi})`);
-            } else {
-                const nf = (data.notes[st.sfxNote].effect + 1) % 8;
-                setNoteField(st.sfxNote, 'effect', nf, data);
-                status(`Note fx: ${getFxNames()[nf]}`);
-            }
-        } else {
-            st.sfxFx = (st.sfxFx + 1) % 8;
-            status(`Brush fx: ${getFxNames()[st.sfxFx]}`);
-        }
-        return;
-    }
-
-    // ── Volume / Octave direct set via number keys ──
-    for (let i = 0; i <= 7; i++) {
-        if (key.btnp(key.NUM1 + i)) {
-            if (st.sfxField === 2) {
-                pushSfxUndo();
-                if (hasSelection()) {
-                    const data = curSfx();
-                    const lo = selMin();
-                    const hi = selMax();
-                    for (let j = lo; j <= hi; j++) data.notes[j].volume = i;
-                    saveSfx(st.sfxSel, data);
-                    st.sfxDirty = true;
-                    pushAsset('sfx');
-                    status(`Vol ${i} (${lo}-${hi})`);
-                } else {
-                    setNoteField(st.sfxNote, 'volume', i);
-                }
-            } else if (st.sfxField === 4) {
-                const data = curSfx();
-                const note = data.notes[st.sfxNote];
-                if (note.pitch > 0) {
-                    pushSfxUndo();
-                    const intOct = clamp(i + 1 + OCT_OFFSET, MIN_INT_OCT, MAX_INT_OCT);
-                    const noteInOct = (note.pitch - 1) % 12;
-                    setNoteField(st.sfxNote, 'pitch', makePitch(noteInOct, intOct), data);
-                    status(`Octave: ${intOct - OCT_OFFSET}`);
-                }
-            } else {
-                st.sfxVol = i;
-                status(`Volume: ${i}`);
-            }
-            return;
+        } else if (!buttons.hold) {
+            // While a press draws, the keys wait
+            if (modKey()) chordKeys(shift);
+            else if (!key.btn(key.LALT) && !key.btn(key.RALT)) plainKeys(shift);
         }
     }
-
-    // ── Delete note (or selection range) ──
-    if (key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) {
-        pushSfxUndo();
-        const data = curSfx();
-        if (hasSelection()) {
-            const lo = selMin();
-            const hi = selMax();
-            for (let i = lo; i <= hi; i++) {
-                data.notes[i].pitch = 0;
-                data.notes[i].waveform = 0;
-                data.notes[i].volume = 0;
-                data.notes[i].effect = 0;
-            }
-            saveSfx(st.sfxSel, data);
-            markSfxHasData(st.sfxSel);
-            st.sfxDirty = true;
-            pushAsset('sfx');
-            clearSelection();
-            status(`Cleared notes ${lo}-${hi}`);
-        } else if (st.sfxField === 0) {
-            data.notes[st.sfxNote].pitch = 0;
-            data.notes[st.sfxNote].volume = 0;
-            saveSfx(st.sfxSel, data);
-            markSfxHasData(st.sfxSel);
-            st.sfxDirty = true;
-            pushAsset('sfx');
-        } else if (st.sfxField === 1) {
-            setNoteField(st.sfxNote, 'waveform', 0, data);
-        } else if (st.sfxField === 2) {
-            setNoteField(st.sfxNote, 'volume', 0, data);
-        } else {
-            setNoteField(st.sfxNote, 'effect', 0, data);
-        }
-        return;
-    }
-
-    // ── Transpose selection (Ctrl+Shift+Up/Down) ──
-    if (ctrl && shift && hasSelection() && (key.btnp(key.UP) || key.btnp(key.DOWN))) {
-        const dir = key.btnp(key.UP) ? 1 : -1;
-        pushSfxUndo();
-        const data = curSfx();
-        const lo = selMin();
-        const hi = selMax();
-        for (let i = lo; i <= hi; i++) {
-            const note = data.notes[i];
-            if (note.pitch > 0) {
-                const p = note.pitch + dir;
-                if (p >= MIN_PITCH && p <= MAX_PITCH) note.pitch = p;
-            }
-        }
-        saveSfx(st.sfxSel, data);
-        markSfxHasData(st.sfxSel);
-        st.sfxDirty = true;
-        pushAsset('sfx');
-        status(`Transpose ${dir > 0 ? '+1' : '-1'} (${lo}-${hi})`);
-        return;
-    }
-
-    // ── Loop markers (Ctrl+L for start, Ctrl+Shift+L for end) ──
-    if (ctrl && key.btnp(key.L)) {
-        pushSfxUndo();
-        const data = curSfx();
-        if (shift) {
-            // Ctrl+Shift+L: set loop end (toggle-clear if on existing end)
-            if (data.loopEnd === st.sfxNote + 1) {
-                data.loopEnd = 0;
-                data.loopStart = 0;
-                st.sfxLoopEnd = 0;
-                st.sfxLoopStart = 0;
-                status('Loop cleared');
-            } else {
-                data.loopEnd = st.sfxNote + 1;
-                st.sfxLoopEnd = st.sfxNote + 1;
-                // Validate: swap if start > end
-                if (data.loopStart > 0 && data.loopStart >= data.loopEnd) {
-                    const tmp = data.loopStart;
-                    data.loopStart = data.loopEnd;
-                    data.loopEnd = tmp;
-                    st.sfxLoopStart = data.loopStart;
-                    st.sfxLoopEnd = data.loopEnd;
-                }
-                status(`Loop end: ${st.sfxNote + 1}`);
-            }
-        } else if (data.loopStart === st.sfxNote && data.loopEnd > 0) {
-            // Ctrl+L: set loop start (toggle-clear if on existing start)
-            data.loopEnd = 0;
-            data.loopStart = 0;
-            st.sfxLoopEnd = 0;
-            st.sfxLoopStart = 0;
-            status('Loop cleared');
-        } else {
-            data.loopStart = st.sfxNote;
-            st.sfxLoopStart = st.sfxNote;
-            // Validate: swap if start > end
-            if (data.loopEnd > 0 && data.loopStart > data.loopEnd) {
-                const tmp = data.loopStart;
-                data.loopStart = data.loopEnd;
-                data.loopEnd = tmp;
-                st.sfxLoopStart = data.loopStart;
-                st.sfxLoopEnd = data.loopEnd;
-            }
-            status(`Loop start: ${st.sfxNote}`);
-        }
-        saveSfx(st.sfxSel, data);
-        st.sfxDirty = true;
-        pushAsset('sfx');
-        return;
-    }
-
-    // ── Piano keyboard input ──
-    if (st.sfxField === 0 || st.sfxField === 4) {
-        for (let i = 0; i < PIANO_KEYS.length; i++) {
-            const pk = PIANO_KEYS[i];
-            if (key.btnp((key as unknown as Record<string, number>)[pk.key])) {
-                pushSfxUndo();
-                const data = curSfx();
-                const curNote = data.notes[st.sfxNote];
-                const isNew = curNote.pitch === 0;
-                const oct = curNote.pitch > 0 ? Math.floor((curNote.pitch - 1) / 12) : MIN_INT_OCT;
-                const pitch = makePitch(pk.note, oct);
-                data.notes[st.sfxNote].pitch = pitch;
-                if (isNew) {
-                    data.notes[st.sfxNote].waveform = st.sfxWave;
-                    data.notes[st.sfxNote].volume = st.sfxVol;
-                    data.notes[st.sfxNote].effect = st.sfxFx;
-                }
-                saveSfx(st.sfxSel, data);
-                markSfxHasData(st.sfxSel, true);
-                st.sfxDirty = true;
-                pushAsset('sfx');
-                // Auto-advance cursor
-                if (st.sfxNote < 31) {
-                    st.sfxNote++;
-                    ensureNoteVisible();
-                }
-                if (st.sfxPlaying) {
-                    // Resume pattern playback with the edit applied
-                    const elapsed = sys.time() - st.sfxPlayStart;
-                    const sampleOff = Math.max(0, Math.floor(elapsed * 44100));
-                    synth.play(st.sfxSel, 0, sampleOff);
-                } else {
-                    // Preview just the entered note
-                    synth.playNote(pitch, st.sfxWave, st.sfxVol, st.sfxFx, data.speed, 0);
-                }
-                return;
-            }
-        }
-    }
-
-    // ── Waveform field: +/- or direct set via number when on wave row ──
-    if (st.sfxField === 1) {
-        if (key.btnp(key.EQUALS) || key.btnp(key.RIGHT)) {
-            // already handled by cursor move; use scroll
-        }
-        for (let i = 0; i <= 7; i++) {
-            if (key.btnp(key.NUM1 + i)) {
-                pushSfxUndo();
-                if (hasSelection()) {
-                    const data = curSfx();
-                    const lo = selMin();
-                    const hi = selMax();
-                    for (let j = lo; j <= hi; j++) data.notes[j].waveform = i;
-                    saveSfx(st.sfxSel, data);
-                    st.sfxDirty = true;
-                    pushAsset('sfx');
-                    status(`Wave ${getWaveNames()[i]} (${lo}-${hi})`);
-                } else {
-                    setNoteField(st.sfxNote, 'waveform', i);
-                }
-                return;
-            }
-        }
-    }
-
-    // ── Effect field: direct set via number when on fx row ──
-    if (st.sfxField === 3) {
-        for (let i = 0; i <= 7; i++) {
-            if (key.btnp(key.NUM1 + i)) {
-                pushSfxUndo();
-                if (hasSelection()) {
-                    const data = curSfx();
-                    const lo = selMin();
-                    const hi = selMax();
-                    for (let j = lo; j <= hi; j++) data.notes[j].effect = i;
-                    saveSfx(st.sfxSel, data);
-                    st.sfxDirty = true;
-                    pushAsset('sfx');
-                    status(`FX ${getFxNames()[i]} (${lo}-${hi})`);
-                } else {
-                    setNoteField(st.sfxNote, 'effect', i);
-                }
-                return;
-            }
-        }
-    }
-
-    // ── Mouse interaction ──
-    handleMouse();
-}
-
-function handleMouse() {
-    const { side, toolbar, controls, listRows, grid, cells, notes, preview } = sfxShell();
-    const mx = mouse.x();
-    const my = mouse.y();
-
-    // The list's toolbar: the sound's number, and Play or Stop
-    const tipY = toolbar.y + toolbar.h + 1;
-    const chosen = updateStepper('sfxIndex', toolbar.x + 2, toolbar.y + 2, 2, INDEX_TIPS, tipY);
-    if (chosen !== 0) {
-        st.sfxSel = clamp(st.sfxSel + chosen, 0, NUM_SFX - 1);
-        ensureSfxVisible();
-        return;
-    }
-    if (updateToolbar('sfxPlay', playBar(), playX(toolbar), toolbar.y + 2, tipY)) {
-        toggleSfxPlay();
-        return;
-    }
-    // The grid's controls: the speed
-    const faster = updateStepper(
-        'sfxSpeed',
-        speedX(controls),
-        controls.y + 2,
-        2,
-        SPEED_TIPS,
-        tipY,
-        8,
-    );
-    if (faster !== 0) {
-        changeSpeed(faster);
-        return;
-    }
-
-    // Click in SFX list
-    const listRow = ui.cell(listRows, listRows.w, listRowH(), {
-        firstRow: st.sfxListScroll,
-        count: 64,
-    });
-    if (ui.press('sfxList', listRows).pressed) {
-        if (listRow) {
-            st.sfxSel = listRow.row;
-            st.sfxUndoStack = [];
-            st.sfxRedoStack = [];
-            clearSelection();
-            const data = curSfx();
-            st.sfxSpeed = data.speed;
-            st.sfxLoopStart = data.loopStart;
-            st.sfxLoopEnd = data.loopEnd;
-        }
-        return;
-    }
-
-    // Click/drag in note grid
-    const onCells = ui.press('sfxCells', cells);
-    const noteCell = ui.cell(cells, noteW(), rowH(), {
-        firstCol: st.sfxScrollX,
-        cols: 32,
-        count: 32 * 5,
-    });
-    if (onCells.held && inRect(cells, mx, my)) {
-        if (noteCell) {
-            if (onCells.pressed) clearSelection();
-            st.sfxNote = noteCell.col;
-            st.sfxField = noteCell.row;
-        }
-        return;
-    }
-
-    // Mouse drag painting in pitch graph
-    const previewH = preview.h;
-    const paint = ui.press('sfxPreview', preview);
-    const bar = ui.cell(preview, noteW(), previewH, { firstCol: st.sfxScrollX, cols: 32 });
-    if (previewH >= 16 && inRect(preview, mx, my)) {
-        if (paint.pressed) pushSfxUndo();
-        if (paint.held) {
-            if (bar) {
-                const { col } = bar;
-                const range = MAX_PITCH - MIN_PITCH;
-                let frac = 1.0 - paint.y / (previewH - 1);
-                frac = Math.max(0, Math.min(1, frac));
-                let pitch = Math.round(MIN_PITCH + frac * range);
-                pitch = clamp(pitch, MIN_PITCH, MAX_PITCH);
-                const data = curSfx();
-                const note = data.notes[col];
-                note.pitch = pitch;
-                if (note.volume === 0) {
-                    note.waveform = st.sfxWave;
-                    note.volume = st.sfxVol;
-                    note.effect = st.sfxFx;
-                }
-                saveSfx(st.sfxSel, data);
-                markSfxHasData(st.sfxSel, true);
-                st.sfxDirty = true;
-                pushAsset('sfx');
-                st.sfxNote = col;
-            }
-        }
-    }
-
-    // Scroll SFX list, from anywhere in its column
-    st.sfxListScroll = scrollCells('sfxList', listRows, 'col', listRowH(), st.sfxListScroll, side);
-
-    // Scroll note grid horizontally
-    st.sfxScrollX = scrollCells('sfxNotes', notes, 'row', noteW(), st.sfxScrollX, grid);
-}
-
-function ensureSfxVisible() {
-    const visRows = cellSpan(sfxShell().listRows, 'col', listRowH()).vis;
-    if (st.sfxSel < st.sfxListScroll) st.sfxListScroll = st.sfxSel;
-    if (st.sfxSel >= st.sfxListScroll + visRows) st.sfxListScroll = st.sfxSel - visRows + 1;
-}
-
-function ensureNoteVisible() {
-    const visNotes = visibleNotes();
-    if (st.sfxNote < st.sfxScrollX) st.sfxScrollX = st.sfxNote;
-    if (st.sfxNote >= st.sfxScrollX + visNotes) st.sfxScrollX = st.sfxNote - visNotes + 1;
+    boardPresses(shell, shift);
 }
 
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
-export function drawSfxEditor() {
-    const playNote = getPlaybackNote();
-    const data = curSfx();
-    drawSfxList();
-    drawNoteGrid(playNote);
-    drawFooter(data);
+/** What the two buttons do with the tool chosen. */
+function buttonsText(): string {
+    if (st.sfxTool === TOOL_ERASE) return 'Left and right clear';
+    return st.sfxTool === TOOL_LINE
+        ? 'Left draws a line · Right clears'
+        : 'Left draws · Right clears';
 }
 
-function drawSfxList() {
-    const { toolbar, list, listRows, divider } = sfxShell();
-    const listTop = listRows.y;
-    const visRows = cellSpan(listRows, 'col', listRowH()).vis;
+/** The status bar: the sound, the cursor and its note, what the buttons do. */
+function drawFooter(footer: DithrRect, data: SfxData): void {
+    const textY = textMid(footer.y, footer.h);
+    const name = sfxNames[st.sfxSel];
+    const chosen = selectedNotes();
+    const parts = [sfxNumber(st.sfxSel) + (name ? ` ${kit.cutText(name, 12 * CW)}` : '')];
+    parts.push(targetText());
+    if (!chosen) parts.push(noteText(data.notes[st.sfxNote], waves, effects));
+    const text = parts.join(' · ');
 
-    // ── Toolbar (the sound's number and Play) ──
-    const tbY = toolbar.y;
-    const tbBottom = tbY + toolbar.h - 1;
-    fillRect(toolbar, FOOTBG);
-    gfx.line(toolbar.x, tbBottom, toolbar.x + toolbar.w - 1, tbBottom, SEPC);
-
-    // The sound's number between its two buttons, and Play or Stop
-    const label = (st.sfxSel < 10 ? '0' : '') + st.sfxSel;
-    drawStepper('sfxIndex', toolbar.x + 2, toolbar.y + 2, 2, label);
-    drawToolbar('sfxPlay', playBar(), playX(toolbar), toolbar.y + 2, () => st.sfxPlaying);
-
-    // Background
-    fillRect(list, PANELBG);
-    // Separator
-    gfx.line(divider.x, divider.y, divider.x, divider.y + divider.h - 1, SEPC);
-
-    for (let i = 0; i < visRows; i++) {
-        const idx = i + st.sfxListScroll;
-        if (idx >= NUM_SFX) break;
-        const yy = listTop + i * listRowH() + 1;
-        const label2 = (idx < 10 ? '0' : '') + idx;
-        const isSelected = idx === st.sfxSel;
-
-        if (isSelected) {
-            gfx.rectfill(list.x, yy - 1, list.x + list.w - 2, yy + CH, SEL_COL);
-        }
-
-        // Check if SFX has any notes (cached)
-        const hd = sfxHasData ? sfxHasData[idx] : false;
-
-        gfx.print(`#${label2}`, 2, yy, isSelected ? FG : hd ? GUTFG : UI_SHADE);
-
-        // SFX name (truncated to fit between index and sparkline)
-        if (sfxNames[idx]) {
-            const nameX = 2 + CW * 4 + 2;
-            const maxChars = hd ? 3 : 6;
-            const nm = sfxNames[idx].slice(0, maxChars);
-            gfx.print(nm, nameX, yy, isSelected ? FG : GUTFG);
-        }
-
-        // Mini pitch sparkline (32 notes compressed into ~30px)
-        if (hd) {
-            // Build or reuse cached pitch array
-            let pitches = sfxSparkCache ? sfxSparkCache[idx] : null;
-            if (!pitches) {
-                const data = synth.get(idx);
-                if (data) {
-                    pitches = new Array(32);
-                    for (let n = 0; n < 32; n++) pitches[n] = data.notes[n].pitch;
-                    if (sfxSparkCache) sfxSparkCache[idx] = pitches;
-                }
-            }
-            if (pitches) {
-                const sparkX = 2 + CW * 4 + 4;
-                const sparkW = list.x + list.w - sparkX - CW * 3;
-                const sparkH = CH - 2;
-                const sparkY = yy + 1;
-                for (let n = 0; n < 32; n++) {
-                    const p = pitches[n];
-                    if (p < MIN_PITCH || p > MAX_PITCH) continue;
-                    const frac = (p - MIN_PITCH) / (MAX_PITCH - MIN_PITCH);
-                    const px = sparkX + Math.floor((n * sparkW) / 32);
-                    const py = sparkY + sparkH - 1 - Math.floor(frac * (sparkH - 1));
-                    gfx.pset(px, py, isSelected ? FG : GUTFG);
-                }
-            }
-        }
-
-        // Playing indicator
-        if (isSelected && st.sfxPlaying) {
-            gfx.print('\u25B6', list.x + list.w - CW * 2 - 2, yy, PLAY_COL);
-        }
-    }
-}
-
-function drawNoteGrid(playNote: number) {
-    const { grid, controls, header, cells } = sfxShell();
-    const visNotes = visibleNotes();
-    const contentX = cells.x;
-    const contentY = cells.y;
-
-    // Background
-    fillRect(grid, BG);
-
-    const data = curSfx();
-
-    // ── Controls: the sound's name, or the prompt that renames it, and its speed ──
-    const ctlTextY = textMid(controls.y, controls.h);
-    fillRect(controls, FOOTBG);
-    if (st.sfxRenaming) {
-        gfx.print('NAME:', controls.x + 4, ctlTextY, NOTE_COL);
-        printPrompt('sfxName', st.sfxRenameTxt, controls.x + 4 + CW * 6, ctlTextY, NOTE_COL);
-    } else {
-        gfx.print(sfxNames[st.sfxSel] || 'F2: name', controls.x + 4, ctlTextY, GUTFG);
-    }
-    const stepX = speedX(controls);
-    gfx.print('SPEED', stepX - CW * 6, ctlTextY, GUTFG);
-    drawStepper('sfxSpeed', stepX, controls.y + 2, 2, `${data.speed}`);
-
-    // ── Column headers (note indices) ──
-    fillRect(header, PANELBG);
-    for (let i = 0; i < visNotes && i + st.sfxScrollX < 32; i++) {
-        const col = i + st.sfxScrollX;
-        const xx = contentX + i * noteW();
-        const isSelected = col === st.sfxNote;
-
-        // Column number
-        const colStr = col < 10 ? `0${col}` : `${col}`;
-        gfx.print(colStr, xx + 1, textMid(header.y, headerH()), isSelected ? FG : GUTFG);
-    }
-
-    // ── Row labels ──
-    const rowLabels = ['NOTE', 'WAVE', 'VOL', 'FX', 'OCT'];
-    for (let r = 0; r < 5; r++) {
-        const yy = textMid(contentY + r * rowH(), rowH() - 1);
-        gfx.print(rowLabels[r], grid.x + 1, yy, r === st.sfxField ? FG : GUTFG);
-    }
-
-    // ── Note data ──
-    for (let i = 0; i < visNotes && i + st.sfxScrollX < 32; i++) {
-        const col = i + st.sfxScrollX;
-        const xx = contentX + i * noteW();
-        const note = data.notes[col];
-        const isSelCol = col === st.sfxNote;
-        const isPlayCol = col === playNote;
-
-        // Loop markers
-        // Show loop start marker even before loop end is set
-        if (data.loopEnd > 0) {
-            if (col >= data.loopStart && col <= data.loopEnd) {
-                gfx.rectfill(xx, contentY - 1, xx + noteW() - 2, contentY + fieldH() - 2, UI_SHADE);
-            }
-            if (col === data.loopStart) {
-                gfx.line(xx, contentY - 1, xx, contentY + fieldH() - 2, LOOP_COL);
-            }
-            if (col === data.loopEnd) {
-                gfx.line(
-                    xx + noteW() - 2,
-                    contentY - 1,
-                    xx + noteW() - 2,
-                    contentY + fieldH() - 2,
-                    LOOP_COL,
-                );
-            }
-        } else if (st.sfxLoopStart > 0 && col === st.sfxLoopStart) {
-            // Loop start set but no end yet — show a dashed start marker
-            for (let dy = 0; dy < fieldH(); dy += 3) {
-                gfx.pset(xx, contentY + dy, LOOP_COL);
-            }
-        }
-
-        // Playback cursor highlight (full column)
-        if (isPlayCol) {
-            gfx.rectfill(xx, contentY - 1, xx + noteW() - 2, contentY + fieldH() - 2, UI_DARK_BLUE);
-        }
-
-        // Multi-note selection highlight
-        if (hasSelection()) {
-            const slo = selMin();
-            const shi = selMax();
-            if (col >= slo && col <= shi) {
-                gfx.rectfill(xx, contentY - 1, xx + noteW() - 2, contentY + fieldH() - 2, SEL_COL);
-            }
-        }
-
-        // Cursor cell highlight
-        if (isSelCol) {
-            const selY = contentY + st.sfxField * rowH();
-            gfx.rectfill(xx, selY, xx + noteW() - 2, selY + rowH() - 2, SEL_COL);
-        }
-
-        // Pitch row (note letter only — octave shown in OCT row)
-        // A value is centred in its column
-        const valueX = Math.floor((noteW() - 1 - CW) / 2) + 1;
-        const pitchY = textMid(contentY, rowH() - 1);
-        if (note.pitch > 0) {
-            let name = synth.noteName(note.pitch).substring(0, 2);
-            if (name[1] === '-') [name] = name;
-            gfx.print(name, xx + 2, pitchY, isSelCol && st.sfxField === 0 ? FG : NOTE_COL);
-        } else {
-            gfx.print('--', xx + 2, pitchY, REST_COL);
-        }
-
-        // Waveform row
-        const waveY = textMid(contentY + rowH(), rowH() - 1);
-        if (note.pitch > 0) {
-            gfx.print(
-                `${note.waveform}`,
-                xx + valueX,
-                waveY,
-                isSelCol && st.sfxField === 1 ? FG : WAVE_COL,
-            );
-        } else {
-            gfx.print('-', xx + valueX, waveY, REST_COL);
-        }
-
-        // Volume row
-        const volY = textMid(contentY + rowH() * 2, rowH() - 1);
-        if (note.pitch > 0) {
-            gfx.print(
-                `${note.volume}`,
-                xx + valueX,
-                volY,
-                isSelCol && st.sfxField === 2 ? FG : VOL_COL,
-            );
-        } else {
-            gfx.print('-', xx + valueX, volY, REST_COL);
-        }
-
-        // Effect row
-        const fxY = textMid(contentY + rowH() * 3, rowH() - 1);
-        if (note.pitch > 0) {
-            gfx.print(
-                `${note.effect}`,
-                xx + valueX,
-                fxY,
-                isSelCol && st.sfxField === 3 ? FG : FX_COL,
-            );
-        } else {
-            gfx.print('-', xx + valueX, fxY, REST_COL);
-        }
-
-        // Octave row (display = internal - OCT_OFFSET)
-        const octY = textMid(contentY + rowH() * 4, rowH() - 1);
-        if (note.pitch > 0) {
-            const oct = Math.floor((note.pitch - 1) / 12) - OCT_OFFSET;
-            gfx.print(`${oct}`, xx + valueX, octY, isSelCol && st.sfxField === 4 ? FG : NOTE_COL);
-        } else {
-            gfx.print('-', xx + valueX, octY, REST_COL);
-        }
-
-        // Column separator
-        if (i > 0) {
-            gfx.line(xx - 1, contentY, xx - 1, contentY + fieldH() - 2, UI_SHADE);
-        }
-    }
-
-    // ── Row separators ──
-    for (let r = 1; r < 5; r++) {
-        const yy = contentY + r * rowH() - 1;
-        gfx.line(contentX, yy, cells.x + cells.w - 1, yy, UI_SHADE);
-    }
-
-    // ── Waveform mini-preview ──
-    drawWavePreview(data, playNote);
-}
-
-function drawWavePreview(data: SfxData, playNote: number) {
-    const { grid, preview } = sfxShell();
-    const visNotes = visibleNotes();
-    // Draw a pitch graph with fixed octave 1-4 range
-    const previewY = preview.y;
-    const previewH = preview.h;
-    if (previewH < 16) return;
-
-    const previewX = preview.x;
-    const previewW = preview.w;
-
-    // Border
-    gfx.rect(previewX - 1, previewY - 1, previewX + previewW, previewY + previewH, SEPC);
-
-    // Fixed range: display octaves 1-4 (internal 3-6, pitch 37-84)
-    const minP = MIN_PITCH;
-    const maxP = MAX_PITCH;
-    const range = maxP - minP;
-
-    // Draw octave grid lines with labels
-    for (let intOct = MIN_INT_OCT; intOct <= MAX_INT_OCT; intOct++) {
-        const p = intOct * 12 + 1; // first note of octave
-        const py = previewY + previewH - 1 - Math.floor(((p - minP) / range) * (previewH - 4));
-        gfx.line(previewX, py, previewX + previewW - 1, py, UI_SHADE);
-        gfx.print(
-            `${intOct - OCT_OFFSET}`,
-            grid.x + 1,
-            py - CAP_TOP - Math.floor(CAP_H / 2),
-            GUTFG,
-        );
-    }
-
-    // Draw pitch bars anchored at the bottom, aligned with tracker columns
-    // Reserve 2px at top for waveform cap to avoid clipping
-    const capH = 2;
-    for (let i = 0; i < visNotes && i + st.sfxScrollX < 32; i++) {
-        const col = i + st.sfxScrollX;
-        const note = data.notes[col];
-        if (note.pitch === 0) continue;
-        const bx = previewX + i * noteW();
-        // Clamp pitch to display range
-        const clampedP = Math.max(minP, Math.min(maxP, note.pitch));
-        const pitchFrac = (clampedP - minP) / range;
-        const barTop =
-            previewY + capH + (previewH - 1 - capH) - Math.floor(pitchFrac * (previewH - 2 - capH));
-        const barBot = previewY + previewH - 1;
-        const barCol = col === playNote ? PLAY_COL : col === st.sfxNote ? FG : NOTE_COL;
-        if (note.volume === 0) continue;
-
-        // Volume bar (thin, proportional height at bottom of column)
-        const volFrac = note.volume / 7;
-        const volBarH = Math.max(1, Math.floor((barBot - barTop) * volFrac));
-        const volTop = barBot - volBarH + 1;
-        gfx.rectfill(bx, volTop, bx + noteW() - 2, barBot, UI_SHADE);
-
-        // Pitch bar (full height)
-        gfx.rectfill(bx, barTop, bx + noteW() - 2, barBot, barCol);
-
-        // Volume overlay (darken top portion to show volume < max)
-        if (note.volume < 7) {
-            const darkTop = barTop;
-            const darkBot = volTop - 1;
-            if (darkBot >= darkTop) {
-                gfx.rectfill(bx, darkTop, bx + noteW() - 2, darkBot, UI_DARK_BLUE);
-            }
-        }
-
-        // Draw a cap colored by waveform at the pitch position
-        if (barBot - barTop > capH) {
-            const capCol = WAVE_COLORS[note.waveform] || FG;
-            gfx.rectfill(bx, barTop - 1, bx + noteW() - 2, barTop + capH - 2, capCol);
-        }
-    }
-
-    // ── Effect visualization lines ──
-    for (let i = 0; i < visNotes && i + st.sfxScrollX < 32; i++) {
-        const col = i + st.sfxScrollX;
-        const note = data.notes[col];
-        if (note.pitch === 0 || note.volume === 0 || note.effect === 0) continue;
-        const bx = previewX + i * noteW();
-        const midX = bx + Math.floor(noteW() / 2) - 1;
-        const clampedP = Math.max(minP, Math.min(maxP, note.pitch));
-        const pitchFrac = (clampedP - minP) / range;
-        const noteY =
-            previewY + capH + (previewH - 1 - capH) - Math.floor(pitchFrac * (previewH - 2 - capH));
-
-        if (note.effect === 1 && col + 1 < 32) {
-            // Slide: line to next note's pitch
-            const next = data.notes[col + 1];
-            if (next.pitch > 0) {
-                const nextP = Math.max(minP, Math.min(maxP, next.pitch));
-                const nextFrac = (nextP - minP) / range;
-                const nextY =
-                    previewY +
-                    capH +
-                    (previewH - 1 - capH) -
-                    Math.floor(nextFrac * (previewH - 2 - capH));
-                const nextX = previewX + (i + 1) * noteW() + Math.floor(noteW() / 2) - 1;
-                gfx.line(midX, noteY, nextX, nextY, UI_LIGHT_GREY);
-            }
-        } else if (note.effect === 2) {
-            // Vibrato: wavy dots
-            for (let dx = 0; dx < noteW() - 2; dx += 2) {
-                const vy = noteY + Math.round(Math.sin(dx * 1.5) * 2);
-                gfx.pset(bx + dx, vy, UI_LIGHT_GREY);
-            }
-        } else if (note.effect === 3) {
-            // Drop: descending diagonal
-            gfx.line(midX, noteY, midX, previewY + previewH - 3, UI_RED);
-        } else if (note.effect === 4) {
-            // Fade in: ascending triangle
-            gfx.line(bx, previewY + previewH - 3, bx + noteW() - 2, noteY, UI_GREEN);
-        } else if (note.effect === 5) {
-            // Fade out: descending triangle
-            gfx.line(bx, noteY, bx + noteW() - 2, previewY + previewH - 3, UI_RED);
-        } else if (note.effect === 6 || note.effect === 7) {
-            // Arpeggio: horizontal ticks
-            for (let t = 0; t < 3; t++) {
-                const ty = noteY - 2 + t * 3;
-                gfx.line(bx + 1, ty, bx + noteW() - 3, ty, UI_PINK);
-            }
-        }
-    }
-
-    // Label
-    gfx.print('OCT', grid.x + 1, previewY + 2 - CAP_TOP, GUTFG);
-}
-
-function drawFooter(data: SfxData) {
-    const { footer } = sfxShell();
-    const fy = footer.y;
     fillRect(footer, FOOTBG);
-    gfx.line(footer.x, fy, footer.x + footer.w - 1, fy, SEPC);
+    kit.print(text, footer.x + CW, textY, FG);
+    kit.print(buttonsText(), footer.x + kit.textW(text) + 3 * CW, textY, FOOTFG);
+    // The status message, or the hint, at the right
+    drawStatus(footer);
+}
 
-    let tx = 4;
-    const ty = textMid(fy, footer.h);
+/**
+ * Draw the SFX tab. `covered` is true while something lies over it: its
+ * controls are then drawn and take no press.
+ */
+export function drawSfxEditor(covered: boolean): void {
+    const shell = sfxShell();
+    const { soundsPane, keysPane, brushPane, soundPane, board } = shell;
+    const data = getSfx(st.sfxSel);
 
-    // SFX index
-    gfx.print(`SFX:${st.sfxSel < 10 ? '0' : ''}${st.sfxSel}`, tx, ty, FOOTFG);
-    tx += CW * 8;
-
-    // Speed
-    gfx.print(`SPD:${data.speed}`, tx, ty, FOOTFG);
-    tx += CW * 7;
-
-    // Loop
-    if (data.loopEnd > 0) {
-        gfx.print(`LP:${data.loopStart}-${data.loopEnd}`, tx, ty, LOOP_COL);
-    } else if (st.sfxLoopStart > 0) {
-        gfx.print(`LP:${st.sfxLoopStart}...`, tx, ty, LOOP_COL);
-    } else {
-        gfx.print('LP:off', tx, ty, GUTFG);
+    if (waves.length === 0) {
+        waves = synth.waveNames();
+        effects = synth.fxNames();
     }
-    tx += CW * 9;
+    drawBoard(board, data, heardNote());
+    if (!covered && !kit.overlayOpen() && !drag) drawAim(board);
 
-    // Playing indicator
-    if (st.sfxPlaying) {
-        gfx.print('\u25B6 PLAYING', tx, ty, PLAY_COL);
-        tx += CW * 10;
-    }
+    // The panes; what they ask for is done after the drawing
+    const sounds = drawSoundsPane(soundsPane, covered);
+    const keys = keysPane.h > 0 ? drawKeysPane(keysPane, covered) : {};
+    const tools = SFX_TOOLS.map((item, at) => ({ ...item, key: '', on: at === st.sfxTool }));
+    const rail = drawRail('sfxTools', shell.rail, tools, railSwitches(), covered);
+    const head = drawSfxHead(shell.head, covered);
+    const brush = drawBrushPane(brushPane, data, waves, effects, covered);
+    const sound =
+        soundPane.h > 0 ? drawSoundPane(soundPane, data, patternsWith(st.sfxSel), covered) : {};
+    drawFooter(shell.footer, data);
 
-    // Wave/effect name and frequency tooltip
-    {
-        const note = data.notes[st.sfxNote];
-        if (st.sfxField === 1) {
-            gfx.print(
-                `W:${getWaveNames()[note.pitch > 0 ? note.waveform : st.sfxWave]}`,
-                tx,
-                ty,
-                WAVE_COL,
-            );
-        } else if (st.sfxField === 3) {
-            gfx.print(
-                `FX:${getFxNames()[note.pitch > 0 ? note.effect : st.sfxFx]}`,
-                tx,
-                ty,
-                FX_COL,
-            );
-        } else if (note.pitch > 0 && typeof synth.pitchFreq === 'function') {
-            const hz = synth.pitchFreq(note.pitch);
-            gfx.print(`${Math.round(hz)}Hz`, tx, ty, GUTFG);
-        }
-    }
-
-    // Status message or hint (right-aligned)
-    drawStatus(footer, FG);
+    if (rail !== null) pressRail(rail);
+    // Of the sound shown: before another is chosen
+    doSound(sound);
+    if (brush) setValue(brush.field, brush.value, false);
+    if (keys.octave !== undefined) st.sfxOct = keys.octave;
+    if (keys.note !== undefined) writeNote(keys.note);
+    if (head.play) togglePlay();
+    if (head.pattern) togglePattern();
+    if (head.choose !== undefined) choose(head.choose);
+    if (sounds.choose !== undefined) choose(sounds.choose);
+    if (sounds.rename && soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
 }

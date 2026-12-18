@@ -2147,6 +2147,38 @@ static bool prv_voice_playing(dtr_synth_voice_t *voice)
     return playing;
 }
 
+bool dtr_synth_sfx_play_from(dtr_synth_store_t *store,
+                             dtr_audio_t       *aud,
+                             int32_t            idx,
+                             int32_t            channel,
+                             int32_t            note)
+{
+    dtr_synth_voice_t     *v;
+    const dtr_synth_sfx_t *def;
+
+    if (store == NULL || aud == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX || channel < 0 ||
+        channel >= DTR_SYNTH_CHANNELS || note < 0 || note >= DTR_SYNTH_NOTES) {
+        return false;
+    }
+    v   = &store->play[channel];
+    def = &store->defs[idx];
+    prv_ensure_voice(v, aud);
+    if (v->stream == NULL) {
+        return false;
+    }
+
+    // The lock nests: nothing is played between the start and the move to the note
+    SDL_LockAudioStream(v->stream);
+    prv_voice_start(v, def, false);
+    v->note_idx    = note;
+    v->latch_pitch = def->notes[note].pitch;
+    v->latch_wave  = def->notes[note].waveform;
+    v->latch_fx    = def->notes[note].effect;
+    v->smooth_vol  = (float)def->notes[note].volume / 7.0f;
+    SDL_UnlockAudioStream(v->stream);
+    return true;
+}
+
 int32_t dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t idx, int32_t channel)
 {
     if (store == NULL || aud == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX ||

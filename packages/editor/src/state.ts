@@ -5,6 +5,8 @@
 
 import { STATUS_END_W, TAB_CODE } from './config.js';
 import type { Brush } from './map_tiles.js';
+import type { SfxStep } from './sfx_data.js';
+import type { SfxData, SfxNote } from './sfx_notes.js';
 
 export const st = {
     buf: [''], // line buffer
@@ -159,29 +161,24 @@ export const st = {
     mapSpacePan: false, // spacebar+drag panning active
 
     // sfx editor state
-    sfxSel: 0, // selected SFX index (0-63)
-    sfxNote: 0, // selected note column (0-31)
-    sfxField: 0, // 0=pitch, 1=waveform, 2=volume, 3=effect
-    sfxScrollX: 0, // horizontal scroll in note columns
-    sfxSpeed: 16, // current SFX speed
-    sfxLoopStart: 0, // loop start note
-    sfxLoopEnd: 0, // loop end note (0 = no loop)
-    sfxPlaying: false, // preview playing
+    sfxSel: 0, // the sound chosen (0-63)
+    sfxNote: 0, // the note the cursor is on (0-31)
+    sfxField: 0, // the row it is on: 0=note, 1=octave, 2=wave, 3=volume, 4=effect
+    sfxSelStart: -1, // the notes selected, from where the selection began (-1 = none)
+    sfxSelEnd: -1, // ... to where it was drawn
+    sfxTool: 0, // 0=draw, 1=line, 2=erase
+    sfxHear: true, // a note is heard as it is written
+    sfxRepeat: false, // PLAY starts the sound again at its end
+    sfxOct: 2, // the octave the piano's keys write in (0-5)
+    sfxWave: 0, // the brush: its wave,
+    sfxVol: 5, // ... its volume (0-7)
+    sfxFx: 0, // ... and its effect (0-7)
+    sfxPlaying: false, // the sound plays, alone
     sfxDirty: false, // unsaved changes
-    sfxWave: 0, // current waveform for painting
-    sfxVol: 7, // current volume for painting (0-7)
-    sfxFx: 0, // current effect for painting (0-7)
-    sfxListScroll: 0, // SFX list scroll offset
-    sfxClipboard: null as any, // copied SFX data {notes[], speed, loopStart, loopEnd}
-    sfxPlayStart: 0, // sys.time() when playback started (for position cursor)
-    sfxSpaceHeld: false, // guard against Space key repeat toggling
-    sfxUndoStack: [] as any[], // undo snapshots for current SFX
-    sfxRedoStack: [] as any[], // redo snapshots
-    sfxSelStart: -1, // multi-note selection start (-1 = no sel)
-    sfxSelEnd: -1, // multi-note selection end
-    sfxNoteClip: null as any, // copied note range [{pitch,waveform,volume,effect},...]
-    sfxRenaming: false, // SFX rename mode active
-    sfxRenameTxt: '', // SFX rename input text
+    sfxClipboard: null as SfxData | null, // a sound copied whole
+    sfxNoteClip: null as SfxNote[] | null, // notes copied
+    sfxUndoStack: [] as SfxStep[], // the sounds as they were before each change
+    sfxRedoStack: [] as SfxStep[], // ... and before each was taken back
 
     // music editor state
     musPatterns: null as { ch: number[]; flags: number }[] | null, // lazy init: [{ch:[-1,-1,-1,-1], flags:0}] × 64
