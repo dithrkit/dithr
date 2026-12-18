@@ -921,6 +921,7 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.push('sprites')"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameView(NaN, 0, 100, 100), 0"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameFocused() ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameStats() === null ? 1 : 0"), 1);
     // The engine's screens ignore the camera the editor left on its layer
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
     con->paused = true;
@@ -1662,6 +1663,52 @@ static void test_console_fixed_update_ups_change(void)
     DTR_ASSERT_NEAR(con->fixed_dt, 1.0f / 15.0f, 0.00001f);
     // The step not run is still owed, in seconds
     DTR_ASSERT(con->fixed_acc >= step * 0.5f && con->fixed_acc < step * 1.6f);
+
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+static void test_console_counts_its_frames(void)
+{
+    dtr_console_t *con;
+
+    con = dtr_console_create("__nonexistent_cart__.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    // Nothing to show until a second of frames has been counted
+    DTR_ASSERT_NEAR(con->fps_run, 0.0f, 0.001f);
+    con->delta = 1.0f / 30.0f;
+    for (int32_t idx = 0; idx < 28; ++idx) {
+        dtr_console_count_frame(con);
+    }
+    DTR_ASSERT_NEAR(con->fps_run, 0.0f, 0.001f);
+    for (int32_t idx = 0; idx < 4 && con->fps_run_frames != 0; ++idx) {
+        dtr_console_count_frame(con);
+    }
+    DTR_ASSERT_EQ_INT(con->fps_run_frames, 0);
+    DTR_ASSERT_NEAR(con->fps_run, 30.0f, 0.5f);
+
+    // It holds between seconds, then takes the next one in; a frame of no time is not counted
+    con->delta = 1.0f / 60.0f;
+    for (int32_t idx = 0; idx < 30; ++idx) {
+        dtr_console_count_frame(con);
+        DTR_ASSERT_NEAR(con->fps_run, 30.0f, 0.5f);
+    }
+    con->delta = 0.0f;
+    dtr_console_count_frame(con);
+    DTR_ASSERT_EQ_INT(con->fps_run_frames, 30);
+    con->delta = 1.0f / 60.0f;
+    for (int32_t idx = 0; idx < 34 && con->fps_run_frames != 0; ++idx) {
+        dtr_console_count_frame(con);
+    }
+    DTR_ASSERT_EQ_INT(con->fps_run_frames, 0);
+    DTR_ASSERT_NEAR(con->fps_run, 60.0f, 0.5f);
+
+    // The console counts as it steps, whatever its cart draws
+    con->fps_run_frames = 0;
+    dtr_console_iterate(con);
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->fps_run_frames >= 1);
 
     dtr_console_destroy(con);
     DTR_PASS();
@@ -2996,6 +3043,7 @@ int main(void)
     DTR_RUN_TEST(test_console_fixed_step_holds_presses);
     DTR_RUN_TEST(test_console_fixed_update_reads_press_once);
     DTR_RUN_TEST(test_console_fixed_update_ups_change);
+    DTR_RUN_TEST(test_console_counts_its_frames);
     DTR_RUN_TEST(test_console_draw_fps_uneven_frames);
     DTR_RUN_TEST(test_console_delta_snapped);
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);

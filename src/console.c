@@ -895,6 +895,9 @@ void dtr_console_boot(dtr_console_t *con)
     con->frame_time_smooth = 1.0f / 60.0f;
     con->fps_label         = 60.0f;
     con->fps_window_time   = 0.0f;
+    con->fps_run           = 0.0f;
+    con->fps_run_time      = 0.0f;
+    con->fps_run_frames    = 0;
     con->fps_window_frames = 0;
     con->fps_hist_idx      = 0;
     for (int32_t fi = 0; fi < 50; ++fi) {
@@ -1281,6 +1284,21 @@ int32_t dtr_console_fixed_steps(float *acc, float delta, float step, int32_t max
     return steps;
 }
 
+void dtr_console_count_frame(dtr_console_t *con)
+{
+    // A frame with no time (the first) is not one to count by
+    if (con->delta <= 0.0f) {
+        return;
+    }
+    con->fps_run_time += con->delta;
+    ++con->fps_run_frames;
+    if (con->fps_run_time >= 1.0f) {
+        con->fps_run        = (float)con->fps_run_frames / con->fps_run_time;
+        con->fps_run_time   = 0.0f;
+        con->fps_run_frames = 0;
+    }
+}
+
 float dtr_console_snap_delta(float raw, float rate, float *residue)
 {
     float   period;
@@ -1347,6 +1365,7 @@ void dtr_console_iterate(dtr_console_t *con)
         con->delta = max_delta;
     }
     con->time += (double)con->delta;
+    dtr_console_count_frame(con);
 
     // Music timing follows the voices, which play on while paused or on an error
     dtr_synth_music_update(con->synth, con->audio, (double)con->delta);
