@@ -282,6 +282,19 @@
           that pattern.
         - Undo shows the pattern it changes. SONG folds away, and that is kept
           in `.dithr/editor.json`.
+    - **EDIT on a colour opens a colour picker**, in place of a field for its
+      six digits: a square of every strength and brightness, a bar of hues,
+      the colour as it was and as it is now, the digits, and sliders for RGB
+      or HSV. The digits have the keys as it opens, so typing a colour and
+      Enter works as it did.
+    - **Removing a colour shows the palette in the pop-up**, to choose which
+      colour takes its place with a press or the arrow keys.
+    - **Questions and prompts are pop-ups of one kind.** What lies behind is
+      dimmed, and every answer is a button. Left, Right and Enter choose one,
+      and the keys from before (`S` and `D`, `K` and `L`, `A` and `N`) still
+      answer. `Esc` is CANCEL, where there is one. "Go to line" (`Ctrl+G`) and
+      "Go to sprite" (`N`) say which numbers there are, and a number that is
+      not one of the sprites is refused with the reason.
     - **The settings are a page** that fills the window, in place of a box
       over the tab. CODE, GAME and WINDOW have a pane each, every value a
       setting can have is shown and chosen with one press, and beside each

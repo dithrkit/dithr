@@ -817,26 +817,27 @@ static void test_prompt_caret(void)
     prv_tap(con, SDL_SCANCODE_LEFT);
     prv_tap(con, SDL_SCANCODE_LEFT);
     prv_type(con, "5");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "12534");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "12534");
     prv_tap(con, SDL_SCANCODE_DELETE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "1254");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "1254");
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_type(con, "67");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "671254");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "671254");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "67254");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "67254");
     prv_tap(con, SDL_SCANCODE_END);
     prv_type(con, "9");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "672549");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "672549");
 
-    // A prompt that opens again has its caret at the end, not where it was left
+    // One that opens again is empty, with its caret at the end of what is typed
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.tabAskOpen()"), "false");
     prv_ctrl(con, SDL_SCANCODE_G);
     prv_type(con, "12");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "1");
 
     prv_close(con);
     DTR_PASS();
@@ -978,13 +979,13 @@ static void test_sprite_goto(void)
 
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_tap(con, SDL_SCANCODE_N);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprGotoTxt].join()"), "true,");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "");
     prv_type(con, "1x7");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprGotoTxt"), "17");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "17");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "2");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprSel].join()"), "false,12");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.sprSel].join()"), "false,12");
 
     // A keypad digit counts when the system sends its text (Num Lock on)
     prv_tap(con, SDL_SCANCODE_N);
@@ -993,18 +994,26 @@ static void test_sprite_goto(void)
     prv_frames(con, 1);
     prv_key(con, SDL_SCANCODE_KP_5, false);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprGotoTxt"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "5");
     // and not when it sends none
     prv_tap(con, SDL_SCANCODE_KP_3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprGotoTxt"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "5");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "5");
+
+    // A number past the last sprite is not taken, and it says which that is
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_type(con, "99999");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprSel, tabAsk.shownForm().error].join()"),
+                      "5,The last sprite is 255");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
 
     // Escape keeps the sprite
     prv_tap(con, SDL_SCANCODE_N);
     prv_type(con, "9");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprSel, st.sprGotoTxt].join()"), "false,5,");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.sprSel].join()"), "false,5");
 
     prv_close(con);
     DTR_PASS();
@@ -1329,17 +1338,29 @@ static void test_goto_line(void)
 
     prv_ctrl(con, SDL_SCANCODE_G);
     prv_type(con, "x8y");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gotoMode, st.gotoText].join()"), "true,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "8");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gotoMode, st.cy, st.cx].join()"), "false,7,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.cy, st.cx].join()"), "false,7,0");
+    // The Enter that answered it is not the code's
+    prv_frames(con, 2);
 
-    // Backspace in an empty field closes it
+    // Line 0 is not taken; Enter with nothing typed closes it and stays
     prv_ctrl(con, SDL_SCANCODE_G);
-    prv_type(con, "3");
+    prv_type(con, "0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().error"), "The first line is 1");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gotoMode, st.gotoText].join()"), "true,");
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gotoMode, st.cy].join()"), "false,7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(tabAsk.shownForm())"),
+                      "{\"name\":\"\",\"w\":0,\"h\":0,\"error\":\"\"}");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.cy].join()"), "false,7");
+    // GO goes there too, to the last line when there are fewer
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_type(con, "999");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.cy === st.buf.length - 1].join()"),
+                      "false,true");
+    prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('').length"), "122");
 
     prv_close(con);
@@ -2654,29 +2675,31 @@ static void test_palette_editing(void)
     // The add button adds a copy of the current colour, to edit
     prv_click_button(con, "sprColour:add");
     DTR_ASSERT_EQ_STR(
-        prv_js(con, "[dev.paletteSize(), st.sprCol, st.sprPalEdit, st.sprPalEditTxt].join()"),
-        "33,32,true,181818");
-    for (int idx = 0; idx < 6; ++idx) {
-        prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    }
-    // Letters go to the prompt, not to the tools they are shortcuts for
+        prv_js(con,
+               "[dev.paletteSize(), st.sprCol, shownColour().index, shownColour().hex].join()"),
+        "33,32,32,181818");
+    // Letters go to its digits, which are chosen as it opens, not to the tools
+    // they are shortcuts for
     prv_type(con, "12fe56");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(
         prv_js(con,
-               "[dev.palette()[32].toString(16), st.sprPalEdit, st.sprTool, st.palDirty]"
+               "[dev.palette()[32].toString(16), shownColour(), st.sprTool, st.palDirty]"
                ".join()"),
-        "12fe56,false,0,true");
+        "12fe56,,0,true");
 
     // The edit button: a value that is not six digits is not taken; Escape cancels
     prv_click_button(con, "sprColour:edit");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalEdit + ',' + st.sprPalEditTxt"), "true,12fe56");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownColour().hex"), "12fe56");
+    prv_tap(con, SDL_SCANCODE_END);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalEdit"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownColour().hex"), "12fe5");
+    prv_click_button(con, "colour:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownColour().hex"), "12fe5");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalEdit + ',' + dev.palette()[32].toString(16)"),
-                      "false,12fe56");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownColour(), dev.palette()[32].toString(16)].join()"),
+                      ",12fe56");
 
     // A stroke in colour 6 over colour 7, for the undo history
     (void)prv_js(con,
@@ -2694,21 +2717,34 @@ static void test_palette_editing(void)
     snprintf(code, sizeof(code), "gfx.sget(%d, %d)", hover_x, hover_y);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "6");
 
-    // The menu's Remove on colour 5: the colour before it is offered, a palette
-    // click picks another, and Enter removes it
+    // The menu's Remove on colour 5: the colour before it is offered, a press on
+    // the pop-up's own swatches or an arrow key picks another, and Enter removes it
     (void)prv_js(con, "st.sprCol = 5; globalThis.six = dev.palette()[6]; 0");
     prv_frames(con, 1);
     prv_click_button(con, "sprColour:more");
     prv_click_button(con, "sprColour:more:menu:0");
-    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.sprPalRemove)"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(shownRemoval())"),
                       "{\"index\":5,\"replacement\":4}");
-    prv_click_swatch(con, 5);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove.replacement"), "4");
-    prv_click_swatch(con, 9);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove.replacement"), "9");
+    prv_area(con, "colourGone:grid", pal);
+    prv_click(con, pal[0] + (5 * 24) + 4, pal[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().replacement"), "4");
+    prv_click(con, pal[0] + (8 * 24) + 4, pal[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().replacement"), "8");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().replacement"), "9");
+    // ... past the one removed, and no further than the palette goes
+    for (int idx = 0; idx < 4; ++idx) {
+        prv_tap(con, SDL_SCANCODE_LEFT);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().replacement"), "4");
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().replacement"), "4");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().replacement"), "16");
+    prv_click(con, pal[0] + (9 * 24) + 4, pal[1] + 4);
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[st.sprPalRemove, dev.paletteSize(), dev.palette()[5] === six, "
+                             "[shownRemoval(), dev.paletteSize(), dev.palette()[5] === six, "
                              "gfx.sget(0, 0), gfx.sget(1, 0), gfx.sget(2, 0), st.sprCol, "
                              "st.sprDirty, st.palDirty].join()"),
                       ",32,true,8,5,4,8,true,true");
@@ -2725,16 +2761,13 @@ static void test_palette_editing(void)
     prv_click_button(con, "sprColour:more");
     prv_click_button(con, "sprColour:more:menu:0");
     prv_frames(con, 1);
-    // ... not while the help lies over them
-    prv_tap(con, SDL_SCANCODE_F1);
-    prv_click_button(con, "sprPalRemoveOk");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalRemove !== null, dev.paletteSize()].join()"),
+    // ... and a press beside the pop-up is nothing's
+    prv_click(con, canvas[0] + 2, canvas[1] + 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownRemoval() !== null, dev.paletteSize()].join()"),
                       "true,32");
-    prv_tap(con, SDL_SCANCODE_F1);
-    prv_frames(con, 1);
-    prv_click_button(con, "sprPalRemoveCancel");
+    prv_click_button(con, "colourGone:cancel");
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[st.sprPalRemove, dev.paletteSize(), gfx.sheetData() === before]"
+                             "[shownRemoval(), dev.paletteSize(), gfx.sheetData() === before]"
                              ".join()"),
                       ",32,true");
     prv_click_button(con, "sprColour:add");
@@ -2742,9 +2775,9 @@ static void test_palette_editing(void)
     prv_click_button(con, "sprColour:more");
     prv_click_button(con, "sprColour:more:menu:0");
     prv_frames(con, 1);
-    prv_click_button(con, "sprPalRemoveOk");
+    prv_click_button(con, "colourGone:go");
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[st.sprPalRemove, dev.paletteSize(), gfx.sheetData() === before]"
+                             "[shownRemoval(), dev.paletteSize(), gfx.sheetData() === before]"
                              ".join()"),
                       ",32,true");
 
@@ -2753,13 +2786,13 @@ static void test_palette_editing(void)
     prv_frames(con, 1);
     prv_click_button(con, "sprColour:more");
     prv_click_button(con, "sprColour:more:menu:0");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove !== null"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval() !== null"), "true");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     (void)prv_js(con, "st.sprCol = 0, 0");
     prv_frames(con, 1);
     prv_click_button(con, "sprColour:more");
     prv_click_button(con, "sprColour:more:menu:0");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalRemove === null, dev.paletteSize()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownRemoval() === null, dev.paletteSize()].join()"),
                       "true,32");
     // ... its line is not one to press; Escape shuts the menu, and the tools keep their keys
     prv_tap(con, SDL_SCANCODE_E);
@@ -2779,6 +2812,136 @@ static void test_palette_editing(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.palDirty + ',' + st.sprDirty"), "false,false");
     DTR_ASSERT_EQ_STR(prv_js(con, "sys.readFile('sprites.hex').slice(0, 6)"), "080504");
 
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The colour picker: its square, its bar of hues, its sliders and its digits are one colour
+static void test_colour_picker(void)
+{
+    dtr_console_t *con   = prv_open();
+    const char    *shown = "shownColour().hex";
+    int            area[4];
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    (void)prv_js(con, "st.sprCol = 4; globalThis.was = dev.palette()[4]; 0");
+    prv_frames(con, 1);
+    // The pointer is hidden over the canvas, and back for the pop-up
+    prv_area(con, "sprCanvas", area);
+    prv_move(con, area[0] + (area[2] / 2), area[1] + (area[3] / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT(!con->mouse->visible);
+    prv_click_button(con, "sprColour:edit");
+    prv_frames(con, 1);
+    DTR_ASSERT(con->mouse->visible);
+
+    // Six digits are the colour at once, and the sliders follow
+    prv_type(con, "ff0000");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownColour().rgb.toString(16)"), "ff0000");
+    // The square: its lower left corner is black, its upper right one the hue itself
+    prv_area(con, "colour:square", area);
+    DTR_ASSERT_EQ_INT(area[2], 112);
+    prv_click(con, area[0], area[1] + 111);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "000000");
+    prv_click(con, area[0], area[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "ffffff");
+    // ... and black and white have not lost the hue. A drag stays in the square
+    prv_drag(con, area[0] + 50, area[1] + 50, area[0] + 300, area[1] - 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "ff0000");
+    // The bar: a third of the way down is green
+    prv_area(con, "colour:hue", area);
+    prv_click(con, area[0] + 4, area[1] + 37);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "06ff00");
+    // A slider: its right end is the most. Left and Right then take one step
+    prv_area(con, "colour:part2", area);
+    prv_click(con, area[0] + area[2] - 1, area[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "06ffff");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "06fffe");
+    // Tab goes from the digits through the sliders, and back round
+    prv_tap(con, SDL_SCANCODE_TAB);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "colour:hex");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_TAB);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "colour:part2");
+    // HSV: the same sliders are its hue, its strength and its brightness
+    prv_click_button(con, "colour:mode:1");
+    prv_area(con, "colour:part1", area);
+    prv_click(con, area[0], area[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "ffffff");
+    prv_area(con, "colour:part2", area);
+    prv_click(con, area[0], area[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "000000");
+
+    // Nothing has changed yet; CANCEL leaves it so
+    DTR_ASSERT_EQ_STR(prv_js(con, "[dev.palette()[4] === was, st.palDirty].join()"), "true,false");
+    prv_click_button(con, "colour:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownColour(), dev.palette()[4] === was].join()"), ",true");
+    // OK changes it. The sliders show what they showed
+    prv_click_button(con, "sprColour:edit");
+    prv_type(con, "204060");
+    prv_area(con, "colour:part1", area);
+    prv_click(con, area[0], area[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "606060");
+    prv_click_button(con, "colour:mode:0");
+    prv_click_button(con, "colour:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownColour(), dev.palette()[4].toString(16)].join()"),
+                      ",606060");
+    // Enter is OK's with no field that has the keys, and the tab behind took none of it
+    prv_click_button(con, "sprColour:edit");
+    prv_area(con, "colour:square", area);
+    prv_click(con, area[0], area[1]);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownColour(), dev.palette()[4].toString(16)].join()"),
+                      ",ffffff");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "false");
+
+    // The colour goes from the palette on disk under it: it closes, and so does the other
+    prv_click_button(con, "sprColour:edit");
+    (void)prv_js(con, "globalThis.all = dev.palette(); dev.setPalette(all.slice(0, 3)); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownColour(), tabAsk.tabAskOpen()].join()"), ",false");
+    (void)prv_js(con, "dev.setPalette(all); st.sprCol = 4; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownRemoval().index"), "4");
+    (void)prv_js(con, "dev.setPalette(all.slice(0, 3)); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownRemoval(), tabAsk.tabAskOpen()].join()"), ",false");
+    (void)prv_js(con, "dev.setPalette(all); 0");
+
+    // A question about a file comes first, with the pointer shown over the canvas;
+    // the colour mixed is there after it, and its digits have the keys
+    prv_frames(con, 1);
+    prv_click_button(con, "sprColour:edit");
+    prv_type(con, "123456");
+    (void)prv_js(con,
+                 "st.sfxDirty = true; globalThis.changes = ['sfx.json'];"
+                 "dev.fileChanges = () => changes.splice(0); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), shownColour().hex].join()"), "true,123456");
+    prv_tap(con, SDL_SCANCODE_K);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), shownColour().hex, uikit.focus()].join()"),
+                      "false,123456,colour:hex");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_area(con, "sprCanvas", area);
+    prv_move(con, area[0] + (area[2] / 2), area[1] + (area[3] / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT(!con->mouse->visible);
+    (void)prv_js(con, "st.sfxDirty = true; changes.push('sfx.json'); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "true");
+    DTR_ASSERT(con->mouse->visible);
+    prv_tap(con, SDL_SCANCODE_K);
+    prv_frames(con, 2);
+    DTR_ASSERT(!con->mouse->visible);
+
+    // Another tab drops it
+    prv_click_button(con, "sprColour:edit");
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownColour(), tabAsk.tabAskOpen()].join()"), ",false");
     prv_close(con);
     DTR_PASS();
 }
@@ -2841,6 +3004,10 @@ static void test_png_sheet_new_colors(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen() + ',' + dev.sheetNewColors()"),
                       "true,1193046,11259375");
     DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sget(2, 0) + ',' + (gfx.sget(0, 0) < 32)"), "5,true");
+    // ... not Enter or Esc, which may be meant for the code
+    prv_host_tap(host, SDL_SCANCODE_RETURN);
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen()"), "true");
     prv_host_tap(host, SDL_SCANCODE_N);
     DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen() + ',' + dev.paletteSize()"), "false,32");
 
@@ -3699,12 +3866,13 @@ static void test_problems(void)
     DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,0");
     prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemAt()"), "3");
-    // It leaves a prompt that had the keys
+    // A pop-up has the keys: F8 is not asked about under it
     prv_ctrl(con, SDL_SCANCODE_G);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoMode"), "true");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), problems.problemAt()].join()"), "true,3");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
     DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoMode"), "false");
 
     // The CONSOLE page: the line that names a place ends in a link to it
     prv_click_button(con, "panelPage:1");
@@ -4467,6 +4635,16 @@ static void test_close_asks_and_save_all(void)
     DTR_ASSERT(strncmp(prv_file("src/darkness.ts"), "abl", 3) == 0);
     DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// changed", 10) == 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "All saved");
+
+    // CANCEL has the keys first; Enter gives it, and is not the code's
+    prv_type(con, "q");
+    prv_ctrl(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "closeAsk:0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.closeAsk, st.openFiles.length, st.buf.length].join()"),
+                      ",2,2");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
 
     // D closes without saving
     prv_type(con, "q");
@@ -5742,7 +5920,7 @@ static void test_sheet_strip_hover(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "3");
     prv_tap(con, SDL_SCANCODE_N);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, String(sheetStrip.stripHover)].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), String(sheetStrip.stripHover)].join()"),
                       "true,null");
     prv_close(con);
     DTR_PASS();
@@ -5832,7 +6010,7 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sheetView].join()"), "true,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.sheetView].join()"), "true,false");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 2);
 
@@ -5980,7 +6158,7 @@ static void test_tool_buttons(void)
     prv_tap(con, SDL_SCANCODE_N);
     prv_frames(con, 2);
     prv_click_button(con, "sprTools:fill");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, st.sprTool].join()"), "true,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.sprTool].join()"), "true,1");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 2);
 
@@ -6553,7 +6731,8 @@ static void test_files_pane(void)
     prv_frames(con, 1);
     prv_ctrl(con, SDL_SCANCODE_G);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[String(uikit.focus()), st.gotoMode].join()"), "null,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), tabAsk.tabAskOpen()].join()"),
+                      "tabAsk:name,true");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     // The Esc that shuts the help is the help's: the tree keeps the keys
     prv_ctrl(con, SDL_SCANCODE_O);
@@ -8422,7 +8601,7 @@ static void test_sprite_palette_pane(void)
     (void)prv_js(con, code);
     prv_frames(con, 2);
     prv_click_button(con, "sprColour:add");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[dev.paletteSize(), st.sprPalEdit].join()"), "256,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[dev.paletteSize(), shownColour()].join()"), "256,");
     DTR_ASSERT(strstr(prv_js(con, "st.msg"), "256 colours") != NULL);
     // An added colour is scrolled to
     snprintf(code, sizeof(code), "%s(64), st.sprCol = 2, st.sprPalScrollY = 0, 0", resize);
@@ -8430,7 +8609,7 @@ static void test_sprite_palette_pane(void)
     prv_frames(con, 2);
     prv_click_button(con, "sprColour:add");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprPalEdit].join()"), "64,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, shownColour().index].join()"), "64,64");
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "(() => { const row = 16 - st.sprPalScrollY; "
                              "return row >= 0 && (row + 1) * 26 <= areas.sprPal.h; })()"),
@@ -10014,7 +10193,8 @@ static void test_sprite_two_colours(void)
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprGoto, gfx.sheetData() === before].join()"), "false,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), gfx.sheetData() === before].join()"),
+                      "false,true");
 
     // The select tool is the left button's, and the eraser is one with either
     prv_tap(con, SDL_SCANCODE_S);
@@ -10108,7 +10288,7 @@ static void test_sprite_two_colours(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "false");
 
     // A colour removed renumbers both
-    (void)prv_js(con, "st.sprCol = 4; st.sprColR = 9; st.sprPalRemove = null; 0");
+    (void)prv_js(con, "st.sprCol = 4; st.sprColR = 9; 0");
     prv_frames(con, 1);
     prv_click_button(con, "sprColour:more");
     prv_click_button(con, "sprColour:more:menu:0");
@@ -10535,6 +10715,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_sprite_content_layer);
     DTR_RUN_TEST(test_palette_editing);
+    DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_cart_json_edit);
     DTR_RUN_TEST(test_settings_screen);

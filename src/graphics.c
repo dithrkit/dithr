@@ -4025,6 +4025,14 @@ static void prv_flip_layered(const uint8_t  *src,
     }
 }
 
+/** The overlay's colours in the flip's byte order; a number that has none stays 0 */
+static void prv_overlay_lut(const dtr_graphics_t *overlay, uint32_t *ovl, bool argb)
+{
+    for (int32_t idx = 1; idx < overlay->palette_count; ++idx) {
+        ovl[idx] = argb ? prv_rgba_to_argb(overlay->colors[idx]) : overlay->colors[idx];
+    }
+}
+
 /**
  * \brief           The palette flip, into either byte order
  * \param[in]       argb  true for 0xAARRGGBB, false for 0xRRGGBBAA
@@ -4050,9 +4058,7 @@ static void prv_flip(dtr_graphics_t *gfx, uint32_t *dst, bool argb)
         gfx->overlay->height == gfx->height) {
         uint32_t ovl[CONSOLE_PALETTE_SIZE] = {0};
 
-        for (idx = 1; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
-            ovl[idx] = argb ? prv_rgba_to_argb(OVERLAY_COLORS[idx]) : OVERLAY_COLORS[idx];
-        }
+        prv_overlay_lut(gfx->overlay, ovl, argb);
         prv_flip_layered(src, gfx->overlay->framebuffer, dst, lut, ovl, total);
         return;
     }
@@ -4061,9 +4067,7 @@ static void prv_flip(dtr_graphics_t *gfx, uint32_t *dst, bool argb)
     if (gfx->overlay_used) {
         uint32_t ovl[CONSOLE_PALETTE_SIZE] = {0};
 
-        for (idx = 1; idx < DTR_OVERLAY_COLOR_COUNT; ++idx) {
-            ovl[idx] = argb ? prv_rgba_to_argb(OVERLAY_COLORS[idx]) : OVERLAY_COLORS[idx];
-        }
+        prv_overlay_lut(gfx->overlay, ovl, argb);
         prv_overlay_draw(gfx->overlay, dst, ovl);
     }
 }
@@ -4117,6 +4121,24 @@ dtr_graphics_t *dtr_gfx_overlay(dtr_graphics_t *gfx)
         gfx->overlay_used = true;
     }
     return overlay;
+}
+
+bool dtr_gfx_overlay_colors(dtr_graphics_t *gfx, const uint32_t *rgb, int32_t count)
+{
+    dtr_graphics_t *overlay;
+
+    if (count < 0 || count > DTR_OVERLAY_EXTRA_MAX || (rgb == NULL && count > 0)) {
+        return false;
+    }
+    overlay = dtr_gfx_overlay(gfx);
+    if (overlay == NULL) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        overlay->colors[DTR_OVERLAY_COLOR_COUNT + idx] = ((rgb[idx] & 0xFFFFFFu) << 8) | 0xFFu;
+    }
+    overlay->palette_count = DTR_OVERLAY_COLOR_COUNT + count;
+    return true;
 }
 
 void dtr_gfx_overlay_clear(dtr_graphics_t *gfx)
