@@ -12,6 +12,7 @@ import { TAB_CODE } from './config.js';
 import { openFile } from './buffer.js';
 import { consoleEntries, consoleStamp, placeOf } from './console_panel.js';
 import { fileExists, normalPath } from './fileio.js';
+import { filesFocused } from './files_pane.js';
 import { clamp, ensureVisible, resetBlink, snapCol, status } from './helpers.js';
 import * as kit from './uikit/index.js';
 
@@ -93,9 +94,10 @@ export function goToPlace(msg: DevMessage): boolean {
     st.activeTab = TAB_CODE;
     mouse.show();
     st.helpOverlay = false;
-    st.brMode = false;
     st.findMode = false;
     st.gotoMode = false;
+    // ... and the keys, if the tree of files had them
+    if (filesFocused()) kit.setFocus(null);
     openFile(path);
     if (st.fname !== path) return false;
     if (msg.line) {

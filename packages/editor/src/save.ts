@@ -12,6 +12,7 @@
 
 import { fileExists, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
+import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import {
     CH,
@@ -453,6 +454,8 @@ function reloadCode(idx: number): void {
 
 /** Take in project files changed on disk. */
 function onFilesChanged(paths: string[]): void {
+    // The tree of files may have one more, or one fewer
+    if (paths.length > 0) filesChanged();
     for (const path of paths) {
         // Its editor section holds the settings shared with the project
         if (normalPath(path) === 'cart.json') {

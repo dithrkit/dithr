@@ -350,6 +350,7 @@ reference.
 | `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
+| `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
 | `dev.gameStats()`                    | The game's frames over its last second, and the uncaught error that stopped its code, if one did    |
@@ -446,9 +447,19 @@ The editor's screen is its shell around the tab shown
   PROBLEMS); or the game's code threw (the error, a link to the place its
   stack names first, and RESTART). The tab's label carries a green mark
   while the game plays and a red one for the last two.
+- **The code tab** (`layout.ts`'s `codeShell`) is the FILES pane, then the
+  open files' tabs over the code. The pane (`files_pane.ts`) is the
+  project's folders and files as a tree, without the folders tools fill
+  (`node_modules`, `build`, `dist`) and names that start with a dot. It is
+  read from disk a folder at a time (`dev.listFolder`) when the tab is shown,
+  when the project's files change, after the editor writes one and on
+  Ctrl+O, not every frame. A press opens a file or shuts a folder. Ctrl+O
+  gives the tree the keys (`kit.setFocus('files')`); while a control of the
+  kit has them the code takes none, and a press in the code takes them back.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
+[the code tab's FILES pane](editor-redesign/code-1.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
