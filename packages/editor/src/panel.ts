@@ -69,6 +69,12 @@ export function syncPanel(): void {
     st.statusEndW = STATUS_END_W + countsWidth();
 }
 
+/** Open the panel on PROBLEMS. */
+export function showProblems(): void {
+    st.panelOpen = true;
+    st.panelPage = PAGE_PROBLEMS;
+}
+
 /** Mod+J opens and shuts the panel. True when it took this frame's keys. */
 export function updatePanelKeys(): boolean {
     if (!modKey() || !key.btnp(key.J)) return false;
@@ -179,12 +185,8 @@ function drawCounts(rect: DithrRect, disabled: boolean): void {
         pen += kit.MARK_W + 2 + kit.textW(String(count)) + COUNT_PAD;
     }
     if (!res.pressed) return;
-    if (st.panelOpen && st.panelPage === PAGE_PROBLEMS) {
-        st.panelOpen = false;
-    } else {
-        st.panelOpen = true;
-        st.panelPage = PAGE_PROBLEMS;
-    }
+    if (st.panelOpen && st.panelPage === PAGE_PROBLEMS) st.panelOpen = false;
+    else showProblems();
 }
 
 /** Draw the right end of the status bar: the counts of problems, and the PANEL button. */

@@ -16,6 +16,14 @@ interface DevGameView {
     zoom: number;
 }
 
+/** How the game is doing. */
+interface DevGameStats {
+    /** Its frames over the last whole second of them; 0 in its first second. */
+    fps: number;
+    /** The message, then the stack, of the uncaught error that stopped its code; null while it runs. */
+    error: string | null;
+}
+
 /** A rectangle in whole desktop coordinates. */
 interface DevRect {
     x: number;
@@ -107,6 +115,8 @@ declare const dev: {
     playing(): boolean;
     /** Whether the game has the keyboard. */
     gameFocused(): boolean;
+    /** How the game is doing, or null when no game is playing. */
+    gameStats(): DevGameStats | null;
     /**
      * Reserve the game's panel, in editor pixels. scale 0 fits the panel; n
      * shows exactly n physical pixels per game pixel, cropped to the panel.

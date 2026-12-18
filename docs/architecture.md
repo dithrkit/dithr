@@ -352,6 +352,7 @@ reference.
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
+| `dev.gameStats()`                    | The game's frames over its last second, and the uncaught error that stopped its code, if one did    |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
 | `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                |
 | `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                   |
@@ -437,11 +438,20 @@ The editor's screen is its shell around the tab shown
   press on one, or F8 and Shift+F8 from any tab, shows the code tab with the
   file open at the line and column.
 - **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
-  STOP, the scale and POP OUT, and the rest of the tab for the game.
+  STOP, RESTART, the scale, the game's frames a second and POP OUT, and the
+  rest of the tab for the game. When no game shows there, the room says why
+  (`gameState`), with one button: nothing plays (PLAY); the last F5 found
+  errors in the build and played nothing, so that the build before it is not
+  taken for this one (the first error with a link to its place, and SHOW
+  PROBLEMS); or the game's code threw (the error, a link to the place its
+  stack names first, and RESTART). The tab's label carries a green mark
+  while the game plays and a red one for the last two.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
-[the panel on PROBLEMS](editor-redesign/shell-2.png)
-and [the GAME tab](editor-redesign/shell-1-game.png).
+[the panel on PROBLEMS](editor-redesign/shell-2.png),
+[the GAME tab](editor-redesign/shell-1-game.png),
+[a game that did not start](editor-redesign/shell-3-not-started.png)
+and [a game that threw](editor-redesign/shell-3-threw.png).
 
 The host only learns the rect the game has, through `dev.gameView`. On every
 other tab, and while help or the settings lie over the GAME tab, the editor

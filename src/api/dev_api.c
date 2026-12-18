@@ -279,6 +279,37 @@ js_dev_game_focused(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 }
 
 // ------------------------------------------------------------------
+// dev.gameStats() — how the game is doing
+// ------------------------------------------------------------------
+
+/*
+ * { fps, error }, or null when no game is playing. fps is the game's frames
+ * over the last whole second of them, 0 in its first second; error is the
+ * message of the uncaught error that stopped its code, or null while it runs.
+ */
+static JSValue
+js_dev_game_stats(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *game = dtr_host_game(prv_host(ctx));
+    JSValue              out;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (game == NULL) {
+        return JS_NULL;
+    }
+    out = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, out, "fps", JS_NewFloat64(ctx, (double)game->fps_run));
+    if (game->runtime != NULL && game->runtime->error_active) {
+        JS_SetPropertyStr(ctx, out, "error", JS_NewString(ctx, game->runtime->error_msg));
+    } else {
+        JS_SetPropertyStr(ctx, out, "error", JS_NULL);
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------
 // dev.gameView(x, y, w, h, scale?) — the game's panel
 // ------------------------------------------------------------------
 
@@ -630,6 +661,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),
     JS_CFUNC_DEF("gameFocused", 0, js_dev_game_focused),
+    JS_CFUNC_DEF("gameStats", 0, js_dev_game_stats),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),
     JS_CFUNC_DEF("gameWindow", 1, js_dev_game_window),

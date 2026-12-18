@@ -10,7 +10,8 @@
 import { st } from './state.js';
 import { askCommand } from './commands.js';
 import { TAB_CODE, TAB_GAME, TAB_NAMES } from './config.js';
-import { PLAYING_MARK } from './game.js';
+import { FAILED_MARK, PLAYING_MARK, gameState } from './game.js';
+import type { GameState } from './game.js';
 import { MOD_NAME } from './helpers.js';
 import { tabBar } from './layout.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
@@ -23,6 +24,21 @@ const BAR_GAP = 2;
 function unsaved(): boolean[] {
     const code = st.dirty || st.openFiles.some((file, at) => at !== st.fileIdx && file.dirty);
     return [code, st.sprDirty || st.flagsDirty, st.mapDirty, st.sfxDirty, st.musDirty, false];
+}
+
+/** The mark the GAME tab's label carries, and its tip: the game plays, or it failed. */
+function gameMark(state: GameState): Partial<kit.Tab> {
+    if (state === 'playing')
+        return { mark: PLAYING_MARK, markKind: 'good', tip: 'The game is playing' };
+    if (state === 'threw')
+        return { mark: FAILED_MARK, markKind: 'error', tip: 'The game stopped on an error' };
+    if (state === 'notStarted')
+        return {
+            mark: FAILED_MARK,
+            markKind: 'error',
+            tip: 'The game did not start: the build has errors',
+        };
+    return {};
 }
 
 /** Show a tab. */
@@ -42,7 +58,7 @@ export function drawTopBar(): void {
     const dirty = unsaved();
     // SAVE saves the file shown, of the code tab's files
     const canSave = st.activeTab === TAB_CODE ? st.dirty : dirty[st.activeTab];
-    const playing = dev.playing();
+    const game = gameState();
 
     kit.fill(bar, kit.theme.bar);
 
@@ -50,9 +66,7 @@ export function drawTopBar(): void {
         label: `${at + 1}:${name}`,
         dot: dirty[at],
         key: `${MOD_NAME}+${at + 1}`,
-        ...(at === TAB_GAME && playing
-            ? { mark: PLAYING_MARK, markKind: 'good' as const, tip: 'The game is playing' }
-            : {}),
+        ...(at === TAB_GAME ? gameMark(game) : {}),
     }));
     const tabsRect = { x: bar.x, y: bar.y, w: kit.tabsW(items), h: bar.h };
     const picked = kit.tabs('tab', tabsRect, items, st.activeTab, {
