@@ -1,8 +1,22 @@
 // ─── Editing cart.json in place ──────────────────────────────────────────────
 //
 // The editor writes its shared settings into the editor section of the
-// project's cart.json. A person wrote that file, so only the value that
-// changes is touched: the rest keeps its spacing, its order and its lines.
+// project's cart.json, and the new path of a file it names when that is moved.
+// A person wrote that file, so only the value that changes is touched: the
+// rest keeps its spacing, its order and its lines.
+
+/** A step into a value: the key of an object's member, or a place in a list. */
+export type Step = string | number;
+
+/** Where a value lies, and what is in it. */
+interface Value {
+    start: number;
+    end: number;
+    /** Its members, when it is an object. */
+    object?: JsonObject;
+    /** What it lists, when it is a list. */
+    items?: Value[];
+}
 
 /** A member of an object: where its key starts and its value lies. */
 interface Member {
@@ -12,6 +26,8 @@ interface Member {
     valueEnd: number;
     /** The value's members, when the value is an object. */
     object?: JsonObject;
+    /** What the value lists, when it is a list. */
+    items?: Value[];
 }
 
 /** An object: where its braces are, and its members in order. */
@@ -42,7 +58,7 @@ class Scanner {
     }
 
     /** A value from here: where it lies, and its members if it is an object. */
-    value(): { start: number; end: number; object?: JsonObject } {
+    value(): Value {
         this.skipSpace();
         const start = this.pos;
         const ch = this.text[this.pos];
@@ -50,8 +66,11 @@ class Scanner {
             const object = this.object();
             return { start, end: this.pos, object };
         }
-        if (ch === '[') this.array();
-        else if (ch === '"') this.string();
+        if (ch === '[') {
+            const items = this.array();
+            return { start, end: this.pos, items };
+        }
+        if (ch === '"') this.string();
         else
             while (this.pos < this.text.length && !`,}]${SPACE}`.includes(this.text[this.pos]))
                 this.pos++;
@@ -75,6 +94,7 @@ class Scanner {
                 valueStart: value.start,
                 valueEnd: value.end,
                 object: value.object,
+                items: value.items,
             });
             this.skipSpace();
             if (this.text[this.pos] === ',') {
@@ -86,16 +106,18 @@ class Scanner {
         return { open, close: this.pos - 1, members };
     }
 
-    array(): void {
+    array(): Value[] {
+        const items: Value[] = [];
         this.pos++;
         this.skipSpace();
         while (this.text[this.pos] !== ']') {
-            this.value();
+            items.push(this.value());
             this.skipSpace();
             if (this.text[this.pos] === ',') this.pos++;
             this.skipSpace();
         }
         this.pos++;
+        return items;
     }
 }
 
@@ -128,11 +150,8 @@ function append(text: string, object: JsonObject, member: string): string {
     );
 }
 
-/**
- * Set editor.<key> to a number in the text of a cart.json, changing nothing
- * else in it. Null when the text is not a JSON object.
- */
-export function setEditorNumber(text: string, key: string, value: number): string | null {
+/** The object the text of a JSON file is, or null when it is not one. */
+function rootOf(text: string): JsonObject | null {
     let parsed: unknown;
     try {
         parsed = JSON.parse(text);
@@ -140,8 +159,69 @@ export function setEditorNumber(text: string, key: string, value: number): strin
         return null;
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    return new Scanner(text).value().object ?? null;
+}
 
-    const root = new Scanner(text).value().object;
+/** The value some steps into an object, or null when it has none there. */
+function valueAt(root: JsonObject, steps: Step[]): Value | null {
+    let at: Value = { start: root.open, end: root.close + 1, object: root };
+
+    for (const step of steps) {
+        if (typeof step === 'number') {
+            const item = at.items?.[step];
+            if (!item) return null;
+            at = item;
+            continue;
+        }
+        const member = at.object && memberOf(at.object, step);
+        if (!member) return null;
+        at = {
+            start: member.valueStart,
+            end: member.valueEnd,
+            object: member.object,
+            items: member.items,
+        };
+    }
+    return at;
+}
+
+/** The line and the column, from 1, of the value some steps into a JSON text; its start if none is there. */
+export function placeIn(text: string, steps: Step[]): { line: number; col: number } {
+    const root = rootOf(text);
+    const before = text.slice(0, (root && valueAt(root, steps)?.start) ?? 0);
+
+    return {
+        line: before.split('\n').length,
+        col: before.length - before.lastIndexOf('\n'),
+    };
+}
+
+/**
+ * Set the path that a cart.json has some steps in, `['sprites', 'sheet']` or
+ * `['maps', 1]`, changing nothing else in it. One it does not have is added.
+ * Null when the text is not a JSON object, or there is no place for it.
+ */
+export function setPath(text: string, steps: Step[], path: string): string | null {
+    const root = rootOf(text);
+    if (!root) return null;
+    const value = JSON.stringify(path);
+    const old = valueAt(root, steps);
+    if (old) return splice(text, old.start, old.end, value);
+
+    const [section, name] = steps;
+    if (section === 'maps') return setMaps(text, [path]);
+    const member = `${JSON.stringify(name)}: ${value}`;
+    const inside = valueAt(root, [section]);
+    if (!inside) return append(text, root, `${JSON.stringify(section)}: { ${member} }`);
+    return inside.object ? append(text, inside.object, member) : null;
+}
+
+/**
+ * Set editor.<key> to a number in the text of a cart.json, changing nothing
+ * else in it. Null when the text is not a JSON object.
+ */
+export function setEditorNumber(text: string, key: string, value: number): string | null {
+    const root = rootOf(text);
     if (!root) return null;
     const number = String(value);
     const editor = memberOf(root, 'editor');
@@ -164,15 +244,7 @@ export function setEditorNumber(text: string, key: string, value: number): strin
  * else in it. Null when the text is not a JSON object.
  */
 export function setMaps(text: string, paths: string[]): string | null {
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(text);
-    } catch {
-        return null;
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-
-    const root = new Scanner(text).value().object;
+    const root = rootOf(text);
     if (!root) return null;
     const list = JSON.stringify(paths);
     const maps = memberOf(root, 'maps');

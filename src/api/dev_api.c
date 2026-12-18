@@ -177,16 +177,27 @@ js_dev_sheet_new_colors(JSContext *ctx, JSValueConst this_val, int argc, JSValue
 }
 
 // ------------------------------------------------------------------
-// dev.loadSheet() — read the project's sprite sheet again, as it changed on disk
+// dev.loadSheet(path?) — read the project's sprite sheet again, as it changed on disk, from
+// path when cart.json names another file for it now
 // ------------------------------------------------------------------
 
 static JSValue
 js_dev_load_sheet(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    const char *path;
+    bool        loaded;
+
     (void)this_val;
-    (void)argc;
-    (void)argv;
-    return JS_NewBool(ctx, dtr_console_reload_sheet(dtr_api_get_console(ctx)));
+    path = NULL;
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        path = JS_ToCString(ctx, argv[0]);
+        if (path == NULL) {
+            return JS_EXCEPTION;
+        }
+    }
+    loaded = dtr_console_reload_sheet(dtr_api_get_console(ctx), path);
+    JS_FreeCString(ctx, path);
+    return JS_NewBool(ctx, loaded);
 }
 
 // dev.loadMap(path, slot?) — replace the map in a slot (the first) with the project file,
@@ -521,6 +532,243 @@ static JSValue js_dev_copy_file(JSContext *ctx, JSValueConst this_val, int argc,
 {
     (void)this_val;
     return prv_file_to(ctx, argc, argv, false);
+}
+
+// ------------------------------------------------------------------
+// dev.makeFolder(path), dev.moveFolder(from, to), dev.deleteFolder(path)
+// ------------------------------------------------------------------
+
+/**
+ * \brief           Where a folder that may be made, moved or deleted is on disk
+ *
+ * No name in it starts with a dot (.git, .dithr, and "." itself) or is empty:
+ * the project's own folder is never one.
+ */
+static bool prv_folder_path(const dtr_console_t *con, const char *rel, char *full, size_t size)
+{
+    bool fresh = true;
+
+    if (con->cart == NULL || dtr_cart_fs_is_archive(con->cart) || rel == NULL) {
+        return false;
+    }
+    for (const char *pos = rel; *pos != '\0'; ++pos) {
+        bool sep = *pos == '/' || *pos == '\\';
+
+        if (fresh && (sep || *pos == '.')) {
+            return false;
+        }
+        fresh = sep;
+    }
+    return !fresh &&
+           dtr_cart_fs_resolve_for(con->cart, rel, DTR_CART_FS_WRITE, con->is_editor, full, size);
+}
+
+static bool prv_is_folder(const char *full)
+{
+    SDL_PathInfo info;
+
+    return SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_DIRECTORY;
+}
+
+/** Whether a new folder can be put at \p full: nothing is there, and the folder it is to be in is
+ */
+static bool prv_folder_free(const char *full)
+{
+    char  parent[1024];
+    char *cut;
+
+    if (SDL_GetPathInfo(full, NULL) || dtr_cart_fs_is_link(full)) {
+        return false;
+    }
+    (void)SDL_strlcpy(parent, full, sizeof(parent));
+    cut = SDL_strrchr(parent, '/');
+    if (cut == NULL) {
+        return true; // in the working folder
+    }
+    *cut = '\0';
+    return parent[0] == '\0' || prv_is_folder(parent);
+}
+
+// Make a folder in one that is there. false when something has the name or it cannot be
+static JSValue
+js_dev_make_folder(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *rel;
+    char        full[1024];
+    bool        done;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_FALSE;
+    }
+    rel = JS_ToCString(ctx, argv[0]);
+    if (rel == NULL) {
+        return JS_EXCEPTION;
+    }
+    done = prv_folder_path(dtr_api_get_console(ctx), rel, full, sizeof(full)) &&
+           prv_folder_free(full) && SDL_CreateDirectory(full);
+    JS_FreeCString(ctx, rel);
+    return JS_NewBool(ctx, done);
+}
+
+/*
+ * Put a folder somewhere else, with all that is in it. false when from is not a
+ * folder, something is at to, or to's folder is not there or is in from. Not
+ * told to the editor as a change on disk.
+ */
+static JSValue
+js_dev_move_folder(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+    const char    *from;
+    const char    *dest;
+    char           from_full[1024];
+    char           dest_full[1024];
+    bool           done;
+
+    (void)this_val;
+    if (argc < 2) {
+        return JS_FALSE;
+    }
+    from = JS_ToCString(ctx, argv[0]);
+    if (from == NULL) {
+        return JS_EXCEPTION;
+    }
+    dest = JS_ToCString(ctx, argv[1]);
+    if (dest == NULL) {
+        JS_FreeCString(ctx, from);
+        return JS_EXCEPTION;
+    }
+    // The disk refuses a folder put inside itself
+    done = prv_folder_path(con, from, from_full, sizeof(from_full)) &&
+           prv_folder_path(con, dest, dest_full, sizeof(dest_full)) && prv_is_folder(from_full) &&
+           prv_folder_free(dest_full) && SDL_RenamePath(from_full, dest_full);
+    if (done) {
+        dtr_host_moved(con->host, con, from, dest);
+    }
+    JS_FreeCString(ctx, from);
+    JS_FreeCString(ctx, dest);
+    return JS_NewBool(ctx, done);
+}
+
+/** Everything in a folder, each folder before what is in it */
+typedef struct prv_tree {
+    char  **paths;
+    int32_t count;
+    int32_t cap;
+    int32_t depth;
+    bool    failed;
+} prv_tree_t;
+
+/** \brief          Deepest folder deleted: more is not a project's */
+#define PRV_TREE_MAX_DEPTH 32
+
+static bool prv_tree_add(prv_tree_t *tree, const char *path)
+{
+    if (tree->count == tree->cap) {
+        int32_t cap   = tree->cap > 0 ? tree->cap * 2 : 64;
+        char  **grown = DTR_REALLOC((void *)tree->paths, (size_t)cap * sizeof(*grown));
+
+        if (grown == NULL) {
+            return false;
+        }
+        tree->paths = grown;
+        tree->cap   = cap;
+    }
+    tree->paths[tree->count] = SDL_strdup(path);
+    if (tree->paths[tree->count] == NULL) {
+        return false;
+    }
+    ++tree->count;
+    return true;
+}
+
+static SDL_EnumerationResult SDLCALL prv_tree_cb(void       *userdata,
+                                                 const char *dirname,
+                                                 const char *fname)
+{
+    prv_tree_t *tree = (prv_tree_t *)userdata;
+    char        full[1024];
+
+    if (SDL_snprintf(full, sizeof(full), "%s%s", dirname, fname) >= (int)sizeof(full) ||
+        !prv_tree_add(tree, full)) {
+        tree->failed = true;
+        return SDL_ENUM_FAILURE;
+    }
+    // A link is deleted itself: what it leads to is not the project's
+    if (dtr_cart_fs_is_link(full) || !prv_is_folder(full)) {
+        return SDL_ENUM_CONTINUE;
+    }
+    if (tree->depth >= PRV_TREE_MAX_DEPTH) {
+        tree->failed = true;
+        return SDL_ENUM_FAILURE;
+    }
+    ++tree->depth;
+    if (!SDL_EnumerateDirectory(full, prv_tree_cb, tree)) {
+        tree->failed = true;
+    }
+    --tree->depth;
+    return tree->failed ? SDL_ENUM_FAILURE : SDL_ENUM_CONTINUE;
+}
+
+/*
+ * Delete a folder and all that is in it. It is listed whole first: if that
+ * cannot be done nothing is deleted. false when something is left.
+ */
+static bool prv_delete_tree(dtr_console_t *con, const char *full, const char *rel)
+{
+    prv_tree_t tree;
+    size_t     full_len;
+    bool       listed;
+    bool       done;
+
+    SDL_zero(tree);
+    full_len = SDL_strlen(full);
+    listed   = prv_tree_add(&tree, full) && SDL_EnumerateDirectory(full, prv_tree_cb, &tree) &&
+               !tree.failed;
+    done     = listed;
+    // What is in a folder goes before the folder
+    for (int32_t idx = tree.count - 1; idx >= 0; --idx) {
+        char *path = tree.paths[idx];
+
+        if (listed) {
+            char was[1024];
+
+            if (!SDL_RemovePath(path)) {
+                done = false;
+            }
+            // Not a change on disk to tell the editor about, nor a game's to reload for
+            if (SDL_snprintf(was, sizeof(was), "%s%s", rel, path + full_len) < (int)sizeof(was)) {
+                dtr_host_wrote(con->host, con, was);
+            }
+            dtr_console_wrote(con, path);
+        }
+        SDL_free(path);
+    }
+    DTR_FREE((void *)tree.paths);
+    return done;
+}
+
+static JSValue
+js_dev_delete_folder(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+    const char    *rel;
+    char           full[1024];
+    bool           done;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_FALSE;
+    }
+    rel = JS_ToCString(ctx, argv[0]);
+    if (rel == NULL) {
+        return JS_EXCEPTION;
+    }
+    done = prv_folder_path(con, rel, full, sizeof(full)) && prv_is_folder(full) &&
+           prv_delete_tree(con, full, rel);
+    JS_FreeCString(ctx, rel);
+    return JS_NewBool(ctx, done);
 }
 
 // ------------------------------------------------------------------
@@ -899,7 +1147,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadPalette", 1, js_dev_load_palette),
     JS_CFUNC_DEF("removeColor", 2, js_dev_remove_color),
     JS_CFUNC_DEF("sheetNewColors", 0, js_dev_sheet_new_colors),
-    JS_CFUNC_DEF("loadSheet", 0, js_dev_load_sheet),
+    JS_CFUNC_DEF("loadSheet", 1, js_dev_load_sheet),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
@@ -910,6 +1158,9 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),
     JS_CFUNC_DEF("moveFile", 2, js_dev_move_file),
     JS_CFUNC_DEF("copyFile", 2, js_dev_copy_file),
+    JS_CFUNC_DEF("makeFolder", 1, js_dev_make_folder),
+    JS_CFUNC_DEF("moveFolder", 2, js_dev_move_folder),
+    JS_CFUNC_DEF("deleteFolder", 1, js_dev_delete_folder),
     JS_CFUNC_DEF("play", 0, js_dev_play),
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),

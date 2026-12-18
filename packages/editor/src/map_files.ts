@@ -20,7 +20,7 @@ import {
 import { pushAsset } from './live.js';
 import { clearMapHistory, saveMapToDisk, settleMap } from './map_editor.js';
 import { files } from './project.js';
-import { checkFiles, hasConflict } from './save.js';
+import { checkFiles, hasConflict, wasDeleted } from './save.js';
 import { st } from './state.js';
 import { clearUnloaded, refuseSave } from './unloaded.js';
 
@@ -92,7 +92,10 @@ function putAway(): boolean {
     checkFiles(true);
     const file = currentLevelFile();
     if (file !== null && hasConflict(file)) return false;
-    if (!st.mapDirty && (file === null || readText(file) !== undefined)) return true;
+    // With no edits a file is made only for a map that never had one
+    if (!st.mapDirty && (file === null || readText(file) !== undefined || wasDeleted(file))) {
+        return true;
+    }
     return saveMapToDisk(true);
 }
 

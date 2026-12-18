@@ -347,7 +347,7 @@ reference.
 | `dev.loadPalette(text)`              | Replace the palette with `palette.hex` text                                                         |
 | `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too        |
 | `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
-| `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
+| `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
@@ -357,6 +357,9 @@ reference.
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
 | `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |
+| `dev.makeFolder(path)`               | Make a folder in one that is there                                                                  |
+| `dev.moveFolder(from, to)`           | Put a project folder somewhere else, with all that is in it; `false` if `to` is there               |
+| `dev.deleteFolder(path)`             | Delete a project folder and all that is in it; a link in it goes, not what it leads to              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
 | `dev.gameStats()`                    | The game's frames over its last second, and the uncaught error that stopped its code, if one did    |
@@ -441,7 +444,9 @@ The editor's screen is its shell around the tab shown
   `.dithr/editor.json`.
 - **Problems** (`problems.ts`) are the errors and warnings among the
   console's `build` and `types` messages, so a new build or check replaces
-  the last one's. The PROBLEMS page lists each with its place and its text. A
+  the last one's, after one for each file that `cart.json` names and the
+  project does not have (`missingFiles` in `cart_files.ts`, looked at when a
+  file changes). The PROBLEMS page lists each with its place and its text. A
   press on one, or F8 and Shift+F8 from any tab, shows the code tab with the
   file open at the line and column.
 - **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
@@ -469,11 +474,20 @@ The editor's screen is its shell around the tab shown
   project's personal settings. Ctrl+O
   gives the tree the keys (`kit.setFocus('files')`); while a control of the
   kit has them the code takes none, and a press in the code takes them back.
-  `+ NEW` under the tree and the three dots at the pane's head make, rename, duplicate and delete files
-  (`file_ops.ts`): a name is asked for in a pop-up, a delete in a question,
-  and the cart's own files (`fixedFile`) keep their names. A file is renamed
-  and copied by the engine (`dev.moveFile`, `dev.copyFile`), its bytes as
-  they are, and neither is a change on disk to ask about.
+  `+ NEW` under the tree, the three dots at the pane's head and a row dragged
+  onto a folder make, rename, duplicate, move and delete files and folders
+  (`file_ops.ts`): a name or a folder is asked for in a pop-up, a delete in a
+  question. They are about the row chosen: the one the keys are on, else the
+  folder last pressed, else the file shown. The engine does it on disk, the
+  bytes as they are, and none of it is a change on disk to ask about.
+  `relocate` is the one way to another path: it moves the file or folder,
+  gives `cart.json` the new path of each file it names (`setPath` in
+  `json_edit.ts` changes that value alone), and then the open files, the edits
+  kept in `.dithr` and the open folders. If `cart.json` cannot be written the
+  move is taken back.
+  `cart_files.ts` knows which files are the cart's own, what each is and what
+  stops working without it: for those questions, and for PROBLEMS, which lists
+  the ones that are not there.
   The SEARCH pane (`search_pane.ts`) looks for its field's text in every
   text file of the tree: an open file as the editor has it, the others as
   on disk, read once and kept until a file changes. It searches a few
@@ -559,6 +573,11 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
 [the code tab's FILES pane](editor-redesign/code-1.png),
 [a new file's name](editor-redesign/code-2.png),
+[+ NEW with a folder chosen](editor-redesign/files-1.png),
+[a file dragged onto a folder](editor-redesign/files-2.png),
+[moving a map](editor-redesign/files-3.png),
+[deleting a folder](editor-redesign/files-4.png),
+[files that are missing](editor-redesign/files-5.png),
 [the SEARCH pane](editor-redesign/code-4.png),
 [replacing in it](editor-redesign/code-5.png),
 [the sprite tab](editor-redesign/sprites-1.png),

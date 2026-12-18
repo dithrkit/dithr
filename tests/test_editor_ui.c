@@ -70,68 +70,6 @@ static const char *const SOURCE = "// score keeper\n"
                                   "    score = 0;\n"
                                   "}";
 
-// Files the editor can leave in the cart folder
-static const char *const CART_FILES[] = {
-    "cart.json",
-    "dist/main.js",
-    "src/main.ts",
-    "src/darkness.ts",
-    ".dithr/editor.json",
-    ".dithr/unsaved-sfx.json",
-    ".dithr/asset-unsaved-sfx.json",
-    ".dithr/asset-unsaved-music.json",
-    ".dithr/asset-unsaved-map.json",
-    ".dithr/asset-unsaved-sprites.hex",
-    ".dithr/asset-unsaved-flags.hex",
-    ".dithr/unsaved-src-main.ts",
-    ".dithr/unsaved-src-darkness.ts",
-    "node_modules/dep.js",
-    "node_modules",
-    ".hidden/h.txt",
-    ".hidden",
-    "notes/a.txt",
-    "notes/b.txt",
-    "src/enemy.ts",
-    "src/dusk.ts",
-    "src/dawn.ts",
-    "src/Foe.ts",
-    "src/old.ts",
-    "src/older.ts",
-    "src/old-copy.ts",
-    ".dithr/unsaved-src-older.ts",
-    ".dithr/unsaved-src-old.ts",
-    "src/foe.ts.renaming",
-    "src/enemy.ts.x",
-    "src/foe.ts",
-    "src/foe-copy.ts",
-    "notes/c.txt",
-    "notes/d.txt",
-    "notes",
-    "src/build/gen.ts",
-    "src/build",
-    "later/x.txt",
-    "later",
-    ".dithr/unsaved-notes-b.txt",
-    ".dithr/unsaved-notes-a.txt",
-    ".dithr/unsaved-notes-c.txt",
-    ".dithr/unsaved-notes-d.txt",
-    "a.json",
-    "b.json",
-    "level_1.json",
-    "map_1.json",
-    "map_3.json",
-    "cave_copy.json",
-    "sounds.json",
-    ".dithr",
-    "palette.hex",
-    "sheet.png",
-    "sprites.hex",
-    "flags.hex",
-    "map.json",
-    "sfx.json",
-    "music.json",
-};
-
 // ------------------------------------------------------------------
 // Starting and stopping the editor
 // ------------------------------------------------------------------
@@ -166,16 +104,29 @@ static void prv_write_palette(int count)
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/palette.hex", text, (size_t)len));
 }
 
+// Delete all that an earlier test left in the project's folder
+static void prv_empty_project(void)
+{
+    char   path[1024];
+    char **names;
+    int    count;
+
+    names = SDL_GlobDirectory(EDITOR_UI_CART_DIR, NULL, 0, &count);
+    if (names == NULL) {
+        return; // the first test: there is no folder yet
+    }
+    // A folder is listed before what is in it
+    for (int idx = count - 1; idx >= 0; --idx) {
+        snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, names[idx]);
+        (void)SDL_RemovePath(path);
+    }
+    SDL_free((void *)names);
+}
+
 // Write the editor bundle and a project whose cart.json is the text given
 static void prv_write_project(const char *cart_json)
 {
-    char   path[1024];
-    size_t idx;
-
-    for (idx = 0; idx < sizeof(CART_FILES) / sizeof(CART_FILES[0]); ++idx) {
-        snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, CART_FILES[idx]);
-        (void)SDL_RemovePath(path);
-    }
+    prv_empty_project();
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_EDITOR_DIR));
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_EDITOR_DIR "/cart.json", EDITOR_JSON, strlen(EDITOR_JSON)));
     DTR_ASSERT(SDL_CopyFile(EDITOR_UI_BUNDLE, EDITOR_UI_EDITOR_DIR "/main.js"));
@@ -604,14 +555,12 @@ static void test_saves_to_project_files(void)
     dtr_console_t           *con;
     size_t                   idx;
 
-    for (idx = 0; idx < sizeof(OWN_FILES) / sizeof(OWN_FILES[0]); ++idx) {
-        prv_remove_project_dir(OWN_FILES[idx]);
-    }
+    prv_write_project(JSON);
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/art"));
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sound"));
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/levels"));
 
-    con = prv_open_project(JSON);
+    con = prv_open_written();
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "0");
     // The project has no map yet: make one, as opening the map tab does
     DTR_ASSERT_EQ_STR(prv_js(con, "map.create(8, 8, 'one'), map.width()"), "8");
@@ -2350,6 +2299,16 @@ static void test_saving(void)
                       "true,true");
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
     DTR_ASSERT_EQ_STR(prv_js(editor, "sys.deleteFile('src/dawn.ts')"), "true");
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+    // ... nor a folder it makes, moves with a file in it and deletes
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[dev.makeFolder('src/deep'), "
+                             "sys.writeFile('src/deep/a.ts', 'a')].join()"),
+                      "true,true");
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.moveFolder('src/deep', 'src/lib')"), "true");
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.deleteFolder('src/lib')"), "true");
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
 
     // The editor's settings go in .dithr: the game panel's scale too
@@ -6941,7 +6900,7 @@ static void test_search_pane(void)
 /*
  * The FILES pane's + NEW and its three dots: a new file and a new name are
  * asked for in a pop-up, a copy is made at once, and a delete always asks.
- * The cart's own files keep their names
+ * Only cart.json keeps its name
  */
 static void test_files_new_rename_delete(void)
 {
@@ -6954,6 +6913,8 @@ static void test_files_new_rename_delete(void)
 
     // + NEW asks for a name, in the folder of the file shown
     prv_click_button(con, "files:pane:new");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:new:menu:0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/main.ts,1");
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "fileOp:name");
@@ -6972,6 +6933,8 @@ static void test_files_new_rename_delete(void)
 
     // A name that is taken, or is not a name, is said so, and nothing is made
     prv_click_button(con, "files:pane:new");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:new:menu:0");
     prv_frames(con, 2);
     prv_type(con, "enemy.ts");
     prv_click_button(con, "fileOp:go");
@@ -7014,6 +6977,8 @@ static void test_files_new_rename_delete(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/enemy.ts,2");
     prv_click_button(con, "files:pane:new");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:new:menu:0");
     prv_frames(con, 2);
     // CANCEL, like Esc, shuts it
     prv_click_button(con, "fileOp:cancel");
@@ -7130,7 +7095,7 @@ static void test_files_new_rename_delete(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "src/foe.ts");
     prv_click_button(con, "files:pane:more");
     prv_frames(con, 2);
-    prv_click_button(con, "files:pane:more:menu:3");
+    prv_click_button(con, "files:pane:more:menu:4");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/foe.ts,3");
     prv_click_button(con, "fileDelete:0");
@@ -7140,7 +7105,7 @@ static void test_files_new_rename_delete(void)
     // ... and DELETE removes it and closes it, edits and all
     prv_click_button(con, "files:pane:more");
     prv_frames(con, 2);
-    prv_click_button(con, "files:pane:more:menu:3");
+    prv_click_button(con, "files:pane:more:menu:4");
     prv_frames(con, 2);
     prv_click_button(con, "fileDelete:1");
     prv_frames(con, 2);
@@ -7151,14 +7116,630 @@ static void test_files_new_rename_delete(void)
              has);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "false,false,false,src/main.ts+src/foe-copy.ts");
 
-    // The cart's own files keep their names and are not deleted here
+    // Only cart.json keeps its name and is not deleted here
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "['cart.json', 'palette.hex', files.sheet, './' + files.map, "
-                             "'src/main.ts', 'SRC/Main.ts', 'src/foe-copy.ts']"
-                             ".map(p => fileOps.fixedFile(p)).join()"),
-                      "true,true,true,true,true,true,false");
-    (void)prv_js(con, "fileOps.askRename('cart.json'); fileOps.askDelete(files.map); 0");
+                             "['cart.json', './Cart.json', 'src/cart.json', 'palette.hex', "
+                             "files.sheet, 'src/main.ts'].map(p => fileOps.fixedFile(p)).join()"),
+                      "true,true,false,false,false,false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The middle of a row of the FILES pane
+static void prv_file_row(dtr_console_t *con, const char *path, int pos[2])
+{
+    char code[512];
+
+    snprintf(code,
+             sizeof(code),
+             "(() => { const a = areas.files, r = filesPane.fileRows()"
+             ".findIndex(x => x.path === '%s'); return [a.x + 60, "
+             "r < 0 ? -1 : a.y + r * uikit.size.line + 6].join(' '); })()",
+             path);
+    DTR_ASSERT_EQ_INT(sscanf(prv_js(con, code), "%d %d", &pos[0], &pos[1]), 2);
+    DTR_ASSERT(pos[1] >= 0);
+}
+
+static void prv_click_file(dtr_console_t *con, const char *path)
+{
+    int pos[2];
+
+    prv_file_row(con, path, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+}
+
+// Drag a row of the FILES pane onto another
+static void prv_drag_file(dtr_console_t *con, const char *path, const char *onto)
+{
+    int from[2];
+    int dest[2];
+
+    prv_file_row(con, path, from);
+    prv_file_row(con, onto, dest);
+    prv_drag(con, from[0], from[1], dest[0], dest[1]);
+    prv_frames(con, 2);
+}
+
+// Pick a line of one of the FILES pane's menus: "new" or "more"
+static void prv_files_menu(dtr_console_t *con, const char *menu, int line)
+{
+    char name[64];
+
+    snprintf(name, sizeof(name), "files:pane:%s", menu);
+    prv_click_button(con, name);
+    prv_frames(con, 2);
+    snprintf(name, sizeof(name), "files:pane:%s:menu:%d", menu, line);
+    prv_click_button(con, name);
+    prv_frames(con, 2);
+}
+
+// The paths of the FILES pane's rows
+static const char *const ROWS = "filesPane.fileRows().map(r => r.path).join()";
+
+/*
+ * Folders are made, renamed, moved and deleted as files are: what is open of
+ * one goes with it, and a delete says how many files go
+ */
+static void test_files_folders(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // + NEW offers a file or a folder: here in src, the folder of the file shown
+    prv_files_menu(con, "new", 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), uikit.focus()].join()"),
+                      "true,fileOp:name");
+    // A name the tools use is not taken, nor one that is there
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['build', 'main.ts', '.x', 'a/b', ''].map(n => "
+                             "fileOps.renameTo(n)).join('|')"),
+                      "That is a name of a folder the tools fill|main.ts is there already|"
+                      "A name does not start with a dot|A name has no slash in it|Give it a name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "deep");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), st.fname].join()"), "false,src/main.ts");
+    DTR_ASSERT_EQ_STR(prv_js(con, ROWS), "src,src/deep,src/main.ts,cart.json,palette.hex");
+    // It is the row chosen: what is made next goes in it
+    prv_files_menu(con, "new", 0);
+    prv_type(con, "a.ts");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.filesOpen].join()"), "src/deep/a.ts,src,src/deep");
+    prv_type(con, "let a");
+
+    // A press on a folder shuts it and chooses it: the three dots are about it. What is open of
+    // it keeps its edits under the new path, and so do edits kept from another time
+    prv_save("src/deep/b.ts", "b\n");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_save(".dithr/unsaved-src-deep-b.ts", "kept");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    prv_click_file(con, "src/deep");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.filesOpen.join()"), "src");
+    prv_click_file(con, "src/deep");
+    prv_files_menu(con, "more", 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('lib')"), "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.fname, st.dirty, st.buf[0], st.filesOpen.join('+'), "
+                             "fileio.fileExists('src/deep/a.ts'), fileio.readText('src/lib/a.ts'), "
+                             "fileio.readText('.dithr/unsaved-src-lib-b.ts'), "
+                             "fileio.fileExists('.dithr/unsaved-src-deep-b.ts')].join()"),
+                      "src/lib/a.ts,true,let a,src+src/lib,false,,kept,false");
+    // ... saved where it is now
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("src/lib/a.ts"), "let a");
+    // Only the case of a letter is another name too
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('src/lib', true), fileOps.renameTo('Lib'))"),
+                      "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.listFolder('src').dirs.join()"), "Lib");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('src/Lib', true), fileOps.renameTo('lib'))"),
+                      "");
+    prv_frames(con, 2);
+
+    // Move to… lists every folder but the one moved and those in it
+    prv_click_file(con, "src/lib");
+    prv_files_menu(con, "more", 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "fileOp:folders");
+    // ... the one it is in chosen, where MOVE does nothing
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpOpen()"), "true");
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_click_button(con, "fileOp:go");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), st.fname].join()"), "false,lib/a.ts");
+    DTR_ASSERT_EQ_STR(prv_js(con, ROWS),
+                      "lib,lib/a.ts,lib/b.ts,src,src/main.ts,cart.json,palette.hex");
+    // Esc drops the question
+    prv_files_menu(con, "more", 2);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), String(uikit.focus())].join()"),
+                      "false,null");
+    // Not into itself, nor deeper than the tree shows
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('lib', true, 'lib')"),
+                      "A folder cannot go into itself");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('lib', true, 'a/b/c/d/e/f/g')"),
+                      "Folders go no deeper than that");
+
+    // Delete asks, says how many files go and how many have edits, and closes what is open
+    prv_type(con, "x");
+    prv_files_menu(con, "more", 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpText()"),
+                      "Delete the folder lib and the 2 files in it? It cannot be brought back. "
+                      "Edits to 1 of them are not saved, and go too.");
+    prv_click_button(con, "fileDelete:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.fileExists('lib/b.ts')"), "true");
+    prv_files_menu(con, "more", 4);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.fname, st.openFiles.length, dev.listFolder('').dirs.includes("
+                             "'lib'), fileio.fileExists('.dithr/unsaved-lib-b.ts')].join()"),
+                      "src/main.ts,1,false,false");
+    // F2 is for a folder too, when the tree has the keys
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('source')"), "");
+    prv_frames(con, 2);
+    // ... and one with where the code starts in it is said to be missing
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, problems.problems().map(p => p.text)].join()"),
+                      "source/main.ts,Where the code starts, src/main.ts, is not there: "
+                      "the game is not built");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('source', true), fileOps.renameTo('src'))"),
+                      "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A row of the FILES pane dragged onto a folder, or onto a file in one, goes there
+static void test_files_drag(void)
+{
+    dtr_console_t *con;
+    int            from[2];
+    int            dest[2];
+    int            list[4];
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    prv_save("notes/a.txt", "a\n");
+    prv_save("notes/b.txt", "b\n");
+    con = prv_open_written();
+
+    // Let go on a file it goes to the folder that is in; nothing is opened on the way
+    (void)prv_js(con, "st.filesOpen = ['notes', 'src']; 0");
+    prv_frames(con, 2);
+    prv_file_row(con, "notes/a.txt", from);
+    prv_file_row(con, "src/main.ts", dest);
+    prv_move(con, from[0], from[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "1");
+    prv_move(con, dest[0], dest[1]);
+    prv_frames(con, 2);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.openFiles.length, fileio.readText('src/a.txt'), "
+                             "fileio.fileExists('notes/a.txt'), st.msg].join('|')"),
+                      "1|a\n|false|notes/a.txt is now src/a.txt");
+    // Below the last row it goes to the project's own folder
+    prv_area(con, "files", list);
+    prv_file_row(con, "src/a.txt", from);
+    prv_drag(con, from[0], from[1], from[0], list[1] + list[3] - 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.fileExists('a.txt')"), "true");
+    // Where it is already, cart.json, and a folder into itself: nothing is done
+    prv_drag_file(con, "a.txt", "cart.json");
+    prv_drag_file(con, "cart.json", "notes");
+    prv_drag_file(con, "notes", "notes/b.txt");
+    DTR_ASSERT_EQ_STR(prv_js(con, ROWS),
+                      "notes,notes/b.txt,src,src/main.ts,a.txt,cart.json,palette.hex");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), st.openFiles.length].join()"), "false,1");
+    // Esc gives a drag up
+    prv_file_row(con, "a.txt", from);
+    prv_file_row(con, "notes", dest);
+    prv_move(con, from[0], from[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, dest[0], dest[1]);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileio.fileExists('a.txt'), st.openFiles.length].join()"),
+                      "true,1");
+    // A name that is there already stops it, and says so
+    prv_save("notes/a.txt", "other\n");
+    prv_drag_file(con, "a.txt", "notes");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.msg, fileio.readText('a.txt'), "
+                             "fileio.readText('notes/a.txt')].join('|')"),
+                      "a.txt is there already|a\n|other\n");
+    // A folder goes with what is in it
+    prv_drag_file(con, "notes", "src");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.readText('src/notes/b.txt')"), "b\n");
+
+    // One of the cart's own is asked about first
+    prv_drag_file(con, "palette.hex", "src/notes");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpText()"),
+                      "Move palette.hex to src/notes/? It is the palette: cart.json will have "
+                      "its new path.");
+    prv_click_button(con, "fileAsk:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.fileExists('palette.hex')"), "true");
+    prv_drag_file(con, "palette.hex", "src/notes");
+    prv_click_button(con, "fileAsk:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[files.palette, fileio.fileExists('palette.hex')].join()"),
+                      "src/notes/palette.hex,false");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{\n"
+                      "  \"title\": \"Score keeper\",\n"
+                      "  \"code\": \"dist/main.js\",\n"
+                      "  \"display\": { \"palette\": \"src/notes/palette.hex\" }\n"
+                      "}\n");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * The cart's own files are renamed and moved as any other: cart.json gets the
+ * new path, with the rest of it as it was, and the editor saves there
+ */
+static void test_files_of_the_cart(void)
+{
+    static const char JSON[] = "{\n"
+                               "  \"code\": \"dist/main.js\",\n"
+                               "  \"maps\": [ \"a.json\",\n"
+                               "            \"b.json\" ],\n"
+                               "  \"audio\": {\"sfx\": \"sfx.json\" },\n"
+                               "  \"x\": [1,2]\n"
+                               "}\n";
+    static const char MAP[] =
+        "{\"name\":\"%s\",\"width\":4,\"height\":4,\"tileW\":8,\"tileH\":8,"
+        "\"layers\":[{\"name\":\"g\",\"type\":\"tilelayer\",\"data\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
+        "0,0]}]}";
+    char           text[512];
+    dtr_console_t *con;
+
+    prv_write_project(JSON);
+    snprintf(text, sizeof(text), MAP, "one");
+    prv_save("a.json", text);
+    snprintf(text, sizeof(text), MAP, "two");
+    prv_save("b.json", text);
+    prv_save("sfx.json", "[{\"i\": 5, \"n\": [[40, 1, 7, 0]], \"s\": 8}]");
+    con = prv_open_written();
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/art"));
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+
+    // The pop-ups say so first
+    (void)prv_js(con, "fileOps.askRename('b.json'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpText()"),
+                      "It is a map: cart.json will have its new path.");
+    prv_frames(con, 2);
+    // It keeps the end of its name, and does not take another's
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['b.txt', 'a.json', 'music.json', 'cart.json'].map(n => "
+                             "fileOps.renameTo(n)).join('|')"),
+                      "The name of a map ends in .json|a.json is there already|"
+                      "music.json is the name of the music|cart.json is there already");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('cave.json')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('sfx.json', false, 'art')"), "");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{\n"
+                      "  \"code\": \"dist/main.js\",\n"
+                      "  \"maps\": [ \"a.json\",\n"
+                      "            \"cave.json\" ],\n"
+                      "  \"audio\": {\"sfx\": \"art/sfx.json\" },\n"
+                      "  \"x\": [1,2]\n"
+                      "}\n");
+    // A folder with two of them in it: both
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('cave.json', false, 'art')"), "");
+    (void)prv_js(con, "fileOps.askRename('art', true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpText()"),
+                      "cart.json names 2 files in it, and will have their new paths.");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('data')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[files.sfx, files.maps].join()"),
+                      "data/sfx.json,a.json,data/cave.json");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+
+    // What the tabs change is saved where they are now
+    (void)prv_js(con,
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; "
+                 "map.load('two'); map.set(1, 1, 5, 0); st.mapDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_file("data/sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_file("data/cave.json"), "[0,0,0,0,0,5,0") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['sfx.json', 'b.json', 'cave.json'].map(p => "
+                             "fileio.fileExists(p)).join()"),
+                      "false,false,false");
+
+    // With edits to cart.json that are not saved, nothing is moved
+    (void)prv_js(con, "openFile('cart.json'); 0");
+    prv_frames(con, 1);
+    prv_type(con, " ");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('data', true, 'src')"),
+                      "Save your edits to cart.json first");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.fileExists('data/sfx.json')"), "true");
+    // ... but a file that cart.json does not name is
+    prv_save("a.txt", "a");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('a.txt', false, 'data')"), "");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 1);
+    // An open cart.json shows its new text
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('data', true, 'src')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.fname, st.dirty, st.buf.join().includes('src/data/sfx.json')]"
+                             ".join()"),
+                      "cart.json,false,true");
+
+    // cart.json stays where it is, and where the code starts is said to
+    (void)prv_js(con, "fileOps.askRename('cart.json'); fileOps.askDelete('./cart.json'); 0");
     DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpOpen()"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('src/main.ts'), fileOps.fileOpText())"),
+                      "It is where the code starts: from another path, the game is not built.");
+
+    // A delete says what the file is to the cart, and the editor does not make it again
+    (void)prv_js(con, "st.sfxDirty = true; fileOps.askDelete('src/data/sfx.json'); 0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "fileOps.fileOpText()"),
+        "Delete src/data/sfx.json? It is the sounds: without it, the game has no "
+        "sounds. It cannot be brought back. Its edits that are not saved go with it.");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.fileExists('src/data/sfx.json')"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askDelete('src/data', true), fileOps.fileOpText())"),
+                      "Delete the folder src/data and the 2 files in it? cave.json in it is a map: "
+                      "without it, the game does not have that map. The MAP tab takes a map out of "
+                      "the cart. It cannot be brought back.");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * What may go wrong around a file that is moved or deleted: nothing is saved
+ * to another file than its own, and no edits are lost
+ */
+static void test_files_edge_cases(void)
+{
+    static const char JSON[] = "{\n"
+                               "  \"code\": \"dist/main.js\",\n"
+                               "  \"sprites\": { \"sheet\": \"art/sprites.hex\" },\n"
+                               "  \"maps\": [\"lv/a.json\", \"lv/b.json\"]\n"
+                               "}\n";
+    static const char MAP[]  = "{\"name\":\"%s\",\"width\":2,\"height\":2,\"tileW\":8,\"tileH\":8,"
+                               "\"layers\":[{\"name\":\"g\",\"type\":\"tilelayer\","
+                               "\"data\":[0,0,0,0]}]}";
+    char              text[512];
+    dtr_console_t    *con;
+    int               from[2];
+    int               dest[2];
+
+    prv_write_project(JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/lv"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/art"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    snprintf(text, sizeof(text), MAP, "one");
+    prv_save("lv/a.json", text);
+    snprintf(text, sizeof(text), MAP, "two");
+    prv_save("lv/b.json", text);
+    con = prv_open_written();
+    prv_map_tab(con);
+
+    // The engine takes .json alone
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('lv/a.json'), fileOps.renameTo('a.JSON'))"),
+                      "The name of a map ends in .json");
+    // A map deleted in FILES is not made again because another is shown
+    (void)prv_js(con, "st.activeTab = 0; fileOps.askDelete('lv', true); 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "(mapFiles.showMap(1), map.currentLevel())"), "two");
+    DTR_ASSERT(!prv_project_has("lv"));
+    // ... an edit makes it again, and the folder it is in; and so for the sheet
+    (void)prv_js(con, "map.set(1, 1, 7, 0); st.mapDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_file("lv/b.json"), "[0,0,0,7]") != NULL);
+    DTR_ASSERT(!prv_project_has("lv/a.json"));
+    (void)prv_js(con, "dev.deleteFolder('art'); gfx.sset(0, 0, 3); st.sprDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    DTR_ASSERT(strncmp(prv_file("art/sprites.hex"), "03", 2) == 0);
+
+    // A map that cart.json lists before its file is made does not take the place of another
+    prv_save("cart.json",
+             "{\n  \"code\": \"dist/main.js\",\n  \"maps\": [\"n.json\", \"m.json\", "
+             "\"lv/b.json\"]\n}\n");
+    (void)prv_js(con, "openFile('cart.json'); 0");
+    prv_frames(con, 1);
+    prv_type(con, " ");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), files.maps[1], currentLevelFile()].join()"),
+                      "two,m.json,lv/b.json");
+
+    // The row dragged is the file it was when the press went down, whatever comes above it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.writeText('m.txt', 'm'), fileio.writeText('n.txt', 'n')]"
+                             ".join()"),
+                      "true,true");
+    prv_frames(con, 2);
+    prv_file_row(con, "n.txt", from);
+    prv_file_row(con, "art", dest);
+    prv_move(con, from[0], from[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('a.txt', 'a')"), "true");
+    prv_move(con, dest[0], dest[1]);
+    prv_frames(con, 2);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.listFolder('art').files.join()"), "sprites.hex");
+    DTR_ASSERT_EQ_STR(prv_js(con, "['m.txt', 'n.txt'].map(fileio.fileExists).join()"), "true,true");
+
+    // Kept edits: those of another file are not taken, and each file of a folder keeps its own
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[dev.makeFolder('k'), dev.makeFolder('k/b'), "
+                             "fileio.writeText('k/x.ts', ''), fileio.writeText('k/b/x.ts', ''), "
+                             "fileio.writeText('.dithr/unsaved-k-x.ts', 'one'), "
+                             "fileio.writeText('.dithr/unsaved-k-b-x.ts', 'two')].every(Boolean)"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('m.txt'), fileOps.renameTo('k-x.ts'))"),
+                      "x.ts has edits to save first");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askNewFile(''), fileOps.renameTo('k-x.ts'))"),
+                      "x.ts has edits to save first");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('k', true), fileOps.renameTo('k-b'))"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['k-b-x.ts', 'k-b-b-x.ts', 'k-x.ts'].map(n => "
+                             "fileio.readText('.dithr/unsaved-' + n)).join()"),
+                      "one,two,");
+
+    // The case of a letter is told as the disk tells it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.isFileAt('SRC/Main.ts', 'src/main.ts') === "
+                             "fileio.fileExists('SRC/Main.ts'), "
+                             "fileio.isFileAt('./src//main.ts', 'src/main.ts'), "
+                             "fileio.isFileAt('src/main.js', 'src/main.ts')].join()"),
+                      "true,true,false");
+
+    // Code written as it runs, with no TypeScript, has nothing missing
+    DTR_ASSERT_EQ_STR(prv_js(con, "(dev.deleteFolder('src'), problems.problems().length)"), "3");
+    (void)prv_js(con, "dev.deleteFolder('k-b'); dev.makeFolder('dist'); 0");
+    (void)prv_js(con, "fileio.writeText('dist/main.js', '//'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(p => p.text.slice(0, 5)).join()"),
+                      "A map,A map");
+
+    // What a cart.json with an error in it names is not known: nothing is moved
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('cart.json', '{')"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('n.txt', false, 'art')"),
+                      "cart.json has an error in it: fix that first");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askDelete('n.txt'), fileOps.fileOpText())"),
+                      "Delete n.txt? cart.json has an error in it: the cart may use this. "
+                      "It cannot be brought back.");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// PROBLEMS lists each file that cart.json names and that is not there, at its line
+static void test_missing_files_are_problems(void)
+{
+    static const char JSON[] = "{\n"
+                               "  \"code\": \"dist/main.js\",\n"
+                               "  \"maps\": [\n"
+                               "    \"a.json\"\n"
+                               "  ],\n"
+                               "  \"web\": { \"shell\": \"page.html\" },\n"
+                               "  \"audio\": { \"sfx\": \"sfx.json\" }\n"
+                               "}\n";
+    const char       *list   = "problems.problems().map(p => [p.line, p.col, p.text].join(':'))"
+                               ".join('|')";
+    dtr_console_t    *con;
+    int               rect[4];
+
+    prv_write_project(JSON);
+    prv_save("sfx.json", "[]");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, list),
+                      "4:5:A map, a.json, is not there: the game does not have that map|"
+                      "6:21:The web export's page, page.html, is not there: the web export fails");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[problems.problemCounts().errors, problems.buildErrors().length]"
+                             ".join()"),
+                      "2,0");
+    // A press on one goes to its line of cart.json
+    prv_click_button(con, "problemCounts");
+    prv_frames(con, 2);
+    prv_area(con, "problems", rect);
+    prv_click(con, rect[0] + 200, rect[1] + SDL_atoi(prv_js(con, "uikit.size.line")) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.cy, st.cx].join()"), "cart.json,5,20");
+
+    // It is looked at again when the editor writes a file, and when cart.json is another
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('page.html', 'x')"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "1");
+    (void)prv_js(con, "sys.deleteFile('src/main.ts'); sys.deleteFile('sfx.json'); 0");
+    (void)prv_js(con, "fileio.writeText('cart.json', fileio.readText('cart.json')); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, list),
+                      "7:21:The sounds, sfx.json, is not there: the game has no sounds|"
+                      "4:5:A map, a.json, is not there: the game does not have that map|"
+                      "2:11:Where the code starts, src/main.ts, is not there: the game is not "
+                      "built");
+    // The one gone to is gone to next: the list starts again
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.cy].join()"), "cart.json,6");
+    // Where the code starts can be made again, from the pane: its tab, which has the name, is
+    // closed first
+    prv_click_button(con, "file:0");
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askNewFile('src'), fileOps.renameTo('main.ts'))"), "");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "2");
+    // ... but the sounds are the SFX tab's to make
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askNewFile(''), fileOps.renameTo('sfx.json'))"),
+                      "sfx.json is the sounds: its tab makes it");
+    // A file that gets the name of one that is missing is that one now
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "fileio.writeText('old.json', JSON.stringify([{i: 5, "
+                             "n: [[40, 1, 7, 0]], s: 8}]))"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('old.json'), fileOps.renameTo('sfx.json'))"),
+                      "");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[synth.get(5).notes[0].pitch, problems.problems().length]"
+                             ".join()"),
+                      "40,1");
+    // A cart.json that is not JSON names nothing
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('cart.json', '{')"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// setPath changes one path of a cart.json, or adds it
+static void test_cart_json_path(void)
+{
+    dtr_console_t *con = prv_open();
+
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "jsonEdit.setPath('{\"maps\": [\"a\",  \"b\" , 3]}', ['maps', 1], 'c')"),
+        "{\"maps\": [\"a\",  \"c\" , 3]}");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "jsonEdit.setPath('{\"audio\": {\"sfx\": \"s\" }}', "
+                             "['audio', 'music'], 'm\"n')"),
+                      "{\"audio\": {\"sfx\": \"s\",\"music\": \"m\\\"n\" }}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setPath('{}', ['sprites', 'sheet'], 's')"),
+                      "{ \"sprites\": { \"sheet\": \"s\" } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(jsonEdit.setPath('{}', ['maps', 0], 's')).maps"),
+                      "s");
+    // No place for it, or no JSON
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setPath('{\"audio\": 3}', ['audio', 'sfx'], 's')"),
+                      "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setPath('{', ['audio', 'sfx'], 's')"), "null");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "JSON.stringify([jsonEdit.placeIn('{\\n  \"a\": [1,\\n 2]}', ['a', 1]), "
+               "jsonEdit.placeIn('{\\n\"a\": 1}', ['b']), jsonEdit.placeIn('{', ['b'])])"),
+        "[{\"line\":3,\"col\":2},{\"line\":1,\"col\":1},{\"line\":1,\"col\":1}]");
     prv_close(con);
     DTR_PASS();
 }
@@ -10014,6 +10595,12 @@ int main(void)
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
     DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_files_new_rename_delete);
+    DTR_RUN_TEST(test_files_folders);
+    DTR_RUN_TEST(test_files_drag);
+    DTR_RUN_TEST(test_files_of_the_cart);
+    DTR_RUN_TEST(test_files_edge_cases);
+    DTR_RUN_TEST(test_missing_files_are_problems);
+    DTR_RUN_TEST(test_cart_json_path);
     DTR_RUN_TEST(test_search_pane);
     DTR_RUN_TEST(test_non_ascii_text);
     DTR_RUN_TEST(test_layer_removal_undo);

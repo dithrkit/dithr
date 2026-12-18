@@ -637,7 +637,7 @@ function drawHelpOverlay() {
             `${MOD}+G      Go to line`,
             `${MOD}+Space  Autocomplete`,
             `${MOD}+O      Choose a file with the keys`,
-            'F2          Rename the file chosen there',
+            'F2          Rename what is chosen there',
             `${MOD}+B      Hide files and search`,
             `${MOD}+S      Save`,
             `${MOD}+Sh+S   Save all`,
