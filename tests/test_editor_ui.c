@@ -84,6 +84,7 @@ static const char *const CART_FILES[] = {
     ".dithr/asset-unsaved-sprites.hex",
     ".dithr/asset-unsaved-flags.hex",
     ".dithr/unsaved-src-main.ts",
+    ".dithr/unsaved-src-darkness.ts",
     "a.json",
     "b.json",
     "level_1.json",
@@ -2011,7 +2012,8 @@ static void test_saving(void)
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
-                      "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"stripH\":0,"
+                      "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
+                      "\"panelH\":0,\"stripH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"popOut\":false,"
                       "\"gameWindow\":null}");
 
@@ -3084,6 +3086,13 @@ static void test_console_panel(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, config.FOOT_H].join()"), "true,130");
     DTR_ASSERT_EQ_STR(prv_js(editor, "areas.codeText.y + areas.codeText.h <= 500 - 130"), "true");
+    // It opens on PROBLEMS, which lists the type error; CLEAR is the CONSOLE page's
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelPage, String(areas.consoleClear)].join()"),
+                      "0,undefined");
+    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0);
+    prv_host_click(host, "panelPage:1");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.panelPage"), "1");
     prv_area(editor, "consoleClear", clear);
     DTR_ASSERT(clear[1] >= list[1] && clear[1] + clear[3] <= list[1] + 18);
     DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0);
@@ -3133,12 +3142,174 @@ static void test_console_panel(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.panelOpen"), "false");
     prv_host_click(host, "panel");
     prv_host_ctrl(host, SDL_SCANCODE_S, true);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"panel\":true") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":1") != NULL);
 
     dtr_host_destroy(host);
     (void)fclose(input);
     (void)SDL_RemovePath("test_editor_ui_input.txt");
     (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
+    DTR_PASS();
+}
+
+/*
+ * What a build or a type check finds wrong is counted on the status bar and
+ * listed on the panel's PROBLEMS page. A press on one, or F8, opens its file
+ * at its line; a console line that names a place ends in a link to it. The
+ * panel's top edge drags.
+ */
+static void test_problems(void)
+{
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+    const char    *place = "[st.activeTab, st.fname, st.cy, st.cx, problems.problemAt()].join()";
+    dtr_console_t *con   = prv_open();
+    int            list[4];
+    int            edge;
+
+    // The host makes .dithr, where the settings go; there is no host here
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_save("src/darkness.ts", "const one = 1;\nconst two = 2;\nconst three = 3;\n");
+
+    // With none, the counts are there at 0, and F8 says so
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(problems.problemCounts())"),
+                      "{\"errors\":0,\"warnings\":0}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.problemCounts.w === st.statusEndW - config.STATUS_END_W"),
+                      "true");
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "No problems");
+
+    // A check and a build: three errors and a warning. What the game says is not a problem
+    (void)prv_js(con,
+                 "consoleEntries().push("
+                 "{source: 'build', level: 'info', text: 'Built'},"
+                 "{source: 'types', level: 'error', text: 'Bad type', file: 'src/darkness.ts',"
+                 " line: 2, col: 7},"
+                 "{source: 'types', level: 'error', text: 'No inputs'},"
+                 "{source: 'build', level: 'warning', text: 'Odd compare', file: './src//main.ts',"
+                 " line: 4, col: 10},"
+                 "{source: 'types', level: 'error', text: 'Lost', file: 'src/gone.ts', line: 1,"
+                 " col: 1},"
+                 "{source: 'game', level: 'error', text: 'Thrown', file: 'src/main.ts', line: 9,"
+                 " col: 5}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(problems.problemCounts())"),
+                      "{\"errors\":3,\"warnings\":1}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(p => p.text).join()"),
+                      "Bad type,No inputs,Odd compare,Lost");
+    // The panel does not open by itself. A press on the counts opens it on PROBLEMS,
+    // from any tab and whichever page it showed last
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.panelOpen"), "false");
+    (void)prv_js(con, "st.activeTab = 1; st.panelPage = 1; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "problemCounts");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage, st.activeTab].join()"), "true,0,1");
+
+    // A press on a row shows the code tab with the file at the line and column
+    prv_area(con, "problems", list);
+    prv_click(con, list[0] + 200, list[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "1 of 4: Bad type");
+    // The keys stay the code's
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[1]"), "const xtwo = 2;");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[1]"), "const two = 2;");
+    // ... and a press on the row again goes back to it
+    (void)prv_js(con, "st.cy = 0; st.cx = 0; 0");
+    prv_click(con, list[0] + 200, list[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,0");
+
+    // F8 goes to the next: one with no place is only named
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "2 of 4: No inputs");
+    // ... from any tab; a file has one name, however a message spells it
+    (void)prv_js(con, "st.activeTab = 2; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "2");
+    // ... a file that is not there is not opened
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "src/gone.ts is not a file of this project");
+    // ... and round the end of the list; Shift+F8 goes the other way
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,0");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemAt()"), "3");
+    // It leaves a prompt that had the keys
+    prv_ctrl(con, SDL_SCANCODE_G);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoMode"), "true");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoMode"), "false");
+
+    // The CONSOLE page: the line that names a place ends in a link to it
+    prv_click_button(con, "panelPage:1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.panelPage"), "1");
+    (void)prv_js(con, "st.activeTab = 3; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "consoleLink:5");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/main.ts,8,4");
+
+    // The panel's top edge drags: up to where the tab keeps its smallest height,
+    // down to the panel's own
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelH, config.FOOT_H].join()"), "0,130");
+    edge = SDL_atoi(prv_js(con, "areas.dividerPanel.y + 2"));
+    DTR_ASSERT_EQ_INT(edge, 500 - 130);
+    prv_drag(con, 300, edge, 300, edge - 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelH, config.FOOT_H, st.cy].join()"), "152,170,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.codeText.y + areas.codeText.h <= 500 - 170"), "true");
+    prv_drag(con, 300, edge - 40, 300, 0);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "st.panelH === 500 - config.TAB_H - config.STATUS_H - config.MIN_TAB_H"),
+        "true");
+    edge = SDL_atoi(prv_js(con, "areas.dividerPanel.y + 2"));
+    prv_drag(con, 300, edge, 300, 499);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelH, config.MIN_PANEL_H].join()"), "54,54");
+
+    // Its page and its height are kept with the project's editor settings
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"),
+                      "\"panel\":true,\"panelPage\":1,\"panelH\":54") != NULL);
+    prv_close(con);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage, st.panelH, config.FOOT_H].join()"),
+                      "true,1,54,72");
+
+    // A double click on the edge puts it back
+    edge = SDL_atoi(prv_js(con, "areas.dividerPanel.y + 2"));
+    prv_move(con, 300, edge);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Drag: resize  Double click: reset");
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(con, 1);
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelH, config.FOOT_H].join()"), "0,130");
+
+    // A new check that finds nothing: the list is empty again
+    (void)prv_js(con, "consoleEntries().length = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[problems.problems().length, problems.problemAt()].join()"),
+                      "0,-1");
+    prv_close(con);
     DTR_PASS();
 }
 
@@ -5152,7 +5323,7 @@ static void test_hint_line(void)
     grey = SDL_atoi(prv_js(con, "config.GUTFG"));
     // The right end of the tab's part of the status bar: its last 160 pixels, where no tab
     // writes, left of the PANEL button
-    foot[0] = SDL_atoi(prv_js(con, "sys.width() - config.STATUS_END_W - 160"));
+    foot[0] = SDL_atoi(prv_js(con, "sys.width() - st.statusEndW - 160"));
     foot[1] = SDL_atoi(prv_js(con, "sys.height() - config.STATUS_H"));
     foot[2] = 160;
     foot[3] = SDL_atoi(prv_js(con, "config.STATUS_H"));
@@ -5867,9 +6038,10 @@ static void test_perf_report(void)
     // The console, in the panel, with its 500 messages
     (void)prv_js(
         con,
-        "st.panelOpen = true; for (let i = 0; i < 500; i++) consoleEntries().push({source: 'game', "
-        "level: 'info', text: 'message number ' + i + ' with some words in it that "
-        "wrap onto a second row of the panel'}); 0");
+        "st.panelOpen = true; st.panelPage = 1; for (let i = 0; i < 500; i++) "
+        "consoleEntries().push({source: i % 5 ? 'game' : 'types', level: i % 5 ? 'info' : 'error', "
+        "file: 'src/main.ts', line: i + 1, text: 'message number ' + i + ' with some words in it "
+        "that wrap onto a second row of the panel'}); 0");
     prv_frames(con, 3);
     console_ms = prv_ms_per_frame(con, 100);
 
@@ -6483,6 +6655,7 @@ int main(void)
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_game_pop_out);
     DTR_RUN_TEST(test_console_panel);
+    DTR_RUN_TEST(test_problems);
     DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_png_sheet_new_colors);
     DTR_RUN_TEST(test_dividers);

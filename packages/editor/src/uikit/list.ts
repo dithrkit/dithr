@@ -43,6 +43,8 @@ export interface ListResult {
     chosen: number;
     /** The chosen row was opened: a double press, or Enter. */
     opened: boolean;
+    /** The row a press landed on this frame, chosen before or not; or null. */
+    pressed: number | null;
     /** A row was dragged: put row `from` before row `to`, both as they are numbered now. */
     moved: { from: number; to: number } | null;
 }
@@ -84,6 +86,7 @@ export function list(
     let pos = Math.min(scrollPos(id), most);
     let next = chosen;
     let opened = false;
+    let pressed: number | null = null;
     let moved: ListResult['moved'] = null;
 
     // A choice made elsewhere, or with the keys, is brought into view
@@ -129,6 +132,7 @@ export function list(
         moveId = '';
         if (row >= 0 && row < count) {
             next = row;
+            pressed = row;
             if (res.clicks === 2 && lastId === id && lastRow === row) opened = true;
             moveId = id;
             moveFrom = row;
@@ -164,7 +168,7 @@ export function list(
     }
 
     scrollBar(id, view, bar, content, 3 * rowH);
-    return { changed: next !== chosen, chosen: next, opened, moved };
+    return { changed: next !== chosen, chosen: next, opened, pressed, moved };
 }
 
 /** What a fold row takes. */

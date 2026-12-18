@@ -1,0 +1,182 @@
+// ─── Problems ────────────────────────────────────────────────────────────────
+//
+// What the last build and the last type check found wrong: the errors and
+// warnings among the console's `build` and `types` messages (console_panel.ts).
+// A new build or check replaces the last one's, so the list is always the
+// current state. The PROBLEMS page of the panel lists them (panel.ts), the
+// status bar counts them, and F8 and Shift+F8 step through them from any tab:
+// each step opens the problem's file at its line.
+
+import { st } from './state.js';
+import { TAB_CODE } from './config.js';
+import { openFile } from './buffer.js';
+import { consoleEntries, consoleStamp, placeOf } from './console_panel.js';
+import { fileExists, normalPath } from './fileio.js';
+import { clamp, ensureVisible, resetBlink, snapCol, status } from './helpers.js';
+import * as kit from './uikit/index.js';
+
+/** The longest place a row shows whole, in characters: longer ones are cut. */
+const PLACE_CHARS = 32;
+
+/** Between a row's edge and its mark, and between its parts. */
+const ROW_PAD = 4;
+
+/** The list, its counts and its widest place, made again only when the console's messages change. */
+let found: DevMessage[] = [];
+let counted = { errors: 0, warnings: 0 };
+let placeChars = 0;
+let foundStamp = '';
+
+/** The problem last gone to, while it is still listed. */
+let current: DevMessage | null = null;
+
+/** Make the list again if the console's messages changed. */
+function refresh(): void {
+    const stamp = consoleStamp();
+    if (stamp === foundStamp) return;
+    foundStamp = stamp;
+    found = [];
+    counted = { errors: 0, warnings: 0 };
+    placeChars = 0;
+    for (const msg of consoleEntries()) {
+        if (msg.source !== 'build' && msg.source !== 'types') continue;
+        if (msg.level !== 'error' && msg.level !== 'warning') continue;
+        found.push(msg);
+        if (msg.level === 'error') counted.errors++;
+        else counted.warnings++;
+        placeChars = Math.max(placeChars, placeOf(msg).length);
+    }
+    placeChars = Math.min(placeChars, PLACE_CHARS);
+    if (current !== null && !found.includes(current)) current = null;
+}
+
+/** The problems, in the order they were found. */
+export function problems(): readonly DevMessage[] {
+    refresh();
+    return found;
+}
+
+/** How many of them are errors, and how many warnings. */
+export function problemCounts(): { errors: number; warnings: number } {
+    refresh();
+    return counted;
+}
+
+/** Where the problem last gone to is in the list, or -1. */
+export function problemAt(): number {
+    refresh();
+    return current === null ? -1 : found.indexOf(current);
+}
+
+/**
+ * Show the place a message names: its file on the code tab, at its line and
+ * column. False, with a status message, when the file is not there to open.
+ */
+export function goToPlace(msg: DevMessage): boolean {
+    if (!msg.file) return false;
+    // One file has one name, however the message spells it: it is opened once
+    const path = normalPath(msg.file);
+    if (!fileExists(path)) {
+        status(`${path} is not a file of this project`, 4);
+        return false;
+    }
+    // The code shows, with nothing over it or asking for a line
+    st.activeTab = TAB_CODE;
+    mouse.show();
+    st.helpOverlay = false;
+    st.brMode = false;
+    st.findMode = false;
+    st.gotoMode = false;
+    openFile(path);
+    if (st.fname !== path) return false;
+    if (msg.line) {
+        st.cy = clamp(msg.line - 1, 0, st.buf.length - 1);
+        st.cx = snapCol(st.buf[st.cy], clamp((msg.col ?? 1) - 1, 0, st.buf[st.cy].length));
+        st.anchor = null;
+        ensureVisible();
+        resetBlink();
+    }
+    return true;
+}
+
+/** Go to a problem of the list: its place, and its text on the status bar. */
+export function showProblem(at: number): void {
+    const all = problems();
+    const msg = all[at];
+    if (msg === undefined) return;
+    current = msg;
+    // One with no place is only named
+    if (msg.file && !goToPlace(msg)) return;
+    status(`${at + 1} of ${all.length}: ${msg.text.split('\n')[0]}`, 6);
+}
+
+/** Go to the next problem (1) or the one before (-1), round the ends of the list. */
+export function stepProblem(dir: number): void {
+    const count = problems().length;
+    const at = problemAt();
+    if (count === 0) {
+        status('No problems');
+        return;
+    }
+    if (at < 0) showProblem(dir > 0 ? 0 : count - 1);
+    else showProblem((at + dir + count) % count);
+}
+
+/** F8 goes to the next problem and Shift+F8 to the one before. True when it took this frame's keys. */
+export function updateProblemKeys(): boolean {
+    if (!key.btnp(key.F8)) return false;
+    stepProblem(key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? -1 : 1);
+    return true;
+}
+
+/** Draw the list of problems in `rect`, and go to the one that is pressed. */
+export function drawProblemList(rect: DithrRect, disabled: boolean): void {
+    const all = problems();
+    const placeW = placeChars * kit.charW();
+
+    if (all.length === 0) {
+        kit.fill(rect, kit.theme.back);
+        if (rect.h >= 2 * kit.size.line) {
+            kit.emptyState('problemsNone', rect, 'No problems', {
+                tone: 'good',
+                detail: 'What a build or a type check finds wrong is listed here',
+            });
+        }
+        return;
+    }
+    const res = kit.list(
+        'problems',
+        rect,
+        all.length,
+        problemAt(),
+        (row, box, state) => {
+            const msg = all[row];
+            const bad = msg.level === 'error';
+            const col = bad ? kit.theme.error : kit.theme.warning;
+            const place = placeOf(msg);
+            const markY = box.y + ((box.h - kit.MARK_W) >> 1);
+            let left = box.x + ROW_PAD;
+
+            // The one last gone to is marked with a fill its colour reads on
+            if (state.chosen) kit.fill(box, kit.theme.hover);
+            kit.drawRuns(bad ? kit.ERROR_MARK : kit.WARNING_MARK, left, markY, col);
+            left += kit.MARK_W + ROW_PAD;
+            if (place) {
+                kit.label({ x: left, y: box.y, w: placeW, h: box.h }, place, {
+                    kind: 'link',
+                    col,
+                });
+            }
+            if (placeW > 0) left += placeW + 2 * kit.charW();
+            kit.label(
+                { x: left, y: box.y, w: box.x + box.w - ROW_PAD - left, h: box.h },
+                msg.text.replace(/\s*\n\s*/g, ' '),
+                { col },
+            );
+        },
+        { disabled },
+    );
+    // The keys stay the code's: the list is stepped through with F8
+    if (kit.focus() === 'problems') kit.setFocus(null);
+    if (res.pressed !== null) showProblem(res.pressed);
+}

@@ -3,7 +3,7 @@
 // All editor state lives on this single exported object so that every module
 // can freely read *and* write it via `st.cx`, `st.buf`, etc.
 
-import { TAB_CODE } from './config.js';
+import { STATUS_END_W, TAB_CODE } from './config.js';
 
 export const st = {
     buf: [''], // line buffer
@@ -58,7 +58,10 @@ export const st = {
     editTab: TAB_CODE, // the last tab shown that is not the game's: the one kept for next time
     gameScale: 0, // the game's scale on its tab: 0 fits the tab, n is n pixels per game pixel
     panelOpen: false, // the panel above the status bar is open (panel.ts)
-    dividerHeld: '', // the divider being dragged: 'strip' or ''
+    panelPage: 0, // the page it shows: 0 PROBLEMS, 1 CONSOLE
+    panelH: 0, // its height, as its top edge was left; 0 is the height it starts at
+    statusEndW: STATUS_END_W, // the right end of the status bar: the counts and PANEL
+    dividerHeld: '', // the divider being dragged: 'strip', 'panel' or ''
     stripH: 0, // the sheet strip's height, as its divider was left; 0 shows four rows
     stripZoom: 0, // the sheet strip's zoom; 0 fits the sheet's columns
     sheetView: false, // the sheet view is open: the strip alone, filling the tab

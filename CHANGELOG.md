@@ -54,8 +54,17 @@
     - **The console is in the panel**, a drawer above the status bar that is
       the same on every tab. The PANEL button at the right end of the status
       bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab
-      shown makes room for it. Whether it is open is kept in
+      shown makes room for it. Its top edge drags, and a double click puts it
+      back. Whether it is open, its page and its height are kept in
       `.dithr/editor.json`.
+    - **PROBLEMS is the panel's first page**: the errors and warnings of the
+      last build and the last type check, each with its file, line and
+      column. A click on one opens the file there, and `F8` and `Shift+F8`
+      step through them from any tab. The status bar counts them beside the
+      PANEL button; a click on the counts opens the panel on PROBLEMS, or
+      shuts it when that is the page it shows.
+    - A console line that names a place now ends in it, as a link that opens
+      the file there, in place of starting with it.
     - **The top bar** has the six tabs, UNDO and REDO, SAVE for the tab shown
       (it is dim when that tab has nothing to save) and SAVE ALL, and at the
       right HELP, which shows the tab's keys as `F1` does, and SETTINGS. A

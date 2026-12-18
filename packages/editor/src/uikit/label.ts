@@ -19,6 +19,8 @@ export interface LabelOpts {
     align?: 'left' | 'center' | 'right';
     /** Cut text that does not fit. Default true; false lets it run past the rect. */
     cut?: boolean;
+    /** A colour in place of its kind's: a link in the colour of the message it is part of. */
+    col?: number;
 }
 
 /** The colour of each kind of label. */
@@ -37,7 +39,7 @@ export function label(rect: DithrRect, text: string, opts: LabelOpts = {}): void
     const left =
         rect.x + (opts.align === 'right' ? spare : opts.align === 'center' ? spare >> 1 : 0);
     const top = textMid(rect.y, rect.h);
-    const col = labelColor(opts.kind);
+    const col = opts.col ?? labelColor(opts.kind);
 
     if (!shown) return;
     print(shown, left, top, col);

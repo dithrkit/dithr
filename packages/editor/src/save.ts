@@ -241,6 +241,8 @@ function prefsJson(): string {
         tab: st.editTab,
         gameScale: st.gameScale,
         panel: st.panelOpen,
+        panelPage: st.panelPage,
+        panelH: st.panelH,
         stripH: st.stripH,
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
@@ -263,6 +265,9 @@ export function loadPrefs(): void {
         }
         if (GAME_SCALES.includes(prefs.gameScale)) st.gameScale = prefs.gameScale;
         if (typeof prefs.panel === 'boolean') st.panelOpen = prefs.panel;
+        if (prefs.panelPage === 0 || prefs.panelPage === 1) st.panelPage = prefs.panelPage;
+        // The panel's top edge; kept within the window as it is laid out
+        if (Number.isInteger(prefs.panelH) && prefs.panelH >= 0) st.panelH = prefs.panelH;
         // The sheet strip's divider; kept within the window as it is laid out
         if (Number.isInteger(prefs.stripH) && prefs.stripH >= 0) st.stripH = prefs.stripH;
         if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
