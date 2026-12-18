@@ -1,0 +1,206 @@
+// ─── uikit: buttons ──────────────────────────────────────────────────────────
+//
+// The button, and the controls made of buttons: the toggle that stays down,
+// the choice of one among several, the tick box.
+
+import { ControlOpts, control, focus } from './core.js';
+import { edge, fill, print, textMid, textW } from './text.js';
+import { size, theme } from './theme.js';
+
+/** A picture of one colour, `size.icon` square, as rows of lit pixels: [x, y, length]. */
+export type Icon = number[][];
+
+/** What a button takes. */
+export interface ButtonOpts extends ControlOpts {
+    /** `accent` is the one bright button of a screen; `danger` stops or deletes. */
+    kind?: 'plain' | 'accent' | 'danger';
+    /** It shows a state that is on: the tool chosen, a switch set. */
+    on?: boolean;
+    /** A picture before the label, or alone when the label is empty. */
+    icon?: Icon;
+    /** Show the key after the label: `PLAY · F5`. */
+    showKey?: boolean;
+}
+
+/** What the mouse did to a button this frame. */
+export interface ButtonResult {
+    /** The mouse button went down on it: act on this. */
+    pressed: boolean;
+    /** The mouse button came up on it after a press on it. */
+    clicked: boolean;
+    hover: boolean;
+    held: boolean;
+}
+
+/** A value that a control may have changed. */
+export interface Changed<T> {
+    changed: boolean;
+    value: T;
+}
+
+/** A button's text: its label, with its key when that is asked for. */
+function buttonText(label: string, opts: ButtonOpts): string {
+    if (!opts.showKey || !opts.key) return label;
+    return label ? `${label} · ${opts.key}` : opts.key;
+}
+
+/** The width a button needs for its picture and its text. */
+export function buttonW(label: string, opts: ButtonOpts = {}): number {
+    const shown = buttonText(label, opts);
+    if (!shown) return size.ctrl;
+    return 2 * size.pad + textW(shown) + (opts.icon ? size.icon + size.gap : 0);
+}
+
+/** A button's fill and the colour of its text; a fill of -1 is none. */
+function buttonColors(opts: ButtonOpts, lit: boolean, held: boolean): [number, number] {
+    if (opts.disabled) return [opts.on ? theme.raised : -1, theme.textOff];
+    if (opts.on) return [theme.on, theme.onText];
+    if (opts.kind === 'accent') {
+        return lit ? [theme.accentHover, theme.text] : [theme.accent, theme.accentText];
+    }
+    if (opts.kind === 'danger') {
+        return lit ? [theme.danger, theme.text] : [theme.raised, theme.danger];
+    }
+    if (held) return [theme.held, theme.text];
+    return [lit ? theme.hover : theme.raised, theme.text];
+}
+
+/** Draw a button's face: its fill, its edge when it has the keys, its picture and its text. */
+export function drawButton(
+    id: string,
+    rect: DithrRect,
+    shown: string,
+    opts: ButtonOpts,
+    lit: boolean,
+    held: boolean,
+): void {
+    const bare = !shown && opts.icon !== undefined;
+    let [back, col] = buttonColors(opts, lit, held);
+    // A picture alone lies on its pane until the pointer comes, and is dim until then
+    if (bare && !opts.on && !opts.kind) {
+        if (!lit && !held) back = -1;
+        if (!lit && !held && !opts.disabled) col = theme.textDim;
+    } else if (opts.disabled) {
+        back = theme.raised;
+    }
+    if (back >= 0) fill(rect, back);
+    if (focus() === id) edge(rect, theme.focus);
+
+    const iconW = opts.icon ? size.icon : 0;
+    const wide = iconW + (opts.icon && shown ? size.gap : 0) + textW(shown);
+    let left = rect.x + Math.floor((rect.w - wide) / 2);
+    if (opts.icon) {
+        const top = rect.y + Math.floor((rect.h - size.icon) / 2);
+        for (const [runX, runY, len] of opts.icon) {
+            gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
+        }
+        left += iconW + size.gap;
+    }
+    if (shown) print(shown, left, textMid(rect.y, rect.h), col);
+}
+
+/**
+ * A button. With a picture and an empty label it is an icon button, which
+ * must have a `name` and a `tip`: nothing else says what it does.
+ */
+export function button(
+    id: string,
+    rect: DithrRect,
+    label: string,
+    opts: ButtonOpts = {},
+): ButtonResult {
+    const res = control(id, rect, opts, label);
+    drawButton(id, rect, buttonText(label, opts), opts, res.hover || res.held, res.held);
+    return { pressed: res.pressed, clicked: res.clicked, hover: res.hover, held: res.held };
+}
+
+/** A button that stays down: a switch. A press turns it over. */
+export function toggle(
+    id: string,
+    rect: DithrRect,
+    label: string,
+    on: boolean,
+    opts: ButtonOpts = {},
+): Changed<boolean> {
+    const res = button(id, rect, label, { ...opts, on });
+    return { changed: res.pressed, value: res.pressed ? !on : on };
+}
+
+/** What a choice takes. */
+export interface ChoiceOpts extends ControlOpts {
+    /** A tip for each option, in place of the one tip for them all. */
+    tips?: string[];
+}
+
+/** The width of each option of a choice. */
+function optionW(option: string): number {
+    return 2 * size.pad + textW(option);
+}
+
+/** The width a choice needs: its options side by side, a pixel between them. */
+export function choiceW(options: string[]): number {
+    return options.reduce((sum, option) => sum + optionW(option), 0) + options.length - 1;
+}
+
+/**
+ * One of several: joined buttons with the one chosen lit. The press of
+ * option `n` is `<id>:<n>`. Its options start at the rect's left edge, each
+ * as wide as its text needs.
+ */
+export function choice(
+    id: string,
+    rect: DithrRect,
+    options: string[],
+    index: number,
+    opts: ChoiceOpts = {},
+): Changed<number> {
+    let value = index;
+    let left = rect.x;
+    options.forEach((option, at) => {
+        const part = { x: left, y: rect.y, w: optionW(option), h: rect.h };
+        const partOpts = { ...opts, tip: opts.tips?.[at] ?? opts.tip, on: at === index };
+        const res = control(`${id}:${at}`, part, { ...partOpts, name: opts.name ?? option });
+        drawButton(`${id}:${at}`, part, option, partOpts, res.hover || res.held, res.held);
+        if (res.pressed) value = at;
+        left += part.w + 1;
+    });
+    return { changed: value !== index, value };
+}
+
+/** The width a tick box needs with its label. */
+export function checkW(label: string): number {
+    return size.box + (label ? size.pad + textW(label) : 0);
+}
+
+/**
+ * A tick box with its label. `mixed` is the dash of a box that stands for
+ * several, some on and some off; a press on it turns them all on.
+ */
+export function check(
+    id: string,
+    rect: DithrRect,
+    label: string,
+    state: boolean | 'mixed',
+    opts: ControlOpts = {},
+): Changed<boolean> {
+    const res = control(id, rect, opts, label);
+    const lit = (res.hover || res.held) && !opts.disabled;
+    const col = opts.disabled ? theme.textOff : theme.text;
+    const box = {
+        x: rect.x,
+        y: rect.y + Math.floor((rect.h - size.box) / 2),
+        w: size.box,
+        h: size.box,
+    };
+    fill(box, theme.back);
+    edge(box, opts.disabled ? theme.textOff : lit ? theme.text : theme.textDim);
+    if (focus() === id) edge(box, theme.focus);
+    if (state === 'mixed') {
+        gfx.line(box.x + 2, box.y + 4, box.x + 6, box.y + 4, col);
+    } else if (state) {
+        gfx.line(box.x + 2, box.y + 4, box.x + 3, box.y + 5, col);
+        gfx.line(box.x + 3, box.y + 5, box.x + 6, box.y + 2, col);
+    }
+    if (label) print(label, box.x + size.box + size.pad, textMid(rect.y, rect.h), col);
+    return { changed: res.pressed, value: res.pressed ? state !== true : state === true };
+}

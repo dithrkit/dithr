@@ -5956,6 +5956,172 @@ static void test_sprite_panel(void)
     DTR_PASS();
 }
 
+/*
+ * The control kit (packages/editor/src/uikit) in the engine: entry.ts shows a
+ * screen of its controls, kit_scene.ts, in place of the editor. Each control
+ * is found by the name of its press, as the editor's own areas are.
+ */
+static void test_uikit_controls(void)
+{
+    dtr_console_t *con = prv_open();
+    int            rect[4];
+    int            box[4];
+
+    (void)prv_js(con, "kitScene.on = true; 0");
+    prv_frames(con, 2);
+
+    // A button acts on its press; a disabled one does not
+    prv_click_button(con, "kit:save");
+    prv_click_button(con, "kit:off");
+    prv_click_button(con, "kit:play");
+    prv_click_button(con, "kit:pen");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.presses.join()"), "kit:save,kit:play,kit:pen");
+
+    // It is drawn in the interface's colours: lit while it is on, bright when it is the accent
+    prv_move(con, 900, 480);
+    prv_frames(con, 1);
+    prv_area(con, "kit:follow", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 6) >
+               rect[2] * rect[3] / 2); // UI_DARK_PURPLE
+    prv_area(con, "kit:play", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 14) > rect[2] * rect[3] / 2); // UI_GREEN
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 1) > 0);                      // its text
+    prv_area(con, "kit:save", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 3) > rect[2] * rect[3] / 2); // UI_SHADE
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 10) > 0);                    // UI_WHITE
+    // ... and lighter under the pointer
+    prv_move(con, rect[0] + 3, rect[1] + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 4) > rect[2] * rect[3] / 2); // UI_RAISED
+
+    // The toggle, the choice and the tick boxes
+    prv_click_button(con, "kit:hear");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.hear"), "true");
+    prv_click_button(con, "kit:solo");
+    prv_click_button(con, "kit:scale:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.scale"), "2");
+    prv_click_button(con, "kit:used:1");
+    prv_click_button(con, "kit:all");
+    prv_click_button(con, "kit:solid");
+    prv_click_button(con, "kit:door");
+    prv_click_button(con, "kit:twelve");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.all, kitScene.solid, kitScene.door].join()"),
+                      "true,false,true");
+
+    // The stepper: its buttons, its limits, and a number typed into it
+    prv_click_button(con, "kit:sprite:plus");
+    prv_click_button(con, "kit:sprite:plus");
+    prv_click_button(con, "kit:sprite:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "65");
+    prv_click_button(con, "kit:low:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.low"), "1");
+    prv_click_button(con, "kit:tile:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.tile"), "12");
+    prv_click_button(con, "kit:stepOff:plus");
+    // Held, a button goes on stepping
+    prv_area(con, "kit:sprite:plus", rect);
+    prv_move(con, rect[0] + 3, rect[1] + 3);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 40);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "kitScene.sprite")) > 68);
+    // A press on the number, and it is typed: it has the keys until Enter
+    prv_click_button(con, "kit:sprite:value");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), uikit.hasKeys()].join()"),
+                      "kit:sprite:value,true");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "1x2");
+    prv_frames(con, 1);
+    prv_area(con, "kit:sprite:value", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 12) > 0); // UI_ORANGE: it has the keys
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sprite, uikit.focus()].join()"), "12,");
+    // Esc puts the old number back, and a number too large stops at the limit
+    prv_click_button(con, "kit:sprite:value");
+    prv_type(con, "9");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "12");
+    prv_click_button(con, "kit:sprite:value");
+    prv_type(con, "9");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "129");
+    prv_click_button(con, "kit:sprite:value");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "999");
+    // A press elsewhere keeps what was typed
+    prv_click(con, 900, 480);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sprite, uikit.focus()].join()"), "255,");
+
+    // The slider: a press, a drag, then the arrow keys while it has them
+    prv_area(con, "kit:hue", rect);
+    prv_click(con, rect[0] + 2 + (rect[2] - 5) / 2, rect[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.hue, uikit.focus()].join()"), "50,kit:hue");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.hue"), "51");
+    prv_drag(con, rect[0] + 20, rect[1] + 4, rect[0] + rect[2] + 40, rect[1] + 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.hue"), "100");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    prv_click_button(con, "kit:hueOff");
+    // Pips: a press lights up to the pip, and puts out the last one lit
+    prv_click_button(con, "kit:power:4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.power"), "5");
+    prv_click_button(con, "kit:power:4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.power"), "4");
+    prv_area(con, "kit:power:0", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 14) == rect[2] * rect[3]); // UI_GREEN
+
+    // A tip shows when the pointer has rested on a control: its name and key, then what it does
+    prv_area(con, "kit:pen", rect);
+    prv_move(con, rect[0] + 4, rect[1] + 4);
+    prv_frames(con, 10);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown())"), "null");
+    prv_frames(con, 30);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().lines.join('/')"),
+                      "Pen \xC2\xB7 B/Left draws L, right draws R");
+    // Under its control, as wide as its longer line and two lines tall
+    box[0] = SDL_atoi(prv_js(con, "uikit.tipShown().box.x"));
+    box[1] = SDL_atoi(prv_js(con, "uikit.tipShown().box.y"));
+    box[2] = SDL_atoi(prv_js(con, "uikit.tipShown().box.w"));
+    box[3] = SDL_atoi(prv_js(con, "uikit.tipShown().box.h"));
+    DTR_ASSERT_EQ_INT(box[0], rect[0]);
+    DTR_ASSERT_EQ_INT(box[1], rect[1] + rect[3] + 3);
+    DTR_ASSERT_EQ_INT(box[2], 27 * 6 + 8);
+    DTR_ASSERT_EQ_INT(box[3], 2 * 12 + 3);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, 10) > box[2] * box[3] / 2); // UI_WHITE
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, 1) > 0);                    // UI_BLACK
+    // ... and goes when the pointer leaves
+    prv_move(con, 900, 480);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown())"), "null");
+    // Text that was cut has the whole of it as its tip
+    prv_move(con, 600, 141);
+    prv_frames(con, 32);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().lines.join('/')"), "2 oil refill station");
+
+    // The keys the controls declare, for the list of keys
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "uikit.keys().map((entry) => entry.name + '=' + entry.key).join()"),
+        "SAVE ALL=Ctrl+Shift+S,PLAY=F5,Pen=B");
+
+    // The editor is back when the screen is put away
+    (void)prv_js(con, "kitScene.on = false; 0");
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "1");
+    prv_close(con);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -6031,6 +6197,7 @@ int main(void)
     DTR_RUN_TEST(test_top_bar_buttons);
     DTR_RUN_TEST(test_steppers);
     DTR_RUN_TEST(test_sprite_panel);
+    DTR_RUN_TEST(test_uikit_controls);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);
