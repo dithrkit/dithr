@@ -1,0 +1,349 @@
+# Editor redesign: design and order of work
+
+Status: **draft**, for Jake's approval. The decisions taken so far are at the
+end.
+
+The editor's game panel and console leave the right-hand column. The game gets
+a tab of its own, the console becomes a panel that opens over the foot of any
+tab, and the five editing tabs use the freed width. Every screen was drawn and
+agreed as wireframes in December 2026. This document says how to build what
+was agreed, and in what order. It does not reopen the layouts.
+
+**The pictures.** [editor-redesign/](editor-redesign/) holds ten of the
+wireframes, each the editor's 960×500 screen drawn at 1.6 times its size. They
+show the whole agreed design, so some panes on them come after phase 1
+(section 1).
+
+| Picture                                            | Shows                                 |
+| -------------------------------------------------- | ------------------------------------- |
+| [code.png](editor-redesign/code.png)               | The Code tab                          |
+| [sprites.png](editor-redesign/sprites.png)         | The Sprites tab                       |
+| [map.png](editor-redesign/map.png)                 | The Map tab                           |
+| [sfx.png](editor-redesign/sfx.png)                 | The SFX tab                           |
+| [music.png](editor-redesign/music.png)             | The Music tab                         |
+| [game.png](editor-redesign/game.png)               | The GAME tab, playing                 |
+| [game-failed.png](editor-redesign/game-failed.png) | The GAME tab after a failed build     |
+| [panel.png](editor-redesign/panel.png)             | The panel open on PROBLEMS, over Code |
+| [keys.png](editor-redesign/keys.png)               | Every key, in one table               |
+| [states.png](editor-redesign/states.png)           | The empty and error states            |
+
+## What the code looks like today
+
+- **Size.** The editor is about 15,600 lines of TypeScript in
+  `packages/editor/src`. Four files hold most of it: `map_editor.ts` (2,546),
+  `sprite_editor.ts` (2,469), `sfx_editor.ts` (1,727) and `music_editor.ts`
+  (841).
+- **A frame.** `_update` and `_draw` in `main.ts` call `updateEditor` and
+  `drawEditorScreen`. Both pick the tab by comparing `st.activeTab` with
+  `TAB_CODE` to `TAB_MUSIC` (`config.ts`). `drawEditorScreen` also draws the
+  tab bar and the right column: `drawGamePanel`, then `drawConsolePanel`.
+- **Layout.** One module, `layout.ts`, gives every rectangle, using the
+  engine's `ui.layout`. The sizes are constants in `config.ts` (`SIDE_W`,
+  `GAME_H`, `MIN_TABS_W`). The tabs already lay themselves out from the
+  rectangle they are given, because the window resizes.
+- **Controls.** There is no shared set. `toolbar.ts` has tool buttons, tips and
+  steppers. `prompt.ts`, `question.ts`, `close_ask.ts`, `palette.ts`,
+  `settings_screen.ts`, `sheet_strip.ts` and `dividers.ts` each draw their own.
+  Under them the editor calls the engine's `ui.press` (43 places), `ui.rect`,
+  `ui.cell`, `ui.scroll`, `ui.layout` and `ui.textField`.
+- **Colours.** The interface is drawn on its own layer in 16 fixed colours,
+  set inside the engine (`dtr_overlay_color_t` in `graphics.h`). `config.ts`
+  names them and ties about 30 interface names (`BG`, `HEADBG`, `SELBG`, …) to
+  them. Four of the 16 are neutral darks: black, `#111111`, `#222222` and
+  `#333333`.
+- **The game.** `game.ts` gives the game a rectangle with `dev.gameView`. The
+  `dev` namespace can play, stop, pop the game out and ask whether it is
+  playing or has the keyboard. It cannot pause or step.
+- **Messages.** `dev.messages` gives the console its lines. Each has a source
+  (`game`, `dev`, `build`, `types`), a level, and for build and type errors a
+  file, line and column. `dithrkit dev` sends esbuild's results and the
+  TypeScript compiler's errors (`packages/sdk/lib/dev-messages.js`).
+- **Settings.** A project's view state is in `.dithr/editor.json` (tab, game
+  scale, divider positions, zooms, recent tiles). Personal settings are in
+  `dithr/editor.json` in the user's settings folder (`codeFont`, `uiScale`).
+- **Screen size.** The host gives the editor a screen of at least 800×450
+  (`DTR_HOST_EDITOR_MIN_W` and `_H` in `host.h`) and draws it at a whole-number
+  scale (`dtr_host_auto_ui_scale`, `dtr_host_fit_editor`).
+- **Tests.**
+    - `tests/js` has eight suites of editor logic with no layout in them.
+    - `test_editor_ui.c` drives the real editor. It finds what to click by a
+      named area (`prv_area`), so most of it does not depend on the layout.
+    - A few places do: the 800×450 settings near the top of the file, the
+      console rectangle, the frame buffer size, and the frame hashes of the
+      map view.
+
+## 1. What is built first, and what waits
+
+**Phase 1** is the new shell and the new layouts, carrying the features the
+editor has today:
+
+- the screen size and scale (section 2);
+- `uikit`, the shared controls (section 3);
+- the shell: top bar, status bar, and the panel with PROBLEMS and CONSOLE
+  (section 4);
+- the GAME tab, with play and stop (section 5);
+- the five editing tabs, the settings pages and the pop-ups in their new
+  layouts (section 6);
+- the agreed keys (section 7).
+
+Phase 1 changes no file format and no part of the game API. It makes one
+change to the host, for the dev runtime only (section 2).
+
+**After phase 1**, in the order that seems most useful. Each is drawn on the
+wireframes and none is designed in detail here:
+
+1. Pause and step, the game pausing when you leave its tab, and Esc handing
+   the keyboard back without stopping the game. These need the host.
+2. Themes: the editor sets its own interface colours (about 32), then Light,
+   High contrast and a theme file of your own.
+3. PROBLEMS for sprites, maps, sounds and music. USES. PERFORMANCE.
+4. HISTORY, and the help tour for each tab.
+5. What the tabs gain. A keyword search of today's source found none of these,
+   so they are new work; each tab's pull request confirms its own list.
+    - Code: search in every file, the outline, API help.
+    - Sprites: onion skin, tiled view.
+    - Map: flags shown on the map.
+    - SFX: the note envelope and waves of your own.
+    - Settings: the cart's page. Today the editor has no form for the cart.
+6. `uikit` for games: pad focus, and the four controls drawn for games.
+
+A pane whose feature does not exist yet is left out of phase 1. It is not
+drawn empty.
+
+## 2. Screen size and scale
+
+- The editor's smallest screen becomes **960×500**. Nothing folds at a smaller
+  size.
+- The window opens at 960×500 times the scale, as it opens at 800×450 times
+  the scale today. It cannot be made smaller than 960×500 window pixels.
+- **Scale.** When the window is too small for 2×, the host scales the 960×500
+  screen by the fraction that fits. It draws at 2× and smooths the picture
+  down, so strokes are even and slightly soft. When 2× or more fits, the host
+  uses the largest whole scale, and a bigger window gives the editor a bigger
+  screen, as today.
+- `dev.uiScale` and the UI scale setting accept 1.25, 1.5 and 1.75 as well as
+  whole numbers.
+- This is tried first. If the soft text is not good enough on a plain 1080p
+  monitor, the fallback is a plain fit at every size. The choice is made in
+  `dtr_host_auto_ui_scale` and `dtr_host_fit_editor`, so changing it later is
+  small.
+
+In the code: the two constants in `host.h`, the scale fields of `dtr_host_t`
+(whole numbers today), the two functions above with their tests in
+`test_host.c`, the editor's `cart.json`, and the size-bound places in
+`test_editor_ui.c`. The roadmap and `docs/architecture.md` state 800×450 and
+whole-number scales; both change in the same pull request.
+
+## 3. uikit
+
+Agreed in outline: TypeScript, written on the engine's `ui` functions;
+functions, not a tree of nodes; the editor first, games later.
+
+- **Where it lives.** `packages/editor/src/uikit/`. It imports nothing from
+  the rest of the editor, so it can move to the SDK for games later without
+  being rewritten. Controls only the editor wants (the find field, the key
+  field, the drawer, later the suggest list and help tour) live in
+  `packages/editor/src/editui/` and call `uikit`.
+- **A frame.** `uikit.begin()`, then one call for each control, then
+  `uikit.end()`. A control is given an id, a rectangle and its value, and
+  gives back what happened. It keeps nothing of the caller's. `end()` draws
+  what must be on top: menus, tips, pop-ups.
+- **Placing.** The caller places every control with `ui.layout`, as today.
+- **Colours by role.** A control asks for a colour by what it is for (`back`,
+  `panel`, `raised`, `text`, `textDim`, `on`, `focus`, …), never by number.
+  In phase 1 one table ties the roles to today's 16 colours: `back` is black,
+  `panel` is `#111111`, `raised` is `#222222`, and a field's edge is
+  `#333333`. The wireframes' blue-greys arrive with themes. Each tab's own
+  drawing uses the same roles.
+- **Tips and keys.** Every control takes a tip and a key. The list of keys
+  that F1 shows is made from what the controls declare.
+- **Tests.** Each control that draws registers its named area, so
+  `test_editor_ui.c` goes on finding what to click by name.
+
+**The controls**, as drawn on kit sheets 1 to 4. Two pull requests:
+
+1. Button (plain, bright, danger, on, disabled), icon button, toggle, choice,
+   stepper (a click on its number lets you type one), check, slider, label,
+   tip.
+2. Text field, list and fold rows, tabs, pane (title, buttons at its right,
+   the three-dots menu), menu, scroll area, form row, pop-up and question, and
+   the empty-state line with its one button.
+
+**Sizes, in editor pixels.** These are the rules the wireframes were drawn to.
+
+| What                                  | Size                      |
+| ------------------------------------- | ------------------------- |
+| A character                           | 6 wide, in a 12 line      |
+| Button, field, stepper                | 14 tall                   |
+| Top bar · status bar · a pane's title | 20 · 18 · 18              |
+| Between panes · inside a pane         | 4 · 6                     |
+| Between controls · between groups     | 4 · 10                    |
+| Tool rail button                      | 18 square                 |
+| The panel                             | 112 tall, 3 rows at least |
+| A tip                                 | wraps at 35 characters    |
+
+One font, `sm`, at one size. Panes have no outline: a pane is the `panel`
+colour on the `back` colour. Buttons are filled and have no outline. Fields
+keep a thin edge. Each tab has one bright button.
+
+## 4. The shell
+
+- **Top bar.** Six tabs (GAME is new, on Ctrl+6), UNDO and REDO, SAVE and
+  SAVE ALL, HELP and SETTINGS. HELP shows the tab's keys, as F1 does today.
+  HISTORY waits for its own step. The GAME label carries the game's mark:
+  playing, or failed.
+- **Status bar.** Where you are, one short hint, the counts of errors and
+  warnings, and the PANEL button. `hint.ts` already gives the hint.
+- **The panel.** A drawer over the foot of the tab, the same on every tab. It
+  opens with its button or Ctrl+J and never by itself. Its top edge drags.
+    - CONSOLE is today's console (`console_panel.ts`) without a place column.
+      A line that leads somewhere ends in its link.
+    - PROBLEMS lists the `build` and `types` messages: level, file, line and
+      column, and the text. A click opens the file at that place. F8 and
+      Shift+F8 step through them. A row leaves when a new build or check
+      clears it, which the messages already say (`clear`).
+- **The right column goes.** `sideShell`, the game and console dividers and
+  their saved positions (`sideW`, `gameH`) are removed. A saved position in an
+  old `.dithr/editor.json` is ignored.
+
+## 5. The GAME tab
+
+- The game has the whole tab. `dev.gameView` gets the largest whole scale that
+  fits (FIT), or the one chosen: 1× to 4×.
+- The bar: PLAY or STOP, RESTART, the scale, frames a second, POP OUT.
+- Three states in phase 1, each with its line and its one button, as on the
+  states board:
+    - **Stopped.** "The game is not playing", and PLAY.
+    - **Playing.**
+    - **Failed.** A build that fails shows "Not started", the first error and
+      SHOW PROBLEMS. A game that throws shows the error as a link, and
+      RESTART.
+- F5 on any tab saves, plays from the start and shows this tab. With the game
+  in its own window you stay where you are.
+- **Until pause exists**, the game keeps running when you leave its tab, as it
+  runs beside the editor today, and Esc stops it, as today. PAUSE and STEP are
+  not drawn until they work.
+
+## 6. The tabs, the settings and the pop-ups
+
+Each is one pull request, except where noted. Each rebuilds the tab's layout
+and controls on `uikit` and keeps the tab's own logic: the editing code and
+its `tests/js` suite are not rewritten. The wireframe board is the reference
+for where things go.
+
+- **Code.** FILES at the left (today's `browser.ts`), the open files as tabs,
+  the code, the find bar.
+- **Sprites.** Palette, tool rail, canvas, SHEET and SPRITE at the right,
+  ANIMATION and PREVIEW along the foot. The bottom sheet strip
+  (`sheet_strip.ts`) goes; SHEET replaces it. Probably two pull requests: the
+  panes, then the rail and canvas.
+- **Map.** MAPS and LAYERS at the left, the rail, the view with the minimap
+  over it, SHEET and TILE at the right. Probably two pull requests.
+- **SFX.** SOUNDS and KEYS at the left, the rail, one surface for the notes,
+  pitch and volume, BRUSH and SOUND at the right.
+- **Music.** SONG at the left, the lanes, SOUNDS and PATTERN at the right.
+- **Settings.** The editor's page fills the window (`settings_screen.ts`),
+  with the settings it has today. The cart's page is new and comes after
+  phase 1.
+- **Pop-ups and questions.** The colour picker, the prompts and the questions
+  move onto `uikit`'s pop-up.
+
+**Naming and deleting**, the same in every list that grows (files, maps,
+layers): one + NEW button, and three dots with rename, duplicate and delete.
+Delete always asks. Slots that are fixed (sprites, sounds, patterns, flags)
+are cleared, never deleted.
+
+## 7. Keys
+
+The whole table is on the keys board. What changes from today:
+
+- Each function key gains a second key, and both always work: F5 or Ctrl+R,
+  Shift+F5 or Ctrl+., F1 or Ctrl+?, F8 and Shift+F8 or Alt+Down and Alt+Up.
+- F2, or a double-click, renames everywhere. Music used N.
+- `-` and `=` zoom on Sprites as on Map. The colour before and after moves to
+  `,` and `.`.
+- Space plays the animation, as it plays a sound and the music.
+- Ctrl+6 goes to GAME.
+
+Ctrl is Cmd on a Mac, which `modKey()` already allows. Tips name the Cmd form
+there.
+
+## 8. Testing
+
+- **Control logic** is tested in `tests/js` (new suites for `uikit`), which
+  `test_editor_js.c` runs.
+- **The real editor** stays under `test_editor_ui.c`. Each pull request that
+  moves a control keeps its named area, or renames it in the test in the same
+  change. New behaviour gets a scripted test: the panel opening on a problem
+  and going to its line, the GAME tab's three states, F5 from another tab,
+  each changed key.
+- **Frame hashes** are set again in the pull request that changes the picture,
+  after the frame has been looked at.
+- **The flagship's files** must still save back byte for byte. Nothing here
+  touches a file format, and that test says so.
+- **The host change** has unit tests for the scale rule at 1080p, 1440p, 4K
+  and a small laptop screen, and for each fraction.
+- **Every pull request**: `npm run lint` and `npm run typecheck` in
+  `packages/editor`, `npx prettier --check .`, the debug build with no
+  warnings, and `ctest`. The host change also gets the `asan` preset and a
+  review of its diff.
+- **Looked at before hand-over.** Each pull request that changes a screen
+  comes with a picture of it from the headless editor.
+
+## 9. Order of work
+
+Each pull request leaves `main` working, with the editor usable.
+
+1. This document, and a pointer to it in the roadmap.
+2. The host: 960×500, the fractional scale, `dev.uiScale`, and the roadmap's and
+   `docs/architecture.md`'s lines on size and scale.
+3. `uikit`, first set of controls, with the roles tied to today's colours.
+4. `uikit`, second set.
+5. The shell, part one: the GAME tab takes the game, the right column goes,
+   the console moves into the panel, the new top bar and status bar.
+6. The shell, part two: PROBLEMS, the counts, F8, the panel's drag.
+7. The GAME tab's bar and its three states.
+8. Code.
+9. Sprites (two pull requests if it is large).
+10. Map (two pull requests if it is large).
+11. SFX.
+12. Music.
+13. The editor's settings page.
+14. Pop-ups and questions.
+15. Keys, and the F1 list made from what the controls declare.
+16. Clean-up: the old drawing code that nothing calls, the user-facing docs,
+    and the `CHANGELOG.md` summary. Each earlier pull request adds its own
+    entry under `## Unreleased`.
+
+Steps 3 to 7 change little that a user sees until step 5. From step 5 to step
+12 the editor is mixed: new shell, some tabs old. Each old tab still works in
+the wider space it is given.
+
+## Risks
+
+- **Soft text below 2×.** To be looked at on a plain 1080p monitor after
+  step 2. The fallback is in section 2.
+- **Neutral greys, not blue-greys.** Phase 1 will look a little plainer than
+  the wireframes until themes.
+- **The large tab files.** Sprites and Map are 2,500 lines each, with drawing,
+  input and logic mixed. The rule is to move layout and controls and leave the
+  logic; where they cannot be parted cleanly the pull request is split.
+- **The mixed weeks.** Between steps 5 and 12 the editor has two looks.
+- **The game runs unseen** on other tabs until pause exists. This is the first
+  thing after phase 1 for that reason.
+
+## Decisions
+
+Jake settled these on 2026-12-17:
+
+1. **Phase 1 uses today's 16 interface colours**, with the neutral greys. The
+   wireframes' blue-greys come with themes, and so does the engine change for
+   the interface colours.
+2. **Until pause exists, the game keeps running when you leave the GAME tab**,
+   as it runs beside the editor today. Pause is the first thing after phase 1.
+3. **Ten of the wireframes are kept in the repository**, under
+   `docs/editor-redesign/`.
+
+Settled earlier, while the wireframes were drawn: the 960×500 screen with
+nothing folding below it, the fractional scale below 2× as a first try, and
+phase 1 as section 1 lists it.

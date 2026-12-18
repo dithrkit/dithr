@@ -2,8 +2,9 @@
 
 **Status:** complete as of 0.10.0. All three milestones have shipped, and this
 document is kept as a record of the plan and why it was made. The sections
-"What stays" and "Deferred" are still current; the rest is written as it was
-planned, with the lines that no longer match what shipped corrected.
+"What stays", "Next: the editor redesign" and "Deferred" are still current; the
+rest is written as it was planned, with the lines that no longer match what
+shipped corrected.
 
 This document records the plan to narrow dithr back to the reason it was
 created. It was agreed on 2026-12-07, with `v0.9.0` as the starting point. It
@@ -314,6 +315,16 @@ A page that takes a visitor's own cart is deferred (see below).
   from a text-format cartridge: its colours, sprites, flags, map, sound effects
   and music. The Lua code is kept as a text file to port by hand. Picture
   cartridges (`.p8.png`) are not read. See `docs/cli.md`.
+
+## Next: the editor redesign
+
+The game and the console leave the editor's right-hand column: the game gets a
+tab of its own, the console becomes a panel that opens over the foot of any
+tab, and the five editing tabs use the freed width. The editor's screen grows
+to 960×500, and the UI scale may be a fraction below 2×. The design, the order
+of work and what waits until later are in `docs/editor-redesign-design.md`.
+What milestone 2 says above about the editor's size, scale and docked game
+describes what ships today, until that work lands.
 
 ## Deferred
 
