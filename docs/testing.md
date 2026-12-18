@@ -164,11 +164,13 @@ add or update a test here.
 
 The control kit (`packages/editor/src/uikit/`) is tested twice. Its logic
 runs in `tests/js/test_uikit.js` on a stand-in for the engine: a pointer, a
-keyboard and a list of what was drawn. And `test_uikit_controls` presses every
-control in the engine: `tests/editor_ui/kit_scene.ts` is a screen of all of
-them, which the test bundle shows in place of the editor while
-`kitScene.on` is set. Add a control to that screen when you add one to the
-kit; it is also where to look at a control's states in one picture.
+keyboard and a list of what was drawn. And `test_uikit_controls` and
+`test_uikit_second_set` press every control in the engine:
+`tests/editor_ui/kit_scene.ts` holds two screens of them, which the test
+bundle shows in place of the editor while `kitScene.on` is set
+(`kitScene.page` chooses the screen). Add a control to one of those screens
+when you add one to the kit; they are also where to look at a control's
+states in one picture.
 
 Two tests check the views that draw a scaled copy of the project's content
 against the code that drew them before it was optimised: the map view at zoom

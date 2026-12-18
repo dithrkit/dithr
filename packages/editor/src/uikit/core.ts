@@ -4,10 +4,17 @@
 // id, a rect and its value. It asks the mouse about its rect, draws itself
 // and gives back what happened; it keeps nothing of the caller's. So call the
 // controls where drawing is done, in `_draw`. end() draws what lies on top of
-// them all: the tip.
+// them all: the menus, then the tip.
+//
+// A pop-up or a menu lies over the controls under it. A press belongs to the
+// first rect asked about, and those controls are asked first, so the kit
+// keeps them from it: every control is on a layer, the screen on 0, each
+// pop-up one higher, a menu on top, and a control under the highest layer of
+// the frame before is told nothing.
 //
 // The kit keeps little between frames: which control has the keys, what is
-// being typed into it, and how long the pointer has rested on a control.
+// being typed into it, how long the pointer has rested on a control, and how
+// far each scroll area has been scrolled.
 
 import { size, theme } from './theme.js';
 import { charW, fill, print, wrapText } from './text.js';
@@ -65,6 +72,24 @@ let declared: KeyEntry[] = [];
 let lastDeclared: KeyEntry[] = [];
 /** The tip as end() last drew it. */
 let tip: TipShown | null = null;
+/** Whether the control that has the keys takes text: every key is then its own. */
+let focusText = false;
+
+/** The layer of a menu: above every pop-up. */
+const MENU_LAYER = 1000;
+/** The layer of the controls being asked about now, and how many pop-ups this frame has. */
+let layer = 0;
+let popups = 0;
+/** The highest layer of this frame, and of the frame before. */
+let topLayer = 0;
+let blockLayer = 0;
+/** Drawing put off to end(), to lie over the controls. */
+let later: (() => void)[] = [];
+/** The rects that drawing and presses are cut to, the innermost last. */
+let clips: DithrRect[] = [];
+/** The ids told to appeared() this frame, and in the frame before. */
+let live = new Set<string>();
+let lastLive = new Set<string>();
 
 /** Start a frame of controls. */
 export function begin(): void {
@@ -73,6 +98,134 @@ export function begin(): void {
     pressedId = null;
     focusNew = false;
     declared = [];
+    layer = 0;
+    popups = 0;
+    topLayer = 0;
+    later = [];
+    live = new Set();
+    while (clips.length > 0) clipPop();
+}
+
+/** Whether the controls asked about now lie under a pop-up or a menu, and so get nothing. */
+export function blocked(): boolean {
+    return layer < blockLayer;
+}
+
+/** Whether a pop-up or a menu is open. */
+export function overlayOpen(): boolean {
+    return blockLayer > 0 || topLayer > 0;
+}
+
+/**
+ * Start the controls of a pop-up, or of a menu: they lie over those before
+ * them. Gives the layer to hand back to leaveLayer.
+ */
+export function enterLayer(isMenu: boolean): number {
+    const prior = layer;
+    layer = isMenu ? MENU_LAYER : ++popups;
+    topLayer = Math.max(topLayer, layer);
+    return prior;
+}
+
+/** End the controls of a pop-up or a menu. */
+export function leaveLayer(prior: number): void {
+    layer = prior;
+}
+
+/** Put drawing off to end(), where it lies over every control. */
+export function drawLater(draw: () => void): void {
+    later.push(draw);
+}
+
+/**
+ * Whether `id` is new this frame: it was not told to this function in the
+ * frame before. A pop-up knows by it that it has just opened.
+ */
+export function appeared(id: string): boolean {
+    live.add(id);
+    return !lastLive.has(id);
+}
+
+/** The part of a rect that the clips in force leave to be seen. */
+export function visible(rect: DithrRect): DithrRect {
+    const clip = clips[clips.length - 1];
+    if (clip === undefined) return rect;
+    const left = Math.max(rect.x, clip.x);
+    const top = Math.max(rect.y, clip.y);
+    return {
+        x: left,
+        y: top,
+        w: Math.max(0, Math.min(rect.x + rect.w, clip.x + clip.w) - left),
+        h: Math.max(0, Math.min(rect.y + rect.h, clip.y + clip.h) - top),
+    };
+}
+
+/** Cut drawing to the innermost clip, or to the whole screen when there is none. */
+function applyClip(): void {
+    const clip = clips[clips.length - 1];
+    if (clip === undefined) gfx.clip();
+    else gfx.clip(clip.x, clip.y, clip.w, clip.h);
+}
+
+/**
+ * Cut drawing and presses to a rect, inside the clips in force, until
+ * clipPop. The kit sets the drawing clip itself: the one a ui group sets is
+ * that of the game's screen, whichever layer is drawn on. A clip the caller
+ * had set with gfx.clip is gone when the last of the kit's ends.
+ */
+export function clipPush(rect: DithrRect): void {
+    const cut = visible(rect);
+    clips.push(cut);
+    ui.groupPush(cut);
+    applyClip();
+}
+
+/** End the innermost clip. */
+export function clipPop(): void {
+    if (clips.pop() === undefined) return;
+    ui.groupPop();
+    applyClip();
+}
+
+/** Run `fn` with no clip in force: a menu opened inside a scroll area is not cut to it. */
+export function unclipped<T>(fn: () => T): T {
+    const saved = clips;
+    if (saved.length === 0) return fn();
+    clips = [];
+    for (let at = 0; at < saved.length; at++) ui.groupPop();
+    applyClip();
+    try {
+        return fn();
+    } finally {
+        for (const rect of saved) ui.groupPush(rect);
+        clips = saved;
+        applyClip();
+    }
+}
+
+/** Whether the pointer is on the part of a rect that shows, with no pop-up or menu over it. */
+export function pointerIn(rect: DithrRect): boolean {
+    const part = visible(rect);
+    const px = mouse.x();
+    const py = mouse.y();
+    if (blocked()) return false;
+    return px >= part.x && py >= part.y && px < part.x + part.w && py < part.y + part.h;
+}
+
+/** What a control under a pop-up or a menu is told: nothing. */
+function nothing(rect: DithrRect): DithrUiPress {
+    return {
+        hover: false,
+        held: false,
+        pressed: false,
+        released: false,
+        clicked: false,
+        x: mouse.x() - rect.x,
+        y: mouse.y() - rect.y,
+        dragX: 0,
+        dragY: 0,
+        clicks: 0,
+    };
 }
 
 /** A tip's first line: the control's name and its key. */
@@ -85,7 +238,8 @@ function tipTitle(name: string, key: string | undefined): string {
  * Ask the mouse about a control's rect, and take in its tip and its key.
  * Every control that can be pressed calls this once a frame; `label` is its
  * name unless the options give one. A disabled control is still asked about,
- * so that it has a tip and nothing under it is pressed through it.
+ * so that it has a tip and nothing under it is pressed through it. A control
+ * under a pop-up or a menu is not asked about at all.
  */
 export function control(
     id: string,
@@ -93,6 +247,7 @@ export function control(
     opts: ControlOpts = {},
     label = '',
 ): DithrUiPress {
+    if (blocked()) return nothing(rect);
     const res = ui.press(id, rect);
     const name = opts.name ?? label;
     const source = { id, rect, title: tipTitle(name, opts.key), body: opts.tip ?? '' };
@@ -111,10 +266,7 @@ export function control(
  * `rect`. A control under the pointer keeps its own.
  */
 export function tipOver(rect: DithrRect, text: string): void {
-    const px = mouse.x();
-    const py = mouse.y();
-    if (hot !== null || px < rect.x || py < rect.y) return;
-    if (px >= rect.x + rect.w || py >= rect.y + rect.h) return;
+    if (hot !== null || !pointerIn(rect)) return;
     hot = { id: `tip@${rect.x},${rect.y}`, rect, title: text, body: '' };
 }
 
@@ -123,18 +275,28 @@ export function focus(): string | null {
     return focusId;
 }
 
-/** Give a control the keys, or with null take them from the one that has them. */
-export function setFocus(id: string | null): void {
+/**
+ * Give a control the keys, or with null take them from the one that has
+ * them. `text` says that it takes text, as a field does.
+ */
+export function setFocus(id: string | null, text = false): void {
     focusId = id;
     focusNew = id !== null;
+    focusText = id !== null && text;
 }
 
 /**
- * Whether a control has the keys. While one has, the keys pressed are its
- * own: the caller leaves its shortcuts alone.
+ * Whether a control has the keys, or a pop-up or a menu is open. While that
+ * is so, the keys it uses are its own: the arrows, Enter, Esc. The caller
+ * leaves its shortcuts on those alone.
  */
 export function hasKeys(): boolean {
-    return focusId !== null;
+    return focusId !== null || overlayOpen();
+}
+
+/** Whether text is being typed into a control: every key is then its own. */
+export function typing(): boolean {
+    return focusId !== null && focusText;
 }
 
 /** The id of the control under the pointer, among those asked about so far this frame. */
@@ -183,17 +345,25 @@ function drawTip(source: TipSource): TipShown {
 }
 
 /**
- * End a frame of controls: draw the tip of the control the pointer has
- * rested on, or of the one that has had the keys as long.
+ * End a frame of controls: draw what was put off, then the tip of the control
+ * the pointer has rested on, or of the one that has had the keys as long.
  */
 export function end(): void {
     const down = mouse.btn(mouse.LEFT) || mouse.btn(mouse.RIGHT) || mouse.btn(mouse.MIDDLE);
+
+    while (clips.length > 0) clipPop();
+    for (const draw of later) draw();
+    later = [];
+    blockLayer = topLayer;
+    lastLive = live;
+
     // The keys leave a control that is gone, and one that a press passed by.
     // One given them this frame may have been asked about before it had them
     if (focusId !== null && keyed === null && !focusNew) focusId = null;
     if (focusId !== null && !focusNew && mouse.btnp(mouse.LEFT) && pressedId !== focusId) {
         focusId = null;
     }
+    if (focusId === null) focusText = false;
 
     const source = hot ?? (focusId !== null ? keyed : null);
     if (source === null || down || source.id !== restId) restFrames = 0;
