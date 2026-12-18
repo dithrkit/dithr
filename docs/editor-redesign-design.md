@@ -199,8 +199,12 @@ keep a thin edge. Each tab has one bright button.
   playing, or failed.
 - **Status bar.** Where you are, one short hint, the counts of errors and
   warnings, and the PANEL button. `hint.ts` already gives the hint.
-- **The panel.** A drawer over the foot of the tab, the same on every tab. It
+- **The panel.** A drawer at the foot of the tab, the same on every tab. It
   opens with its button or Ctrl+J and never by itself. Its top edge drags.
+  The tab shown makes room for it and lays itself out in what is left, so
+  nothing of the tab is covered: a tab that is not yet on `uikit` asks the
+  mouse about its areas before the panel does, and would take the presses
+  meant for a panel lying over it.
     - CONSOLE is today's console (`console_panel.ts`) without a place column.
       A line that leads somewhere ends in its link.
     - PROBLEMS lists the `build` and `types` messages: level, file, line and

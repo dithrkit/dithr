@@ -1,6 +1,6 @@
 // ─── The settings screen ─────────────────────────────────────────────────────
 //
-// Opened with Mod+, or the SETTINGS label at the right of the tab bar. It lists
+// Opened with Mod+, or the SETTINGS button at the right of the top bar. It lists
 // the editor's settings by where they are kept (see settings.ts), with the file
 // each group is saved in. Up and Down choose a setting, Left and Right change
 // it, and Esc or Mod+, closes the screen; a click on a setting's < or > changes
@@ -98,7 +98,7 @@ const GROUPS: Group[] = [
         where: () => PREFS_FILE,
         rows: [
             {
-                label: 'Game panel scale',
+                label: 'Game scale',
                 value: () => (st.gameScale === 0 ? 'Fit' : `${st.gameScale}x`),
                 step: (dir) => {
                     const next = stepIn(GAME_SCALES, st.gameScale, dir);
@@ -107,7 +107,7 @@ const GROUPS: Group[] = [
             },
             {
                 label: 'Game shown in',
-                value: () => (dev.popOut() ? 'Its own window' : 'The panel'),
+                value: () => (dev.popOut() ? 'Its own window' : 'The GAME tab'),
                 step: (dir) => {
                     const next = stepIn([false, true], dev.popOut(), dir);
                     if (next !== undefined) setPopOut(next);

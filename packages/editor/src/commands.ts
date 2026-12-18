@@ -1,11 +1,11 @@
 // ─── Commands from the top bar ───────────────────────────────────────────────
 //
-// The buttons of the top bar ask for what a key asks for elsewhere: undo and
-// redo in the tab shown, and Save All. A button is pressed while the bar is
+// The buttons of the top bar ask for what a key asks for elsewhere: undo, redo
+// and save in the tab shown, and Save All. A button is pressed while the bar is
 // drawn; the tab takes the command in its next update, where its key is
 // handled, so that the two do the same.
 
-export type Command = 'undo' | 'redo' | 'save';
+export type Command = 'undo' | 'redo' | 'save' | 'saveAll';
 
 let pending: Command | null = null;
 

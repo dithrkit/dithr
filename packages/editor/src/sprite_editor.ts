@@ -46,6 +46,7 @@ import { DIGITS, printPrompt, promptField } from './prompt.js';
 import {
     screenLayout,
     screenRect,
+    footNode,
     inRect,
     fillRect,
     beginContent,
@@ -575,7 +576,7 @@ function shellLayout() {
                 ],
             },
             stripNode(),
-            { id: 'footer', h: FOOT_H },
+            footNode(),
         ],
     }));
 }
@@ -1313,7 +1314,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Save sprite sheet to disk (Ctrl+S)
-    if (ctrl && key.btnp(key.S)) {
+    if ((ctrl && key.btnp(key.S)) || command('save')) {
         saveSpritesToDisk();
     }
 

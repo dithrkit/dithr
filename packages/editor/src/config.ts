@@ -45,9 +45,14 @@ export const FONT_SIZES: DithrFontSize[] = ['xs', 'sm', 'md', 'lg', 'xl'];
 // The xs values are only until the editor starts.
 export let CW = 5; // char advance
 export let CH = 8; // line advance: a line of text and the space below it
-export let TAB_H = 16; // tab bar height in pixels: two lines
+export const TAB_H = 20; // the top bar's height in pixels
+export const STATUS_H = 18; // the status bar's height in pixels
+export const PANEL_H = 112; // the panel's height in pixels, when it is open
+export const MIN_TAB_H = 120; // the panel leaves a tab at least this tall
+export const STATUS_END_W = 64; // the right end of the status bar, which the PANEL button has
 export let FILE_TAB_H = 14; // file tab bar height in pixels
-export let FOOT_H = 14; // footer height in pixels
+// The foot of a tab: the status bar, and the panel above it when it is open (useFoot)
+export let FOOT_H = STATUS_H;
 export let CAP_TOP = 0; // rows above a capital letter in a line of text
 export let CAP_H = 5; // a capital letter's height, which icons beside text match
 
@@ -84,10 +89,13 @@ function measure(size: DithrFontSize): [number, number] {
  */
 export function useFont(size: DithrFontSize): void {
     [CW, CH] = measure(size);
-    TAB_H = CH * 2;
     FILE_TAB_H = CH * 2 - 2;
-    FOOT_H = CH * 2 - 2;
     [CAP_TOP, CAP_H] = FONT_CAPS[size];
+}
+
+/** Make room at the foot of every tab for a panel `panelH` pixels tall; 0 for none. */
+export function useFoot(panelH: number): void {
+    FOOT_H = STATUS_H + panelH;
 }
 
 /**
@@ -109,12 +117,6 @@ export function textMid(y: number, h: number): number {
 export const GUTTER = 5; // chars for line numbers
 export const MINIMAP_W = 10; // minimap width in pixels
 export const SCROLLBAR_W = 2; // scrollbar width in pixels
-export const SIDE_W = 320; // right column: the game panel, then the console (its divider's default)
-export const GAME_H = 200; // game panel height (a 320×180 game fits at 2× in a 1920×1000 window)
-export const MIN_TABS_W = 400; // the dividers keep the tabs at least this wide
-export const MIN_SIDE_W = 200; // ... the right column at least this wide
-export const MIN_GAME_H = 64; // ... the game panel at least this tall
-export const MIN_BELOW_H = 48; // ... and the console panel at least this tall
 export const DIVIDER_GRAB = 4; // pixels across a divider that the mouse can grab
 
 export let TAB = '  '; // soft tab: the shared indent setting's spaces (useIndent)
@@ -190,6 +192,7 @@ export const TAB_SPRITES = 1;
 export const TAB_MAP = 2;
 export const TAB_SFX = 3;
 export const TAB_MUSIC = 4;
+export const TAB_GAME = 5;
 
 /** The largest zoom of the map view; the smallest is 1. */
 export const MAP_ZOOM_MAX = 4;
@@ -199,7 +202,7 @@ export const MAP_OPEN_TILE = 24;
 
 /** How many recently used tiles and stamps the map tab keeps. */
 export const MAP_RECENT_MAX = 12;
-export const TAB_NAMES = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC'];
+export const TAB_NAMES = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC', 'GAME'];
 
 // ─── Bracket / auto-close tables ─────────────────────────────────────────────
 

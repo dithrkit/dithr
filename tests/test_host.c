@@ -583,6 +583,24 @@ static void test_host_expanding_game_in_a_panel(void)
     DTR_ASSERT_EQ_INT(game->fb_height, 90);
     DTR_ASSERT(dtr_host_iterate(host));
 
+    /*
+     * A panel with no room hides the game: its screen stays the size it was,
+     * and it does not keep the keyboard
+     */
+    dtr_host_set_focus(host, index);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+    rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 0.0f, 0.0f}, 6);
+    DTR_ASSERT_NEAR(rect.w, 0.0f, 0.001f);
+    DTR_ASSERT_EQ_INT(game->fb_width, 200);
+    DTR_ASSERT_EQ_INT(game->fb_height, 90);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    DTR_ASSERT(dtr_host_iterate(host));
+    rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 6);
+    DTR_ASSERT_NEAR(rect.w, 400.0f, 0.001f);
+    DTR_ASSERT_EQ_INT(game->fb_width, 200);
+    // Shown again, it has the keyboard only when it is given it
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+
     dtr_host_destroy(host);
     SDL_RemovePath(TEST_EXPAND_CART);
     DTR_PASS();

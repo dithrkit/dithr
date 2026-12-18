@@ -445,7 +445,7 @@ export function sheetViewOpen(): boolean {
 
 /** The sheet view's layout: the tab bar (`tabs`), the strip filling the tab, and the `footer`. */
 export function sheetViewShell(): Shell {
-    return tabLayout('sheetView', FOOT_H, () => stripNode(true));
+    return tabLayout('sheetView', () => stripNode(true));
 }
 
 /**
