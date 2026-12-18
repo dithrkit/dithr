@@ -732,7 +732,7 @@ function drawHelpOverlay() {
             'E           Eraser',
             'F           Flood fill',
             'R           Rectangle',
-            'V           Selection',
+            'S           Selection',
             'O           Object tool',
             'L/R click   Paint the tile of L or R',
             'X           Swap L and R',
