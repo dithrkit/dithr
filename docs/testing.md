@@ -162,6 +162,14 @@ with `prv_area(con, "sprPal", rect)` and reads results with
 `prv_js(con, "st.sprCol")`. When you change how the editor handles input,
 add or update a test here.
 
+The control kit (`packages/editor/src/uikit/`) is tested twice. Its logic
+runs in `tests/js/test_uikit.js` on a stand-in for the engine: a pointer, a
+keyboard and a list of what was drawn. And `test_uikit_controls` presses every
+control in the engine: `tests/editor_ui/kit_scene.ts` is a screen of all of
+them, which the test bundle shows in place of the editor while
+`kitScene.on` is set. Add a control to that screen when you add one to the
+kit; it is also where to look at a control's states in one picture.
+
 Two tests check the views that draw a scaled copy of the project's content
 against the code that drew them before it was optimised: the map view at zoom
 2, 3 and 4 with a hidden layer, and the sprite canvas. After the editor draws a

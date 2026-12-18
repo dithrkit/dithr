@@ -186,16 +186,27 @@ if (NOT EMSCRIPTEN)
     if (DTR_ESBUILD_JS)
         set(_js_real_dir "${CMAKE_CURRENT_BINARY_DIR}/js_real")
         set(_js_real_outputs "")
-        foreach (_pair "find_match=FindMatch")
+        # A module in a folder (uikit/index) is bundled under the folder's name,
+        # and built again when any file of the folder changes
+        foreach (_pair "find_match=FindMatch" "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
-            list(GET _parts 0 _mod)
+            list(GET _parts 0 _src)
             list(GET _parts 1 _global)
+            get_filename_component(_mod "${_src}" DIRECTORY)
+            if (_mod)
+                file(GLOB _mod_sources CONFIGURE_DEPENDS
+                    "${PROJECT_SOURCE_DIR}/packages/editor/src/${_mod}/*.ts"
+                )
+            else()
+                set(_mod "${_src}")
+                set(_mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/${_src}.ts")
+            endif()
             add_custom_command(
                 OUTPUT "${_js_real_dir}/${_mod}.js"
-                COMMAND "${DTR_ESBUILD_JS}" "${PROJECT_SOURCE_DIR}/packages/editor/src/${_mod}.ts"
+                COMMAND "${DTR_ESBUILD_JS}" "${PROJECT_SOURCE_DIR}/packages/editor/src/${_src}.ts"
                         --bundle --format=iife "--global-name=${_global}" --target=es2020
                         --log-level=warning "--outfile=${_js_real_dir}/${_mod}.js"
-                DEPENDS "${PROJECT_SOURCE_DIR}/packages/editor/src/${_mod}.ts"
+                DEPENDS ${_mod_sources}
                 COMMENT "Bundling ${_mod} for test_editor_js"
                 VERBATIM
             )
@@ -244,8 +255,9 @@ if (NOT EMSCRIPTEN)
     if (NOT _editor_ui_missing)
         set(DTR_EDITOR_UI_TESTS ON)
         set(_editor_ui_dir "${CMAKE_CURRENT_BINARY_DIR}/editor_ui")
-        file(GLOB _editor_ui_sources CONFIGURE_DEPENDS
+        file(GLOB_RECURSE _editor_ui_sources CONFIGURE_DEPENDS
             "${PROJECT_SOURCE_DIR}/packages/editor/src/*.ts"
+            "${CMAKE_CURRENT_SOURCE_DIR}/editor_ui/*.ts"
         )
         add_custom_command(
             OUTPUT "${_editor_ui_dir}/main.js"

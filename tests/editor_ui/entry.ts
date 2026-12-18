@@ -13,7 +13,9 @@
 // `hints` the hint line of the status bar.
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
-// bound of a code file's undo history.
+// bound of a code file's undo history. `uikit` is the editor's control kit and
+// `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
+// editor while `kitScene.on` is set.
 
 import { UNDO_MAX_SLOTS, openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
@@ -36,8 +38,27 @@ import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
 import { palGrid } from "../../packages/editor/src/sprite_editor.js";
 import { st } from "../../packages/editor/src/state.js";
 import * as toolbar from "../../packages/editor/src/toolbar.js";
+import * as uikit from "../../packages/editor/src/uikit/index.js";
+import { _draw as editorDraw, _update as editorUpdate } from "../../packages/editor/src/main.js";
+import { drawKitScene, kitScene } from "./kit_scene.js";
 
 export * from "../../packages/editor/src/main.js";
+
+// The kit's screen takes the editor's place: the editor asks about its areas
+// in its update, and would take the presses meant for the controls
+export function _update(dt: number): void {
+    if (!kitScene.on) editorUpdate(dt);
+}
+
+export function _draw(): void {
+    if (!kitScene.on) {
+        editorDraw();
+        return;
+    }
+    dev.layer("ui");
+    gfx.clip();
+    drawKitScene();
+}
 
 const areas: Record<string, DithrRect> = {};
 const press = ui.press;
@@ -69,4 +90,6 @@ Object.assign(globalThis, {
     musNames,
     files,
     loadSfxFromDisk,
+    uikit,
+    kitScene,
 });
