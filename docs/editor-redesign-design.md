@@ -14,18 +14,20 @@ wireframes, each the editor's 960×500 screen drawn at 1.6 times its size. They
 show the whole agreed design, so some panes on them come after phase 1
 (section 1).
 
-| Picture                                            | Shows                                 |
-| -------------------------------------------------- | ------------------------------------- |
-| [code.png](editor-redesign/code.png)               | The Code tab                          |
-| [sprites.png](editor-redesign/sprites.png)         | The Sprites tab                       |
-| [map.png](editor-redesign/map.png)                 | The Map tab                           |
-| [sfx.png](editor-redesign/sfx.png)                 | The SFX tab                           |
-| [music.png](editor-redesign/music.png)             | The Music tab                         |
-| [game.png](editor-redesign/game.png)               | The GAME tab, playing                 |
-| [game-failed.png](editor-redesign/game-failed.png) | The GAME tab after a failed build     |
-| [panel.png](editor-redesign/panel.png)             | The panel open on PROBLEMS, over Code |
-| [keys.png](editor-redesign/keys.png)               | Every key, in one table               |
-| [states.png](editor-redesign/states.png)           | The empty and error states            |
+| Picture                                              | Shows                                 |
+| ---------------------------------------------------- | ------------------------------------- |
+| [code.png](editor-redesign/code.png)                 | The Code tab                          |
+| [code-search.png](editor-redesign/code-search.png)   | Code: the SEARCH tab beside FILES     |
+| [code-replace.png](editor-redesign/code-replace.png) | Code: SEARCH with its replace field   |
+| [sprites.png](editor-redesign/sprites.png)           | The Sprites tab                       |
+| [map.png](editor-redesign/map.png)                   | The Map tab                           |
+| [sfx.png](editor-redesign/sfx.png)                   | The SFX tab                           |
+| [music.png](editor-redesign/music.png)               | The Music tab                         |
+| [game.png](editor-redesign/game.png)                 | The GAME tab, playing                 |
+| [game-failed.png](editor-redesign/game-failed.png)   | The GAME tab after a failed build     |
+| [panel.png](editor-redesign/panel.png)               | The panel open on PROBLEMS, over Code |
+| [keys.png](editor-redesign/keys.png)                 | Every key, in one table               |
+| [states.png](editor-redesign/states.png)             | The empty and error states            |
 
 ## What the code looks like today
 
@@ -100,7 +102,8 @@ wireframes and none is designed in detail here:
 4. HISTORY, and the help tour for each tab.
 5. What the tabs gain. A keyword search of today's source found none of these,
    so they are new work; each tab's pull request confirms its own list.
-    - Code: search in every file, the outline, API help.
+    - Code: the outline, API help. (Search in every file was here; the
+      owner moved it into phase 1 on 2026-12-18, see section 6.)
     - Sprites: onion skin, tiled view.
     - Map: flags shown on the map.
     - SFX: the note envelope and waves of your own.
@@ -241,7 +244,14 @@ its `tests/js` suite are not rewritten. The wireframe board is the reference
 for where things go.
 
 - **Code.** FILES at the left (today's `browser.ts`), the open files as tabs,
-  the code, the find bar.
+  the code, and finding and replacing. Four pull requests are merged: the
+  FILES pane and the tabs, making and renaming files, and a find bar at the
+  tab's foot. Two things were settled after them, on 2026-12-18:
+    - **Folders** start shut. The folders of the file being edited open, and
+      the ones left open are remembered with the project's personal settings.
+    - **Finding and replacing is the SEARCH tab**, beside FILES at the head
+      of the left column, as the two SEARCH boards draw it. It is described
+      under "Search" below, and replaces the find bar at the tab's foot.
 - **Sprites.** Palette, tool rail, canvas, SHEET and SPRITE at the right,
   ANIMATION and PREVIEW along the foot. The bottom sheet strip
   (`sheet_strip.ts`) goes; SHEET replaces it. Probably two pull requests: the
@@ -261,6 +271,75 @@ for where things go.
 layers): one + NEW button, and three dots with rename, duplicate and delete.
 Delete always asks. Slots that are fixed (sprites, sounds, patterns, flags)
 are cleared, never deleted.
+
+### Search
+
+New work, built as the last parts of the Code step (two pull requests: find,
+then replace). The boards are
+[code-search.png](editor-redesign/code-search.png) and
+[code-replace.png](editor-redesign/code-replace.png). The API HELP column
+and the message over the code on those boards still wait for after phase 1.
+
+- **The left column's head has two tabs, FILES and SEARCH**, with the three
+  dots and an arrow that folds the column away. `+ NEW` moves under the
+  tree, where the Code board draws it. The column is 150 wide on FILES and
+  220 on SEARCH, as drawn.
+- **The find field** has three switches: match case (`Aa`), whole word
+  (`ab`) and regular expression (`.*`). An arrow at its left opens the
+  replace field, which has a keep-case switch (`AB`) and ALL.
+- **The results** are every match in the project's text files: the files the
+  FILES tree shows, so no tool folder and no dot name. A line says how many
+  matches in how many files. Each file is a row that folds, with its count;
+  under it, each match has its line number and its line, wrapped, with the
+  match marked. A press on a match shows that place in the code. The file
+  shown is listed first.
+- **The matches in the file shown are still marked in the code**, and Enter
+  and Shift+Enter in the field, or F3 and Shift+F3, go to the next and the
+  one before, as the find bar does today.
+- **With the replace field open**, each match shows what it becomes: the old
+  text struck out, the new beside it. A button on a match's row replaces
+  that one, and ALL replaces every match.
+- **Replacing never writes a file.** A file with a match that is not open is
+  opened as a tab, and the change is an edit there that is not saved: undo
+  takes it back, and SAVE ALL writes it.
+- **The search runs when its text or a switch changes**, after a short
+  pause, and again when a file changes: not every frame. Files that are not
+  text, or are very large, are left out, and a very long list of matches is
+  cut with a line that says so.
+- **Keys**, from the keys board: Ctrl+Shift+F shows SEARCH, Ctrl+Shift+H
+  shows it with the replace field, Ctrl+Shift+E shows FILES, Ctrl+B folds
+  the column away and brings it back.
+
+### Files and folders
+
+New work, built after the five editing tabs (step 13). The FILES pane today
+makes, renames, copies and deletes a file, in the folder it is in, and
+refuses all of that for the cart's own files. This step lets an author
+arrange the project, and says what a change breaks.
+
+- **Folders** are made (`+ NEW` offers a file or a folder), renamed and
+  deleted. Deleting one asks, and says how many files go with it.
+- **A file or folder is moved** to another folder: "Move to…" in the three
+  dots, and by dragging its row onto a folder.
+- **The cart's own files are no longer refused.** These are the files
+  `cart.json` names (the palette, sheet, flags, maps, sounds, music, and
+  the web shell) and the code's entry, `src/main.ts`.
+    - Renaming or moving one changes its path in `cart.json` too, and the
+      question says so before it is answered. The entry `src/main.ts` is
+      the exception: the build looks for it by that name, so the question
+      says the game will not build without it.
+    - Deleting one is allowed. The question names what the file is to the
+      cart and what stops working.
+    - `cart.json` itself stays where it is: it is what makes the folder a
+      project.
+- **PROBLEMS lists every file the cart names that is not there**: an error
+  with the name `cart.json` gives it, and a press goes to that line of
+  `cart.json`. It is checked when the project is opened and when a file
+  changes, so it also catches a file moved or deleted outside the editor.
+  A missing `src/main.ts` is listed the same way.
+- **The engine** gains the folder operations the editor needs, in its
+  editor-only `dev` namespace, with the same rule as the file ones: nothing
+  outside the project's folder.
 
 ## 7. Keys
 
@@ -312,15 +391,18 @@ Each pull request leaves `main` working, with the editor usable.
    the console moves into the panel, the new top bar and status bar.
 6. The shell, part two: PROBLEMS, the counts, F8, the panel's drag.
 7. The GAME tab's bar and its three states.
-8. Code.
+8. Code. Its last parts are the SEARCH tab: find, then replace (section 6,
+   "Search").
 9. Sprites (two pull requests if it is large).
 10. Map (two pull requests if it is large).
 11. SFX.
 12. Music.
-13. The editor's settings page.
-14. Pop-ups and questions.
-15. Keys, and the F1 list made from what the controls declare.
-16. Clean-up: the old drawing code that nothing calls, the user-facing docs,
+13. Files and folders: moving, folders, the cart's own files, and the
+    problems for files that are missing (section 6, "Files and folders").
+14. The editor's settings page.
+15. Pop-ups and questions.
+16. Keys, and the F1 list made from what the controls declare.
+17. Clean-up: the old drawing code that nothing calls, the user-facing docs,
     and the `CHANGELOG.md` summary. Each earlier pull request adds its own
     entry under `## Unreleased`.
 
@@ -351,7 +433,29 @@ Jake settled these on 2026-12-17:
 2. **Until pause exists, the game keeps running when you leave the GAME tab**,
    as it runs beside the editor today. Pause is the first thing after phase 1.
 3. **Ten of the wireframes are kept in the repository**, under
-   `docs/editor-redesign/`.
+   `docs/editor-redesign/`. The two SEARCH boards were added on 2026-12-18.
+
+Jake settled these on 2026-12-18, after the Code step's first pull requests:
+
+4. **The FILES pane's folders start shut**, the folders of the file being
+   edited open, and the open ones are remembered.
+5. **Finding and replacing is a SEARCH tab beside FILES**, not a bar at the
+   tab's foot.
+6. **Authors can delete and move any file, and folders**, and the editor
+   says what that breaks. It is new work, done after the editing tabs.
+
+Proposed with those three, and settled when the owner approves this change:
+
+- Finding in one file moves into SEARCH too. There is one search, of every
+  file, with the file shown listed first; Ctrl+F and Ctrl+Shift+F both show
+  it. The find bar at the tab's foot goes.
+- Replacing never writes a file: a file that is not open is opened with the
+  change as an edit.
+- The left column is 150 wide on FILES and 220 on SEARCH, and `+ NEW` moves
+  under the tree.
+- Renaming or moving a file that `cart.json` names changes `cart.json` too.
+- The SEARCH tab is built next, before Sprites; files and folders are
+  step 13.
 
 Settled earlier, while the wireframes were drawn: the 960×500 screen with
 nothing folding below it, the fractional scale below 2× as a first try, and
