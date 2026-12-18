@@ -82,31 +82,36 @@
       names for the sheet, the maps, the sounds and the music, `src/main.ts`,
       `package.json` and `tsconfig.json` keep their names and are not
       deleted here.
-    - **Every file is searched from a SEARCH pane**, a tab beside FILES at
-      the head of the code tab's left column (`Ctrl+Shift+F`, which looks
-      for what the code has chosen). What is typed is looked for in every
-      text file the tree shows, open files as they are in the editor, and
-      the matches are listed file by file, each line with its number and
-      the match marked. A press on a line shows it in the code; Enter in
-      the field, or `F3`, goes to the next match and Shift with either to
-      the one before, through the files and round. Three switches beside
-      the field: match case (`Aa`), whole word (`ab`) and regular
-      expression (`.*`). The matches in the file shown are marked in the
-      code. The column is wider while SEARCH shows. An arrow at its head,
-      or `Ctrl+B`, folds the column away to a strip, and that is kept with
-      the project's personal settings; `Ctrl+Shift+E` shows FILES with the
-      keys in the tree. Replacing from the pane comes next; until then the
-      find bar below still finds and replaces in one file.
-    - **The find bar has buttons, and stays open while you edit.** Its
-      fields are the redesign's: text in them is chosen with the mouse or
-      Shift, cut, copied and pasted. Beside the find field are the count of
-      matches (`2 of 8`), arrows for the match before and the next, and a
-      cross; an arrow at its left opens the replace row, with REPLACE and
-      ALL, under it. A press in the code gives the code the keys with the
-      bar still open, `Ctrl+F` gives them back to the bar, and Esc shuts it
-      from either. `Ctrl+S` and the code's other chords work from its
-      fields. The keys are as they were: Enter and Shift+Enter, Tab between
-      the fields, `Ctrl+Enter` to replace all.
+    - **Finding and replacing is a SEARCH pane**, a tab beside FILES at
+      the head of the code tab's left column, in place of the prompt at the
+      tab's foot. `Ctrl+F` shows it, looking for what the code has chosen.
+      What is typed is looked for in every text file the tree shows, open
+      files as they are in the editor, and the matches are listed file by
+      file, each line with its number and the match marked. A press on a
+      line shows it in the code; Enter in the field, or `F3`, goes to the
+      next match and Shift with either to the one before, through the files
+      and round. Three switches beside the field: match case (`Aa`), whole
+      word (`ab`) and regular expression (`.*`). The matches in the file
+      shown are marked in the code while the pane shows.
+    - **Replacing is in the same pane.** `Ctrl+H` (`Cmd+Option+F` on a Mac),
+      or the arrow beside the field, opens a second field for the new text,
+      and each line of the list then shows what it becomes: the old text
+      struck out, the new beside it. Enter in that field replaces the match
+      the code has chosen and goes to the next, a button on the line under
+      the pointer replaces that line's matches, and ALL (`Ctrl+Enter`)
+      replaces every match in every file, after asking when a file other
+      than the one shown would change. `AB` gives the new text the case of
+      the old (`Lamp` to `Lantern`, `LAMP` to `LANTERN`); with `.*` on,
+      `$1` in the new text is the expression's first group. Nothing is
+      written: a replacement is an edit that undo takes back in its file, a
+      file that was not open is opened with it, and SAVE ALL writes them. A
+      file with unsaved edits kept from the last run is searched and
+      replaced in as those edits have it; one that waits for an answer
+      about a change on disk is left alone until it has one.
+    - **The code tab's left column folds away** to a strip, with the arrow
+      at its head or `Ctrl+B`, and that is kept with the project's personal
+      settings. It is wider while SEARCH shows. `Ctrl+Shift+E` shows FILES
+      with the keys in the tree.
     - **The console is in the panel**, a drawer above the status bar that is
       the same on every tab. The PANEL button at the right end of the status
       bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab

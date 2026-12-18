@@ -129,8 +129,8 @@ export function openFile(path: string) {
     const saved = buf.map((l) => l);
     // Edits kept when the editor last closed with this file unsaved come back, if the
     // file on disk is still the one they were made to; if not, the person is asked
-    const kept = readKept(path);
-    const stale = kept !== null && kept.base !== undefined && kept.base !== textHash(data);
+    const kept = keptFor(path, data);
+    const stale = kept !== null && kept.stale;
     const restored = kept !== null && !stale && kept.text.replace(/\r\n/g, '\n') !== buf.join('\n');
     if (restored) buf = kept.text.replace(/\r\n/g, '\n').split('\n');
     st.openFiles.push({
@@ -157,6 +157,18 @@ export function openFile(path: string) {
         return;
     }
     status(restored ? `Opened ${path} with the edits kept from last time` : `Opened ${path}`);
+}
+
+/**
+ * The edits kept for a file with the text `data` on disk, as opening it
+ * treats them: `stale` when they were made to another text than that one,
+ * which opening asks about and does not show. Null when none are kept.
+ */
+export function keptFor(path: string, data: string): { text: string; stale: boolean } | null {
+    const kept = readKept(path);
+
+    if (kept === null) return null;
+    return { text: kept.text, stale: kept.base !== undefined && kept.base !== textHash(data) };
 }
 
 /** A 32-bit hash of a text (FNV-1a), to tell whether a file is the one edits were made to. */

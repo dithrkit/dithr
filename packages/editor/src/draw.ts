@@ -46,35 +46,6 @@ import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
 import * as kit from './uikit/index.js';
 
-// ─── Find match cache ────────────────────────────────────────────────────────
-let findCacheVersion = -1;
-let findCacheText = '';
-let findCacheMatches: any[] = []; // per-line array of match start indices
-
-/** Where `text` is in each line of the file shown: for each line, the columns it starts at. */
-export function findMatches(text: string): number[][] {
-    ensureFindCache(text);
-    return findCacheMatches;
-}
-
-function ensureFindCache(text: string) {
-    if (findCacheVersion === st._bufVersion && findCacheText === text) return;
-    findCacheVersion = st._bufVersion;
-    findCacheText = text;
-    findCacheMatches = [];
-    if (!text) return;
-    for (let i = 0; i < st.buf.length; i++) {
-        const line = st.buf[i];
-        const hits = [];
-        let idx = line.indexOf(text);
-        while (idx >= 0) {
-            hits.push(idx);
-            idx = line.indexOf(text, idx + 1);
-        }
-        findCacheMatches[i] = hits;
-    }
-}
-
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 export function drawFileTabs() {
@@ -155,18 +126,8 @@ export function drawEditor() {
         // Selection highlight
         drawSelection(li, py, sel);
 
-        // The matches of the find bar while it is open, else of the SEARCH pane
-        const highlightText = st.findMode ? st.findText : '';
-        let hits: { x: number; len: number }[] | undefined;
-        if (highlightText) {
-            ensureFindCache(highlightText);
-            hits = (findCacheMatches[li] as number[] | undefined)?.map((x) => ({
-                x,
-                len: highlightText.length,
-            }));
-        } else if (!st.findMode) {
-            hits = searchMarks()?.[li];
-        }
+        // The matches of the SEARCH pane, while it shows
+        const hits = searchMarks()?.[li];
         if (hits) {
             for (const hit of hits) {
                 let x0 = gutterPx + (hit.x - st.ox) * CODE_CW;

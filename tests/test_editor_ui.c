@@ -113,6 +113,8 @@ static const char *const CART_FILES[] = {
     "later",
     ".dithr/unsaved-notes-b.txt",
     ".dithr/unsaved-notes-a.txt",
+    ".dithr/unsaved-notes-c.txt",
+    ".dithr/unsaved-notes-d.txt",
     "a.json",
     "b.json",
     "level_1.json",
@@ -221,6 +223,7 @@ static dtr_console_t *prv_open(void)
 }
 
 static const char *prv_file(const char *rel);
+static void        prv_save(const char *rel, const char *text);
 
 static void prv_close(dtr_console_t *con)
 {
@@ -1004,182 +1007,315 @@ static void test_sprite_goto(void)
     DTR_PASS();
 }
 
+// Ctrl+F is the SEARCH pane: what is typed is looked for, and Enter goes from match to match
 static void test_find(void)
 {
-    dtr_console_t *con = prv_open();
+    const char    *place = "[st.fname, st.cy, st.anchor ? st.anchor.x : -1, st.cx].join()";
+    dtr_console_t *con   = prv_open();
     int            match_colour;
     int            before;
 
     match_colour = 12; // MATCHBG in the editor's config.ts (UI_ORANGE)
     before       = prv_count_colour(con, match_colour);
 
+    // The pane shows, with the keys in its field and no replace field
     prv_ctrl(con, SDL_SCANCODE_F);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.findReplace].join()"), "true,false");
-    prv_type(con, "scorex");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sideTab, uikit.focus(), searchPane.searchChange().open].join()"),
+        "1,search:text,false");
+    prv_type(con, "pointsx");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.findText"), "score");
-    // Nothing typed into the prompt reaches the code
+    DTR_ASSERT_EQ_STR(prv_js(con, "searchPane.searchQuery().text"), "points");
+    // Nothing typed into the field reaches the code
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// score keeper");
 
-    // Matches are highlighted while the prompt is open
+    // Matches are marked while the pane shows
+    prv_frames(con, 20);
     DTR_ASSERT(prv_count_colour(con, match_colour) > before);
 
-    // Enter goes to the next match and selects it
+    // Enter goes to the next match and chooses it
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "0,3,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "src/main.ts,3,18,24");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "1,4,9");
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "src/main.ts,4,20,26");
 
-    // Escape closes the prompt and the highlights go with it
+    // Esc gives the keys to the code, with the pane as it is; another drops what is chosen
     prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideTab, String(uikit.focus())].join()"), "1,null");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.anchor].join()"), "false,");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.anchor)"), "null");
+    // On FILES nothing is marked
+    prv_click_button(con, "files:pane:tab:0");
+    prv_frames(con, 2);
     DTR_ASSERT_EQ_INT(prv_count_colour(con, match_colour), before);
 
-    // The prompt opens again with its text
+    // The pane opens again with its text, chosen: what is typed takes its place
     prv_ctrl(con, SDL_SCANCODE_F);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.findText].join()"), "true,score");
-
-    prv_close(con);
-    DTR_PASS();
-}
-
-static void test_replace(void)
-{
-    dtr_console_t *con = prv_open();
-
-    // Ctrl+H opens it, and so does Ctrl+Alt+F (Cmd+Option+F on macOS)
-    prv_ctrl(con, SDL_SCANCODE_H);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.findReplace, st.findField].join()"),
-                      "true,true,0");
-    prv_tap(con, SDL_SCANCODE_ESCAPE);
-    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LALT, SDL_SCANCODE_F);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.findReplace, st.findField].join()"),
-                      "true,true,0");
-
-    // Tab moves between the two fields, each with its own text
-    prv_type(con, "points");
-    prv_tap(con, SDL_SCANCODE_TAB);
-    prv_type(con, "n");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findField, st.findText, st.replaceText].join()"),
-                      "1,points,n");
-
-    // Enter replaces the selected match and goes to the next
-    prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function addScore(points) {");
-    prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function addScore(n) {");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + points;");
-    prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + n;");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sideTab, uikit.focus(), searchPane.searchQuery().text].join()"),
+        "1,search:text,points");
+    prv_type(con, "keeper");
+    DTR_ASSERT_EQ_STR(prv_js(con, "searchPane.searchQuery().text"), "keeper");
 
     prv_close(con);
     DTR_PASS();
 }
 
 /*
- * The find bar's buttons: the next match and the one before, the arrow that
- * opens the replace row, REPLACE and ALL, and the cross. A press on the bar
- * is not a press in the code under it, a press in the code is the code's
- * with the bar still open, and the code's chords work from its fields
+ * Replacing from the SEARCH pane: Enter in the replace field replaces the
+ * match chosen and goes on, the button on a line replaces that line's, ALL
+ * every match in every file. Each is an edit that undo takes back, and
+ * nothing is written
  */
-static void test_find_bar_buttons(void)
+static void test_replace(void)
 {
-    dtr_console_t *con = prv_open();
-    int            text[4];
-    int            field[4];
+    const char    *place = "[st.cy, st.anchor ? st.anchor.x : -1, st.cx].join()";
+    const char    *state = "[st.sideTab, uikit.focus(), searchPane.searchChange().open].join()";
+    dtr_console_t *con   = prv_open();
+    int            list[4];
+    int            line;
 
-    prv_ctrl(con, SDL_SCANCODE_F);
-    prv_type(con, "score");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.findField].join()"), "find:text,0");
-    prv_click_button(con, "find:next");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "0,3,8");
-    prv_click_button(con, "find:next");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "1,4,9");
-    prv_click_button(con, "find:prev");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.anchor.x, st.cx].join()"), "0,3,8");
-    // The bar keeps the keys after a press on one: Enter goes on, and is not the code's
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+
+    // Ctrl+H shows the pane with its replace field, and so does Ctrl+Alt+F
+    // (Cmd+Option+F on macOS); the arrow beside the field shuts and opens it
+    prv_ctrl(con, SDL_SCANCODE_H);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "1,search:text,true");
+    prv_click_button(con, "search:more");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "1,search:text,false");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LALT, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "1,search:text,true");
+
+    // Tab moves between the two fields, each with its own text
+    prv_type(con, "points");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_type(con, "n");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[uikit.focus(), searchPane.searchQuery().text, "
+                             "searchPane.searchChange().text].join()"),
+                      "search:replace,points,n");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// score keeper");
+
+    // Enter replaces the match chosen and goes to the next: the first only goes
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.cy, st.anchor.x, st.buf[0]].join()"),
-                      "find:text,1,4,// score keeper");
-    prv_click_button(con, "find:prev");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function addScore(points) {");
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "3,18,24");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function addScore(n) {");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + points;");
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "4,20,26");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + n;");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, uikit.focus()].join()"), "true,search:replace");
+    // ... and each is one edit to undo; the file on disk is as it was
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[3], st.buf[4]].join('|')"),
+                      "function addScore(n) {|    score = score + points;");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function addScore(points) {");
+    DTR_ASSERT_EQ_STR(prv_file("src/main.ts"), SOURCE);
 
-    // Under the help the bar takes no key, and the Esc that shuts the help is not the bar's
+    // A line of the list shows what it becomes, and the button on the line under the pointer
+    // replaces that line's matches
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "searchPane.searchFound().files.join()"), "src/main.ts");
+    prv_area(con, "search:list", list);
+    prv_move(con, list[0] + 60, list[1] + (2 * line) + 6);
+    prv_frames(con, 2);
+    prv_click_button(con, "search:one");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[3], st.buf[4], st.cy].join('|')"),
+                      "function addScore(points) {|    score = score + n;|4");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + points;");
+    // A line that is another since the list was made is left alone: the list is made again
+    prv_frames(con, 20);
+    (void)prv_js(con, "st.buf.unshift('// top'); st.invalidateCaches(); 0");
+    prv_click_button(con, "search:one");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[4], st.buf[5], st.msg].join('|')"),
+                      "function addScore(points) {|    score = score + points;|"
+                      "That line has changed: the list is made again");
+    (void)prv_js(con, "st.buf.shift(); st.invalidateCaches(); 0");
+    prv_frames(con, 20);
+
+    // ALL replaces every match. With matches in the file shown alone, it does not ask;
+    // one undo takes all of them back
+    prv_click_button(con, "search:all");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), st.buf[3], st.buf[4]].join('|')"),
+                      "false|function addScore(n) {|    score = score + n;");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[3], st.buf[4]].join('|')"),
+                      "function addScore(points) {|    score = score + points;");
+    // ... and so does Ctrl+Enter in the replace field
+    prv_ctrl(con, SDL_SCANCODE_H);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_ctrl(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + n;");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + points;");
+
+    // The new text takes the case of the old with AB on, and a regular expression's groups
+    prv_click_button(con, "search:keep");
+    (void)prv_js(con, "searchPane.searchFor('POINTS'); searchPane.replaceWith('Total'); 0");
+    prv_click_button(con, "search:all");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[4]"), "    score = score + total;");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_click_button(con, "search:keep");
+    prv_click_button(con, "search:regex");
+    (void)prv_js(con,
+                 "searchPane.searchFor('(add|reset)Score'); searchPane.replaceWith('$1Total'); 0");
+    prv_click_button(con, "search:all");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[3], st.buf[7]].join('|')"),
+                      "function addTotal(points) {|function resetTotal() {");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_click_button(con, "search:regex");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('\\n') === fileio.readText('src/main.ts')"), "true");
+
+    // With matches in a file that is not shown, ALL asks first, and CANCEL changes nothing
+    prv_save("notes/a.txt", "points here\npoints there\n");
+    (void)prv_js(con,
+                 "filesPane.filesChanged(); searchPane.searchFor('points'); "
+                 "searchPane.replaceWith('n'); 0");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "searchPane.searchFound().files.join()"),
+                      "src/main.ts,notes/a.txt");
+    prv_click_button(con, "search:all");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), st.buf[4]].join('|')"),
+                      "true|    score = score + points;");
+    // ... nor does what is typed under the question
+    prv_type(con, "q");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], searchPane.searchQuery().text].join('|')"),
+                      "// score keeper|points");
+    prv_click_button(con, "fileAsk:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[fileOps.fileOpOpen(), st.buf[4], st.openFiles.length].join('|')"),
+        "false|    score = score + points;|1");
+    // Asked from the replace field, the field has the keys again after the answer
+    prv_ctrl(con, SDL_SCANCODE_H);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_ctrl(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpOpen()"), "true");
+    prv_click_button(con, "fileAsk:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), uikit.focus(), st.buf[4]].join('|')"),
+                      "false|search:replace|    score = score + points;");
+    // (its text is chosen, as when it is given the keys: what is typed takes its place)
+    prv_type(con, "m");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], searchPane.searchChange().text].join('|')"),
+                      "// score keeper|m");
+    (void)prv_js(con, "searchPane.replaceWith('n'); 0");
+    prv_frames(con, 2);
+    // REPLACE ALL changes each file as an edit: the other is opened, not saved, and the
+    // file that was shown is shown again
+    prv_click_button(con, "search:all");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileAsk:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(f => [st.fname, st.dirty, st.buf[4], f.path, f.dirty, "
+                             "f.buf.join('+')].join('|'))(st.openFiles[1])"),
+                      "src/main.ts|true|    score = score + n;|notes/a.txt|true|n here+n there+");
+    DTR_ASSERT_EQ_STR(prv_file("notes/a.txt"), "points here\npoints there\n");
+    DTR_ASSERT_EQ_STR(prv_file("src/main.ts"), SOURCE);
+    // ... and nothing is left to find
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "searchPane.searchFound().matches"), "0");
+
+    // Under the help the replace field takes no key, and has the keys again after
+    prv_ctrl(con, SDL_SCANCODE_H);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
     prv_tap(con, SDL_SCANCODE_F1);
     prv_frames(con, 1);
     prv_type(con, "q");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.findText, st.cy].join()"), "true,score,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, searchPane.searchChange().text].join()"),
+                      "true,n");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.findMode, uikit.focus()].join()"),
-                      "false,true,find:text");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, uikit.focus()].join()"),
+                      "false,search:replace");
 
-    // The arrow opens the replace row, whose field takes the keys
-    prv_click_button(con, "find:more");
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findReplace, uikit.focus(), st.findField].join()"),
-                      "true,find:replace,1");
-    prv_type(con, "n");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findText, st.replaceText, st.buf[0]].join()"),
-                      "score,n,// score keeper");
-    // A press on the bar, which now lies over the code, is not a press in the code
-    prv_area(con, "codeText", text);
-    prv_area(con, "find:text", field);
-    DTR_ASSERT(field[1] < text[1] + text[3]);
-    prv_click(con, text[0] + text[2] - 80, field[1] + 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.cy, st.anchor.x, st.cx].join()"), "true,0,3,8");
-    // REPLACE replaces the match chosen and goes to the next
-    prv_click_button(con, "find:one");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.cy, st.anchor.x].join()"), "// n keeper,1,4");
-    // ... and Ctrl+Enter in the replace field every one that is left
-    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "find:replace");
-    prv_ctrl(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[1], st.buf[4], st.buf[8]].join('|')"),
-                      "let n = 0;|    n = n + points;|    n = 0;");
-    // ... as ALL does: Tab goes to the find field, its text chosen
-    prv_tap(con, SDL_SCANCODE_TAB);
-    prv_type(con, "keeper");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.findText].join()"), "find:text,keeper");
-    prv_click_button(con, "find:all");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], uikit.focus()].join()"), "// n n,find:text");
+    prv_close(con);
+    DTR_PASS();
+}
 
-    // A press in the code is the code's, with the bar still open; Esc there shuts it
-    prv_click(con, text[0] + 2, text[1] + 2);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, String(uikit.focus()), st.cy, st.cx].join()"),
-                      "true,null,0,0");
-    prv_type(con, "z");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.findText].join()"), "z// n n,keeper");
-    prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.findMode"), "false");
+/*
+ * Edits kept for a file from the last run are what opening it shows: they
+ * are what is searched and replaced in. A file whose kept edits wait for an
+ * answer is left alone.
+ */
+static void test_replace_with_kept_edits(void)
+{
+    dtr_console_t *con = prv_open();
 
-    // The code's chords are the code's from the bar's fields: replace opens, the file is saved
-    prv_ctrl(con, SDL_SCANCODE_F);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findReplace, uikit.focus()].join()"), "false,find:text");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_save("notes/c.txt", "points one\npoints two\n");
+    prv_save("notes/d.txt", "points d\n");
+    // Edits to c.txt as it is on disk, with one match where the file has two; and edits to
+    // another d.txt than the one on disk
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[fileio.writeText('.dithr/unsaved-notes-c.txt', JSON.stringify({text: "
+               "'intro\\npoints one\\n', base: textHash(fileio.readText('notes/c.txt'))})), "
+               "fileio.writeText('.dithr/unsaved-notes-d.txt', JSON.stringify({text: "
+               "'mine\\n', base: 'another'}))].join()"),
+        "true,true");
     prv_ctrl(con, SDL_SCANCODE_H);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findReplace, uikit.focus()].join()"), "true,find:text");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.dirty"), "true");
-    prv_ctrl(con, SDL_SCANCODE_S);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.findMode].join()"), "false,true");
-    // ... and nothing typed with Ctrl held went into the field
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.findText"), "keeper");
-    // Go to a line is on the bar's row: the bar shuts for it
-    prv_ctrl(con, SDL_SCANCODE_G);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, st.gotoMode, String(uikit.focus())].join()"),
-                      "false,true,null");
-    prv_tap(con, SDL_SCANCODE_ESCAPE);
-    prv_ctrl(con, SDL_SCANCODE_F);
-    prv_frames(con, 1);
+    (void)prv_js(con,
+                 "filesPane.filesChanged(); searchPane.searchFor('points'); "
+                 "searchPane.replaceWith('n'); 0");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(f => [f.matches, f.files.join()].join('|'))"
+                             "(searchPane.searchFound())"),
+                      "4|src/main.ts,notes/c.txt,notes/d.txt");
 
-    // The cross shuts the bar
-    prv_click_button(con, "find:close");
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.findMode, String(uikit.focus())].join()"), "false,null");
+    prv_click_button(con, "search:all");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileAsk:1");
+    prv_frames(con, 2);
+    // The kept edits were replaced in; the file with a question is open, as it is on disk
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(f => [st.fname, st.buf[4], f[1].path, f[1].dirty, "
+                             "f[1].buf.join('+'), f[2].path, f[2].dirty, f[2].buf.join('+'), "
+                             "f[2].undoStack.length, conflictOpen()].join('|'))(st.openFiles)"),
+                      "src/main.ts|    score = score + n;|notes/c.txt|true|intro+n one+|"
+                      "notes/d.txt|false|points d+|0|true");
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "Replaced 3 in 2 files") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "1 more waits for your answer") != NULL);
+    // K brings its kept edits back, and nothing that was replaced is lost with them
+    prv_tap(con, SDL_SCANCODE_K);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(f => [conflictOpen(), f.dirty, f.buf.join('+')].join('|'))"
+                             "(st.openFiles[2])"),
+                      "false|true|mine+");
+    DTR_ASSERT_EQ_STR(prv_file("notes/c.txt"), "points one\npoints two\n");
+
     prv_close(con);
     DTR_PASS();
 }
@@ -7648,7 +7784,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_goto);
     DTR_RUN_TEST(test_find);
     DTR_RUN_TEST(test_replace);
-    DTR_RUN_TEST(test_find_bar_buttons);
+    DTR_RUN_TEST(test_replace_with_kept_edits);
     DTR_RUN_TEST(test_goto_line);
     DTR_RUN_TEST(test_no_vim_mode);
     DTR_RUN_TEST(test_code_click_places_cursor);

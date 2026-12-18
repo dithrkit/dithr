@@ -1,6 +1,5 @@
 // ─── Edit-mode update ────────────────────────────────────────────────────────
 
-import { closeFind, openFind } from './find.js';
 import { st } from './state.js';
 import { command } from './commands.js';
 import { LINE_H, CODE_CW, TAB } from './config.js';
@@ -253,12 +252,6 @@ export function updateEdit() {
             resetBlink();
             return;
         }
-        if (shift && key.btnp(key.F)) {
-            // Every file is searched from the SEARCH pane; the find bar shuts
-            closeFind();
-            openSearch();
-            return;
-        }
         if (shift && key.btnp(key.E)) {
             // The FILES pane, with the keys
             focusFiles();
@@ -269,17 +262,16 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.F)) {
-            // With Alt it opens replace: on macOS, Cmd+H hides the window instead
-            openFind(key.btn(key.LALT) || key.btn(key.RALT));
+            // The SEARCH pane, with Shift or without. With Alt its replace
+            // field shows: on macOS, Cmd+H hides the window instead
+            openSearch(key.btn(key.LALT) || key.btn(key.RALT));
             return;
         }
         if (key.btnp(key.H)) {
-            openFind(true);
+            openSearch(true);
             return;
         }
         if (key.btnp(key.G)) {
-            // The find bar is on the same row: it shuts
-            closeFind();
             st.gotoMode = true;
             st.gotoText = '';
             return;
@@ -668,15 +660,13 @@ export function updateEdit() {
     }
 
     // The next match of the SEARCH pane, or the one before
-    if (key.btnp(key.F3) && searchOn() && !st.findMode) {
+    if (key.btnp(key.F3) && searchOn()) {
         stepSearch(shift ? -1 : 1);
         return;
     }
 
     if (key.btnp(key.ESCAPE)) {
-        // The find bar first, if it is open: then what is chosen
-        if (st.findMode) closeFind();
-        else st.anchor = null;
+        st.anchor = null;
     }
 
     // ── Mouse ──

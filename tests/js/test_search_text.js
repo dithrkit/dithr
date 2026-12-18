@@ -212,3 +212,99 @@ function rowsOf(text, chars, most) {
     assertEq(at(2, 8, -1), "2:1");
     assertEq(at(2, 1, -1), "none");
 })();
+
+// ─── Replacing ───────────────────────────────────────────────────────────────
+
+function change(text, opts) {
+    opts = opts || {};
+    return { text: text, regex: !!opts.regex, keepCase: !!opts.keepCase };
+}
+
+function replaced(find, line, text, opts, only) {
+    return S.replaceLine(S.compile(query(find, opts)), line, change(text, opts), only);
+}
+
+(function test_replace_every_match_in_a_line() {
+    assertEq(replaced("lamp", "lamp Lamp lamps", "x"), { text: "x x xs", count: 3 });
+    assertEq(replaced("lamp", "no match", "x"), { text: "no match", count: 0 });
+    assertEq(replaced("a", "aaa", ""), { text: "", count: 3 }, "replaced with nothing");
+    // What comes in is not looked through again
+    assertEq(replaced("a", "a a", "aa"), { text: "aa aa", count: 2 });
+})();
+
+(function test_replace_one_match() {
+    assertEq(replaced("lamp", "lamp lamp lamp", "x", {}, 5), { text: "lamp x lamp", count: 1 });
+    assertEq(replaced("lamp", "lamp lamp", "x", {}, 3), { text: "lamp lamp", count: 0 });
+})();
+
+(function test_plain_replacement_is_not_a_pattern() {
+    assertEq(replaced("lamp", "lamp", "$1 $& $$").text, "$1 $& $$");
+    assertEq(replaced("(l)amp", "lamp", "$1", { regex: false }).count, 0);
+})();
+
+(function test_groups() {
+    var opts = { regex: true };
+    assertEq(replaced("(\\w+)=(\\w+)", "a=b c=d", "$2=$1", opts).text, "b=a d=c");
+    assertEq(replaced("l(a)mp", "lamp", "[$&] $$1 $1$1", opts).text, "[lamp] $1 aa");
+    // A group there is none of stays as it was typed, and $10 is group 1 then a 0
+    assertEq(replaced("l(a)mp", "lamp", "$2 $10 $0", opts).text, "$2 a0 $0");
+    // A group that matched nothing gives nothing
+    assertEq(replaced("l(x)?amp", "lamp", "<$1>", opts).text, "<>");
+})();
+
+(function test_keep_case() {
+    var opts = { keepCase: true };
+    assertEq(
+        replaced("lamp", "lamp Lamp LAMP lAmp", "lantern", opts).text,
+        "lantern Lantern LANTERN lantern",
+    );
+    assertEq(
+        replaced("lamp", "Lamp", "LANTERN", opts).text,
+        "LANTERN",
+        "a capital first, the rest as typed",
+    );
+    assertEq(replaced("lamp", "lamp", "Lantern", opts).text, "lantern");
+    // Nothing to go by
+    assertEq(replaced("\\d+", "12", "Number", { keepCase: true, regex: true }).text, "Number");
+    // Without it the text is as typed
+    assertEq(replaced("lamp", "LAMP", "lantern").text, "lantern");
+})();
+
+(function test_replace_leaves_long_lines() {
+    // Past what is searched of a line there may be more of a word, or more line
+    var long = new Array(S.LINE_MOST - 4).join("x") + " lamps";
+    assertEq(long.slice(S.LINE_MOST - 4, S.LINE_MOST), "lamp");
+    assertEq(S.lineHits(S.compile(query("lamp", { word: true })), long).length, 1);
+    assertEq(S.lineHits(S.compile(query("lamp$", { regex: true })), long).length, 1);
+    var res = replaced("lamp", long, "lantern", { word: true });
+    assertEq([res.count, res.text === long], [0, true]);
+    res = replaced("lamp$", long, "lantern", { regex: true });
+    assertEq([res.count, res.text === long], [0, true]);
+    // A line of just the length searched is replaced in
+    var most = new Array(S.LINE_MOST - 4).join("x") + " lamp";
+    assertEq([most.length, replaced("lamp", most, "l").count], [S.LINE_MOST, 1]);
+})();
+
+(function test_preview() {
+    var re = S.compile(query("lamp"));
+    var res = S.preview(re, "a lamp, a Lamp", change("lantern", { keepCase: true }));
+    assertEq(res.text, "a lamplantern, a LampLantern");
+    assertEq(
+        res.marks.map(function (mark) {
+            return mark.kind + ":" + res.text.slice(mark.x, mark.x + mark.len);
+        }),
+        ["old:lamp", "new:lantern", "old:Lamp", "new:Lantern"],
+    );
+    // Replaced with nothing: only what goes is marked
+    res = S.preview(re, "lamp", change(""));
+    assertEq([res.text, res.marks.length, res.marks[0].kind], ["lamp", 1, "old"]);
+    // The marks go through the cut of a long line with their kind
+    var long = S.preview(re, new Array(30).join("0123456789") + " lamp", change("x"));
+    var shown = S.context(long.text, long.marks, 20);
+    assertEq(
+        shown.marks.map(function (mark) {
+            return mark.kind + ":" + shown.text.slice(mark.x, mark.x + mark.len);
+        }),
+        ["old:lamp", "new:x"],
+    );
+})();

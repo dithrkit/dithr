@@ -30,11 +30,6 @@ export const st = {
     redoStack: [] as any[],
 
     // find & replace
-    findMode: false,
-    findText: '',
-    replaceText: '',
-    findReplace: false, // true = show replace field
-    findField: 0, // 0 = find, 1 = replace
 
     // go to line
     gotoMode: false,

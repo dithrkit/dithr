@@ -17,7 +17,8 @@ import * as kit from './uikit/index.js';
 /** What is being asked: a name for a new file or for one there is, or whether to delete one. */
 type FileOp =
     | { kind: 'new' | 'rename'; dir: string; path: string; text: string; error: string }
-    | { kind: 'delete'; path: string };
+    | { kind: 'delete'; path: string }
+    | { kind: 'confirm'; text: string; go: string; run: () => void };
 
 let op: FileOp | null = null;
 
@@ -85,6 +86,14 @@ export function askNewFile(dir: string): void {
 export function askRename(path: string): void {
     if (fixedFile(path)) return;
     op = { kind: 'rename', dir: dirOf(path), path, text: nameOf(path), error: '' };
+}
+
+/**
+ * Ask before something of the code tab's that changes much at once: `run`
+ * is called if the answer is `go`, the label of the button that does it.
+ */
+export function askFirst(text: string, go: string, run: () => void): void {
+    op = { kind: 'confirm', text, go, run };
 }
 
 /** Ask whether to delete a file. */
@@ -187,7 +196,7 @@ function confirm(ask: FileOp & { kind: 'new' | 'rename' }): string {
 export function renameTo(name: string): string {
     const ask = op;
 
-    if (!ask || ask.kind === 'delete') return 'No name is asked for';
+    if (!ask || ask.kind === 'delete' || ask.kind === 'confirm') return 'No name is asked for';
     ask.text = name;
     ask.error = confirm(ask);
     if (ask.error === '') {
@@ -218,6 +227,13 @@ export function drawFileOp(): void {
     let quit = false;
 
     if (!ask) return;
+    if (ask.kind === 'confirm') {
+        const answer = kit.ask('fileAsk', ask.text, ['CANCEL', { label: ask.go, kind: 'accent' }]);
+        if (answer === null) return;
+        op = null;
+        if (answer === 1) ask.run();
+        return;
+    }
     if (ask.kind === 'delete') {
         const at = openAt(ask.path);
         const edits = at >= 0 && fileDirty(at) ? ' Its edits that are not saved go with it.' : '';
