@@ -1,0 +1,179 @@
+// ─── uikit: the stepper ──────────────────────────────────────────────────────
+//
+// A number between a minus and a plus button. A press steps it, by ten steps
+// with Shift, and goes on stepping while the button is held. A press on the
+// number lets you type one: Enter keeps it, Esc puts the old one back.
+
+import { Changed, Icon } from './button.js';
+import { ControlOpts, control, focus, setFocus } from './core.js';
+import { charW, edge, fill, print, textMid, textW } from './text.js';
+import { size, theme } from './theme.js';
+
+/** What a stepper takes. */
+export interface StepperOpts extends ControlOpts {
+    min: number;
+    max: number;
+    /** What a press adds or takes away. Default 1. */
+    step?: number;
+    /** Steps in a press with Shift held. Default 10. */
+    big?: number;
+    /** Text after the number, such as `px`. */
+    unit?: string;
+}
+
+const MINUS: Icon = [[4, 6, 5]];
+const PLUS: Icon = [
+    [6, 4, 1],
+    [6, 5, 1],
+    [4, 6, 5],
+    [6, 7, 1],
+    [6, 8, 1],
+];
+
+/** Frames a button is held before it steps again, and between its steps after that. */
+export const REPEAT_WAIT = 24;
+export const REPEAT_EVERY = 3;
+
+/** The button held, and for how many frames. */
+let heldId = '';
+let heldFrames = 0;
+
+/** The number being typed: whose it is, its text and where the caret is. */
+let typingId = '';
+let typed = '';
+let caret = 0;
+
+/** A number that was being typed when another stepper took the keys: whose, and its text. */
+let leftId = '';
+let leftText = '';
+
+/** The width a stepper needs for a number of `chars` characters and its unit. */
+export function stepperW(chars: number, unit = ''): number {
+    return 2 * size.ctrl + chars * charW() + 2 * size.pad + (unit ? size.gap + textW(unit) : 0);
+}
+
+/** A number brought onto one of a stepper's steps and within its limits. */
+function settle(value: number, opts: StepperOpts): number {
+    const step = opts.step ?? 1;
+    const onStep = opts.min + Math.round((value - opts.min) / step) * step;
+    return Math.max(opts.min, Math.min(opts.max, onStep));
+}
+
+/** The number that typed text stands for, or `value` when it stands for none. */
+function typedNumber(text: string, value: number): number {
+    return text === '' || isNaN(Number(text)) ? value : Number(text);
+}
+
+/**
+ * One of a stepper's two buttons: draw it, and give how many steps it makes
+ * this frame, on its press and as it is held.
+ */
+function stepButton(
+    id: string,
+    rect: DithrRect,
+    icon: Icon,
+    opts: StepperOpts,
+    off: boolean,
+): number {
+    const disabled = opts.disabled || off;
+    const res = control(id, rect, { ...opts, disabled });
+    const left = rect.x + Math.floor((rect.w - size.icon) / 2);
+    const top = rect.y + Math.floor((rect.h - size.icon) / 2);
+    const col = disabled ? theme.textOff : theme.text;
+    let count = 0;
+
+    fill(rect, res.held ? theme.held : res.hover && !disabled ? theme.hover : theme.raised);
+    for (const [runX, runY, len] of icon) {
+        gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
+    }
+    if (res.pressed) {
+        heldId = id;
+        heldFrames = 0;
+        count = 1;
+    } else if (res.held && heldId === id) {
+        heldFrames++;
+        if (heldFrames >= REPEAT_WAIT && (heldFrames - REPEAT_WAIT) % REPEAT_EVERY === 0) count = 1;
+    }
+    return count;
+}
+
+/**
+ * A stepper. Its presses are `<id>:minus`, `<id>:plus` and `<id>:value`, the
+ * number, which has the keys while one is typed.
+ */
+export function stepper(
+    id: string,
+    rect: DithrRect,
+    value: number,
+    opts: StepperOpts,
+): Changed<number> {
+    const valueId = `${id}:value`;
+    const unitW = opts.unit ? size.gap + textW(opts.unit) : 0;
+    const minus = { x: rect.x, y: rect.y, w: size.ctrl, h: rect.h };
+    const plus = { x: rect.x + rect.w - unitW - size.ctrl, y: rect.y, w: size.ctrl, h: rect.h };
+    const field = { x: minus.x + minus.w, y: rect.y, w: plus.x - minus.x - minus.w, h: rect.h };
+    const by =
+        (opts.step ?? 1) * (key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? (opts.big ?? 10) : 1);
+    const midY = textMid(rect.y, rect.h);
+    let next = value;
+
+    next -= by * stepButton(`${id}:minus`, minus, MINUS, opts, value <= opts.min);
+    next += by * stepButton(`${id}:plus`, plus, PLUS, opts, value >= opts.max);
+
+    const res = control(valueId, field, opts);
+    if (leftId === valueId) {
+        // Another stepper took the keys from this one: what was typed is kept
+        leftId = '';
+        next = typedNumber(leftText, next);
+    }
+    if (res.pressed && focus() !== valueId) {
+        if (typingId !== '' && typingId !== valueId) {
+            leftId = typingId;
+            leftText = typed;
+        }
+        setFocus(valueId);
+        typingId = valueId;
+        typed = String(value);
+        caret = typed.length;
+    }
+    if (focus() === valueId && typingId === valueId) {
+        const edit = ui.textField(typed, {
+            caret,
+            max: Math.max(String(opts.min).length, String(opts.max).length),
+            allow: opts.min < 0 ? '-0123456789' : '0123456789',
+        });
+        typed = edit.text;
+        caret = edit.caret;
+        if (edit.submitted || edit.cancelled) {
+            setFocus(null);
+            typingId = '';
+            if (edit.submitted) next = typedNumber(typed, next);
+        }
+    } else if (typingId === valueId) {
+        // The keys went elsewhere: what was typed is kept
+        typingId = '';
+        next = typedNumber(typed, next);
+    }
+
+    fill(field, theme.back);
+    if (typingId === valueId) {
+        const left = field.x + Math.floor((field.w - textW(typed)) / 2);
+        edge(field, theme.focus);
+        print(typed, left, midY, theme.text);
+        gfx.line(
+            left + caret * charW(),
+            field.y + 2,
+            left + caret * charW(),
+            field.y + field.h - 3,
+            theme.text,
+        );
+    } else {
+        const text = String(value);
+        const left = field.x + Math.floor((field.w - textW(text)) / 2);
+        print(text, left, midY, opts.disabled ? theme.textOff : theme.text);
+    }
+    if (opts.unit) print(opts.unit, plus.x + plus.w + size.gap, midY, theme.textDim);
+
+    next = settle(next, opts);
+    return { changed: next !== value, value: next };
+}

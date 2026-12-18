@@ -149,7 +149,8 @@ functions, not a tree of nodes; the editor first, games later.
 - **A frame.** `uikit.begin()`, then one call for each control, then
   `uikit.end()`. A control is given an id, a rectangle and its value, and
   gives back what happened. It keeps nothing of the caller's. `end()` draws
-  what must be on top: menus, tips, pop-ups.
+  what must be on top: menus, tips, pop-ups. A control asks about the mouse
+  and draws in the one call, so controls are called from `_draw`.
 - **Placing.** The caller places every control with `ui.layout`, as today.
 - **Colours by role.** A control asks for a colour by what it is for (`back`,
   `panel`, `raised`, `text`, `textDim`, `on`, `focus`, …), never by number.

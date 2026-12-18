@@ -575,6 +575,54 @@ add them; declined, those pixels keep the nearest colour. A pixel whose colour
 is in the palette always loads as that colour's number, even when a nearby
 palette colour shares its cell of the quantising lookup table.
 
+### The control kit (`packages/editor/src/uikit/`)
+
+The editor redesign (`docs/editor-redesign-design.md`) draws the editor from
+one set of controls. `uikit` is that set, written in TypeScript on the
+engine's `ui` functions. It imports nothing from the rest of the editor, so
+that it can be given to games later as it is. No screen of the editor uses it
+yet: the shell and the tabs move onto it one at a time.
+
+```ts
+kit.begin();
+if (kit.button("save", rect, "SAVE", { key: "Ctrl+S" }).pressed) save();
+zoom = kit.stepper("zoom", zoomRect, zoom, { min: 1, max: 8 }).value;
+kit.end();
+```
+
+- **A frame** is `begin()`, one call for each control, then `end()`. A
+  control is given an id, a rect and its value. It asks `ui.press` about its
+  rect, draws itself and gives back what happened; it keeps nothing of the
+  caller's. So the controls are called from `_draw`. `end()` draws what lies
+  over them all: the tip.
+- **Placing** is the caller's, with `ui.layout` as elsewhere. The functions
+  ending in `W` (`buttonW`, `choiceW`, `stepperW`, …) give the width a control
+  needs.
+- **Colours are asked for by role** (`theme.raised`, `theme.on`,
+  `theme.focus`, …), never by number. One table in `theme.ts` ties each role
+  to one of the interface layer's 16 colours; `setTheme` changes it.
+- **Tips and keys.** Every control takes a `tip`, a `key` and a `name`. Its
+  tip shows when the pointer has rested on it for half a second: the name and
+  key, then what it does, wrapped at 35 characters. `keys()` lists the keys
+  the controls on screen declared.
+- **The keys.** One control at a time has the keys (`focus()`): a stepper
+  while a number is typed into it, a slider after a press. `hasKeys()` tells
+  the caller to leave its own shortcuts alone meanwhile. The keys leave a
+  control that is no longer drawn, and one that a press passes by.
+- **What the kit keeps between frames** is small: which control has the keys,
+  the number being typed, the button held for its repeat, and how long the
+  pointer has rested.
+- **Text.** The engine's fonts hold ASCII. The kit draws two marks itself,
+  each one character wide: `…` where text was cut and `·` between a name and
+  its key.
+
+The controls so far: `button` (plain, accent, danger, on, disabled, with an
+icon or as an icon alone), `toggle`, `choice`, `check`, `stepper`, `slider`
+(a line or pips) and `label`. Every press is named, `<id>` or `<id>:<part>`,
+so `test_editor_ui` finds a control by name as it finds the editor's other
+areas. [editor-redesign/uikit-1.png](editor-redesign/uikit-1.png) is a picture
+of them from the engine, with a tip open.
+
 ## Hot Reload (`console.c`)
 
 In the dev runtime (`dithr-dev`, or any `DEV_BUILD`), the engine polls the cart
