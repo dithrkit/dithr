@@ -8,6 +8,7 @@
 // walked to its end starts again from the first.
 
 import { st } from './state.js';
+import { closeSheetView } from './sheet_strip.js';
 import { CW, FOOTBG, FOOTFG, TAB_H, TAB_NAMES, textMid } from './config.js';
 import { tour } from './editui/tour.js';
 import { updateHelp } from './help.js';
@@ -17,13 +18,18 @@ import { drawStatus } from './hint.js';
 import { fillRect, screenRect, statusEnd } from './layout.js';
 import * as kit from './uikit/index.js';
 
-/** The title of the card each tab's tour is at: a part can come and go, as the panel is dragged. */
-const leftAt: string[] = TAB_NAMES.map(() => '');
+/**
+ * The card each tab's tour is at, by its title and its place: a part can come and go, as the
+ * panel is dragged, and then the card in its place is shown.
+ */
+const leftAt = TAB_NAMES.map(() => ({ title: '', index: 0 }));
 
 /** Open the help on its tour, or shut it. */
 export function toggleHelp(): void {
     st.helpOverlay = !st.helpOverlay;
     st.helpKeys = false;
+    // The help is of the tab's parts, which the whole sheet hides
+    closeSheetView();
     // The sprite canvas hides the pointer while it is over it
     mouse.show();
 }
@@ -43,10 +49,8 @@ export function updateHelpScreen(): void {
 export function drawTour(): void {
     const tab = st.activeTab;
     const cards = tourCards(tab);
-    const at = Math.max(
-        cards.findIndex((card) => card.title === leftAt[tab]),
-        0,
-    );
+    const same = cards.findIndex((card) => card.title === leftAt[tab].title);
+    const at = same >= 0 ? same : Math.min(leftAt[tab].index, cards.length - 1);
     const end = statusEnd();
     const foot = { x: 0, y: end.y, w: end.x, h: end.h };
     const where = `HELP · ${at + 1} of ${cards.length}: ${cards[at].title}`;
@@ -66,7 +70,8 @@ export function drawTour(): void {
     const screen = screenRect();
     const over = { x: screen.x, y: screen.y + TAB_H, w: screen.w, h: end.y - screen.y - TAB_H };
     const result = tour('tour', over, cards, at);
-    leftAt[tab] = result.done ? '' : cards[result.index].title;
+    const index = result.done ? 0 : result.index;
+    leftAt[tab] = { title: cards[index].title, index };
     if (result.list) st.helpKeys = true;
     if (result.closed || result.done) st.helpOverlay = false;
 }

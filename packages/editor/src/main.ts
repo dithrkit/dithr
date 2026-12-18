@@ -65,13 +65,14 @@ import { drawTour, toggleHelp, tourOpen, updateHelpScreen } from './help_tour.js
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
+import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
 import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
 import { followSfx } from './sfx_play.js';
 import { loadMusFromDisk } from './music_data.js';
-import { drawMusicEditor, updateMusicEditor } from './music_editor.js';
+import { drawMusicEditor, updateMusicEditor, watchMusic } from './music_editor.js';
 import { syncMusic } from './music_play.js';
 
 import { markUnloaded, unloadedPaths } from './unloaded.js';
@@ -385,6 +386,16 @@ export function _restore(s: any): void {
 /** The keys that, with Mod, are the code's while the tree of files has the keys. */
 const CODE_CHORDS = [key.S, key.W, key.TAB, key.F, key.H, key.G, key.O, key.B];
 
+/** The tab under the help: the pointer is on nothing of it, and what plays in it goes on. */
+function restTab(dt: number): void {
+    st.sprHoverX = -1;
+    st.sprHoverY = -1;
+    st.mapHoverX = -1;
+    st.mapHoverY = -1;
+    if (st.activeTab === TAB_SPRITES) stepAnim(dt);
+    if (st.activeTab === TAB_MUSIC) watchMusic();
+}
+
 function updateEditor(dt: number): void {
     clearHint();
     escTaken = false;
@@ -497,7 +508,10 @@ function updateEditor(dt: number): void {
         if (key.btnp(key.ESCAPE)) {
             st.helpOverlay = false;
             escTaken = true;
-        } else updateHelpScreen();
+        } else {
+            updateHelpScreen();
+            restTab(dt);
+        }
         return; // block all input while help is shown
     }
 

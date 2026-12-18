@@ -256,14 +256,19 @@ export function drawConsoleList(list: DithrRect, disabled = false): DevMessage |
         w: SCROLLBAR_W,
         h: list.h - 2,
     };
-    const scroll = ui.scroll('consoleList', list, scrollRow, {
-        size: visRows,
-        content: rows.length,
-        step: WHEEL_ROWS,
-        bar,
-    });
-    scrollRow = scroll.pos;
-    follow = scrollRow >= scroll.max;
+    // Under the help's tour it stays where it is
+    let thumb: DithrRect | null = null;
+    if (!kit.covered()) {
+        const scroll = ui.scroll('consoleList', list, scrollRow, {
+            size: visRows,
+            content: rows.length,
+            step: WHEEL_ROWS,
+            bar,
+        });
+        scrollRow = scroll.pos;
+        follow = scrollRow >= scroll.max;
+        thumb = scroll.thumb;
+    }
 
     gfx.clip(list.x, list.y, list.w, list.h);
     const first = Math.floor(scrollRow);
@@ -298,9 +303,9 @@ export function drawConsoleList(list: DithrRect, disabled = false): DevMessage |
     }
     gfx.clip();
 
-    if (scroll.thumb) {
+    if (thumb) {
         fillRect(bar, SCROLLBG);
-        fillRect(scroll.thumb, SCROLLFG);
+        fillRect(thumb, SCROLLFG);
     }
     return followed;
 }

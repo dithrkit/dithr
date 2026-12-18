@@ -118,14 +118,15 @@ function tables(tab: number): HelpBox[] {
                     ['F2', 'Rename the file, or what is lit in FILES'],
                     ['Double-click in FILES', 'Rename it'],
                     [`${MOD}+B`, 'Hide FILES and SEARCH, or show them'],
-                    [`${MOD}+Tab · ${MOD}+Shift+Tab`, 'The next file · the one before'],
+                    // A Mac has Cmd+Tab and Cmd+Space for itself
+                    ['Ctrl+Tab · Ctrl+Shift+Tab', 'The next file · the one before'],
                     [`${MOD}+W · Middle click`, 'Close the file'],
                 ],
             },
             {
                 title: 'WRITING',
                 lines: [
-                    [`${MOD}+Space`, 'Complete a name'],
+                    ['Ctrl+Space', 'Complete a name'],
                     ['Tab · Shift+Tab', 'Indent · less'],
                     [`${MOD}+/`, 'Comment the lines, or not'],
                     [`${MOD}+D`, 'Copy the line below itself. In FILES: duplicate the file'],

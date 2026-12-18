@@ -26,8 +26,8 @@ function either(pane: DithrRect, strip: DithrRect): DithrRect {
 }
 
 /** A card's text, which says so when its part is folded away to a strip. */
-function foldable(text: string, isShut: boolean): string {
-    return isShut ? `${text} It is folded away now: the arrow opens it.` : text;
+function foldable(text: string, isShut: boolean, arrow = 'the arrow'): string {
+    return isShut ? `${text} It is folded away now: ${arrow} opens it.` : text;
 }
 
 /** The panel, on the tabs whose work goes on in it. */
@@ -65,8 +65,8 @@ function codeCards(): TourStep[] {
             rect: fileTabs,
             text: 'The files you have open, with the one below it lit. A dot marks one that is not saved.',
             keys: [
-                [`${MOD}+Tab`, 'the next file'],
-                [`${MOD}+Shift+Tab`, 'the one before'],
+                ['Ctrl+Tab', 'the next file'],
+                ['Ctrl+Shift+Tab', 'the one before'],
                 [`${MOD}+W`, 'close the file'],
                 ['Middle click', 'close any of them'],
             ],
@@ -74,11 +74,11 @@ function codeCards(): TourStep[] {
         {
             title: 'CODE',
             rect: edit,
-            text: "Your game's TypeScript. Saving builds the game, and one that is playing goes on with the new code. The small picture at the right is the whole file: click it to go there.",
+            text: "Your game's TypeScript. Saving builds the game, and one that is playing goes on with the new code. The small picture at the right is the whole file, from its start to its end.",
             keys: [
                 [`${MOD}+S`, 'save and build'],
-                ['F5', 'save, and play the game'],
-                [`${MOD}+Space`, 'complete a name'],
+                ['F5', 'play the game, with the code as last saved'],
+                ['Ctrl+Space', 'complete a name'],
                 [`${MOD}+G`, 'go to a line by its number'],
                 [`${MOD}+/`, 'comment the lines'],
                 [`${MOD}+D`, 'copy the line below itself'],
@@ -89,7 +89,7 @@ function codeCards(): TourStep[] {
             'One panel, the same on every tab. PROBLEMS lists what is wrong now: the errors of the last build, and of the check of your types. CONSOLE is the log: what the game printed and what the build did, the newest last. Open or not, the bar under it counts the errors and the warnings.',
             [
                 ['Drag its top', 'make it taller or shorter'],
-                ['Click a row', 'go to the place'],
+                ['Click a place', 'go to it'],
                 ['F8', 'the next problem'],
                 ['Shift+F8', 'the one before'],
             ],
@@ -161,7 +161,11 @@ function spriteCards(): TourStep[] {
         {
             title: 'ANIMATION',
             rect: animPane,
-            text: 'A run of sprites, played to see how they move. Click a frame to draw it. This is only for looking: the code of your game chooses its own frames.',
+            text: foldable(
+                'A run of sprites, played to see how they move. Click a frame to draw it. This is only for looking: the code of your game chooses its own frames. Stop it to set its frames.',
+                st.animShut,
+                'the arrow in PREVIEW',
+            ),
             keys: [
                 ['Space', 'play, and stop'],
                 ['A', 'the frames start at this sprite'],
@@ -172,7 +176,10 @@ function spriteCards(): TourStep[] {
         {
             title: 'PREVIEW',
             rect: previewPane,
-            text: 'The animation as it plays. While it is stopped this is the sprite on the canvas, so you see each stroke small as you make it. The arrow folds both away.',
+            text: foldable(
+                'The animation as it plays. While it is stopped this is the sprite on the canvas, so you see each stroke small as you make it. The arrow folds both away.',
+                st.animShut,
+            ),
             keys: [['Space', 'play, and stop']],
         },
     ];
@@ -180,6 +187,7 @@ function spriteCards(): TourStep[] {
 
 function mapCards(): TourStep[] {
     const shell = mapShell();
+    const objects = isObjectLayer(st.mapLayer);
     const { mapsPane, layersPane, sideShut, view, miniPane, sheetPane, tilePane } = shell;
     return [
         {
@@ -223,19 +231,32 @@ function mapCards(): TourStep[] {
                 ['M', 'the minimap'],
             ],
         },
-        {
-            title: 'MAP VIEW',
-            rect: view,
-            text: 'The map you paint on. The left button paints the tile on L and the right button the one on R. R starts empty, so the right button erases.',
-            keys: [
-                ['Alt+click', 'pick up a tile'],
-                ['Alt+drag', 'pick up a stamp of tiles'],
-                ['Arrows', 'move the view'],
-                ['Space+drag', 'move it too'],
-                ['- and =', 'zoom out, and in'],
-                ['Home', 'the view as it opens'],
-            ],
-        },
+        objects
+            ? {
+                  title: 'MAP VIEW',
+                  rect: view,
+                  text: 'The map, with the objects of this layer as rectangles. Drag on an empty place to draw one, and drag one to move it. Tiles are painted on a tile layer: choose one in LAYERS.',
+                  keys: [
+                      ['Click', 'choose an object'],
+                      ['Arrows', 'move the view'],
+                      ['Space+drag', 'move it too'],
+                      ['- and =', 'zoom out, and in'],
+                      ['Home', 'the view as it opens'],
+                  ],
+              }
+            : {
+                  title: 'MAP VIEW',
+                  rect: view,
+                  text: 'The map you paint on. The left button paints the tile on L and the right button the one on R. R starts empty, so the right button erases.',
+                  keys: [
+                      ['Alt+click', 'pick up a tile'],
+                      ['Alt+drag', 'pick up a stamp of tiles'],
+                      ['Arrows', 'move the view'],
+                      ['Space+drag', 'move it too'],
+                      ['- and =', 'zoom out, and in'],
+                      ['Home', 'the view as it opens'],
+                  ],
+              },
         {
             title: 'MINIMAP',
             rect: miniPane,
@@ -245,18 +266,28 @@ function mapCards(): TourStep[] {
                 ['M', 'hide it, or show it'],
             ],
         },
-        {
-            title: 'SHEET',
-            rect: sheetPane,
-            text: 'The sprites, the same as on the Sprites tab. The one you click is what the left button paints, and a right click puts one on the right button.',
-            keys: [
-                ['Click', 'choose a tile'],
-                ['Shift+drag', 'choose a stamp of several'],
-                [`${MOD}+wheel`, 'zoom'],
-                ['Tab', 'the whole sheet'],
-            ],
-        },
-        isObjectLayer(st.mapLayer)
+        objects
+            ? {
+                  title: 'SHEET',
+                  rect: sheetPane,
+                  text: 'The sprites, the same as on the Sprites tab. They are to paint with on a tile layer: an object has no picture, only its rectangle.',
+                  keys: [
+                      [`${MOD}+wheel`, 'zoom'],
+                      ['Tab', 'the whole sheet'],
+                  ],
+              }
+            : {
+                  title: 'SHEET',
+                  rect: sheetPane,
+                  text: 'The sprites, the same as on the Sprites tab. The one you click is what the left button paints, and a right click puts one on the right button.',
+                  keys: [
+                      ['Click', 'choose a tile'],
+                      ['Shift+drag', 'choose a stamp of several'],
+                      [`${MOD}+wheel`, 'zoom'],
+                      ['Tab', 'the whole sheet'],
+                  ],
+              },
+        objects
             ? {
                   title: 'OBJECT',
                   rect: tilePane,
@@ -349,7 +380,7 @@ function sfxCards(): TourStep[] {
             title: 'VOLUMES',
             rect: across(volumes),
             text: 'How loud each note is, from 0 to 7. Draw here as you do the pitches.',
-            keys: [['0 to 7', 'the volume at the cursor']],
+            keys: [['0 to 7', 'the volume, with the cursor on Note or Vol']],
         },
         {
             title: 'BRUSH',
@@ -442,9 +473,9 @@ function gameCards(): TourStep[] {
         {
             title: 'THE BAR',
             rect: bar,
-            text: 'PLAY saves the project and plays it from the start. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs.',
+            text: 'PLAY plays the project from the start, with the code as you last saved it. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs.',
             keys: [
-                ['F5', 'save, and play from the start'],
+                ['F5', 'play from the start'],
                 ['Shift+F5', 'stop'],
                 ['F6', 'pause, and go on'],
                 ['F7', 'one frame, while paused'],
@@ -453,7 +484,7 @@ function gameCards(): TourStep[] {
         {
             title: 'THE GAME',
             rect: game,
-            text: "The game itself. A white frame means that it has the keyboard: all keys but Esc, F5, F6 and those that change tabs are the game's. A dashed frame means that it is paused. It pauses while you are on another tab, and what you change there is in it when you come back.",
+            text: "The game itself. A white frame means that it has the keyboard: all keys but Esc, F4, F5, F6, F11 and those that change tabs are the game's. A dashed frame means that it is paused. It pauses while you are on another tab, and what you change there is in it when you come back.",
             keys: [
                 ['Esc', 'give the keyboard back'],
                 ['Click the game', 'give it the keyboard'],
@@ -462,7 +493,7 @@ function gameCards(): TourStep[] {
         panelCard(
             'The same panel as on every tab. CONSOLE has what the game printed with sys.log, and the error if its code failed. PROBLEMS has the errors that keep the game from starting.',
             [
-                ['Click a row', 'go to the place in the code'],
+                ['Click a place', 'go to it in the code'],
                 ['F8', 'the next problem'],
             ],
         ),

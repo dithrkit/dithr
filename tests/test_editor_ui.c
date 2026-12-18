@@ -3894,6 +3894,11 @@ static void test_console_panel(void)
     // is put, and not the code under the pointer's column
     DTR_ASSERT_EQ_STR(prv_js(editor, "[consoleFollows(), st.targetOy].join()"), "true,0");
     prv_host_send(host, SDL_EVENT_MOUSE_MOTION, 200, list[1] + 60);
+    // ... but not under the help's tour
+    prv_host_tap(host, SDL_SCANCODE_F1);
+    prv_host_wheel(host, 1.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.helpOverlay, consoleFollows()].join()"), "true,true");
+    prv_host_tap(host, SDL_SCANCODE_F1);
     prv_host_wheel(host, 1.0f);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[consoleFollows(), st.targetOy].join()"), "false,0");
     prv_host_wheel(host, -100.0f);
@@ -11264,6 +11269,58 @@ static void test_help_tour(void)
     prv_tap(con, SDL_SCANCODE_F1);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps.at(-1).title"), "OBJECT");
+
+    // ... and the cards before it are of objects, not of painting
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "tourShown().steps.filter((one) => one.text.includes('paints'))"
+                             ".length"),
+                      "0");
+
+    // A card that is gone leaves the tour at the one in its place, not at the first
+    prv_click_button(con, "tour:badge:4");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "5/7 MINIMAP");
+    (void)prv_js(con, "st.mapMinimap = false; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "5/6 SHEET");
+    (void)prv_js(con, "st.mapMinimap = true; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "tour:badge:0");
+
+    // It is of the tab's parts: the whole sheet over them is shut
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "true");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "false");
+
+    // The pointer is on nothing under it, and an animation plays on
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_area(con, "mapView", rect);
+    prv_move(con, rect[0] + 20, rect[1] + 20);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapHoverX >= 0"), "true");
+    prv_tap(con, SDL_SCANCODE_F1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapHoverX, st.mapHoverY].join()"), "-1,-1");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_area(con, "sprCanvas", rect);
+    prv_move(con, rect[0] + (rect[2] / 2), rect[1] + (rect[3] / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprHoverX >= 0"), "true");
+    (void)prv_js(con,
+                 "st.sprAnimFrom = 0; st.sprAnimTo = 3; st.sprAnimFps = 60; st.sprAnimLoop = true;"
+                 "st.sprAnimPlay = true; st.sprAnimTimer = 0; st.sprAnimFrame = 0; 0");
+    prv_tap(con, SDL_SCANCODE_F1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprHoverX"), "-1");
+    (void)prv_js(con, "globalThis.seen = new Set([st.sprAnimFrame]); st.sprAnimTimer = 1; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "seen.add(st.sprAnimFrame).size"), "2");
+    (void)prv_js(con, "st.sprAnimPlay = false; 0");
+
+    prv_click_button(con, "tab:2");
+    prv_frames(con, 1);
 
     // A question over the tour has the arrow keys and the presses
     (void)prv_js(con,
