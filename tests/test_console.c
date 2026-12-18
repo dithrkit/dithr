@@ -922,6 +922,20 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameView(NaN, 0, 100, 100), 0"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameFocused() ? 1 : 0"), 0);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameStats() === null ? 1 : 0"), 1);
+    // One folder of the project is listed, and nothing below it
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "(l => l.dirs.join() === 'dist' && "
+                                       "l.files.includes('cart.json') && "
+                                       "!l.files.includes('main.js') ? 1 : 0)(dev.listFolder())"),
+                      1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "(l => l.files.join() === 'main.js' && "
+                                       "l.dirs.length === 0 ? 1 : 0)(dev.listFolder('dist'))"),
+                      1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "dev.listFolder('none') === null && "
+                                       "dev.listFolder('../bundle') === null ? 1 : 0"),
+                      1);
     // The engine's screens ignore the camera the editor left on its layer
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
     con->paused = true;

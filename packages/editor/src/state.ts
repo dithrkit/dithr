@@ -29,13 +29,6 @@ export const st = {
     undoStack: [] as any[],
     redoStack: [] as any[],
 
-    // file browser
-    brMode: false,
-    brEntries: [] as { name: string; isDir: boolean }[], // {name, isDir}
-    brIdx: 0,
-    brScroll: 0,
-    brDir: '', // current directory relative to cart root
-
     // find & replace
     findMode: false,
     findText: '',

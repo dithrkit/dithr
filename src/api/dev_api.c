@@ -279,6 +279,105 @@ js_dev_game_focused(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 }
 
 // ------------------------------------------------------------------
+// dev.listFolder(dir?) — what one folder of the project holds
+// ------------------------------------------------------------------
+
+typedef struct {
+    JSContext *ctx;
+    JSValue    files;
+    JSValue    dirs;
+    uint32_t   file_count;
+    uint32_t   dir_count;
+    bool       failed;
+} prv_folder_t;
+
+static SDL_EnumerationResult prv_folder_cb(void *userdata, const char *dirname, const char *fname)
+{
+    prv_folder_t *out = (prv_folder_t *)userdata;
+    char          full[1024];
+    SDL_PathInfo  info;
+    JSValue       name;
+
+    // Never through a link, as sys.listFiles never goes
+    if (SDL_snprintf(full, sizeof(full), "%s%s", dirname, fname) >= (int)sizeof(full) ||
+        dtr_cart_fs_is_link(full) || !SDL_GetPathInfo(full, &info)) {
+        return SDL_ENUM_CONTINUE;
+    }
+    if (info.type != SDL_PATHTYPE_DIRECTORY && info.type != SDL_PATHTYPE_FILE) {
+        return SDL_ENUM_CONTINUE;
+    }
+    name = JS_NewString(out->ctx, fname);
+    if (JS_IsException(name)) {
+        out->failed = true;
+        return SDL_ENUM_FAILURE;
+    }
+    if (info.type == SDL_PATHTYPE_DIRECTORY) {
+        JS_SetPropertyUint32(out->ctx, out->dirs, out->dir_count, name);
+        ++out->dir_count;
+    } else {
+        JS_SetPropertyUint32(out->ctx, out->files, out->file_count, name);
+        ++out->file_count;
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+/*
+ * { files, dirs }: the names of the files and of the folders in one folder of
+ * the project (its own folder with no argument), in no order, or null when it
+ * cannot be listed. Nothing below the folder is read: sys.listFiles reads the
+ * whole tree, which from a project's own folder is all of node_modules.
+ */
+static JSValue
+js_dev_list_folder(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    const char          *rel = NULL;
+    char                 full[1024];
+    prv_folder_t         out;
+    JSValue              res;
+    bool                 found;
+
+    (void)this_val;
+    if (con->cart == NULL || dtr_cart_fs_is_archive(con->cart)) {
+        return JS_NULL;
+    }
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        rel = JS_ToCString(ctx, argv[0]);
+        if (rel == NULL) {
+            return JS_EXCEPTION;
+        }
+    }
+    if (rel != NULL && rel[0] != '\0') {
+        found = dtr_cart_fs_resolve_for(
+            con->cart, rel, DTR_CART_FS_READ, con->is_editor, full, sizeof(full));
+    } else {
+        found = SDL_snprintf(full, sizeof(full), "%s/", con->cart->base_path) < (int)sizeof(full);
+    }
+    if (rel != NULL) {
+        JS_FreeCString(ctx, rel);
+    }
+    if (!found) {
+        return JS_NULL;
+    }
+    out.ctx        = ctx;
+    out.files      = JS_NewArray(ctx);
+    out.dirs       = JS_NewArray(ctx);
+    out.file_count = 0;
+    out.dir_count  = 0;
+    out.failed     = false;
+    if (!SDL_EnumerateDirectory(full, prv_folder_cb, &out)) {
+        JS_FreeValue(ctx, out.files);
+        JS_FreeValue(ctx, out.dirs);
+        // Out of memory for a name is the exception it left; a folder not there is null
+        return out.failed ? JS_EXCEPTION : JS_NULL;
+    }
+    res = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, res, "files", out.files);
+    JS_SetPropertyStr(ctx, res, "dirs", out.dirs);
+    return res;
+}
+
+// ------------------------------------------------------------------
 // dev.gameStats() — how the game is doing
 // ------------------------------------------------------------------
 
@@ -657,6 +756,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadSheet", 0, js_dev_load_sheet),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
+    JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),
     JS_CFUNC_DEF("play", 0, js_dev_play),
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),

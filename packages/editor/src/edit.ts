@@ -3,7 +3,7 @@
 import { st } from './state.js';
 import { command } from './commands.js';
 import { LINE_H, CODE_CW, TAB } from './config.js';
-import { codeShell, editRows, bodyRect } from './layout.js';
+import { codeShell, editRows } from './layout.js';
 import {
     codeCellUnderPointer,
     ensureVisible,
@@ -26,10 +26,10 @@ import {
     doUndo,
     doRedo,
     saveFile,
-    openBrowser,
     switchToFile,
     requestClose,
 } from './buffer.js';
+import { focusFiles } from './files_pane.js';
 
 // ─── Autocomplete word cache ─────────────────────────────────────────────────
 let acWordCacheVersion = -1;
@@ -78,6 +78,15 @@ function clickSpan(row: number, col: number, clicks: number) {
     while (from > 0 && isWordChar(line[from - 1])) from--;
     while (to < line.length && isWordChar(line[to])) to++;
     return [snapCol(line, from), snapCol(line, to)];
+}
+
+/** The wheel over the code scrolls it, whoever has the keys. Not over the tree of files. */
+export function scrollCode(): void {
+    st.targetOy = ui.scroll('code', codeShell().edit, st.targetOy, {
+        size: 1,
+        content: st.buf.length,
+        step: 3,
+    }).pos;
 }
 
 export function updateEdit() {
@@ -149,7 +158,8 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.O)) {
-            openBrowser();
+            // The keys go to the tree of files
+            focusFiles();
             return;
         }
         if (key.btnp(key.Z)) {
@@ -476,12 +486,7 @@ export function updateEdit() {
         return;
     }
 
-    // ── Mouse wheel ──
-    st.targetOy = ui.scroll('code', bodyRect(), st.targetOy, {
-        size: 1,
-        content: st.buf.length,
-        step: 3,
-    }).pos;
+    scrollCode();
 
     // ── Navigation (with key repeat) ──
     const pcx = st.cx;

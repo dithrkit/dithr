@@ -5,7 +5,7 @@
 // glyph sizes.
 //
 // Shortcuts (Cmd on macOS, Ctrl elsewhere):
-//   Mod+O   Open file browser       Mod+S   Save file
+//   Mod+O   Keys to the files       Mod+S   Save file
 //   Mod+Z   Undo                    Mod+Y / Mod+Shift+Z   Redo
 //   Mod+X   Cut (selection/line)    Mod+C   Copy (selection/line)
 //   Mod+V   Paste                   Mod+A   Select all
@@ -48,6 +48,8 @@ export let CH = 8; // line advance: a line of text and the space below it
 export const TAB_H = 20; // the top bar's height in pixels
 export const STATUS_H = 18; // the status bar's height in pixels
 export const PANEL_H = 112; // the panel's height in pixels when it is open, until it is dragged
+export const FILES_W = 150; // the FILES pane of the code tab
+export const PANE_GAP = 2; // between two panes, where the back shows
 export const MIN_PANEL_H = 54; // ... and the least it is dragged to: its title and three lines
 export const MIN_TAB_H = 120; // the panel leaves a tab at least this tall
 export const STATUS_END_W = 64; // the right end of the status bar with no counts: the PANEL button

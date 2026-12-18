@@ -85,6 +85,16 @@ static const char *const CART_FILES[] = {
     ".dithr/asset-unsaved-flags.hex",
     ".dithr/unsaved-src-main.ts",
     ".dithr/unsaved-src-darkness.ts",
+    "node_modules/dep.js",
+    "node_modules",
+    ".hidden/h.txt",
+    ".hidden",
+    "notes/a.txt",
+    "notes/b.txt",
+    "notes/c.txt",
+    "notes/d.txt",
+    "notes",
+    ".dithr/unsaved-notes-b.txt",
     "a.json",
     "b.json",
     "level_1.json",
@@ -1144,7 +1154,7 @@ static void test_code_font_size(void)
     // The gutter widens with it, and a click finds the character in the new size
     prv_cell(con, &cw, &lh);
     prv_area(con, "codeText", text);
-    DTR_ASSERT_EQ_INT(text[0], 5 * 8);
+    DTR_ASSERT_EQ_INT(text[0], SDL_atoi(prv_js(con, "config.FILES_W + config.PANE_GAP")) + (5 * 8));
     prv_click(con, text[0] + (4 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,4");
 
@@ -1495,7 +1505,7 @@ static void test_settings_screen(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "0");
 
     // The open files' tabs do not switch under it either
-    prv_area(con, "file0", rect);
+    prv_area(con, "file:0", rect);
     prv_click(con, rect[0] + 2, rect[1] + 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.fileIdx"), "1");
 
@@ -5692,27 +5702,216 @@ static void test_failed_level_is_not_listed(void)
 // Other editor bugs (0.10.1)
 // ------------------------------------------------------------------
 
-// The file browser lists a folder's files, not the tree below it, and not tool folders
-static void test_browser_lists_the_folder(void)
+/*
+ * The code tab's FILES pane lists the project's folders and files as a tree,
+ * without tool folders and dot names. A press opens a file or shuts a folder;
+ * Ctrl+O gives the tree the keys. The open files are tabs that close.
+ */
+static void test_files_pane(void)
 {
+    const char    *has = "(n => filesPane.fileRows().some(r => r.path === n))";
+    const char    *row = "filesPane.fileRows().findIndex(r => r.path === '%s')";
     dtr_console_t *con = prv_open();
+    char           code[1024];
+    char           lines[1024];
+    int            list[4];
+    int            text[4];
+    int            tab[4];
+    int            line;
+    int            at;
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/node_modules"));
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.hidden"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
     prv_save("node_modules/dep.js", "x");
     prv_save(".hidden/h.txt", "x");
     prv_save("dist/main.js", "x");
+    prv_save("notes/a.txt", "one\ntwo\n");
+    prv_save("notes/b.txt", "three\nfour\n");
+    lines[0] = '\0';
+    for (at = 0; at < 200; ++at) {
+        SDL_strlcat(lines, "row\n", sizeof(lines));
+    }
+    prv_save("notes/c.txt", lines);
+
+    // The tree is read again when a file changes on disk: folders first, each
+    // with what is in it, and no tool folder or dot name
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    snprintf(code,
+             sizeof(code),
+             "[%s('notes'), %s('notes/a.txt'), %s('src/main.ts'), %s('cart.json'), "
+             "%s('node_modules'), %s('node_modules/dep.js'), %s('.hidden'), %s('dist'), "
+             "%s('dist/main.js')].join()",
+             has,
+             has,
+             has,
+             has,
+             has,
+             has,
+             has,
+             has,
+             has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,true,true,true,false,false,false,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(r => [r[0].path, r[1].path, r[2].path, r[1].depth, "
+                             "r.findIndex(x => !x.dir && x.depth === 0) > "
+                             "r.findIndex(x => x.path === 'src')].join())(filesPane.fileRows())"),
+                      "notes,notes/a.txt,notes/b.txt,1,true");
+    // ... each once, where it is: a file in a folder is not one of the project's own too
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['src/main.ts', 'notes/a.txt', 'cart.json'].map(p => "
+                             "filesPane.fileRows().filter(r => r.path === p || r.name === p)"
+                             ".map(r => r.depth).join('+')).join()"),
+                      "1,1,0");
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+    // The pane has the left of the tab, and the code the rest
+    prv_area(con, "files", list);
+    prv_area(con, "codeText", text);
+    DTR_ASSERT(list[0] + list[2] < text[0]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.files.w < config.FILES_W"), "true");
+
+    // A press on a file opens it; the keys are the code's
+    prv_click(con, list[0] + 40, list[1] + (2 * line) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.openFiles.length, String(uikit.focus())].join()"),
+                      "notes/b.txt,2,null");
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "xthree");
+    // ... and a press on one that is open shows it
+    snprintf(code, sizeof(code), row, "src/main.ts");
+    at = SDL_atoi(prv_js(con, code));
+    prv_click(con, list[0] + 40, list[1] + (at * line) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.openFiles.length].join()"), "src/main.ts,2");
+
+    // A press below the last row opens nothing and does not take the keys
+    prv_click(con, list[0] + 40, list[1] + list[3] - 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, String(uikit.focus())].join()"), "src/main.ts,null");
+
+    // A press on a folder shuts it, and another opens it
+    prv_click(con, list[0] + 40, list[1] + 6);
+    prv_frames(con, 2);
+    snprintf(code, sizeof(code), "[%s('notes'), %s('notes/a.txt')].join()", has, has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,false");
+    prv_click(con, list[0] + 40, list[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,true");
+
+    // Ctrl+O gives the tree the keys, on the file shown: the arrows choose,
+    // and what is typed is not the code's
+    prv_click(con, list[0] + 40, list[1] + (2 * line) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "notes/b.txt");
     prv_ctrl(con, SDL_SCANCODE_O);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.brMode"), "true");
-    DTR_ASSERT_EQ_STR(
-        prv_js(con,
-               "const n = st.brEntries.map(e => e.name + (e.isDir ? '/' : '')); "
-               "[n.includes('src/'), n.includes('cart.json'), n.includes('node_modules/'), "
-               "n.includes('.hidden/'), n.includes('dist/'), n.some(x => x.includes('src/') && "
-               "x !== 'src/')].join()"),
-        "true,true,false,false,false,false");
-    // A file in a folder is opened from inside the folder
-    DTR_ASSERT_EQ_STR(prv_js(con, "n.some(x => x === 'main.ts')"), "false");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), filesPane.filesFocused()].join()"),
+                      "files,true");
+    prv_type(con, "z");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.cy].join()"), "xthree,0");
+    // Enter opens the choice, and the keys go to the code with it
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, String(uikit.focus())].join()"), "notes/a.txt,null");
+    // Esc gives the keys back without opening anything
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, String(uikit.focus())].join()"), "notes/a.txt,null");
+    // A chord of the code's is the code's from the tree, and takes the keys with it
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[String(uikit.focus()), st.gotoMode].join()"), "null,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    // The Esc that shuts the help is the help's: the tree keeps the keys
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, uikit.focus()].join()"), "true,files");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, uikit.focus()].join()"), "false,files");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    // ... and so does going to a problem's place, as F8 does
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.goToPlace({ file: 'notes/a.txt', line: 1, col: 1 })"),
+                      "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[String(uikit.focus()), st.fname, st.cy].join()"),
+                      "null,notes/a.txt,0");
+    // ... and so does a press in the code, which is the code's
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_click(con, text[0] + 2, text[1] + 20);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[String(uikit.focus()), st.cy].join()"), "null,1");
+
+    // The wheel over the tree is not the code's; over the code it is, whoever has the keys
+    snprintf(code, sizeof(code), row, "notes/c.txt");
+    at = SDL_atoi(prv_js(con, code));
+    prv_click(con, list[0] + 40, list[1] + (at * line) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.buf.length].join()"), "notes/c.txt,201");
+    prv_move(con, list[0] + 40, list[1] + 6);
+    prv_wheel(con, -2.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.targetOy"), "0");
+    prv_move(con, text[0] + 40, text[1] + 40);
+    prv_wheel(con, -2.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.targetOy"), "6");
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_wheel(con, -1.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.targetOy].join()"), "files,9");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+
+    // A file the editor writes is in the tree with no word from the host
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('notes/d.txt', 'x')"), "true");
+    prv_frames(con, 1);
+    snprintf(code, sizeof(code), "%s('notes/d.txt')", has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true");
+
+    // One folder is listed, and nothing below it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(l => [l.files.sort().join('+'), l.dirs.join('+')].join())"
+                             "(dev.listFolder('notes'))"),
+                      "a.txt+b.txt+c.txt+d.txt,");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(l => [l.dirs.includes('src'), l.dirs.includes('node_modules'), "
+                             "l.files.includes('cart.json'), l.files.includes('main.ts'), "
+                             "l.files.includes('src')].join())(dev.listFolder())"),
+                      "true,true,true,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[dev.listFolder('nowhere'), dev.listFolder('../x'), "
+                             "dev.listFolder('cart.json')].map(String).join()"),
+                      "null,null,null");
+
+    // The open files are tabs: a press shows one, its cross closes it. One
+    // with edits is asked about first
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.map(f => f.path).join()"),
+                      "src/main.ts,notes/b.txt,notes/a.txt,notes/c.txt");
+    prv_click_button(con, "file:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "src/main.ts");
+    prv_area(con, "file:0:close", tab);
+    prv_click(con, tab[0] + 3, tab[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.openFiles.length, st.fname].join()"), "3,notes/b.txt");
+    prv_area(con, "file:0:close", tab);
+    prv_click(con, tab[0] + 3, tab[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.openFiles.length, st.closeAsk].join()"), "3,notes/b.txt");
     prv_close(con);
     DTR_PASS();
 }
@@ -6852,7 +7051,7 @@ int main(void)
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
-    DTR_RUN_TEST(test_browser_lists_the_folder);
+    DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_non_ascii_text);
     DTR_RUN_TEST(test_layer_removal_undo);
     DTR_RUN_TEST(test_save_keeps_line_endings);

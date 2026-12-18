@@ -1,6 +1,6 @@
 // ─── Selection helpers ───────────────────────────────────────────────────────
 
-import { listFolders, listNames, readText, removeText, writeText } from './fileio.js';
+import { readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { loadSharedSettings } from './settings.js';
@@ -300,35 +300,6 @@ export function requestClose(idx: number) {
     if (idx < 0 || idx >= st.openFiles.length) return;
     if (fileDirty(idx)) st.closeAsk = st.openFiles[idx].path;
     else closeFile(idx);
-}
-
-export function openBrowser() {
-    st.brDir = '';
-    refreshBrowser();
-    st.brMode = true;
-}
-
-export function refreshBrowser() {
-    const dirs = listFolders(st.brDir);
-    const files = listNames(st.brDir);
-    st.brEntries = [];
-    if (st.brDir) {
-        st.brEntries.push({ name: '..', isDir: true });
-    }
-    // Tool folders are not browsed; sys.listFiles lists the whole tree below, with
-    // its folders: only the files of this folder are files here
-    const hidden = new Set(['node_modules', 'build', 'dist']);
-    const folders = new Set(dirs);
-    for (const name of dirs) {
-        if (!name.startsWith('.') && !hidden.has(name)) st.brEntries.push({ name, isDir: true });
-    }
-    for (const name of files) {
-        if (!name.includes('/') && !name.includes('\\') && !folders.has(name)) {
-            st.brEntries.push({ name, isDir: false });
-        }
-    }
-    st.brIdx = 0;
-    st.brScroll = 0;
 }
 
 // ─── Multi-file helpers ──────────────────────────────────────────────────────

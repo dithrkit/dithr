@@ -60,6 +60,15 @@
       code throws, the tab shows the error in the editor's own text in place
       of the game, with a link to the place its stack names and RESTART. The
       tab's label carries a red mark in both cases.
+    - **The code tab has a FILES pane** at its left: the project's folders
+      and files as a tree, always there, in place of the list that `Ctrl+O`
+      put over the code. A press on a file opens it, a press on a folder
+      shuts or opens it, and a file with edits that are not saved carries a
+      dot. `Ctrl+O` now gives the tree the keys, on the file shown: Up and
+      Down choose, Enter opens, Esc gives the keys back to the code. Folders
+      that tools fill (`node_modules`, `build`, `dist`) and names that start
+      with a dot are left out. The open files' tabs above the code are the
+      redesign's tabs: a cross on each closes it, as a middle click does.
     - **The console is in the panel**, a drawer above the status bar that is
       the same on every tab. The PANEL button at the right end of the status
       bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab

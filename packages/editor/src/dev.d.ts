@@ -107,6 +107,13 @@ declare const dev: {
      * once, as before a save.
      */
     fileChanges(now?: boolean): string[];
+    /**
+     * The names of the files and of the folders in one folder of the project
+     * (its own folder with no argument), in no order and without links, or
+     * null when it cannot be listed. Nothing below the folder is read, where
+     * sys.listFiles reads the whole tree.
+     */
+    listFolder(dir?: string): { files: string[]; dirs: string[] } | null;
     /** Play the project from its files once this frame ends; a game playing restarts. */
     play(): void;
     /** Stop the game once this frame ends, discarding everything it changed. */

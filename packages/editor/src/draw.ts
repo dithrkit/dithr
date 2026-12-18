@@ -14,7 +14,6 @@ import {
     LINE_PAD,
     GUTTER,
     TAB,
-    BG,
     FG,
     GUTBG,
     GUTFG,
@@ -26,7 +25,6 @@ import {
     MATCHBG,
     TRAILBG,
     GUIDECOL,
-    DIRTCOL,
     BRACKETBG,
     BRACKET_PAIRS,
     BRACKET_COLORS,
@@ -35,8 +33,6 @@ import {
     MINIMAP_W,
     MODCOL,
     ADDCOL,
-    TABHOV,
-    TABINACT,
     FILETABBG,
     SEPC,
     textMid,
@@ -45,6 +41,8 @@ import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
+import { drawFilesPane } from './files_pane.js';
+import * as kit from './uikit/index.js';
 
 // ─── Find match cache ────────────────────────────────────────────────────────
 let findCacheVersion = -1;
@@ -72,52 +70,39 @@ function ensureFindCache(text: string) {
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 export function drawFileTabs() {
-    const { fileTabs } = codeShell();
-    const { y, h } = fileTabs;
-    const textY = textMid(y, h);
+    const { fileTabs, files } = codeShell();
+    // Not under the settings screen, a question or the help
+    const disabled = st.settingsOpen || questionOpen() || st.helpOverlay;
+    const items: kit.Tab[] = st.openFiles.map((file, at) => ({
+        label: file.path.split('/').pop() ?? file.path,
+        dot: at === st.fileIdx ? st.dirty : file.dirty,
+        closes: true,
+        tip: file.path,
+    }));
+    let left = fileTabs.x;
+
+    // The tree of the project's files, at the left of the tab
+    drawFilesPane(files, disabled);
+
     fillRect(fileTabs, FILETABBG);
-    // Separator between main tab bar and file tabs
-    gfx.line(fileTabs.x, y, fileTabs.x + fileTabs.w - 1, y, SEPC);
-    if (!st.openFiles.length) return;
-    let tx = fileTabs.x;
-    for (let i = 0; i < st.openFiles.length; i++) {
-        const f = st.openFiles[i];
-        const base = f.path.split('/').pop();
-        const dirty = i === st.fileIdx ? st.dirty : f.dirty;
-        const label = ` ${base} `;
-        const w = label.length * CW;
-        const rect = ui.rect(tx, y, w, h);
-        const tab = ui.press(`file${i}`, rect);
-        const hovered = tab.hover;
-        if (i === st.fileIdx) {
-            gfx.rectfill(tx, y, tx + w - 1, y + h - 1, BG);
-            gfx.print(label, tx, textY, FG);
-            gfx.line(tx, y + h - 1, tx + w - 1, y + h - 1, FG);
-        } else {
-            if (hovered) gfx.rectfill(tx, y, tx + w - 1, y + h - 1, TABHOV);
-            gfx.print(label, tx, textY, hovered ? FG : TABINACT);
-        }
-        // Draw dirty dot
-        if (dirty) {
-            const dx = tx + Math.floor(CW / 2) - 1;
-            const dy = textY + Math.floor(CH / 2) - 1;
-            gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
-        }
-        // Not under the settings screen or a question
-        if (st.settingsOpen || questionOpen()) {
-            tx += w;
-            continue;
-        }
-        if (tab.pressed) {
-            switchToFile(i);
-        }
-        if (ui.press(`file${i}`, rect, mouse.MIDDLE).pressed) {
-            requestClose(i);
-            return;
-        }
-        tx += w;
-    }
+    if (!items.length) return;
+    // More tabs than fit are cut at the row's end
+    kit.clipPush(fileTabs);
+    const picked = kit.tabs('file', { ...fileTabs, w: kit.tabsW(items) }, items, st.fileIdx, {
+        disabled,
+    });
+    // The middle button closes a tab too
+    let shut = picked.closed;
+    items.forEach((item, at) => {
+        const rect = { x: left, y: fileTabs.y, w: kit.tabW(item), h: fileTabs.h };
+        if (!disabled && ui.press(`file:${at}`, rect, mouse.MIDDLE).pressed) shut = at;
+        left += rect.w;
+    });
+    kit.clipPop();
+    if (shut !== null) requestClose(shut);
+    else if (picked.changed) switchToFile(picked.value);
 }
+
 // ─── Editor drawing ──────────────────────────────────────────────────────────
 
 export function drawEditor() {
@@ -207,10 +192,10 @@ export function drawEditor() {
         const num = String(li + 1);
         const pad = GUTTER - 1 - num.length;
         if (li === st.cy) {
-            gfx.rectfill(0, py, gutterPx - 2, py + LINE_H - 1, GUTBG);
-            gfx.print(num, pad * CODE_CW, py + LINE_PAD, CURFG);
+            gfx.rectfill(gutter.x, py, gutterPx - 2, py + LINE_H - 1, GUTBG);
+            gfx.print(num, gutter.x + pad * CODE_CW, py + LINE_PAD, CURFG);
         } else {
-            gfx.print(num, pad * CODE_CW, py + LINE_PAD, GUTFG);
+            gfx.print(num, gutter.x + pad * CODE_CW, py + LINE_PAD, GUTFG);
         }
 
         // Modified line indicator in gutter

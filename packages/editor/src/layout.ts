@@ -12,6 +12,8 @@ import {
     STATUS_H,
     PANEL_H,
     MIN_PANEL_H,
+    FILES_W,
+    PANE_GAP,
     MIN_TAB_H,
     LINE_H,
     GUTTER,
@@ -150,14 +152,24 @@ export function tabBar(): DithrRect {
 }
 
 /**
- * The code tab: the open-file tabs, then the editing area (`edit`) split into
- * the line-number `gutter` and the `text` area. The `minimap` and `scrollbar`
- * lie over the right edge of the text area, and the `replace` row of the find
- * bar lies over the last lines of the editing area, just above the footer.
+ * The code tab: the `files` pane at the left, and beside it the open-file
+ * tabs, then the editing area (`edit`) split into the line-number `gutter`
+ * and the `text` area. The `minimap` and `scrollbar` lie over the right edge
+ * of the text area, and the `replace` row of the find bar lies over the last
+ * lines of the editing area, just above the footer.
  */
 export function codeShell(): Shell {
     return tabLayout('code', () => ({
+        dir: 'row',
+        children: [{ id: 'files', w: FILES_W }, { w: PANE_GAP }, codeColumn()],
+    }));
+}
+
+/** The code tab without its files pane. */
+function codeColumn(): DithrUiNode {
+    return {
         dir: 'col',
+        grow: 1,
         children: [
             { id: 'fileTabs', h: FILE_TAB_H },
             {
@@ -192,7 +204,7 @@ export function codeShell(): Shell {
             },
             { id: 'replace', position: 'absolute', left: 0, right: 0, bottom: 0, h: STATUS_H },
         ],
-    }));
+    };
 }
 
 /** Number of text lines that fit in the code editing area. */
