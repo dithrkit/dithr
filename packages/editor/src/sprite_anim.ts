@@ -12,6 +12,7 @@ import { st } from './state.js';
 import { tileH, tileW } from './helpers.js';
 import { beginContent, clipRect, endContent } from './layout.js';
 import { DOWN_ICON, UP_ICON } from './panel.js';
+import { paneRow } from './pane_layout.js';
 import { sheetCols } from './sheet_strip.js';
 import {
     fitBlock,
@@ -22,7 +23,7 @@ import {
     prevBlock,
     roundSteps,
 } from './sprite_frames.js';
-import { animFolded, blocks, paneRow } from './sprite_layout.js';
+import { animFolded, blocks } from './sprite_layout.js';
 import { ICONS } from './toolbar.js';
 import * as kit from './uikit/index.js';
 

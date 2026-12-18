@@ -2222,6 +2222,31 @@ bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)
     return true;
 }
 
+bool dtr_console_remove_map(dtr_console_t *con, int32_t slot)
+{
+    dtr_cart_t *cart;
+
+    if (con == NULL || con->cart == NULL) {
+        return false;
+    }
+    cart = con->cart;
+    // A cart keeps one map at least, for the calls that work on the map in use
+    if (slot < 0 || slot >= cart->map_count || cart->map_count < 2) {
+        return false;
+    }
+    dtr_cart_free_map(cart, slot);
+    for (int32_t idx = slot; idx < cart->map_count - 1; ++idx) {
+        cart->maps[idx] = cart->maps[idx + 1];
+    }
+    --cart->map_count;
+    cart->maps[cart->map_count] = NULL;
+    // The map in use stays in use; when it is the one removed, the next is, or the last
+    if (cart->current_map > slot || cart->current_map >= cart->map_count) {
+        --cart->current_map;
+    }
+    return true;
+}
+
 // ------------------------------------------------------------------
 // Assets pushed from another program (the editor's live edits)
 // ------------------------------------------------------------------

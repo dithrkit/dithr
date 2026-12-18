@@ -214,6 +214,41 @@ static JSValue js_dev_load_map(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_NewBool(ctx, loaded);
 }
 
+// dev.removeMap(slot) — take a map out of the project, the ones after it moving down a slot
+static JSValue
+js_dev_remove_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t slot;
+
+    (void)this_val;
+    slot = -1;
+    if (argc >= 1 && JS_ToInt32(ctx, &slot, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    return JS_NewBool(ctx, dtr_console_remove_map(dtr_api_get_console(ctx), slot));
+}
+
+// dev.moveLayer(from, to) — put a layer of the map in use at another place in its stack
+static JSValue
+js_dev_move_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_cart_t *cart;
+    int32_t     from;
+    int32_t     to;
+
+    (void)this_val;
+    from = -1;
+    to   = -1;
+    if (argc >= 2 && (JS_ToInt32(ctx, &from, argv[0]) < 0 || JS_ToInt32(ctx, &to, argv[1]) < 0)) {
+        return JS_EXCEPTION;
+    }
+    cart = dtr_api_get_console(ctx)->cart;
+    if (cart->current_map < 0 || cart->current_map >= cart->map_count) {
+        return JS_FALSE;
+    }
+    return JS_NewBool(ctx, dtr_map_level_move_layer(cart->maps[cart->current_map], from, to));
+}
+
 // dev.fileChanges(now) — project files changed on disk since the last call;
 // now looks at once instead of using the host's last look
 static JSValue
@@ -828,6 +863,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("sheetNewColors", 0, js_dev_sheet_new_colors),
     JS_CFUNC_DEF("loadSheet", 0, js_dev_load_sheet),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
+    JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
+    JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
     JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),
     JS_CFUNC_DEF("moveFile", 2, js_dev_move_file),

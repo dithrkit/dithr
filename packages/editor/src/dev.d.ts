@@ -101,6 +101,18 @@ declare const dev: {
      */
     loadMap(path: string, slot?: number): boolean;
     /**
+     * Take the map in a slot out of the project in memory: the ones after it
+     * move down a slot. The map in use stays in use; when it is the one
+     * removed, the next is, or the last. false if there is no such slot or it
+     * is the only map. No file is touched.
+     */
+    removeMap(slot: number): boolean;
+    /**
+     * Put a layer of the map in use at another place in its stack, `to` being
+     * its index once it is moved. False if there is no such layer or place.
+     */
+    moveLayer(from: number, to: number): boolean;
+    /**
      * Project files changed on disk since the last call, relative to the
      * project folder: not the editor's own writes, nor dist/, node_modules/,
      * dot names or temporary files. The host looks every 250 ms; now looks at

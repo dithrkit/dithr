@@ -349,6 +349,8 @@ reference.
 | `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
 | `dev.loadSheet()`                    | Load the project's sprite sheet again from its file, PNG or hex                                     |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
+| `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
+| `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
 | `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |
@@ -504,7 +506,22 @@ The editor's screen is its shell around the tab shown
   of it. Which sprites are an animation's frames, and the order they play in,
   is `sprite_frames.ts`, which knows nothing of the editor and is tested by
   `tests/js/test_sprite_frames.js`. The sheet is drawn and pressed by
-  `sheet_strip.ts` in the SHEET pane as in the map tab's strip.
+  `sheet_strip.ts`, in the SHEET pane of both this tab and the map tab.
+- **The map tab** is panes too: MAPS over LAYERS, which fold away together, the rail, the
+  view, and SHEET over TILE. `map_layout.ts` has their rects, and what goes
+  when the panel is dragged up: MAPS, TILE, the minimap. `map_panes.ts` draws
+  MAPS, LAYERS and TILE and gives back what a press asks for; `map_ask.ts` has the
+  pop-ups that ask for a name, a size or a yes. `map_files.ts` makes, copies,
+  renames and deletes the project's maps: a map's file is listed in
+  `cart.json` before it is made and taken from it before it is deleted, and
+  none of this is undone. The engine takes a map's name from its file, so a
+  rename writes the file and loads it again (`dev.loadMap`).
+  `map_layers.ts` does the same for the layers of the map shown, through the
+  history in `map_history.ts`. `map_view.ts` draws the view and the minimap
+  and has the camera; `viewHasPointer` says whether the pointer is the
+  view's, and not the zoom's or the minimap's that lie over it.
+  `map_tiles.ts` has the tile or stamp that is painted with, and
+  `map_editor.ts` the tools, the objects, the keys, and what the panes ask.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
@@ -513,6 +530,7 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the SEARCH pane](editor-redesign/code-4.png),
 [replacing in it](editor-redesign/code-5.png),
 [the sprite tab](editor-redesign/sprites-1.png),
+[the map tab](editor-redesign/map-1.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
@@ -621,11 +639,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                                                                                                                                                            | Where                                                                                                                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, the map tab's sheet strip, the sheet's zoom, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's column folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                                                                                                                                                                      | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                                                                                                                                                              | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                                                                                                                                                                                  | Where                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's and the map tab's column folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                                                                                                                                                                                                            | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                                                                                                                                                                                    | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder

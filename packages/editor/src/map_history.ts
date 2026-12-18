@@ -1,0 +1,256 @@
+// ─── The map's undo history ──────────────────────────────────────────────────
+//
+// What can be undone on the map shown, as ops: tiles set, the map's size, its
+// layers added, removed, moved and renamed, its objects added, removed, moved
+// and sized. applyMapOp takes an op back and gives the one that does it again.
+
+import { clamp } from './helpers.js';
+import { pushAsset } from './live.js';
+import { st } from './state.js';
+import { commit, createHistory } from './stroke_history.js';
+import type { StrokeHistory } from './stroke_history.js';
+
+/** A step of the history; its `type` says of what, and none is a tile. */
+export interface MapOp {
+    [key: string]: any;
+}
+
+/**
+ * The most the undo history keeps in all, in tile edits; an edit is an object of
+ * about 100 bytes, so this is some 10 MB of the 64 MB heap. The newest stroke
+ * is kept even if it is over: filling a big layer can still be undone.
+ */
+const MAP_HIST_MAX_WEIGHT = 100000;
+
+/** What an undo step weighs: a tile edit is one, a snapshot of layers is a slot per tile. */
+function mapOpWeight(op: MapOp): number {
+    let total = 1;
+    if (Array.isArray(op.layers)) {
+        for (const data of op.layers) if (Array.isArray(data)) total += data.length;
+    }
+    if (Array.isArray(op.spec?.data)) total += op.spec.data.length;
+    return total;
+}
+
+export const mapHist: StrokeHistory<MapOp> = createHistory<MapOp>(
+    100,
+    MAP_HIST_MAX_WEIGHT,
+    mapOpWeight,
+);
+
+/** Commit wrapper that also marks dirty state. */
+export function mapCommit() {
+    commit(mapHist);
+    st.mapDirty = true;
+    pushAsset('map');
+}
+
+/** Check if current layer is an object layer. */
+export function isObjectLayer(idx: number) {
+    return map.layerType(idx) === 'objectgroup';
+}
+
+/** Ensure mapLayerVis array has enough slots. */
+export function ensureLayerVis(count: number) {
+    while (st.mapLayerVis.length < count) st.mapLayerVis.push(true);
+}
+
+/** Check if layer is visible. */
+export function isLayerVisible(idx: number) {
+    if (idx >= st.mapLayerVis.length) return true;
+    return st.mapLayerVis[idx];
+}
+
+/** A layer as the history keeps it: its kind, name and contents. */
+export interface LayerSpec {
+    name: string;
+    tile: boolean;
+    /** The tiles; rows are `w` long, as a layer can be of another width than the map. */
+    data: number[];
+    w: number;
+    objects: any[];
+}
+
+export function layerSpec(idx: number): LayerSpec | null {
+    const layer = map.data()?.layers[idx];
+    if (!layer) return null;
+    const tile = layer.type === 'tilelayer';
+    return {
+        name: layer.name,
+        tile,
+        data: tile && Array.isArray(layer.data) ? layer.data : [],
+        w: layer.width > 0 ? layer.width : map.width(),
+        objects: !tile && Array.isArray(layer.objects) ? layer.objects : [],
+    };
+}
+
+/** Add a layer made from a spec after the last; its index, or -1. */
+function appendLayer(spec: LayerSpec): number {
+    const idx = spec.tile ? map.addLayer(spec.name) : map.addObjectLayer(spec.name);
+    if (idx < 0) return idx;
+    if (spec.tile) {
+        const w = spec.w;
+        for (let i = 0; i < spec.data.length; i++) {
+            if (spec.data[i] !== 0) map.set(i % w, Math.floor(i / w), spec.data[i], idx);
+        }
+    } else {
+        for (const obj of spec.objects) map.addObject(idx, obj);
+    }
+    return idx;
+}
+
+/** Put a layer made from a spec at index `at`; that index, or -1 when there is no room for it. */
+export function insertLayer(at: number, spec: LayerSpec): number {
+    const last = appendLayer(spec);
+    if (last < 0) return -1;
+    const idx = Math.min(at, last);
+    dev.moveLayer(last, idx);
+    return idx;
+}
+
+/** A copy of an object with every field and its props, as the history keeps it. */
+export function objectSpec(layer: number, idx: number): any {
+    const o = map.layerObjects(layer)[idx];
+    if (!o) return null;
+    const copy = JSON.parse(JSON.stringify(o));
+    delete copy.idx;
+    return copy;
+}
+
+/**
+ * Put an object back at index `at` of a layer. The map can only add objects at
+ * the end, so the ones after it are taken off and added again behind it.
+ */
+function insertObject(layer: number, at: number, obj: any): number {
+    const count = map.layerObjects(layer).length;
+    const start = Math.min(at, count);
+    const after: any[] = [];
+    for (let i = start; i < count; i++) after.push(objectSpec(layer, i));
+    for (let i = count - 1; i >= start; i--) map.removeObject(layer, i);
+    const idx = map.addObject(layer, obj);
+    for (const o of after) map.addObject(layer, o);
+    return idx;
+}
+
+/** The map's size and every tile layer's tiles (null for an object layer), for the history. */
+export function snapshotTiles(): MapOp {
+    const data = map.data();
+    const layers: (number[] | null)[] = [];
+    const widths: number[] = [];
+    for (const layer of data?.layers ?? []) {
+        layers.push(layer.type === 'tilelayer' && Array.isArray(layer.data) ? layer.data : null);
+        // A layer's rows are as long as it is wide, which may not be the map's width
+        widths.push(layer.width > 0 ? layer.width : map.width());
+    }
+    return { type: 'resize', w: map.width(), h: map.height(), layers, widths };
+}
+
+/** Put a layer at index `to`; it stays shown or hidden, and chosen. */
+export function shiftLayer(from: number, to: number): void {
+    if (from === to || !dev.moveLayer(from, to)) return;
+    ensureLayerVis(map.layers().length);
+    const chosen = st.mapLayer;
+    const [vis] = st.mapLayerVis.splice(from, 1);
+    st.mapLayerVis.splice(to, 0, vis);
+    if (chosen === from) st.mapLayer = to;
+    else if (from < chosen && to >= chosen) st.mapLayer = chosen - 1;
+    else if (from > chosen && to <= chosen) st.mapLayer = chosen + 1;
+    st.mapObjSel = -1;
+}
+
+/** Apply a single undo/redo op — handles tile ops and layer structural ops. */
+export function applyMapOp(op: MapOp): MapOp {
+    if (op.type === 'resize') {
+        const now = snapshotTiles();
+        map.resize(op.w, op.h);
+        for (let li = 0; li < op.layers.length; li++) {
+            const data: number[] | null = op.layers[li];
+            if (!data) continue;
+            const lw: number = op.widths?.[li] ?? op.w;
+            for (let idx = 0; idx < data.length; idx++) {
+                if (data[idx] !== 0) map.set(idx % lw, Math.floor(idx / lw), data[idx], li);
+            }
+        }
+        st.mapCamX = clamp(st.mapCamX, 0, Math.max(0, map.width() - 1));
+        st.mapCamY = clamp(st.mapCamY, 0, Math.max(0, map.height() - 1));
+        return now;
+    }
+    if (op.type === 'addLayer') {
+        const { idx } = op;
+        const spec = layerSpec(idx);
+        const vis = isLayerVisible(idx);
+        map.removeLayer(idx);
+        if (idx < st.mapLayerVis.length) st.mapLayerVis.splice(idx, 1);
+        // The layer chosen stays so; for the one that goes, it is the one under it
+        if (idx <= st.mapLayer) st.mapLayer = Math.max(0, st.mapLayer - 1);
+        st.mapObjSel = -1;
+        return { type: 'removeLayer', idx, name: spec?.name ?? 'Layer', spec, vis };
+    }
+    if (op.type === 'removeLayer') {
+        const newIdx = op.spec ? insertLayer(op.idx, op.spec) : map.addLayer(op.name);
+        if (newIdx >= 0) {
+            // The layer is shown or hidden as it was, and the ones above keep theirs
+            ensureLayerVis(newIdx);
+            st.mapLayerVis.splice(newIdx, 0, op.vis ?? true);
+            ensureLayerVis(map.layers().length);
+            st.mapLayer = newIdx;
+        }
+        return { type: 'addLayer', idx: newIdx >= 0 ? newIdx : 0, name: op.name };
+    }
+    if (op.type === 'renameLayer') {
+        const name = map.layers()[op.idx] ?? '';
+        map.renameLayer(op.idx, op.name);
+        return { type: 'renameLayer', idx: op.idx, name };
+    }
+    if (op.type === 'moveLayer') {
+        shiftLayer(op.from, op.to);
+        return { type: 'moveLayer', from: op.to, to: op.from };
+    }
+    if (op.type === 'addObj') {
+        // The whole object as it is now, so undoing the removal brings all of it back
+        const obj = objectSpec(op.layer, op.idx) ?? op.obj;
+        map.removeObject(op.layer, op.idx);
+        st.mapObjSel = -1;
+        return { type: 'removeObj', layer: op.layer, idx: op.idx, obj };
+    }
+    if (op.type === 'removeObj') {
+        const idx = insertObject(op.layer, op.idx, op.obj);
+        st.mapObjSel = idx;
+        return { type: 'addObj', layer: op.layer, idx: idx >= 0 ? idx : 0, obj: op.obj };
+    }
+    if (op.type === 'moveObj') {
+        map.setObject(op.layer, op.idx, { x: op.prevX, y: op.prevY });
+        return {
+            type: 'moveObj',
+            layer: op.layer,
+            idx: op.idx,
+            prevX: op.nextX,
+            prevY: op.nextY,
+            nextX: op.prevX,
+            nextY: op.prevY,
+        };
+    }
+    if (op.type === 'resizeObj') {
+        map.setObject(op.layer, op.idx, { w: op.prevW, h: op.prevH });
+        return {
+            type: 'resizeObj',
+            layer: op.layer,
+            idx: op.idx,
+            prevW: op.nextW,
+            prevH: op.nextH,
+            nextW: op.prevW,
+            nextH: op.prevH,
+        };
+    }
+    map.set(op.x, op.y, op.prev, op.layer);
+    return { x: op.x, y: op.y, layer: op.layer, prev: op.next, next: op.prev };
+}
+
+/** Undo the stroke being drawn, which is not yet in the history. */
+export function revertStroke() {
+    const { pending } = mapHist;
+    if (pending.length === 0) return;
+    mapHist.pending = [];
+    for (let i = pending.length - 1; i >= 0; i--) applyMapOp(pending[i]);
+    pushAsset('map');
+}
