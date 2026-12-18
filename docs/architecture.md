@@ -462,11 +462,17 @@ The editor's screen is its shell around the tab shown
   and the cart's own files (`fixedFile`) keep their names. A file is renamed
   and copied by the engine (`dev.moveFile`, `dev.copyFile`), its bytes as
   they are, and neither is a change on disk to ask about.
+  The find bar (`find.ts`) is two of the kit's text fields and its buttons,
+  drawn over the tab's footer, with find over replace when both show. It
+  is open (`st.findMode`) whether or not one of its fields has the keys: a
+  press in the code takes them, and a press on the bar (`overFind`) is not
+  one in the code under it.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
 [the code tab's FILES pane](editor-redesign/code-1.png),
 [a new file's name](editor-redesign/code-2.png),
+[the find bar](editor-redesign/code-3.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).

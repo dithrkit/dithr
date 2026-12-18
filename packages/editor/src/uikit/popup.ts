@@ -15,7 +15,7 @@ import { edge, fill, print, textW, wrapText } from './text.js';
 import { size, theme } from './theme.js';
 
 /** The cross that closes a pop-up. */
-const CROSS: Icon = [
+export const CROSS_ICON: Icon = [
     [3, 3, 1],
     [8, 3, 1],
     [4, 4, 1],
@@ -78,7 +78,7 @@ export function popup(
         { x: box.x + size.inner, y: box.y + 1, w: cross.x - box.x - size.inner, h: size.title },
         title,
     );
-    const close = button(`${id}:close`, cross, '', { icon: CROSS, name: 'Close', key: 'Esc' });
+    const close = button(`${id}:close`, cross, '', { icon: CROSS_ICON, name: 'Close', key: 'Esc' });
     draw({
         x: box.x + size.inner,
         y: box.y + size.title + 1,

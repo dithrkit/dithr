@@ -49,6 +49,12 @@ let findCacheVersion = -1;
 let findCacheText = '';
 let findCacheMatches: any[] = []; // per-line array of match start indices
 
+/** Where `text` is in each line of the file shown: for each line, the columns it starts at. */
+export function findMatches(text: string): number[][] {
+    ensureFindCache(text);
+    return findCacheMatches;
+}
+
 function ensureFindCache(text: string) {
     if (findCacheVersion === st._bufVersion && findCacheText === text) return;
     findCacheVersion = st._bufVersion;
