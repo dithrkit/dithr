@@ -351,6 +351,7 @@ reference.
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
+| `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                      |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
 | `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |
@@ -510,7 +511,7 @@ The editor's screen is its shell around the tab shown
 - **The map tab** is panes too: MAPS over LAYERS, which fold away together, the rail, the
   view, and SHEET over TILE. `map_layout.ts` has their rects, and what goes
   when the panel is dragged up: MAPS, TILE, the minimap. `map_panes.ts` draws
-  MAPS, LAYERS and TILE and gives back what a press asks for; `map_ask.ts` has the
+  MAPS, LAYERS and TILE and gives back what a press asks for; `tab_ask.ts` has the
   pop-ups that ask for a name, a size or a yes. `map_files.ts` makes, copies,
   renames and deletes the project's maps: a map's file is listed in
   `cart.json` before it is made and taken from it before it is deleted, and
@@ -525,6 +526,19 @@ The editor's screen is its shell around the tab shown
   and the edits of the OBJECT pane, and `map_editor.ts` the other tools, the keys,
   and what the panes ask. Which of the two buttons has the map, or the sprite's
   canvas, is `buttons.ts`.
+- **The SFX tab** is panes: SOUNDS over KEYS, the rail, the board, and BRUSH over
+  SOUND. `sfx_layout.ts` has their rects and the board's rows (the loop, the
+  pitches, the volumes, the values), and what goes when the panel is dragged
+  up: KEYS, SOUND, then the volumes and the pitches. `sfx_view.ts` draws the
+  board and says which note and value a point is on; `sfx_panes.ts` draws the
+  panes and gives back what a press asks for; `sfx_editor.ts` has the tools,
+  the keys, and does what the panes ask. What is done to notes and loops is
+  `sfx_notes.ts`, which knows nothing of the editor and is tested by
+  `tests/js/test_sfx_editor.js`. `sfx_data.ts` has the names, loading and
+  saving, and one undo history for all the sounds: a drag is a stroke
+  (`strokeSfx`), which is one step once it ends (`settleSfx`) and leaves
+  nothing when Esc gives it up (`revertSfx`). `sfx_play.ts` plays a sound from any
+  note, through `dev.playSfx`, or in the music pattern that uses it.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
@@ -535,6 +549,8 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the sprite tab](editor-redesign/sprites-1.png),
 [the map tab](editor-redesign/map-1.png),
 [an object on it](editor-redesign/map-2.png),
+[the SFX tab](editor-redesign/sfx-1.png),
+[a loop and notes selected on it](editor-redesign/sfx-2.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).

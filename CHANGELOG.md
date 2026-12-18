@@ -216,6 +216,36 @@
         - Auto-tile has no button any more: `Ctrl+A` switches it, as before.
         - MAPS and LAYERS fold away together, and that is kept in
           `.dithr/editor.json`.
+    - **The SFX tab is panes** too: SOUNDS over KEYS at the left, then the
+      tool buttons, the notes, and BRUSH over SOUND at the right. All 32 notes show
+      at once, where the grid had to be scrolled.
+        - **Notes are drawn with the mouse**: a press or a drag on the
+          pitches writes the wave, the volume and the effect set in BRUSH, and
+          the right button clears. Shift+drag, or the line tool, draws a line,
+          and Alt+click picks a note up into BRUSH. The volumes are drawn the
+          same way, in a row of their own below. A drag over notes that were
+          there gave them a new pitch only, as the keys still do.
+        - **The loop is a bar over the notes**: drag along it to make one, and
+          drag its ends to change it. SOUND has its ON and OFF and its first
+          and last note. Notes the loop keeps from playing are marked. `Ctrl+L`
+          starts it at the cursor and `Ctrl+Shift+L` ends it there.
+        - KEYS is a piano: it shows which key writes which note, plays with the mouse, and
+          `[` and `]` change its octave. The keys write a note whichever row
+          the cursor is on.
+        - With notes selected, by a drag over their values or Shift+arrows,
+          BRUSH shows what they have in common, and changes all of them.
+          `Ctrl+Shift+Up` and `Down` move them by a half tone.
+        - Enter puts a rest in at the cursor and Backspace takes a note out,
+          and the notes after it move along. Delete clears it.
+        - `Shift+Space` plays from the cursor. IN PATTERN plays the first music
+          pattern that has the sound, and SOUND lists those patterns: a press
+          shows one in the music tab. Keep playing starts the sound again when
+          it ends, and Hear the notes can be switched off.
+        - A sound's name is typed in SOUND, up to 12 characters, or after a double-click in
+          SOUNDS or `F2`. Duplicate (`Ctrl+D`) copies the sound to the next
+          empty one, and Clear asks first.
+        - **Undo covers every sound**, and goes to the one it changes. It was
+          forgotten when another sound was chosen.
     - Help covers the tab only: the top bar and the status bar stay.
     - The dividers of the right column are gone. Where they were left
       (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or
@@ -253,14 +283,9 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   room for one.
 - The editor's top bar has **undo, redo and Save All buttons** beside the
   tabs. Undo and redo act on the tab shown, as Ctrl+Z and Ctrl+Y do.
-- The editor's SFX and music tabs have **`- n +` buttons** for values that
-  only keys changed: the sound chosen and its speed in the SFX tab, and the
-  sound of the cell chosen in the music tab. Shift+click goes further at
-  once. Both tabs have a Play button that turns into Stop: the SFX tab's
-  arrows and Play mark could be clicked but were not drawn, and the music
-  tab's `PLAY` was not a button. The SFX name moved above the note grid,
-  and the footer shows the speed of the sound chosen, where it could show
-  another sound's.
+- The editor's music tab has **`- n +` buttons** for the sound of the cell
+  chosen, which only keys changed. Shift+click goes further at once. Its
+  `PLAY` is a button, which turns into Stop.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, where it opened at 1x. The zoom chosen is kept in
   `.dithr/editor.json`, and Home goes back to the opening zoom.
@@ -295,6 +320,9 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   instead of 320×180, and in portrait it spans the screen's width.
 
 ### Fixed
+
+- In the editor's SFX tab, `Ctrl+Shift+L` ended the loop one note after the
+  cursor.
 
 - The editor's UI scale can be stepped back up to the largest that fits after
   choosing a smaller one. At a scale that doesn't divide the window evenly,
