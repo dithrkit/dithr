@@ -12,13 +12,9 @@ import {
     TAB_GAME,
     BG,
     AUTO_CLOSE,
-    CH,
-    FG,
-    GUTFG,
     UI_FONT,
     useFont,
 } from './config.js';
-import { bodyRect, fillRect } from './layout.js';
 import { updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
 import { clearToolTip, drawToolTip } from './toolbar.js';
@@ -30,8 +26,6 @@ import {
     status,
     handleTabSwitch,
     modKey,
-    IS_MAC,
-    MOD_NAME,
     tileW,
     tileH,
     mapOpenZoom,
@@ -66,7 +60,8 @@ import { drawFileTabs, drawEditor } from './draw.js';
 import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
-import { filesChanged, filesFocused } from './files_pane.js';
+import { filesChanged, filesFocused, renameShown } from './files_pane.js';
+import { drawHelp, updateHelp } from './help.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
@@ -121,6 +116,8 @@ function onTextInput(ch: string) {
 
 /** The tab shown on the last frame. */
 let shownTab = TAB_CODE;
+/** This frame's Esc shut the list of keys: it is not for the field that has the keys too. */
+let escTaken = false;
 
 /**
  * Run one of the editor's callbacks so that an exception in it costs the frame,
@@ -390,6 +387,7 @@ const CODE_CHORDS = [key.S, key.W, key.TAB, key.F, key.H, key.G, key.O, key.B];
 
 function updateEditor(dt: number): void {
     clearHint();
+    escTaken = false;
     // Whatever was being moved on the tab left is put down: it is saved as shown
     if (st.activeTab !== shownTab) {
         if (shownTab === TAB_SPRITES) leaveSprites();
@@ -476,7 +474,8 @@ function updateEditor(dt: number): void {
     }
 
     // Save All (Ctrl+Shift+S)
-    const saveKeys = modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S);
+    const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+    const saveKeys = modKey() && shift && key.btnp(key.S);
     if (saveKeys || command('saveAll')) {
         const saved = saveAllCode();
         // The assets with edits are written, after a look at the disk, and those
@@ -488,13 +487,20 @@ function updateEditor(dt: number): void {
         return;
     }
 
-    // Help overlay toggle (F1)
-    if (key.btnp(key.F1)) {
+    // The list of keys (F1, Ctrl+?, which is Ctrl+Shift+/)
+    // With Alt, Ctrl is AltGr, which types
+    const alt = key.btn(key.LALT) || key.btn(key.RALT);
+    if (key.btnp(key.F1) || (modKey() && shift && !alt && key.btnp(key.SLASH))) {
         st.helpOverlay = !st.helpOverlay;
+        // The sprite canvas hides the pointer while it is over it
+        mouse.show();
         return;
     }
     if (st.helpOverlay) {
-        if (key.btnp(key.ESCAPE)) st.helpOverlay = false;
+        if (key.btnp(key.ESCAPE)) {
+            st.helpOverlay = false;
+            escTaken = true;
+        } else updateHelp();
         return; // block all input while help is shown
     }
 
@@ -524,7 +530,6 @@ function updateEditor(dt: number): void {
         // are the code's from the tree and the search too, and take the
         // keys with them
         // ... and Mod+Shift+E, which shows the tree
-        const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
         const chord =
             modKey() && (CODE_CHORDS.some((code) => key.btnp(code)) || (shift && key.btnp(key.E)));
         if ((!filesFocused() && !searchFocused()) || !chord) {
@@ -533,6 +538,11 @@ function updateEditor(dt: number): void {
         }
         kit.setFocus(null);
     }
+    // As on the other tabs: the file shown, or what is lit in the tree
+    if (key.btnp(key.F2)) {
+        renameShown();
+        return;
+    }
     updateEdit();
 }
 
@@ -540,6 +550,8 @@ function updateEditor(dt: number): void {
 function drawTabScreen(): void {
     const covered = st.helpOverlay || questionOpen();
 
+    // The list of keys lies over the tab: its controls take no press and no wheel
+    kit.cover(st.helpOverlay || escTaken);
     if (st.activeTab === TAB_GAME) {
         drawGameTab(covered);
     } else if (st.activeTab === TAB_SPRITES) {
@@ -554,6 +566,8 @@ function drawTabScreen(): void {
         drawFileTabs();
         drawEditor();
     }
+    const own = kit.keysSoFar();
+    kit.cover(false);
     // The shell lies around the tab: the top bar, the panel, the status bar's end
     drawTopBar();
     drawPanel();
@@ -563,7 +577,7 @@ function drawTabScreen(): void {
     if (st.activeTab !== TAB_GAME || st.helpOverlay || st.settingsOpen) hideGame();
     // The tip of the tab's tool button under the pointer
     drawToolTip();
-    if (st.helpOverlay) drawHelpOverlay();
+    if (st.helpOverlay) drawHelp(own, kit.keysSoFar().slice(own.length));
 }
 
 function drawEditorScreen(): void {
@@ -585,347 +599,4 @@ function drawEditorScreen(): void {
     else if (tabAskOpen()) drawTabAsk();
     // The tip of the shell's control under the pointer, over everything
     kit.end();
-}
-
-// ─── Help overlay ────────────────────────────────────────────────────────────
-
-function drawHelpOverlay() {
-    const MOD = MOD_NAME;
-    const pad = 4;
-    // Two columns over the tab, each half as wide; the shell around it stays
-    const body = bodyRect();
-    const col1X = body.x + pad;
-    const col2X = body.x + (body.w >> 1) + pad;
-    const lh = CH + 2;
-
-    fillRect(body, BG);
-    gfx.clip(body.x, body.y, body.w, body.h);
-
-    let y = body.y + pad;
-    gfx.print('KEYBOARD SHORTCUTS  (F1 to close)', col1X, y, FG);
-    y += lh + 4;
-
-    if (st.activeTab === TAB_CODE) {
-        const left = [
-            '── Editing ──',
-            `${MOD}+Z      Undo`,
-            `${MOD}+Y      Redo`,
-            `${MOD}+X      Cut`,
-            `${MOD}+C      Copy`,
-            `${MOD}+V      Paste`,
-            `${MOD}+A      Select all`,
-            `${MOD}+D      Duplicate line`,
-            `${MOD}+Sh+D   Dup selection`,
-            `${MOD}+Sh+K   Delete line`,
-            `${MOD}+/      Toggle comment`,
-            `${MOD}+Sh+Up  Move line up`,
-            `${MOD}+Sh+Dn  Move line down`,
-            `${MOD}+Sh+Ent Insert line above`,
-            `${MOD}+Bksp   Delete word left`,
-            `${MOD}+Del    Delete word right`,
-            'Tab         Indent',
-            'Shift+Tab   Dedent',
-        ];
-        const right = [
-            '── Navigation ──',
-            `${MOD}+F      Search every file`,
-            IS_MAC ? 'Cmd+Opt+F  Search & replace' : `${MOD}+H      Search & replace`,
-            'F3          Next match',
-            `${MOD}+G      Go to line`,
-            `${MOD}+Space  Autocomplete`,
-            `${MOD}+O      Choose a file with the keys`,
-            'F2          Rename what is chosen there',
-            `${MOD}+B      Hide files and search`,
-            `${MOD}+S      Save`,
-            `${MOD}+Sh+S   Save all`,
-            `${MOD}+W      Close file`,
-            `${MOD}+Tab    Next file`,
-            `${MOD}+Sh+Tab Prev file`,
-            `${MOD}+Left   Word left`,
-            `${MOD}+Right  Word right`,
-            'Home        Smart home',
-            'DblClick    Select word',
-            'TrplClick   Select line',
-            '',
-            '── Tabs ──',
-            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
-            `${MOD}+J      Open or shut the panel`,
-            'F8/Sh+F8    Next/previous problem',
-            '',
-            '── Settings ──',
-            `${MOD}+=/-    Code text size`,
-            `${MOD}+0      Code text default`,
-            `${MOD}+Sh+=/- UI scale`,
-            `${MOD}+Sh+0   UI scale automatic`,
-            `${MOD}+,      All settings`,
-        ];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-            if (i < left.length)
-                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
-            if (i < right.length)
-                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
-        }
-    } else if (st.activeTab === TAB_SPRITES) {
-        const left = [
-            '── Tools ──',
-            'B           Pen',
-            'E           Eraser',
-            'F           Flood fill',
-            'R           Rectangle',
-            'L           Line',
-            'O           Circle',
-            'S           Selection',
-            'G           Toggle filled',
-            'M           Cycle size',
-            'Space or P  Anim play/stop',
-            'A           Anim range start',
-            'Sh+A        Anim range end',
-            '[/]         Anim FPS -/+',
-            '',
-            '── Drawing ──',
-            'Left/Right  Draw in L or R color',
-            '0-9         Color on L',
-            ',/.         Prev/next color',
-            'X           Swap L and R',
-            'Alt+click   Eyedropper',
-            'Sh+X        Mirror X',
-            'Sh+Y        Mirror Y',
-            'D           Cycle dither',
-        ];
-        const right = [
-            '── Transforms ──',
-            'Sh+H        Flip horiz',
-            'Sh+V        Flip vert',
-            'Sh+R        Rotate 90\xB0',
-            'Sh+Arrows   Nudge',
-            'Delete      Clear sprite',
-            `${MOD}+C      Copy`,
-            `${MOD}+V      Paste`,
-            `${MOD}+Z      Undo`,
-            `${MOD}+Y      Redo`,
-            `${MOD}+S      Save sprites`,
-            `${MOD}+Sh+S   Save all`,
-            `${MOD}+Sh+E   Export PNG`,
-            'Escape      Cancel shape',
-            '',
-            '── Navigation ──',
-            'Arrows      Select sprite',
-            'N           Goto sprite',
-            'Wheel, -/=  Zoom canvas',
-            'Mid-drag    Pan canvas',
-            'Home        Reset view',
-            'Wheel       Scroll sheet',
-            `${MOD}+Wheel  Zoom sheet`,
-            'Tab         Whole sheet',
-            '',
-            '── Tabs ──',
-            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
-            `${MOD}+J      Open or shut the panel`,
-            'F8/Sh+F8    Next/previous problem',
-        ];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-            if (i < left.length)
-                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
-            if (i < right.length)
-                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
-        }
-    } else if (st.activeTab === TAB_MAP) {
-        const left = [
-            '── Tools ──',
-            'B           Pen',
-            'E           Eraser',
-            'F           Flood fill',
-            'R           Rectangle',
-            'S           Selection',
-            'O           Object tool',
-            'L/R click   Paint the tile of L or R',
-            'X           Swap L and R',
-            'Alt+click   Pick up a tile for that button',
-            'Alt+drag    Pick up a stamp of tiles',
-            'Sh+drag     Stamp from sheet',
-            'Tab         Whole sheet',
-            '',
-            '── Selection ──',
-            `${MOD}+C      Copy`,
-            `${MOD}+V      Paste`,
-            'Delete      Clear',
-            'Escape      Deselect',
-            '',
-            '── View ──',
-            'Arrows      Pan, faster with Shift',
-            'Mid-click   Drag pan',
-            'Space+drag  Pan camera',
-            'Wheel       Pan vertical',
-            'Sh+Wheel    Pan horizontal',
-            '-/=         Zoom out/in',
-            `${MOD}+Wheel  Zoom map or sheet`,
-            'Home        Reset view',
-            'M           Toggle minimap',
-        ];
-        const right = [
-            '── Editing ──',
-            '[/]         Layer below/above',
-            'F2          Rename layer',
-            'G           Toggle grid',
-            'H           Show the other layers',
-            'Escape      Cancel shape',
-            `${MOD}+Z      Undo`,
-            `${MOD}+Y      Redo`,
-            `${MOD}+S      Save map`,
-            `${MOD}+Sh+S   Save all`,
-            '',
-            '── Auto-tile ──',
-            `${MOD}+A      Toggle auto-tile`,
-            `${MOD}+Sh+A   Define/remove group`,
-            '',
-            '── Objects ──',
-            `${MOD}+Sh+O   Add object layer`,
-            'Click, drag Choose, move',
-            'Drag        Draw one on an empty place',
-            'Sh+click    A copy of the one chosen',
-            'Delete      Delete the one chosen',
-            '',
-            '── Maps and layers ──',
-            `${MOD}+Sh+R   Settings of the map`,
-            'DblClick    Rename',
-            'Click dot   Show or hide a layer',
-            'Drag        Move a layer up or down',
-            '',
-            '── Tabs ──',
-            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
-            `${MOD}+J      Open or shut the panel`,
-            'F8/Sh+F8    Next/previous problem',
-        ];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-            if (i < left.length)
-                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
-            if (i < right.length)
-                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
-        }
-    } else if (st.activeTab === TAB_SFX) {
-        const left = [
-            '── Notes ──',
-            'Z X C V B N M  The white keys',
-            'S D G H J   The black keys',
-            '[/]         Octave down/up',
-            'Enter       Put a rest in',
-            'Backspace   Take the note out',
-            'Delete      Clear the note',
-            '0-7         Volume, or the value in the row',
-            'W / E       Next wave / effect',
-            'Sh+Up/Down  Change the value',
-            `${MOD}+Sh+Up/Dn Notes up/down a step`,
-            '',
-            '── Moving about ──',
-            'Arrows      Move the cursor',
-            'Sh+Left/Rt  Select notes',
-            `${MOD}+A      Select them all`,
-            'Esc         Select none',
-            'Home/End    First/last note',
-            'Tab         Next row',
-            `${MOD}+Up/Dn  The sound before/after`,
-        ];
-        const right = [
-            '── The mouse ──',
-            'Left/right  Draw / clear',
-            'Shift+drag  Draw a line',
-            'Alt+click   Pick up a note',
-            'Drag above  Select, or set the loop',
-            '',
-            '── The sound ──',
-            'Space       Play / stop',
-            'Shift+Space Play from the cursor',
-            '-/=         Speed down/up: lower is faster',
-            `${MOD}+L      Loop starts here`,
-            `${MOD}+Sh+L   Loop ends here`,
-            'F2          Name it',
-            `${MOD}+D      Duplicate it`,
-            `${MOD}+Sh+E   Export a WAV`,
-            '',
-            '── Edit ──',
-            `${MOD}+Z      Undo`,
-            `${MOD}+Y      Redo`,
-            `${MOD}+C / V  Copy / paste notes, or the sound`,
-            `${MOD}+S      Save`,
-            `${MOD}+Sh+S   Save all`,
-        ];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-            if (i < left.length)
-                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
-            if (i < right.length)
-                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
-        }
-    } else if (st.activeTab === TAB_MUSIC) {
-        const left = [
-            '── The pattern ──',
-            'Up/Down     The one before/after',
-            `${MOD}+Up/Dn  Eight up/down`,
-            'Home/End    First/last pattern',
-            'F2          Name it',
-            'F           The next ending',
-            'Sh+F        It just goes on',
-            `${MOD}+D      Duplicate it`,
-            `${MOD}+Sh+I   Insert one here`,
-            `${MOD}+Sh+Del Clear it`,
-            '',
-            '── The channel ──',
-            'Left/Right  The one before/after',
-            '0-9         Its sound, by number',
-            '-/=         The sound before/after',
-            'Delete      No sound',
-            'Enter       Hear its sound',
-            'Tab         Its sound on the SFX tab',
-            'M           Silence it',
-            'S           Hear it alone',
-        ];
-        const right = [
-            '── The mouse ──',
-            'Left/right  Put the sound in / clear',
-            'Drag down   Fill the cells',
-            'Alt+click   Pick up a sound',
-            'Esc         Give up the drag',
-            '',
-            '── Playing ──',
-            'Space       Play / stop',
-            'Shift+Space Play this pattern alone',
-            '',
-            '── Edit ──',
-            `${MOD}+Z      Undo`,
-            `${MOD}+Y      Redo`,
-            `${MOD}+C / V  Copy / paste the pattern`,
-            `${MOD}+S      Save`,
-            `${MOD}+Sh+S   Save all`,
-        ];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-            if (i < left.length)
-                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
-            if (i < right.length)
-                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
-        }
-    } else if (st.activeTab === TAB_GAME) {
-        const left = [
-            '── Game ──',
-            'F5          Save, and play from the start',
-            'Shift+F5    Stop',
-            '',
-            '── While the game has the keys ──',
-            'Esc         Stop',
-            'F5          Reload its code',
-            'Click the editor to take the keys back',
-        ];
-        const right = [
-            '── Tabs ──',
-            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
-            `${MOD}+J      Open or shut the panel`,
-            'F8/Sh+F8    Next/previous problem',
-            `${MOD}+Sh+S   Save all`,
-        ];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-            if (i < left.length)
-                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
-            if (i < right.length)
-                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
-        }
-    }
-    gfx.clip();
 }

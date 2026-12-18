@@ -153,22 +153,37 @@ const MAP_TOOLS: Omit<RailButton, 'on'>[] = [
     { id: 'fill', icon: ICONS.fill, name: 'Fill', key: 'F' },
     { id: 'rect', icon: ICONS.rect, name: 'Rectangle', key: 'R' },
     { id: 'select', icon: ICONS.select, name: 'Select', key: 'S' },
-    { id: 'object', icon: ICONS.object, name: 'Objects', key: 'O' },
+    { id: 'object', icon: ICONS.object, name: 'Objects', key: 'O', does: 'Place and move objects' },
 ];
 
 /** The switches of the rail. */
 function railSwitches(): RailButton[] {
     return [
-        { id: 'grid', icon: ICONS.grid, name: 'Grid', key: 'G', on: st.mapGridOn },
+        {
+            id: 'grid',
+            icon: ICONS.grid,
+            name: 'Grid',
+            key: 'G',
+            does: 'Show the grid, or not',
+            on: st.mapGridOn,
+        },
         {
             id: 'ghost',
             icon: ICONS.ghost,
             name: 'Other layers',
             key: 'H',
+            does: 'Show the other layers, or not',
             tip: 'Show the layers that are not chosen too',
             on: !st.mapGhostLayers,
         },
-        { id: 'minimap', icon: ICONS.minimap, name: 'Minimap', key: 'M', on: st.mapMinimap },
+        {
+            id: 'minimap',
+            icon: ICONS.minimap,
+            name: 'Minimap',
+            key: 'M',
+            does: 'Show the minimap, or not',
+            on: st.mapMinimap,
+        },
     ];
 }
 
@@ -1025,8 +1040,10 @@ export function updateMapEditor() {
     const layers = map.layers();
     if (st.mapLayer >= layers.length) st.mapLayer = Math.max(0, layers.length - 1);
     let next = st.mapLayer;
-    if (tapped(key.LBRACKET)) next--;
-    if (tapped(key.RBRACKET)) next++;
+    // A stroke that goes on stays on the layer it started on
+    const drawing = buttons.hold !== null;
+    if (tapped(key.LBRACKET) && !drawing) next--;
+    if (tapped(key.RBRACKET) && !drawing) next++;
     if (next !== st.mapLayer && next >= 0 && next < layers.length) {
         settleMap();
         chooseLayer(next);
@@ -1084,9 +1101,10 @@ export function updateMapEditor() {
     if (ctrl && shift && tapped(key.A)) toggleAutoGroup();
 
     // ── The panes' keys: an object layer, the map's settings, the layer's name ──
-    if (ctrl && shift && tapped(key.O)) doLayers({ kind: 'objects' });
+    if (ctrl && shift && tapped(key.O) && !drawing) doLayers({ kind: 'objects' });
     if (ctrl && shift && tapped(key.R)) doMaps('settings');
     if (tapped(key.F2)) doLayers({ kind: 'rename' });
+    if (ctrl && tapped(key.D) && !shift && !drawing) doLayers({ kind: 'duplicate' });
 
     // ── Home — reset view ──
     if (tapped(key.HOME)) {

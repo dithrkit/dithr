@@ -55,6 +55,7 @@ import { mapHist } from "../../packages/editor/src/map_history.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
+import * as help from "../../packages/editor/src/help.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
@@ -99,6 +100,7 @@ Object.assign(globalThis, {
     sheetStrip,
     palGrid,
     toolbar,
+    help,
     hints,
     problems,
     game,

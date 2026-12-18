@@ -2033,3 +2033,90 @@ function fillIndex(x, y, col) {
     frame(scene);
     frame(scene);
 })();
+
+// ─── The list of keys ────────────────────────────────────────────────────────
+
+(function () {
+    var box = { x: 10, y: 10, w: 40, h: 14 };
+    var other = { x: 10, y: 40, w: 40, h: 14 };
+    var listed = function () {
+        return kit
+            .keys()
+            .map(function (entry) {
+                return entry.key + "=" + entry.name;
+            })
+            .join();
+    };
+    var items = [{ label: "Copy", key: "Ctrl+D", does: "Copy it" }, "line", { label: "Delete" }];
+    var picked = null;
+    var opts = {};
+    var scene = function () {
+        kit.button("play", box, "PLAY", { key: "F5", key2: "Ctrl+R", does: "Play the game" });
+        kit.button("note", other, "NOTE", { key: "Z", does: "" });
+        picked = kit.menuButton("more", { x: 10, y: 70, w: 14, h: 14 }, "", items, opts).picked;
+    };
+
+    // A second key, what the key does, a key that is left out, and a menu that is shut
+    frame(scene);
+    frame(scene);
+    assertEq(listed(), "F5 · Ctrl+R=Play the game,Ctrl+D=Copy it");
+    // The tip has the control's name, and both keys
+    point(12, 12);
+    for (var idx = 0; idx <= kit.TIP_FRAMES + 1; idx++) frame(scene);
+    assertEq(kit.tipShown().lines.join("/"), "PLAY · F5 · Ctrl+R");
+
+    // Under a cover a control takes no press and has no tip, and its key is listed
+    var hit = null;
+    var covered = function () {
+        kit.cover(true);
+        hit = kit.button("play", box, "PLAY", { key: "F5" });
+        kit.cover(false);
+        assertEq(kit.keysSoFar().length, 1);
+        kit.button("note", other, "NOTE", { key: "Z" });
+    };
+    frame(covered);
+    assert(kit.tipShown() === null);
+    click(12, 12, covered);
+    assert(!hit.pressed && !hit.hover);
+    assertEq(listed(), "F5=PLAY,Z=NOTE");
+    // ... and one that has the keys keeps them
+    kit.setFocus("play");
+    frame(covered);
+    frame(covered);
+    assertEq(kit.focus(), "play");
+    kit.setFocus(null);
+
+    // A menu's button that can no longer be pressed shuts the menu
+    click(14, 74, scene);
+    frame(scene);
+    assert(kit.overlayOpen());
+    opts = { disabled: true };
+    frame(scene);
+    frame(scene);
+    assert(!kit.overlayOpen() && picked === null);
+    opts = {};
+    point(300, 300);
+    frame(scene);
+    frame(scene);
+    assert(!kit.overlayOpen());
+
+    // Arrows the caller has taken do not move a list that has the keys, in that frame alone
+    var chosen = 0;
+    var rows = function () {
+        chosen = kit.list("rows", { x: 10, y: 10, w: 80, h: 60 }, 5, chosen, function () {}).chosen;
+    };
+    frame(rows);
+    kit.setFocus("rows");
+    frame(rows);
+    kit.takeArrows();
+    keysHit[key.DOWN] = true;
+    frame(rows);
+    assertEq(chosen, 0);
+    keysHit[key.DOWN] = true;
+    frame(rows);
+    assertEq(chosen, 1);
+    kit.setFocus(null);
+    keysHit = {};
+    frame(function () {});
+    frame(function () {});
+})();
