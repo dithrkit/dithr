@@ -1,5 +1,6 @@
 // ─── Selection helpers ───────────────────────────────────────────────────────
 
+import { codeWritten } from './build_wait.js';
 import { readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
@@ -249,6 +250,7 @@ export function saveOpenFile(idx: number): boolean {
         status(`Write failed: ${f.path}`);
         return false;
     }
+    codeWritten(f.path);
     f.dirty = false;
     f.baseHash = textHash(out);
     f.savedBuf = f.buf.map((l: string) => l);

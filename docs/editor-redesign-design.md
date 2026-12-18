@@ -279,7 +279,8 @@ keep a thin edge. Each tab has one bright button.
     - **Failed.** A build that fails shows "Not started", the first error and
       SHOW PROBLEMS. A game that throws shows the error as a link, and
       RESTART.
-- F5 on any tab saves, plays from the start and shows this tab. With the game
+- F5 on any tab saves the assets and the code, waits for the code to be built,
+  plays from the start and shows this tab. With the game
   in its own window you stay where you are.
 - **Until pause exists**, the game keeps running when you leave its tab, as it
   runs beside the editor today, and Esc stops it, as today. PAUSE and STEP are

@@ -77,7 +77,7 @@ function codeCards(): TourStep[] {
             text: "Your game's TypeScript. Saving builds the game, and one that is playing goes on with the new code. The small picture at the right is the whole file, from its start to its end.",
             keys: [
                 [`${MOD}+S`, 'save and build'],
-                ['F5', 'play the game, with the code as last saved'],
+                ['F5', 'save everything, and play'],
                 ['Ctrl+Space', 'complete a name'],
                 [`${MOD}+G`, 'go to a line by its number'],
                 [`${MOD}+/`, 'comment the lines'],
@@ -473,9 +473,9 @@ function gameCards(): TourStep[] {
         {
             title: 'THE BAR',
             rect: bar,
-            text: 'PLAY plays the project from the start, with the code as you last saved it. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs.',
+            text: 'PLAY saves everything, your code too, and plays the project from the start. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs.',
             keys: [
-                ['F5', 'play from the start'],
+                ['F5', 'save, and play from the start'],
                 ['Shift+F5', 'stop'],
                 ['F6', 'pause, and go on'],
                 ['F7', 'one frame, while paused'],
