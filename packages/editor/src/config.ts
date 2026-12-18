@@ -205,6 +205,9 @@ export const MAP_OPEN_TILE = 24;
 
 /** How many recently used tiles and stamps the map tab keeps. */
 export const MAP_RECENT_MAX = 12;
+
+/** How many open folders of the FILES pane are read back from the editor's settings. */
+export const FILES_OPEN_MAX = 256;
 export const TAB_NAMES = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC', 'GAME'];
 
 // ─── Bracket / auto-close tables ─────────────────────────────────────────────
