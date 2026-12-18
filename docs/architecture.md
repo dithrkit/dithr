@@ -352,6 +352,8 @@ reference.
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
 | `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                      |
+| `dev.playPattern(idx)`               | Play one of the editor's music patterns round and round                                             |
+| `dev.musicTime()`                    | Seconds into the pattern that the editor's music plays                                              |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
 | `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |
@@ -539,6 +541,19 @@ The editor's screen is its shell around the tab shown
   (`strokeSfx`), which is one step once it ends (`settleSfx`) and leaves
   nothing when Esc gives it up (`revertSfx`). `sfx_play.ts` plays a sound from any
   note, through `dev.playSfx`, or in the music pattern that uses it.
+- **The Music tab** is panes: SONG, the board with a lane for each channel, and
+  SOUNDS over PATTERN. `music_layout.ts` has their rects; PATTERN goes when
+  the panel is dragged up. `music_view.ts` draws the lanes, `music_panes.ts`
+  the panes, and `music_editor.ts` has the keys and the presses on cells and
+  lanes, and does what the panes ask. `sounds_list.ts` is SOUNDS, which the SFX tab
+  has too. What can be worked out from the patterns alone is `music_song.ts`:
+  the runs SONG has headings for, which pattern comes after which, rows put in
+  and taken out, and the notes of a lane. It knows nothing of the editor and is
+  tested by `tests/js/test_music_editor.js`. `music_data.ts` has the names,
+  loading and saving, and an undo history of whole songs, with strokes as the
+  sounds have. `music_play.ts` hands the patterns to the engine and follows its
+  player; one pattern goes round and round through `dev.playPattern`,
+  and `dev.musicTime` says how far the playhead is.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
@@ -551,6 +566,9 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [an object on it](editor-redesign/map-2.png),
 [the SFX tab](editor-redesign/sfx-1.png),
 [a loop and notes selected on it](editor-redesign/sfx-2.png),
+[the Music tab playing](editor-redesign/music-1.png),
+[a loop, a silent end and a muted channel on it](editor-redesign/music-2.png),
+[its SONG folded away](editor-redesign/music-3.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
@@ -659,11 +677,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                                                                                                                                                                                                  | Where                                                                                                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's and the map tab's column folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                                                                                                                                                                                                            | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                                                                                                                                                                                                    | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                                                                                                                                                                                                           | Where                                                                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's and the map tab's column and the Music tab's SONG folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                                                                                                                                                                                                                                     | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                                                                                                                                                                                                             | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder

@@ -5,6 +5,7 @@
 
 import { STATUS_END_W, TAB_CODE } from './config.js';
 import type { Brush } from './map_tiles.js';
+import type { Pattern, Song } from './music_song.js';
 import type { SfxStep } from './sfx_data.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
 
@@ -181,20 +182,21 @@ export const st = {
     sfxRedoStack: [] as SfxStep[], // ... and before each was taken back
 
     // music editor state
-    musPatterns: null as { ch: number[]; flags: number }[] | null, // lazy init: [{ch:[-1,-1,-1,-1], flags:0}] × 64
-    musSel: 0, // selected pattern row (0-63)
-    musCol: 0, // selected channel column (0-3)
-    musScrollY: 0, // pattern list scroll offset
-    musPlaying: false, // music playback active
-    musPlayRow: 0, // current playback pattern index
-    musPlayStart: 0, // sys.time() when current SFX started
-    musDirty: false, // unsaved music changes
-    musClipboard: null as { ch: number[]; flags: number } | null, // copied pattern {ch[], flags}
-    musUndoStack: [] as any[], // undo snapshots
-    musRedoStack: [] as any[], // redo snapshots
-    musMute: [false, false, false, false], // per-channel mute
-    musRenaming: false, // pattern rename mode active
-    musRenameTxt: '', // pattern rename input text
+    musPatterns: null as Pattern[] | null, // all 64, once they are read (music_data.ts)
+    musSel: 0, // the pattern chosen (0-63)
+    musCol: 0, // the channel chosen (0-3)
+    musFollow: true, // the pattern that plays is chosen
+    /** SONG is folded away. Kept with the editor's settings. */
+    musSongShut: false,
+    musPlaying: false, // the music plays
+    musRound: false, // ... one pattern of it, round and round
+    musPlayRow: 0, // the pattern that plays
+    musPlayStart: 0, // sys.time() when it started
+    musDirty: false, // unsaved changes
+    musClipboard: null as Pattern | null, // a pattern copied
+    musUndoStack: [] as Song[], // the song as it was before each change
+    musRedoStack: [] as Song[], // ... and before each was taken back
+    musMute: [false, false, false, false], // the channels that are silent
 
     // caches (invalidated on edit)
     _blockStateCache: [] as boolean[],

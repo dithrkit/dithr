@@ -5,7 +5,7 @@
 // engine's four channels, which the music uses too: one stops the other.
 
 import { status } from './helpers.js';
-import { startMusic, stopMusic } from './music_editor.js';
+import { startMusic, stopMusic } from './music_play.js';
 import { patternsWith } from './sfx_data.js';
 import type { SfxNote } from './sfx_notes.js';
 import { st } from './state.js';
@@ -20,16 +20,27 @@ export function stopSfx(): void {
     st.sfxPlaying = false;
 }
 
-/** Play the sound chosen, from a note on or from where the game would start it. */
-export function playSfx(from = -1): void {
+/** Play a sound, the one chosen if none is given, from a note on or from where the game would start it. */
+export function playSfx(from = -1, idx = st.sfxSel): void {
     if (mus.current() >= 0) stopMusic();
-    played = st.sfxSel;
-    if (from >= 0) st.sfxPlaying = dev.playSfx(st.sfxSel, from);
+    played = idx;
+    if (from >= 0) st.sfxPlaying = dev.playSfx(idx, from);
     else {
-        synth.play(st.sfxSel, 0);
+        synth.play(idx, 0);
         st.sfxPlaying = synth.playing(0);
     }
     if (!st.sfxPlaying) status('There is nothing to hear it on');
+}
+
+/** The sound that is heard alone, or -1. */
+export function heardSound(): number {
+    return st.sfxPlaying ? played : -1;
+}
+
+/** Hear a sound alone, or stop it if it is the one that plays. */
+export function toggleSound(idx: number): void {
+    if (heardSound() === idx) stopSfx();
+    else playSfx(-1, idx);
 }
 
 /** Stop what plays, the sound or the music, or play the sound. */

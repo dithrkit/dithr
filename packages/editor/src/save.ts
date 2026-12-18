@@ -41,7 +41,7 @@ import {
 import { currentLevelFile, resetLevelFiles, setLevelFile } from './levels.js';
 import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
 import { clearSfxHistory, loadSfxFromDisk, saveSfxToDisk } from './sfx_data.js';
-import { loadMusFromDisk, saveMusToDisk } from './music_editor.js';
+import { clearSongHistory, loadMusFromDisk, saveMusToDisk } from './music_data.js';
 import { GAME_SCALES } from './game.js';
 import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
 import { loadSharedSettings } from './settings.js';
@@ -253,6 +253,7 @@ function prefsJson(): string {
         swatch: st.sprSwatch,
         animShut: st.animShut,
         mapSideShut: st.mapSideShut,
+        musSongShut: st.musSongShut,
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
@@ -315,6 +316,7 @@ export function loadPrefs(): void {
         if ([0, 1, 2, 3].includes(prefs.swatch)) st.sprSwatch = prefs.swatch;
         if (typeof prefs.animShut === 'boolean') st.animShut = prefs.animShut;
         if (typeof prefs.mapSideShut === 'boolean') st.mapSideShut = prefs.mapSideShut;
+        if (typeof prefs.musSongShut === 'boolean') st.musSongShut = prefs.musSongShut;
         // Where the game's window was, before it is opened
         const win = prefs.gameWindow;
         if (
@@ -426,10 +428,7 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if (kind === 'sheet') clearSpriteHistory();
     else if (kind === 'map' && normalPath(currentLevelFile() ?? '') === path) clearMapHistory();
     else if (kind === 'sfx') clearSfxHistory();
-    else if (kind === 'music') {
-        st.musUndoStack = [];
-        st.musRedoStack = [];
-    }
+    else if (kind === 'music') clearSongHistory();
     if (kind !== 'music') pushAsset(kind);
     // The edits of a level other than the one reloaded are still to be saved
     if (kind !== 'map' || holdsEdits(kind, path) || !isDirty(kind)) setClean(kind);

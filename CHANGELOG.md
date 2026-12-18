@@ -246,6 +246,32 @@
           empty one, and Clear asks first.
         - **Undo covers every sound**, and goes to the one it changes. It was
           forgotten when another sound was chosen.
+    - **The Music tab is panes** too: SONG at the left, the pattern chosen in
+      the middle, and SOUNDS over PATTERN at the right.
+        - **SONG says how the music goes.** Each run of patterns has a heading:
+          it plays round and round, plays once, or goes on at another pattern.
+          A bracket shows a loop.
+        - **The pattern shows its sounds' notes**, a lane for each channel, all to
+          the same time: a ruler in seconds, where a loop starts again, and
+          from when a channel is silent.
+        - **The mouse puts sounds in**: choose one in SOUNDS, the same one as
+          on the SFX tab, and press a cell of SONG or a lane. A drag down
+          SONG fills the cells, the right button clears them, and Alt+click picks
+          a sound up. The arrow beside a sound plays it.
+        - PATTERN, or Shift+Space, plays the pattern chosen round and round.
+          With Follow on, the tab shows the pattern that plays. Choosing
+          another one switches Follow off.
+        - Each lane has MUTE and SOLO, and a menu. What happens when a pattern
+          ends is chosen from a list, and `F` still goes through it.
+        - A pattern's name is typed in PATTERN, up to 12 characters, or after
+          a double-click in SONG or `F2`. `N` no longer does that.
+        - Duplicate (`Ctrl+D`) copies the pattern to the next empty one.
+          `Ctrl+Shift+Delete` clears the pattern, after asking. It took the
+          row out, which is now "Take it out" in PATTERN's menu. Insert says
+          there is no room when the last pattern is in use, where it dropped
+          that pattern.
+        - Undo shows the pattern it changes. SONG folds away, and that is kept
+          in `.dithr/editor.json`.
     - Help covers the tab only: the top bar and the status bar stay.
     - The dividers of the right column are gone. Where they were left
       (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or
@@ -283,9 +309,6 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   room for one.
 - The editor's top bar has **undo, redo and Save All buttons** beside the
   tabs. Undo and redo act on the tab shown, as Ctrl+Z and Ctrl+Y do.
-- The editor's music tab has **`- n +` buttons** for the sound of the cell
-  chosen, which only keys changed. Shift+click goes further at once. Its
-  `PLAY` is a button, which turns into Stop.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, where it opened at 1x. The zoom chosen is kept in
   `.dithr/editor.json`, and Home goes back to the opening zoom.
@@ -323,6 +346,8 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
 
 - In the editor's SFX tab, `Ctrl+Shift+L` ended the loop one note after the
   cursor.
+- In the editor's music tab, a space typed in a pattern's name also started or
+  stopped the music.
 
 - The editor's UI scale can be stepped back up to the largest that fits after
   choosing a smaller one. At a scale that doesn't divide the window evenly,
