@@ -172,8 +172,11 @@ declare const dev: {
     stop(): void;
     /** Whether a game is playing. */
     playing(): boolean;
-    /** Whether the game has the keyboard. */
-    gameFocused(): boolean;
+    /**
+     * Whether the game has the keyboard. Give true to give it to a game in its
+     * panel; one in a window of its own has it while that window does.
+     */
+    gameFocused(take?: true): boolean;
     /**
      * Make the game stand still from its next frame on (true), or go on
      * (false). Paused, it runs no code and makes no sound, and its picture

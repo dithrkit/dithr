@@ -998,6 +998,9 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
 
             // Hardcoded pause toggle: Escape
             if (event->key.scancode == SDL_SCANCODE_ESCAPE && con->cart->display.pause_key) {
+                if (con->held) {
+                    break;
+                }
                 con->paused = !con->paused;
                 if (con->paused) {
                     dtr_event_emit(con->events, "sys:pause", JS_UNDEFINED);
@@ -1161,7 +1164,7 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
             break;
 
         case SDL_EVENT_TEXT_INPUT:
-            if (event->text.text != NULL) {
+            if (event->text.text != NULL && !con->held) {
                 JSContext *ctx;
                 JSValue    payload;
 
@@ -1536,6 +1539,7 @@ void dtr_console_iterate(dtr_console_t *con)
 
 void dtr_console_set_held(dtr_console_t *con, bool held)
 {
+    con->held = held;
     dtr_audio_set_held(con->audio, held);
     if (held) {
         return;

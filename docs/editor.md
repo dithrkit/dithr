@@ -35,6 +35,8 @@ These work on every tab that has a use for them:
 | ---------------------------- | ------------------------------------- |
 | F5 or Ctrl+R                 | Save, and play from the start         |
 | Shift+F5 or Ctrl+.           | Stop the game                         |
+| F6                           | Pause the game, or go on              |
+| F7                           | One frame of the game, while paused   |
 | F8 or Alt+Down               | Go to the next problem                |
 | Shift+F8 or Alt+Up           | Go to the problem before              |
 | F1 or Ctrl+?                 | The keys of the tab                   |
@@ -47,17 +49,30 @@ These work on every tab that has a use for them:
 ![The GAME tab, with the game playing](editor/game.png)
 
 F5 saves, plays the game from the start and shows the GAME tab. The game then
-has the keyboard: Esc stops it. Click the editor to take the keyboard back, and
-click the game to give it back again.
+has the keyboard: Esc takes it back, and the game goes on. Click the game to give
+it the keyboard again. Shift+F5 stops the game.
 
-The game plays on when you go to another tab. Edits to sprites, maps, sounds,
+The game pauses when you go to another tab, and goes on when you come back.
+Edits to sprites, maps, sounds,
 music and colours reach it at once, and saved code reloads it, keeping its
 state if it has [`_save` and `_restore`](api-reference.md). What the game
 itself changes, such as a tile it breaks, is gone when it stops: your project
 is never changed by playing.
 
+![The game paused, with RESUME and STEP on the bar](editor/game-paused.png)
+
+**PAUSE** (F6) makes the game and its sound stand still, with the picture as it
+is. **STEP** (F7) then runs one frame at a time, to look at an animation or a
+jump. Hold a key of the game while you step, and the frame sees it: click the
+game first, so that it has the keyboard. The status bar counts the frames.
+
+While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+6 still
+work, and so do F7 while it is paused and F11, which fills the screen. All other
+keys are the game's.
+
 **Scale** shows the game at 1X to 4X, or as large as fits. **POP OUT** gives it
-a window of its own, which can go on a second screen.
+a window of its own, which can go on a second screen. There it plays on while
+you work on other tabs, and Esc goes to the game.
 
 If the code does not build, F5 plays nothing, and the tab shows the first error
 with a link to its line. If the game's code throws, it shows that error.

@@ -1,8 +1,8 @@
 # Editor redesign: design and order of work
 
 Status: **phase 1 is built.** Its seventeen steps (section 9) were merged in
-December 2026. What comes after it is listed in section 1, and none of it has
-begun. The decisions taken along the way are at the end.
+December 2026. What comes after it is listed in section 1; the first of it,
+pause and step, is built too. The decisions taken along the way are at the end.
 
 This is the record of the design and its order of work, written before the
 code. "Today" means before step 1, and what was decided while building is
@@ -101,7 +101,8 @@ change to the host, for the dev runtime only (section 2).
 wireframes and none is designed in detail here:
 
 1. Pause and step, the game pausing when you leave its tab, and Esc handing
-   the keyboard back without stopping the game. These need the host.
+   the keyboard back without stopping the game. These need the host. _Built, in
+   two pull requests (#223 and #224)._
 2. Themes: the editor sets its own interface colours (about 32), then Light,
    High contrast and a theme file of your own.
 3. PROBLEMS for sprites, maps, sounds and music. USES. PERFORMANCE.
@@ -428,7 +429,7 @@ the wider space it is given.
   logic; where they cannot be parted cleanly the pull request is split.
 - **The mixed weeks.** Between steps 5 and 12 the editor has two looks.
 - **The game runs unseen** on other tabs until pause exists. This is the first
-  thing after phase 1 for that reason.
+  thing after phase 1 for that reason. (It pauses there now.)
 
 ## Decisions
 
