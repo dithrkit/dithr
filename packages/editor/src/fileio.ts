@@ -99,3 +99,23 @@ export function listFolder(dir: string): { files: string[]; dirs: string[] } {
         return { files: [], dirs: [] };
     }
 }
+
+/** Give a project file another name; false if it could not be, or a file has that name. */
+export function moveFile(from: string, to: string): boolean {
+    countWrite(to);
+    try {
+        return dev.moveFile(from, to);
+    } catch {
+        return false;
+    }
+}
+
+/** Make a second file of a project file; false if it could not be, or a file has that name. */
+export function copyFile(from: string, to: string): boolean {
+    countWrite(to);
+    try {
+        return dev.copyFile(from, to);
+    } catch {
+        return false;
+    }
+}

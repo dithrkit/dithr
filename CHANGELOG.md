@@ -69,6 +69,16 @@
       that tools fill (`node_modules`, `build`, `dist`) and names that start
       with a dot are left out. The open files' tabs above the code are the
       redesign's tabs: a cross on each closes it, as a middle click does.
+    - **Files are made, renamed, copied and deleted in the editor.** `+ NEW`
+      in the FILES pane's title asks for a name and makes an empty file in
+      the folder of the file shown. The three dots beside it rename the file
+      shown (`F2` while the tree has the keys), duplicate it as it is on
+      disk (`enemy.ts` gives `enemy-copy.ts`), or delete it. Delete always
+      asks, and says so when the file has edits that are not saved. A
+      renamed file keeps its tab and its edits. `cart.json`, the files it
+      names for the sheet, the maps, the sounds and the music, `src/main.ts`,
+      `package.json` and `tsconfig.json` keep their names and are not
+      deleted here.
     - **The console is in the panel**, a drawer above the status bar that is
       the same on every tab. The PANEL button at the right end of the status
       bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab
