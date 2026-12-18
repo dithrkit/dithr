@@ -412,6 +412,12 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
 
 ### Fixed
 
+- **An exported game had none of the sprites, flags, sounds or music of a
+  project made with `dithrkit create`**, nor its first map, until its
+  `cart.json` was edited by hand. The editor saved them to files that
+  `cart.json` did not name. It now adds the names when it saves, and when the
+  game is played. A project made before gets them the same way: open it, press
+  `F5` and export again.
 - The `platformer` example's `cart.json` named a sprite sheet it does not have.
 - In the editor's SFX tab, `Ctrl+Shift+L` ended the loop one note after the
   cursor.
