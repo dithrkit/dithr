@@ -34,12 +34,11 @@ import {
     UI_RAISED,
     UI_SHADE,
     CH,
-    FOOT_H,
     textMid,
 } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
-import { tabLayout, screenRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
+import { tabLayout, bodyRect, fillRect, cellList, cellSpan, scrollCells } from './layout.js';
 import { printPrompt, promptField } from './prompt.js';
 import {
     ICONS,
@@ -66,7 +65,7 @@ const NUM_PATTERNS = 64;
 // Toolbar on top, then the pattern grid: a channel header row above the
 // pattern rows, which show whole rows and scroll.
 function musShell() {
-    return tabLayout('music', FOOT_H, () => ({
+    return tabLayout('music', () => ({
         dir: 'col',
         children: [
             { id: 'toolbar', h: toolbarH() },
@@ -359,7 +358,7 @@ export function updateMusicEditor(_dt: number) {
     }
 
     // ── Save to disk (Ctrl+S) ──
-    if (ctrl && key.btnp(key.S)) {
+    if ((ctrl && key.btnp(key.S)) || command('save')) {
         saveMusToDisk();
         return;
     }
@@ -644,7 +643,7 @@ function handleMusMouse() {
     }
 
     // Scroll
-    st.musScrollY = scrollCells('musRows', rows, 'col', rowH(), st.musScrollY, screenRect());
+    st.musScrollY = scrollCells('musRows', rows, 'col', rowH(), st.musScrollY, bodyRect());
 }
 
 function ensureMusVisible() {

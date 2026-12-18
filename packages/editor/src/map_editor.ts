@@ -27,7 +27,6 @@ import {
     FOOTBG,
     FOOTFG,
     GRIDC,
-    FOOT_H,
     PANELBG,
     SEPC,
     SELBG,
@@ -44,7 +43,15 @@ import {
 } from './config.js';
 import { clamp, mapOpenZoom, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
-import { tabLayout, dialog, inRect, fillRect, beginContent, endContent } from './layout.js';
+import {
+    tabLayout,
+    bodyRect,
+    dialog,
+    inRect,
+    fillRect,
+    beginContent,
+    endContent,
+} from './layout.js';
 import type { Shell } from './layout.js';
 import { command } from './commands.js';
 import { ICONS, TOOL_BTN, drawToolbar, updateToolbar } from './toolbar.js';
@@ -225,58 +232,54 @@ function mapShell(layerCount: number) {
     const mmW = Math.max(Math.floor(mw * mmScale), 8);
     const mmH = Math.max(Math.floor(mh * mmScale), 6);
     const mmOff = !st.mapMinimap || mw <= 0 || mh <= 0;
-    return tabLayout(
-        `map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${sideW()}:${stripKey()}`,
-        FOOT_H,
-        () => ({
-            dir: 'col',
-            children: [
-                {
-                    dir: 'row',
-                    grow: 1,
-                    children: [
-                        {
-                            id: 'side',
-                            dir: 'col',
-                            w: sideW(),
-                            children: [
-                                { id: 'layerPanel', h: layerPanelH },
-                                {
-                                    dir: 'col',
-                                    grow: 1,
-                                    pad: [4, 0, 0, 2],
-                                    gap: 2,
-                                    children: [
-                                        { id: 'toolRow', h: TOOL_BTN },
-                                        { id: 'switchRow', h: TOOL_BTN },
-                                        { id: 'recentLabel', h: CH + 1 },
-                                        { id: 'recent', grow: 1 },
-                                    ],
-                                },
-                            ],
-                        },
-                        { w: 1 },
-                        {
-                            id: 'view',
-                            grow: 1,
-                            children: [
-                                {
-                                    id: 'minimap',
-                                    position: 'absolute',
-                                    left: MINIMAP_MARGIN,
-                                    bottom: MINIMAP_MARGIN,
-                                    w: mmW,
-                                    h: mmH,
-                                    hidden: mmOff,
-                                },
-                            ],
-                        },
-                    ],
-                },
-                stripNode(),
-            ],
-        }),
-    );
+    return tabLayout(`map:${layerPanelH}:${mmW}x${mmH}:${mmOff}:${sideW()}:${stripKey()}`, () => ({
+        dir: 'col',
+        children: [
+            {
+                dir: 'row',
+                grow: 1,
+                children: [
+                    {
+                        id: 'side',
+                        dir: 'col',
+                        w: sideW(),
+                        children: [
+                            { id: 'layerPanel', h: layerPanelH },
+                            {
+                                dir: 'col',
+                                grow: 1,
+                                pad: [4, 0, 0, 2],
+                                gap: 2,
+                                children: [
+                                    { id: 'toolRow', h: TOOL_BTN },
+                                    { id: 'switchRow', h: TOOL_BTN },
+                                    { id: 'recentLabel', h: CH + 1 },
+                                    { id: 'recent', grow: 1 },
+                                ],
+                            },
+                        ],
+                    },
+                    { w: 1 },
+                    {
+                        id: 'view',
+                        grow: 1,
+                        children: [
+                            {
+                                id: 'minimap',
+                                position: 'absolute',
+                                left: MINIMAP_MARGIN,
+                                bottom: MINIMAP_MARGIN,
+                                w: mmW,
+                                h: mmH,
+                                hidden: mmOff,
+                            },
+                        ],
+                    },
+                ],
+            },
+            stripNode(),
+        ],
+    }));
 }
 
 /** Where the map tab has scrolled the sheet strip to, read from and written back to the state. */
@@ -1097,7 +1100,7 @@ export function updateMapEditor() {
         !mBtn && (st.mapLastPenX >= 0 || mapHist.pending.length > 0 || st.mapSelAnchor !== null);
 
     // ── Zoom (Ctrl+wheel or +/-) ──
-    if (ctrl && wheel !== 0 && !overStrip(shell)) {
+    if (ctrl && wheel !== 0 && !overStrip(shell) && inRect(bodyRect(), mouse.x(), mouse.y())) {
         let zi = ZOOM_LEVELS.indexOf(st.mapZoom);
         if (zi < 0) zi = 0;
         zi = clamp(zi + (wheel > 0 ? 1 : -1), 0, ZOOM_LEVELS.length - 1);
@@ -1501,7 +1504,7 @@ export function updateMapEditor() {
     }
 
     // ── Save map (Ctrl+S) ──
-    if (ctrl && key.btnp(key.S) && !shift) {
+    if ((ctrl && key.btnp(key.S) && !shift) || command('save')) {
         if (st.mapSelFloat) dropSelection();
         saveMapToDisk();
     }

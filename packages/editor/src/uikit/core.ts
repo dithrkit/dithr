@@ -87,6 +87,8 @@ let blockLayer = 0;
 let later: (() => void)[] = [];
 /** The rects that drawing and presses are cut to, the innermost last. */
 let clips: DithrRect[] = [];
+/** A rect that this frame's tip keeps clear of, or null. */
+let avoid: DithrRect | null = null;
 /** The ids told to appeared() this frame, and in the frame before. */
 let live = new Set<string>();
 let lastLive = new Set<string>();
@@ -103,6 +105,7 @@ export function begin(): void {
     topLayer = 0;
     later = [];
     live = new Set();
+    avoid = null;
     while (clips.length > 0) clipPop();
 }
 
@@ -315,6 +318,20 @@ export function keys(): KeyEntry[] {
     });
 }
 
+/**
+ * Keep this frame's tip clear of a rect: something drawn over the controls
+ * that the kit does not draw, as the editor's game is. A tip that would lie
+ * on it goes above its control, or beside it.
+ */
+export function tipAvoid(rect: DithrRect | null): void {
+    avoid = rect;
+}
+
+/** Whether two rects share a pixel. */
+function meets(a: DithrRect, b: DithrRect): boolean {
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
 /** The tip on screen, or null. */
 export function tipShown(): TipShown | null {
     return tip;
@@ -334,6 +351,21 @@ function drawTip(source: TipSource): TipShown {
         w: boxW,
         h: boxH,
     };
+    if (avoid !== null && meets(box, avoid)) {
+        // Above its control; or beside it, as high as clears the rect
+        const above = { ...box, y: source.rect.y - boxH - 3 };
+        const right = source.rect.x + source.rect.w + 3;
+        const beside = {
+            ...box,
+            x: right + boxW + 3 <= sys.width() ? right : source.rect.x - boxW - 3,
+            y: Math.max(1, Math.min(source.rect.y, avoid.y - boxH - 3)),
+        };
+        if (above.y >= 1 && !meets(above, avoid)) box.y = above.y;
+        else if (beside.x >= 1 && !meets(beside, avoid)) {
+            box.x = beside.x;
+            box.y = beside.y;
+        }
+    }
     // Its shadow, then the tip
     fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.back);
     fill(box, theme.tipBack);

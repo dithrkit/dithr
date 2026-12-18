@@ -194,7 +194,9 @@ originals. This one rule gives both behaviours people expect:
   place of 1×, and 1.25×, 1.5× and 1.75× can be chosen. See "The editor's
   screen follows the window" in `docs/architecture.md`.
 - **Dividers.** The boundaries between the editor, game and console panels can
-  be dragged, within minimum panel sizes. Panels cannot be rearranged.
+  be dragged, within minimum panel sizes. Panels cannot be rearranged. The
+  editor redesign gave the game a tab of its own and put the console in a
+  panel that opens from the status bar, so these dividers are gone.
 - **Text scale.** `gfx.print` gains a whole-number scale argument.
 - **Font sizes.** One built-in, fixed-width font family comes in five sizes
   named `xs`, `sm`, `md`, `lg` and `xl`, chosen with `gfx.font('md')`.
@@ -325,8 +327,9 @@ tab of its own, the console becomes a panel that opens over the foot of any
 tab, and the five editing tabs use the freed width. The editor's screen grows
 to 960×500, and the UI scale may be a fraction below 2×. The design, the order
 of work and what waits until later are in `docs/editor-redesign-design.md`.
-The size and scale have shipped. What milestone 2 says above about the docked
-game and the console panel describes what ships today, until the rest lands.
+The size and scale have shipped, and so have the GAME tab and the panel with
+the console: what milestone 2 says above about the docked game, the console
+panel and their dividers is how it was before them.
 
 ## Deferred
 

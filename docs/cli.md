@@ -139,7 +139,7 @@ The project's own TypeScript compiler checks types in the background
 installed in the project's own `node_modules`: a compiler hoisted to a folder
 above the project (as in a monorepo) is not run, and type checking is off with
 a message. The editor's
-console panel lists type errors and esbuild's errors and warnings, beside the
+console (the PANEL button, or Ctrl+J) lists type errors and esbuild's errors and warnings, beside the
 game's logs and uncaught errors; the terminal shows them too. Type errors do
 not stop the build or the game. `dithrkit dev` sends these to the runtime on
 its standard input, one JSON object per line.

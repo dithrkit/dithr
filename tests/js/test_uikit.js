@@ -812,6 +812,33 @@ var R = ui.rect(10, 10, 60, 14);
     assert(tip.box.y + tip.box.h <= 480, "above the control");
     assert(tip.box.x + tip.box.w <= 960, "within the screen");
 
+    // A tip keeps clear of a rect it is told of, such as a game drawn over the editor: it
+    // goes above its control when it fits there, and beside it when it does not
+    (function () {
+        var over = function () {
+            kit.tipAvoid(ui.rect(0, 42, 960, 300));
+            kit.button("one", ui.rect(100, 24, 40, 14), "STOP");
+            kit.button("two", ui.rect(200, 24, 40, 14), "PLAY", { tip: "Play from the start" });
+            kit.button("top", ui.rect(900, 3, 40, 14), "SAVE", { tip: "Save what this shows" });
+        };
+        var rest = function (x, y) {
+            var count;
+            point(x, y);
+            for (count = 0; count <= kit.TIP_FRAMES; count++) frame(over);
+            return kit.tipShown().box;
+        };
+        var box = rest(102, 26);
+        assertEq([box.x, box.y].join(), "100,6", "one line fits above");
+        box = rest(202, 26);
+        assertEq([box.x, box.y, box.y + box.h <= 42].join(), "243,12,true", "two go beside");
+        box = rest(902, 5);
+        assert(box.x + box.w <= 900 - 3 && box.y + box.h <= 42, "to the left at the screen's edge");
+        // Told of nothing in the next frame, a tip opens below as ever
+        point(12, 12);
+        for (idx = 0; idx <= kit.TIP_FRAMES; idx++) frame(scene);
+        assertEq(kit.tipShown().box.y, 10 + 14 + 3);
+    })();
+
     // The keys the controls declared, each once
     point(500, 400);
     frame(scene);
@@ -1404,6 +1431,17 @@ function fillIndex(x, y, col) {
     opts = { disabled: true };
     res = click(57, 15, scene);
     assert(!res.changed && res.closed === null);
+
+    // On a bar, a tab not chosen has no fill of its own until the pointer is on it
+    opts = { bar: true };
+    index = 0;
+    point(400, 400);
+    frame(scene);
+    assertEq(fillAt(12, 12), T.back, "the chosen tab on a bar");
+    assertEq(fillAt(54, 12), -1, "the bar shows through");
+    point(57, 15);
+    frame(scene);
+    assertEq(fillAt(54, 12), T.hover);
 })();
 
 // ─── Menu ────────────────────────────────────────────────────────────────────

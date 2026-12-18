@@ -60,14 +60,14 @@ npm create @dithrkit my-game -- --template platformer  # movement and gravity
 npm start
 ```
 
-This opens the editor on your project. Press F5 to play: the game shows
-`"hello, dithr!"` in the panel on the right. `npm start` runs `dithrkit dev`,
+This opens the editor on your project. Press F5 to play: the editor goes to
+its GAME tab, where the game shows `"hello, dithr!"`. `npm start` runs `dithrkit dev`,
 which watches your `.ts` files, rebuilds them with esbuild, and reloads the
 running game when you save. The editor saves sprite, map and sound edits on
 its own a moment after you make them; code is saved with Ctrl+S. When a file
 changes on disk, the editor loads it again, or asks first if you have edits
-to it it has not saved. Esc stops the game. The console panel below the
-game lists what the game logs with `sys.log`, its errors, build errors, and
+to it it has not saved. Esc stops the game. The console, in the panel that
+PANEL at the bottom right opens (or Ctrl+J), lists what the game logs with `sys.log`, its errors, build errors, and
 type errors, which TypeScript checks in the background.
 
 ### Trying it in a browser

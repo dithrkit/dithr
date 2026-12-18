@@ -27,6 +27,12 @@ export interface Tab {
     key?: string;
 }
 
+/** What tabs take. */
+export interface TabsOpts extends ControlOpts {
+    /** They stand on a bar: one not chosen has no fill of its own. */
+    bar?: boolean;
+}
+
 /** What tabs give back. */
 export interface TabsResult extends Changed<number> {
     /** The tab whose cross was pressed, or null. */
@@ -106,7 +112,7 @@ export function tabs(
     rect: DithrRect,
     items: (Tab | string)[],
     index: number,
-    opts: ControlOpts = {},
+    opts: TabsOpts = {},
 ): TabsResult {
     const midY = textMid(rect.y, rect.h);
     const markY = rect.y + Math.floor((rect.h - MARK_W) / 2);
@@ -132,7 +138,7 @@ export function tabs(
         const on = at === index;
         if (res.pressed) value = at;
 
-        fill(box, on ? theme.back : lit ? theme.hover : theme.raised);
+        if (on || lit || !opts.bar) fill(box, on ? theme.back : lit ? theme.hover : theme.raised);
         print(
             tab.label,
             pen,

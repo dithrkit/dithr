@@ -237,10 +237,10 @@ let prefsSaved = '';
 
 function prefsJson(): string {
     return JSON.stringify({
-        tab: st.activeTab,
+        // The tab to open on next time; the game's shows nothing until it plays
+        tab: st.editTab,
         gameScale: st.gameScale,
-        sideW: st.sideW,
-        gameH: st.gameH,
+        panel: st.panelOpen,
         stripH: st.stripH,
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
@@ -259,11 +259,11 @@ export function loadPrefs(): void {
         const prefs = JSON.parse(raw);
         if (Number.isInteger(prefs.tab) && prefs.tab >= 0 && prefs.tab <= TAB_MUSIC) {
             st.activeTab = prefs.tab;
+            st.editTab = prefs.tab;
         }
         if (GAME_SCALES.includes(prefs.gameScale)) st.gameScale = prefs.gameScale;
-        // Divider positions; kept within the window as it is laid out
-        if (Number.isInteger(prefs.sideW) && prefs.sideW > 0) st.sideW = prefs.sideW;
-        if (Number.isInteger(prefs.gameH) && prefs.gameH > 0) st.gameH = prefs.gameH;
+        if (typeof prefs.panel === 'boolean') st.panelOpen = prefs.panel;
+        // The sheet strip's divider; kept within the window as it is laid out
         if (Number.isInteger(prefs.stripH) && prefs.stripH >= 0) st.stripH = prefs.stripH;
         if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
             st.stripZoom = Math.min(prefs.stripZoom, STRIP_MAX_ZOOM);

@@ -10,6 +10,8 @@ export interface Theme {
     back: number;
     /** A pane. */
     panel: number;
+    /** The bar along the top of a screen and the one along its foot. */
+    bar: number;
     /** A button, a tab, anything that stands on a pane. */
     raised: number;
     /** The thin edge of a field and of a tick box. */
@@ -64,6 +66,7 @@ export interface Theme {
 export const theme: Theme = {
     back: 1, // black
     panel: 2, // #111111
+    bar: 5, // dark blue
     raised: 3, // #222222
     edge: 4, // #333333
     hover: 4, // #333333

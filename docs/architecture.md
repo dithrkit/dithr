@@ -411,14 +411,35 @@ the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
 
 ### Playing the game beside the editor
 
-The editor's screen has the tabs on the left, and a right column with the
-game panel on top and the console panel below it. Two dividers can be
-dragged: the column's left edge (320 pixels from the right at first) and the
-line between the game and console panels (a game panel 200 pixels tall at
-first). They keep the tabs at least 400 pixels wide, the column 200, the game
-panel 64 tall and the console panel 48; a double click puts one back. Where
-they were left is kept in `.dithr/editor.json` (`packages/editor/src/dividers.ts`).
-The host only learns the game panel's rect, through `dev.gameView`. Play (F5) asks the host to start the
+The editor's screen is its shell around the tab shown
+(`packages/editor/src/`):
+
+- **The top bar** (`shell.ts`, 20 pixels): the six tabs, UNDO, REDO and SAVE
+  for the tab shown, SAVE ALL, and at the right HELP and SETTINGS. It is made
+  of the control kit's controls, which are pressed where they are drawn; a
+  button's command is taken by the tab's next update (`commands.ts`).
+- **The status bar** (18 pixels): the tab shown draws its left part, with the
+  hint line (`hint.ts`); the right end is the PANEL button.
+- **The panel** (`panel.ts`): a drawer above the status bar, the same on every
+  tab, opened and shut with its button or Ctrl+J and never by itself. The tab
+  shown makes room for it: `FOOT_H`, the foot every tab's layout leaves, is
+  the status bar and the open panel (`layout.ts`). It has one page so far,
+  the console. Whether it is open is kept in `.dithr/editor.json`.
+- **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
+  STOP, the scale and POP OUT, and the rest of the tab for the game.
+
+Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png)
+and [the GAME tab](editor-redesign/shell-1-game.png).
+
+The host only learns the rect the game has, through `dev.gameView`. On every
+other tab, and while help or the settings lie over the GAME tab, the editor
+gives it an empty rect, because the host draws the game over everything of
+the editor's. With an empty rect the host draws no game, leaves the size of
+an expanding game's screen as it is, and gives the editor the keyboard if the
+game had it (`dtr_host_set_view`): the game runs on, and nothing is typed
+into a game that is not seen. A tip of the editor's keeps clear of the game
+(`kit.tipAvoid`). Play (F5) shows the GAME tab,
+unless the game is in its own window, and asks the host to start the
 game once the frame ends (`dtr_host_request_game`). The host makes a fresh
 program from the project's `cart.json`, as the player would, records it as the
 game (`host->game`) and gives it the keyboard. The game loads its assets from
@@ -450,8 +471,8 @@ that already belong to the new one. A copy is bounded
 (`DTR_PROPS_MAX_NODES`, `DTR_PROPS_MAX_DEPTH`); props over the bound are
 dropped.
 
-- **The panel.** Each frame the editor passes its game panel to
-  `dev.gameView`. The host lays the game out in it (`dtr_host_layout_view`:
+- **The game's room.** Each frame the GAME tab passes the room below its bar
+  to `dev.gameView`. The host lays the game out in it (`dtr_host_layout_view`:
   fit or a fixed scale) and draws the game's own texture there, over the
   editor's screen, so the game keeps its palette and resolution.
 - **Live edits.** After an edit the editor calls `dev.push(kind)`. The host
@@ -466,16 +487,16 @@ dropped.
   Stop button destroys the game program. Only its copies changed, so nothing
   it did survives. `sys.quit()` in the game stops it too, and `sys.restart()`
   plays it again from the start. Its fullscreen and window-size calls are
-  ignored with a note in the console panel while it is in its panel, as only
+  ignored with a note in the console while it is on its tab, as only
   the editor owns that window. In its own window they change that window.
-- **Its own window.** POP OUT in the game panel's header, or the settings
+- **Its own window.** POP OUT on the GAME tab's bar, or the settings
   screen, calls `dev.popOut(true)`; DOCK, or closing the window, brings the
-  game back. The panel then says where the game is, and its scale button
-  still sets the scale the window shows the game at.
+  game back and shows its tab. While it is out the tab says where the game
+  is, and its scale still sets the scale the window shows the game at.
 
-### The console panel
+### The console
 
-Below the game panel, the editor lists messages from four sources in one
+In the panel, the editor lists messages from four sources in one
 scrolling list (`packages/editor/src/console_panel.ts`):
 
 | Source  | What                                                                                    | From                                                   |
@@ -513,11 +534,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                | Where                                                                                                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, divider positions, game panel's scale, the game's own window and where it was | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                          | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                  | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                         | Where                                                                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, the sheet strip's divider, the panel, the game's scale, its own window | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                   | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                           | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
@@ -580,8 +601,9 @@ palette colour shares its cell of the quantising lookup table.
 The editor redesign (`docs/editor-redesign-design.md`) draws the editor from
 one set of controls. `uikit` is that set, written in TypeScript on the
 engine's `ui` functions. It imports nothing from the rest of the editor, so
-that it can be given to games later as it is. No screen of the editor uses it
-yet: the shell and the tabs move onto it one at a time.
+that it can be given to games later as it is. The shell and the GAME tab are
+made of it; the other tabs move onto it one at a time, and until then draw
+themselves as before, inside the shell.
 
 ```ts
 kit.begin();

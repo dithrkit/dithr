@@ -9,6 +9,7 @@ import {
     TAB_MAP,
     TAB_SFX,
     TAB_MUSIC,
+    TAB_GAME,
     BG,
     AUTO_CLOSE,
     CH,
@@ -17,7 +18,7 @@ import {
     UI_FONT,
     useFont,
 } from './config.js';
-import { screenLayout, screenRect, fillRect, sideShell } from './layout.js';
+import { bodyRect, fillRect } from './layout.js';
 import { drawDividers, updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
 import { clearToolTip, drawToolTip } from './toolbar.js';
@@ -46,8 +47,11 @@ import {
 } from './buffer.js';
 import { closeAskOpen, drawCloseAsk, updateCloseAsk } from './close_ask.js';
 import { updateEdit } from './edit.js';
-import { updateGamePanel, drawGamePanel } from './game.js';
-import { takeMessages, drawConsolePanel, reportEditorError } from './console_panel.js';
+import { updateGameKeys, drawGameTab, hideGame } from './game.js';
+import { takeMessages, reportEditorError } from './console_panel.js';
+import { drawPanel, drawPanelButton, updatePanelKeys } from './panel.js';
+import { drawTopBar } from './shell.js';
+import * as kit from './uikit/index.js';
 import {
     autosave,
     checkFiles,
@@ -58,11 +62,11 @@ import {
     savePrefs,
     updateConflict,
 } from './save.js';
-import { drawTabBar, drawFileTabs, drawEditor } from './draw.js';
+import { drawFileTabs, drawEditor } from './draw.js';
 import { drawNewColors, loadPaletteText, newColorsOpen, updateNewColors } from './palette.js';
 import { updateFind, drawFind, updateGoto, drawGoto } from './find.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
-import { drawSettingsScreen, updateSettingsScreen } from './settings_screen.js';
+import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { updateBrowser, drawBrowser } from './browser.js';
 import { updateSpriteEditor, drawSpriteEditor, settleSprites } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
@@ -381,6 +385,8 @@ function updateEditor(dt: number): void {
         clearToolTip();
         shownTab = st.activeTab;
     }
+    // The tab the editor opens on next time: the last one that is not the game's
+    if (st.activeTab !== TAB_GAME) st.editTab = st.activeTab;
 
     // Cursor blink
     st.blink += dt;
@@ -412,14 +418,14 @@ function updateEditor(dt: number): void {
         }
     }
 
-    // Play and Stop work from every tab, and the console panel lists every message.
+    // Play and Stop work from every tab, and the console lists every message.
     // The engine's music player gets every pattern edit, whichever tab made it,
     // and edits are saved a moment after they stop.
     takeMessages();
     syncMusic();
     checkFiles();
     autosave();
-    updateGamePanel();
+    updateGameKeys();
     // While a divider is dragged, nothing else takes the mouse or the keys
     if (updateDividers()) return;
 
@@ -442,7 +448,10 @@ function updateEditor(dt: number): void {
     // The settings screen (Ctrl+,) takes the keyboard while it is open
     if (updateSettingsScreen()) return;
 
-    // Tab switching (Ctrl+1/2/3) — handled once here for all tabs
+    // The panel opens and shuts on every tab (Ctrl+J)
+    if (updatePanelKeys()) return;
+
+    // Tab switching (Ctrl+1 to 6) — handled once here for all tabs
     if (handleTabSwitch()) {
         mouse.show(); // restore cursor when leaving sprite editor
         return;
@@ -450,7 +459,7 @@ function updateEditor(dt: number): void {
 
     // Save All (Ctrl+Shift+S)
     const saveKeys = modKey() && (key.btn(key.LSHIFT) || key.btn(key.RSHIFT)) && key.btnp(key.S);
-    if (saveKeys || command('save')) {
+    if (saveKeys || command('saveAll')) {
         const saved = saveAllCode();
         // The assets with edits are written, after a look at the disk, and those
         // that have no file yet: one with no edits is as its file is
@@ -487,6 +496,8 @@ function updateEditor(dt: number): void {
         updateMusicEditor(dt);
         return;
     }
+    // The GAME tab's controls are pressed where they are drawn
+    if (st.activeTab === TAB_GAME) return;
 
     if (st.brMode) updateBrowser();
     else if (st.findMode) updateFind();
@@ -495,11 +506,15 @@ function updateEditor(dt: number): void {
 }
 
 function drawEditorScreen(): void {
+    const covered = st.helpOverlay || st.settingsOpen || questionOpen();
+
     gfx.cls(BG);
     // A command of the top bar that no update took is dropped: a prompt had the keys
     clearCommand();
-    drawTabBar();
-    if (st.activeTab === TAB_SPRITES) {
+    kit.begin();
+    if (st.activeTab === TAB_GAME) {
+        drawGameTab(covered);
+    } else if (st.activeTab === TAB_SPRITES) {
         drawSpriteEditor();
     } else if (st.activeTab === TAB_MAP) {
         drawMapEditor();
@@ -516,16 +531,23 @@ function drawEditorScreen(): void {
             if (st.gotoMode) drawGoto();
         }
     }
-    // The tip of the tool button under the pointer, the top bar's or the tab's
+    drawDividers();
+    // The shell lies around the tab: the top bar, the panel, the status bar's end
+    drawTopBar();
+    drawPanel();
+    drawPanelButton();
+    // The game shows on its own tab alone, with nothing over it: the top bar
+    // may just have opened help or the settings, or shown another tab
+    if (st.activeTab !== TAB_GAME || st.helpOverlay || st.settingsOpen) hideGame();
+    // The tip of the tab's tool button under the pointer
     drawToolTip();
     if (st.helpOverlay) drawHelpOverlay();
     if (st.settingsOpen) drawSettingsScreen();
-    drawGamePanel();
-    drawConsolePanel(sideShell().below);
-    drawDividers();
     if (closeAskOpen()) drawCloseAsk();
     else if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();
+    // The tip of the shell's control under the pointer, over everything
+    kit.end();
 }
 
 // ─── Help overlay ────────────────────────────────────────────────────────────
@@ -533,21 +555,16 @@ function drawEditorScreen(): void {
 function drawHelpOverlay() {
     const MOD = MOD_NAME;
     const pad = 4;
-    // Two columns, each half the screen wide
-    const cols = screenLayout('help', () => ({
-        children: [
-            { w: '50%', pad, children: [{ id: 'left', grow: 1 }] },
-            { w: '50%', pad, children: [{ id: 'right', grow: 1 }] },
-        ],
-    }));
-    const col1X = cols.left.x;
-    const col2X = cols.right.x;
+    // Two columns over the tab, each half as wide; the shell around it stays
+    const body = bodyRect();
+    const col1X = body.x + pad;
+    const col2X = body.x + (body.w >> 1) + pad;
     const lh = CH + 2;
 
-    // Semi-transparent background
-    fillRect(screenRect(), BG);
+    fillRect(body, BG);
+    gfx.clip(body.x, body.y, body.w, body.h);
 
-    let y = cols.left.y;
+    let y = body.y + pad;
     gfx.print('KEYBOARD SHORTCUTS  (F1 to close)', col1X, y, FG);
     y += lh + 4;
 
@@ -591,7 +608,8 @@ function drawHelpOverlay() {
             'TrplClick   Select line',
             '',
             '── Tabs ──',
-            `${MOD}+1-5    Code/Spr/Map/SFX/Mus`,
+            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
+            `${MOD}+J      Open or shut the panel`,
             '',
             '── Settings ──',
             `${MOD}+=/-    Code text size`,
@@ -656,7 +674,8 @@ function drawHelpOverlay() {
             'Tab         Whole sheet',
             '',
             '── Tabs ──',
-            `${MOD}+1-5    Code/Spr/Map/SFX/Mus`,
+            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
+            `${MOD}+J      Open or shut the panel`,
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)
@@ -727,7 +746,8 @@ function drawHelpOverlay() {
             '[+] / [-]   Add/remove layer',
             '',
             '── Tabs ──',
-            `${MOD}+1-5    Code/Spr/Map/SFX/Mus`,
+            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
+            `${MOD}+J      Open or shut the panel`,
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)
@@ -824,7 +844,31 @@ function drawHelpOverlay() {
             `${MOD}+Sh+S   Save all`,
             '',
             '── Tabs ──',
-            `${MOD}+1-5    Code/Spr/Map/SFX/Mus`,
+            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
+            `${MOD}+J      Open or shut the panel`,
+        ];
+        for (let i = 0; i < Math.max(left.length, right.length); i++) {
+            if (i < left.length)
+                gfx.print(left[i], col1X, y + i * lh, left[i][0] === '\u2500' ? FG : GUTFG);
+            if (i < right.length)
+                gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
+        }
+    } else if (st.activeTab === TAB_GAME) {
+        const left = [
+            '── Game ──',
+            'F5          Save, and play from the start',
+            'Shift+F5    Stop',
+            '',
+            '── While the game has the keys ──',
+            'Esc         Stop',
+            'F5          Reload its code',
+            'Click the editor to take the keys back',
+        ];
+        const right = [
+            '── Tabs ──',
+            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
+            `${MOD}+J      Open or shut the panel`,
+            `${MOD}+Sh+S   Save all`,
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)
@@ -833,4 +877,5 @@ function drawHelpOverlay() {
                 gfx.print(right[i], col2X, y + i * lh, right[i][0] === '\u2500' ? FG : GUTFG);
         }
     }
+    gfx.clip();
 }

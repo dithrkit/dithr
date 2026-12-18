@@ -1,29 +1,23 @@
 // ─── Console panel ───────────────────────────────────────────────────────────
 //
-// The side column below the game: one scrolling list of the game's logs and
-// uncaught errors, the dev runtime's notes on the game, and the build results
-// and type errors `dithrkit dev` sends. A new build or type check replaces the
-// last one's messages, so those always show the current state.
+// The CONSOLE page of the panel (panel.ts): one scrolling list of the game's
+// logs and uncaught errors, the dev runtime's notes on the game, and the build
+// results and type errors `dithrkit dev` sends. A new build or type check
+// replaces the last one's messages, so those always show the current state.
 
 import {
-    CH,
+    BG,
     FG,
     GUTFG,
-    HEADBG,
-    PANELBG,
     SCROLLBAR_W,
     SCROLLBG,
     SCROLLFG,
-    SEPC,
-    TAB_H,
-    TABHOV,
     UI_BLUE,
     UI_GREEN,
     UI_ORANGE,
     UI_PINK,
     UI_RED,
     UI_YELLOW,
-    textMid,
 } from './config.js';
 import { fillRect } from './layout.js';
 
@@ -32,6 +26,9 @@ const MAX_ENTRIES = 500;
 
 /** Space between the panel's edge and its text. */
 const PAD = 3;
+
+/** A line of the list, and the space below it. */
+const ROW_H = 12;
 
 /** Rows a wheel notch scrolls. */
 const WHEEL_ROWS = 3;
@@ -53,8 +50,6 @@ interface ListRow {
 
 /** The list's rows and counts, made again only when the entries or the width change. */
 let listRows: ListRow[] = [];
-let listErrors = 0;
-let listWarnings = 0;
 let listRev = -1;
 let listLen = -1;
 let listWidth = -1;
@@ -134,21 +129,33 @@ export function consoleEntries(): readonly DevMessage[] {
     return entries;
 }
 
+/** Whether the list stays at its newest message: it does until it is scrolled up. */
+export function consoleFollows(): boolean {
+    return follow;
+}
+
 /** Clear what the game and the dev runtime said; build and type results stay. */
 export function clearConsole(): void {
     removeSource('game');
     removeSource('dev');
 }
 
+/** The counts, made again only when the entries change. */
+let counted = { errors: 0, warnings: 0 };
+let countedRev = -1;
+let countedLen = -1;
+
 /** Errors and warnings listed. */
-function counts(): { errors: number; warnings: number } {
-    let errors = 0;
-    let warnings = 0;
+export function consoleCounts(): { errors: number; warnings: number } {
+    if (countedRev === rev && countedLen === entries.length) return counted;
+    counted = { errors: 0, warnings: 0 };
     for (const entry of entries) {
-        if (entry.level === 'error') errors++;
-        else if (entry.level === 'warning') warnings++;
+        if (entry.level === 'error') counted.errors++;
+        else if (entry.level === 'warning') counted.warnings++;
     }
-    return { errors, warnings };
+    countedRev = rev;
+    countedLen = entries.length;
+    return counted;
 }
 
 /** Where a message points: file:line:col, or nothing. */
@@ -189,11 +196,8 @@ function rowsOf(entry: Entry, width: number): string[] {
     return entry.rows;
 }
 
-export function drawConsolePanel(r: DithrRect): void {
-    const head: DithrRect = { x: r.x, y: r.y, w: r.w, h: TAB_H };
-    const list: DithrRect = { x: r.x, y: r.y + TAB_H, w: r.w, h: Math.max(0, r.h - TAB_H) };
-    const textY = textMid(head.y, head.h);
-
+/** Draw the list of messages in `list`, and scroll it. */
+export function drawConsoleList(list: DithrRect): void {
     // The list's rows are made again only when the entries or the width change
     const tagW = gfx.textWidth('types ');
     const textX = list.x + PAD + 1 + tagW;
@@ -206,47 +210,16 @@ export function drawConsolePanel(r: DithrRect): void {
                 listRows.push({ entry, text: lines[i], first: i === 0 });
             }
         }
-        ({ errors: listErrors, warnings: listWarnings } = counts());
         listRev = rev;
         listLen = entries.length;
         listWidth = textW;
     }
     const rows = listRows;
 
-    // ── Header: title, counts and Clear ──
-    fillRect(head, HEADBG);
-    gfx.line(head.x, head.y, head.x, head.y + head.h - 1, SEPC);
-    gfx.print('CONSOLE', head.x + PAD + 1, textY, FG);
+    fillRect(list, BG);
+    if (list.h < ROW_H) return;
 
-    const clearText = ' CLEAR ';
-    const clearW = gfx.textWidth(clearText);
-    const clearRect = ui.rect(head.x + head.w - clearW - 4, head.y, clearW, head.h);
-    const clearBtn = ui.press('consoleClear', clearRect);
-    if (clearBtn.hover) fillRect(clearRect, TABHOV);
-    gfx.print(clearText, clearRect.x, textY, GUTFG);
-    if (clearBtn.pressed) clearConsole();
-
-    const errors = listErrors;
-    const warnings = listWarnings;
-    let countX = clearRect.x - gfx.textWidth('0');
-    if (warnings > 0) {
-        const text = `${warnings} WARN`;
-        countX -= gfx.textWidth(text);
-        gfx.print(text, countX, textY, UI_YELLOW);
-        countX -= gfx.textWidth('00');
-    }
-    if (errors > 0) {
-        const text = `${errors} ERR`;
-        countX -= gfx.textWidth(text);
-        gfx.print(text, countX, textY, UI_RED);
-    }
-
-    // ── The list ──
-    fillRect(list, PANELBG);
-    gfx.line(list.x, list.y, list.x, list.y + list.h - 1, SEPC);
-    if (list.h < CH) return;
-
-    const visRows = Math.floor((list.h - 2 * PAD) / CH);
+    const visRows = Math.floor((list.h - 2 * PAD) / ROW_H);
 
     if (entries.length === 0) {
         gfx.print(
@@ -281,7 +254,7 @@ export function drawConsolePanel(r: DithrRect): void {
     const first = Math.floor(scrollRow);
     for (let i = 0; i < visRows && first + i < rows.length; i++) {
         const row = rows[first + i];
-        const y = list.y + PAD + i * CH;
+        const y = list.y + PAD + i * ROW_H;
         if (row.first) {
             const tag = TAGS[row.entry.source];
             gfx.print(tag.label, list.x + PAD + 1, y, tag.col);

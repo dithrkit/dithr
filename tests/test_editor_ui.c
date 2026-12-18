@@ -746,12 +746,23 @@ static void test_tabs_switch_by_key_and_click(void)
     prv_ctrl(con, SDL_SCANCODE_5);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "4");
 
-    prv_area(con, "tab1", tab);
+    // The GAME tab is the sixth
+    prv_ctrl(con, SDL_SCANCODE_6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+
+    prv_area(con, "tab:1", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "1");
-    prv_area(con, "tab3", tab);
+    prv_area(con, "tab:3", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "3");
+    prv_area(con, "tab:5", tab);
+    prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+
+    // The top bar is 20 pixels tall and the tabs fill it
+    DTR_ASSERT_EQ_STR(prv_js(con, "[areas['tab:0'].x, areas['tab:0'].y, areas['tab:0'].h].join()"),
+                      "0,0,20");
 
     prv_close(con);
     DTR_PASS();
@@ -1527,14 +1538,30 @@ static void test_settings_screen(void)
 static void test_help_covers_the_content(void)
 {
     dtr_console_t *con = prv_open();
+    int            body[4];
+    int            help[4];
 
-    // Help over the sprite tab: no window onto the sprites below
+    // Help over the sprite tab: no window onto the sprites below. The top bar
+    // and the status bar stay
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 1);
-    DTR_ASSERT(prv_count_colour(con, 0) > 0);
+    body[0] = 0;
+    body[1] = SDL_atoi(prv_js(con, "config.TAB_H"));
+    body[2] = SDL_atoi(prv_js(con, "sys.width()"));
+    body[3] = SDL_atoi(prv_js(con, "sys.height() - config.TAB_H - config.FOOT_H"));
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, body, 0) > 0);
     prv_tap(con, SDL_SCANCODE_F1);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_INT(prv_count_colour(con, 0), 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "true");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, body, 0), 0);
+
+    // HELP on the top bar does what F1 does
+    prv_area(con, "help", help);
+    DTR_ASSERT(help[1] + help[3] <= body[1]);
+    prv_click_button(con, "help");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "false");
+    prv_click_button(con, "help");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "true");
 
     prv_close(con);
     DTR_PASS();
@@ -1585,6 +1612,17 @@ static void prv_host_send(dtr_host_t *host, SDL_EventType type, int code_or_x, i
     prv_host_frames(host, 1);
 }
 
+// Click an area of the editor's, through the host
+static void prv_host_click(dtr_host_t *host, const char *area)
+{
+    int rect[4];
+
+    prv_area(dtr_host_main(host), area, rect);
+    prv_host_send(host, SDL_EVENT_MOUSE_MOTION, rect[0] + 2, rect[1] + 2);
+    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_DOWN, rect[0] + 2, rect[1] + 2);
+    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_UP, rect[0] + 2, rect[1] + 2);
+}
+
 static void test_play_edit_and_stop(void)
 {
     const dtr_console_options_t options = {
@@ -1604,25 +1642,36 @@ static void test_play_edit_and_stop(void)
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_STR(prv_js(editor, "map.create(8, 8, 'one'), map.set(2, 2, 3), 0"), "0");
 
-    // F5 plays the project beside the editor, and the game takes the keyboard
+    // On every other tab the game has no room
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "0");
+
+    // F5 plays the project and shows the GAME tab, and the game takes the keyboard
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     game = dtr_host_game(host);
     DTR_ASSERT_NOT_NULL(game);
     DTR_ASSERT_EQ_INT(host->focus, host->game);
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing() && dev.gameFocused()"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
 
-    // The game panel is in the side column, and the game starts with the editor's assets
+    // The game has the tab below its bar, and it starts with the editor's assets
     prv_host_frames(host, 2);
     prv_area(editor, "gamePlay", game_view);
-    DTR_ASSERT(game_view[0] >= 480);
-    DTR_ASSERT(host->programs[host->game].view.rect.x >= 480.0f);
+    DTR_ASSERT(game_view[1] >= 20);
+    DTR_ASSERT(host->programs[host->game].view.rect.y >= (float)(game_view[1] + game_view[3]));
     DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
     DTR_ASSERT_EQ_INT(game->graphics->sheet.width, editor->graphics->sheet.width);
     DTR_ASSERT_EQ_STR(prv_js(game, "map.get(2, 2)"), "3");
 
-    // A click on the sprite canvas gives the editor the keys back and paints; the game sees it
-    (void)prv_js(editor, "st.activeTab = 1; st.sprSel = 0; st.sprCol = 9; 0");
+    // A click on another tab gives the editor the keys back; the game runs on, not shown
+    prv_host_click(host, "tab:1");
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, dev.playing()].join()"), "1,true");
+    DTR_ASSERT(host->programs[host->game].view.rect.w == 0.0f);
+
+    // A click on the sprite canvas paints; the game sees it
+    (void)prv_js(editor, "st.sprSel = 0; st.sprCol = 9; 0");
     prv_host_frames(host, 1);
     prv_area(editor, "sprCanvas", canvas);
     prv_host_send(
@@ -1662,6 +1711,46 @@ static void test_play_edit_and_stop(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
     DTR_ASSERT_NULL(dtr_host_game(host));
+
+    // The GAME tab's bar: the scale, then PLAY, which is STOP while the game plays
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.gameScale].join()"), "5,0");
+    prv_host_click(host, "gameScale:2");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.gameScale"), "2");
+    prv_host_click(host, "gamePlay");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_INT(host->focus, host->game);
+    DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 2.0f, 0.001f);
+    // The help lies over the tab: the host draws the game over the editor, so it is not shown
+    prv_host_click(host, "help");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.helpOverlay"), "true");
+    DTR_ASSERT(host->programs[host->game].view.rect.w == 0.0f);
+    prv_host_click(host, "help");
+    prv_host_frames(host, 2);
+    DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
+    // A game that is not shown does not keep the keyboard
+    dtr_host_set_focus(host, host->game);
+    (void)prv_js(editor, "st.helpOverlay = true; 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.helpOverlay"), "true");
+    (void)prv_js(editor, "st.helpOverlay = false; 0");
+    prv_host_frames(host, 1);
+    prv_host_click(host, "gamePlay");
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    // F5 under the settings screen closes it: the game is seen, and has the keyboard
+    prv_host_click(host, "tab:0");
+    prv_host_click(host, "settings");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "0,true");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "5,false");
+    DTR_ASSERT_EQ_INT(host->focus, host->game);
+    DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
 
     dtr_host_destroy(host);
     DTR_PASS();
@@ -1897,6 +1986,7 @@ static void test_saving(void)
     dtr_host_t    *host;
     dtr_console_t *editor;
     dtr_console_t *game;
+    bool           focused_before;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -1921,7 +2011,7 @@ static void test_saving(void)
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
-                      "{\"tab\":3,\"gameScale\":2,\"sideW\":320,\"gameH\":200,\"stripH\":0,"
+                      "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"stripH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"popOut\":false,"
                       "\"gameWindow\":null}");
 
@@ -1943,13 +2033,18 @@ static void test_saving(void)
     // Changed while the editor has edits waiting: it asks. L loads the disk's
     (void)prv_js(editor, "st.musPatterns[0].ch[0] = 1; st.musDirty = true; 0");
     prv_save("music.json", MUSIC);
+    focused_before = host->focus == host->game;
     prv_host_watch(host);
     DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
     // Nothing is saved over the disk's version while it asks, however long
     SDL_Delay(600);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file("music.json"), MUSIC);
-    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    // The question lies over the game's tab: the game, which had the keyboard, is
+    // not shown, and the editor has the keys to answer with
+    DTR_ASSERT(focused_before);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    DTR_ASSERT(host->programs[host->game].view.rect.w == 0.0f);
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_L, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_L, 0);
     DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.musDirty"), "false,false");
@@ -1994,6 +2089,7 @@ static void test_saving(void)
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(host);
     prv_host_frames(host, 1);
+    // (the game played, so its tab was the one showing: the tab kept is the one before it)
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,3");
     dtr_host_destroy(host);
     DTR_PASS();
@@ -2196,7 +2292,19 @@ static void test_music_through_engine(void)
     DTR_PASS();
 }
 
-// The console panel's messages, as source:level:text, joined by '|'
+// Send the mouse wheel through the host: notches away from the user are positive
+static void prv_host_wheel(dtr_host_t *host, float notches)
+{
+    SDL_Event evt;
+
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type    = SDL_EVENT_MOUSE_WHEEL;
+    evt.wheel.y = notches;
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 1);
+}
+
+// The console's messages, as source:level:text, joined by '|'
 // ------------------------------------------------------------------
 // Palette editing
 // ------------------------------------------------------------------
@@ -2437,71 +2545,42 @@ static void test_dividers(void)
     // The host makes .dithr, where the settings go; there is no host here
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
 
-    // The tabs take 640 pixels and the right column 320; the game panel is
-    // 200 tall below the column's 20-pixel header
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.dividerSide.x, areas.dividerGame.y].join()"), "640,218");
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.consoleClear.y"), "220");
-
-    // Dragging the column's edge left widens the column
-    prv_drag(con, 641, 300, 591, 300);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "370");
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerSide.x"), "590");
-    // ... up to where the tabs keep 400 pixels, and the column at least 200
-    prv_drag(con, 591, 300, 10, 300);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "560");
-    prv_drag(con, 401, 300, 950, 300);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "200");
-
-    // The game panel's lower edge: up to a game panel 64 tall, down to a
-    // console panel 48 tall
-    prv_drag(con, 860, 219, 860, 154);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gameH, areas.consoleClear.y].join()"), "135,155");
-    prv_drag(con, 860, 154, 860, 0);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "64");
-    prv_drag(con, 860, 83, 860, 499);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "432");
-
-    // A double click puts a divider back
-    prv_move(con, 761, 100);
-    prv_frames(con, 1);
-    prv_button(con, SDL_BUTTON_LEFT, true);
-    prv_frames(con, 1);
-    prv_button(con, SDL_BUTTON_LEFT, false);
-    prv_frames(con, 1);
-    prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
-    prv_frames(con, 1);
-    prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "320,432");
-
-    // A divider dragged over the sprite canvas paints nothing
-    (void)prv_js(con, "st.activeTab = 1; 0");
-    prv_frames(con, 1);
-    prv_drag(con, 641, 300, 300, 300);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.sprDirty].join()"), "560,false");
+    // The tabs have the whole window: the right column and its dividers are
+    // gone, and where an older editor left them is not kept
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/.dithr/editor.json",
+                            "{\"tab\":1,\"sideW\":560,\"gameH\":432}",
+                            SDL_strlen("{\"tab\":1,\"sideW\":560,\"gameH\":432}")));
+    prv_close(con);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.activeTab, areas.dividerSide, areas.dividerGame, st.sideW].join()"),
+        "1,,,");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.sprCanvas.x + areas.sprCanvas.w === sys.width()"), "true");
 
     // The sheet strip's top edge, in the sprite and map tabs: four rows of 8 by 8 sprites at
-    // 3x until it is dragged
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, sheetStrip.stripHeight()].join()"), "0,97");
+    // 4x until it is dragged
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, sheetStrip.stripHeight()].join()"), "0,129");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
     DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "areas.sprGrid.y - 1")), strip_y);
     prv_drag(con, 200, strip_y, 200, strip_y - 30);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.sprDirty].join()"), "127,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.sprDirty].join()"), "159,false");
     // ... up to where the canvas keeps 96 pixels, down to one row of sprites
     prv_drag(con, 200, strip_y - 30, 200, 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH === sys.height() - config.TAB_H - config.FOOT_H - 96"),
                       "true");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
     prv_drag(con, 200, strip_y, 200, 499);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "25");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "33");
     // It is the map tab's too
     (void)prv_js(con, "st.activeTab = 2; 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapTiles.h"), "24");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapTiles.h"), "32");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
     prv_drag(con, 200, strip_y, 200, strip_y - 40);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.mapDirty].join()"), "65,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.mapDirty].join()"), "73,false");
     // ... and not there in the other tabs
     (void)prv_js(con, "st.activeTab = 0; 0");
     prv_frames(con, 2);
@@ -2509,14 +2588,14 @@ static void test_dividers(void)
 
     // Where they were left is kept with the project's editor settings
     prv_frames(con, 1);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":560,\"gameH\":432") != NULL);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"stripH\":65,\"stripZoom\":0") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "sideW") == NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"stripH\":73,\"stripZoom\":0") != NULL);
     prv_close(con);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH, st.stripH].join()"), "560,432,65");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "73");
 
     // A double click on the strip's edge puts it, and the strip's zoom, back
     (void)prv_js(con, "st.activeTab = 1; st.stripZoom = 5; 0");
@@ -2603,11 +2682,13 @@ static void test_screen_follows_window(void)
     prv_resize_window(host, 2000, 1100);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
                       "1000,550,2,1");
-    // The game panel follows: one game pixel is two window pixels at 1x
+    // The game's room follows: its tab is 1000 by 490 editor pixels below the
+    // bars, 2000 by 980 of the window's, where a 320 by 180 game fits five times
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
     prv_host_frames(host, 3);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
-    DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 2.0f, 0.001f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+    DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 5.0f, 0.001f);
 
     // Automatic again: whole editor pixels while 2x fits
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(0)"), "2");
@@ -2838,16 +2919,6 @@ static void test_editor_settings(void)
 }
 
 // A click through the host on an area the editor drew, by id
-static void prv_host_click(dtr_host_t *host, const char *area)
-{
-    int rect[4];
-
-    prv_area(dtr_host_main(host), area, rect);
-    prv_host_send(host, SDL_EVENT_MOUSE_MOTION, rect[0] + 2, rect[1] + 2);
-    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_DOWN, rect[0] + 2, rect[1] + 2);
-    prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_UP, rect[0] + 2, rect[1] + 2);
-}
-
 static void test_game_pop_out(void)
 {
     const dtr_console_options_t options = {
@@ -2863,24 +2934,31 @@ static void test_game_pop_out(void)
     editor = dtr_host_main(host);
     prv_host_frames(host, 3);
 
-    // POP OUT before playing: the game then plays in its own window
+    // POP OUT, on the GAME tab, before playing: the game then plays in its own window
+    prv_host_ctrl(host, SDL_SCANCODE_6, false);
+    prv_host_frames(host, 1);
     prv_host_click(host, "gamePopOut");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.popOut(), st.msg].join()"),
                       "true,The game will play in its own window");
+    // ...and F5 on another tab leaves that tab showing
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     prog = &host->programs[host->game];
     DTR_ASSERT_NOT_NULL(prog->window);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "2");
 
-    // The panel's scale applies in the window
+    // The scale chosen applies in the window
     (void)prv_js(editor, "st.gameScale = 2; 0");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_INT(prog->view.scale, 2);
     DTR_ASSERT_NEAR(prog->view.zoom, 2.0f, 0.001f);
     DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"popOut\":true") != NULL);
 
-    // Closing its window docks the game in its panel, where it keeps playing
+    // Closing its window docks the game on its tab, where it keeps playing,
+    // and its tab is shown
     SDL_zero(evt);
     evt.type            = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
     evt.window.windowID = SDL_GetWindowID(prog->window);
@@ -2889,7 +2967,8 @@ static void test_game_pop_out(void)
     DTR_ASSERT_NULL(prog->window);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut()"), "false");
-    DTR_ASSERT(prog->view.panel.x >= 480.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+    DTR_ASSERT(prog->view.panel.w > 0.0f && prog->view.panel.y >= 20.0f);
     DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == host->renderer);
     // ...and where its window was is kept in .dithr with the choice
     DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"popOut\":false,\"gameWindow\":{\"x\":") !=
@@ -2901,7 +2980,7 @@ static void test_game_pop_out(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The game is in its own window");
     prv_host_click(host, "gamePopOut");
     DTR_ASSERT_NULL(prog->window);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The game is in its panel");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The game is on the GAME tab");
 
     // The settings screen chooses it too
     dtr_host_set_focus(host, DTR_HOST_MAIN);
@@ -2978,7 +3057,7 @@ static void test_console_panel(void)
                       "dev:info:The game started|game:info:hello from the game|"
                       "game:warning:careful");
 
-    // Type errors from dithrkit, drawn in red below the game panel
+    // Type errors from dithrkit, drawn in red in the panel
     input = fopen("test_editor_ui_input.txt", "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(types, input) >= 0);
@@ -2991,13 +3070,23 @@ static void test_console_panel(void)
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "consoleEntries()[3].file + ':' + consoleEntries()[3].line"),
                       "src/main.ts:2");
+    // The panel never opens by itself: Ctrl+J opens it, above the status bar,
+    // and the tab makes room for it
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, config.FOOT_H].join()"), "false,18");
+    list[0] = 0;
+    list[1] = 500 - 18 - 112;
+    list[2] = 960;
+    list[3] = 112;
+    DTR_ASSERT_EQ_INT(prv_count_in(editor->graphics->overlay, list, 11), 0); // UI_RED
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    (void)prv_js(editor, "st.activeTab = 0; 0");
+    prv_host_ctrl(host, SDL_SCANCODE_J, false);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, config.FOOT_H].join()"), "true,130");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "areas.codeText.y + areas.codeText.h <= 500 - 130"), "true");
     prv_area(editor, "consoleClear", clear);
-    DTR_ASSERT(clear[0] >= 640);
-    list[0] = 640;
-    list[1] = clear[1] + clear[3];
-    list[2] = 320;
-    list[3] = 500 - list[1];
-    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0); // UI_RED
+    DTR_ASSERT(clear[1] >= list[1] && clear[1] + clear[3] <= list[1] + 18);
+    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0);
 
     // A game that logs every frame does not push the type error out
     for (int idx = 0; idx < 600; ++idx) {
@@ -3011,6 +3100,15 @@ static void test_console_panel(void)
                              "consoleEntries().some(e => e.text === 'Bad type')"),
                       "true");
 
+    // The wheel over the panel scrolls the console, which then stays where it
+    // is put, and not the code under the pointer's column
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[consoleFollows(), st.targetOy].join()"), "true,0");
+    prv_host_send(host, SDL_EVENT_MOUSE_MOTION, 200, list[1] + 60);
+    prv_host_wheel(host, 1.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[consoleFollows(), st.targetOy].join()"), "false,0");
+    prv_host_wheel(host, -100.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "consoleFollows()"), "true");
+
     // Clear drops what the game and the dev runtime said; the type error stays
     prv_host_send(host, SDL_EVENT_MOUSE_MOTION, clear[0] + 2, clear[1] + 2);
     prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_DOWN, clear[0] + 2, clear[1] + 2);
@@ -3023,6 +3121,19 @@ static void test_console_panel(void)
     dtr_host_message(host, &msg);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_console(editor), "types:info:No type errors");
+
+    // The PANEL button on the status bar shuts the panel and opens it, and so
+    // does the panel's cross; which it is, is kept with the project
+    prv_host_click(host, "panel");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, config.FOOT_H].join()"), "false,18");
+    prv_host_click(host, "panel");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.panelOpen"), "true");
+    prv_host_frames(host, 1);
+    prv_host_click(host, "panelShut");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.panelOpen"), "false");
+    prv_host_click(host, "panel");
+    prv_host_ctrl(host, SDL_SCANCODE_S, true);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"panel\":true") != NULL);
 
     dtr_host_destroy(host);
     (void)fclose(input);
@@ -4473,7 +4584,7 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     fg = SDL_atoi(prv_js(con, "config.FG"));
     // Every column shows, at the largest zoom that lets them
     DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.stripZoom(), sheetStrip.stripCellW()].join()"),
-                      "4,16");
+                      "7,28");
 
     // One tile: the sprite under the pointer
     prv_strip_cell(con, "sprGrid", 20, &pos_x, &pos_y);
@@ -4513,12 +4624,12 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprScrollX, st.sprScrollY].join()"), "0,2");
     prv_wheel(con, 2.0f);
 
-    // Ctrl+wheel over the strip zooms it a step (4x to 5x): at 8x not every column shows, and it
+    // Ctrl+wheel over the strip zooms it a step (7x to 8x): at 8x not every column shows, and it
     // scrolls sideways to the sprite chosen
     prv_key(con, SDL_SCANCODE_LCTRL, true);
     prv_wheel(con, 1.0f);
     prv_key(con, SDL_SCANCODE_LCTRL, false);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "5,20");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "8,32");
     (void)prv_js(con, "st.stripZoom = 8; 0");
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_N);
@@ -4644,12 +4755,12 @@ static void test_sheet_view(void)
     prv_area(con, "sprGrid", grid);
     DTR_ASSERT_EQ_INT(grid[3], 4 * 8);
 
-    // The view fills the tab, from the line below the tab bar to the footer, at 4x: 128 by 64
+    // The view fills the tab, from the line below the tab bar to the footer, at 7x: 128 by 64
     // whole
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom(), st.stripZoom].join()"),
-                      "true,4,1");
+                      "true,7,1");
     prv_area(con, "sprGrid", grid);
     DTR_ASSERT_EQ_INT(grid[1], SDL_atoi(prv_js(con, "config.TAB_H + 1")));
     DTR_ASSERT_EQ_INT(grid[3],
@@ -4664,12 +4775,12 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "5");
     cell_y = grid[1];
-    DTR_ASSERT(SDL_atoi(prv_js(con, "sheetStrip.stripHover.box.y")) >= cell_y + 32);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "sheetStrip.stripHover.box.y")) >= cell_y + 56);
     prv_strip_cell(con, "sprGrid", 117, &pos_x, &pos_y);
     prv_move(con, pos_x, pos_y);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "117");
-    cell_y = grid[1] + 7 * 32;
+    cell_y = grid[1] + 7 * 56;
     DTR_ASSERT_EQ_INT(sscanf(prv_js(con,
                                     "(() => { const b = sheetStrip.stripHover.box; "
                                     "return [b.x, b.y, b.w, b.h].join(' '); })()"),
@@ -4719,7 +4830,7 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom()].join()"), "true,4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom()].join()"), "true,7");
     prv_strip_cell(con, "mapTiles", 50, &pos_x, &pos_y);
     prv_click(con, pos_x, pos_y);
     prv_frames(con, 2);
@@ -4829,27 +4940,22 @@ static void test_tool_buttons(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(toolbar.toolTip)"), "null");
 
-    // A canvas too narrow for the row has the buttons in two, the tools over the rest,
-    // and the sprite is fitted above them
+    // The buttons are one row, inside the canvas, with the panel open too
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[areas['sprTools:pen'].w, areas['sprTools:play'].y - "
                              "areas['sprTools:pen'].y].join()"),
                       "16,0");
-    (void)prv_js(con, "st.sideW = sys.width() - config.MIN_TABS_W; 0");
+    (void)prv_js(con, "st.panelOpen = true; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
     prv_area(con, "sprTools:play", btn);
     DTR_ASSERT(btn[0] + btn[2] <= canvas[0] + canvas[2]);
     DTR_ASSERT(btn[1] + btn[3] <= canvas[1] + canvas[3]);
-    DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[areas['sprTools:select'].y - areas['sprTools:pen'].y, "
-                             "areas['sprTools:filled'].y - areas['sprTools:pen'].y, "
-                             "areas['sprTools:play'].y - areas['sprTools:filled'].y].join()"),
-                      "0,17,0");
+    DTR_ASSERT(canvas[1] + canvas[3] <= SDL_atoi(prv_js(con, "sys.height() - config.FOOT_H")));
     prv_click_button(con, "sprTools:play");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "true");
     prv_click_button(con, "sprTools:play");
-    (void)prv_js(con, "st.sideW = 320; 0");
+    (void)prv_js(con, "st.panelOpen = false; 0");
     prv_frames(con, 2);
 
     // A prompt has the tab: its buttons take no press and show no tip
@@ -5044,11 +5150,12 @@ static void test_hint_line(void)
     prv_frames(con, 2);
     (void)prv_js(con, "st.msg = ''; 0");
     grey = SDL_atoi(prv_js(con, "config.GUTFG"));
-    // The right end of the status bar: the last 160 pixels of the tab area, where no tab writes
-    foot[0] = SDL_atoi(prv_js(con, "sys.width() - config.SIDE_W - 160"));
-    foot[1] = SDL_atoi(prv_js(con, "sys.height() - config.FOOT_H"));
+    // The right end of the tab's part of the status bar: its last 160 pixels, where no tab
+    // writes, left of the PANEL button
+    foot[0] = SDL_atoi(prv_js(con, "sys.width() - config.STATUS_END_W - 160"));
+    foot[1] = SDL_atoi(prv_js(con, "sys.height() - config.STATUS_H"));
     foot[2] = 160;
-    foot[3] = SDL_atoi(prv_js(con, "config.FOOT_H"));
+    foot[3] = SDL_atoi(prv_js(con, "config.STATUS_H"));
 
     // Nothing under the pointer has a hint: nothing is written
     prv_move(con, 100, 200);
@@ -5150,19 +5257,33 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, lit), "1");
 
-    // The button names itself and its key below the bar
-    prv_area(con, "top:save", btn);
-    prv_move(con, btn[0] + 4, btn[1] + 4);
-    prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_js(con, "toolbar.toolTip.text"), "Save all (") != NULL);
-    DTR_ASSERT(SDL_atoi(prv_js(con, "toolbar.toolTip.box.y")) >=
-               SDL_atoi(prv_js(con, "config.TAB_H")));
-
-    // Save All writes the sheet
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "true");
+    // SAVE writes what the tab shows: the sheet. With nothing left to save it takes no press
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.dirty].join()"), "true,true");
     prv_click_button(con, "top:save");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.msg].join()"), "false,All saved");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.dirty].join()"), "false,true");
+    (void)prv_js(con, "st.msg = ''; 0");
+    prv_click_button(con, "top:save");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+
+    // SAVE ALL writes the rest: the code
+    prv_click_button(con, "top:saveAll");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.msg].join()"), "false,All saved");
+
+    // A button names itself and its key below the bar, once the pointer rests on it.
+    // This comes after the saves: an edit saves itself while the pointer rests
+    prv_area(con, "top:saveAll", btn);
+    prv_move(con, btn[0] + 4, btn[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown())"), "null");
+    prv_frames(con, 32);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().id"), "top:saveAll");
+    DTR_ASSERT(strstr(prv_js(con, "uikit.tipShown().lines[0]"), "SAVE ALL \xc2\xb7 ") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, "uikit.tipShown().lines[0]"), "+Shift+S") != NULL);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "uikit.tipShown().box.y")) >=
+               SDL_atoi(prv_js(con, "config.TAB_H")));
 
     // The map tab: a tile painted
     prv_map_tab(con);
@@ -5185,6 +5306,19 @@ static void test_top_bar_buttons(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
+    // ...and the tabs none; SETTINGS closes the screen again
+    prv_click_button(con, "tab:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
+    prv_click_button(con, "settings");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
+
+    // The GAME tab has nothing to undo or to save
+    prv_click_button(con, "tab:5");
+    prv_frames(con, 1);
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.mapDirty].join()"), "5,true");
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
     prv_close(con);
     DTR_PASS();
@@ -5730,11 +5864,12 @@ static void test_perf_report(void)
         scroll_ms = (double)(end - start) * 1000.0 / (double)SDL_GetPerformanceFrequency() / 100.0;
     }
 
-    // The console panel with its 500 messages
-    (void)prv_js(con,
-                 "for (let i = 0; i < 500; i++) consoleEntries().push({source: 'game', "
-                 "level: 'info', text: 'message number ' + i + ' with some words in it that "
-                 "wrap onto a second row of the panel'}); 0");
+    // The console, in the panel, with its 500 messages
+    (void)prv_js(
+        con,
+        "st.panelOpen = true; for (let i = 0; i < 500; i++) consoleEntries().push({source: 'game', "
+        "level: 'info', text: 'message number ' + i + ' with some words in it that "
+        "wrap onto a second row of the panel'}); 0");
     prv_frames(con, 3);
     console_ms = prv_ms_per_frame(con, 100);
 

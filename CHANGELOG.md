@@ -39,6 +39,36 @@
       system reports the bar's size.
     - The game in its panel keeps a whole number of window pixels for each
       game pixel at any UI scale.
+- The editor has a **new shell**, the second step of its redesign. The game
+  and the console leave the right column, which is gone, and every tab has
+  the whole window.
+    - **GAME is a sixth tab** (`Ctrl+6`), where the game plays. Its bar has
+      PLAY or STOP, the scale (FIT, 1X to 4X) and POP OUT. `F5` on any tab
+      saves, plays from the start and shows the GAME tab; with the game in
+      its own window you stay on the tab you are on. On the other tabs the
+      game runs on and is not shown, and the GAME tab's label carries a
+      green mark while it plays. Closing the game's own window shows it on
+      its tab. A game that is not shown keeps the size of its screen and
+      does not have the keyboard. The editor opens next time on the last tab
+      that was not GAME.
+    - **The console is in the panel**, a drawer above the status bar that is
+      the same on every tab. The PANEL button at the right end of the status
+      bar, or `Ctrl+J`, opens and shuts it; it never opens by itself. The tab
+      shown makes room for it. Whether it is open is kept in
+      `.dithr/editor.json`.
+    - **The top bar** has the six tabs, UNDO and REDO, SAVE for the tab shown
+      (it is dim when that tab has nothing to save) and SAVE ALL, and at the
+      right HELP, which shows the tab's keys as `F1` does, and SETTINGS. A
+      button shows its name, its key and what it does when the pointer rests
+      on it. A tab's dot now says that any of its files is not saved: for
+      CODE, any open file.
+    - Help covers the tab only: the top bar and the status bar stay.
+    - The dividers of the right column are gone. Where they were left
+      (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or
+      written. The sheet strip's divider is as before.
+    - The sheet strip and the sheet view have the wider tab: an 8×8 sprite is
+      32 pixels a side in the strip of the smallest window, up from 24.
+    - The sprite tab's tool buttons are always one row.
 
 - The editor's sprite and map tabs choose sprites and tiles from a **sheet
   strip** along the bottom of the tab, in place of the small panels at the

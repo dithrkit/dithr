@@ -5,7 +5,8 @@
 // measures of the font it draws in. `areas` holds the rect of every area the editor
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout. `consoleEntries` lists the
-// console panel's messages, `conflictOpen` tells whether the editor asks
+// console's messages, `consoleFollows` tells whether its list stays at the
+// newest, `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
@@ -19,7 +20,7 @@
 
 import { UNDO_MAX_SLOTS, openFile } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
-import { consoleEntries } from "../../packages/editor/src/console_panel.js";
+import { consoleEntries, consoleFollows } from "../../packages/editor/src/console_panel.js";
 import {
     currentLevelFile,
     engineLevelName,
@@ -78,6 +79,7 @@ Object.assign(globalThis, {
     toolbar,
     hints,
     consoleEntries,
+    consoleFollows,
     conflictOpen,
     newColorsOpen,
     openFile,

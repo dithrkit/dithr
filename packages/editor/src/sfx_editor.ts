@@ -32,7 +32,6 @@ import {
     UI_RED,
     UI_WHITE,
     UI_YELLOW,
-    FOOT_H,
     textMid,
     CAP_TOP,
     CAP_H,
@@ -118,7 +117,7 @@ function speedX(controls: DithrRect): number {
 }
 
 function sfxShell() {
-    return tabLayout('sfx', FOOT_H, () => ({
+    return tabLayout('sfx', () => ({
         dir: 'row',
         children: [
             {
@@ -597,7 +596,7 @@ export function updateSfxEditor(_dt: number) {
     }
 
     // ── Save to disk (Ctrl+S) ──
-    if (ctrl && !shift && key.btnp(key.S)) {
+    if ((ctrl && !shift && key.btnp(key.S)) || command('save')) {
         saveSfxToDisk();
         return;
     }
