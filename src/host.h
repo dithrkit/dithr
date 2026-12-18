@@ -119,9 +119,9 @@ typedef struct dtr_host {
     char             **changed;      /**< Paths changed on disk the editor has not taken */
     int32_t            changed_count;
     int32_t            changed_cap;
-    int32_t            ui_scale;      /**< The editor's chosen UI scale; 0 = automatic */
-    int32_t            ui_scale_auto; /**< The automatic scale, from the display */
-    int32_t            ui_scale_now;  /**< Window pixels per editor pixel now */
+    float              ui_scale;      /**< The editor's chosen UI scale; 0 = automatic */
+    float              ui_scale_auto; /**< The scale the window opens at, from the display */
+    float              ui_scale_now;  /**< Window pixels per editor pixel now */
     bool               refit;         /**< Fit the editor's screen again next frame */
 #endif
     bool expand_due; /**< Size expanding screens before the next frame: a cart resized mid-frame */
@@ -129,8 +129,8 @@ typedef struct dtr_host {
 
 #if DEV_BUILD
 /** \brief          The editor's smallest screen, in editor pixels; also its size at scale 1 */
-#define DTR_HOST_EDITOR_MIN_W 800
-#define DTR_HOST_EDITOR_MIN_H 450
+#define DTR_HOST_EDITOR_MIN_W 960
+#define DTR_HOST_EDITOR_MIN_H 500
 
 /** \brief          The largest UI scale */
 #define DTR_HOST_MAX_UI_SCALE 8
@@ -331,46 +331,57 @@ JSValue dtr_host_take_changes(dtr_host_t *host, JSContext *ctx);
 void dtr_host_wrote(dtr_host_t *host, const dtr_console_t *con, const char *path);
 
 /**
- * \brief           The UI scale that shows the editor at its default size on a display
+ * \brief           The UI scale the editor's window opens at on a display
  *
- * The largest whole number at which DTR_HOST_EDITOR_MIN_W by
- * DTR_HOST_EDITOR_MIN_H editor pixels fit the display's usable area, from 1
- * to DTR_HOST_MAX_UI_SCALE. Pure.
+ * The largest at which DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor
+ * pixels fit the display's usable area: a whole number from 2 to
+ * DTR_HOST_MAX_UI_SCALE, or below 2 a quarter step (1, 1.25, 1.5 or 1.75).
+ * Pure.
  *
  * \param[in]       usable_w: The display's usable width, in physical pixels
  * \param[in]       usable_h: The display's usable height, in physical pixels
  */
-int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h);
+float dtr_host_auto_ui_scale(float usable_w, float usable_h);
 
 /**
  * \brief           The editor's screen size for a window, and the scale it shows at
  *
- * The scale is \p scale, or less when the window is too small for the
- * smallest screen at it, or more when the screen would be larger than the
- * renderer's largest texture. The screen fills the window at that scale and
- * is never smaller than DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H. Pure.
+ * The scale is \p scale when the smallest screen fits the window at it.
+ * Otherwise, and when \p scale is 0, the window chooses: the largest whole
+ * scale that fits when 2 or more fits, and below that the fraction at which
+ * the smallest screen fills the window, never less than 1. The scale is more
+ * when the screen would be larger than the renderer's largest texture. The
+ * screen fills the window at that scale and is never smaller than
+ * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H. Pure.
  *
  * \param[in]       out_w: The window's width, in physical pixels
  * \param[in]       out_h: The window's height, in physical pixels
- * \param[in]       scale: The UI scale wanted, 1 or more
+ * \param[in]       scale: The UI scale wanted, 1 or more; 0 for automatic
  * \param[in]       max_size: The largest texture side; 0 for no limit
  * \param[out]      width: The editor's screen width, in editor pixels
  * \param[out]      height: The editor's screen height, in editor pixels
  * \return          The scale it shows at
  */
-int32_t dtr_host_fit_editor(int32_t  out_w,
-                            int32_t  out_h,
-                            int32_t  scale,
-                            int32_t  max_size,
-                            int32_t *width,
-                            int32_t *height);
+float dtr_host_fit_editor(int32_t  out_w,
+                          int32_t  out_h,
+                          float    scale,
+                          int32_t  max_size,
+                          int32_t *width,
+                          int32_t *height);
+
+/**
+ * \brief           Whether a UI scale can be chosen (pure)
+ * \param[in]       scale: A whole number from 1 to DTR_HOST_MAX_UI_SCALE, or
+ *                  1.25, 1.5 or 1.75, or 0 for automatic
+ */
+bool dtr_host_valid_ui_scale(float scale);
 
 /**
  * \brief           Choose the editor's UI scale; it applies from the next frame
- * \param[in]       scale: 1 to DTR_HOST_MAX_UI_SCALE, or 0 for automatic
+ * \param[in]       scale: One that dtr_host_valid_ui_scale accepts
  * \return          false for any other value
  */
-bool dtr_host_set_ui_scale(dtr_host_t *host, int32_t scale);
+bool dtr_host_set_ui_scale(dtr_host_t *host, float scale);
 #endif
 
 /**
@@ -486,12 +497,16 @@ int32_t dtr_host_fit_expand(int32_t  out_w,
  * \param[in]       height: Program screen height
  * \param[in]       px_x: Physical pixels per main-program pixel, across
  * \param[in]       px_y: Physical pixels per main-program pixel, down
+ * \param[in]       off_x: Where the main program's screen starts, in physical pixels, across
+ * \param[in]       off_y: Where the main program's screen starts, in physical pixels, down
  */
 void dtr_host_layout_view(dtr_host_view_t *view,
                           int32_t          width,
                           int32_t          height,
                           float            px_x,
-                          float            px_y);
+                          float            px_y,
+                          float            off_x,
+                          float            off_y);
 
 /**
  * \brief           Whether a program's frame is due (pure; used by dtr_host_iterate)

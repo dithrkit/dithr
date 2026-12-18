@@ -22,6 +22,24 @@
 
 ### Changed
 
+- The editor's smallest screen is **960×500** editor pixels, up from 800×450,
+  and its window opens at that size times the UI scale. This is the first step
+  of the editor redesign (`docs/editor-redesign-design.md`): the tabs have 160
+  more pixels across and 50 more down.
+- The editor's **UI scale can be a fraction below 2×**. A window with no room
+  for the 960×500 screen at 2× used to drop to 1×, with small text on a 1080p
+  monitor. It now shows that screen at the fraction that fills the window,
+  1.6× in a 1536×800 window, with the edges of its pixels smoothed. With room
+  for 2× or more nothing changes: whole pixels, and a larger window gives the
+  editor more room.
+    - The UI scale setting, and `Ctrl+Shift+=` and `Ctrl+Shift+-`, step
+      through 1×, 1.25×, 1.5×, 1.75× and the whole numbers from 2×. A chosen
+      1× still gives the most room.
+    - The window leaves room for its title bar when it opens, where the
+      system reports the bar's size.
+    - The game in its panel keeps a whole number of window pixels for each
+      game pixel at any UI scale.
+
 - The editor's sprite and map tabs choose sprites and tiles from a **sheet
   strip** along the bottom of the tab, in place of the small panels at the
   side. It shows the sheet in its own columns, so a sprite of several tiles
