@@ -548,7 +548,7 @@ function drawEditorScreen(): void {
     if (st.activeTab === TAB_GAME) {
         drawGameTab(covered);
     } else if (st.activeTab === TAB_SPRITES) {
-        drawSpriteEditor();
+        drawSpriteEditor(covered);
     } else if (st.activeTab === TAB_MAP) {
         drawMapEditor();
     } else if (st.activeTab === TAB_SFX) {

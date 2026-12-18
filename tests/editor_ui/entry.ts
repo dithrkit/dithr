@@ -44,7 +44,7 @@ import * as fileOps from "../../packages/editor/src/file_ops.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
-import { palGrid } from "../../packages/editor/src/sprite_editor.js";
+import { palGrid } from "../../packages/editor/src/sprite_layout.js";
 import { st } from "../../packages/editor/src/state.js";
 import * as toolbar from "../../packages/editor/src/toolbar.js";
 import * as uikit from "../../packages/editor/src/uikit/index.js";

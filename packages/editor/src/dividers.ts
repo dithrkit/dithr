@@ -1,7 +1,7 @@
 // ─── Dividers ────────────────────────────────────────────────────────────────
 //
-// Two dividers can be dragged: the top edge of the sheet strip in the sprite
-// and map tabs (sheet_strip.ts), and the top edge of the panel (panel.ts) on
+// Two dividers can be dragged: the top edge of the sheet strip in the map
+// tab (sheet_strip.ts), and the top edge of the panel (panel.ts) on
 // every tab. Each keeps what is on both sides at its smallest size or more. A
 // double click puts it back where it starts; the strip's zoom goes back with
 // it. Where each was left is a setting of the project's, kept in
@@ -12,7 +12,7 @@
 
 import { st } from './state.js';
 import { hint } from './hint.js';
-import { DIVIDER_GRAB, TAB_MAP, TAB_SPRITES, UI_LIGHT_GREY } from './config.js';
+import { DIVIDER_GRAB, TAB_MAP, UI_LIGHT_GREY } from './config.js';
 import { panelHeightFor, panelRect } from './layout.js';
 import { questionOpen } from './settings_screen.js';
 import { stripHeight, stripRect } from './sheet_strip.js';
@@ -27,9 +27,8 @@ let panelLit = false;
 
 /** Does the tab that shows have the sheet strip? */
 function hasStrip(): boolean {
-    const tab = st.activeTab === TAB_SPRITES || st.activeTab === TAB_MAP;
     // The sheet view is the strip alone: there is nothing to divide it from
-    return tab && !st.settingsOpen && !st.sheetView;
+    return st.activeTab === TAB_MAP && !st.settingsOpen && !st.sheetView;
 }
 
 /** The rect of the divider that the mouse can grab; empty where the strip does not show. */

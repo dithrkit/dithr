@@ -490,6 +490,19 @@ The editor's screen is its shell around the tab shown
   about a change on disk waiting (`hasConflict`) is not replaced in, and
   nor is a line longer than what is searched of one (`LINE_MOST`).
   Mod+G's prompt for a line is `goto.ts`, on the tab's footer.
+- **The sprite tab** is panes: PALETTE, the CANVAS, SHEET over SPRITE, and
+  ANIMATION and PREVIEW along the foot. `sprite_layout.ts` has their rects,
+  and what gives way when the panel is dragged up over them: the animation
+  folds, then SPRITE goes. `sprite_panes.ts` and `sprite_anim.ts` draw them
+  with the control kit, and give back what a press asks for;
+  `sprite_editor.ts` has the canvas with its tools, the undo history, and
+  does what they ask. While a number is typed into a pane, or its menu is
+  open, the tab's keys and the canvas's presses are off. The block of tiles
+  chosen is always whole on the sheet (`fitBlock`), and a flag is set on all
+  of it. Which sprites are an animation's frames, and the order they play in,
+  is `sprite_frames.ts`, which knows nothing of the editor and is tested by
+  `tests/js/test_sprite_frames.js`. The sheet is drawn and pressed by
+  `sheet_strip.ts` in the SHEET pane as in the map tab's strip.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
@@ -497,6 +510,7 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [a new file's name](editor-redesign/code-2.png),
 [the SEARCH pane](editor-redesign/code-4.png),
 [replacing in it](editor-redesign/code-5.png),
+[the sprite tab](editor-redesign/sprites-1.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
@@ -605,11 +619,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                                                                           | Where                                                                                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, the sheet strip's divider, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's column folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                                                                                     | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                                                                             | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                                                                                                                                            | Where                                                                                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, the map tab's sheet strip, the sheet's zoom, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's column folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                                                                                                                                                                      | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                                                                                                                                              | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder

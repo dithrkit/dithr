@@ -5,7 +5,7 @@
 // number lets you type one: Enter keeps it, Esc puts the old one back.
 
 import { Changed, Icon } from './button.js';
-import { ControlOpts, control, focus, setFocus } from './core.js';
+import { ControlOpts, appeared, control, focus, setFocus } from './core.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -17,6 +17,12 @@ export interface StepperOpts extends ControlOpts {
     step?: number;
     /** Steps in a press with Shift held. Default 10. */
     big?: number;
+    /**
+     * Where a press goes from a number, for steps that are not all as long:
+     * `steps` is 1 or -1, or `big` either way with Shift. A number typed is
+     * then only kept within the limits, and `step` is not used.
+     */
+    move?: (value: number, steps: number) => number;
     /** Text after the number, such as `px`. */
     unit?: string;
 }
@@ -54,7 +60,7 @@ export function stepperW(chars: number, unit = ''): number {
 
 /** A number brought onto one of a stepper's steps and within its limits. */
 function settle(value: number, opts: StepperOpts): number {
-    const step = opts.step ?? 1;
+    const step = opts.move ? 1 : (opts.step ?? 1);
     const onStep = opts.min + Math.round((value - opts.min) / step) * step;
     return Math.max(opts.min, Math.min(opts.max, onStep));
 }
@@ -112,14 +118,21 @@ export function stepper(
     const minus = { x: rect.x, y: rect.y, w: size.ctrl, h: rect.h };
     const plus = { x: rect.x + rect.w - unitW - size.ctrl, y: rect.y, w: size.ctrl, h: rect.h };
     const field = { x: minus.x + minus.w, y: rect.y, w: plus.x - minus.x - minus.w, h: rect.h };
-    const by =
-        (opts.step ?? 1) * (key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? (opts.big ?? 10) : 1);
+    const big = key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? (opts.big ?? 10) : 1;
     const midY = textMid(rect.y, rect.h);
     let next = value;
 
-    next -= by * stepButton(`${id}:minus`, minus, MINUS, opts, value <= opts.min);
-    next += by * stepButton(`${id}:plus`, plus, PLUS, opts, value >= opts.max);
+    let steps = -big * stepButton(`${id}:minus`, minus, MINUS, opts, value <= opts.min);
+    steps += big * stepButton(`${id}:plus`, plus, PLUS, opts, value >= opts.max);
+    if (steps !== 0) {
+        next = opts.move ? opts.move(value, steps) : value + steps * (opts.step ?? 1);
+    }
 
+    if (appeared(valueId)) {
+        // It was off the screen: what was typed before that is dropped
+        if (typingId === valueId) typingId = '';
+        if (leftId === valueId) leftId = '';
+    }
     const res = control(valueId, field, opts);
     if (leftId === valueId) {
         // Another stepper took the keys from this one: what was typed is kept
@@ -136,6 +149,8 @@ export function stepper(
         typed = String(value);
         caret = typed.length;
     }
+    // Something lies over it now: the keys are no longer its own
+    if (opts.disabled && focus() === valueId) setFocus(null);
     if (focus() === valueId && typingId === valueId) {
         const edit = ui.textField(typed, {
             caret,

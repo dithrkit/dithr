@@ -609,6 +609,50 @@ var R = ui.rect(10, 10, 60, 14);
     click(145, 12, scene);
     assertEq(value, 32);
     keysDown = {};
+
+    // Steps that are not all as long: the caller says where a press goes, and
+    // a number typed is only kept within the limits
+    opts = {
+        min: 0,
+        max: 40,
+        big: 3,
+        move: function (from, steps) {
+            return from + steps * steps * steps;
+        },
+    };
+    value = 5;
+    click(102, 12, scene);
+    assertEq(value, 4);
+    keysDown[key.RSHIFT] = true;
+    click(145, 12, scene);
+    assertEq(value, 31);
+    click(145, 12, scene);
+    assertEq(value, 40, "the limits hold");
+    keysDown = {};
+    click(120, 12, scene);
+    typing.push({ clear: true, text: "17", enter: true });
+    frame(scene);
+    assertEq(value, 17);
+
+    // Something lies over it while a number is typed: the number is kept, and the keys let go
+    click(120, 12, scene);
+    typing.push({ clear: true, text: "21" });
+    frame(scene);
+    opts.disabled = true;
+    frame(scene);
+    assertEq(kit.focus(), null);
+    assertEq(value, 21);
+    opts.disabled = false;
+
+    // It is off the screen for a while: what was typed into it is dropped
+    click(120, 12, scene);
+    typing.push({ clear: true, text: "9" });
+    frame(scene);
+    frame(function () {});
+    frame(function () {});
+    frame(scene);
+    assertEq(value, 21);
+    assertEq(kit.focus(), null);
 })();
 
 // ─── Slider ──────────────────────────────────────────────────────────────────

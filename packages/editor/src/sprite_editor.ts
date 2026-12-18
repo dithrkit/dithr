@@ -1,11 +1,9 @@
 // ─── Sprite editor ───────────────────────────────────────────────────────────
 //
-// Layout:
-//   Row 0        : tab bar (shared drawTabBar)
-//   Left panel   : palette, the current colour, the sprite's number, flags and preview
-//   Right panel  : zoomed pixel canvas for selected sprite
-//   Bottom strip : the sprite sheet, to choose a sprite from (sheet_strip.ts)
-//
+// PALETTE at the left, the CANVAS, the SHEET and the SPRITE at the right,
+// ANIMATION and PREVIEW along the foot: sprite_layout.ts has their rects,
+// sprite_panes.ts and sprite_anim.ts draw them. Here are the canvas and its
+// tools, the undo history, and everything that changes the sheet.
 
 import { writeText } from './fileio.js';
 import { drawStatus, hint, hintOver } from './hint.js';
@@ -15,59 +13,28 @@ import { pushAsset } from './live.js';
 import {
     CW,
     CH,
-    TAB_H,
     FG,
     GUTFG,
     FOOTBG,
     FOOTFG,
     GRIDC,
-    PANELBG,
-    SEPC,
     UI_BLACK,
-    UI_BLUE,
-    UI_DARK_PURPLE,
     UI_GREEN,
     UI_ORANGE,
-    UI_PINK,
     UI_RED,
-    UI_WHITE,
-    UI_YELLOW,
     TABHOV,
     UI_LIGHT_GREY,
-    BG,
     textMid,
-    FOOT_H,
     CAP_TOP,
     CAP_H,
 } from './config.js';
 import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { refuseSave } from './unloaded.js';
 import { DIGITS, printPrompt, promptField } from './prompt.js';
-import {
-    screenLayout,
-    screenRect,
-    footNode,
-    inRect,
-    fillRect,
-    beginContent,
-    endContent,
-    clipRect,
-    cellList,
-    cellSpan,
-    scrollCells,
-} from './layout.js';
+import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
 import type { Shell } from './layout.js';
 import { command } from './commands.js';
-import {
-    ICONS,
-    TOOL_BTN,
-    drawStepper,
-    drawToolbar,
-    stepperW,
-    toolbarSize,
-    updateStepper,
-    updateToolbar,
-} from './toolbar.js';
+import { ICONS, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
 import type { Toolbar } from './toolbar.js';
 import {
     closeSheetView,
@@ -81,12 +48,28 @@ import {
     viewScroll,
     outlineInStrip,
     showInStrip,
-    stripHeight,
-    stripKey,
-    stripNode,
     updateStrip,
 } from './sheet_strip.js';
 import type { StripScroll } from './sheet_strip.js';
+import {
+    drawAnimation,
+    drawPreview,
+    fitAnim,
+    setAnimEnd,
+    stepAnim,
+    toggleAnim,
+} from './sprite_anim.js';
+import { fitBlock, nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
+import { blocks, paletteView, spriteShell } from './sprite_layout.js';
+import {
+    blockSprites,
+    drawPalettePane,
+    drawSheetPane,
+    drawSpritePane,
+    scrollPalette,
+    showColour,
+    swatchAt,
+} from './sprite_panes.js';
 import { createHistory, record, commit, undo, redo } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 import {
@@ -98,12 +81,16 @@ import {
     renumber,
     setColor,
 } from './palette.js';
+import * as kit from './uikit/index.js';
 
 // ─── Sprite op type ──────────────────────────────────────────────────────────
 
+/** A pixel of the sheet changed from one colour to another; or a flag set or cleared. */
 interface SpriteOp {
     x: number;
     y: number;
+    /** The op is of this flag: `x` is the sprite, `prev` and `next` are 0 or 1. */
+    flag?: number;
     prev: number;
     next: number;
 }
@@ -113,7 +100,7 @@ interface SpriteOp {
 /** The tools, in the order of their numbers, by the id of their buttons. */
 const SPR_TOOL_IDS = ['pen', 'eraser', 'fill', 'rect', 'line', 'circle', 'select'];
 
-/** The tool buttons along the bottom of the canvas: tools, switches, changes to the sprite, the rest. */
+/** The tool buttons along the bottom of the canvas: the tools, then the switches. */
 const SPR_BAR: Toolbar = [
     { id: 'pen', icon: ICONS.pen, tip: 'Pen (B)' },
     { id: 'eraser', icon: ICONS.eraser, tip: 'Eraser (E)' },
@@ -127,13 +114,6 @@ const SPR_BAR: Toolbar = [
     { id: 'dither', icon: ICONS.dither, tip: 'Dither pattern (D)' },
     { id: 'mirrorX', icon: ICONS.mirrorX, tip: 'Mirror left and right (Shift+X)' },
     { id: 'mirrorY', icon: ICONS.mirrorY, tip: 'Mirror up and down (Shift+Y)' },
-    null,
-    { id: 'flipH', icon: ICONS.flipH, tip: 'Flip left to right (Shift+H)' },
-    { id: 'flipV', icon: ICONS.flipV, tip: 'Flip top to bottom (Shift+V)' },
-    { id: 'rotate', icon: ICONS.rotate, tip: 'Rotate (Shift+R)' },
-    null,
-    { id: 'size', icon: ICONS.size, tip: 'Sprite size (M)' },
-    { id: 'play', icon: ICONS.play, tip: 'Play animation (P)' },
 ];
 
 /** The tool buttons' rect: centred along the bottom of the canvas, in two rows when it is narrow. */
@@ -153,75 +133,8 @@ function toolLit(id: string): boolean {
     if (id === 'dither') return st.sprDither > 0;
     if (id === 'mirrorX') return st.sprMirrorX;
     if (id === 'mirrorY') return st.sprMirrorY;
-    if (id === 'play') return st.sprAnimPlay;
     return SPR_TOOL_IDS[st.sprTool] === id;
 }
-
-const SPR_SIDE_W = 160; // width of the left panel
-
-/** Height of a row of the left panel: buttons, with text beside them. */
-const PANEL_ROW_H = TOOL_BTN + 4;
-
-/** The palette's grids, the largest swatch first: swatches a row, and a swatch's side. */
-const PAL_GRIDS = [
-    { cols: 4, cell: 40 },
-    { cols: 8, cell: 20 },
-    { cols: 16, cell: 10 },
-];
-
-/** How many times its size the preview shows the sprite: 4x for 8 pixels, 48 pixels at most. */
-function previewScale(): number {
-    const { tw, th } = canvasTileSize();
-    return clamp(Math.floor(48 / Math.max(tw, th)), 1, 4);
-}
-
-/** The height the left panel has below its palette: its three rows and the preview. */
-function belowPalH(): number {
-    return 3 * PANEL_ROW_H + 6 + canvasTileSize().th * previewScale() + CH + 5;
-}
-
-/**
- * The palette's grid: the largest swatch at which every colour shows in the
- * room the panel has, so that a small palette fills the panel and a large one
- * is still whole. A palette too large for its room scrolls at the smallest.
- */
-export function palGrid(): { cols: number; cell: number } {
-    const sideH = screenRect().h - (TAB_H + 1) - stripHeight() - FOOT_H;
-    const room = sideH - belowPalH();
-    const size = dev.paletteSize();
-    for (const grid of PAL_GRIDS) {
-        if (Math.ceil(size / grid.cols) * grid.cell <= room) return grid;
-    }
-    return PAL_GRIDS[PAL_GRIDS.length - 1];
-}
-
-/** The colour's number is written on its swatch in black or white, whichever shows. */
-function inkOn(rgb: number): number {
-    const lum = ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
-    return lum > 128000 ? UI_BLACK : FG;
-}
-
-/** The colour of each flag's button while the flag is set. */
-const FLAG_COLS = [
-    UI_RED,
-    UI_ORANGE,
-    UI_YELLOW,
-    UI_GREEN,
-    UI_BLUE,
-    UI_DARK_PURPLE,
-    UI_PINK,
-    UI_WHITE,
-];
-
-/** The buttons of the current colour's row. */
-const COLOUR_BAR: Toolbar = [
-    { id: 'edit', icon: ICONS.hash, tip: 'Edit the colour' },
-    { id: 'add', icon: ICONS.plus, tip: 'Add a colour' },
-    { id: 'remove', icon: ICONS.bin, tip: 'Remove the colour' },
-];
-
-/** What the tips of the sprite number's buttons say. */
-const SPRITE_TIPS = { less: 'Sprite before (Left)', more: 'Next sprite (Right)' };
 
 /** Set after the colour chosen changes, for the palette to scroll to it once it is laid out. */
 let revealColour = false;
@@ -340,6 +253,45 @@ export function settleSprites(): void {
     st.sprSelDrag = null;
     liftSource = null;
     if (sprHist.pending.length > 0) sprCommit();
+}
+
+/** Take an op of the history back; gives the op that puts it in again. */
+function revertOp(op: SpriteOp): SpriteOp {
+    if (op.flag === undefined) {
+        gfx.sset(op.x, op.y, op.prev);
+        st.sprDirty = true;
+    } else {
+        writeFlag(op.x, op.flag, op.prev);
+        st.flagsDirty = true;
+    }
+    return { ...op, prev: op.next, next: op.prev };
+}
+
+/** Give the game the sheet and the flags as an undo or a redo left them. */
+function pushEdited(): void {
+    if (st.sprDirty) pushAsset('sheet');
+    if (st.flagsDirty) pushAsset('flags');
+}
+
+/** Set one flag of a sprite to 0 or 1. */
+function writeFlag(index: number, flag: number, value: number): void {
+    const others = gfx.fget(index) & ~(1 << flag);
+    gfx.fset(index, others | (value << flag));
+}
+
+/** Set or clear a flag on every sprite of the block chosen. */
+function setFlag(flag: number, on: boolean): void {
+    settleSprites();
+    for (const x of blockSprites()) {
+        const prev = (gfx.fget(x) >> flag) & 1;
+        const next = on ? 1 : 0;
+        if (prev === next) continue;
+        record(sprHist, { x, y: 0, flag, prev, next });
+        writeFlag(x, flag, next);
+    }
+    commit(sprHist);
+    st.flagsDirty = true;
+    pushAsset('flags');
 }
 
 function sprCommit() {
@@ -481,15 +433,52 @@ function selBase(sheetCols: number) {
     return { x: selCol * tileW(), y: selRow * tileH() };
 }
 
-// ─── Shell layout ────────────────────────────────────────────────────────────
-//
-// The fixed panels of the tab: the left column, the drawing canvas beside
-// it, the sheet strip below both and the footer. The left column holds the
-// palette (`pal`), which shows whole rows and scrolls, the current colour's
-// row (`colour`), the sprite's number (`spriteRow`) and flags (`flagsRow`),
-// and the `preview` of the selection with the animation preview
-// (`animPreview`) beside it while an animation plays. The tool buttons lie
-// along the bottom of the canvas (`toolsRect`).
+// ─── The sprite chosen ───────────────────────────────────────────────────────
+
+/** Forget the selection and the shapes begun on the canvas, which is to show something else. */
+function clearMarks(): void {
+    st.sprSelRect = null;
+    st.sprSelAnchor = null;
+    st.sprRectAnchor = null;
+    st.sprLineAnchor = null;
+    st.sprCircAnchor = null;
+}
+
+/** Choose the block of sprites at `index`, kept on the sheet, and show it there. */
+function chooseSprite(index: number): void {
+    const next = fitBlock(index, blocks());
+    if (next !== st.sprSel) {
+        settleSprites();
+        clearMarks();
+        st.sprSel = next;
+    }
+    showSelected(spriteShell());
+}
+
+/** Choose how many tiles a block is across and down. */
+function setBlock(w: number, h: number): void {
+    const wide = clamp(w, 1, Math.max(1, stripCols()));
+    const tall = clamp(h, 1, Math.max(1, stripRows()));
+    if (wide === st.sprSizeW && tall === st.sprSizeH) return;
+    settleSprites();
+    clearMarks();
+    st.sprSizeW = wide;
+    st.sprSizeH = tall;
+    st.sprSel = fitBlock(st.sprSel, blocks());
+    fitAnim();
+    // The canvas fits the new block
+    st.sprZoom = 0;
+    st.sprPanX = 0;
+    st.sprPanY = 0;
+    showSelected(spriteShell());
+}
+
+/** Keep what is chosen on the sheet, which may have been loaded again smaller. */
+function fitToSheet(): void {
+    setBlock(st.sprSizeW, st.sprSizeH);
+    if (fitBlock(st.sprSel, blocks()) !== st.sprSel) chooseSprite(st.sprSel);
+    fitAnim();
+}
 
 /** Where the sprite tab has scrolled the sheet strip to, read from and written back to the state. */
 function stripScroll(): StripScroll {
@@ -516,11 +505,9 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     const idx = (gy - (gy % st.sprSizeH)) * cols + (gx - (gx % st.sprSizeW));
     if (idx !== st.sprSel) {
         settleSprites();
-        st.sprRectAnchor = null;
-        st.sprLineAnchor = null;
-        st.sprCircAnchor = null;
+        clearMarks();
+        st.sprSel = idx;
     }
-    st.sprSel = idx;
     return true;
 }
 
@@ -531,60 +518,10 @@ function showSelected(shell: Shell): void {
     keepStripScroll(scroll);
 }
 
-function shellLayout() {
-    const { tw, th } = canvasTileSize();
-    const prevW = tw * previewScale();
-    const prevH = th * previewScale();
-    const anim = st.sprAnimPlay && st.sprAnimFrom < st.sprAnimTo;
-    const grid = palGrid();
-    const palRows = Math.ceil(dev.paletteSize() / grid.cols);
-    const key = `sprites:${prevW}x${prevH}:${anim}:${palRows}x${grid.cell}:${stripKey()}`;
-    return screenLayout(key, () => ({
-        dir: 'col',
-        children: [
-            { id: 'tabs', h: TAB_H + 1 }, // tab bar + 1px separator
-            {
-                dir: 'row',
-                grow: 1,
-                children: [
-                    {
-                        dir: 'col',
-                        w: SPR_SIDE_W,
-                        children: [
-                            {
-                                ...cellList('pal', 'col', palRows, grid.cell),
-                                basis: 0,
-                                grow: 1,
-                                maxH: palRows * grid.cell,
-                            },
-                            { id: 'colour', h: PANEL_ROW_H },
-                            { id: 'spriteRow', h: PANEL_ROW_H },
-                            { id: 'flagsRow', h: PANEL_ROW_H },
-                            {
-                                dir: 'row',
-                                pad: [6, 0, 0, 2],
-                                gap: 6,
-                                children: [
-                                    { id: 'preview', w: prevW, h: prevH },
-                                    { id: 'animPreview', w: prevW, h: prevH, hidden: !anim },
-                                ],
-                            },
-                        ],
-                    },
-                    { id: 'divider', w: 2 },
-                    { id: 'canvas', grow: 1 },
-                ],
-            },
-            stripNode(),
-            footNode(),
-        ],
-    }));
-}
-
 // ─── Shared layout computation ───────────────────────────────────────────────
 
 function computeLayout() {
-    const { pal, canvas } = shellLayout();
+    const { canvas } = spriteShell();
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     const sheetCols = Math.floor(sw / tileW());
@@ -601,8 +538,6 @@ function computeLayout() {
     const canvasOx = canvas.x + Math.floor((canvas.w - canvasPixW) / 2) + st.sprPanX;
     const canvasOy = canvas.y + Math.floor((roomH - canvasPixH) / 2) + st.sprPanY;
 
-    const { vis: palVisRows, max: palMaxScroll } = cellSpan(pal, 'col', palGrid().cell);
-
     return {
         sw,
         sh,
@@ -617,8 +552,6 @@ function computeLayout() {
         canvasPixH,
         canvasOx,
         canvasOy,
-        palVisRows,
-        palMaxScroll,
     };
 }
 
@@ -858,38 +791,8 @@ export function saveSpritesToDisk(quiet = false) {
 
 // ─── Palette editing ─────────────────────────────────────────────────────────
 //
-// Below the palette, the current colour's row: its swatch, number and RGB
-// value, and three buttons: one to type a new value, one that adds a colour
-// and one that removes this one, asking which colour takes its place.
-
-/** The current colour's row: its swatch, where its text starts and where its buttons are. */
-function colourRow(row: DithrRect) {
-    const swatch = { x: row.x + 3, y: row.y + 4, w: TOOL_BTN - 4, h: TOOL_BTN - 4 };
-    const bar = { x: row.x + row.w - toolbarSize(COLOUR_BAR).w - 2, y: row.y + 2 };
-    return { swatch, textX: swatch.x + swatch.w + 5, textY: textMid(row.y, row.h), bar };
-}
-
-/** Width of a flag's button with the pixel after it. */
-const FLAG_W = TOOL_BTN - 1;
-
-/** The eight flag buttons, at the right of their row. */
-function flagsRect(row: DithrRect): DithrRect {
-    return ui.rect(row.x + row.w - 8 * FLAG_W - 1, row.y + 2, 8 * FLAG_W, TOOL_BTN);
-}
-
-/** How many characters the sprite's number takes, and where its buttons are in their row. */
-function spriteStepper(row: DithrRect, sprCount: number) {
-    const chars = Math.max(3, `${sprCount - 1}`.length);
-    return { chars, x: row.x + row.w - stepperW(chars) - 2, y: row.y + 2 };
-}
-
-/** Show colour col in the palette, scrolling it into view. */
-function showColor(col: number, palVisRows: number, palMaxScroll: number) {
-    const row = Math.floor(col / palGrid().cols);
-    if (row < st.sprPalScrollY || row >= st.sprPalScrollY + palVisRows) {
-        st.sprPalScrollY = clamp(row, 0, palMaxScroll);
-    }
-}
+// PALETTE's buttons: one types a new value for the colour chosen, one adds a
+// colour, and its menu removes this one, asking which takes its place.
 
 /** Add a copy of the current colour to the palette, and open it to edit at once. */
 function addColourCopy() {
@@ -933,6 +836,7 @@ function confirmColorRemove() {
     const map = (col: number) => renumber(col, index, replacement);
     for (const stroke of [...sprHist.undoStack, ...sprHist.redoStack, sprHist.pending]) {
         for (const op of stroke) {
+            if (op.flag !== undefined) continue;
             op.prev = map(op.prev);
             op.next = map(op.next);
         }
@@ -961,7 +865,7 @@ function updateColorEdit() {
 }
 
 /** The remove question: a palette click picks the replacement; Enter removes, Escape cancels. */
-function updateColorRemove(pal: DithrUiRect) {
+function updateColorRemove(shell: Shell) {
     const rm = st.sprPalRemove!;
     const size = dev.paletteSize();
     // The palette changed on disk under the question
@@ -969,16 +873,11 @@ function updateColorRemove(pal: DithrUiRect) {
         st.sprPalRemove = null;
         return;
     }
-    const grid = palGrid();
-    const swatch = ui.cell(pal, grid.cell, {
-        firstRow: st.sprPalScrollY,
-        cols: grid.cols,
-        count: size,
-    });
-    if (ui.press('sprPal', pal).pressed && swatch && swatch.index !== rm.index) {
-        rm.replacement = swatch.index;
+    const picked = swatchAt(shell);
+    if (ui.press('sprPal', paletteView(shell).pal).pressed && picked !== null) {
+        if (picked !== rm.index) rm.replacement = picked;
     }
-    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', grid.cell, st.sprPalScrollY);
+    scrollPalette(shell);
     if (key.btnp(key.ESCAPE)) st.sprPalRemove = null;
     else if (key.btnp(key.ENTER)) confirmColorRemove();
 }
@@ -992,7 +891,7 @@ function renumberNote(idx: number, size: number): string {
 }
 
 /** The remove question, centred on the canvas. */
-function drawColorRemove(canvas: DithrRect) {
+function drawColorRemove(canvas: DithrRect, covered: boolean) {
     const rm = st.sprPalRemove;
     if (!rm) return;
     const lines = [
@@ -1033,6 +932,12 @@ function drawColorRemove(canvas: DithrRect) {
     const removeRect = ui.rect(tx, by - 1, removeText.length * CW, CH + 1);
     const cancelW = cancelText.length * CW;
     const cancelRect = ui.rect(box.x + box.w - CW - 2 - cancelW, by - 1, cancelW, CH + 1);
+    // What lies over the tab has the mouse
+    if (covered) {
+        gfx.print(removeText, removeRect.x, by, FG);
+        gfx.print(cancelText, cancelRect.x, by, FG);
+        return;
+    }
     const removeBtn = ui.press('sprPalRemoveOk', removeRect);
     const cancelBtn = ui.press('sprPalRemoveCancel', cancelRect);
     if (removeBtn.hover) fillRect(removeRect, TABHOV);
@@ -1046,10 +951,19 @@ function drawColorRemove(canvas: DithrRect) {
 // ─── Update ──────────────────────────────────────────────────────────────────
 
 export function updateSpriteEditor(dt: number) {
-    const shell = shellLayout();
-    const { pal, colour, spriteRow, flagsRow, canvas } = shell;
+    const shell = spriteShell();
+    const { canvas } = shell;
+    const { pal } = paletteView(shell);
     const ctrl = modKey();
+    // While a number is typed into a pane, or its menu is open, the keys are its
+    // own, and the press that ends it neither paints nor chooses a sprite
+    const menuOpen = kit.overlayOpen();
+    const busy = kit.typing() || menuOpen;
+    const tapped = (code: number) => !busy && key.btnp(code);
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+
+    fitToSheet();
+    stepAnim(dt);
 
     const mx = mouse.x();
     const my = mouse.y();
@@ -1062,7 +976,7 @@ export function updateSpriteEditor(dt: number) {
 
     // ── The sheet view (Tab): the strip alone; a sprite chosen there closes it ──
     // It is asked before the panels under it, so that its presses are its own
-    if (key.btnp(key.TAB) && !ctrl && !st.sprGoto && !st.sprPalEdit && !st.sprPalRemove) {
+    if (tapped(key.TAB) && !ctrl && !st.sprGoto && !st.sprPalEdit && !st.sprPalRemove) {
         if (sheetViewOpen()) {
             closeSheetView();
         } else {
@@ -1074,11 +988,11 @@ export function updateSpriteEditor(dt: number) {
         }
     }
     if (sheetViewOpen()) {
-        if (key.btnp(key.ESCAPE)) {
+        if (tapped(key.ESCAPE)) {
             closeSheetView();
         } else if (pickFromStrip(sheetViewShell(), viewScroll)) {
             closeSheetView();
-            showSelected(shellLayout());
+            showSelected(spriteShell());
         }
         hint('Click: choose  Tab or Esc: close');
         return;
@@ -1087,18 +1001,20 @@ export function updateSpriteEditor(dt: number) {
     // ── Tool buttons: asked before the canvas they lie on; a prompt takes them ──
     const tools = toolsRect(canvas);
     const hit =
-        st.sprGoto || st.sprPalEdit || st.sprPalRemove
+        menuOpen || st.sprGoto || st.sprPalEdit || st.sprPalRemove
             ? null
             : updateToolbar('sprTools', SPR_BAR, tools.x, tools.y, null, tools.w);
 
     // A press belongs to the panel it starts on: a stroke keeps going when the
     // pointer leaves the canvas, and a drag from another panel does not paint.
-    const draw = ui.press('sprCanvas', canvas);
-    const mBtn = draw.held;
-    const mPress = draw.pressed;
+    // Neither is a press on the remove question, which lies on the canvas
+    const asking = st.sprGoto || st.sprPalEdit || st.sprPalRemove !== null;
+    const draw = busy || asking ? null : ui.press('sprCanvas', canvas);
+    const mBtn = draw !== null && draw.held;
+    const mPress = draw !== null && draw.pressed;
 
     let sheetCols = Math.floor(sw / tileW());
-    let sprCount = sheetCols * Math.floor(sh / tileH());
+    const sprCount = sheetCols * Math.floor(sh / tileH());
 
     // ── Sprite goto input (N to open, Enter to confirm, Escape to cancel) ──
     if (st.sprGoto) {
@@ -1108,8 +1024,7 @@ export function updateSpriteEditor(dt: number) {
         if (field.submitted) {
             const n = parseInt(st.sprGotoTxt, 10);
             if (n >= 0 && n < sprCount) {
-                st.sprSel = n;
-                showSelected(shell);
+                chooseSprite(n);
             }
             st.sprGoto = false;
             st.sprGotoTxt = '';
@@ -1129,28 +1044,24 @@ export function updateSpriteEditor(dt: number) {
         st.sprPalEdit = false;
     }
     if (revealColour) {
-        const span = cellSpan(pal, 'col', palGrid().cell);
         revealColour = false;
-        st.sprPalScrollY = clamp(st.sprPalScrollY, 0, span.max);
-        showColor(st.sprCol, span.vis, span.max);
+        showColour(shell, st.sprCol);
     }
     if (st.sprPalEdit) {
         updateColorEdit();
         return;
     }
     if (st.sprPalRemove) {
-        updateColorRemove(pal);
+        updateColorRemove(shell);
         return;
     }
-    if (key.btnp(key.N) && !ctrl && !shift) {
+    if (tapped(key.N) && !ctrl && !shift) {
         st.sprGoto = true;
         st.sprGotoTxt = '';
     }
 
     const lay = computeLayout();
     sheetCols = lay.sheetCols;
-    const { sheetRows } = lay;
-    sprCount = lay.sprCount;
     const { cw } = lay;
     const { ch } = lay;
     const { autoZoom } = lay;
@@ -1162,7 +1073,7 @@ export function updateSpriteEditor(dt: number) {
 
     // ── Sheet strip: scroll, zoom, click to select a sprite ──
     const scroll = stripScroll();
-    pickFromStrip(shell, scroll);
+    if (!busy) pickFromStrip(shell, scroll);
     keepStripScroll(scroll);
 
     const base = selBase(sheetCols);
@@ -1178,14 +1089,14 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // ── Reset view (HOME key) ──
-    if (key.btnp(key.HOME) && !ctrl) {
+    if (tapped(key.HOME) && !ctrl) {
         st.sprZoom = 0;
         st.sprPanX = 0;
         st.sprPanY = 0;
     }
 
     // ── Scroll-wheel zoom (over canvas area) ──
-    if (inCanvas && wheel !== 0 && !st.sprPanning) {
+    if (inCanvas && wheel !== 0 && !st.sprPanning && !busy) {
         const oldZoom = zoom;
         const minZoom = Math.max(1, Math.floor(autoZoom / 4));
         const maxZoom = autoZoom * 4;
@@ -1210,9 +1121,10 @@ export function updateSpriteEditor(dt: number) {
     hintOver(shell.strip, `Click: choose  ${MOD_NAME}+wheel: zoom  Tab: whole sheet`);
 
     // The tool buttons lie over a sprite zoomed in past them
-    const pixel = inRect(tools, mx, my)
-        ? null
-        : ui.cell(ui.rect(canvasOx, canvasOy, canvasPixW, canvasPixH), zoom);
+    const pixel =
+        busy || inRect(tools, mx, my) || !inCanvas
+            ? null
+            : ui.cell(ui.rect(canvasOx, canvasOy, canvasPixW, canvasPixH), zoom);
     if (pixel) {
         st.sprHoverX = pixel.col;
         st.sprHoverY = pixel.row;
@@ -1261,7 +1173,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Escape cancels in-progress shape drags and pending strokes
-    if (key.btnp(key.ESCAPE)) {
+    if (tapped(key.ESCAPE)) {
         st.sprRectAnchor = null;
         st.sprLineAnchor = null;
         st.sprCircAnchor = null;
@@ -1283,34 +1195,20 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Undo (Ctrl+Z)
-    const wantUndo = (ctrl && key.btnp(key.Z) && !shift) || command('undo');
-    const wantRedo = (ctrl && (key.btnp(key.Y) || (shift && key.btnp(key.Z)))) || command('redo');
+    const wantUndo = (ctrl && tapped(key.Z) && !shift) || command('undo');
+    const wantRedo = (ctrl && (tapped(key.Y) || (shift && tapped(key.Z)))) || command('redo');
     if (wantUndo && st.sprSelFloat) {
         cancelFloat();
     } else if (wantUndo) {
-        const undone = undo(sprHist, (op) => {
-            gfx.sset(op.x, op.y, op.prev);
-            return { x: op.x, y: op.y, prev: op.next, next: op.prev };
-        });
-        // With nothing to undo the sheet is as it was: it is not saved again
-        if (undone) {
-            st.sprDirty = true;
-            pushAsset('sheet');
-        }
+        // With nothing to undo the project is as it was: it is not saved again
+        if (undo(sprHist, revertOp)) pushEdited();
     }
 
     // Redo (Ctrl+Y or Ctrl+Shift+Z)
     if (wantRedo && st.sprSelFloat) {
         cancelFloat();
-    } else if (wantRedo) {
-        const redone = redo(sprHist, (op) => {
-            gfx.sset(op.x, op.y, op.prev);
-            return { x: op.x, y: op.y, prev: op.next, next: op.prev };
-        });
-        if (redone) {
-            st.sprDirty = true;
-            pushAsset('sheet');
-        }
+    } else if (wantRedo && redo(sprHist, revertOp)) {
+        pushEdited();
     }
 
     // Save sprite sheet to disk (Ctrl+S)
@@ -1319,77 +1217,38 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Export sprite sheet as PNG (Ctrl+Shift+E)
-    if (ctrl && shift && key.btnp(key.E) && !refuseSave('spritesheet.png')) {
+    if (ctrl && shift && tapped(key.E) && !refuseSave('spritesheet.png')) {
         const ok = gfx.exportPNG('spritesheet.png');
         status(ok ? 'Exported spritesheet.png' : 'Export failed');
     }
 
-    // ── Palette (below sprite grid, left panel) ──
-    const { palVisRows } = lay;
-    const { palMaxScroll } = lay;
-    st.sprPalScrollY = clamp(st.sprPalScrollY, 0, palMaxScroll);
-
-    // Palette click: a colour
-    const grid = palGrid();
-    const swatch = ui.cell(pal, grid.cell, {
-        firstRow: st.sprPalScrollY,
-        cols: grid.cols,
-        count: palSize,
-    });
-    if (ui.press('sprPal', pal).pressed && swatch) st.sprCol = swatch.index;
-
-    // Scroll palette with wheel when hovering over it
-    st.sprPalScrollY = scrollCells('sprPal', pal, 'col', grid.cell, st.sprPalScrollY);
-
-    // ── Flags toggle (left panel) ──
-    const flags = flagsRect(flagsRow);
-    hintOver(flags, 'Click: set or clear a flag of the sprite');
-    const flag = ui.cell(flags, FLAG_W, TOOL_BTN);
-    if (ui.press('sprFlags', flags).pressed && flag) {
-        gfx.fset(st.sprSel, gfx.fget(st.sprSel) ^ (1 << flag.col));
-        st.flagsDirty = true;
-        pushAsset('flags');
-    }
-
-    // ── The current colour: edit it, add a copy of it or remove it ──
-    const colourBar = colourRow(colour).bar;
-    const colourHit = updateToolbar('sprColour', COLOUR_BAR, colourBar.x, colourBar.y);
-    if (colourHit === 'edit') {
-        openColorEdit();
-        return;
-    }
-    if (colourHit === 'add') {
-        addColourCopy();
-        return;
-    }
-    if (colourHit === 'remove') {
-        if (st.sprCol > 0) openColorRemove();
-        else status('Colour 0 cannot be removed');
-        return;
-    }
+    // ── Palette: a press chooses a colour, the wheel scrolls ──
+    const picked = swatchAt(shell);
+    if (!menuOpen && ui.press('sprPal', pal).pressed && picked !== null) st.sprCol = picked;
+    if (!menuOpen) scrollPalette(shell);
 
     // ── Tool switch (keyboard) ──
-    if (key.btnp(key.B)) st.sprTool = TOOL_PEN;
-    if (key.btnp(key.E)) st.sprTool = TOOL_ERA;
-    if (key.btnp(key.F) && !ctrl) st.sprTool = TOOL_FILL;
-    if (key.btnp(key.R) && !ctrl && !shift) st.sprTool = TOOL_RECT;
-    if (key.btnp(key.L) && !ctrl) st.sprTool = TOOL_LINE;
-    if (key.btnp(key.O) && !ctrl) st.sprTool = TOOL_CIRC;
-    if (key.btnp(key.S) && !ctrl) st.sprTool = TOOL_SEL;
+    if (tapped(key.B)) st.sprTool = TOOL_PEN;
+    if (tapped(key.E)) st.sprTool = TOOL_ERA;
+    if (tapped(key.F) && !ctrl) st.sprTool = TOOL_FILL;
+    if (tapped(key.R) && !ctrl && !shift) st.sprTool = TOOL_RECT;
+    if (tapped(key.L) && !ctrl) st.sprTool = TOOL_LINE;
+    if (tapped(key.O) && !ctrl) st.sprTool = TOOL_CIRC;
+    if (tapped(key.S) && !ctrl) st.sprTool = TOOL_SEL;
     if (hit !== null && SPR_TOOL_IDS.includes(hit)) st.sprTool = SPR_TOOL_IDS.indexOf(hit);
 
     // Toggle filled shapes (G key)
-    if ((key.btnp(key.G) && !ctrl && !shift) || hit === 'filled') st.sprFilled = !st.sprFilled;
+    if ((tapped(key.G) && !ctrl && !shift) || hit === 'filled') st.sprFilled = !st.sprFilled;
 
     // Cycle dither pattern (D key)
-    if ((key.btnp(key.D) && !ctrl && !shift) || hit === 'dither') {
+    if ((tapped(key.D) && !ctrl && !shift) || hit === 'dither') {
         st.sprDither = (st.sprDither + 1) % DITHER_PATTERNS.length;
         status(`Dither: ${DITHER_NAMES[st.sprDither]}`);
     }
 
     // Toggle symmetry (Shift+X: horizontal mirror, Shift+Y: vertical mirror)
-    if ((shift && !ctrl && key.btnp(key.X)) || hit === 'mirrorX') st.sprMirrorX = !st.sprMirrorX;
-    if ((shift && !ctrl && key.btnp(key.Y)) || hit === 'mirrorY') st.sprMirrorY = !st.sprMirrorY;
+    if ((shift && !ctrl && tapped(key.X)) || hit === 'mirrorX') st.sprMirrorX = !st.sprMirrorX;
+    if ((shift && !ctrl && tapped(key.Y)) || hit === 'mirrorY') st.sprMirrorY = !st.sprMirrorY;
 
     // ── Palette number shortcuts (1-9 → col 1-9, 0 → col 0) ──
     const numKeys = [
@@ -1406,7 +1265,7 @@ export function updateSpriteEditor(dt: number) {
     ];
     if (!ctrl && !shift) {
         for (let i = 0; i < 10; i++) {
-            if (key.btnp(numKeys[i]) && i < palSize) {
+            if (tapped(numKeys[i]) && i < palSize) {
                 st.sprCol = i;
                 break;
             }
@@ -1415,178 +1274,73 @@ export function updateSpriteEditor(dt: number) {
 
     // Cycle colour with -/= keys
     if (!ctrl && !shift) {
-        if (key.btnp(key.MINUS)) {
+        if (tapped(key.MINUS)) {
             st.sprCol = (st.sprCol + palSize - 1) % palSize;
-            showColor(st.sprCol, palVisRows, palMaxScroll);
+            showColour(shell, st.sprCol);
         }
-        if (key.btnp(key.EQUALS)) {
+        if (tapped(key.EQUALS)) {
             st.sprCol = (st.sprCol + 1) % palSize;
-            showColor(st.sprCol, palVisRows, palMaxScroll);
+            showColour(shell, st.sprCol);
         }
     }
 
     // Pick colour from canvas (right-click)
-    if (ui.press('sprCanvas', canvas, mouse.RIGHT).held && st.sprHoverX >= 0) {
+    if (!busy && ui.press('sprCanvas', canvas, mouse.RIGHT).held && st.sprHoverX >= 0) {
         st.sprCol = gfx.sget(base.x + st.sprHoverX, base.y + st.sprHoverY);
-        showColor(st.sprCol, palVisRows, palMaxScroll);
+        showColour(shell, st.sprCol);
         st.sprTool = TOOL_PEN;
     }
 
-    // ── Sprite navigation: the arrow keys (no modifiers), and the number's buttons ──
-    {
-        const prevSel = st.sprSel;
-        const plain = !ctrl && !shift;
-        const rowStep = sheetCols * st.sprSizeH;
-        const spot = spriteStepper(spriteRow, sprCount);
-        // A click goes a sprite along; with Shift it goes a row up or down
-        const step = updateStepper(
-            'sprNumber',
-            spot.x,
-            spot.y,
-            spot.chars,
-            SPRITE_TIPS,
-            null,
-            rowStep,
-        );
-        const along = Math.abs(step) === 1 ? step : 0;
-        const down = along === 0 ? Math.sign(step) : 0;
-        if ((plain && key.btnp(key.LEFT)) || along < 0) {
-            st.sprSel = Math.max(0, st.sprSel - st.sprSizeW);
-        }
-        if ((plain && key.btnp(key.RIGHT)) || along > 0) {
-            st.sprSel = Math.min(sprCount - 1, st.sprSel + st.sprSizeW);
-        }
-        if ((plain && key.btnp(key.UP)) || down < 0) {
-            const next = st.sprSel - rowStep;
-            if (next >= 0) st.sprSel = next;
-        }
-        if ((plain && key.btnp(key.DOWN)) || down > 0) {
-            const next = st.sprSel + rowStep;
-            if (next < sprCount) st.sprSel = next;
-        }
-        if (st.sprSel !== prevSel) {
-            if (st.sprSelFloat) stampFloat(base, cw, ch);
-            st.sprSelRect = null;
-            st.sprSelFloat = null;
-            st.sprRectAnchor = null;
-            st.sprLineAnchor = null;
-            st.sprCircAnchor = null;
-            showSelected(shell);
-        }
+    // ── Sprite navigation: the arrow keys go a block along, or a row of blocks ──
+    if (!ctrl && !shift) {
+        const sheet = blocks();
+        if (tapped(key.LEFT)) chooseSprite(prevBlock(st.sprSel, sheet));
+        if (tapped(key.RIGHT)) chooseSprite(nextBlock(st.sprSel, sheet));
+        if (tapped(key.UP)) chooseSprite(rowsOn(st.sprSel, -1, sheet));
+        if (tapped(key.DOWN)) chooseSprite(rowsOn(st.sprSel, 1, sheet));
     }
 
-    // ── Multi-tile size cycle (M key) ──
-    if ((key.btnp(key.M) && !ctrl) || hit === 'size') {
-        let cur = -1;
-        for (let i = 0; i < SIZE_PRESETS.length; i++) {
-            if (SIZE_PRESETS[i][0] === st.sprSizeW && SIZE_PRESETS[i][1] === st.sprSizeH) {
-                cur = i;
-                break;
-            }
-        }
-        const next = (cur + 1) % SIZE_PRESETS.length;
-        [st.sprSizeW, st.sprSizeH] = SIZE_PRESETS[next];
-        // Snap selection to valid multi-tile alignment
-        let sc = st.sprSel % sheetCols;
-        let sr = Math.floor(st.sprSel / sheetCols);
-        sc -= sc % st.sprSizeW;
-        sr -= sr % st.sprSizeH;
-        // Clamp so multi-tile block stays within sheet
-        sc = Math.min(sc, sheetCols - st.sprSizeW);
-        sr = Math.min(sr, sheetRows - st.sprSizeH);
-        st.sprSel = sr * sheetCols + sc;
-        // Clear tool anchors for new tile size
-        st.sprRectAnchor = null;
-        st.sprLineAnchor = null;
-        st.sprCircAnchor = null;
-        // Reset zoom/pan for new tile size
-        st.sprZoom = 0;
-        st.sprPanX = 0;
-        st.sprPanY = 0;
+    // ── The next size of block (M key) ──
+    if (tapped(key.M) && !ctrl) {
+        const cur = SIZE_PRESETS.findIndex(([w, h]) => w === st.sprSizeW && h === st.sprSizeH);
+        const [w, h] = SIZE_PRESETS[(cur + 1) % SIZE_PRESETS.length];
+        setBlock(w, h);
     }
 
     // ── Transforms (Shift+H: flip H, Shift+V: flip V, Shift+R: rotate 90°) ──
-    if ((shift && !ctrl && key.btnp(key.H)) || hit === 'flipH') {
-        transformFlipH(base, cw, ch);
-    }
-    if ((shift && !ctrl && key.btnp(key.V)) || hit === 'flipV') {
-        transformFlipV(base, cw, ch);
-    }
-    if ((shift && !ctrl && key.btnp(key.R)) || hit === 'rotate') {
-        if (cw === ch) {
-            transformRotate90(base, cw, ch);
-        } else {
-            status('Rotate requires square selection');
-        }
-    }
+    if (shift && !ctrl && tapped(key.H)) turnSprite('flipH');
+    if (shift && !ctrl && tapped(key.V)) turnSprite('flipV');
+    if (shift && !ctrl && tapped(key.R)) turnSprite('rotate');
 
     // ── Shift/nudge pixels (Shift+Arrow) ──
     if (shift && !ctrl) {
-        if (key.btnp(key.LEFT)) nudgePixels(base, cw, ch, -1, 0);
-        if (key.btnp(key.RIGHT)) nudgePixels(base, cw, ch, 1, 0);
-        if (key.btnp(key.UP)) nudgePixels(base, cw, ch, 0, -1);
-        if (key.btnp(key.DOWN)) nudgePixels(base, cw, ch, 0, 1);
+        if (tapped(key.LEFT)) nudgePixels(base, cw, ch, -1, 0);
+        if (tapped(key.RIGHT)) nudgePixels(base, cw, ch, 1, 0);
+        if (tapped(key.UP)) nudgePixels(base, cw, ch, 0, -1);
+        if (tapped(key.DOWN)) nudgePixels(base, cw, ch, 0, 1);
     }
 
     // ── Clear sprite (Delete) ──
-    if (key.btnp(key.DELETE) && !ctrl) {
+    if (tapped(key.DELETE) && !ctrl) {
         clearSprite(base, cw, ch);
     }
 
     // ── Copy sprite (Ctrl+C) ──
-    if (ctrl && key.btnp(key.C)) {
+    if (ctrl && tapped(key.C)) {
         copySprite(base, cw, ch);
     }
 
     // ── Paste sprite (Ctrl+V) ──
-    if (ctrl && key.btnp(key.V)) {
+    if (ctrl && tapped(key.V)) {
         pasteSprite(base, cw, ch);
     }
 
-    // ── Animation preview ──
-    // P: toggle play, A: set range from→current sprite
-    if ((key.btnp(key.P) && !ctrl && !shift) || hit === 'play') {
-        st.sprAnimPlay = !st.sprAnimPlay;
-        if (st.sprAnimPlay) {
-            if (st.sprAnimFrom === st.sprAnimTo) {
-                st.sprAnimFrom = st.sprSel;
-                st.sprAnimTo = Math.min(st.sprSel + 3, sprCount - 1);
-            }
-            st.sprAnimFrame = 0;
-            st.sprAnimTimer = 0;
-        }
-    }
-    // A: set animation start, Shift+A: set animation end
-    if (key.btnp(key.A) && !ctrl && !st.sprAnimPlay) {
-        if (shift) {
-            st.sprAnimTo = st.sprSel;
-        } else {
-            st.sprAnimFrom = st.sprSel;
-        }
-        // Auto-swap so from <= to
-        if (st.sprAnimFrom > st.sprAnimTo) {
-            const tmp = st.sprAnimFrom;
-            st.sprAnimFrom = st.sprAnimTo;
-            st.sprAnimTo = tmp;
-        }
-        // Clamp frame to new range
-        const newRange = st.sprAnimTo - st.sprAnimFrom + 1;
-        if (st.sprAnimFrame >= newRange) st.sprAnimFrame = 0;
-    }
-    // Adjust FPS with [ and ]
-    if (key.btnp(key.LBRACKET) && !ctrl) st.sprAnimFps = Math.max(1, st.sprAnimFps - 1);
-    if (key.btnp(key.RBRACKET) && !ctrl) st.sprAnimFps = Math.min(60, st.sprAnimFps + 1);
-
-    // Advance animation timer
-    if (st.sprAnimPlay && st.sprAnimFrom < st.sprAnimTo) {
-        st.sprAnimTimer += dt;
-        const interval = 1 / st.sprAnimFps;
-        if (st.sprAnimTimer >= interval) {
-            st.sprAnimTimer -= interval;
-            const range = st.sprAnimTo - st.sprAnimFrom + 1;
-            st.sprAnimFrame = (st.sprAnimFrame + 1) % range;
-        }
-    }
+    // ── Animation: P plays and stops, A sets its first frame, Shift+A its last ──
+    if (tapped(key.P) && !ctrl && !shift) toggleAnim();
+    if (tapped(key.A) && !ctrl && !st.sprAnimPlay) setAnimEnd(shift);
+    // Its frames a second, with [ and ]
+    if (tapped(key.LBRACKET) && !ctrl) st.sprAnimFps = Math.max(1, st.sprAnimFps - 1);
+    if (tapped(key.RBRACKET) && !ctrl) st.sprAnimFps = Math.min(60, st.sprAnimFps + 1);
 }
 
 // ── Flood fill helper ──
@@ -1750,6 +1504,17 @@ function transformRotate90(base: { x: number; y: number }, cw: number, ch: numbe
     sprCommit();
 }
 
+/** Flip the block chosen, or rotate it when it is square. */
+function turnSprite(turn: 'flipH' | 'flipV' | 'rotate'): void {
+    const { tw, th } = canvasTileSize();
+    const base = selBase(stripCols());
+    settleSprites();
+    if (turn === 'flipH') transformFlipH(base, tw, th);
+    else if (turn === 'flipV') transformFlipV(base, tw, th);
+    else if (tw === th) transformRotate90(base, tw, th);
+    else status('Rotate requires square selection');
+}
+
 // ─── Shift/nudge with wrapping ──────────────────────────────────────────────
 
 function nudgePixels(
@@ -1759,6 +1524,7 @@ function nudgePixels(
     dx: number,
     dy: number,
 ) {
+    settleSprites();
     const pixels = readPixels(base, cw, ch);
     for (let py = 0; py < ch; py++) {
         for (let px = 0; px < cw; px++) {
@@ -1773,6 +1539,7 @@ function nudgePixels(
 // ─── Clear sprite ───────────────────────────────────────────────────────────
 
 function clearSprite(base: { x: number; y: number }, cw: number, ch: number) {
+    settleSprites();
     let anyChanged = false;
     for (let py = 0; py < ch; py++) {
         for (let px = 0; px < cw; px++) {
@@ -1797,6 +1564,7 @@ function copySprite(base: { x: number; y: number }, cw: number, ch: number) {
 
 function pasteSprite(base: { x: number; y: number }, cw: number, ch: number) {
     if (!st.sprClipboard) return;
+    settleSprites();
     const clip = st.sprClipboard;
     const pw = Math.min(clip.w, cw);
     const ph = Math.min(clip.h, ch);
@@ -2066,7 +1834,18 @@ function drawFooter(footer: DithrRect, zoom: number): void {
     drawStatus(footer);
 }
 
-export function drawSpriteEditor() {
+/** What the canvas shows, for the right of its title. */
+function canvasText(): string {
+    const { tw, th } = canvasTileSize();
+    const tiles = st.sprSizeW * st.sprSizeH > 1 ? `${st.sprSizeW}x${st.sprSizeH} tiles = ` : '';
+    return `sprite ${st.sprSel} · ${tiles}${tw}x${th} px`;
+}
+
+/**
+ * Draw the sprite tab. `covered` is true while something lies over it: its
+ * controls are then drawn and take no press.
+ */
+export function drawSpriteEditor(covered: boolean) {
     const sw = gfx.sheetW();
     const sh = gfx.sheetH();
     if (sw === 0 || sh === 0 || sw < tileW() || sh < tileH()) {
@@ -2083,24 +1862,30 @@ export function drawSpriteEditor() {
         return;
     }
 
-    const shell = shellLayout();
-    const { tabs, pal, colour, spriteRow, flagsRow, divider, canvas, preview, animPreview } = shell;
-    const { footer } = shell;
+    const shell = spriteShell();
+    const { canvasPane, canvas, spritePane, animPane, previewPane, footer } = shell;
+    const asking = st.sprPalEdit || st.sprPalRemove !== null || st.sprGoto;
+    const disabled = covered || asking;
     const lay = computeLayout();
     const { sheetCols } = lay;
     const { cw } = lay;
     const { ch } = lay;
 
-    // ── Panel backgrounds (distinct from header/footer) ──
-    fillRect(canvas, PANELBG);
+    // ── The panes round the canvas; what they ask for is done after the drawing ──
+    const colourAsk = drawPalettePane(shell, st.sprPalRemove?.replacement ?? null, disabled);
+    drawSheetPane(shell, disabled);
+    const spriteAsk = spritePane.h > 0 ? drawSpritePane(spritePane, disabled) : {};
+    const frame = drawAnimation(animPane, disabled);
+    drawPreview(previewPane, disabled);
 
-    // ── Separator lines ──
-    const tabsBottom = tabs.y + tabs.h - 1;
-    gfx.line(tabs.x, tabsBottom, tabs.x + tabs.w - 1, tabsBottom, SEPC); // below tab bar
-    gfx.line(divider.x, divider.y, divider.x, divider.y + divider.h - 1, SEPC); // left/right divider
-    gfx.line(footer.x, footer.y, footer.x + footer.w - 1, footer.y, SEPC); // above footer
+    kit.pane('sprCanvasPane', canvasPane, 'CANVAS');
+    const about = canvasText();
+    const aboutX = canvasPane.x + canvasPane.w - kit.size.inner - kit.textW(about);
+    kit.label({ x: aboutX, y: canvasPane.y, w: kit.textW(about), h: kit.size.title }, about, {
+        kind: 'dim',
+    });
 
-    // ── Sheet strip, with the sprite chosen outlined ──
+    // ── The sheet, with the sprite chosen outlined ──
     const scroll = stripScroll();
     drawStrip(shell, scroll);
     outlineSelected(shell, scroll);
@@ -2266,158 +2051,12 @@ export function drawSpriteEditor() {
     // Reset clip after canvas drawing
     gfx.clip();
 
-    // The sprite's preview, at the bottom of the left panel
-    const previewBottom = preview.y + preview.h;
-    gfx.rectfill(preview.x - 1, preview.y - 1, preview.x + preview.w, previewBottom, GRIDC);
-    beginContent(preview);
-    gfx.sspr(base.x, base.y, cw, ch, preview.x, preview.y, preview.w, preview.h);
-    endContent();
-
-    // ── Animation preview ──
-    if (animPreview.w > 0) {
-        const animIdx = st.sprAnimFrom + st.sprAnimFrame;
-        const animSx = (animIdx % sheetCols) * tileW();
-        const animSy = Math.floor(animIdx / sheetCols) * tileH();
-        const animRight = animPreview.x + animPreview.w;
-        gfx.rectfill(animPreview.x - 1, animPreview.y - 1, animRight, previewBottom, GRIDC);
-        beginContent(animPreview);
-        gfx.sspr(
-            animSx,
-            animSy,
-            cw,
-            ch,
-            animPreview.x,
-            animPreview.y,
-            animPreview.w,
-            animPreview.h,
-        );
-        endContent();
-        const animTxt = `#${animIdx} ${st.sprAnimFps}fps`;
-        gfx.print(animTxt, preview.x, previewBottom + 3, GUTFG);
-    } else if (st.sprAnimFrom !== st.sprAnimTo) {
-        // Show configured range even when not playing
-        const rangeTxt = `ANIM #${st.sprAnimFrom}-${st.sprAnimTo} ${st.sprAnimFps}fps`;
-        gfx.print(rangeTxt, preview.x, previewBottom + 3, GUTFG);
-    }
-
-    // ── Palette grid (below sprite grid, left panel) ──
-    const { palVisRows } = lay;
-    const { palMaxScroll } = lay;
-
-    // Swatches in the content layer, then their numbers and the current one's outline
-    const palSize = dev.paletteSize();
-    const grid = palGrid();
-    const { cols, cell } = grid;
-    const palRows = Math.ceil(palSize / cols);
-    const colours = dev.palette();
-    const swatchRows = clipRect(
-        { x: pal.x, y: pal.y, w: pal.w, h: (palRows - st.sprPalScrollY) * cell },
-        pal,
-    );
-    beginContent(swatchRows);
-    for (let r = 0; r < palVisRows; r++) {
-        const row = r + st.sprPalScrollY;
-        for (let c = 0; c < cols; c++) {
-            const colIdx = row * cols + c;
-            if (colIdx >= palSize) break;
-            const px = pal.x + c * cell;
-            const py = pal.y + r * cell;
-            gfx.rectfill(px, py, px + cell - 1, py + cell - 1, colIdx);
-        }
-    }
-    endContent();
-    gfx.clip(pal.x, pal.y, pal.w, pal.h);
-    // The rest of the last row is the panel's
-    const restX = pal.x + (palSize % cols) * cell;
-    const restY = pal.y + (palRows - 1 - st.sprPalScrollY) * cell;
-    if (palSize % cols !== 0) {
-        gfx.rectfill(restX, restY, pal.x + pal.w - 1, restY + cell - 1, BG);
-    }
-    // A swatch with room for it has its colour's number, which code uses
-    if (cell >= 20) {
-        for (let r = 0; r < palVisRows; r++) {
-            for (let c = 0; c < cols; c++) {
-                const colIdx = (r + st.sprPalScrollY) * cols + c;
-                if (colIdx >= palSize) break;
-                gfx.print(
-                    `${colIdx}`,
-                    pal.x + c * cell + 3,
-                    pal.y + r * cell + 3,
-                    inkOn(colours[colIdx] ?? 0),
-                );
-            }
-        }
-    }
-    const ring = (col: number, outer: number) => {
-        const row = Math.floor(col / cols) - st.sprPalScrollY;
-        if (row < 0 || row >= palVisRows) return;
-        const px = pal.x + (col % cols) * cell;
-        const py = pal.y + row * cell;
-        gfx.rect(px, py, px + cell - 1, py + cell - 1, outer);
-        gfx.rect(px + 1, py + 1, px + cell - 2, py + cell - 2, UI_BLACK);
-    };
-    ring(st.sprCol, FG);
-    // The replacement a removal would use
-    const rm = st.sprPalRemove;
-    if (rm) ring(rm.replacement, UI_ORANGE);
-    gfx.clip();
-
-    // Scroll indicator (if not all rows visible)
-    if (palMaxScroll > 0) {
-        const sbH = Math.max(4, Math.floor((pal.h * pal.h) / pal.contentH));
-        const sbY = pal.y + Math.floor(((pal.h - sbH) * st.sprPalScrollY) / palMaxScroll);
-        const sbRight = pal.x + pal.w - 1;
-        gfx.rectfill(sbRight - 2, sbY, sbRight, sbY + sbH - 1, GUTFG);
-    }
-
-    // ── The current colour: its swatch, number and value, and its buttons ──
-    const line = colourRow(colour);
-    const rgb = colours[st.sprCol] ?? 0;
-    fillRect(colour, PANELBG);
-    gfx.rect(
-        line.swatch.x - 1,
-        line.swatch.y - 1,
-        line.swatch.x + line.swatch.w,
-        line.swatch.y + line.swatch.h,
-        GUTFG,
-    );
-    beginContent(line.swatch, st.sprCol);
-    endContent();
-    gfx.print(`${st.sprCol} #${colorHex(rgb)}`, line.textX, line.textY, FG);
-    drawToolbar('sprColour', COLOUR_BAR, line.bar.x, line.bar.y, () => false);
-
-    // ── The sprite's number between its two buttons ──
-    const spot = spriteStepper(spriteRow, lay.sprCount);
-    gfx.print('SPRITE', spriteRow.x + 3, textMid(spriteRow.y, spriteRow.h), GUTFG);
-    drawStepper('sprNumber', spot.x, spot.y, spot.chars, `${st.sprSel}`);
-
-    // ── The sprite's flags: a numbered button each, in its colour while set ──
-    const flagBtns = flagsRect(flagsRow);
-    const flags = gfx.fget(st.sprSel);
-    gfx.print('FLAGS', flagsRow.x + 3, textMid(flagsRow.y, flagsRow.h), GUTFG);
-    for (let b = 0; b < 8; b++) {
-        const btn = { x: flagBtns.x + b * FLAG_W, y: flagBtns.y, w: FLAG_W - 1, h: TOOL_BTN };
-        const on = ((flags >> b) & 1) === 1;
-        const hover = inRect(btn, mouse.x(), mouse.y());
-        const ink = FLAG_COLS[b] === UI_DARK_PURPLE ? FG : UI_BLACK;
-        fillRect(btn, on ? FLAG_COLS[b] : PANELBG);
-        if (!on || hover) {
-            gfx.rect(btn.x, btn.y, btn.x + btn.w - 1, btn.y + btn.h - 1, hover ? FG : SEPC);
-        }
-        gfx.print(
-            `${b}`,
-            btn.x + Math.floor((btn.w - CW) / 2) + 1,
-            textMid(btn.y, btn.h),
-            on ? ink : GUTFG,
-        );
-    }
-
     // ── Tool buttons (along the bottom of the canvas) ──
     const tools = toolsRect(canvas);
     drawToolbar('sprTools', SPR_BAR, tools.x, tools.y, toolLit, tools.w);
 
     // ── The sprite under the pointer in the sheet strip, enlarged ──
-    if (!st.sprPalEdit && !st.sprPalRemove && !st.sprGoto) drawStripHover(shell, scroll);
+    if (!disabled) drawStripHover(shell, scroll);
 
     // ── Colour edit prompt and remove question ──
     if (st.sprPalEdit) {
@@ -2440,7 +2079,7 @@ export function drawSpriteEditor() {
         gfx.print(editLabel, label.x, label.y, FG);
         printPrompt('sprPalEdit', st.sprPalEditTxt, label.x + editLabel.length * CW, label.y, FG);
     }
-    drawColorRemove(canvas);
+    drawColorRemove(canvas, covered);
 
     // ── Goto sprite overlay ──
     if (st.sprGoto) {
@@ -2467,4 +2106,14 @@ export function drawSpriteEditor() {
     }
 
     drawFooter(footer, zoom);
+
+    // ── What the panes' presses asked for ──
+    if (colourAsk === 'edit') openColorEdit();
+    if (colourAsk === 'add') addColourCopy();
+    if (colourAsk === 'remove') openColorRemove();
+    if (spriteAsk.sprite !== undefined) chooseSprite(spriteAsk.sprite);
+    if (spriteAsk.block) setBlock(spriteAsk.block.w, spriteAsk.block.h);
+    if (spriteAsk.turn) turnSprite(spriteAsk.turn);
+    if (spriteAsk.flag) setFlag(spriteAsk.flag.bit, spriteAsk.flag.on);
+    if (frame !== null) chooseSprite(frame);
 }

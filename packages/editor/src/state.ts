@@ -92,7 +92,11 @@ export const st = {
     sprAnimTo: 0, // animation range end sprite
     sprAnimFps: 8, // animation frames per second
     sprAnimTimer: 0, // accumulator for animation frame timing
-    sprAnimFrame: 0, // current frame index in animation
+    sprAnimFrame: 0, // the step of the round it is at (sprite_frames.ts)
+    sprAnimLoop: true, // it plays round and round; else once
+    sprAnimBack: false, // each round goes there and back
+    animShut: false, // ANIMATION and PREVIEW are folded away. Kept with the editor's settings.
+    sprSwatch: 0, // the size of the palette's swatches: 1 to 3 for S, M, L; 0 suits the palette
     sprSelRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} marquee selection in sprite pixels
     sprSelFloat: null as { x: number; y: number; w: number; h: number; pixels: number[] } | null, // {x,y,w,h,pixels[]} floating selection being moved
     sprSelDrag: null as { ox: number; oy: number } | null, // {ox,oy} drag offset when moving float

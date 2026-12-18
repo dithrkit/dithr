@@ -183,6 +183,12 @@ static void test_search_text(void)
     DTR_PASS();
 }
 
+static void test_sprite_frames(void)
+{
+    prv_run_js_test_with("test_sprite_frames.js", "sprite_frames");
+    DTR_PASS();
+}
+
 static void test_map_autotile(void)
 {
     prv_run_js_test("test_map_autotile.js");
@@ -210,6 +216,7 @@ int main(void)
     DTR_RUN_TEST(test_sfx_editor);
     DTR_RUN_TEST(test_tokenizer);
     DTR_RUN_TEST(test_search_text);
+    DTR_RUN_TEST(test_sprite_frames);
     DTR_RUN_TEST(test_map_autotile);
     DTR_RUN_TEST(test_uikit);
 
