@@ -284,9 +284,10 @@ static void prv_swatch(dtr_console_t *con, int colour, int *pos_x, int *pos_y)
 
     snprintf(code,
              sizeof(code),
-             "(() => { const a = areas.sprPal, g = palGrid(), half = g.cell >> 1; "
-             "return [a.x + (%d %% g.cols) * g.cell + half, "
-             "a.y + (Math.floor(%d / g.cols) - st.sprPalScrollY) * g.cell + half].join(' '); })()",
+             "(() => { const a = areas.sprPal, g = palGrid(); "
+             "return [a.x + (%d %% g.cols) * g.cellW + (g.cellW >> 1), "
+             "a.y + (Math.floor(%d / g.cols) - st.sprPalScrollY) * g.cellH + (g.cellH >> 1)]"
+             ".join(' '); })()",
              colour,
              colour);
     DTR_ASSERT_EQ_INT(sscanf(prv_js(con, code), "%d %d", pos_x, pos_y), 2);
@@ -1583,8 +1584,9 @@ static void test_sprite_palette_and_canvas(void)
     prv_frames(con, 1);
     prv_area(con, "sprCanvas", canvas);
 
-    // The project's 32 colours are 20 pixels a swatch, 8 to a row
-    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(palGrid())"), "{\"cols\":8,\"cell\":20}");
+    // The project's 32 colours have the large swatches, four to a row
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(palGrid())"),
+                      "{\"cols\":4,\"cellW\":38,\"cellH\":26}");
     prv_click_swatch(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprCol"), "3");
     prv_click_swatch(con, 22);
@@ -2303,7 +2305,8 @@ static void test_saving(void)
                       "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,\"stripH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
-                      "\"sideShut\":false,\"popOut\":false,\"gameWindow\":null}");
+                      "\"sideShut\":false,\"swatch\":0,\"animShut\":false,"
+                      "\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -2658,11 +2661,12 @@ static void test_palette_editing(void)
     snprintf(code, sizeof(code), "gfx.sget(%d, %d)", hover_x, hover_y);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "6");
 
-    // The remove button on colour 5: the colour before it is offered, a palette
+    // The menu's Remove on colour 5: the colour before it is offered, a palette
     // click picks another, and Enter removes it
     (void)prv_js(con, "st.sprCol = 5; globalThis.six = dev.palette()[6]; 0");
     prv_frames(con, 1);
-    prv_click_button(con, "sprColour:remove");
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
     DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.sprPalRemove)"),
                       "{\"index\":5,\"replacement\":4}");
     prv_click_swatch(con, 5);
@@ -2682,17 +2686,55 @@ static void test_palette_editing(void)
     prv_ctrl(con, SDL_SCANCODE_Y);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "5");
 
+    // The question's two buttons, which lie on the canvas and do not paint on it
+    (void)prv_js(con, "st.sprCol = 3; globalThis.before = gfx.sheetData(); 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
+    prv_frames(con, 1);
+    // ... not while the help lies over them
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_click_button(con, "sprPalRemoveOk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalRemove !== null, dev.paletteSize()].join()"),
+                      "true,32");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    prv_click_button(con, "sprPalRemoveCancel");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sprPalRemove, dev.paletteSize(), gfx.sheetData() === before]"
+                             ".join()"),
+                      ",32,true");
+    prv_click_button(con, "sprColour:add");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sprPalRemoveOk");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sprPalRemove, dev.paletteSize(), gfx.sheetData() === before]"
+                             ".join()"),
+                      ",32,true");
+
     // Escape cancels a removal; colour 0 cannot be removed
     (void)prv_js(con, "st.sprCol = 3, 0");
     prv_frames(con, 1);
-    prv_click_button(con, "sprColour:remove");
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalRemove !== null"), "true");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     (void)prv_js(con, "st.sprCol = 0, 0");
     prv_frames(con, 1);
-    prv_click_button(con, "sprColour:remove");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalRemove === null, dev.paletteSize(), st.msg].join()"),
-                      "true,32,Colour 0 cannot be removed");
+    prv_click_button(con, "sprColour:more");
+    prv_click_button(con, "sprColour:more:menu:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalRemove === null, dev.paletteSize()].join()"),
+                      "true,32");
+    // ... its line is not one to press; Escape shuts the menu, and the tools keep their keys
+    prv_tap(con, SDL_SCANCODE_E);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), st.sprTool].join()"), "true,0");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_E);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), st.sprTool].join()"), "false,1");
 
     // The palette and the renumbered sheet are saved half a second later
     SDL_Delay(600);
@@ -2848,24 +2890,28 @@ static void test_dividers(void)
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.activeTab, areas.dividerSide, areas.dividerGame, st.sideW].join()"),
         "1,,,");
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.sprCanvas.x + areas.sprCanvas.w === sys.width()"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.sprPal.x < 16 && areas['sprFlag:3'].x > sys.width() - 80"),
+                      "true");
 
-    // The sheet strip's top edge, in the sprite and map tabs: four rows of 8 by 8 sprites at
-    // 4x until it is dragged
+    // The sprite tab has the sheet in a pane, and no divider
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerStrip.w"), "0");
+
+    // The sheet strip's top edge, in the map tab: four rows of 8 by 8 sprites at 4x until it
+    // is dragged
+    (void)prv_js(con, "st.activeTab = 2; 0");
+    prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, sheetStrip.stripHeight()].join()"), "0,129");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
-    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "areas.sprGrid.y - 1")), strip_y);
+    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "areas.mapTiles.y - 1")), strip_y);
     prv_drag(con, 200, strip_y, 200, strip_y - 30);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.sprDirty].join()"), "159,false");
-    // ... up to where the canvas keeps 96 pixels, down to one row of sprites
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.mapDirty].join()"), "159,false");
+    // ... up to where the map keeps 96 pixels, down to one row of sprites
     prv_drag(con, 200, strip_y - 30, 200, 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH === sys.height() - config.TAB_H - config.FOOT_H - 96"),
                       "true");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
     prv_drag(con, 200, strip_y, 200, 499);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "33");
-    // It is the map tab's too
-    (void)prv_js(con, "st.activeTab = 2; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapTiles.h"), "32");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
@@ -2888,7 +2934,7 @@ static void test_dividers(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "73");
 
     // A double click on the strip's edge puts it, and the strip's zoom, back
-    (void)prv_js(con, "st.activeTab = 1; st.stripZoom = 5; 0");
+    (void)prv_js(con, "st.activeTab = 2; st.stripZoom = 5; 0");
     prv_frames(con, 2);
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
     prv_move(con, 200, strip_y);
@@ -5067,21 +5113,18 @@ static void test_sprite_flags_follow_the_tile_size(void)
         const int      tile_w = TILED[idx][0];
         const int      tile_h = TILED[idx][1];
         dtr_console_t *con    = prv_open_tiled(tile_w, tile_h, TILED[idx][2], TILED[idx][3]);
-        int            flags[4];
         int            pick_x;
         int            pick_y;
 
         prv_ctrl(con, SDL_SCANCODE_2);
         prv_frames(con, 1);
-        prv_area(con, "sprFlags", flags);
-
-        // The sheet strip has the sheet's columns
+        // The sheet has the sheet's columns
         prv_strip_cell(con, "sprGrid", CHOSEN, &pick_x, &pick_y);
         prv_click(con, pick_x, pick_y);
         DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.sprSel")), CHOSEN);
 
         // The third flag of eight
-        prv_click(con, flags[0] + 2 * (flags[2] / 8) + flags[2] / 16, flags[1] + flags[3] / 2);
+        prv_click_button(con, "sprFlag:2");
         DTR_ASSERT_EQ_STR(
             prv_js(con,
                    "let all = []; for (let i = 0; i < 16; i++) all.push(gfx.fget(i)); all.join()"),
@@ -5176,9 +5219,9 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     prv_frames(con, 1);
     prv_area(con, "sprGrid", grid);
     fg = SDL_atoi(prv_js(con, "config.FG"));
-    // Every column shows, at the largest zoom that lets them
+    // Every column shows in the pane, at the largest zoom that lets them
     DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.stripZoom(), sheetStrip.stripCellW()].join()"),
-                      "7,28");
+                      "2,8");
 
     // One tile: the sprite under the pointer
     prv_strip_cell(con, "sprGrid", 20, &pos_x, &pos_y);
@@ -5218,12 +5261,15 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprScrollX, st.sprScrollY].join()"), "0,2");
     prv_wheel(con, 2.0f);
 
-    // Ctrl+wheel over the strip zooms it a step (7x to 8x): at 8x not every column shows, and it
-    // scrolls sideways to the sprite chosen
+    // Ctrl+wheel over the sheet zooms it a step (2x to 3x), as the stepper in its title does. At
+    // 8x not every column shows, and it scrolls sideways to the sprite chosen
     prv_key(con, SDL_SCANCODE_LCTRL, true);
     prv_wheel(con, 1.0f);
     prv_key(con, SDL_SCANCODE_LCTRL, false);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "8,32");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "3,12");
+    prv_click_button(con, "sprSheetZoom:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "4,16");
+    prv_move(con, grid[0] + 5, grid[1] + 5);
     (void)prv_js(con, "st.stripZoom = 8; 0");
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_N);
@@ -5249,13 +5295,15 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
 }
 
 /*
- * The sprite under the pointer in the sheet strip shows enlarged in a box above the strip, in
- * both tabs, with its number and flags; not while a button is down or a prompt is open
+ * The sprite under the pointer in the sheet shows enlarged in a box, left of the sprite tab's
+ * pane and above the map tab's strip, with its number and flags; not while a button is down or a
+ * prompt is open
  */
 static void test_sheet_strip_hover(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            box[4];
+    int            grid[4];
     int            pic[4];
     int            pos_x;
     int            pos_y;
@@ -5288,9 +5336,14 @@ static void test_sheet_strip_hover(void)
                    &pic[2],
                    &pic[3]),
             8);
-        // The box is above the strip and within the tab area, the picture 8x and inside it
-        DTR_ASSERT(box[1] + box[3] <= SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2")));
-        DTR_ASSERT(box[0] >= 0 && box[0] + box[2] <= 480);
+        // The box does not cover the sheet and is within the tab area, the picture 8x and inside
+        prv_area(con, area, grid);
+        if (tab == 1) {
+            DTR_ASSERT(box[0] + box[2] <= grid[0] && box[1] > 0);
+        } else {
+            DTR_ASSERT(box[1] + box[3] <= SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2")));
+            DTR_ASSERT(box[0] >= 0 && box[0] + box[2] <= 480);
+        }
         DTR_ASSERT_EQ_INT(pic[2], 64);
         DTR_ASSERT_EQ_INT(pic[3], 64);
         DTR_ASSERT(pic[0] > box[0] && pic[0] + pic[2] < box[0] + box[2]);
@@ -5310,7 +5363,7 @@ static void test_sheet_strip_hover(void)
         prv_button(con, SDL_BUTTON_LEFT, false);
         prv_frames(con, 2);
         DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "21");
-        prv_move(con, pos_x, 100);
+        prv_move(con, 400, 100);
         prv_frames(con, 2);
         DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.stripHover)"), "null");
     }
@@ -5343,11 +5396,11 @@ static void test_sheet_view(void)
 
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 2);
-    // A strip at zoom 1 shows four rows of the sheet's eight
+    // The pane shows the whole sheet, here at zoom 1
     (void)prv_js(con, "st.stripZoom = 1; 0");
     prv_frames(con, 2);
     prv_area(con, "sprGrid", grid);
-    DTR_ASSERT_EQ_INT(grid[3], 4 * 8);
+    DTR_ASSERT(grid[2] == 256 && grid[3] >= 8 * 8);
 
     // The view fills the tab, from the line below the tab bar to the footer, at 7x: 128 by 64
     // whole
@@ -5393,7 +5446,6 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, st.sprSel, st.sprDirty].join()"),
                       "false,100,false");
-    DTR_ASSERT(SDL_atoi(prv_js(con, "st.sprScrollY")) >= 3);
     prv_strip_cell(con, "sprGrid", 100, &pos_x, &pos_y);
 
     // Escape and Tab close it and choose nothing
@@ -5500,28 +5552,17 @@ static void test_tool_buttons(void)
 
     // The changes to the sprite: a pixel of sprite 0 goes where a flip and a turn take it
     (void)prv_js(con, "gfx.sset(1, 2, 6); 0");
-    prv_click_button(con, "sprTools:flipH");
+    prv_click_button(con, "sprTurn:flipH");
     DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(1, 2), gfx.sget(6, 2)].join()"), "0,6");
-    prv_click_button(con, "sprTools:flipV");
+    prv_click_button(con, "sprTurn:flipV");
     DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(6, 2), gfx.sget(6, 5)].join()"), "0,6");
-    prv_click_button(con, "sprTools:rotate");
+    prv_click_button(con, "sprTurn:rotate");
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "let n = 0; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) "
                              "n += gfx.sget(x, y) === 6 ? 1 : 0; [n, gfx.sget(6, 5)].join()"),
                       "1,0");
 
-    // The size and the animation
-    prv_click_button(con, "sprTools:size");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprSizeW, st.sprSizeH].join()"), "2,1");
-    (void)prv_js(con, "st.sprSizeW = 1; st.sprZoom = 0; 0");
-    prv_frames(con, 2);
-    prv_click_button(con, "sprTools:play");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "true");
-    prv_click_button(con, "sprTools:play");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "false");
-
     // The tip names the button under the pointer and its key, above the button
-    DTR_ASSERT_EQ_STR(prv_js(con, "toolbar.toolTip.text"), "Play animation (P)");
     prv_area(con, "sprTools:line", btn);
     prv_move(con, btn[0] + 4, btn[1] + 4);
     prv_frames(con, 2);
@@ -5536,19 +5577,19 @@ static void test_tool_buttons(void)
 
     // The buttons are one row, inside the canvas, with the panel open too
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[areas['sprTools:pen'].w, areas['sprTools:play'].y - "
+                             "[areas['sprTools:pen'].w, areas['sprTools:mirrorY'].y - "
                              "areas['sprTools:pen'].y].join()"),
                       "16,0");
     (void)prv_js(con, "st.panelOpen = true; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
-    prv_area(con, "sprTools:play", btn);
+    prv_area(con, "sprTools:mirrorY", btn);
     DTR_ASSERT(btn[0] + btn[2] <= canvas[0] + canvas[2]);
     DTR_ASSERT(btn[1] + btn[3] <= canvas[1] + canvas[3]);
     DTR_ASSERT(canvas[1] + canvas[3] <= SDL_atoi(prv_js(con, "sys.height() - config.FOOT_H")));
-    prv_click_button(con, "sprTools:play");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "true");
-    prv_click_button(con, "sprTools:play");
+    prv_click_button(con, "sprTools:mirrorY");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprMirrorY"), "true");
+    prv_click_button(con, "sprTools:mirrorY");
     (void)prv_js(con, "st.panelOpen = false; 0");
     prv_frames(con, 2);
 
@@ -5752,7 +5793,7 @@ static void test_hint_line(void)
     foot[3] = SDL_atoi(prv_js(con, "config.STATUS_H"));
 
     // Nothing under the pointer has a hint: nothing is written
-    prv_move(con, 100, 200);
+    prv_move(con, 100, 320);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
     DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, foot, grey), 0);
@@ -7293,61 +7334,60 @@ static void test_steppers(void)
     DTR_PASS();
 }
 
-// The sprite tab's left panel: the palette's swatches by its size, the flag buttons, the number
-static void test_sprite_panel(void)
+// The sprite tab's PALETTE: swatches by the palette's size or of the size picked, and its colours
+static void test_sprite_palette_pane(void)
 {
     dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
-    const char    *grid = "(() => { const g = palGrid(); return g.cols + 'x' + g.cell; })()";
+    const char    *grid = "[palGrid().cols, palGrid().cellW, palGrid().cellH].join()";
     const char *resize  = "((n) => dev.setPalette(Array.from({ length: n }, (_, i) => i * 65793)))";
     char        code[256];
     int         area[4];
     int         cell[4];
-    int         purple;
 
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
     prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 2);
 
-    // Sixteen colours fill the panel's width four to a row; more than fit so take smaller swatches
+    // Until a size is picked a small palette has large swatches, and a large one small
     snprintf(code, sizeof(code), "%s(16), 0", resize);
     (void)prv_js(con, code);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "4x40");
+    DTR_ASSERT_EQ_STR(prv_js(con, grid), "4,38,26");
     prv_area(con, "sprPal", area);
-    DTR_ASSERT_EQ_INT(area[2], 160);
-    DTR_ASSERT_EQ_INT(area[3], 160);
+    DTR_ASSERT_EQ_INT(area[2], 4 * 38);
+    DTR_ASSERT_EQ_INT(area[3], 4 * 26);
     prv_click_swatch(con, 14);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprCol"), "14");
-    snprintf(code, sizeof(code), "%s(24), 0", resize);
-    (void)prv_js(con, code);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "8x20");
-    prv_click_swatch(con, 20);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprCol"), "20");
     // A swatch this large has its colour's number on it, in the interface layer
-    prv_area(con, "sprPal", area);
-    cell[0] = area[0] + 2 * 20 + 2;
-    cell[1] = area[1] + 2;
-    cell[2] = 16;
-    cell[3] = 16;
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, cell, 0) < 16 * 16);
+    cell[0] = area[0] + 2 * 38 + 1;
+    cell[1] = area[1] + 1;
+    cell[2] = 12;
+    cell[3] = 10;
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, cell, 0) < 12 * 10);
     snprintf(code, sizeof(code), "%s(200), 0", resize);
     (void)prv_js(con, code);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "16x10");
-    prv_click_swatch(con, 150);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprCol"), "150");
-    cell[0] = area[0] + 2 * 10 + 2;
-    cell[2] = 6;
-    cell[3] = 6;
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 0), 6 * 6);
-    // With less room below a taller strip, the same sixteen take smaller swatches
-    snprintf(code, sizeof(code), "%s(16), st.sprCol = 1, st.stripH = 220, 0", resize);
-    (void)prv_js(con, code);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "8x20");
-    (void)prv_js(con, "st.stripH = 0, 0");
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "4x40");
+    DTR_ASSERT_EQ_STR(prv_js(con, grid), "8,19,14");
+    // ... and one with no room for the largest number has none
+    cell[0] = area[0] + 2 * 19 + 1;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 0), 12 * 10);
+
+    // A size picked is kept, whatever the palette holds. It scrolls by the wheel and its bar
+    prv_click_button(con, "sprPalSize:2");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, grid), "4,38,26");
+    prv_area(con, "sprPal", area);
+    prv_move(con, area[0] + 5, area[1] + 5);
+    prv_wheel(con, -3.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalScrollY"), "3");
+    prv_click_swatch(con, 14);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprCol"), "14");
+    prv_drag(con, area[0] + 157, area[1] + 5, area[0] + 157, 499);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprPalScrollY > 30, st.sprDirty].join()"), "true,false");
+    // The keys go through the colours, and the palette follows
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprPalScrollY].join()"), "15,3");
 
     // A full palette takes no more
     snprintf(code, sizeof(code), "%s(256), 0", resize);
@@ -7356,40 +7396,42 @@ static void test_sprite_panel(void)
     prv_click_button(con, "sprColour:add");
     DTR_ASSERT_EQ_STR(prv_js(con, "[dev.paletteSize(), st.sprPalEdit].join()"), "256,false");
     DTR_ASSERT(strstr(prv_js(con, "st.msg"), "256 colours") != NULL);
-    // An added colour is scrolled to, though the grid changed for it
-    // The strip leaves the palette 165 pixels: eight rows of 20, not nine
-    snprintf(code, sizeof(code), "%s(64), st.sprCol = 2, 0", resize);
+    // An added colour is scrolled to
+    snprintf(code, sizeof(code), "%s(64), st.sprCol = 2, st.sprPalScrollY = 0, 0", resize);
     (void)prv_js(con, code);
-    (void)prv_js(con,
-                 "st.stripH = sys.height() - config.TAB_H - 1 - config.FOOT_H - 165 - "
-                 "(3 * (toolbar.TOOL_BTN + 4) + 6 + 32 + config.CH + 5); 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "8x20");
     prv_click_button(con, "sprColour:add");
-    prv_frames(con, 1);
+    prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprPalEdit].join()"), "64,true");
-    DTR_ASSERT_EQ_STR(prv_js(con, grid), "16x10");
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "(() => { const a = areas.sprPal, row = 4 - st.sprPalScrollY; "
-                             "return row >= 0 && (row + 1) * 10 <= a.h; })()"),
+                             "(() => { const row = 16 - st.sprPalScrollY; "
+                             "return row >= 0 && (row + 1) * 26 <= areas.sprPal.h; })()"),
                       "true");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    (void)prv_js(con, "st.stripH = 0, 0");
+
+    // The size is one of the project's editor settings
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"swatch\":3") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The SPRITE pane: the number, the size and the flags of the block of tiles chosen
+static void test_sprite_pane(void)
+{
+    dtr_console_t *con    = prv_open_tiled(8, 8, 128, 64);
+    const char    *chosen = "[st.sprSel, st.sprSizeW, st.sprSizeH].join()";
+    const char    *bits   = "[0, 1, 2, 16, 17, 18].map((i) => gfx.fget(i)).join()";
+    int            area[4];
+    int            purple;
+    int            pos_x;
+    int            pos_y;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
     prv_frames(con, 2);
 
-    // The flags: a button each, in its own colour while its flag is set
-    prv_area(con, "sprFlags", area);
-    purple = SDL_atoi(prv_js(con, "config.UI_DARK_PURPLE"));
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, area, purple), 0);
-    prv_click(con, area[0] + 5 * (area[2] / 8) + area[2] / 16, area[1] + area[3] / 2);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.fget(st.sprSel), st.flagsDirty].join()"), "32,true");
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, area, purple) > 100);
-    prv_click(con, area[0] + 5 * (area[2] / 8) + area[2] / 16, area[1] + area[3] / 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(st.sprSel)"), "0");
-
-    // The sprite's number: a sprite along, or with Shift a row of the sheet down
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "0");
+    // The number: a sprite along, or with Shift a row of the sheet down
     prv_click_button(con, "sprNumber:plus");
     prv_click_button(con, "sprNumber:plus");
     prv_click_button(con, "sprNumber:minus");
@@ -7397,12 +7439,283 @@ static void test_sprite_panel(void)
     prv_key(con, SDL_SCANCODE_LSHIFT, true);
     prv_click_button(con, "sprNumber:plus");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "17");
-    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Shift+click: 16");
     prv_click_button(con, "sprNumber:minus");
-    prv_click_button(con, "sprNumber:minus");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "1");
     prv_key(con, SDL_SCANCODE_LSHIFT, false);
     prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "1");
+
+    // ... or typed: the keys are the number's, not the tools'
+    prv_click_button(con, "sprNumber:value");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "40");
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.typing(), st.sprTool, st.sprSel].join()"), "true,0,1");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.typing(), st.sprSel].join()"), "false,40");
+    // A press on the canvas that ends the typing keeps the number and paints nothing
+    prv_click_button(con, "sprNumber:value");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_area(con, "sprCanvas", area);
+    prv_click(con, area[0] + area[2] / 2, area[1] + area[3] / 2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.typing(), st.sprSel, st.sprDirty].join()"),
+                      "false,4,false");
+    prv_click(con, area[0] + area[2] / 2, area[1] + area[3] / 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "true");
+
+    // ... and so does one on the sheet, which does not choose the sprite it lands on
+    prv_click_button(con, "sprNumber:value");
+    prv_type(con, "2");
+    prv_strip_cell(con, "sprGrid", 9, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.typing(), st.sprSel].join()"), "false,42");
+    prv_click(con, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "9");
+    // A press that shuts the palette's menu does nothing else either
+    prv_click_button(con, "sprColour:more");
+    prv_strip_cell(con, "sprGrid", 12, &pos_x, &pos_y);
+    prv_click(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), st.sprSel].join()"), "false,9");
+
+    // The size: up to four tiles a side, and the number then goes a block along
+    (void)prv_js(con, "st.sprSel = 0; 0");
+    prv_click_button(con, "sprSizeW:plus");
+    prv_click_button(con, "sprSizeH:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "0,2,2");
+    prv_click_button(con, "sprNumber:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "2,2,2");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "34,2,2");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "32,2,2");
+    // Along a row of blocks, then the next: not half a block down
+    (void)prv_js(con, "st.sprSel = 14; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sprNumber:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "32,2,2");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "14,2,2");
+    // A number typed is the sprite, in the middle of a block too; the first is reached from it
+    prv_click_button(con, "sprNumber:value");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "1,2,2");
+    prv_click_button(con, "sprNumber:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "0,2,2");
+    // With Shift a row of blocks, or nowhere
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_click_button(con, "sprNumber:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "32,2,2");
+    prv_click_button(con, "sprNumber:minus");
+    prv_click_button(con, "sprNumber:minus");
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "0,2,2");
+    // A block stays on the sheet: nothing below its last row, and a larger one is moved in
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_type(con, "127");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "110,2,2");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "110,2,2");
+    for (int idx = 0; idx < 3; ++idx) {
+        prv_click_button(con, "sprSizeW:plus");
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "108,4,2");
+    // A block that is not square cannot be rotated
+    (void)prv_js(con, "globalThis.before = gfx.sheetData(); 0");
+    prv_click_button(con, "sprTurn:rotate");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetData() === before"), "true");
+    // M goes through the sizes used most
+    prv_tap(con, SDL_SCANCODE_M);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "108,1,1");
+
+    // A flag is lit while it is set, and a press sets or clears it on the whole block
+    (void)prv_js(con, "st.sprSel = 0; st.sprSizeW = 2; st.sprSizeH = 2; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprFlag:5", area);
+    purple = SDL_atoi(prv_js(con, "uikit.theme.on"));
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, area, purple), 0);
+    prv_click_button(con, "sprFlag:5");
+    DTR_ASSERT_EQ_STR(prv_js(con, bits), "32,32,0,32,32,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.flagsDirty"), "true");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, area, purple) > area[2] * area[3] / 2);
+    prv_click_button(con, "sprFlag:5");
+    DTR_ASSERT_EQ_STR(prv_js(con, bits), "0,0,0,0,0,0");
+    // One that only some of its tiles have is hatched, and a button sets it on them all
+    DTR_ASSERT_EQ_STR(prv_js(con, "delete areas.sprFlagSame; gfx.fset(1, 2); 0"), "0");
+    prv_frames(con, 2);
+    prv_area(con, "sprFlag:1", area);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, area, purple) > 50);
+    prv_click_button(con, "sprFlagSame");
+    DTR_ASSERT_EQ_STR(prv_js(con, bits), "2,2,0,2,2,0");
+    // ... which undo takes back, and redo does again, with the sheet left as it is
+    (void)prv_js(con, "globalThis.before = gfx.sheetData(); 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, bits), "0,2,0,0,0,0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, bits), "2,2,0,2,2,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetData() === before"), "true");
+    (void)prv_js(con, "delete areas.sprFlagSame; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas.sprFlagSame)"), "undefined");
+    // A press on the hatched flag does the same
+    (void)prv_js(con, "gfx.fset(16, 0); 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sprFlag:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, bits), "2,2,0,2,2,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * Run frames until `done` is so, for two seconds at most, with each step the animation comes
+ * to added to the list `seen`. Gives whether it is so.
+ */
+static const char *prv_play_frames(dtr_console_t *con, const char *done)
+{
+    for (int idx = 0; idx < 400 && SDL_strcmp(prv_js(con, done), "true") != 0; ++idx) {
+        (void)prv_js(con,
+                     "if (seen[seen.length - 1] !== st.sprAnimFrame) seen.push(st.sprAnimFrame); "
+                     "0");
+        prv_frames(con, 1);
+        SDL_Delay(5);
+    }
+    return prv_js(con, done);
+}
+
+// ANIMATION and PREVIEW: the frames, playing them, and folding the two away
+static void test_sprite_animation(void)
+{
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+    dtr_console_t              *con     = prv_open_tiled(8, 8, 128, 64);
+    const char                 *range   = "[st.sprAnimFrom, st.sprAnimTo].join()";
+    int                         area[4];
+    int                         canvas_h;
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+
+    // With one frame, PLAY takes the sprite chosen and the three after it
+    (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; st.sprSel = 4; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprAnimPlay");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprAnimPlay, st.sprAnimFrom, st.sprAnimTo].join()"),
+                      "true,4,10");
+    // It goes through them at its speed, round and round
+    (void)prv_js(con, "globalThis.seen = []; st.sprAnimFps = 60; 0");
+    DTR_ASSERT_EQ_STR(prv_play_frames(con, "seen.join('').includes('01230')"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[Math.max(...seen), st.sprAnimPlay].join()"), "3,true");
+    // The key stops it, and starts it
+    prv_tap(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimPlay"), "false");
+    // Not round and round: it stops after the last frame
+    prv_click_button(con, "sprAnimLoop");
+    prv_click_button(con, "sprAnimBack");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprAnimLoop, st.sprAnimBack].join()"), "false,true");
+    (void)prv_js(con, "seen = []; 0");
+    prv_tap(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_play_frames(con, "!st.sprAnimPlay"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "seen.join('')"), "0123456");
+    // A press on a frame chooses its sprite; the last place adds one
+    prv_click_button(con, "sprFrame:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprSel"), "8");
+    prv_click_button(con, "sprFrameAdd");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "4,12");
+    // The steppers move an end by a frame, and an end does not pass the other
+    prv_click_button(con, "sprAnimFrom:plus");
+    prv_click_button(con, "sprAnimTo:minus");
+    prv_click_button(con, "sprAnimTo:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "6,8");
+    for (int idx = 0; idx < 3; ++idx) {
+        prv_click_button(con, "sprAnimTo:minus");
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "6,6");
+    // So do the keys, from the sprite chosen
+    (void)prv_js(con, "st.sprSel = 2; 0");
+    prv_tap(con, SDL_SCANCODE_A);
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "2,6");
+    prv_click_button(con, "sprAnimFps:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprAnimFps"), "59");
+    // Many frames scroll, by the wheel or the bar
+    (void)prv_js(con, "st.sprAnimFrom = 0; st.sprAnimTo = 46; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sprFrame:0", area);
+    prv_move(con, area[0] + 5, area[1] + 5);
+    prv_wheel(con, -2.0f);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas['sprFrame:3'].x < areas['sprFrame:0'].x + 138"), "true");
+
+    // The arrow of PREVIEW folds the two away, and the canvas has their room
+    prv_area(con, "sprCanvas", area);
+    canvas_h = area[3];
+    prv_click_button(con, "sprPreview:fold");
+    prv_frames(con, 2);
+    prv_area(con, "sprCanvas", area);
+    DTR_ASSERT_EQ_INT(area[3] - canvas_h, 70);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.animShut"), "true");
+    // It is one of the project's editor settings
+    prv_frames(con, 2);
+    prv_close(con);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    prv_frames(con, 3);
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.animShut"), "true");
+    prv_click_button(con, "sprPreview:fold");
+    prv_frames(con, 2);
+    prv_area(con, "sprCanvas", area);
+    DTR_ASSERT_EQ_INT(area[3], canvas_h);
+
+    // With the panel open high they fold for want of room, which the setting is not told
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 330; 0");
+    prv_frames(con, 3);
+    prv_area(con, "sprCanvas", area);
+    DTR_ASSERT(area[3] > 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.animShut"), "false");
+
+    // Over the end of a row of the sheet the ends still move by a frame
+    (void)prv_js(con,
+                 "st.panelOpen = false; st.sprSizeW = 2; st.sprSizeH = 2; "
+                 "st.sprAnimFrom = 10; st.sprAnimTo = 14; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprAnimTo:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "10,32");
+    prv_click_button(con, "sprAnimTo:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "10,14");
+    (void)prv_js(con, "st.sprAnimFrom = 14; st.sprAnimTo = 34; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprAnimFrom:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "32,34");
+    prv_click_button(con, "sprAnimFrom:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "14,34");
+    // What is off the sheet, loaded again smaller or cut into larger blocks, is brought onto it
+    (void)prv_js(con, "st.sprAnimFrom = 15; st.sprAnimTo = 999; st.sprSel = 999; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprAnimFrom, st.sprAnimTo, st.sprSel].join()"),
+                      "14,103,103");
+
+    // Under the help the controls take no press
+    (void)prv_js(con, "st.sprSel = 0; 0");
+    (void)prv_js(con, "st.panelOpen = false; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    prv_click_button(con, "sprAnimPlay");
+    prv_click_button(con, "sprNumber:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.sprAnimPlay, st.sprSel].join()"),
+                      "true,false,0");
     prv_close(con);
     DTR_PASS();
 }
@@ -7835,7 +8148,9 @@ int main(void)
     DTR_RUN_TEST(test_hint_line);
     DTR_RUN_TEST(test_top_bar_buttons);
     DTR_RUN_TEST(test_steppers);
-    DTR_RUN_TEST(test_sprite_panel);
+    DTR_RUN_TEST(test_sprite_palette_pane);
+    DTR_RUN_TEST(test_sprite_pane);
+    DTR_RUN_TEST(test_sprite_animation);
     DTR_RUN_TEST(test_uikit_controls);
     DTR_RUN_TEST(test_uikit_second_set);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);

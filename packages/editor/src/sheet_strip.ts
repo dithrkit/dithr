@@ -1,14 +1,16 @@
 // ─── Sheet strip ─────────────────────────────────────────────────────────────
 //
-// The sprite sheet along the bottom of the sprite and map tabs, to pick
-// sprites and tiles from. It shows the sheet as it is, at a whole-number zoom,
-// and scrolls both ways when the sheet is larger than the strip. Ctrl+wheel over it changes the zoom; its top
-// edge is a divider (dividers.ts) that changes its height. The zoom and the
-// height are the same in both tabs and are settings of the project's, kept in
-// .dithr/editor.json; each tab keeps its own scroll position.
+// The sprite sheet, to pick sprites and tiles from. The sprite tab has it in
+// its SHEET pane at the right; the map tab, until the redesign reaches it, in a
+// strip along the bottom. It shows the sheet as it is, at a whole-number zoom,
+// and scrolls both ways when the sheet is larger than its room. Ctrl+wheel over
+// it changes the zoom, which is the same in both tabs and a setting of the
+// project's, kept in .dithr/editor.json. So is the strip's height: its top
+// edge is a divider (dividers.ts). Each tab keeps its own scroll position.
 //
 // The sprite under the pointer is outlined, and shown enlarged with its number
-// and flags in a box above the strip (drawStripHover).
+// and flags in a box above the strip, or at the left of the pane
+// (drawStripHover).
 //
 // Tab opens the sheet view in either tab: the strip alone, filling the tab,
 // at a zoom that shows the whole sheet when one does. A sprite chosen there
@@ -26,6 +28,7 @@ import {
     SCROLLFG,
     SEPC,
     TAB_H,
+    TAB_SPRITES,
     UI_BLACK,
     UI_LIGHT_GREY,
 } from './config.js';
@@ -40,6 +43,7 @@ import {
     tabLayout,
 } from './layout.js';
 import type { Shell } from './layout.js';
+import { size } from './uikit/index.js';
 
 /** Rows of sprites the strip shows until its divider is dragged. */
 export const STRIP_ROWS = 4;
@@ -48,7 +52,9 @@ export const STRIP_MAX_ZOOM = 8;
 /** The strip chooses its own zoom to show sprites no larger than this, in pixels a side. */
 const STRIP_FIT_CELL = 32;
 /** Width of the strip's scrollbar. */
-const STRIP_BAR_W = 3;
+const STRIP_BAR_W = size.bar;
+/** The SHEET pane's width: a sheet 128 pixels wide shows whole at 2x. */
+export const SHEET_PANE_W = 256 + STRIP_BAR_W + 2 * size.inner;
 /** The strip's divider leaves the panels above it this much height. */
 const MIN_ABOVE_H = 96;
 
@@ -91,12 +97,19 @@ export function sheetRows(): number {
     return Math.floor(gfx.sheetH() / tileH());
 }
 
+/** Whether the tab shown has the sheet in a pane, and not in a strip across its foot. */
+function inPane(): boolean {
+    return st.activeTab === TAB_SPRITES;
+}
+
 /**
  * The zoom the strip chooses: the largest at which every column of the sheet
  * shows and a sprite is STRIP_FIT_CELL pixels a side or less.
  */
 function fitZoom(): number {
-    const room = screenRect().w - STRIP_BAR_W;
+    const room = inPane()
+        ? SHEET_PANE_W - 2 * size.inner - STRIP_BAR_W
+        : screenRect().w - STRIP_BAR_W;
     const cols = Math.max(1, sheetCols());
     let zoom = Math.max(1, Math.floor(STRIP_FIT_CELL / Math.max(tileW(), tileH())));
     while (zoom > 1 && cols * tileW() * zoom > room) zoom--;
@@ -172,6 +185,41 @@ export function stripNode(fill = false): DithrUiNode {
     };
 }
 
+/** Whether the sheet is wider than the SHEET pane, which then has a bar at its foot. */
+function paneOverflows(): boolean {
+    return sheetCols() * stripCellW() > SHEET_PANE_W - 2 * size.inner - STRIP_BAR_W;
+}
+
+/**
+ * The sheet in the SHEET pane's layout: the same nodes as the strip's, with
+ * a bar at the foot (`stripBarX`) when the sheet is wider than the pane.
+ */
+export function sheetNode(): DithrUiNode {
+    return {
+        id: 'strip',
+        basis: 0,
+        grow: 1,
+        dir: 'col',
+        children: [
+            {
+                dir: 'row',
+                basis: 0,
+                grow: 1,
+                children: [
+                    { id: 'stripTiles', basis: 0, grow: 1 },
+                    { id: 'stripBar', w: STRIP_BAR_W },
+                ],
+            },
+            { id: 'stripBarX', h: STRIP_BAR_W, hidden: !paneOverflows() },
+        ],
+    };
+}
+
+/** What the sprite tab's layout depends on in the sheet, for its cache key. */
+export function sheetPaneKey(): string {
+    return paneOverflows() ? 'wide' : '';
+}
+
 /** What a tab's layout depends on in the strip, for its cache key. */
 export function stripKey(): string {
     return `${stripHeight()}`;
@@ -206,7 +254,7 @@ function clampScroll(tiles: DithrRect, scroll: StripScroll): void {
  * pointer. `scroll` is changed in place.
  */
 export function updateStrip(id: string, shell: Shell, scroll: StripScroll): StripInput {
-    const { strip, stripTiles: tiles, stripBar: bar } = shell;
+    const { strip, stripTiles: tiles, stripBar: bar, stripBarX: barX } = shell;
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
     const wheel = mouse.wheel();
 
@@ -224,12 +272,14 @@ export function updateStrip(id: string, shell: Shell, scroll: StripScroll): Stri
                 bar,
             }).pos;
         }
-        scroll.x = ui.scroll(`${id}X`, tiles, scroll.x, {
+        const across: DithrUiScrollOpts = {
             dir: 'row',
             size: vis.cols,
             content: sheetCols(),
             step: 1,
-        }).pos;
+        };
+        if (barX && barX.h > 0) across.bar = barX;
+        scroll.x = ui.scroll(`${id}X`, tiles, scroll.x, across).pos;
     }
 
     const press = ui.press(id, tiles);
@@ -314,9 +364,9 @@ export function outlineInStrip(
     gfx.clip();
 }
 
-/** Draw the strip: the part of the sheet it shows, in the content layer, and its scrollbar. */
+/** Draw the strip: the part of the sheet it shows, in the content layer, and its scrollbars. */
 export function drawStrip(shell: Shell, scroll: StripScroll): void {
-    const { strip, stripTiles: tiles, stripBar: bar } = shell;
+    const { strip, stripTiles: tiles, stripBar: bar, stripBarX: barX } = shell;
     const cols = sheetCols();
     const rows = sheetRows();
     const tw = tileW();
@@ -326,7 +376,8 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
 
     stripHover = null;
     fillRect(strip, PANELBG);
-    gfx.line(strip.x, strip.y, strip.x + strip.w - 1, strip.y, SEPC);
+    // The divider's line, which the pane does not have
+    if (tiles.y > strip.y) gfx.line(strip.x, strip.y, strip.x + strip.w - 1, strip.y, SEPC);
     if (cols <= 0 || rows <= 0) return;
 
     // From the first sprite that shows to the last that does, cut off or not
@@ -346,12 +397,18 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
     );
     endContent();
 
-    // The scrollbar, when rows are hidden
+    // The scrollbars, when rows or columns are hidden
     const vis = visible(tiles);
     if (rows > vis.rows && bar.h > 0) {
         const thumbH = Math.max(4, Math.floor((bar.h * vis.rows) / rows));
         const thumbY = bar.y + Math.floor(((bar.h - thumbH) * scroll.y) / (rows - vis.rows));
         gfx.rectfill(bar.x, thumbY, bar.x + bar.w - 1, thumbY + thumbH - 1, SCROLLFG);
+    }
+    if (barX && barX.h > 0 && cols > vis.cols) {
+        const thumbW = Math.max(4, Math.floor((tiles.w * vis.cols) / cols));
+        const thumbX =
+            barX.x + Math.floor(((tiles.w - thumbW) * scroll.x) / Math.max(1, cols - vis.cols));
+        gfx.rectfill(thumbX, barX.y, thumbX + thumbW - 1, barX.y + barX.h - 1, SCROLLFG);
     }
 }
 
@@ -367,10 +424,10 @@ export function flagNames(index: number): string {
 
 /**
  * Outline the sprite under the pointer and show it enlarged, with its number
- * and flags, in a box above the strip (beside the sprite in the sheet view).
- * Call it last in a tab's drawing, after
+ * and flags, in a box above the strip (at the left of the SHEET pane, or
+ * beside the sprite in the sheet view). Call it last in a tab's drawing, after
  * drawStrip, and not while a prompt or dialog has the tab: the box lies over
- * the panels above the strip. Nothing shows while a mouse button is down.
+ * the panels there. Nothing shows while a mouse button is down.
  */
 export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const { strip, stripTiles: tiles } = shell;
@@ -401,13 +458,15 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const screen = screenRect();
     // Above the strip; in the sheet view, which has no room there, above the sprite or below it
     const top = screen.y + TAB_H + 1;
+    const beside = inPane() && !st.sheetView;
     let boxY = strip.y - boxH - 1;
+    if (beside) boxY = Math.min(cell.y, screen.y + screen.h - FOOT_H - boxH - 1);
     if (boxY < top) boxY = cell.y - boxH - 2;
     if (boxY < top) boxY = cell.y + cell.h + 2;
     const box = {
-        // Centred on the sprite, within the tab area
+        // Centred on the sprite, within the tab area; or beside the pane
         x: clamp(
-            cell.x + Math.floor((cell.w - boxW) / 2),
+            beside ? strip.x - size.inner - boxW - 2 : cell.x + Math.floor((cell.w - boxW) / 2),
             screen.x + 1,
             Math.max(screen.x + 1, screen.x + screen.w - boxW - 1),
         ),

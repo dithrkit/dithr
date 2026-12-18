@@ -50,7 +50,7 @@ export interface PaneResult {
 }
 
 /** Three dots: the button of a pane's menu. */
-const DOTS: Icon = [
+export const DOTS_ICON: Icon = [
     [1, 5, 2],
     [1, 6, 2],
     [5, 5, 2],
@@ -84,7 +84,10 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
     if (opts.menu) {
         right -= size.ctrl;
         const more = { x: right, y: top, w: size.ctrl, h: size.ctrl };
-        picked = menuButton(`${id}:more`, more, '', opts.menu, { icon: DOTS, name: 'More' }).picked;
+        picked = menuButton(`${id}:more`, more, '', opts.menu, {
+            icon: DOTS_ICON,
+            name: 'More',
+        }).picked;
         right -= size.gap;
     }
     for (const item of [...(opts.buttons ?? [])].reverse()) {

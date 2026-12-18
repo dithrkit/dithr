@@ -19,13 +19,13 @@ import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
 
 /** The pictures of the PANEL button: it opens upwards, and shuts downwards. */
-const UP_ICON: kit.Icon = [
+export const UP_ICON: kit.Icon = [
     [5, 4, 2],
     [4, 5, 4],
     [3, 6, 6],
     [2, 7, 8],
 ];
-const DOWN_ICON: kit.Icon = [
+export const DOWN_ICON: kit.Icon = [
     [2, 4, 8],
     [3, 5, 6],
     [4, 6, 4],
