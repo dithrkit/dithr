@@ -42,6 +42,8 @@ import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
 import { drawFilesPane } from './files_pane.js';
+import { drawSearchPane, searchMarks } from './search_pane.js';
+import { SIDE_SEARCH, drawSideShut } from './side.js';
 import * as kit from './uikit/index.js';
 
 // ─── Find match cache ────────────────────────────────────────────────────────
@@ -76,7 +78,7 @@ function ensureFindCache(text: string) {
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 export function drawFileTabs() {
-    const { fileTabs, files } = codeShell();
+    const { files } = codeShell();
     // Not under the settings screen, a question or the help
     const disabled = st.settingsOpen || questionOpen() || st.helpOverlay;
     const items: kit.Tab[] = st.openFiles.map((file, at) => ({
@@ -85,10 +87,19 @@ export function drawFileTabs() {
         closes: true,
         tip: file.path,
     }));
-    let left = fileTabs.x;
 
-    // The tree of the project's files, at the left of the tab
-    drawFilesPane(files, disabled);
+    // The left column: the tree of the project's files, or the search
+    if (st.sideShut) drawSideShut(files, disabled);
+    else if (st.sideTab === SIDE_SEARCH) drawSearchPane(files, disabled);
+    else drawFilesPane(files, disabled);
+    // A press that showed its other pane, or folded it, gave it another
+    // width: the pane is drawn in it from the next frame
+    const { fileTabs, files: now } = codeShell();
+    let left = fileTabs.x;
+    if (now.w !== files.w) {
+        kit.fill({ ...now, w: Math.max(now.w, files.w) }, kit.theme.back);
+        kit.fill(now, kit.theme.panel);
+    }
 
     fillRect(fileTabs, FILETABBG);
     if (!items.length) return;
@@ -144,21 +155,26 @@ export function drawEditor() {
         // Selection highlight
         drawSelection(li, py, sel);
 
-        // Find match highlighting, while the find prompt is open
+        // The matches of the find bar while it is open, else of the SEARCH pane
         const highlightText = st.findMode ? st.findText : '';
+        let hits: { x: number; len: number }[] | undefined;
         if (highlightText) {
             ensureFindCache(highlightText);
-            const hits = findCacheMatches[li];
-            if (hits) {
-                for (let hi = 0; hi < hits.length; hi++) {
-                    const idx = hits[hi];
-                    let x0 = gutterPx + (idx - st.ox) * CODE_CW;
-                    let x1 = gutterPx + (idx + highlightText.length - st.ox) * CODE_CW - 1;
-                    x0 = clamp(x0, gutterPx, textRight);
-                    x1 = clamp(x1, gutterPx, textRight);
-                    if (x1 >= x0 && idx + highlightText.length > st.ox && idx < st.ox + cols) {
-                        gfx.rectfill(x0, py, x1, py + LINE_H - 1, MATCHBG);
-                    }
+            hits = (findCacheMatches[li] as number[] | undefined)?.map((x) => ({
+                x,
+                len: highlightText.length,
+            }));
+        } else if (!st.findMode) {
+            hits = searchMarks()?.[li];
+        }
+        if (hits) {
+            for (const hit of hits) {
+                let x0 = gutterPx + (hit.x - st.ox) * CODE_CW;
+                let x1 = gutterPx + (hit.x + hit.len - st.ox) * CODE_CW - 1;
+                x0 = clamp(x0, gutterPx, textRight);
+                x1 = clamp(x1, gutterPx, textRight);
+                if (x1 >= x0 && hit.x + hit.len > st.ox && hit.x < st.ox + cols) {
+                    gfx.rectfill(x0, py, x1, py + LINE_H - 1, MATCHBG);
                 }
             }
         }

@@ -69,6 +69,7 @@ import { drawFind, findFocused, overFind, updateGoto, drawGoto } from './find.js
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused } from './files_pane.js';
+import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, settleSprites } from './sprite_editor.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
@@ -377,7 +378,7 @@ export function _restore(s: any): void {
 }
 
 /** The keys that, with Mod, are the code's while the tree of files has the keys. */
-const CODE_CHORDS = [key.S, key.W, key.TAB, key.F, key.H, key.G, key.O];
+const CODE_CHORDS = [key.S, key.W, key.TAB, key.F, key.H, key.G, key.O, key.B];
 
 function updateEditor(dt: number): void {
     clearHint();
@@ -524,8 +525,11 @@ function updateEditor(dt: number): void {
         // Save, close, the next file, find, replace, go to a line and Mod+O
         // are the code's from the tree and the find bar too, and take the
         // keys with them
-        const chord = modKey() && CODE_CHORDS.some((code) => key.btnp(code));
-        if ((!filesFocused() && !findFocused()) || !chord) {
+        // ... and Mod+Shift+E, which shows the tree
+        const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+        const chord =
+            modKey() && (CODE_CHORDS.some((code) => key.btnp(code)) || (shift && key.btnp(key.E)));
+        if ((!filesFocused() && !findFocused() && !searchFocused()) || !chord) {
             scrollCode();
             return;
         }
@@ -623,8 +627,11 @@ function drawHelpOverlay() {
             IS_MAC ? 'Cmd+Opt+F  Find & Replace' : `${MOD}+H      Find & Replace`,
             `${MOD}+G      Go to line`,
             `${MOD}+Space  Autocomplete`,
+            `${MOD}+Sh+F   Search every file`,
+            'F3          Next match there',
             `${MOD}+O      Choose a file with the keys`,
             'F2          Rename the file chosen there',
+            `${MOD}+B      Hide files and search`,
             `${MOD}+S      Save`,
             `${MOD}+Sh+S   Save all`,
             `${MOD}+W      Close file`,

@@ -66,14 +66,15 @@
       shuts or opens it, and a file with edits that are not saved carries a
       dot. A folder is shut until it is opened, by a press or because the
       file the code shows is in it, and the folders left open are open the
-      next time the project is (kept in `.dithr/editor.json`). `Ctrl+O` now gives the tree the keys, on the file shown: Up and
+      next time the project is (kept in `.dithr/editor.json`). `Ctrl+O` now
+      gives the tree the keys, on the file shown: Up and
       Down choose, Enter opens, Esc gives the keys back to the code. Folders
       that tools fill (`node_modules`, `build`, `dist`) and names that start
       with a dot are left out. The open files' tabs above the code are the
       redesign's tabs: a cross on each closes it, as a middle click does.
     - **Files are made, renamed, copied and deleted in the editor.** `+ NEW`
-      in the FILES pane's title asks for a name and makes an empty file in
-      the folder of the file shown. The three dots beside it rename the file
+      under the FILES tree asks for a name and makes an empty file in
+      the folder of the file shown. The three dots at the pane's head rename the file
       shown (`F2` while the tree has the keys), duplicate it as it is on
       disk (`enemy.ts` gives `enemy-copy.ts`), or delete it. Delete always
       asks, and says so when the file has edits that are not saved. A
@@ -81,6 +82,21 @@
       names for the sheet, the maps, the sounds and the music, `src/main.ts`,
       `package.json` and `tsconfig.json` keep their names and are not
       deleted here.
+    - **Every file is searched from a SEARCH pane**, a tab beside FILES at
+      the head of the code tab's left column (`Ctrl+Shift+F`, which looks
+      for what the code has chosen). What is typed is looked for in every
+      text file the tree shows, open files as they are in the editor, and
+      the matches are listed file by file, each line with its number and
+      the match marked. A press on a line shows it in the code; Enter in
+      the field, or `F3`, goes to the next match and Shift with either to
+      the one before, through the files and round. Three switches beside
+      the field: match case (`Aa`), whole word (`ab`) and regular
+      expression (`.*`). The matches in the file shown are marked in the
+      code. The column is wider while SEARCH shows. An arrow at its head,
+      or `Ctrl+B`, folds the column away to a strip, and that is kept with
+      the project's personal settings; `Ctrl+Shift+E` shows FILES with the
+      keys in the tree. Replacing from the pane comes next; until then the
+      find bar below still finds and replaces in one file.
     - **The find bar has buttons, and stays open while you edit.** Its
       fields are the redesign's: text in them is chosen with the mouse or
       Shift, cut, copied and pasted. Beside the find field are the count of

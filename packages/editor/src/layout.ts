@@ -13,6 +13,8 @@ import {
     PANEL_H,
     MIN_PANEL_H,
     FILES_W,
+    SEARCH_W,
+    SIDE_SHUT_W,
     PANE_GAP,
     MIN_TAB_H,
     LINE_H,
@@ -159,9 +161,12 @@ export function tabBar(): DithrRect {
  * lines of the editing area, just above the footer.
  */
 export function codeShell(): Shell {
-    return tabLayout('code', () => ({
+    // The left column is as wide as the pane it shows, or a strip when folded away
+    const wide = st.sideShut ? SIDE_SHUT_W : st.sideTab === 1 ? SEARCH_W : FILES_W;
+
+    return tabLayout(`code:${wide}`, () => ({
         dir: 'row',
-        children: [{ id: 'files', w: FILES_W }, { w: PANE_GAP }, codeColumn()],
+        children: [{ id: 'files', w: wide }, { w: PANE_GAP }, codeColumn()],
     }));
 }
 

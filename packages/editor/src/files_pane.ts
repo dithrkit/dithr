@@ -15,8 +15,9 @@
 // a file changes on disk, after the editor writes or removes one, and on
 // Mod+O: not every frame.
 //
-// + NEW in the pane's title makes a file in the folder of the row chosen, and
-// the three dots rename, duplicate or delete the file chosen (file_ops.ts):
+// + NEW under the tree makes a file in the folder of the row chosen, and
+// the three dots at the pane's head rename, duplicate or delete the file
+// chosen (file_ops.ts):
 // the row the keys chose while the tree has them, else the file shown. F2
 // renames it while the tree has the keys.
 
@@ -24,6 +25,7 @@ import { st } from './state.js';
 import { openFile } from './buffer.js';
 import { listFolder, writeStamp } from './fileio.js';
 import { askDelete, askNewFile, askRename, duplicateFile, fixedFile } from './file_ops.js';
+import { SIDE_FILES, showSide, sideHead } from './side.js';
 import * as kit from './uikit/index.js';
 
 /** A row of the tree: a folder or a file, `depth` folders down. */
@@ -66,6 +68,8 @@ let all: FileRow[] = [];
 let stale = true;
 /** The editor's writes when it was read. */
 let readAt = -1;
+/** How many times it has been read: what is made from it is made again when this changes. */
+let reads = 0;
 /** The folders of the tree, by path. */
 let dirs = new Set<string>();
 /** The file the code showed when its folders were last opened. */
@@ -166,6 +170,7 @@ export function fileRows(): readonly FileRow[] {
         scan('', 0);
         stale = false;
         readAt = writeStamp();
+        reads++;
         shownStale = true;
         // A folder that is gone is not kept as an open one. Not when nothing
         // could be read: the project's folder always has its cart.json ...
@@ -207,6 +212,17 @@ export function fileRows(): readonly FileRow[] {
     return shown;
 }
 
+/** Every file of the tree, in its order, whatever folders are shut. */
+export function projectFiles(): string[] {
+    fileRows();
+    return all.filter((row) => !row.dir).map((row) => row.path);
+}
+
+/** A number that changes each time the tree is read from disk. */
+export function filesStamp(): number {
+    return reads;
+}
+
 /** Whether the tree has the keys. */
 export function filesFocused(): boolean {
     return kit.focus() === 'files';
@@ -214,6 +230,7 @@ export function filesFocused(): boolean {
 
 /** Give the tree the keys, with the file shown chosen (Mod+O). */
 export function focusFiles(): void {
+    showSide(SIDE_FILES);
     filesChanged();
     // The file shown is in the tree: the folders it is in are opened
     shownFor = null;
@@ -268,21 +285,27 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     // What + NEW and the menu are about: a file that is not one of the cart's own
     const target: FileRow | undefined = rows[chosen];
     const free = target !== undefined && !target.dir && !fixedFile(target.path);
-    const { body, pressed, picked } = kit.pane('files:pane', rect, 'FILES', {
-        buttons: [{ id: 'new', label: '+ NEW', tip: 'Make a file', disabled }],
-        // No menu under the help or a question
-        menu: disabled
-            ? undefined
-            : [
-                  { label: 'Rename', key: 'F2', disabled: !free },
-                  { label: 'Duplicate', disabled: !target || target.dir },
-                  'line',
-                  { label: 'Delete', disabled: !free },
-              ],
-    });
+    const head = sideHead(rect, disabled, [
+        { label: 'Rename', key: 'F2', disabled: !free },
+        { label: 'Duplicate', disabled: !target || target.dir },
+        'line',
+        { label: 'Delete', disabled: !free },
+    ]);
+    const picked = head.picked;
+    // + NEW is under the tree
+    const high = kit.size.ctrl;
+    const body = { ...head.body, h: head.body.h - high - kit.size.gap };
+    const newBox = {
+        x: body.x,
+        y: head.body.y + head.body.h - high,
+        w: kit.buttonW('+ NEW'),
+        h: high,
+    };
 
     covered = disabled;
-    if (pressed === 'new') {
+    // The other pane shows from the next frame
+    if (head.left) return;
+    if (kit.button('files:pane:new', newBox, '+ NEW', { tip: 'Make a file', disabled }).pressed) {
         // In the folder chosen, or the one the file chosen is in
         const dir = !target ? '' : target.dir ? target.path : dirOf(target.path);
         kit.setFocus(null);

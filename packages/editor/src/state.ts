@@ -118,6 +118,10 @@ export const st = {
     mapRecent: [] as { tile: number; w: number; h: number }[],
     /** The folders open in the code tab's FILES pane, by path. Kept with the editor's settings. */
     filesOpen: [] as string[],
+    /** The pane the code tab's left column shows: FILES (0) or SEARCH (1). */
+    sideTab: 0,
+    /** That column is folded away. Kept with the editor's settings. */
+    sideShut: false,
     mapPickScrollX: 0, // the sheet strip's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom of the map view, 1 to MAP_ZOOM_MAX; set from mapOpenZoom when a project opens

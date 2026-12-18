@@ -31,6 +31,8 @@ import {
     requestClose,
 } from './buffer.js';
 import { focusFiles } from './files_pane.js';
+import { openSearch, searchOn, stepSearch } from './search_pane.js';
+import { foldSide } from './side.js';
 
 // ─── Autocomplete word cache ─────────────────────────────────────────────────
 let acWordCacheVersion = -1;
@@ -249,6 +251,21 @@ export function updateEdit() {
             }
             ensureVisible();
             resetBlink();
+            return;
+        }
+        if (shift && key.btnp(key.F)) {
+            // Every file is searched from the SEARCH pane; the find bar shuts
+            closeFind();
+            openSearch();
+            return;
+        }
+        if (shift && key.btnp(key.E)) {
+            // The FILES pane, with the keys
+            focusFiles();
+            return;
+        }
+        if (key.btnp(key.B)) {
+            foldSide();
             return;
         }
         if (key.btnp(key.F)) {
@@ -648,6 +665,12 @@ export function updateEdit() {
             ensureVisible();
             resetBlink();
         }
+    }
+
+    // The next match of the SEARCH pane, or the one before
+    if (key.btnp(key.F3) && searchOn() && !st.findMode) {
+        stepSearch(shift ? -1 : 1);
+        return;
     }
 
     if (key.btnp(key.ESCAPE)) {
