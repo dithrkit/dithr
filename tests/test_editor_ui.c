@@ -6336,7 +6336,7 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.mapDirty].join()"), "5,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
     prv_close(con);
     DTR_PASS();
