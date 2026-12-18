@@ -23,6 +23,7 @@ import { st } from './state.js';
 import { FOOTBG, FOOTFG, TAB_GAME, UI_BLACK, textMid } from './config.js';
 import { fileExists, normalPath } from './fileio.js';
 import { MOD_NAME, modKey, status } from './helpers.js';
+import { tourOpen } from './help_tour.js';
 import { drawStatus } from './hint.js';
 import { fillRect, tabLayout } from './layout.js';
 import type { Shell } from './layout.js';
@@ -254,7 +255,8 @@ export function updateGameKeys(): void {
 }
 
 /** The tab's layout: its `bar`, the `game`'s room and the `footer`. */
-function gameShell(): Shell {
+/** The GAME tab's rects: its `bar`, and the room for the `game`. */
+export function gameShell(): Shell {
     return tabLayout('game', () => ({
         dir: 'col',
         children: [
@@ -405,6 +407,8 @@ export function drawGameTab(covered: boolean): void {
     const playing = stats !== null;
     const still = state === 'paused';
     const top = bar.y + ((bar.h - kit.size.ctrl) >> 1);
+    // Under the tour its controls are drawn as they are when they can be used
+    const off = covered && !tourOpen();
     let out = dev.popOut();
     let left = bar.x + kit.size.inner;
     let said = '';
@@ -429,7 +433,7 @@ export function drawGameTab(covered: boolean): void {
               tip: 'Save, and play from the start',
           };
     const playRect = { x: left, y: top, w: kit.buttonW(playLabel, playOpts), h: kit.size.ctrl };
-    if (kit.button('gamePlay', playRect, playLabel, { ...playOpts, disabled: covered }).pressed) {
+    if (kit.button('gamePlay', playRect, playLabel, { ...playOpts, disabled: off }).pressed) {
         if (playing) stop();
         else play();
     }
@@ -442,7 +446,7 @@ export function drawGameTab(covered: boolean): void {
     const pauseRect = { x: left, y: top, w: kit.buttonW('RESUME', pauseOpts), h: kit.size.ctrl };
     const pause = kit.button('gamePause', pauseRect, still ? 'RESUME' : 'PAUSE', {
         ...pauseOpts,
-        disabled: covered || (state !== 'playing' && !still),
+        disabled: off || (state !== 'playing' && !still),
     });
     left += pauseRect.w + kit.size.gap;
 
@@ -450,7 +454,7 @@ export function drawGameTab(covered: boolean): void {
     const stepRect = { x: left, y: top, w: kit.buttonW('STEP', stepOpts), h: kit.size.ctrl };
     const step = kit.button('gameStep', stepRect, 'STEP', {
         ...stepOpts,
-        disabled: covered || !still,
+        disabled: off || !still,
     });
     if (pause.pressed) togglePause();
     if (step.pressed) stepGame();
@@ -465,7 +469,7 @@ export function drawGameTab(covered: boolean): void {
     const againRect = { x: left, y: top, w: kit.buttonW('RESTART', againOpts), h: kit.size.ctrl };
     const again = kit.button('gameRestart', againRect, 'RESTART', {
         ...againOpts,
-        disabled: covered || !playing,
+        disabled: off || !playing,
     });
     if (again.pressed) play();
     left += againRect.w + kit.size.group;
@@ -482,7 +486,7 @@ export function drawGameTab(covered: boolean): void {
         {
             name: 'Scale',
             tip: "FIT is the largest whole scale that fits. The others are that many pixels for each of the game's.",
-            disabled: covered,
+            disabled: off,
         },
     );
     if (scale.changed) st.gameScale = GAME_SCALES[scale.value];
@@ -492,7 +496,7 @@ export function drawGameTab(covered: boolean): void {
     const popRect = { x: bar.x + bar.w - kit.size.inner - popW, y: top, w: popW, h: kit.size.ctrl };
     const pop = kit.button('gamePopOut', popRect, popLabel, {
         tip: out ? 'Bring the game back to this tab' : 'Show the game in a window of its own',
-        disabled: covered,
+        disabled: off,
     });
     if (pop.pressed) {
         setPopOut(!out);
@@ -527,15 +531,17 @@ export function drawGameTab(covered: boolean): void {
                     button: 'RESTART',
                     opts: { ...againOpts, showKey: true },
                 },
-                covered,
+                off,
             )
         ) {
             play();
         }
         said = 'The game stopped on an error';
         saidCol = kit.theme.error;
-    } else if (playing && covered) hideGame();
-    else if (playing) {
+    } else if (playing && covered) {
+        hideGame();
+        if (st.helpOverlay && !out) drawLines(game, ['The game waits while the help is open']);
+    } else if (playing) {
         // In its own window the room is kept for its return, and the scale applies there
         const view = dev.gameView(game.x, game.y, game.w, game.h, st.gameScale);
         onScreen = true;
@@ -590,7 +596,7 @@ export function drawGameTab(covered: boolean): void {
                     button: 'SHOW PROBLEMS',
                     opts: { tip: 'Open the panel on the list of them' },
                 },
-                covered,
+                off,
             )
         ) {
             showProblems();
@@ -609,7 +615,7 @@ export function drawGameTab(covered: boolean): void {
             key: 'F5',
             key2: `${MOD_NAME}+R`,
             showKey: true,
-            disabled: covered,
+            disabled: off,
         });
         if (start.pressed) play();
         said = 'The game is not playing';

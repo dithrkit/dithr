@@ -1,6 +1,7 @@
-// ─── Help ────────────────────────────────────────────────────────────────────
+// ─── The list of keys ────────────────────────────────────────────────────────
 //
-// The keys of the tab shown, over the tab (F1, or HELP on the top bar). A key
+// Every key of the tab shown, over the tab: ALL KEYS of the help (F1, or HELP
+// on the top bar), whose other page is the tour (help_tour.ts). A key
 // that a control or a line of a menu stands for is listed by what that control
 // declares (`kit.keysSoFar()`), so that the list and the tips say the same and
 // a new button is in the list without a line here. What has no control, the
@@ -36,7 +37,7 @@ const EVERY_TAB: KeyLine[] = [
     ['F7', 'One frame of the game, while it is paused'],
     ['F8 · Alt+Down', 'The next problem'],
     ['Shift+F8 · Alt+Up', 'The problem before'],
-    ['Esc', 'Shut this list or a pop-up, give up a drag'],
+    ['Esc', 'Shut the help or a pop-up, give up a drag'],
 ];
 
 /** What works on every tab, under what the top bar and the status bar have. */
@@ -117,14 +118,15 @@ function tables(tab: number): HelpBox[] {
                     ['F2', 'Rename the file, or what is lit in FILES'],
                     ['Double-click in FILES', 'Rename it'],
                     [`${MOD}+B`, 'Hide FILES and SEARCH, or show them'],
-                    [`${MOD}+Tab · ${MOD}+Shift+Tab`, 'The next file · the one before'],
+                    // A Mac has Cmd+Tab and Cmd+Space for itself
+                    ['Ctrl+Tab · Ctrl+Shift+Tab', 'The next file · the one before'],
                     [`${MOD}+W · Middle click`, 'Close the file'],
                 ],
             },
             {
                 title: 'WRITING',
                 lines: [
-                    [`${MOD}+Space`, 'Complete a name'],
+                    ['Ctrl+Space', 'Complete a name'],
                     ['Tab · Shift+Tab', 'Indent · less'],
                     [`${MOD}+/`, 'Comment the lines, or not'],
                     [`${MOD}+D`, 'Copy the line below itself. In FILES: duplicate the file'],
@@ -387,7 +389,7 @@ export function helpShown(): HelpBox[] {
 
 /** Scroll the list with the keys, where it is taller than its room. */
 export function updateHelp(): void {
-    const page = bodyRect().h - 2 * ROW_H;
+    const page = bodyRect().h - kit.size.title - 2 * ROW_H;
     let pos = kit.scrollPos(HELP_ID);
 
     if (key.btnr(key.UP)) pos -= ROW_H;
@@ -401,8 +403,11 @@ export function updateHelp(): void {
 
 /** Draw the list over the tab, with what the controls of this frame declared. */
 export function drawHelp(own: kit.KeyEntry[], shell: kit.KeyEntry[]): void {
-    const body = bodyRect();
+    const whole = bodyRect();
     const { gap, inner, title } = kit.size;
+    // The bar over the list: which tab's keys, the way back to the tour, and the cross's
+    const bar = { ...whole, h: title };
+    const body = { ...whole, y: whole.y + title, h: Math.max(whole.h - title, 0) };
     const boxes = helpBoxes(st.activeTab, own, shell);
     const room = body.w - 2 * gap - kit.size.bar;
     const count = Math.max(COLUMNS_MIN, Math.min(boxes.length, Math.floor(room / COLUMN_W)));
@@ -453,4 +458,17 @@ export function drawHelp(own: kit.KeyEntry[], shell: kit.KeyEntry[]): void {
             }
         }
     });
+    const { pressed } = kit.pane(
+        'helpHead',
+        bar,
+        `ALL KEYS · ${st.activeTab + 1}:${TAB_NAMES[st.activeTab]}`,
+        {
+            after: [
+                { id: 'tour', label: 'BACK TO THE TOUR', key: 'K' },
+                { id: 'close', label: 'CLOSE', key: 'Esc' },
+            ],
+        },
+    );
+    if (pressed === 'tour') st.helpKeys = false;
+    if (pressed === 'close') st.helpOverlay = false;
 }

@@ -1418,7 +1418,7 @@ export function drawMapEditor(covered: boolean): void {
     drawStrip(shell, scroll);
     drawStripMarks(shell, scroll);
     drawFooter(shell.footer);
-    if (!covered && !kit.overlayOpen()) drawStripHover(shell, scroll);
+    if (!covered && !kit.blocked() && !kit.overlayOpen()) drawStripHover(shell, scroll);
 
     if (zoom !== null) zoomMiddle(zoom);
     if (unfold) st.mapSideShut = false;

@@ -109,7 +109,7 @@ First, in this order:
 2. **The help tour** for each tab. HELP and F1 dim the tab and light one pane,
    and a card says what it is, how to read it and its keys. BACK, NEXT and the
    numbered panes step through them. The list of keys that phase 1 built is the
-   card's ALL KEYS.
+   card's ALL KEYS. _Built._
 3. **What phase 1 missed.**
     - The empty and error states of the states board that are not there: no
       file open, no match, no map, an empty sound, no pattern with a sound,
