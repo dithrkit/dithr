@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "description": "The dithr editor. dithr-dev runs it on a project with --editor; the project's cart.json supplies the palette and assets.",
   "display": {
-    "width": 800,
-    "height": 450,
-    "windowWidth": 1600,
-    "windowHeight": 900,
+    "width": 960,
+    "height": 500,
+    "windowWidth": 1920,
+    "windowHeight": 1000,
     "scaleMode": "letterbox",
     "pauseKey": false
   },

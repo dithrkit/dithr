@@ -186,11 +186,13 @@ originals. This one rule gives both behaviours people expect:
 
 - **Editor size.** The editor's screen buffer resizes with the window and fills
   it at any aspect ratio, so a 4:3 or taller window gives the extra space to the
-  editor. 800×450 editor pixels is both the default and the minimum.
+  editor. 800×450 editor pixels was both the default and the minimum; the
+  editor redesign made it 960×500.
 - **UI scale.** Each editor pixel is drawn at a whole-number scale, chosen
-  automatically and adjustable. At 2×, the default window is 1600×900, which
-  fits a 1920×1080 monitor. Smaller screens run at 1× and rely on the font sizes
-  below.
+  automatically and adjustable. Since the editor redesign, a window with no
+  room for 2× shows the smallest screen at the fraction that fills it, in
+  place of 1×, and 1.25×, 1.5× and 1.75× can be chosen. See "The editor's
+  screen follows the window" in `docs/architecture.md`.
 - **Dividers.** The boundaries between the editor, game and console panels can
   be dragged, within minimum panel sizes. Panels cannot be rearranged.
 - **Text scale.** `gfx.print` gains a whole-number scale argument.
@@ -323,8 +325,8 @@ tab of its own, the console becomes a panel that opens over the foot of any
 tab, and the five editing tabs use the freed width. The editor's screen grows
 to 960×500, and the UI scale may be a fraction below 2×. The design, the order
 of work and what waits until later are in `docs/editor-redesign-design.md`.
-What milestone 2 says above about the editor's size, scale and docked game
-describes what ships today, until that work lands.
+The size and scale have shipped. What milestone 2 says above about the docked
+game and the console panel describes what ships today, until the rest lands.
 
 ## Deferred
 

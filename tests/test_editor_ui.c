@@ -42,10 +42,10 @@
 static const char *const EDITOR_JSON = "{\n"
                                        "  \"title\": \"dithr editor ui test\",\n"
                                        "  \"display\": {\n"
-                                       "    \"width\": 800,\n"
-                                       "    \"height\": 450,\n"
-                                       "    \"windowWidth\": 800,\n"
-                                       "    \"windowHeight\": 450,\n"
+                                       "    \"width\": 960,\n"
+                                       "    \"height\": 500,\n"
+                                       "    \"windowWidth\": 960,\n"
+                                       "    \"windowHeight\": 500,\n"
                                        "    \"pauseKey\": false\n"
                                        "  },\n"
                                        "  \"timing\": { \"fps\": 60 },\n"
@@ -1467,7 +1467,13 @@ static void test_settings_screen(void)
     prv_click(con, rect[0] + 2, rect[1] + 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.gameScale"), "1");
 
-    // The UI scale goes as far as the window shows: 1x in 800x450
+    // With no host to take it, a scale that cannot be chosen is still refused
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[1.1, 2.5, 9, NaN].map((bad) => { try { dev.uiScale(bad); return 'no' }"
+               " catch (e) { return e.name } }).join() + ',' + dev.uiScale(1.5)"),
+        "RangeError,RangeError,RangeError,RangeError,1");
+    // The UI scale goes as far as the window shows: 1x in 960x500
     prv_tap(con, SDL_SCANCODE_UP);
     prv_tap(con, SDL_SCANCODE_UP);
     prv_tap(con, SDL_SCANCODE_RIGHT);
@@ -2431,33 +2437,33 @@ static void test_dividers(void)
     // The host makes .dithr, where the settings go; there is no host here
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
 
-    // The tabs take 480 pixels and the right column 320; the game panel is
+    // The tabs take 640 pixels and the right column 320; the game panel is
     // 200 tall below the column's 20-pixel header
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.dividerSide.x, areas.dividerGame.y].join()"), "480,218");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.dividerSide.x, areas.dividerGame.y].join()"), "640,218");
     DTR_ASSERT_EQ_STR(prv_js(con, "areas.consoleClear.y"), "220");
 
     // Dragging the column's edge left widens the column
-    prv_drag(con, 481, 300, 431, 300);
+    prv_drag(con, 641, 300, 591, 300);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "370");
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerSide.x"), "430");
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerSide.x"), "590");
     // ... up to where the tabs keep 400 pixels, and the column at least 200
-    prv_drag(con, 431, 300, 10, 300);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "400");
-    prv_drag(con, 401, 300, 790, 300);
+    prv_drag(con, 591, 300, 10, 300);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "560");
+    prv_drag(con, 401, 300, 950, 300);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sideW"), "200");
 
     // The game panel's lower edge: up to a game panel 64 tall, down to a
     // console panel 48 tall
-    prv_drag(con, 700, 219, 700, 154);
+    prv_drag(con, 860, 219, 860, 154);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.gameH, areas.consoleClear.y].join()"), "135,155");
-    prv_drag(con, 700, 154, 700, 0);
+    prv_drag(con, 860, 154, 860, 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "64");
-    prv_drag(con, 700, 83, 700, 449);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "382");
+    prv_drag(con, 860, 83, 860, 499);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameH"), "432");
 
     // A double click puts a divider back
-    prv_move(con, 601, 100);
+    prv_move(con, 761, 100);
     prv_frames(con, 1);
     prv_button(con, SDL_BUTTON_LEFT, true);
     prv_frames(con, 1);
@@ -2467,13 +2473,13 @@ static void test_dividers(void)
     prv_frames(con, 1);
     prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "320,382");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH].join()"), "320,432");
 
     // A divider dragged over the sprite canvas paints nothing
     (void)prv_js(con, "st.activeTab = 1; 0");
     prv_frames(con, 1);
-    prv_drag(con, 481, 300, 300, 300);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.sprDirty].join()"), "400,false");
+    prv_drag(con, 641, 300, 300, 300);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.sprDirty].join()"), "560,false");
 
     // The sheet strip's top edge, in the sprite and map tabs: four rows of 8 by 8 sprites at
     // 3x until it is dragged
@@ -2487,7 +2493,7 @@ static void test_dividers(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH === sys.height() - config.TAB_H - config.FOOT_H - 96"),
                       "true");
     strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
-    prv_drag(con, 200, strip_y, 200, 449);
+    prv_drag(con, 200, strip_y, 200, 499);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "25");
     // It is the map tab's too
     (void)prv_js(con, "st.activeTab = 2; 0");
@@ -2503,14 +2509,14 @@ static void test_dividers(void)
 
     // Where they were left is kept with the project's editor settings
     prv_frames(con, 1);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":400,\"gameH\":382") != NULL);
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideW\":560,\"gameH\":432") != NULL);
     DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"stripH\":65,\"stripZoom\":0") != NULL);
     prv_close(con);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH, st.stripH].join()"), "400,382,65");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideW, st.gameH, st.stripH].join()"), "560,432,65");
 
     // A double click on the strip's edge puts it, and the strip's zoom, back
     (void)prv_js(con, "st.activeTab = 1; st.stripZoom = 5; 0");
@@ -2535,8 +2541,13 @@ static void test_screen_follows_window(void)
 {
     const dtr_console_options_t options = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
-    dtr_host_t    *host;
-    dtr_console_t *editor;
+    dtr_host_t                     *host;
+    dtr_console_t                  *editor;
+    SDL_ScaleMode                   filter;
+    SDL_RendererLogicalPresentation fill;
+    SDL_FRect                       shown;
+    float                           zoom;
+    float                           corner;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -2544,36 +2555,90 @@ static void test_screen_follows_window(void)
     editor = dtr_host_main(host);
     prv_host_frames(host, 2);
     (void)prv_js(editor, "globalThis.resizes = 0; evt.on('sys:resize', () => resizes++); 0");
-    // The dummy display fits 800x450 at 1x
+    // The dummy display fits 960x500 at 1x
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
-                      "800,450,1");
+                      "960,500,1");
+    DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
+    DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_NEAREST);
 
-    // A larger window gives the editor more pixels at the same scale
-    prv_resize_window(host, 1100, 700);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), resizes].join()"), "1100,700,1");
-    DTR_ASSERT_EQ_INT((int)editor->graphics->width, 1100);
+    // A larger window with no room for 2x: the smallest screen, scaled by the
+    // fraction that fills the window, its pixel edges smoothed
+    prv_resize_window(host, 1200, 700);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
+                      "960,560,1.25,1");
+    DTR_ASSERT_EQ_INT((int)editor->graphics->width, 960);
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, NULL, NULL, &fill));
+    DTR_ASSERT_EQ_INT((int)fill, (int)SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
+    DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_PIXELART);
+    prv_resize_window(host, 1366, 705);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "[sys.width(), sys.height(), settings.scaleText(dev.uiScale())].join()"),
+        "968,500,1.41x");
+    // One pixel short of 2x is not 2x: it is not shown as 2x, nor offered
+    prv_resize_window(host, 1919, 1000);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[sys.width(), sys.height(), settings.scaleText(dev.uiScale()),"
+                             " settings.scalesUpTo(settings.largestFit()).join(' ')].join()"),
+                      "960,500,1.999x,1 1.25 1.5 1.75");
+    prv_resize_window(host, 1200, 700);
 
-    // A scale the window cannot fit at 800x450 gives way to the largest that fits
+    // At a scale chosen, a larger window gives the editor more pixels
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(1)"), "1.25");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "1200,700,1");
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, NULL, NULL, &fill));
+    DTR_ASSERT_EQ_INT((int)fill, (int)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
+    DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_NEAREST);
+
+    // A scale the window cannot fit at 960x500 gives way to the fraction that fits
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(2)"), "1");
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
-                      "1100,700,1,1");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "960,560,1.25");
     // With room for it: fewer, larger editor pixels
-    prv_resize_window(host, 1700, 1000);
+    (void)prv_js(editor, "resizes = 0");
+    prv_resize_window(host, 2000, 1100);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
-                      "850,500,2,2");
+                      "1000,550,2,1");
     // The game panel follows: one game pixel is two window pixels at 1x
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
     prv_host_frames(host, 3);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 2.0f, 0.001f);
 
-    // Automatic again; a scale out of range is refused
+    // Automatic again: whole editor pixels while 2x fits
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(0)"), "2");
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1700,1");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "try { dev.uiScale(9); 'no' } catch (e) { e.name }"),
-                      "RangeError");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1000,2");
+
+    // A quarter step below 2 can be chosen. The game keeps whole window pixels
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(1.5)"), "2");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "1333,733,1.5");
+    zoom = host->programs[host->game].view.zoom;
+    DTR_ASSERT(zoom >= 1.0f);
+    DTR_ASSERT_NEAR(zoom, SDL_floorf(zoom), 0.001f);
+    DTR_ASSERT(SDL_GetRenderLogicalPresentationRect(host->renderer, &shown));
+    corner = shown.x + host->programs[host->game].view.rect.x * shown.w / (float)editor->fb_width;
+    DTR_ASSERT_NEAR(corner, SDL_roundf(corner), 0.01f);
+    corner = shown.y + host->programs[host->game].view.rect.y * shown.h / (float)editor->fb_height;
+    DTR_ASSERT_NEAR(corner, SDL_roundf(corner), 0.01f);
+
+    // Any other scale is refused
+    DTR_ASSERT_EQ_STR(
+        prv_js(
+            editor,
+            "[9, 1.1, 2.5, 0.5, -1, NaN, Infinity]"
+            ".map((bad) => { try { dev.uiScale(bad); return 'no' } catch (e) { return e.name } })"
+            ".join()"),
+        "RangeError,RangeError,RangeError,RangeError,RangeError,RangeError,RangeError");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(0)"), "1.5");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1000,2");
 
     // Moved to another display: its minimum size and automatic scale again
     {
@@ -2582,16 +2647,16 @@ static void test_screen_follows_window(void)
         int       min_h;
 
         DTR_ASSERT(SDL_SetWindowMinimumSize(host->window, 100, 100));
-        host->ui_scale_auto = 3;
+        host->ui_scale_auto = 3.0f;
         SDL_memset(&evt, 0, sizeof(evt));
         evt.type = SDL_EVENT_WINDOW_DISPLAY_CHANGED;
         dtr_host_event(host, &evt);
         prv_host_frames(host, 1);
         DTR_ASSERT(SDL_GetWindowMinimumSize(host->window, &min_w, &min_h));
-        DTR_ASSERT_EQ_INT(min_w, 800);
-        DTR_ASSERT_EQ_INT(min_h, 450);
-        DTR_ASSERT_EQ_INT(host->ui_scale_auto, 1);
-        DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1700,1");
+        DTR_ASSERT_EQ_INT(min_w, 960);
+        DTR_ASSERT_EQ_INT(min_h, 500);
+        DTR_ASSERT_NEAR(host->ui_scale_auto, 1.0f, 0.0001f);
+        DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1000,2");
     }
 
     dtr_host_destroy(host);
@@ -2681,32 +2746,53 @@ static void test_editor_settings(void)
                       "{\"codeFont\":\"md\",\"uiScale\":0}");
 
     // Ctrl+Shift+= steps the UI scale up from the automatic one, as far as
-    // the window can show: in an 800x450 window, 1x is the largest
+    // the window can show: in a 960x500 window, 1x is the largest
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "1");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
                       "0,UI scale: 1x is the largest that fits");
+    // A 1700x1000 window is filled at a fraction, 1.77x: no larger scale fits
     prv_resize_window(host, 1700, 1000);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height()].join()"), "960,564");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
-                      "2,UI scale: 2x");
-    DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 2") != NULL);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale()"), "2");
+                      "0,UI scale: 1.77x is the largest that fits");
+    // A step down from it is the quarter step below, and is kept
+    prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "1.75,UI scale: 1.75x");
+    DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 1.75") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "971,571,1.75");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
-                      "2,UI scale: 2x is the largest that fits");
+                      "1.75,UI scale: 1.75x is the largest that fits");
+    prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "settings.uiScaleSetting()"), "1.5");
+    prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "settings.uiScaleSetting()"), "1.25");
     prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), dev.uiScale()].join()"), "1,1");
     prv_host_ctrl(host, SDL_SCANCODE_MINUS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "settings.uiScaleSetting()"), "1");
+    // From a whole scale a step up is the next whole one, when the window has room
+    prv_resize_window(host, 2000, 1100);
+    (void)prv_js(editor, "settings.setUiScale(1.75), 0");
+    prv_host_frames(host, 1);
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "2,UI scale: 2x");
+    prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
+                      "2,UI scale: 2x is the largest that fits");
     // A scale that does not divide the window still steps up to the largest:
-    // 3200x1800 at 3x is a 1066x600 screen, and 4x fits
-    prv_resize_window(host, 3200, 1800);
+    // 3900x2100 at 3x is a 1300x700 screen, and 4x fits
+    prv_resize_window(host, 3900, 2100);
     (void)prv_js(editor, "settings.setUiScale(3), 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
-                      "1066,600,3");
+                      "1300,700,3");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
                       "4,UI scale: 4x");
@@ -2906,11 +2992,11 @@ static void test_console_panel(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "consoleEntries()[3].file + ':' + consoleEntries()[3].line"),
                       "src/main.ts:2");
     prv_area(editor, "consoleClear", clear);
-    DTR_ASSERT(clear[0] >= 480);
-    list[0] = 480;
+    DTR_ASSERT(clear[0] >= 640);
+    list[0] = 640;
     list[1] = clear[1] + clear[3];
     list[2] = 320;
-    list[3] = 450 - list[1];
+    list[3] = 500 - list[1];
     DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0); // UI_RED
 
     // A game that logs every frame does not push the type error out
@@ -4387,7 +4473,7 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     fg = SDL_atoi(prv_js(con, "config.FG"));
     // Every column shows, at the largest zoom that lets them
     DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.stripZoom(), sheetStrip.stripCellW()].join()"),
-                      "3,12");
+                      "4,16");
 
     // One tile: the sprite under the pointer
     prv_strip_cell(con, "sprGrid", 20, &pos_x, &pos_y);
@@ -4427,12 +4513,12 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprScrollX, st.sprScrollY].join()"), "0,2");
     prv_wheel(con, 2.0f);
 
-    // Ctrl+wheel over the strip zooms it: at 8x not every column shows, and it scrolls
-    // sideways to the sprite chosen
+    // Ctrl+wheel over the strip zooms it a step (4x to 5x): at 8x not every column shows, and it
+    // scrolls sideways to the sprite chosen
     prv_key(con, SDL_SCANCODE_LCTRL, true);
     prv_wheel(con, 1.0f);
     prv_key(con, SDL_SCANCODE_LCTRL, false);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "4,16");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripZoom, sheetStrip.stripCellW()].join()"), "5,20");
     (void)prv_js(con, "st.stripZoom = 8; 0");
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_N);
@@ -4558,12 +4644,12 @@ static void test_sheet_view(void)
     prv_area(con, "sprGrid", grid);
     DTR_ASSERT_EQ_INT(grid[3], 4 * 8);
 
-    // The view fills the tab, from the line below the tab bar to the footer, at 3x: 128 by 64
+    // The view fills the tab, from the line below the tab bar to the footer, at 4x: 128 by 64
     // whole
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom(), st.stripZoom].join()"),
-                      "true,3,1");
+                      "true,4,1");
     prv_area(con, "sprGrid", grid);
     DTR_ASSERT_EQ_INT(grid[1], SDL_atoi(prv_js(con, "config.TAB_H + 1")));
     DTR_ASSERT_EQ_INT(grid[3],
@@ -4578,12 +4664,12 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "5");
     cell_y = grid[1];
-    DTR_ASSERT(SDL_atoi(prv_js(con, "sheetStrip.stripHover.box.y")) >= cell_y + 24);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "sheetStrip.stripHover.box.y")) >= cell_y + 32);
     prv_strip_cell(con, "sprGrid", 117, &pos_x, &pos_y);
     prv_move(con, pos_x, pos_y);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "117");
-    cell_y = grid[1] + 7 * 24;
+    cell_y = grid[1] + 7 * 32;
     DTR_ASSERT_EQ_INT(sscanf(prv_js(con,
                                     "(() => { const b = sheetStrip.stripHover.box; "
                                     "return [b.x, b.y, b.w, b.h].join(' '); })()"),
@@ -4633,7 +4719,7 @@ static void test_sheet_view(void)
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom()].join()"), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom()].join()"), "true,4");
     prv_strip_cell(con, "mapTiles", 50, &pos_x, &pos_y);
     prv_click(con, pos_x, pos_y);
     prv_frames(con, 2);
@@ -4749,7 +4835,7 @@ static void test_tool_buttons(void)
                              "[areas['sprTools:pen'].w, areas['sprTools:play'].y - "
                              "areas['sprTools:pen'].y].join()"),
                       "16,0");
-    (void)prv_js(con, "st.sideW = 400; 0");
+    (void)prv_js(con, "st.sideW = sys.width() - config.MIN_TABS_W; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
     prv_area(con, "sprTools:play", btn);
@@ -4958,8 +5044,8 @@ static void test_hint_line(void)
     prv_frames(con, 2);
     (void)prv_js(con, "st.msg = ''; 0");
     grey = SDL_atoi(prv_js(con, "config.GUTFG"));
-    // The right third of the status bar, where no tab writes at its left
-    foot[0] = 320;
+    // The right end of the status bar: the last 160 pixels of the tab area, where no tab writes
+    foot[0] = SDL_atoi(prv_js(con, "sys.width() - config.SIDE_W - 160"));
     foot[1] = SDL_atoi(prv_js(con, "sys.height() - config.FOOT_H"));
     foot[2] = 160;
     foot[3] = SDL_atoi(prv_js(con, "config.FOOT_H"));
@@ -5421,7 +5507,7 @@ static uint32_t prv_frame_hash(dtr_console_t *con)
 static void
 prv_check_view(dtr_console_t *con, const char *name, const char *code, const int rect[4])
 {
-    static uint8_t        saved[800 * 450];
+    static uint8_t        saved[960 * 500];
     const dtr_graphics_t *screen;
     int                   count;
 

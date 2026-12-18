@@ -406,8 +406,9 @@ js_dev_game_window(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 // ------------------------------------------------------------------
 
 /*
- * scale: 1 to DTR_HOST_MAX_UI_SCALE, or 0 for automatic; it applies from the
- * next frame. Returns the scale in use now: window pixels per editor pixel.
+ * scale: a whole number from 1 to DTR_HOST_MAX_UI_SCALE, or 1.25, 1.5 or 1.75,
+ * or 0 for automatic; it applies from the next frame. Returns the scale in use
+ * now: window pixels per editor pixel, which need not be one of those.
  */
 static JSValue js_dev_ui_scale(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -415,16 +416,22 @@ static JSValue js_dev_ui_scale(JSContext *ctx, JSValueConst this_val, int argc, 
 
     (void)this_val;
     if (argc >= 1 && !JS_IsUndefined(argv[0])) {
-        int32_t scale;
+        double scale;
 
-        if (JS_ToInt32(ctx, &scale, argv[0]) != 0) {
+        if (JS_ToFloat64(ctx, &scale, argv[0]) != 0) {
             return JS_EXCEPTION;
         }
-        if (host != NULL && !dtr_host_set_ui_scale(host, scale)) {
-            return JS_ThrowRangeError(ctx, "dev.uiScale: expected 0 to %d", DTR_HOST_MAX_UI_SCALE);
+        // A NaN fails the comparisons; a number in range is safe to narrow
+        if (!(scale >= 0.0 && scale <= (double)DTR_HOST_MAX_UI_SCALE) ||
+            !dtr_host_valid_ui_scale((float)scale) ||
+            (host != NULL && !dtr_host_set_ui_scale(host, (float)scale))) {
+            return JS_ThrowRangeError(ctx,
+                                      "dev.uiScale: expected 0, 1.25, 1.5, 1.75 or a whole "
+                                      "number from 1 to %d",
+                                      DTR_HOST_MAX_UI_SCALE);
         }
     }
-    return JS_NewInt32(ctx, host != NULL ? host->ui_scale_now : 1);
+    return JS_NewFloat64(ctx, host != NULL ? (double)host->ui_scale_now : 1.0);
 }
 
 // ------------------------------------------------------------------

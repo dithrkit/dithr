@@ -26,10 +26,16 @@ export const DEFAULT_INDENT = 2;
 /** The most spaces an indent can be. */
 export const MAX_INDENT = 8;
 
-/** The largest UI scale (DTR_HOST_MAX_UI_SCALE); 0 is automatic. */
-export const MAX_UI_SCALE = 8;
+/**
+ * The UI scales that can be chosen: quarter steps below 2, whole numbers from
+ * there to DTR_HOST_MAX_UI_SCALE. 0 is automatic.
+ */
+export const UI_SCALES = [1, 1.25, 1.5, 1.75, 2, 3, 4, 5, 6, 7, 8];
 
-/** The UI scale chosen: 1 to MAX_UI_SCALE, or 0 for automatic. */
+/** Slack when comparing scales: the one in use is a fraction of the window's size. */
+const SCALE_SLACK = 0.0001;
+
+/** The UI scale chosen: one of UI_SCALES, or 0 for automatic. */
 let uiScale = 0;
 
 /** The personal settings file as read: keys this version does not know are kept. */
@@ -44,16 +50,37 @@ function isFontSize(value: unknown): value is DithrFontSize {
 }
 
 function isUiScale(value: unknown): value is number {
-    return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_UI_SCALE;
+    return value === 0 || UI_SCALES.includes(value as number);
 }
 
 function isIndent(value: unknown): value is number {
     return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_INDENT;
 }
 
-/** The UI scale chosen: 1 to MAX_UI_SCALE, or 0 for automatic. */
+/** The UI scale chosen: one of UI_SCALES, or 0 for automatic. */
 export function uiScaleSetting(): number {
     return uiScale;
+}
+
+/** Whether a scale is one of UI_SCALES, give or take the slack. */
+function isStep(scale: number): boolean {
+    return UI_SCALES.some((step) => Math.abs(step - scale) < SCALE_SLACK);
+}
+
+/**
+ * A UI scale as text: 2x, 1.5x, and 1.41x for the fraction a window shows at.
+ * A fraction just short of a step keeps a third decimal place, 1.999x, so it
+ * does not read as the step.
+ */
+export function scaleText(scale: number): string {
+    const short = Math.round(scale * 100) / 100;
+    if (isStep(short) && !isStep(scale)) return `${Math.round(scale * 1000) / 1000}x`;
+    return `${short}x`;
+}
+
+/** The UI scales the window can show, smallest first: those up to top. */
+export function scalesUpTo(top: number): number[] {
+    return UI_SCALES.filter((scale) => scale <= top + SCALE_SLACK);
 }
 
 /** Spaces in an indent. */
@@ -104,17 +131,23 @@ export function setUiScale(scale: number): void {
     // It applies from the next frame
     dev.uiScale(scale);
     saveUserSettings();
-    status(scale === 0 ? 'UI scale: automatic' : `UI scale: ${scale}x`);
+    status(scale === 0 ? 'UI scale: automatic' : `UI scale: ${scaleText(scale)}`);
 }
 
-/** The largest UI scale at which the window holds the editor's smallest screen, 800×450. */
+/**
+ * The largest UI scale at which the window holds the editor's smallest
+ * screen, 960×500. It is a fraction: 1.6 for a window of 1536×800.
+ */
 export function largestFit(): number {
     const now = dev.uiScale();
+    // A scale that is not a step is the fraction automatic chose, which is
+    // the largest that fits
+    if (!isStep(now)) return Math.max(1, now);
     // The screen is the window divided by the scale, rounded down: the window
     // can be up to now - 1 pixels wider and taller than the screen times now
     const winW = (sys.width() + 1) * now - 1;
     const winH = (sys.height() + 1) * now - 1;
-    return Math.max(1, Math.floor(Math.min(winW / 800, winH / 450)));
+    return Math.max(1, Math.min(winW / 960, winH / 500));
 }
 
 // ─── Settings shared with the project ────────────────────────────────────────
@@ -148,10 +181,15 @@ export function updateSettingsKeys(): boolean {
         // From automatic, a step starts at the scale automatic chose; a step
         // up stops at the largest scale the window can show
         const from = uiScale === 0 ? dev.uiScale() : uiScale;
-        const top = Math.min(MAX_UI_SCALE, Math.max(from, largestFit()));
+        const choices = scalesUpTo(Math.max(from, largestFit()));
+        const next =
+            step > 0
+                ? choices.find((scale) => scale > from + SCALE_SLACK)
+                : (choices.filter((scale) => scale < from - SCALE_SLACK).pop() ?? choices[0]);
         if (reset) setUiScale(0);
-        else if (step > 0 && from >= top) status(`UI scale: ${from}x is the largest that fits`);
-        else setUiScale(Math.min(top, Math.max(1, from + step)));
+        else if (next === undefined)
+            status(`UI scale: ${scaleText(from)} is the largest that fits`);
+        else setUiScale(next);
     } else {
         const at = FONT_SIZES.indexOf(CODE_FONT);
         const next = reset ? DEFAULT_CODE_FONT : FONT_SIZES[at + step];

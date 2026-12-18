@@ -27,7 +27,9 @@ void dtr_host_layout_view(dtr_host_view_t *view,
                           int32_t          width,
                           int32_t          height,
                           float            px_x,
-                          float            px_y)
+                          float            px_y,
+                          float            off_x,
+                          float            off_y)
 {
     float   panel_px_w;
     float   panel_px_h;
@@ -62,13 +64,22 @@ void dtr_host_layout_view(dtr_host_view_t *view,
     if (scale >= 1) {
         float px_w;
         float px_h;
+        float left;
+        float top;
 
+        /*
+         * The corner is a whole physical pixel as well, counted from the
+         * window's corner: the main program's pixels may be a fraction of a
+         * physical pixel wide, and its screen may start part-way into one.
+         */
         px_w         = (float)scale * (float)width;
         px_h         = (float)scale * (float)height;
+        left         = SDL_floorf(off_x + view->panel.x * px_x + (panel_px_w - px_w) * 0.5f);
+        top          = SDL_floorf(off_y + view->panel.y * px_y + (panel_px_h - px_h) * 0.5f);
         view->rect.w = px_w / px_x;
         view->rect.h = px_h / px_y;
-        view->rect.x = view->panel.x + SDL_floorf((panel_px_w - px_w) * 0.5f) / px_x;
-        view->rect.y = view->panel.y + SDL_floorf((panel_px_h - px_h) * 0.5f) / px_y;
+        view->rect.x = (left - off_x) / px_x;
+        view->rect.y = (top - off_y) / px_y;
         view->zoom   = (float)scale;
         return;
     }
@@ -308,6 +319,18 @@ static int32_t prv_fit_expand(dtr_host_t         *host,
 static void
 prv_layout_program(dtr_host_t *host, dtr_host_program_t *prog, float px_x, float px_y, bool fit)
 {
+    SDL_FRect shown;
+    float     off_x;
+    float     off_y;
+
+    // Where the main program's screen starts in its window
+    off_x = 0.0f;
+    off_y = 0.0f;
+    if (prog->window == NULL && host->renderer != NULL &&
+        SDL_GetRenderLogicalPresentationRect(host->renderer, &shown)) {
+        off_x = shown.x;
+        off_y = shown.y;
+    }
     if (prog->window != NULL) {
         int out_w;
         int out_h;
@@ -328,7 +351,8 @@ prv_layout_program(dtr_host_t *host, dtr_host_program_t *prog, float px_x, float
                              (int32_t)(prog->view.panel.h * px_y),
                              prog->view.scale);
     }
-    dtr_host_layout_view(&prog->view, prog->con->fb_width, prog->con->fb_height, px_x, px_y);
+    dtr_host_layout_view(
+        &prog->view, prog->con->fb_width, prog->con->fb_height, px_x, px_y, off_x, off_y);
 }
 
 /**
@@ -354,37 +378,56 @@ static void prv_layout_views(dtr_host_t *host)
 }
 
 #if DEV_BUILD
-int32_t dtr_host_auto_ui_scale(float usable_w, float usable_h)
+/**
+ * \brief           Whether a UI scale is a whole number
+ */
+static bool prv_whole_scale(float scale)
 {
-    float   fit;
-    int32_t scale;
-
-    fit = SDL_min(usable_w / (float)DTR_HOST_EDITOR_MIN_W, usable_h / (float)DTR_HOST_EDITOR_MIN_H);
-    scale = fit >= (float)DTR_HOST_MAX_UI_SCALE ? DTR_HOST_MAX_UI_SCALE : (int32_t)fit;
-    return SDL_max(scale, 1);
+    return SDL_fabsf(scale - SDL_roundf(scale)) < 0.0001f;
 }
 
-int32_t dtr_host_fit_editor(int32_t  out_w,
-                            int32_t  out_h,
-                            int32_t  scale,
-                            int32_t  max_size,
-                            int32_t *width,
-                            int32_t *height)
+float dtr_host_auto_ui_scale(float usable_w, float usable_h)
 {
-    int32_t fit;
+    float fit;
+
+    fit = SDL_min(usable_w / (float)DTR_HOST_EDITOR_MIN_W, usable_h / (float)DTR_HOST_EDITOR_MIN_H);
+    if (fit >= 2.0f) {
+        return SDL_min(SDL_floorf(fit), (float)DTR_HOST_MAX_UI_SCALE);
+    }
+    // Below 2: the quarter step that fits
+    return SDL_max(SDL_floorf(fit * 4.0f) / 4.0f, 1.0f);
+}
+
+float dtr_host_fit_editor(int32_t  out_w,
+                          int32_t  out_h,
+                          float    scale,
+                          int32_t  max_size,
+                          int32_t *width,
+                          int32_t *height)
+{
+    float fit;
 
     // The largest scale at which the smallest screen fits the window
-    fit   = SDL_max(1, SDL_min(out_w / DTR_HOST_EDITOR_MIN_W, out_h / DTR_HOST_EDITOR_MIN_H));
-    scale = SDL_max(1, SDL_min(scale, fit));
+    fit = SDL_min((float)out_w / (float)DTR_HOST_EDITOR_MIN_W,
+                  (float)out_h / (float)DTR_HOST_EDITOR_MIN_H);
+    if (!(scale >= 1.0f && scale <= fit)) {
+        /*
+         * The window chooses. With room for 2 or more: whole editor pixels,
+         * and the space left over goes to the editor. Below that: the
+         * smallest screen, scaled by the fraction that fills the window.
+         */
+        scale = fit >= 2.0f ? SDL_min(SDL_floorf(fit), (float)DTR_HOST_MAX_UI_SCALE) :
+                              SDL_max(fit, 1.0f);
+    }
     for (;;) {
-        *width  = SDL_max(DTR_HOST_EDITOR_MIN_W, out_w / scale);
-        *height = SDL_max(DTR_HOST_EDITOR_MIN_H, out_h / scale);
+        *width  = SDL_max(DTR_HOST_EDITOR_MIN_W, (int32_t)((float)out_w / scale));
+        *height = SDL_max(DTR_HOST_EDITOR_MIN_H, (int32_t)((float)out_h / scale));
         // Larger editor pixels until the screen fits in one texture
         if (max_size <= 0 || (*width <= max_size && *height <= max_size) ||
-            scale >= DTR_HOST_MAX_UI_SCALE) {
+            scale >= (float)DTR_HOST_MAX_UI_SCALE) {
             return scale;
         }
-        ++scale;
+        scale = SDL_floorf(scale) + 1.0f;
     }
 }
 
@@ -401,32 +444,35 @@ static void prv_fit_editor(dtr_host_t *host)
     int                 out_h;
     int32_t             width;
     int32_t             height;
-    int32_t             scale;
+    float               scale;
     int32_t             max_size;
 
     if (con == NULL || !con->is_editor || host->window == NULL ||
         !SDL_GetWindowSizeInPixels(host->window, &out_w, &out_h)) {
         return;
     }
-    scale    = host->ui_scale > 0 ? host->ui_scale : host->ui_scale_auto;
     max_size = 0;
     if (host->renderer != NULL) {
         max_size = (int32_t)SDL_GetNumberProperty(SDL_GetRendererProperties(host->renderer),
                                                   SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,
                                                   0);
     }
-    scale = dtr_host_fit_editor(out_w, out_h, scale, max_size, &width, &height);
-    if (prv_resize_program(host, prog, width, height)) {
-        host->ui_scale_now = scale;
+    scale = dtr_host_fit_editor(out_w, out_h, host->ui_scale, max_size, &width, &height);
+    if (!prv_resize_program(host, prog, width, height)) {
+        // It keeps the screen it had: the scale is what fits that in the window
+        scale = SDL_min((float)out_w / (float)con->fb_width, (float)out_h / (float)con->fb_height);
     }
+    host->ui_scale_now = scale;
 }
 
 /**
- * \brief           Take in the editor window's display: its automatic UI scale
+ * \brief           Take in the editor window's display: the UI scale a window opens at
  *
- * The window cannot be made smaller than DTR_HOST_EDITOR_MIN_W by
- * DTR_HOST_EDITOR_MIN_H physical pixels. Called again when the window moves
- * to another display or the display's scale changes.
+ * The scale leaves room for the window's title bar, where the system says
+ * how tall it is. The window cannot be made smaller than
+ * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H physical pixels. Called
+ * again when the window moves to another display or the display's scale
+ * changes.
  *
  * \return          The window's pixel density
  */
@@ -435,14 +481,20 @@ static float prv_editor_display(dtr_host_t *host)
     SDL_DisplayID display;
     SDL_Rect      usable;
     float         density;
+    int           top;
 
     density = SDL_GetWindowPixelDensity(host->window);
     if (density <= 0.0f) {
         density = 1.0f;
     }
     display             = SDL_GetDisplayForWindow(host->window);
-    host->ui_scale_auto = 1;
+    host->ui_scale_auto = 1.0f;
     if (display != 0 && SDL_GetDisplayUsableBounds(display, &usable)) {
+        // The title bar only: the other borders are a pixel or two, and on
+        // Windows the sizes given count a wide border that is not drawn
+        if (SDL_GetWindowBordersSize(host->window, &top, NULL, NULL, NULL) && top > 0) {
+            usable.h -= top;
+        }
         host->ui_scale_auto =
             dtr_host_auto_ui_scale((float)usable.w * density, (float)usable.h * density);
     }
@@ -455,31 +507,40 @@ static float prv_editor_display(dtr_host_t *host)
 /**
  * \brief           Open the editor's window at its default size for the display
  *
- * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor pixels at the
- * automatic UI scale.
+ * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor pixels at the scale
+ * the display gives (dtr_host_auto_ui_scale).
  */
 static void prv_size_editor_window(dtr_host_t *host)
 {
-    float   density;
-    int32_t scale;
+    float density;
+    float scale;
 
     density            = prv_editor_display(host);
     scale              = host->ui_scale_auto;
     host->ui_scale_now = scale;
     if (!host->fullscreen) {
-        host->win_width  = (int32_t)SDL_ceilf((float)(DTR_HOST_EDITOR_MIN_W * scale) / density);
-        host->win_height = (int32_t)SDL_ceilf((float)(DTR_HOST_EDITOR_MIN_H * scale) / density);
+        host->win_width  = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_W * scale / density);
+        host->win_height = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_H * scale / density);
         (void)SDL_SetWindowSize(host->window, host->win_width, host->win_height);
         (void)SDL_SyncWindow(host->window);
     }
 }
 
-bool dtr_host_set_ui_scale(dtr_host_t *host, int32_t scale)
+bool dtr_host_valid_ui_scale(float scale)
 {
-    if (host == NULL || scale < 0 || scale > DTR_HOST_MAX_UI_SCALE) {
+    // Automatic, a whole number, or a quarter step below 2. A NaN is none of them
+    return scale == 0.0f ||
+           (scale >= 1.0f && scale <= (float)DTR_HOST_MAX_UI_SCALE &&
+            (prv_whole_scale(scale) || (scale < 2.0f && prv_whole_scale(scale * 4.0f))));
+}
+
+bool dtr_host_set_ui_scale(dtr_host_t *host, float scale)
+{
+    if (host == NULL || !dtr_host_valid_ui_scale(scale)) {
         return false;
     }
-    host->ui_scale = scale;
+    // Exactly the step, for a value a hair off it
+    host->ui_scale = SDL_roundf(scale * 4.0f) / 4.0f;
     host->refit    = true;
     return true;
 }
@@ -508,9 +569,10 @@ static void prv_apply_presentation(dtr_host_t *host)
     mode = con->cart->display.scale_mode;
 #if DEV_BUILD
     if (con->is_editor) {
-        // The editor's screen fills the window at its whole-number UI scale
+        // The editor's screen fills the window at its UI scale: whole editor
+        // pixels at a whole scale, and scaled to fit at a fraction
         prv_fit_editor(host);
-        mode = DTR_SCALE_INTEGER;
+        mode = prv_whole_scale(host->ui_scale_now) ? DTR_SCALE_INTEGER : DTR_SCALE_LETTERBOX;
     }
 #endif
     switch (mode) {
@@ -666,8 +728,18 @@ static void prv_draw_view(SDL_Renderer *renderer, const dtr_host_program_t *prog
  */
 static void prv_present(dtr_host_t *host)
 {
+    SDL_Texture *texture = host->programs[DTR_HOST_MAIN].texture;
+
+#if DEV_BUILD
+    if (texture != NULL && dtr_host_main(host) != NULL && dtr_host_main(host)->is_editor) {
+        // At a fraction of a scale, pixel edges are smoothed so strokes stay even
+        SDL_SetTextureScaleMode(texture,
+                                prv_whole_scale(host->ui_scale_now) ? SDL_SCALEMODE_NEAREST :
+                                                                      SDL_SCALEMODE_PIXELART);
+    }
+#endif
     SDL_RenderClear(host->renderer);
-    SDL_RenderTexture(host->renderer, host->programs[DTR_HOST_MAIN].texture, NULL, NULL);
+    SDL_RenderTexture(host->renderer, texture, NULL, NULL);
     for (int32_t idx = 1; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
         // Those in their own windows are presented there (prv_present_own)
         if (host->programs[idx].window == NULL) {
@@ -1931,7 +2003,8 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
 #if DEV_BUILD
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-            // Another display, or another scale: another automatic UI scale
+            // Another display, or another scale: the window's smallest size and
+            // the scale a window opens at, then fit the screen again
             if (con->is_editor) {
                 (void)prv_editor_display(host);
                 host->refit = true;

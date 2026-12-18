@@ -27,15 +27,49 @@
 // View layout (pure)
 // ------------------------------------------------------------------
 
-static dtr_host_view_t prv_layout(SDL_FRect panel, int32_t scale, float px)
+static dtr_host_view_t prv_layout_from(SDL_FRect panel, int32_t scale, float px, float off)
 {
     dtr_host_view_t view;
 
     SDL_zero(view);
     view.panel = panel;
     view.scale = scale;
-    dtr_host_layout_view(&view, 320, 180, px, px);
+    dtr_host_layout_view(&view, 320, 180, px, px, off, off);
     return view;
+}
+
+static dtr_host_view_t prv_layout(SDL_FRect panel, int32_t scale, float px)
+{
+    return prv_layout_from(panel, scale, px, 0.0f);
+}
+
+// A fraction of an editor pixel in physical pixels, and a screen that starts
+// part-way into one: the game's corner and size are whole physical pixels
+static void test_host_layout_fraction(void)
+{
+    static const float PX[]  = {1.25f, 1.41f, 1.6667f, 1.9989f};
+    static const float OFF[] = {0.0f, 0.5f, 3.3f};
+    dtr_host_view_t    view;
+
+    for (int ipx = 0; ipx < 4; ++ipx) {
+        for (int ioff = 0; ioff < 3; ++ioff) {
+            float left;
+            float top;
+
+            view =
+                prv_layout_from((SDL_FRect){641.0f, 21.0f, 317.0f, 199.0f}, 0, PX[ipx], OFF[ioff]);
+            left = OFF[ioff] + view.rect.x * PX[ipx];
+            top  = OFF[ioff] + view.rect.y * PX[ipx];
+            DTR_ASSERT_NEAR(left, SDL_roundf(left), 0.01f);
+            DTR_ASSERT_NEAR(top, SDL_roundf(top), 0.01f);
+            DTR_ASSERT_NEAR(view.rect.w * PX[ipx], 320.0f * view.zoom, 0.01f);
+            DTR_ASSERT_NEAR(view.zoom, SDL_floorf(view.zoom), 0.0001f);
+            // ... inside its panel
+            DTR_ASSERT(view.rect.x >= 641.0f - 1.0f / PX[ipx]);
+            DTR_ASSERT(view.rect.x + view.rect.w <= 641.0f + 317.0f + 0.01f);
+        }
+    }
+    DTR_PASS();
 }
 
 static void test_host_layout_fit(void)
@@ -189,42 +223,119 @@ static void test_host_ui_scale(void)
     int32_t width;
     int32_t height;
 
-    // The automatic scale: the largest that fits 800x450 on the display
-    DTR_ASSERT_EQ_INT(dtr_host_auto_ui_scale(1920.0f, 1040.0f), 2);
-    DTR_ASSERT_EQ_INT(dtr_host_auto_ui_scale(1366.0f, 728.0f), 1);
-    DTR_ASSERT_EQ_INT(dtr_host_auto_ui_scale(3024.0f, 1890.0f), 3);
-    DTR_ASSERT_EQ_INT(dtr_host_auto_ui_scale(640.0f, 480.0f), 1);
-    DTR_ASSERT_EQ_INT(dtr_host_auto_ui_scale(100000.0f, 100000.0f), DTR_HOST_MAX_UI_SCALE);
+    dtr_host_t     host;
+    volatile float huge;
+    float          inf;
+    float          not_num;
+
+    // Made at run time, so no compiler folds them into a warning
+    huge    = 3.0e38f;
+    inf     = huge * 10.0f;
+    not_num = inf - inf;
+
+    // A window opens at the largest scale that fits 960x500 on the display:
+    // a whole number from 2 up, a quarter step below it
+    DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(1920.0f, 1040.0f), 2.0f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(1920.0f, 980.0f), 1.75f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(1366.0f, 728.0f), 1.25f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(3024.0f, 1890.0f), 3.0f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(640.0f, 480.0f), 1.0f, 0.0001f);
+    DTR_ASSERT_NEAR(
+        dtr_host_auto_ui_scale(100000.0f, 100000.0f), (float)DTR_HOST_MAX_UI_SCALE, 0.0001f);
 
     // The screen fills the window at the scale
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 2, 0, &width, &height), 2);
-    DTR_ASSERT_EQ_INT(width, 800);
-    DTR_ASSERT_EQ_INT(height, 450);
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1601, 1203, 2, 0, &width, &height), 2);
-    DTR_ASSERT_EQ_INT(width, 800);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 2.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1921, 1203, 2.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
     DTR_ASSERT_EQ_INT(height, 601);
     // A taller or wider window gives the editor the space
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(2400, 1800, 2, 0, &width, &height), 2);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(2400, 1800, 2.0f, 0, &width, &height), 2.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 1200);
     DTR_ASSERT_EQ_INT(height, 900);
-    // Too small for 800x450 at the scale: a smaller one
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(3000, 2000, 4, 0, &width, &height), 3);
+    // A scale chosen is kept when it fits, a fraction too
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 1.0f, 16384, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 1920);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 1.5f, 0, &width, &height), 1.5f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 1280);
+    DTR_ASSERT_EQ_INT(height, 666);
+    // Too small for 960x500 at the scale: the largest whole one that fits
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(3000, 2000, 4.0f, 0, &width, &height), 3.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 1000);
     DTR_ASSERT_EQ_INT(height, 666);
-    // Under 800x450 pixels: 800x450 at 1, shown smaller
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(640, 360, 2, 0, &width, &height), 1);
-    DTR_ASSERT_EQ_INT(width, 800);
-    DTR_ASSERT_EQ_INT(height, 450);
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 0, 0, &width, &height), 1);
+    // Automatic: whole editor pixels when 2 or more fits
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(3000, 2000, 0.0f, 0, &width, &height), 3.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 1000);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 500);
+    // Below 2: the smallest screen, at the fraction that fills the window
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 0.0f, 0, &width, &height), 1.6667f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 540);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1366, 705, 0.0f, 0, &width, &height), 1.41f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 968);
+    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1919, 999, 0.0f, 0, &width, &height), 1.998f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 1.0f, 0, &width, &height), 1.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 1600);
+    DTR_ASSERT_EQ_INT(height, 900);
+    // A window of no size, and a scale that is no scale: the smallest screen at 1
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(0, 0, 0.0f, 4096, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1, 1, 2.0f, 4096, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 0.5f, 4096, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, not_num, 4096, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    // A scale chosen that does not fit gives way to that fraction as well
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 2.0f, 0, &width, &height), 1.6667f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1366, 705, 1.75f, 0, &width, &height), 1.41f, 0.001f);
+    // Under 960x500 pixels: 960x500 at 1, shown smaller
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(640, 360, 2.0f, 0, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(640, 360, 0.0f, 0, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
     // Larger editor pixels when the screen would not fit in one texture
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(9000, 3000, 1, 4096, &width, &height), 3);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(9000, 3000, 1.0f, 4096, &width, &height), 3.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 3000);
     DTR_ASSERT_EQ_INT(height, 1000);
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(9000, 3000, 4, 4096, &width, &height), 4);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(9000, 3000, 4.0f, 4096, &width, &height), 4.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 2250);
-    DTR_ASSERT_EQ_INT(dtr_host_fit_editor(1600, 900, 1, 16384, &width, &height), 1);
-    DTR_ASSERT_EQ_INT(width, 1600);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(9000, 3000, 1.5f, 4096, &width, &height), 3.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 3000);
+
+    // The scales that can be chosen: automatic, whole numbers, quarter steps below 2
+    SDL_memset(&host, 0, sizeof(host));
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, 0.0f));
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, 1.0f));
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, 1.25f));
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, 1.5f));
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, 1.75f));
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, (float)DTR_HOST_MAX_UI_SCALE));
+    DTR_ASSERT_NEAR(host.ui_scale, (float)DTR_HOST_MAX_UI_SCALE, 0.0001f);
+    DTR_ASSERT(host.refit);
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, 1.1f));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, 2.5f));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, 0.5f));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, -1.0f));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, (float)DTR_HOST_MAX_UI_SCALE + 1.0f));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, not_num));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, inf));
+    DTR_ASSERT(!dtr_host_set_ui_scale(&host, -inf));
+    DTR_ASSERT(!dtr_host_set_ui_scale(NULL, 1.0f));
+    DTR_ASSERT_NEAR(host.ui_scale, (float)DTR_HOST_MAX_UI_SCALE, 0.0001f);
+    DTR_ASSERT(dtr_host_valid_ui_scale(1.75f));
+    DTR_ASSERT(!dtr_host_valid_ui_scale(2.25f));
+    // A value a hair off a step is taken as the step
+    DTR_ASSERT(dtr_host_set_ui_scale(&host, 3.00005f));
+    DTR_ASSERT_NEAR(host.ui_scale, 3.0f, 0.0f);
 #endif
     DTR_PASS();
 }
@@ -1474,6 +1585,7 @@ int main(void)
     dtr_test_use_save_dir();
 
     DTR_RUN_TEST(test_host_layout_fit);
+    DTR_RUN_TEST(test_host_layout_fraction);
     DTR_RUN_TEST(test_host_layout_shrinks_below_1x);
     DTR_RUN_TEST(test_host_layout_fixed_crops);
     DTR_RUN_TEST(test_host_fit_expand);
