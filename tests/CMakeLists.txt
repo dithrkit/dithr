@@ -311,8 +311,8 @@ set_tests_properties(${DTR_TEST_TARGETS}
 )
 if (DTR_EDITOR_UI_TESTS)
     # The whole editor, a frame at a time: under ASan on a CI runner it takes
-    # well over a minute and a half, and grows with the editor
-    set_tests_properties(test_editor_ui PROPERTIES TIMEOUT 300)
+    # four to six minutes, by how fast the runner is, and grows with the editor
+    set_tests_properties(test_editor_ui PROPERTIES TIMEOUT 600)
 endif()
 
 # --- Optional micro-benchmarks (LABELS perf, opt-in) ---

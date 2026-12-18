@@ -12,7 +12,8 @@
 
 import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
-import { cartFilesChanged } from './cart_files.js';
+import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
+import { setPath } from './json_edit.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_MUSIC } from './config.js';
@@ -34,7 +35,7 @@ import { GAME_SCALES } from './game.js';
 import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
 import { loadSharedSettings } from './settings.js';
 import { STRIP_MAX_ZOOM } from './sheet_strip.js';
-import { clearUnloaded, markUnloaded } from './unloaded.js';
+import { clearUnloaded, isUnloaded, markUnloaded } from './unloaded.js';
 import * as kit from './uikit/index.js';
 
 /** Seconds after an asset's last edit that it is saved. */
@@ -109,6 +110,9 @@ const dirtySince: Record<SaveKind, number | null> = {
     music: null,
 };
 
+/** The assets autosave saw with unsaved edits: one with none any more was saved, by hand perhaps. */
+const edited = new Set<SaveKind>();
+
 /** Paths changed on disk while the editor had unsaved edits to them, oldest first. */
 const conflicts: string[] = [];
 
@@ -152,11 +156,14 @@ export function checkFiles(now = false): void {
 export function autosave(): void {
     const now = sys.time();
     const due: SaveKind[] = [];
+    let saved = false;
     for (const kind of KINDS) {
         if (!isDirty(kind)) {
+            if (edited.delete(kind)) saved = true;
             dirtySince[kind] = null;
             continue;
         }
+        edited.add(kind);
         // A selection floats: its source is a hole in the sheet or map, which is not written.
         // Autosave skips it (the edit stays dirty and is written once the selection is put
         // down) rather than putting it down: that would drop it under the pointer mid-drag.
@@ -176,9 +183,62 @@ export function autosave(): void {
             saveKind(kind, true);
             // A save that failed is tried again after another delay
             dirtySince[kind] = isDirty(kind) ? now : null;
+            if (!isDirty(kind) && edited.delete(kind)) saved = true;
         }
     }
+    if (saved) nameFiles();
     savePrefs();
+}
+
+// ─── The files cart.json does not name ───────────────────────────────────────
+
+/**
+ * The files of the cart's that are there, and that cart.json (its text) does not
+ * name: the editor has a name of its own for those, the player loads none.
+ */
+function unnamedFiles(text: string): CartFile[] {
+    return cartFilesIn(text).filter((file) => {
+        if (file.at === null || file.named || isUnloaded(file.path)) return false;
+        if (file.at.join('.') === 'sprites.sheet') {
+            // The editor's sheet is of the usual size when the cart has none. Named in a cart
+            // that gives another size, it would not load
+            const { sheetW = 128, sheetH = 128 } = JSON.parse(text).sprites ?? {};
+            if (sheetW !== gfx.sheetW() || sheetH !== gfx.sheetH()) return false;
+        }
+        return Boolean(readText(file.path)?.trim());
+    });
+}
+
+/**
+ * Name in cart.json the files the editor made under names of its own, as in a
+ * new project: the game has what is in them while it plays in the editor, but
+ * an export and the player load only what cart.json names. Left for the next
+ * save while cart.json has edits that are not saved.
+ */
+function nameFiles(): void {
+    let named: string[] = [];
+    const edit = (text: string): string => {
+        named = [];
+        for (const { at, path } of unnamedFiles(text)) {
+            const next = at && setPath(text, at, path);
+            if (!next) continue;
+            text = next;
+            named.push(path);
+        }
+        return text;
+    };
+
+    edit(readText('cart.json') ?? '');
+    if (named.length === 0) return;
+    // cart.json may itself have changed on disk
+    checkFiles(true);
+    const idx = openFileIndex('cart.json');
+    if (hasConflict('cart.json') || (idx >= 0 && codeDirty(idx))) return;
+    // What the status bar says of the save stays: it may be that a file was not saved
+    const { msg, msgT } = st;
+    if (!rewriteFile('cart.json', edit)) return;
+    if (msg) status(msg, msgT);
+    else if (named.length > 0) status(`Saved, and named in cart.json: ${named.join(', ')}`, 5);
 }
 
 /** Where the unsaved edits of the project file at a path are kept: .dithr/unsaved-<file>. */
@@ -214,6 +274,7 @@ function keptPath(kind: SaveKind): string {
  */
 export function saveAssets(quitting = false, missing = false): boolean {
     let all = true;
+    let saved = false;
     // A selection being moved is put down first, or it would be saved lifted
     settleSprites();
     settleMap();
@@ -232,10 +293,15 @@ export function saveAssets(quitting = false, missing = false): boolean {
             continue;
         }
         const held = kind === 'palette' && st.palRemoved && isDirty('sheet');
-        if (!held && !waiting(kind) && saveKind(kind, true)) continue;
+        if (!held && !waiting(kind) && saveKind(kind, true)) {
+            saved = true;
+            continue;
+        }
         all = false;
         if (quitting) saveKind(kind, true, keptPath(kind));
     }
+    // A project that was opened and closed is left as it was
+    if (saved || !quitting) nameFiles();
     return all;
 }
 

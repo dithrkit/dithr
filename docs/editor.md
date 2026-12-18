@@ -70,20 +70,10 @@ after you stop. Code is saved with Ctrl+S, which rebuilds it.
 When another program changes a file, the editor loads it again. If you have
 edits to that file that are not saved, it asks which to keep.
 
-In a new project, name the files the editor makes in `cart.json`. The game has
-them without that while it plays in the editor, but an exported game loads only
-the files that `cart.json` names:
-
-```json
-{
-    "sprites": { "sheet": "sprites.hex", "flags": "flags.hex", "tileW": 8, "tileH": 8 },
-    "maps": ["map.json"],
-    "audio": { "sfx": "sfx.json", "music": "music.json" }
-}
-```
-
-Keep what those sections already have. The editor makes each file the first
-time it saves it, and adds the maps you make with `+ NEW` to the list itself.
+The editor makes a file for the sprites, the maps, the sounds or the music the
+first time it saves them, and names it in `cart.json`, because the game loads
+only the files that `cart.json` names. If `cart.json` is open with edits that
+are not saved, it waits until you have saved them.
 
 ## Code
 
