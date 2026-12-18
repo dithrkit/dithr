@@ -730,7 +730,10 @@ build or the game, because esbuild does not check types.
 The editor saves asset edits on its own (`packages/editor/src/save.ts`): half
 a second after an asset's last edit, and always before Play and on quit (the
 `sys:quit` event). A PNG sheet is written as PNG (`gfx.exportPNG`), a `.hex`
-sheet as hex. Code is written on Ctrl+S; `dithrkit dev` rebuilds it and the
+sheet as hex. An asset that `cart.json` names no file for is saved under a
+name of the editor's own (`sprites.hex`, `map.json`, …), which is then added to
+`cart.json` (`nameFiles`), as the player and an export load only what is named
+there. Code is written on Ctrl+S; `dithrkit dev` rebuilds it and the
 game reloads it. Undo stays in memory for the session.
 
 The editor keeps its settings in three places (`packages/editor/src/settings.ts`).

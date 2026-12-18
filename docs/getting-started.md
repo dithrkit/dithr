@@ -209,7 +209,7 @@ See [Cart Format](cart-format.md) for the full schema.
 ### Sprites
 
 Draw sprites on the editor's Sprites tab, which saves them as `sprites.hex`,
-and their flags as `flags.hex`. Name both in `cart.json`:
+and their flags as `flags.hex`, and names both in `cart.json`:
 
 ```json
 {
@@ -234,8 +234,8 @@ gfx.spr(1, 20, 10, 1, 1); // sprite 1, normal size
 
 ### Tilemaps
 
-Draw maps on the editor's Map tab, which saves the first as `map.json`, and
-list them in `cart.json`. Maps made with `+ NEW` are listed for you:
+Draw maps on the editor's Map tab, which saves each in a file of its own and
+lists them in `cart.json`:
 
 ```json
 {
@@ -253,8 +253,8 @@ const spawn = map.object("player_spawn");
 
 ### Sound effects and music
 
-Make sound effects and music on the editor's SFX and Music tabs, which save
-`sfx.json` and `music.json`, and point the cart at them:
+Make sound effects and music on the editor's SFX and Music tabs. It saves
+`sfx.json` and `music.json` and names them in `cart.json`:
 
 ```json
 {

@@ -585,6 +585,151 @@ static void test_saves_to_project_files(void)
     DTR_PASS();
 }
 
+// Frames until autosave has nothing left to write
+static void prv_autosaved(dtr_console_t *con)
+{
+    prv_frames(con, 1);
+    SDL_Delay(600);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[st.palDirty, st.sprDirty, st.flagsDirty, st.mapDirty, st.sfxDirty, st.musDirty]"
+               ".some(Boolean)"),
+        "false");
+}
+
+/*
+ * cart.json of a new project names no asset but the palette, and the player
+ * loads only what it names: the editor adds the files it saves
+ */
+static void test_names_files_in_cart_json(void)
+{
+    // As dithrkit create writes it, but for the parts that do not matter here
+    static const char *const JSON = "{\n"
+                                    "    \"display\": { \"palette\": \"palette.hex\" },\n"
+                                    "    \"sprites\": {\n"
+                                    "        \"tileW\": 8,\n"
+                                    "        \"tileH\": 8\n"
+                                    "    },\n"
+                                    "    \"audio\": { \"channels\": 4 },\n"
+                                    "    \"code\": \"dist/main.js\",\n"
+                                    "    \"maps\": []\n"
+                                    "}\n";
+    static const char *const ONE  = "{\n"
+                                    "    \"display\": { \"palette\": \"palette.hex\" },\n"
+                                    "    \"sprites\": {\n"
+                                    "        \"tileW\": 8,\n"
+                                    "        \"tileH\": 8,\n"
+                                    "        \"sheet\": \"sprites.hex\"\n"
+                                    "    },\n"
+                                    "    \"audio\": { \"channels\": 4 },\n"
+                                    "    \"code\": \"dist/main.js\",\n"
+                                    "    \"maps\": []\n"
+                                    "}\n";
+    static const char *const ALL  = "{\n"
+                                    "    \"display\": { \"palette\": \"palette.hex\" },\n"
+                                    "    \"sprites\": {\n"
+                                    "        \"tileW\": 8,\n"
+                                    "        \"tileH\": 8,\n"
+                                    "        \"sheet\": \"sprites.hex\",\n"
+                                    "        \"flags\": \"flags.hex\"\n"
+                                    "    },\n"
+                                    "    \"audio\": { \"channels\": 4, \"sfx\": \"sfx.json\", "
+                                    "\"music\": \"music.json\" },\n"
+                                    "    \"code\": \"dist/main.js\",\n"
+                                    "    \"maps\": [\"map.json\"]\n"
+                                    "}\n";
+    dtr_console_t           *con;
+
+    // Opened and closed: left as it was, though a file it does not name is there
+    prv_write_project(JSON);
+    prv_save("sfx.json", "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]");
+    con = prv_open_written();
+    prv_frames(con, 5);
+    (void)prv_js(con, "st.activeTab = 3; 0");
+    prv_frames(con, 5);
+    dtr_console_event(con, &(SDL_Event){.type = SDL_EVENT_QUIT});
+    prv_close(con);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), JSON);
+    // ... until it is played, as a project from before the editor named its files is
+    con = prv_open_written();
+    (void)prv_js(con, "game.play(); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"channels\": 4, \"sfx\": \"sfx.json\" }") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "sprites.hex") == NULL);
+    prv_close(con);
+    prv_remove_project_dir("sfx.json");
+    prv_save("cart.json", JSON);
+
+    // A file is named once it is saved, and the rest of cart.json stays as it was
+    con = prv_open_written();
+    (void)prv_js(con, "gfx.sset(1, 2, 7); st.sprDirty = true; st.msg = ''; 0");
+    prv_autosaved(con);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), ONE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Saved, and named in cart.json: sprites.hex");
+
+    // Not while cart.json has edits that are not saved: at the next save after that
+    (void)prv_js(con, "openFile('cart.json'); st.buf[0] = '{ '; st.dirty = true; 0");
+    (void)prv_js(con, "gfx.fset(1, 5); st.flagsDirty = true; 0");
+    prv_autosaved(con);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), ONE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0] + '|' + st.dirty"), "{ |true");
+    (void)prv_js(con, "st.buf[0] = '{'; st.dirty = false; 0");
+
+    // ... one saved by hand, at once
+    (void)prv_js(con,
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; "
+                 "st.activeTab = 3; 0");
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxDirty"), "false");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"sfx\": \"sfx.json\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"flags\": \"flags.hex\"") != NULL);
+
+    // ... and the rest
+    (void)prv_js(con,
+                 "st.musPatterns[0].ch[0] = 2; st.musDirty = true; "
+                 "map.create(8, 8, 'cave'); map.set(1, 1, 3, 0); st.mapDirty = true; 0");
+    prv_autosaved(con);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), ALL);
+    // The open copy is the file
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('\\n') === fileio.readText('cart.json')"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemCounts().errors"), "0");
+    prv_close(con);
+
+    // The player has them all
+    con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[gfx.sget(1, 2), gfx.fget(1), synth.get(2).notes[0].pitch, "
+                             "map.get(1, 1)].join()"),
+                      "7,5,44,3");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What cart.json would not load is not named: the game would lose by it
+static void test_names_no_file_that_does_not_load(void)
+{
+    static const char *const JSON =
+        "{ \"code\": \"dist/main.js\", \"display\": { \"palette\": \"palette.hex\" }, "
+        "\"sprites\": { \"sheetW\": 256 } }\n";
+    dtr_console_t *con;
+
+    prv_write_project(JSON);
+    prv_save("music.json", "{not json");
+    prv_save("flags.hex", "\n");
+    con = prv_open_written();
+    // The editor's sheet is 128 wide, which is not what the cart would read
+    (void)prv_js(con, "gfx.sset(1, 2, 7); st.sprDirty = true; 0");
+    prv_autosaved(con);
+    DTR_ASSERT(prv_project_has("sprites.hex"));
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), JSON);
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_png_sheet_saves_as_png(void)
 {
     static const char *const JSON            = "{ \"sprites\": { \"sheet\": \"sheet.png\" } }\n";
@@ -11070,6 +11215,8 @@ int main(void)
     DTR_RUN_TEST(test_unreadable_files_are_not_saved_over);
     DTR_RUN_TEST(test_hex_files_ending_in_a_newline_load);
     DTR_RUN_TEST(test_unreadable_file_fixed_in_the_code_tab);
+    DTR_RUN_TEST(test_names_files_in_cart_json);
+    DTR_RUN_TEST(test_names_no_file_that_does_not_load);
     DTR_RUN_TEST(test_png_sheet_saves_as_png);
     DTR_RUN_TEST(test_opens_the_flagship_example);
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
