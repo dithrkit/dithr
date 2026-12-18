@@ -6,6 +6,11 @@
 // choice, Enter opens it, Esc gives the keys back to the code. Tool folders
 // (node_modules, build, dist) and names that start with a dot are left out.
 //
+// A folder is shut until it is opened: by a press, or because the file the
+// code shows is in it. Which are open is kept with the editor's settings
+// (st.filesOpen), so the tree is as it was left when the project is opened
+// again.
+//
 // The tree is read from disk, a folder at a time, when the tab is shown, when
 // a file changes on disk, after the editor writes or removes one, and on
 // Mod+O: not every frame.
@@ -61,9 +66,15 @@ let all: FileRow[] = [];
 let stale = true;
 /** The editor's writes when it was read. */
 let readAt = -1;
-/** The folders that are shut. */
-const shut = new Set<string>();
-/** The rows shown: those in no shut folder. Made again when the tree or a folder changes. */
+/** The folders of the tree, by path. */
+let dirs = new Set<string>();
+/** The file the code showed when its folders were last opened. */
+let shownFor: string | null = null;
+/** One of its folders was not in the tree then: they are opened when the tree has them all. */
+let revealDue = false;
+/** The list of open folders the rows shown were made from. */
+let openAt: readonly string[] | null = null;
+/** The rows shown: those in open folders. Made again when the tree or a folder changes. */
 let shown: FileRow[] = [];
 let shownStale = true;
 /** The row the keys chose, while the tree has them. */
@@ -112,6 +123,42 @@ function scan(dir: string, depth: number): void {
     }
 }
 
+/** Whether a folder is open. */
+function isOpen(dir: string): boolean {
+    return st.filesOpen.includes(dir);
+}
+
+/** Open or shut a folder. The list is kept in order, so that it is saved the same way. */
+function setOpen(dir: string, open: boolean): void {
+    if (isOpen(dir) === open) return;
+    // A new list each time: the rows shown are made again when it is another
+    st.filesOpen = open
+        ? [...st.filesOpen, dir].sort()
+        : st.filesOpen.filter((other) => other !== dir);
+}
+
+/** The folders a file is in, the outermost first. */
+function foldersOf(path: string): string[] {
+    const list: string[] = [];
+
+    for (let cut = path.indexOf('/'); cut > 0; cut = path.indexOf('/', cut + 1)) {
+        list.push(path.slice(0, cut));
+    }
+    return list;
+}
+
+/** Whether the tree has every folder a file is in. */
+function inTree(path: string): boolean {
+    return foldersOf(path).every((dir) => dirs.has(dir));
+}
+
+/** Open the folders a file is in: those of the tree. */
+function reveal(path: string): void {
+    for (const dir of foldersOf(path)) {
+        if (dirs.has(dir)) setOpen(dir, true);
+    }
+}
+
 /** The rows shown, read again from disk if that is due. */
 export function fileRows(): readonly FileRow[] {
     if (stale || readAt !== writeStamp()) {
@@ -120,16 +167,38 @@ export function fileRows(): readonly FileRow[] {
         stale = false;
         readAt = writeStamp();
         shownStale = true;
+        // A folder that is gone is not kept as an open one. Not when nothing
+        // could be read: the project's folder always has its cart.json ...
+        dirs = new Set(all.filter((row) => row.dir).map((row) => row.path));
+        // ... nor when the tree was cut short: a folder past the cut may be there
+        if (all.length > 0 && all.length < MAX_ROWS) {
+            const kept = st.filesOpen.filter((dir) => dirs.has(dir));
+            if (kept.length !== st.filesOpen.length) st.filesOpen = kept;
+        }
+        // A folder made since the file was shown is opened now that it is read
+        if (revealDue && inTree(st.fname)) shownFor = null;
+    }
+    // The file the code shows is in sight: once for each, so that its folder
+    // can be shut again by hand
+    if (shownFor !== st.fname) {
+        shownFor = st.fname;
+        reveal(st.fname);
+        // In a folder the tree leaves out, or has not read yet
+        revealDue = !inTree(st.fname);
+    }
+    if (openAt !== st.filesOpen) {
+        openAt = st.filesOpen;
+        shownStale = true;
     }
     if (shownStale) {
         shown = all.filter((row) => {
-            // In no folder that is shut
+            // In folders that are all open
             for (
                 let cut = row.path.lastIndexOf('/');
                 cut > 0;
                 cut = row.path.lastIndexOf('/', cut - 1)
             ) {
-                if (shut.has(row.path.slice(0, cut))) return false;
+                if (!isOpen(row.path.slice(0, cut))) return false;
             }
             return true;
         });
@@ -147,9 +216,7 @@ export function filesFocused(): boolean {
 export function focusFiles(): void {
     filesChanged();
     // The file shown is in the tree: the folders it is in are opened
-    for (let cut = st.fname.indexOf('/'); cut > 0; cut = st.fname.indexOf('/', cut + 1)) {
-        if (shut.delete(st.fname.slice(0, cut))) shownStale = true;
-    }
+    shownFor = null;
     const rows = fileRows();
     const own = rows.findIndex((row) => row.path === st.fname);
     at = own >= 0 ? own : Math.min(at, Math.max(0, rows.length - 1));
@@ -159,9 +226,7 @@ export function focusFiles(): void {
 /** Open a row: a folder shuts or opens, a file is shown in the code. */
 function openRow(row: FileRow): void {
     if (row.dir) {
-        if (shut.has(row.path)) shut.delete(row.path);
-        else shut.add(row.path);
-        shownStale = true;
+        setOpen(row.path, !isOpen(row.path));
         return;
     }
     openFile(row.path);
@@ -249,7 +314,7 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
             const name = kit.cutText(row.name, room);
 
             if (row.dir) {
-                const open = !shut.has(row.path);
+                const open = isOpen(row.path);
                 kit.drawRuns(
                     open ? OPEN_ICON : SHUT_ICON,
                     left + (open ? 0 : 1),

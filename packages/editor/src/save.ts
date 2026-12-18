@@ -19,6 +19,7 @@ import {
     CW,
     FG,
     MAP_RECENT_MAX,
+    FILES_OPEN_MAX,
     MAP_ZOOM_MAX,
     PANELBG,
     TABHOV,
@@ -248,6 +249,7 @@ function prefsJson(): string {
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
+        filesOpen: st.filesOpen,
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
@@ -294,6 +296,19 @@ export function loadPrefs(): void {
                 )
                 .slice(0, MAP_RECENT_MAX)
                 .map((used: number[]) => ({ tile: used[0], w: used[1], h: used[2] }));
+        }
+        // Folders that are no longer there are left out when the tree is read
+        if (Array.isArray(prefs.filesOpen)) {
+            st.filesOpen = [
+                ...new Set<string>(
+                    prefs.filesOpen.filter(
+                        (dir: unknown) =>
+                            typeof dir === 'string' && dir.length > 0 && dir.length <= 1024,
+                    ),
+                ),
+            ]
+                .slice(0, FILES_OPEN_MAX)
+                .sort();
         }
         // Where the game's window was, before it is opened
         const win = prefs.gameWindow;

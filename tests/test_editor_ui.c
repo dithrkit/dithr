@@ -107,6 +107,10 @@ static const char *const CART_FILES[] = {
     "notes/c.txt",
     "notes/d.txt",
     "notes",
+    "src/build/gen.ts",
+    "src/build",
+    "later/x.txt",
+    "later",
     ".dithr/unsaved-notes-b.txt",
     "a.json",
     "b.json",
@@ -2161,8 +2165,8 @@ static void test_saving(void)
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
                       "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,\"stripH\":0,"
-                      "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"popOut\":false,"
-                      "\"gameWindow\":null}");
+                      "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
+                      "\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -5852,6 +5856,7 @@ static void test_files_pane(void)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.hidden"));
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
     prv_save("node_modules/dep.js", "x");
     prv_save(".hidden/h.txt", "x");
     prv_save("dist/main.js", "x");
@@ -5863,10 +5868,23 @@ static void test_files_pane(void)
     }
     prv_save("notes/c.txt", lines);
 
-    // The tree is read again when a file changes on disk: folders first, each
-    // with what is in it, and no tool folder or dot name
+    // The tree is read again when a file changes on disk. A folder is shut
+    // until it is opened: the one the file shown is in is open
     (void)prv_js(con, "filesPane.filesChanged(); 0");
     prv_frames(con, 2);
+    snprintf(code,
+             sizeof(code),
+             "[%s('notes'), %s('notes/a.txt'), %s('src'), %s('src/main.ts'), st.filesOpen].join()",
+             has,
+             has,
+             has,
+             has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,false,true,true,src");
+    prv_area(con, "files", list);
+    prv_click(con, list[0] + 40, list[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.filesOpen.join()"), "notes,src");
+    // Folders first, each with what is in it, and no tool folder or dot name
     snprintf(code,
              sizeof(code),
              "[%s('notes'), %s('notes/a.txt'), %s('src/main.ts'), %s('cart.json'), "
@@ -5927,6 +5945,19 @@ static void test_files_pane(void)
     prv_click(con, list[0] + 40, list[1] + 6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "true,true");
+    // ... the one the file shown is in too: it stays shut until another of its files is shown
+    snprintf(code, sizeof(code), row, "src");
+    at = SDL_atoi(prv_js(con, code));
+    prv_click(con, list[0] + 40, list[1] + (at * line) + 6);
+    prv_frames(con, 4);
+    snprintf(code, sizeof(code), "[%s('src/main.ts'), st.fname, st.filesOpen].join()", has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "false,src/main.ts,notes");
+    prv_click(con, list[0] + 40, list[1] + (2 * line) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "false,notes/b.txt,notes");
+    prv_click_button(con, "file:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,src/main.ts,notes,src");
 
     // Ctrl+O gives the tree the keys, on the file shown: the arrows choose,
     // and what is typed is not the code's
@@ -6040,6 +6071,53 @@ static void test_files_pane(void)
     prv_click(con, tab[0] + 3, tab[1] + 3);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.openFiles.length, st.closeAsk].join()"), "3,notes/b.txt");
+
+    // The open folders are kept with the editor's settings, and are open the next time
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"filesOpen\":[\"notes\",\"src\"]") != NULL);
+    prv_close(con);
+    con = prv_open_written();
+    prv_frames(con, 2);
+    snprintf(code,
+             sizeof(code),
+             "[%s('notes/a.txt'), %s('src/main.ts'), st.filesOpen].join()",
+             has,
+             has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,true,notes,src");
+    prv_close(con);
+    // ... without what is no folder of the project, and each once
+    prv_save(".dithr/editor.json",
+             "{\"filesOpen\":[\"notes\",\"gone\",7,\"notes\",\"\",\"../x\",\"cart.json\"]}");
+    con = prv_open_written();
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,true,notes,src");
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"filesOpen\":[\"notes\",\"src\"]") != NULL);
+
+    // A file in a folder the tree leaves out opens the folders above it once: they shut by hand
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src/build"));
+    prv_save("src/build/gen.ts", "x\n");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "problems.goToPlace({ file: 'src/build/gen.ts', line: 1, col: 1 })"), "true");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.filesOpen].join()"), "src/build/gen.ts,notes,src");
+    prv_area(con, "files", list);
+    snprintf(code, sizeof(code), row, "src");
+    at = SDL_atoi(prv_js(con, code));
+    prv_click(con, list[0] + 40, list[1] + (at * line) + 6);
+    prv_frames(con, 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.filesOpen.join()"), "notes");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.filesOpen.join()"), "notes");
+    // ... and a folder made since the tree was read is opened when the tree has it
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/later"));
+    prv_save("later/x.txt", "x\n");
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.goToPlace({ file: 'later/x.txt', line: 1, col: 1 })"),
+                      "true");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.filesOpen].join()"), "later/x.txt,notes");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.filesOpen.join()"), "later,notes");
     prv_close(con);
     DTR_PASS();
 }

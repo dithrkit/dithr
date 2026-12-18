@@ -64,7 +64,9 @@
       and files as a tree, always there, in place of the list that `Ctrl+O`
       put over the code. A press on a file opens it, a press on a folder
       shuts or opens it, and a file with edits that are not saved carries a
-      dot. `Ctrl+O` now gives the tree the keys, on the file shown: Up and
+      dot. A folder is shut until it is opened, by a press or because the
+      file the code shows is in it, and the folders left open are open the
+      next time the project is (kept in `.dithr/editor.json`). `Ctrl+O` now gives the tree the keys, on the file shown: Up and
       Down choose, Enter opens, Esc gives the keys back to the code. Folders
       that tools fill (`node_modules`, `build`, `dist`) and names that start
       with a dot are left out. The open files' tabs above the code are the

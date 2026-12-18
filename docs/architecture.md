@@ -454,7 +454,11 @@ The editor's screen is its shell around the tab shown
   (`node_modules`, `build`, `dist`) and names that start with a dot. It is
   read from disk a folder at a time (`dev.listFolder`) when the tab is shown,
   when the project's files change, after the editor writes one and on
-  Ctrl+O, not every frame. A press opens a file or shuts a folder. Ctrl+O
+  Ctrl+O, not every frame. A press opens a file, or opens or shuts a
+  folder. A folder is shut until it is opened, by a press or because the
+  file the code shows is in it (once for each file shown, so that it can be
+  shut again by hand); the open ones are `st.filesOpen`, kept with the
+  project's personal settings. Ctrl+O
   gives the tree the keys (`kit.setFocus('files')`); while a control of the
   kit has them the code takes none, and a press in the code takes them back.
   `+ NEW` and the pane's three dots make, rename, duplicate and delete files
@@ -581,11 +585,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                                                         | Where                                                                                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, the sheet strip's divider, the panel, the game's scale, its own window | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                   | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                           | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                        | Where                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, the sheet strip's divider, the panel, the game's scale, its own window, the FILES pane's open folders | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                                                  | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                          | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
