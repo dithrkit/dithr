@@ -132,7 +132,7 @@ export const st = {
     mapRectAnchor: null as { x: number; y: number } | null, // {x,y} for rect tool drag start
     mapLastPenX: -1, // last pen tile X for interpolation
     mapLastPenY: -1,
-    mapGhostLayers: true, // show ghost of other layers
+    mapGhostLayers: true, // the layers that are not chosen are left out
     mapSelAnchor: null as { x: number; y: number } | null, // {x,y} for selection marquee start
     mapSelRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} selected tile region
     mapSelFloat: null as { x: number; y: number; w: number; h: number; tiles: number[] } | null, // {x,y,w,h,tiles[]} floating selection
