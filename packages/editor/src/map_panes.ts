@@ -527,6 +527,7 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
                 big: field === 'x' || field === 'w' ? tileW() : tileH(),
                 name: { x: 'Left', y: 'Top', w: 'Width', h: 'Height' }[field],
                 tip: 'In pixels of the map',
+                live: true,
                 disabled,
             },
         );

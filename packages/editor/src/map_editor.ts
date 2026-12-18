@@ -5,7 +5,7 @@
 // the panes are map_panes.ts, the view map_view.ts, the history
 // map_history.ts, and the project's maps and their files map_files.ts.
 
-import { stepButtons, twoButtons } from './buttons.js';
+import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import {
     CW,
@@ -786,7 +786,12 @@ function pasteTiles(): void {
 
 /** Make the sixteen tiles around the one chosen an auto-tile group, or no longer one. */
 function toggleAutoGroup(): void {
-    const base = Math.floor(st.mapTile / 16) * 16;
+    const brush = brushOf(false);
+    if (!brush || brush.cells) {
+        status('Choose a tile of the sheet first');
+        return;
+    }
+    const base = Math.floor(brush.tile / 16) * 16;
     const at = st.mapAutoGroups.indexOf(base);
     if (at >= 0) st.mapAutoGroups.splice(at, 1);
     else st.mapAutoGroups.push(base);
@@ -897,8 +902,8 @@ export function updateMapEditor() {
     if (!buttons.hold) takeBrush(undefined);
     const press = stepButtons(buttons, left, right, alt && !objects);
     if (press.pressed) takeBrush(brushOf(buttons.hold?.right ?? false));
-    const mBtn = press.held;
-    const mPress = press.pressed;
+    let mBtn = press.held;
+    let mPress = press.pressed;
     const mRelease =
         !mBtn && (st.mapLastPenX >= 0 || mapHist.pending.length > 0 || st.mapSelAnchor !== null);
 
@@ -959,14 +964,19 @@ export function updateMapEditor() {
         } else if (st.mapSelRect) {
             st.mapSelRect = null;
             st.mapSelAnchor = null;
-        } else {
+        } else if (buttons.hold) {
+            // The press that goes on is given up: what it drew, or was about to
+            dropButtons(buttons);
+            mBtn = false;
+            mPress = false;
             st.mapRectAnchor = null;
             st.mapPickFrom = null;
+            revertStroke();
+        } else {
             st.mapStampRect = null;
             st.mapStampAnchor = null;
             // A stamp picked from the map is put away as one of the sheet is
             if (st.mapLeft !== null) st.mapLeft = 'sheet';
-            revertStroke();
         }
     }
 
@@ -995,7 +1005,7 @@ export function updateMapEditor() {
     } else if (st.mapTool === TOOL_FILL) {
         handleFill(mPress);
     } else if (st.mapTool === TOOL_RECT) {
-        handleRect(mBtn, mPress, mRelease);
+        handleRect(mBtn, mPress);
     } else if (st.mapTool === TOOL_SEL) {
         // Only the left button selects
         const selects = !buttons.hold?.right;
@@ -1165,34 +1175,28 @@ function handleFill(mPress: boolean) {
     if (mapHist.pending.length > 0) mapCommit();
 }
 
-function handleRect(mBtn: boolean, mPress: boolean, _mRelease: boolean) {
-    const hover = tileUnderPointer();
-    if (!hover) return;
+/** The tile that the press was over last: a rectangle let go off the map ends there. */
+let rectTo = { x: 0, y: 0 };
 
-    if (mPress && st.mapRectAnchor === null) {
-        st.mapRectAnchor = { x: hover.x, y: hover.y };
+function handleRect(mBtn: boolean, mPress: boolean) {
+    const hover = tileUnderPointer();
+    const from = st.mapRectAnchor;
+
+    if (mBtn) {
+        if (!hover) return;
+        rectTo = hover;
+        if (mPress && !from) st.mapRectAnchor = { ...hover };
         return;
     }
-
-    if (!mBtn && st.mapRectAnchor !== null) {
-        // Commit the rectangle
-        const tile = brushTile(brushInHand());
-        const ax = st.mapRectAnchor.x;
-        const ay = st.mapRectAnchor.y;
-        const bx = hover.x;
-        const by = hover.y;
-        const x0 = Math.min(ax, bx);
-        const y0 = Math.min(ay, by);
-        const x1 = Math.max(ax, bx);
-        const y1 = Math.max(ay, by);
-        for (let ry = y0; ry <= y1; ry++) {
-            for (let rx = x0; rx <= x1; rx++) {
-                paintTile(rx, ry, tile);
-            }
-        }
-        if (mapHist.pending.length > 0) mapCommit();
-        st.mapRectAnchor = null;
+    if (!from) return;
+    st.mapRectAnchor = null;
+    const tile = brushTile(brushInHand());
+    const lastX = Math.min(Math.max(from.x, rectTo.x), map.width() - 1);
+    const lastY = Math.min(Math.max(from.y, rectTo.y), map.height() - 1);
+    for (let ry = Math.min(from.y, rectTo.y); ry <= lastY; ry++) {
+        for (let rx = Math.min(from.x, rectTo.x); rx <= lastX; rx++) paintTile(rx, ry, tile);
     }
+    if (mapHist.pending.length > 0) mapCommit();
 }
 
 function handleSelection(mBtn: boolean, mPress: boolean) {

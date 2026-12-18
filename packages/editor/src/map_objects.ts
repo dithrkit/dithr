@@ -4,7 +4,7 @@
 // map at once; it is one step of the history once the mouse and the keys are
 // done with it (settleObject).
 
-import { status, tileH, tileW } from './helpers.js';
+import { fitName, status, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
 import { mapCommit, mapHist, objectSpec } from './map_history.js';
 import { mapShell } from './map_layout.js';
@@ -12,7 +12,7 @@ import { viewHasPointer } from './map_view.js';
 import { st } from './state.js';
 import { record } from './stroke_history.js';
 
-/** The longest name and type an object has, in characters. */
+/** The longest name and type an object has, in characters and in bytes. */
 export const OBJECT_TEXT_MAX = 63;
 
 /** The fields of an object that are edited. */
@@ -36,7 +36,10 @@ export function editObject(fields: ObjectFields): void {
     for (const name of Object.keys(fields)) {
         if (!(name in edit.was)) edit.was[name] = now[name];
     }
-    map.setObject(st.mapLayer, st.mapObjSel, fields);
+    const kept = { ...fields };
+    if (kept.name !== undefined) kept.name = fitName(kept.name, OBJECT_TEXT_MAX);
+    if (kept.type !== undefined) kept.type = fitName(kept.type, OBJECT_TEXT_MAX);
+    map.setObject(st.mapLayer, st.mapObjSel, kept);
     st.mapDirty = true;
     pushAsset('map');
 }
@@ -100,6 +103,9 @@ export function deleteObject(): void {
     status(`Deleted ${obj.name || 'an object'}`);
 }
 
+/** The tile that the press was over last: the object drawn ends there. */
+let drawnTo = { x: 0, y: 0 };
+
 /** The object at a place of the map, in pixels: the last drawn of them, or -1. */
 function objectAt(x: number, y: number): number {
     const objs = map.layerObjects(st.mapLayer);
@@ -123,22 +129,16 @@ export function objectTool(held: boolean, pressed: boolean): void {
     const { view } = mapShell();
     const drag = st.mapObjDrag;
 
-    if (!viewHasPointer()) return;
-    // The pointer in pixels of the map, and in its tiles
-    const px = (mouse.x() - view.x) / st.mapZoom + st.mapCamX * tw;
-    const py = (mouse.y() - view.y) / st.mapZoom + st.mapCamY * th;
-    const col = Math.floor(px / tw);
-    const row = Math.floor(py / th);
-
     if (!held) {
         const from = st.mapRectAnchor;
+        const to = drawnTo;
         st.mapRectAnchor = null;
         if (drag) {
             st.mapObjDrag = null;
             settleObject();
-        } else if (from && (from.x !== col || from.y !== row)) {
-            const toX = Math.max(0, Math.min(col, map.width() - 1));
-            const toY = Math.max(0, Math.min(row, map.height() - 1));
+        } else if (from && (from.x !== to.x || from.y !== to.y)) {
+            const toX = Math.max(0, Math.min(to.x, map.width() - 1));
+            const toY = Math.max(0, Math.min(to.y, map.height() - 1));
             addObject({
                 name: freeName(),
                 type: '',
@@ -150,6 +150,13 @@ export function objectTool(held: boolean, pressed: boolean): void {
         }
         return;
     }
+    if (!viewHasPointer()) return;
+    // The pointer in pixels of the map, and in its tiles
+    const px = (mouse.x() - view.x) / st.mapZoom + st.mapCamX * tw;
+    const py = (mouse.y() - view.y) / st.mapZoom + st.mapCamY * th;
+    const col = Math.floor(px / tw);
+    const row = Math.floor(py / th);
+    drawnTo = { x: col, y: row };
     if (!pressed) {
         if (!drag || !chosenObject()) return;
         if (drag.resize) {

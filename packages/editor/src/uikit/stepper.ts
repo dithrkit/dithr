@@ -23,6 +23,11 @@ export interface StepperOpts extends ControlOpts {
      * then only kept within the limits, and `step` is not used.
      */
     move?: (value: number, steps: number) => number;
+    /**
+     * A number typed is given back as it is typed, and Esc gives back the one
+     * it was before, for what shows the change at once.
+     */
+    live?: boolean;
     /** Text after the number, such as `px`. */
     unit?: string;
 }
@@ -47,6 +52,7 @@ let heldFrames = 0;
 /** The number being typed: whose it is, its text and where the caret is. */
 let typingId = '';
 let typed = '';
+let typedFrom = 0;
 let caret = 0;
 
 /** A number that was being typed when another stepper took the keys: whose, and its text. */
@@ -138,7 +144,7 @@ export function stepper(
     if (leftId === valueId) {
         // Another stepper took the keys from this one: what was typed is kept
         leftId = '';
-        next = typedNumber(leftText, next);
+        if (!opts.live) next = typedNumber(leftText, next);
     }
     // A press on it, or the keys given to it from outside as a form's Tab does, starts the typing
     if (
@@ -153,6 +159,7 @@ export function stepper(
         setFocus(valueId, true);
         typingId = valueId;
         typed = String(value);
+        typedFrom = value;
         caret = typed.length;
     }
     // Something lies over it now: the keys are no longer its own
@@ -169,11 +176,12 @@ export function stepper(
             setFocus(null);
             typingId = '';
             if (edit.submitted) next = typedNumber(typed, next);
-        }
+            else if (opts.live) next = typedFrom;
+        } else if (opts.live && edit.changed) next = typedNumber(typed, next);
     } else if (typingId === valueId) {
-        // The keys went elsewhere: what was typed is kept
+        // The keys went elsewhere: what was typed is kept, or has been given back
         typingId = '';
-        next = typedNumber(typed, next);
+        if (!opts.live) next = typedNumber(typed, next);
     }
 
     fill(field, theme.back);
@@ -195,6 +203,7 @@ export function stepper(
     }
     if (opts.unit) print(opts.unit, plus.x + plus.w + size.gap, midY, theme.textDim);
 
-    next = settle(next, opts);
+    // One that is not changed is left as it is, also past the limits
+    if (next !== value) next = settle(next, opts);
     return { changed: next !== value, value: next };
 }

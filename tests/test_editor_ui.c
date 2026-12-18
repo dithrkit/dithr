@@ -8245,6 +8245,41 @@ static void test_map_two_buttons(void)
     DTR_ASSERT_EQ_INT(prv_map_tile(con, 30, 1), 0);
     DTR_ASSERT_EQ_INT(prv_map_tile(con, 32, 3), 0);
 
+    // A rectangle let go off the map is drawn then, with the tile of the button that drew it
+    (void)prv_js(con, "map.set(33, 10, 9, 0); 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 248, view[1] + 72);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 272, view[1] + 88);
+    prv_frames(con, 1);
+    prv_move(con, list[0] + 100, list[1] + 8);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_map_tile(con, 33, 10), 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.mapRectAnchor)"), "null");
+
+    // Esc gives up what the press was doing, and the tile of the button stays
+    (void)prv_js(con, "st.mapRight = { tile: 2, w: 1, h: 1 }; 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_move(con, view[0] + 8, view[1] + 200);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 40, view[1] + 220);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRight.tile"), "2");
+
+    // A stamp picked up may be larger than the sheet
+    (void)prv_js(con, "mapTiles.setBrush(false, mapTiles.pickBrush(0, 0, 20, 12)); 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapLeft.w, st.mapLeft.h].join()"), "20,12");
+
     // S selects, and the letters that moved the view do not any more
     prv_tap(con, SDL_SCANCODE_D);
     prv_tap(con, SDL_SCANCODE_S);
@@ -8330,6 +8365,50 @@ static void test_map_objects_pane(void)
     prv_tap(con, SDL_SCANCODE_DELETE);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:32:24");
+
+    // UNDO of the top bar while a number has the keys: the number is not written after it
+    prv_click(con, view[0] + 20, view[1] + 20);
+    prv_click_button(con, "mapObjW:plus");
+    prv_frames(con, 1);
+    prv_click_button(con, "mapObjX:value");
+    prv_frames(con, 1);
+    prv_type(con, "0");
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:160:16:33:24");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:33:24");
+    // Esc puts back the number it had
+    prv_click_button(con, "mapObjX:value");
+    prv_frames(con, 1);
+    prv_type(con, "5");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:16:16:33:24");
+
+    // An object past what the pane can set is left where it is
+    (void)prv_js(con, "map.setObject(1, 0, { x: 120000 }); st.mapDirty = false; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.layerObjects(1)[0].x, st.mapDirty].join()"),
+                      "120000,false");
+    (void)prv_js(con, "map.setObject(1, 0, { x: 16 }); 0");
+
+    // A name is cut between two characters
+    (void)prv_js(con, "mapObjects.editObject({ name: '\u00e9'.repeat(40) }); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].name === '\u00e9'.repeat(31)"), "true");
+
+    // One whose drag ends off the map is drawn as it is let go
+    prv_move(con, view[0] + 160, view[1] + 160);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, view[0] + 8, view[1] + 176);
+    prv_frames(con, 1);
+    prv_move(con, view[0] - 60, view[1] + 176);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.layerObjects(1).length, st.mapObjSel].join()"), "2,1");
+    prv_click_button(con, "mapObjDelete");
+    prv_frames(con, 1);
 
     // The right button does nothing here
     prv_click_with(con, SDL_BUTTON_RIGHT, view[0] + 20, view[1] + 20);
