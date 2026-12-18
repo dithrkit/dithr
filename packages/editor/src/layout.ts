@@ -258,55 +258,7 @@ export function dialog(w: number, h: number): Shell {
     }));
 }
 
-/**
- * A scroll area over `count` cells of `cell` pixels laid along `dir`. It shows
- * whole cells only: its size along `dir` is rounded down to a multiple of
- * `cell`. Read what it shows with `cellSpan`.
- */
-export function cellList(id: string, dir: 'row' | 'col', count: number, cell: number): DithrUiNode {
-    const col = dir === 'col';
-    const len = count * cell;
-    return {
-        id,
-        dir,
-        scroll: true,
-        snap: col ? [0, cell] : [cell, 0],
-        children: [col ? { h: len } : { w: len }],
-    };
-}
-
-/**
- * How many cells a `cellList` shows at once (`vis`) and the furthest it
- * scrolls (`max`), both in cells.
- */
-export function cellSpan(
-    list: DithrUiRect,
-    dir: 'row' | 'col',
-    cell: number,
-): { vis: number; max: number } {
-    const size = dir === 'col' ? list.h : list.w;
-    const content = dir === 'col' ? list.contentH : list.contentW;
-    return { vis: size / cell, max: (content - size) / cell };
-}
-
 /** Is the point inside the rect? */
-/**
- * Scroll a `cellList` with the mouse wheel. `first` is the first cell it
- * shows; the result is the new first cell, kept within the list. The wheel
- * works while the pointer is over `over`, which is the list unless given.
- */
-export function scrollCells(
-    id: string,
-    list: DithrUiRect,
-    dir: 'row' | 'col',
-    cell: number,
-    first: number,
-    over: DithrRect = list,
-): number {
-    const { vis, max } = cellSpan(list, dir, cell);
-    return ui.scroll(id, over, first, { dir, size: vis, content: vis + max, step: 1 }).pos;
-}
-
 export function inRect(r: DithrRect, x: number, y: number): boolean {
     return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }

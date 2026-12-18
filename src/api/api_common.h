@@ -243,6 +243,19 @@ bool dtr_synth_sfx_playing(dtr_synth_store_t *store, int32_t channel);
 bool dtr_synth_music_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern);
 
 /**
+ * \brief           Play one pattern round and round, whatever its flag says, until the music
+ *                  is stopped or started again
+ * \return          As dtr_synth_music_play
+ */
+bool dtr_synth_music_play_round(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t pattern);
+
+/**
+ * \brief           How far the music is into the pattern that plays, as the audio counts it
+ * \return          Seconds, or -1 when no music plays
+ */
+double dtr_synth_music_time(dtr_synth_store_t *store);
+
+/**
  * \brief           Stop the music, fading out its voices
  */
 void dtr_synth_music_stop(dtr_synth_store_t *store);
