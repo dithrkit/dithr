@@ -32,11 +32,18 @@ function assertEq(a, b, msg) {
 // ─── The stand-in engine ─────────────────────────────────────────────────────
 
 var kit = Uikit;
-var ptr = { x: -100, y: -100, down: false, was: false };
+var ptr = { x: -100, y: -100, down: false, was: false, clicks: 1, right: false, rightWas: false };
 var holder = null; // the id the left button went down on
 var taken = false; // a rect took this frame's press
+var asked = {}; // the ids ui.press was asked about this frame
 var drawn = []; // this frame's drawing: [what, ...arguments]
-var typing = []; // what ui.textField is given, a frame each: { text, enter, esc }
+var typing = []; // what ui.textField is given, a frame each: { text, clear, enter, esc }
+var typed = null; // this frame's, once ui.textField has asked for it
+var groups = []; // the rects of ui.groupPush, the innermost last
+var clipped = null; // the rect of gfx.clip, or null for the whole screen
+var wheel = 0; // this frame's wheel, in notches
+var wheelTaken = false;
+var board = ""; // the clipboard
 var keysDown = {};
 var keysHit = {};
 
@@ -59,6 +66,12 @@ var gfx = {
     pset: function (x, y, col) {
         drawn.push(["pset", x, y, col]);
     },
+    clip: function (x, y, w, h) {
+        clipped = arguments.length === 0 ? null : { x: x, y: y, w: w, h: h };
+    },
+    fillp: function (pattern) {
+        drawn.push(["fillp", pattern]);
+    },
 };
 
 var mouse = {
@@ -75,7 +88,11 @@ var mouse = {
         return (button || 0) === 0 && ptr.down;
     },
     btnp: function (button) {
+        if (button === 1) return ptr.right && !ptr.rightWas;
         return (button || 0) === 0 && ptr.down && !ptr.was;
+    },
+    wheel: function () {
+        return wheel;
     },
 };
 
@@ -86,10 +103,32 @@ var key = {
     ENTER: 4,
     LSHIFT: 5,
     RSHIFT: 6,
+    UP: 7,
+    DOWN: 8,
+    TAB: 9,
+    BACKSPACE: 10,
+    DELETE: 11,
+    HOME: 12,
+    END: 13,
+    PAGEUP: 14,
+    PAGEDOWN: 15,
+    LCTRL: 16,
+    RCTRL: 17,
+    LGUI: 18,
+    RGUI: 19,
+    A: 20,
+    C: 21,
+    V: 22,
+    X: 23,
+    LALT: 24,
+    RALT: 25,
     btn: function (code) {
         return !!keysDown[code];
     },
     btnp: function (code) {
+        return !!keysHit[code];
+    },
+    btnr: function (code) {
         return !!keysHit[code];
     },
 };
@@ -101,7 +140,18 @@ var sys = {
     height: function () {
         return 500;
     },
+    clipboardGet: function () {
+        return board;
+    },
+    clipboardSet: function (text) {
+        board = text;
+    },
 };
+
+/** Whether a point is in a rect. */
+function within(x, y, rect) {
+    return x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+}
 
 var ui = {
     rect: function (x, y, w, h) {
@@ -110,11 +160,10 @@ var ui = {
     // The engine's rule: a press belongs to the first rect asked that the
     // pointer is on, until the button comes up
     press: function (id, rect) {
+        // A rect inside a group can only be hit where the group shows it
         var inside =
-            ptr.x >= rect.x &&
-            ptr.y >= rect.y &&
-            ptr.x < rect.x + rect.w &&
-            ptr.y < rect.y + rect.h;
+            within(ptr.x, ptr.y, rect) &&
+            (groups.length === 0 || within(ptr.x, ptr.y, groups[groups.length - 1]));
         var res = {
             hover: false,
             held: false,
@@ -127,13 +176,18 @@ var ui = {
             dragY: 0,
             clicks: 0,
         };
+        asked[id] = true;
         if (holder === null && ptr.down && !ptr.was && inside && !taken) {
             holder = id;
             taken = true;
             res.pressed = true;
-            res.clicks = 1;
+            res.clicks = ptr.clicks;
+            ptr.startX = ptr.x;
+            ptr.startY = ptr.y;
         }
         if (holder === id) {
+            res.dragX = ptr.x - ptr.startX;
+            res.dragY = ptr.y - ptr.startY;
             if (ptr.down) {
                 res.held = true;
             } else {
@@ -145,19 +199,70 @@ var ui = {
         res.hover = inside && (holder === null || holder === id);
         return res;
     },
+    groupPush: function (rect) {
+        groups.push(rect);
+        return true;
+    },
+    groupPop: function () {
+        groups.pop();
+    },
+    // The wheel moves the first area asked that the pointer is in; the bar is drawn only
+    scroll: function (id, view, pos, opts) {
+        var most = Math.max(0, opts.content - opts.size);
+        var tall;
+        if (wheel !== 0 && !wheelTaken && most > 0 && within(ptr.x, ptr.y, view)) {
+            wheelTaken = true;
+            pos += wheel * opts.step;
+        }
+        pos = Math.max(0, Math.min(most, pos));
+        if (most === 0 || !opts.bar) return { pos: pos, max: most, thumb: null, dragging: false };
+        tall = Math.max(opts.minThumb, Math.floor((opts.bar.h * opts.size) / opts.content));
+        return {
+            pos: pos,
+            max: most,
+            thumb: {
+                x: opts.bar.x,
+                y: opts.bar.y + Math.round(((opts.bar.h - tall) * pos) / most),
+                w: opts.bar.w,
+                h: tall,
+            },
+            dragging: false,
+        };
+    },
+    // What is typed goes in at the caret, and the keys that edit work as the engine's do
     textField: function (text, opts) {
-        var input = typing.shift() || {};
-        var add = (input.text || "").split("").filter(function (ch) {
-            return !opts.allow || opts.allow.indexOf(ch) >= 0;
+        var input;
+        var out = text;
+        var caret;
+        if (typed === null) typed = typing.shift() || {};
+        input = typed;
+        opts = opts || {};
+        caret = opts.caret === undefined ? text.length : Math.min(opts.caret, text.length);
+        if (input.clear) {
+            out = "";
+            caret = 0;
+        }
+        (input.text || "").split("").forEach(function (ch) {
+            if (opts.allow && opts.allow.indexOf(ch) < 0) return;
+            if (opts.max !== undefined && out.length >= opts.max) return;
+            out = out.slice(0, caret) + ch + out.slice(caret);
+            caret++;
         });
-        var out = input.clear ? "" : text;
-        out = (out + add.join("")).slice(0, opts.max || 99);
+        if (keysHit[key.LEFT]) caret = Math.max(0, caret - 1);
+        if (keysHit[key.RIGHT]) caret = Math.min(out.length, caret + 1);
+        if (keysHit[key.HOME]) caret = 0;
+        if (keysHit[key.END]) caret = out.length;
+        if (keysHit[key.BACKSPACE] && caret > 0) {
+            out = out.slice(0, caret - 1) + out.slice(caret);
+            caret--;
+        }
+        if (keysHit[key.DELETE]) out = out.slice(0, caret) + out.slice(caret + 1);
         return {
             text: out,
-            caret: out.length,
+            caret: caret,
             changed: out !== text,
-            submitted: !!input.enter,
-            cancelled: !!input.esc,
+            submitted: !!input.enter || !!keysHit[key.ENTER],
+            cancelled: !!input.esc || !!keysHit[key.ESCAPE],
         };
     },
 };
@@ -166,12 +271,19 @@ var ui = {
 function frame(scene) {
     var out;
     taken = false;
+    wheelTaken = false;
+    typed = null;
     drawn = [];
     kit.begin();
+    asked = {};
     out = scene();
     kit.end();
+    // A hold on a rect that is no longer asked about ends when the button is up
+    if (holder !== null && !ptr.down && !asked[holder]) holder = null;
     ptr.was = ptr.down;
+    ptr.rightWas = ptr.right;
     keysHit = {};
+    wheel = 0;
     return out;
 }
 
@@ -747,4 +859,948 @@ var R = ui.rect(10, 10, 60, 14);
     frame(scene);
     assertEq(fillAt(102, 12), 5);
     kit.setTheme({ raised: 3 });
+})();
+
+// ═══ The second set ══════════════════════════════════════════════════════════
+
+/** Run a frame with a key hit in it. */
+function hit(code, scene) {
+    keysHit[code] = true;
+    return frame(scene);
+}
+
+/** The colour of the last edge drawn this frame. */
+function edgeCol() {
+    var found = -1;
+    drawn.forEach(function (op) {
+        if (op[0] === "edge") found = op[5];
+    });
+    return found;
+}
+
+/** The place in this frame's drawing of the first fill of a colour that covers a point. */
+function fillIndex(x, y, col) {
+    var at;
+    for (at = 0; at < drawn.length; at++) {
+        var op = drawn[at];
+        if (
+            op[0] === "fill" &&
+            op[5] === col &&
+            x >= op[1] &&
+            y >= op[2] &&
+            x <= op[3] &&
+            y <= op[4]
+        )
+            return at;
+    }
+    return -1;
+}
+
+// ─── Text field ──────────────────────────────────────────────────────────────
+
+(function () {
+    var text = "lamp";
+    var opts = {};
+    var last;
+    var F = ui.rect(10, 10, 100, 14);
+    var scene = function () {
+        last = kit.textField("f", F, text, opts);
+        text = last.text;
+        return last;
+    };
+
+    point(300, 300);
+    frame(scene);
+    assertEq(printed(), "lamp");
+    assertEq(edgeCol(), T.edge, "a field keeps a thin edge");
+    assert(!last.focused && !kit.typing());
+
+    // A press gives it the keys and puts the caret where the press was:
+    // its text starts 4 in, and a character is 6 wide
+    click(10 + 4 + 12, 15, scene);
+    assert(last.focused && kit.typing(), "every key is the field's while it is typed into");
+    assertEq(kit.focus(), "f");
+    typing.push({ text: "Z" });
+    frame(scene);
+    assertEq(text, "laZmp");
+    assert(last.changed);
+    assertEq(edgeCol(), T.focus);
+
+    // Enter gives the keys back and keeps the text
+    hit(key.ENTER, scene);
+    assert(last.entered && !last.focused);
+    assertEq(kit.focus(), null);
+    assertEq(text, "laZmp");
+    assert(!kit.typing());
+
+    // Esc puts back the text the field had when it took the keys
+    click(14, 15, scene);
+    typing.push({ text: "xx" });
+    frame(scene);
+    assertEq(text, "xxlaZmp");
+    hit(key.ESCAPE, scene);
+    assert(last.cancelled && last.changed);
+    assertEq(text, "laZmp");
+
+    // A double press chooses it all, and what is typed takes its place
+    ptr.clicks = 2;
+    click(20, 15, scene);
+    ptr.clicks = 1;
+    assert(fillIndex(16, 15, T.select) >= 0, "what is chosen is lit");
+    typing.push({ text: "oil" });
+    frame(scene);
+    assertEq(text, "oil");
+
+    // Shift with an arrow chooses; Backspace takes away what is chosen
+    keysDown[key.LSHIFT] = true;
+    hit(key.LEFT, scene);
+    hit(key.LEFT, scene);
+    keysDown = {};
+    hit(key.BACKSPACE, scene);
+    assertEq(text, "o");
+    // ... and an arrow alone goes to an end of it
+    typing.push({ text: "ld" });
+    frame(scene);
+    keysDown[key.LSHIFT] = true;
+    hit(key.LEFT, scene);
+    hit(key.LEFT, scene);
+    keysDown = {};
+    hit(key.LEFT, scene);
+    typing.push({ text: "-" });
+    frame(scene);
+    assertEq(text, "o-ld");
+
+    // Ctrl+A chooses all, Ctrl+C copies, Ctrl+V puts in one line of the clipboard
+    keysDown[key.LCTRL] = true;
+    hit(key.A, scene);
+    hit(key.C, scene);
+    assertEq(board, "o-ld");
+    keysDown = {};
+    hit(key.END, scene);
+    board = "!\nnext line";
+    keysDown[key.LCTRL] = true;
+    hit(key.V, scene);
+    assertEq(text, "o-ld!");
+    // Ctrl+X cuts
+    hit(key.A, scene);
+    hit(key.X, scene);
+    keysDown = {};
+    assertEq(text, "");
+    assertEq(board, "o-ld!");
+
+    // The longest it may get and the characters it takes hold for typing and for pasting
+    opts = { max: 4, numeric: true };
+    text = "12";
+    typing.push({ text: "3x45" });
+    frame(scene);
+    assertEq(text, "3412");
+    board = "9a9";
+    keysDown[key.LCTRL] = true;
+    hit(key.A, scene);
+    hit(key.V, scene);
+    keysDown = {};
+    assertEq(text, "99");
+    board = "12345";
+    keysDown[key.LCTRL] = true;
+    hit(key.V, scene);
+    keysDown = {};
+    assertEq(text, "9912", "what is pasted stops at the longest");
+
+    // A press elsewhere takes the keys and keeps the text
+    opts = {};
+    click(300, 300, scene);
+    frame(scene);
+    assert(!last.focused);
+    assertEq(kit.focus(), null);
+    assertEq(text, "9912");
+
+    // A drag chooses from where the press was
+    text = "lamp_on";
+    point(14, 15, true);
+    frame(scene);
+    point(14 + 24, 15, true);
+    frame(scene);
+    point(14 + 24, 15, false);
+    frame(scene);
+    assertEq(
+        drawn.filter(function (op) {
+            return op[0] === "fill" && op[5] === T.select && op[1] === 14 && op[3] === 37;
+        }).length,
+        1,
+    );
+    typing.push({ text: "X" });
+    frame(scene);
+    assertEq(text, "X_on");
+    hit(key.ENTER, scene);
+
+    // Given the keys from outside, as by a shortcut: its whole text is chosen
+    kit.setFocus("f", true);
+    frame(scene);
+    assert(last.focused);
+    typing.push({ text: "new" });
+    frame(scene);
+    assertEq(text, "new");
+    hit(key.ENTER, scene);
+
+    // Ctrl with Alt is AltGr, which types
+    click(20, 15, scene);
+    hit(key.END, scene);
+    keysDown[key.LCTRL] = true;
+    keysDown[key.RALT] = true;
+    typing.push({ text: "@" });
+    frame(scene);
+    keysDown = {};
+    assertEq(text, "new@");
+    hit(key.ENTER, scene);
+
+    // A field for what to find keeps the keys when Enter is pressed
+    opts = { keepKeys: true };
+    click(20, 15, scene);
+    hit(key.ENTER, scene);
+    assert(last.entered && last.focused);
+    assertEq(kit.focus(), "f");
+    hit(key.ESCAPE, scene);
+    assert(!last.focused);
+
+    // Empty, it shows what belongs in it
+    text = "";
+    opts = { hint: "name" };
+    frame(scene);
+    assertEq(printed(), "name");
+    assertEq(drawn[drawn.length - 1][4], T.textOff);
+    // Text that is not allowed has a red edge
+    text = "bad";
+    opts = { invalid: true };
+    frame(scene);
+    assertEq(edgeCol(), T.error);
+    // Disabled, it takes no press
+    opts = { disabled: true };
+    click(20, 15, scene);
+    assert(!last.focused);
+    assertEq(kit.focus(), null);
+    assertEq(fillAt(12, 12), T.raised);
+
+    // Text longer than the field is cut, and follows the caret while it is typed
+    opts = {};
+    text = "abcdefghijklmnopqrstuvwxyz";
+    point(300, 300);
+    frame(scene);
+    assertEq(printed(), "abcdefghijklmn");
+    click(20, 15, scene);
+    hit(key.END, scene);
+    assertEq(printed(), "lmnopqrstuvwxyz");
+
+    // A press on another field puts its caret where the press was, though the first has scrolled
+    (function () {
+        var other = "hello";
+        var both = function () {
+            scene();
+            other = kit.textField("f2", ui.rect(10, 40, 100, 14), other).text;
+        };
+        frame(both);
+        click(14, 45, both);
+        assertEq(kit.focus(), "f2");
+        typing.push({ text: "Z" });
+        frame(both);
+        assertEq(other, "Zhello");
+        hit(key.ENTER, both);
+    })();
+
+    // A field that left the screen while it had the keys starts afresh when it is given them again
+    (function () {
+        var shown = true;
+        var value = "first";
+        var res;
+        var gone = function () {
+            res = null;
+            if (shown) {
+                res = kit.textField("g", F, value);
+                value = res.text;
+            }
+            if (kit.button("hide", ui.rect(10, 40, 40, 14), "HIDE").pressed) shown = false;
+        };
+        frame(gone);
+        click(14 + 6, 15, gone);
+        typing.push({ text: "AB" });
+        frame(gone);
+        assertEq(value, "fABirst");
+        click(20, 45, gone);
+        frame(gone);
+        value = "second";
+        shown = true;
+        kit.setFocus("g", true);
+        frame(gone);
+        typing.push({ text: "Q" });
+        frame(gone);
+        assertEq(value, "Q", "its whole text was chosen");
+        hit(key.ESCAPE, gone);
+        assertEq(value, "second", "Esc puts back the text it was given the keys with");
+    })();
+})();
+
+// ─── Scroll area ─────────────────────────────────────────────────────────────
+
+(function () {
+    var A = ui.rect(10, 10, 100, 48);
+    var pressed = 0;
+    var inner = null;
+    var seen = null;
+    var res;
+    var scene = function () {
+        res = kit.scrollArea("sa", A, 120, function (rect) {
+            inner = rect;
+            seen = clipped;
+            if (kit.button("sa:go", ui.rect(rect.x, rect.y + 60, 40, 14), "GO").pressed) pressed++;
+        });
+        return res;
+    };
+
+    point(300, 300);
+    frame(scene);
+    // What it holds is given its whole rect, less the bar, and drawing is cut to the view
+    assertEq(JSON.stringify(inner), JSON.stringify({ x: 10, y: 10, w: 96, h: 120 }));
+    assertEq(JSON.stringify(seen), JSON.stringify({ x: 10, y: 10, w: 96, h: 48 }));
+    assertEq(clipped, null, "the clip ends with the area");
+    // Its bar: the thumb at the top of its track
+    assertEq(fillAt(107, 12), T.held);
+    assertEq(fillAt(107, 50), T.raised);
+
+    // What is scrolled out of view is not pressed
+    click(15, 75, scene);
+    assertEq(pressed, 0);
+
+    // The wheel moves it, three lines a notch, when the pointer is on it
+    wheel = 1;
+    frame(scene);
+    assertEq(res.pos, 0);
+    point(20, 20);
+    wheel = 1;
+    frame(scene);
+    assertEq(res.pos, 36);
+    frame(scene);
+    assertEq(inner.y, 10 - 36);
+    click(15, 38, scene);
+    assertEq(pressed, 1, "the button has come into view");
+    wheel = 9;
+    frame(scene);
+    assertEq(res.pos, 72, "it stops at the end of what it holds");
+
+    // It can be put at a place
+    kit.scrollTo("sa", 10);
+    frame(scene);
+    assertEq(res.pos, 10);
+    assertEq(kit.scrollPos("sa"), 10);
+
+    // What fits has no bar
+    frame(function () {
+        kit.scrollArea("sb", A, 40, function (rect) {
+            inner = rect;
+        });
+    });
+    assertEq(inner.w, 100);
+    assertEq(fillAt(107, 12), -1);
+
+    // A list that the area cuts keeps its bar for show: the engine is given none to press
+    (function () {
+        var bars = [];
+        var scroll = ui.scroll;
+        ui.scroll = function (id, view, pos, opts) {
+            if (id === "in") bars.push(opts.bar);
+            return scroll(id, view, pos, opts);
+        };
+        frame(function () {
+            kit.scrollArea("out", A, 120, function (rect) {
+                kit.list("in", ui.rect(rect.x, rect.y + 24, 60, 48), 20, 0, function () {});
+            });
+        });
+        frame(function () {
+            kit.list("in", ui.rect(200, 200, 60, 48), 20, 0, function () {});
+        });
+        ui.scroll = scroll;
+        assertEq(bars[0], undefined, "half of it is below the area");
+        assertEq(JSON.stringify(bars[1]), JSON.stringify({ x: 256, y: 200, w: 4, h: 48 }));
+        assertEq(fillAt(257, 201), T.held);
+    })();
+})();
+
+// ─── List and fold row ───────────────────────────────────────────────────────
+
+(function () {
+    var L = ui.rect(10, 10, 100, 60); // five rows of 12
+    var chosen = 2;
+    var opts = {};
+    var rows = [];
+    var rowPress = 0;
+    var res;
+    var scene = function () {
+        rows = [];
+        res = kit.list(
+            "l",
+            L,
+            100,
+            chosen,
+            function (row, rect) {
+                rows.push(row);
+                if (
+                    row === 1 &&
+                    kit.button("l:b", ui.rect(rect.x + 60, rect.y, 30, 12), "X").pressed
+                )
+                    rowPress++;
+            },
+            opts,
+        );
+        chosen = res.chosen;
+        return res;
+    };
+    var open = false;
+    var fold = function () {
+        var out = kit.foldRow("fr", ui.rect(10, 10, 200, 12), "world", open, {
+            kind: "MAP",
+            count: 5,
+        });
+        open = out.value;
+        return out;
+    };
+
+    // Only the rows in view are drawn, whatever the list holds
+    point(300, 300);
+    frame(scene);
+    assertEq(rows.join(), "0,1,2,3,4");
+    assertEq(fillAt(12, 10 + 2 * 12 + 1), T.on, "the chosen row is lit");
+    assertEq(fillAt(12, 12), T.back);
+    point(12, 47);
+    frame(scene);
+    assertEq(fillAt(12, 47), T.raised, "the row under the pointer");
+
+    // A press chooses a row and gives the list the keys
+    click(12, 47, scene);
+    assertEq(chosen, 3);
+    assertEq(kit.focus(), "l");
+    assert(!kit.typing(), "a list takes no text");
+    // A control in a row gets the press before the list
+    click(75, 24, scene);
+    assertEq(rowPress, 1);
+    assertEq(chosen, 3);
+
+    // Down, Up, Home, End and the page keys move the choice, and it is brought into view
+    click(12, 47, scene);
+    hit(key.DOWN, scene);
+    assertEq(chosen, 4);
+    hit(key.END, scene);
+    assertEq(chosen, 99);
+    frame(scene);
+    assertEq(rows.join(), "95,96,97,98,99");
+    hit(key.HOME, scene);
+    hit(key.UP, scene);
+    assertEq(chosen, 0);
+    frame(scene);
+    assertEq(rows[0], 0);
+    hit(key.PAGEDOWN, scene);
+    assertEq(chosen, 4);
+    // Enter opens the chosen row, as a double press does
+    assert(hit(key.ENTER, scene).opened);
+    click(12, 13, scene);
+    ptr.clicks = 2;
+    assert(click(12, 13, scene).opened);
+    // ... but not two quick presses on two rows
+    assert(!click(12, 25, scene).opened);
+    ptr.clicks = 1;
+    assertEq(chosen, 1);
+    click(12, 13, scene);
+    // Esc gives the keys back
+    hit(key.ESCAPE, scene);
+    assertEq(kit.focus(), null);
+
+    // The wheel scrolls it and leaves the choice
+    point(12, 13);
+    wheel = 1;
+    frame(scene);
+    frame(scene);
+    assertEq(rows[0], 3);
+    assertEq(chosen, 0);
+    kit.scrollTo("l", 0);
+
+    // A row is not moved unless the list says its rows can be
+    point(12, 23, true);
+    frame(scene);
+    point(12, 57, true);
+    frame(scene);
+    assertEq(fillIndex(12, 57, T.focus), -1);
+    point(12, 57, false);
+    assertEq(frame(scene).moved, null);
+    // Dragged, a row shows a line where it would go, and is moved there when let go
+    opts = { canMove: true };
+    point(12, 23, true);
+    frame(scene);
+    assertEq(chosen, 1);
+    point(12, 57, true);
+    frame(scene);
+    assert(fillIndex(12, 57, T.focus) >= 0);
+    point(12, 57, false);
+    assertEq(JSON.stringify(frame(scene).moved), JSON.stringify({ from: 1, to: 4 }));
+    // ... but not when it is put down where it was
+    point(12, 23, true);
+    frame(scene);
+    point(12, 30, true);
+    frame(scene);
+    point(12, 30, false);
+    assertEq(frame(scene).moved, null);
+
+    // Disabled, it takes no press
+    opts = { disabled: true };
+    click(12, 47, scene);
+    assertEq(chosen, 1);
+    kit.setFocus(null);
+
+    // A fold row: what it is, its label, how many rows it has; a press turns it over
+    point(300, 300);
+    frame(fold);
+    assertEq(printed(), "MAP|world|5");
+    assert(click(20, 15, fold).changed);
+    assertEq(open, true);
+    click(20, 15, fold);
+    assertEq(open, false);
+})();
+
+// ─── Tabs ────────────────────────────────────────────────────────────────────
+
+(function () {
+    var items = [
+        "FILES",
+        { label: "main.ts", dot: true, closes: true },
+        { label: "P", counts: { errors: 2, warnings: 0 } },
+    ];
+    var index = 0;
+    var opts = {};
+    var scene = function () {
+        var out = kit.tabs("tb", ui.rect(10, 10, 300, 18), items, index, opts);
+        index = out.value;
+        return out;
+    };
+    var res;
+
+    // Each is as wide as it needs: 6 at each side, its label, and what it carries
+    assertEq(kit.tabW("FILES"), 42);
+    assertEq(kit.tabW(items[1]), 12 + 42 + 7 + 9);
+    assertEq(kit.tabW(items[2]), 12 + 6 + 17);
+    assertEq(kit.tabsW(items), 42 + 70 + 35);
+
+    point(400, 400);
+    frame(scene);
+    assertEq(fillAt(12, 12), T.back, "the chosen tab");
+    assertEq(fillAt(54, 12), T.raised);
+    assertEq(printed(), "FILES|main.ts|P|2", "a count of none is not shown");
+
+    res = click(57, 15, scene);
+    assert(res.changed);
+    assertEq(index, 1);
+    // Its cross closes a tab and does not choose it
+    index = 0;
+    res = click(115, 15, scene);
+    assertEq(res.closed, 1);
+    assert(!res.changed);
+    assertEq(index, 0);
+
+    opts = { disabled: true };
+    res = click(57, 15, scene);
+    assert(!res.changed && res.closed === null);
+})();
+
+// ─── Menu ────────────────────────────────────────────────────────────────────
+
+(function () {
+    var items = [
+        { label: "Errors", tick: true },
+        { label: "Info", tick: false },
+        "line",
+        { label: "Uses", key: "F12" },
+        { label: "Delete", disabled: true },
+    ];
+    var anchor = ui.rect(100, 100, 40, 14);
+    var open = true;
+    var under = 0;
+    var far = 0;
+    var res;
+    var scene = function () {
+        if (kit.button("under", ui.rect(100, 120, 60, 14), "UNDER").pressed) under++;
+        if (kit.button("far", ui.rect(300, 100, 60, 14), "FAR").pressed) far++;
+        res = open ? kit.menu("m", anchor, items) : null;
+        if (res && res.closed) open = false;
+        kit.button("after", ui.rect(100, 140, 60, 14), "AFTER");
+        return res;
+    };
+    /** The box of the menu drawn this frame: [x0, y0, x1, y1]. */
+    var box = function () {
+        var found = null;
+        drawn.forEach(function (op) {
+            if (op[0] === "edge" && op[5] === T.popEdge) found = op.slice(1, 5);
+        });
+        return found;
+    };
+    var reopen = function () {
+        open = true;
+        point(600, 400);
+        frame(scene);
+        frame(scene);
+    };
+
+    // It opens under its anchor: as wide as its tick, its longest label and its longest key
+    point(600, 400);
+    frame(scene);
+    assertEq(box().join(), "100,115,189,177");
+    assert(kit.overlayOpen() && kit.hasKeys());
+    // It is drawn over what is drawn after it
+    assert(fillIndex(102, 142, T.raised) < fillIndex(102, 117, T.raised));
+    assert(printed().indexOf("AFTER|Errors|Info|Uses|F12|Delete") >= 0);
+
+    // A press on a line picks it, and what is under the menu gets nothing
+    res = click(110, 125, scene);
+    assertEq(res.picked, 0);
+    assert(res.closed);
+    assertEq(under, 0);
+    // ... and has its presses back when the menu has gone
+    frame(scene);
+    assertEq(kit.overlayOpen(), false);
+    click(110, 125, scene);
+    assertEq(under, 1);
+
+    // A press elsewhere closes it and does nothing else
+    reopen();
+    res = click(310, 105, scene);
+    assert(res.closed && res.picked === null);
+    assertEq(far, 0);
+    // Esc closes it
+    reopen();
+    res = hit(key.ESCAPE, scene);
+    assert(res.closed && res.picked === null);
+
+    // Down and Up go along the lines that can be picked, and Enter picks
+    reopen();
+    hit(key.DOWN, scene);
+    hit(key.DOWN, scene);
+    hit(key.DOWN, scene);
+    assertEq(fillAt(110, 155), T.hover, "the keys are on Uses");
+    hit(key.DOWN, scene);
+    assertEq(fillAt(110, 120), T.hover, "past the last line is the first");
+    hit(key.UP, scene);
+    res = hit(key.ENTER, scene);
+    assertEq(res.picked, 3);
+
+    // A line that cannot be picked takes the press and keeps the menu open
+    reopen();
+    res = click(110, 170, scene);
+    assert(!res.closed && res.picked === null);
+    assert(open);
+    hit(key.ESCAPE, scene);
+
+    // The press that opens a menu does not close it
+    frame(scene);
+    point(600, 400, true);
+    open = true;
+    res = frame(scene);
+    assert(!res.closed);
+    point(600, 400, false);
+    frame(scene);
+    hit(key.ESCAPE, scene);
+
+    // With no line that can be picked, the keys pick none
+    (function () {
+        var none = [{ label: "Undo", disabled: true }, "line", { label: "Redo", disabled: true }];
+        var out;
+        var dead = function () {
+            out = kit.menu("dead", anchor, none);
+            return out;
+        };
+        point(600, 400);
+        frame(dead);
+        hit(key.DOWN, dead);
+        hit(key.UP, dead);
+        out = hit(key.ENTER, dead);
+        assert(out.picked === null && !out.closed);
+        frame(function () {});
+        frame(function () {});
+    })();
+
+    // With no room under its anchor it opens over it; at the right edge it ends with its anchor
+    frame(scene);
+    anchor = ui.rect(900, 480, 40, 14);
+    reopen();
+    assertEq(box().join(), "850,416,939,478");
+    hit(key.ESCAPE, scene);
+    frame(scene);
+})();
+
+// A button that opens a menu keeps whether it is open
+(function () {
+    var res;
+    var scene = function () {
+        res = kit.menuButton("mb", ui.rect(100, 100, 40, 14), "MORE", [
+            { label: "One" },
+            { label: "Two" },
+        ]);
+        return res;
+    };
+    var first;
+
+    point(600, 400);
+    frame(scene);
+    assert(!res.open);
+    click(105, 105, scene);
+    assert(res.open);
+    assertEq(fillAt(102, 102), T.on, "the button is lit while its menu is open");
+    first = click(105, 135, scene);
+    assertEq(first.picked, 1);
+    assert(!res.open);
+
+    // A press on the button closes its menu
+    frame(scene);
+    click(105, 105, scene);
+    assert(res.open);
+    click(105, 105, scene);
+    assert(!res.open);
+    frame(scene);
+})();
+
+// ─── Pane, form row and empty state ──────────────────────────────────────────
+
+(function () {
+    var res;
+    var rect;
+    var scene = function () {
+        res = kit.pane("p", ui.rect(10, 10, 200, 100), "SOUND", {
+            buttons: [{ id: "dup", label: "DUP" }],
+            menu: [{ label: "Delete" }],
+        });
+        return res;
+    };
+    var detail =
+        "main.ts:214:19 TS2345 Argument of type 'string' is not assignable to parameter of " +
+        "type 'number' in the call";
+    var empty = function () {
+        return kit.emptyState("e", ui.rect(0, 0, 300, 100), "Not started: 2 errors", {
+            tone: "error",
+            detail: detail,
+            button: "SHOW PROBLEMS",
+        });
+    };
+
+    // A pane: the panel colour, its title, and the rect for what goes inside
+    point(600, 400);
+    frame(scene);
+    assertEq(JSON.stringify(res.body), JSON.stringify({ x: 16, y: 28, w: 188, h: 76 }));
+    assertEq(fillAt(12, 100), T.panel);
+    assert(printed().indexOf("DUP") >= 0 && printed().indexOf("SOUND") >= 0);
+    assert(res.pressed === null && res.picked === null);
+    // Its buttons are at the right of its title, the three dots last
+    assertEq(click(170, 15, scene).pressed, "dup");
+    click(200, 15, scene);
+    assertEq(click(200, 33, scene).picked, 0, "a line of its menu");
+    frame(scene);
+
+    // A form row draws its label and gives the rect of its control
+    frame(function () {
+        rect = kit.formRow(ui.rect(10, 10, 200, 14), "Name");
+        kit.heading(ui.rect(10, 30, 200, 12), "WEB");
+    });
+    assertEq(JSON.stringify(rect), JSON.stringify({ x: 94, y: 10, w: 116, h: 14 }));
+    assertEq(printed(), "Name|WEB");
+    frame(function () {
+        rect = kit.formRow(ui.rect(10, 10, 200, 14), "Name", 40);
+    });
+    assertEq(rect.x, 50);
+
+    // An empty state: what is so in the middle, two lines of detail at most, one button
+    frame(empty);
+    assertEq(
+        JSON.stringify(drawn[0]),
+        JSON.stringify(["print", "Not started: 2 errors", 87, 23, T.error]),
+    );
+    assertEq(
+        drawn.filter(function (op) {
+            return op[0] === "print" && op[4] === T.textDim;
+        }).length,
+        2,
+    );
+    assert(
+        drawn.some(function (op) {
+            return op[0] === "pset";
+        }),
+        "detail that is cut ends in the mark",
+    );
+    assert(click(150, 68, empty).pressed);
+    // Nothing left to fix is green, with a tick
+    frame(function () {
+        kit.emptyState("e", ui.rect(0, 0, 300, 100), "No problems", { tone: "good" });
+    });
+    assertEq(
+        drawn.filter(function (op) {
+            return op[0] === "line" && op[5] === T.good;
+        }).length,
+        2,
+    );
+    assertEq(printed(), "No problems");
+})();
+
+// ─── Pop-up and question ─────────────────────────────────────────────────────
+
+(function () {
+    var open = true;
+    var second = false;
+    var under = 0;
+    var ok = 0;
+    var name = "solid";
+    var res;
+    var scene = function () {
+        if (kit.button("under", ui.rect(400, 230, 60, 14), "UNDER").pressed) under++;
+        res = null;
+        if (open) {
+            res = kit.popup("pop", "FLAG NAMES", 200, 80, function (body) {
+                name = kit.textField("pop:f", ui.rect(body.x, body.y, 100, 14), name).text;
+                if (kit.button("pop:ok", ui.rect(body.x, body.y + 20, 30, 14), "OK").pressed) ok++;
+            });
+            if (res.closed) open = false;
+        }
+        if (second && kit.popup("top", "OVER", 100, 60, function () {}).closed) second = false;
+        return res;
+    };
+    var reopen = function () {
+        open = true;
+        point(700, 400);
+        frame(scene);
+        frame(scene);
+    };
+    var asking = true;
+    var answer = null;
+    var ask = function () {
+        var out = asking
+            ? kit.ask("q", "Clear sound 019?", ["CANCEL", { label: "CLEAR", kind: "danger" }])
+            : null;
+        if (out !== null) {
+            answer = out;
+            asking = false;
+        }
+        return out;
+    };
+
+    // It lies in the middle of the screen, over what was drawn before it, which is dimmed
+    point(700, 400);
+    frame(scene);
+    frame(scene);
+    assert(kit.overlayOpen() && kit.hasKeys());
+    assertEq(fillAt(382, 280), T.panel);
+    assert(
+        drawn.some(function (op) {
+            return op[0] === "fillp" && op[1] === 0xa5a5;
+        }),
+    );
+    assert(printed().indexOf("FLAG NAMES") >= 0);
+
+    // What is under it takes no press and shows no hover; what is in it does
+    point(410, 235);
+    frame(scene);
+    assertEq(kit.hovered(), "pop:f");
+    click(410, 235, scene);
+    assertEq(under, 0);
+    assertEq(kit.focus(), "pop:f");
+    click(390, 255, scene);
+    assertEq(ok, 1);
+    assert(open);
+
+    // Esc takes the keys from a field in it first, then closes it
+    click(410, 235, scene);
+    hit(key.ESCAPE, scene);
+    assert(open, "the field gave the keys back");
+    assertEq(kit.focus(), null);
+    hit(key.ESCAPE, scene);
+    assert(!open);
+    // Closed, what was under it is pressed again
+    frame(scene);
+    click(410, 235, scene);
+    assertEq(under, 1);
+
+    // Its cross closes it
+    reopen();
+    click(570, 218, scene);
+    assert(!open);
+
+    // One pop-up over another: the lower one takes nothing until the upper one has gone
+    reopen();
+    second = true;
+    frame(scene);
+    frame(scene);
+    click(390, 255, scene);
+    assertEq(ok, 1);
+    hit(key.ESCAPE, scene);
+    assert(open && !second, "Esc closes the upper one only");
+    frame(scene);
+    click(390, 255, scene);
+    assertEq(ok, 2);
+    hit(key.ESCAPE, scene);
+    frame(scene);
+
+    // A list in a pop-up gives the keys back on Esc, and Esc again closes the pop-up
+    (function () {
+        var shown = true;
+        var picker = function () {
+            if (!shown) return;
+            shown = !kit.popup("pick", "SOUNDS", 200, 120, function (body) {
+                kit.list("pick:l", body, 3, 0, function () {});
+            }).closed;
+        };
+        point(700, 400);
+        frame(picker);
+        frame(picker);
+        click(400, 220, picker);
+        assertEq(kit.focus(), "pick:l");
+        hit(key.ESCAPE, picker);
+        assert(shown);
+        assertEq(kit.focus(), null);
+        hit(key.ESCAPE, picker);
+        assert(!shown);
+        frame(picker);
+        frame(picker);
+    })();
+
+    // A question: its safe answer, the first, has the keys
+    point(700, 400);
+    assertEq(frame(ask), null);
+    assertEq(kit.focus(), "q:0");
+    assert(printed().indexOf("Clear sound 019?|CANCEL|CLEAR") >= 0);
+    frame(ask);
+    assertEq(edgeCol(), T.focus);
+    // Right and Tab go to the next answer, Enter gives the one that has the keys
+    hit(key.RIGHT, ask);
+    assertEq(kit.focus(), "q:1");
+    hit(key.TAB, ask);
+    assertEq(kit.focus(), "q:0");
+    hit(key.LEFT, ask);
+    hit(key.ENTER, ask);
+    assertEq(answer, 1);
+    assertEq(kit.focus(), null);
+
+    // A press beside the answers leaves the keys where they were
+    asking = true;
+    frame(ask);
+    frame(ask);
+    hit(key.RIGHT, ask);
+    click(700, 400, ask);
+    frame(ask);
+    assertEq(kit.focus(), "q:1");
+    // Esc gives the safe answer
+    hit(key.ESCAPE, ask);
+    assertEq(answer, 0);
+    // A press on an answer gives it
+    asking = true;
+    frame(ask);
+    frame(ask);
+    click(500, 260, ask);
+    assertEq(answer, 1);
+    // The key that asked the question does not answer it
+    asking = true;
+    answer = null;
+    hit(key.ENTER, ask);
+    assertEq(answer, null);
+    hit(key.ESCAPE, ask);
+    frame(ask);
+    assertEq(kit.overlayOpen(), false);
 })();

@@ -6122,6 +6122,191 @@ static void test_uikit_controls(void)
     DTR_PASS();
 }
 
+/*
+ * The second set of uikit's controls, on the second screen of kit_scene.ts:
+ * text field, pane, menu, list, fold rows, tabs, scroll area, empty state,
+ * pop-up and question.
+ */
+static void test_uikit_second_set(void)
+{
+    dtr_console_t *con = prv_open();
+    int            rect[4];
+    int            list[4];
+
+    (void)prv_js(con, "kitScene.on = true; kitScene.page = 2; 0");
+    prv_frames(con, 2);
+
+    // A text field: a press gives it the keys, and what is typed goes in at the caret
+    prv_area(con, "kit:name", rect);
+    prv_click(con, rect[0] + 4 + (4 * 6), rect[1] + 6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), uikit.typing()].join()"), "kit:name,true");
+    prv_type(con, "x");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.name"), "lampx_on");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 12) > 0); // UI_ORANGE: it has the keys
+    // Esc puts back the text it had
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.name, uikit.focus()].join()"), "lamp_on,");
+    // A double press chooses all of it, what is typed takes its place, and Enter keeps it
+    prv_move(con, rect[0] + 20, rect[1] + 6);
+    prv_frames(con, 1);
+    prv_press_nth(con, 1);
+    prv_press_nth(con, 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 8) > 7 * 6 * 8); // UI_DARK_GREY
+    prv_type(con, "moth");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.name, uikit.focus()].join()"), "moth,");
+    // Shift and an arrow choose, and Backspace takes what is chosen away
+    prv_click(con, rect[0] + rect[2] - 8, rect[1] + 6);
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.name"), "mo");
+    // Text that is not allowed has a red edge, until it is put right
+    prv_area(con, "kit:path", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 11) > 0); // UI_RED
+    prv_click(con, rect[0] + 4 + (8 * 6), rect[1] + 6);
+    prv_type(con, "l");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.path"), "web/shell.html");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, rect, 11), 0);
+    // A disabled field takes no press
+    prv_click_button(con, "kit:builtin");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+
+    // A pane's button, and its menu: a line picked
+    prv_click_button(con, "kit:pane:dup");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.paneButton"), "dup");
+    prv_click_button(con, "kit:pane:more");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), uikit.hasKeys()].join()"), "true,true");
+    // It is drawn over the pane beside it, in the colour of what stands on a pane
+    prv_area(con, "kit:pane:more:menu:4", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 3) > rect[2] * rect[3] / 2); // UI_SHADE
+    prv_click_button(con, "kit:pane:more:menu:4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.picked, uikit.overlayOpen()].join()"), "4,false");
+    // A press elsewhere closes a menu, and presses nothing
+    prv_click_button(con, "kit:pane:more");
+    prv_click_button(con, "kit:newMap");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.presses.join(), uikit.overlayOpen()].join()"),
+                      ",false");
+    prv_click_button(con, "kit:newMap");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.presses.join()"), "kit:newMap");
+    // Down and Enter pick a line; a line that cannot be picked keeps the menu open
+    prv_click_button(con, "kit:filter");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.menuAt, uikit.overlayOpen()].join()"), "1,false");
+    prv_click_button(con, "kit:filter");
+    prv_click_button(con, "kit:filter:menu:5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.menuAt, uikit.overlayOpen()].join()"), "1,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+
+    // The list opens with its chosen row in view, lit
+    prv_area(con, "kit:sounds", list);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('kit:sounds')"), "114");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, list, 6) > list[2] * 10); // UI_DARK_PURPLE
+    // A press chooses a row and gives the list the keys
+    prv_click(con, list[0] + 20, list[1] + 33);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sound, uikit.focus(), uikit.typing()].join()"),
+                      "12,kit:sounds,false");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sound"), "13");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sound, uikit.scrollPos('kit:sounds')].join()"), "0,0");
+    // The wheel scrolls it and leaves the choice
+    prv_move(con, list[0] + 20, list[1] + 33);
+    prv_wheel(con, -1.0f);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sound, uikit.scrollPos('kit:sounds')].join()"),
+                      "0,36");
+    // A double press opens a row
+    prv_press_nth(con, 1);
+    prv_press_nth(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sound, kitScene.opened].join()"), "5,5");
+    // A row dragged is moved to where it is let go
+    (void)prv_js(con, "uikit.scrollTo('kit:sounds', 0); 0");
+    prv_frames(con, 1);
+    prv_drag(con, list[0] + 20, list[1] + 18, list[0] + 20, list[1] + 49);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.moved"), "1>4");
+
+    // Fold rows open and shut, and their press is theirs, not the list's
+    prv_click_button(con, "kit:foldA");
+    prv_click_button(con, "kit:foldB");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.foldA, kitScene.foldB, kitScene.found].join()"),
+                      "false,true,1");
+
+    // Tabs: a press chooses one, its cross closes one without choosing it
+    prv_click_button(con, "kit:top:2");
+    prv_click_button(con, "kit:pages:1");
+    prv_click_button(con, "kit:files:1:close");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[kitScene.top, kitScene.page2, kitScene.file, kitScene.closed].join()"),
+        "2,1,0,1");
+    prv_move(con, 900, 480);
+    prv_frames(con, 1);
+    prv_area(con, "kit:top:2", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 1) > rect[2] * rect[3] / 2); // UI_BLACK
+
+    // A scroll area: the wheel moves what it holds
+    prv_move(con, 400, 180);
+    prv_wheel(con, -1.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.logPos"), "36");
+
+    // The button of an empty state
+    prv_click_button(con, "kit:problems");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.presses.join()"), "kit:newMap,kit:problems");
+
+    // A pop-up: what is under it takes no press
+    prv_click_button(con, "kit:flags");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.popup, uikit.overlayOpen()].join()"), "true,true");
+    prv_click_button(con, "kit:top:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.top"), "2");
+    // Esc takes the keys from a field in it, then closes it
+    prv_click_button(con, "kit:flag");
+    prv_type(con, "s");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.flag"), "solids");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.flag, kitScene.popup].join()"), "solid,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.popup"), "false");
+    // Its own button, and its cross
+    prv_click_button(con, "kit:flags");
+    prv_click_button(con, "kit:popOk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.popup"), "false");
+    prv_click_button(con, "kit:flags");
+    prv_click_button(con, "kit:pop:close");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.popup"), "false");
+    // Closed, the screen takes presses again
+    prv_click_button(con, "kit:top:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.top"), "0");
+
+    // A question: the safe answer has the keys, Right goes to the next, Enter gives it
+    prv_click_button(con, "kit:clearAsk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.asking, uikit.focus()].join()"), "true,kit:ask:0");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.asking, kitScene.answer].join()"), "false,1");
+    // Esc gives the safe answer, and a press gives the answer pressed
+    prv_click_button(con, "kit:clearAsk");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.asking, kitScene.answer].join()"), "false,0");
+    prv_click_button(con, "kit:clearAsk");
+    prv_click_button(con, "kit:ask:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.asking, kitScene.answer].join()"), "false,1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), uikit.hasKeys()].join()"), "false,false");
+
+    (void)prv_js(con, "kitScene.on = false; kitScene.page = 1; 0");
+    prv_close(con);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -6198,6 +6383,7 @@ int main(void)
     DTR_RUN_TEST(test_steppers);
     DTR_RUN_TEST(test_sprite_panel);
     DTR_RUN_TEST(test_uikit_controls);
+    DTR_RUN_TEST(test_uikit_second_set);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

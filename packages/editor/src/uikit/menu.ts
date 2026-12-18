@@ -1,0 +1,191 @@
+// ─── uikit: the menu ─────────────────────────────────────────────────────────
+//
+// A short list of things to do, opened by a button or a right press. It
+// lies over everything: it is drawn in end(), and while it is open nothing
+// under it is pressed. A press on a line picks it; a press anywhere else, or
+// Esc, closes it. Up and Down move along its lines and Enter picks.
+
+import { ButtonOpts, button } from './button.js';
+import {
+    appeared,
+    control,
+    drawLater,
+    enterLayer,
+    leaveLayer,
+    pointerIn,
+    unclipped,
+} from './core.js';
+import { charW, edge, fill, print, textMid, textW } from './text.js';
+import { size, theme } from './theme.js';
+
+/** A line of a menu, or `'line'` for a rule between two groups of them. */
+export type MenuItem =
+    | 'line'
+    | {
+          label: string;
+          /** It is a switch: ticked when true, room left for the tick when false. */
+          tick?: boolean;
+          /** Its key as text, shown at its right. */
+          key?: string;
+          /** It cannot be picked. */
+          disabled?: boolean;
+      };
+
+/** What a menu gives back. */
+export interface MenuResult {
+    /** The line picked this frame, as its place in the items, or null. */
+    picked: number | null;
+    /** The menu is done, with a line picked or with none: stop calling it. */
+    closed: boolean;
+}
+
+/** How tall a line of a menu is, and a rule. */
+const ROW_H = 14;
+const RULE_H = 5;
+
+/** The room for a tick, and between a label and its key. */
+const TICK_W = 12;
+const KEY_GAP = 12;
+
+/** The line the keys are on, and where the pointer was, to tell when it moves. */
+let keyAt = -1;
+let lastX = -1;
+let lastY = -1;
+
+/** The menu that a menu button has open. */
+let openId: string | null = null;
+
+/** Whether line `at` of a menu can be picked. */
+function canPick(items: MenuItem[], at: number): boolean {
+    const item = items[at];
+    return item !== undefined && item !== 'line' && !item.disabled;
+}
+
+/** The next line that can be picked from `from`, going `step`, or `from` when there is none. */
+function nextLine(items: MenuItem[], from: number, step: number): number {
+    let at = from;
+    for (let tries = 0; tries < items.length; tries++) {
+        at = (at + step + items.length) % items.length;
+        if (canPick(items, at)) return at;
+    }
+    return from;
+}
+
+/**
+ * A menu, open for as long as it is called. It opens under `anchor`, the
+ * rect of the button it belongs to, or over it when there is no room under;
+ * give a rect of no size at the pointer for a right press. The press of line
+ * `n` is `<id>:<n>`.
+ */
+export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResult {
+    const fresh = appeared(id);
+    const adv = charW();
+    const ticks = items.some((item) => item !== 'line' && item.tick !== undefined);
+    let labelW = 0;
+    let keyW = 0;
+    let tall = 2;
+    for (const item of items) {
+        tall += item === 'line' ? RULE_H : ROW_H;
+        if (item === 'line') continue;
+        labelW = Math.max(labelW, textW(item.label));
+        keyW = Math.max(keyW, textW(item.key ?? ''));
+    }
+    const wide = 2 + 2 * size.pad + (ticks ? TICK_W : 0) + labelW + (keyW ? KEY_GAP + keyW : 0);
+    const under = anchor.y + anchor.h + 1;
+    const box = {
+        x: Math.max(0, anchor.x + wide <= sys.width() ? anchor.x : anchor.x + anchor.w - wide),
+        y: under + tall <= sys.height() ? under : Math.max(0, anchor.y - tall - 1),
+        w: wide,
+        h: tall,
+    };
+    const rows: DithrRect[] = [];
+    let picked: number | null = null;
+    let closed = false;
+    let top = box.y + 1;
+
+    if (fresh) keyAt = -1;
+    const prior = enterLayer(true);
+    unclipped(() => {
+        const moved = mouse.x() !== lastX || mouse.y() !== lastY;
+        items.forEach((item, at) => {
+            const row = { x: box.x + 1, y: top, w: box.w - 2, h: item === 'line' ? RULE_H : ROW_H };
+            rows.push(row);
+            top += row.h;
+            if (item === 'line') return;
+            const res = control(`${id}:${at}`, row, { disabled: item.disabled });
+            if (res.pressed) picked = at;
+            // The pointer takes the keys' line when it moves, not while it rests
+            if (res.hover && moved && !item.disabled) keyAt = at;
+        });
+        if (!fresh) {
+            if (key.btnr(key.DOWN)) keyAt = nextLine(items, keyAt, 1);
+            if (key.btnr(key.UP)) {
+                const up = nextLine(items, keyAt < 0 ? 0 : keyAt, -1);
+                if (canPick(items, up)) keyAt = up;
+            }
+            if (key.btnp(key.ENTER) && canPick(items, keyAt)) picked = keyAt;
+            if (key.btnp(key.ESCAPE)) closed = true;
+            // A press that is not on the menu closes it, and does nothing else
+            if ((mouse.btnp(mouse.LEFT) || mouse.btnp(mouse.RIGHT)) && !pointerIn(box)) {
+                closed = true;
+            }
+        }
+    });
+    leaveLayer(prior);
+    lastX = mouse.x();
+    lastY = mouse.y();
+
+    const lit = keyAt;
+    drawLater(() => {
+        fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.back);
+        fill(box, theme.raised);
+        edge(box, theme.popEdge);
+        items.forEach((item, at) => {
+            const row = rows[at];
+            const midY = textMid(row.y, row.h);
+            let left = row.x + size.pad;
+            if (item === 'line') {
+                gfx.line(row.x, row.y + 2, row.x + row.w - 1, row.y + 2, theme.popEdge);
+                return;
+            }
+            const col = item.disabled ? theme.textOff : theme.text;
+            if (at === lit) fill(row, theme.hover);
+            if (item.tick) {
+                gfx.line(left + 1, row.y + 7, left + 2, row.y + 8, theme.good);
+                gfx.line(left + 2, row.y + 8, left + 6, row.y + 4, theme.good);
+            }
+            if (ticks) left += TICK_W;
+            print(item.label, left, midY, col);
+            if (item.key) {
+                const keyX = row.x + row.w - size.pad - item.key.length * adv;
+                print(item.key, keyX, midY, item.disabled ? theme.textOff : theme.textDim);
+            }
+        });
+    });
+    return { picked, closed: closed || picked !== null };
+}
+
+/**
+ * A button that opens a menu under itself: the three dots of a pane, a
+ * funnel's filters. The kit keeps whether it is open. The press of line `n`
+ * is `<id>:menu:<n>`.
+ */
+export function menuButton(
+    id: string,
+    rect: DithrRect,
+    label: string,
+    items: MenuItem[],
+    opts: ButtonOpts = {},
+): { picked: number | null; open: boolean } {
+    let picked: number | null = null;
+
+    // A button that was not on screen has no menu open
+    if (appeared(id) && openId === id) openId = null;
+    if (button(id, rect, label, { ...opts, on: opts.on || openId === id }).pressed) openId = id;
+    if (openId === id) {
+        const res = menu(`${id}:menu`, rect, items);
+        picked = res.picked;
+        if (res.closed) openId = null;
+    }
+    return { picked, open: openId === id };
+}

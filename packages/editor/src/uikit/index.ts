@@ -11,6 +11,10 @@
 //
 // The caller places every control: a control is given its rect. The
 // functions ending in `W` give the width a control needs.
+//
+// Menus are drawn by end(), over everything. Pop-ups and questions are drawn
+// where they are called, so call them last. While one of them is open, the
+// controls under it are told nothing.
 
 export * from './theme.js';
 export * from './text.js';
@@ -19,3 +23,10 @@ export * from './button.js';
 export * from './stepper.js';
 export * from './slider.js';
 export * from './label.js';
+export * from './field.js';
+export * from './scroll.js';
+export * from './list.js';
+export * from './tabs.js';
+export * from './menu.js';
+export * from './pane.js';
+export * from './popup.js';

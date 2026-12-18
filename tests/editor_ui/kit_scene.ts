@@ -1,6 +1,7 @@
-// A screen of every uikit control in each of its states, for test_editor_ui to
-// press and for a picture of the kit. The editor does not draw it: entry.ts
-// shows it in place of the editor while `kitScene.on` is set.
+// Two screens of every uikit control in each of its states, for
+// test_editor_ui to press and for pictures of the kit. The editor does not
+// draw them: entry.ts shows one in place of the editor while `kitScene.on` is
+// set, the second when `kitScene.page` is 2.
 
 import * as kit from "../../packages/editor/src/uikit/index.js";
 
@@ -18,9 +19,57 @@ const PEN: kit.Icon = [
     [1, 10, 2],
 ];
 
+/** The triangle of a game that is playing, as a kit icon. */
+const PLAYING: kit.Icon = [
+    [3, 2, 2],
+    [3, 3, 4],
+    [3, 4, 6],
+    [3, 5, 7],
+    [3, 6, 7],
+    [3, 7, 6],
+    [3, 8, 4],
+    [3, 9, 2],
+];
+
+/** The names of the second screen's sounds. */
+const SOUNDS = ["step", "door", "lamp_on", "oil_low", "moth", "empty"];
+
+/** The lines of its pane's menu. */
+const MORE: kit.MenuItem[] = [
+    { label: "Errors", tick: true },
+    { label: "Warnings", tick: true },
+    { label: "Info", tick: false },
+    "line",
+    { label: "Uses", key: "Shift+F12" },
+    { label: "Delete", disabled: true },
+];
+
 /** What the scene's controls hold, and what was pressed. */
 export const kitScene = {
     on: false,
+    page: 1,
+    // The second screen
+    name: "lamp_on",
+    path: "web/shel.html",
+    find: "",
+    sound: 19,
+    opened: -1,
+    moved: "",
+    top: 1,
+    page2: 0,
+    file: 0,
+    closed: -1,
+    foldA: true,
+    foldB: false,
+    found: 1,
+    picked: -1,
+    paneButton: "",
+    menuAt: -1,
+    popup: false,
+    flag: "solid",
+    asking: false,
+    answer: -1,
+    logPos: 0,
     presses: [] as string[],
     hear: false,
     scale: 0,
@@ -51,6 +100,209 @@ function btn(id: string, x: number, y: number, label: string, opts: kit.ButtonOp
     return x + w + kit.size.gap;
 }
 
+/** The second screen: text field, list, tabs, pane, menu, scroll area, pop-up, question. */
+function drawSecond(): void {
+    const s = kitScene;
+    const h = kit.size.ctrl;
+
+    // A pane with its title, a button, its menu, and a form in it
+    const sound = kit.pane("kit:pane", ui.rect(16, 12, 300, 122), "SOUND", {
+        buttons: [{ id: "dup", label: "DUPLICATE", tip: "Copy this sound to the next free one" }],
+        menu: MORE,
+    });
+    if (sound.pressed !== null) s.paneButton = sound.pressed;
+    if (sound.picked !== null) s.picked = sound.picked;
+    {
+        const row = (at: number): DithrRect =>
+            ui.rect(sound.body.x, sound.body.y + at * 18, sound.body.w, h);
+        s.name = kit.textField("kit:name", kit.formRow(row(0), "Name"), s.name, {
+            max: 16,
+            tip: "The name code plays this sound by",
+        }).text;
+        s.path = kit.textField("kit:path", kit.formRow(row(1), "Shell"), s.path, {
+            invalid: !s.path.startsWith("web/shell"),
+        }).text;
+        s.find = kit.textField("kit:find", kit.formRow(row(2), "Find"), s.find, {
+            hint: "name",
+        }).text;
+        kit.textField("kit:builtin", kit.formRow(row(3), "Font"), "BUILT-IN", { disabled: true });
+        kit.heading(row(4), "WEB");
+    }
+
+    // A list: sounds, which can be dragged to another place
+    {
+        const body = kit.pane("kit:listPane", ui.rect(16, 138, 300, 150), "LIST").body;
+        const res = kit.list(
+            "kit:sounds",
+            body,
+            64,
+            s.sound,
+            (row, rect, state) => {
+                const num = String(row).padStart(3, "0");
+                const mid = kit.textMid(rect.y, rect.h);
+                kit.print(num, rect.x + 3, mid, state.chosen ? kit.theme.text : kit.theme.textDim);
+                kit.print(SOUNDS[row % SOUNDS.length], rect.x + 27, mid, kit.theme.text);
+            },
+            { canMove: true },
+        );
+        s.sound = res.chosen;
+        if (res.opened) s.opened = res.chosen;
+        if (res.moved) s.moved = `${res.moved.from}>${res.moved.to}`;
+    }
+
+    // Fold rows in a list: headings that open and shut the rows under them
+    {
+        const body = kit.pane("kit:foldPane", ui.rect(16, 292, 300, 100), "FOLD ROW").body;
+        const rows: [string, string, string][] = [["head", "A", ""]];
+        if (s.foldA) rows.push(["row", "12,7", "room 1,0"], ["row", "27,7", "room 2,0"]);
+        rows.push(["head", "B", ""]);
+        if (s.foldB) rows.push(["row", "3,1", "room 0,0"]);
+        s.found = kit.list("kit:found", body, rows.length, s.found, (row, rect) => {
+            const [what, first, second] = rows[row];
+            if (what === "row") {
+                kit.label(ui.rect(rect.x + 12, rect.y, 40, rect.h), first, { kind: "link" });
+                kit.print(second, rect.x + 60, kit.textMid(rect.y, rect.h), kit.theme.text);
+            } else if (first === "A") {
+                s.foldA = kit.foldRow("kit:foldA", rect, "world · ground", s.foldA, {
+                    kind: "MAP",
+                    count: 2,
+                }).value;
+            } else {
+                s.foldB = kit.foldRow("kit:foldB", rect, "cavern · ground", s.foldB, {
+                    kind: "MAP",
+                    count: 1,
+                }).value;
+            }
+        }).chosen;
+    }
+
+    // Tabs: the top bar, the pages of the panel with their counts, files that close
+    {
+        const body = kit.pane("kit:tabsPane", ui.rect(324, 12, 310, 122), "TABS").body;
+        const top: kit.Tab[] = [
+            { label: "1:CODE", dot: true, key: "Ctrl+1" },
+            { label: "2:SPRITES", key: "Ctrl+2" },
+            { label: "3:MAP", key: "Ctrl+3" },
+            { label: "6:GAME", mark: PLAYING, key: "Ctrl+6" },
+        ];
+        const pages: kit.Tab[] = [
+            { label: "PROBLEMS", counts: { errors: 2, warnings: 3 } },
+            { label: "CONSOLE" },
+            { label: "PERFORMANCE" },
+        ];
+        const files: kit.Tab[] = [
+            { label: "main.ts", closes: true },
+            { label: "darkness.ts", dot: true, closes: true },
+        ];
+        s.top = kit.tabs("kit:top", ui.rect(body.x, body.y, body.w, 20), top, s.top).value;
+        s.page2 = kit.tabs(
+            "kit:pages",
+            ui.rect(body.x, body.y + 30, body.w, 18),
+            pages,
+            s.page2,
+        ).value;
+        const res = kit.tabs("kit:files", ui.rect(body.x, body.y + 58, body.w, 18), files, s.file);
+        s.file = res.value;
+        if (res.closed !== null) s.closed = res.closed;
+    }
+
+    // A scroll area: lines taller than their room
+    {
+        const body = kit.pane("kit:scrollPane", ui.rect(324, 138, 310, 100), "SCROLL AREA").body;
+        s.logPos = kit.scrollArea("kit:log", body, 20 * kit.size.line, (inner) => {
+            for (let line = 0; line < 20; line++) {
+                kit.print(
+                    `lamps left: ${20 - line}`,
+                    inner.x + 3,
+                    kit.textMid(inner.y + line * kit.size.line, kit.size.line),
+                    kit.theme.text,
+                );
+            }
+        }).pos;
+    }
+
+    // A menu by itself, and the buttons that open the pop-up and the question
+    {
+        const body = kit.pane(
+            "kit:overPane",
+            ui.rect(324, 242, 310, 150),
+            "MENU, POP-UP, QUESTION",
+        ).body;
+        const res = kit.menuButton("kit:filter", ui.rect(body.x, body.y, 58, h), "FILTER", MORE, {
+            tip: "Which messages show",
+        });
+        if (res.picked !== null) s.menuAt = res.picked;
+        if (kit.button("kit:flags", ui.rect(body.x + 66, body.y, 82, h), "FLAG NAMES").pressed) {
+            s.popup = true;
+        }
+        if (
+            kit.button("kit:clearAsk", ui.rect(body.x + 156, body.y, 46, h), "CLEAR", {
+                kind: "danger",
+            }).pressed
+        ) {
+            s.asking = true;
+            s.answer = -1;
+        }
+    }
+
+    // Empty states: the line a pane shows when it has nothing to show
+    {
+        const one = kit.pane("kit:empty1", ui.rect(642, 12, 302, 122), "3:MAP").body;
+        const two = kit.pane("kit:empty2", ui.rect(642, 138, 302, 126), "6:GAME").body;
+        const three = kit.pane("kit:empty3", ui.rect(642, 268, 302, 124), "PANEL · PROBLEMS").body;
+        if (
+            kit.emptyState("kit:newMap", one, "This project has no map", { button: "+ NEW" })
+                .pressed
+        ) {
+            s.presses.push("kit:newMap");
+        }
+        if (
+            kit.emptyState("kit:problems", two, "Not started: 2 errors", {
+                tone: "error",
+                detail: "main.ts:214:19 TS2345 Argument of type 'string' is not assignable",
+                button: "SHOW PROBLEMS",
+            }).pressed
+        ) {
+            s.presses.push("kit:problems");
+        }
+        kit.emptyState("kit:none", three, "No problems", {
+            tone: "good",
+            detail: "errors and warnings from every tab show here",
+        });
+    }
+
+    // The pop-up and the question are called last: they lie over the rest
+    if (s.popup) {
+        const res = kit.popup("kit:pop", "FLAG NAMES", 220, 76, (body) => {
+            const row = ui.rect(body.x, body.y + 2, body.w, h);
+            kit.label(ui.rect(row.x, row.y, 12, h), "0", { kind: "dim" });
+            s.flag = kit.textField("kit:flag", ui.rect(row.x + 16, row.y, row.w - 16, h), s.flag, {
+                max: 12,
+            }).text;
+            const okW = kit.buttonW("OK");
+            const okX = body.x + body.w - okW;
+            if (
+                kit.button("kit:popOk", ui.rect(okX, body.y + body.h - h, okW, h), "OK", {
+                    kind: "accent",
+                }).pressed
+            ) {
+                s.popup = false;
+            }
+        });
+        if (res.closed) s.popup = false;
+    }
+    if (s.asking) {
+        const res = kit.ask("kit:ask", "Clear sound 019? Patterns 000 and 002 play it.", [
+            "CANCEL",
+            { label: "CLEAR", kind: "danger" },
+        ]);
+        if (res !== null) {
+            s.answer = res;
+            s.asking = false;
+        }
+    }
+}
+
 export function drawKitScene(): void {
     const s = kitScene;
     const h = kit.size.ctrl;
@@ -58,6 +310,12 @@ export function drawKitScene(): void {
     let y = 12;
 
     gfx.rectfill(0, 0, sys.width() - 1, sys.height() - 1, kit.theme.back);
+    if (s.page === 2) {
+        kit.begin();
+        drawSecond();
+        kit.end();
+        return;
+    }
     gfx.rectfill(8, 6, sys.width() - 9, sys.height() - 7, kit.theme.panel);
     kit.begin();
 

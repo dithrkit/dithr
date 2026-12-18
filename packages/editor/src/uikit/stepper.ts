@@ -131,7 +131,7 @@ export function stepper(
             leftId = typingId;
             leftText = typed;
         }
-        setFocus(valueId);
+        setFocus(valueId, true);
         typingId = valueId;
         typed = String(value);
         caret = typed.length;

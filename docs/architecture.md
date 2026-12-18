@@ -594,7 +594,7 @@ kit.end();
   control is given an id, a rect and its value. It asks `ui.press` about its
   rect, draws itself and gives back what happened; it keeps nothing of the
   caller's. So the controls are called from `_draw`. `end()` draws what lies
-  over them all: the tip.
+  over them all: the menus, then the tip.
 - **Placing** is the caller's, with `ui.layout` as elsewhere. The functions
   ending in `W` (`buttonW`, `choiceW`, `stepperW`, …) give the width a control
   needs.
@@ -605,23 +605,60 @@ kit.end();
   tip shows when the pointer has rested on it for half a second: the name and
   key, then what it does, wrapped at 35 characters. `keys()` lists the keys
   the controls on screen declared.
-- **The keys.** One control at a time has the keys (`focus()`): a stepper
-  while a number is typed into it, a slider after a press. `hasKeys()` tells
-  the caller to leave its own shortcuts alone meanwhile. The keys leave a
-  control that is no longer drawn, and one that a press passes by.
+- **The keys.** One control at a time has the keys (`focus()`): a text field
+  or a stepper while it is typed into, a slider or a list after a press.
+  `hasKeys()` tells the caller to leave its shortcuts on the arrows, Enter and
+  Esc alone meanwhile, and `typing()` that every key is the control's. The
+  keys leave a control that is no longer drawn, one that a press passes by,
+  and one that a menu or a pop-up opens over; Esc gives them back.
+- **What lies over the rest.** A press belongs to the first rect asked about,
+  and a menu or a pop-up is asked after the controls under it. So every
+  control is on a layer: the screen, each pop-up one higher, a menu on top. A
+  control under the highest layer of the frame before is told nothing: no
+  press, no hover, no tip. A menu takes its presses where it is called and is
+  drawn by `end()`. A pop-up or a question is drawn where it is called, so it
+  is called last. `overlayOpen()` says that one of them is open. Code that
+  asks `ui.press` itself, outside the kit, has to leave its areas alone then.
+- **Clipping.** `clipPush` and `clipPop` cut drawing and presses to a rect; a
+  scroll area and a list use them. The kit calls `gfx.clip` itself, because
+  the clip of a `ui` group is that of the game's screen, whichever layer is
+  drawn on.
 - **What the kit keeps between frames** is small: which control has the keys,
-  the number being typed, the button held for its repeat, and how long the
-  pointer has rested.
+  the text being typed and what is chosen in it, the button held for its
+  repeat, how long the pointer has rested, how far each scroll area and list
+  is scrolled, and which menu a menu button has open.
 - **Text.** The engine's fonts hold ASCII. The kit draws two marks itself,
   each one character wide: `…` where text was cut and `·` between a name and
   its key.
 
-The controls so far: `button` (plain, accent, danger, on, disabled, with an
-icon or as an icon alone), `toggle`, `choice`, `check`, `stepper`, `slider`
-(a line or pips) and `label`. Every press is named, `<id>` or `<id>:<part>`,
-so `test_editor_ui` finds a control by name as it finds the editor's other
-areas. [editor-redesign/uikit-1.png](editor-redesign/uikit-1.png) is a picture
-of them from the engine, with a tip open.
+The controls:
+
+- `button` (plain, accent, danger, on, disabled, with an icon or as an icon
+  alone), `toggle`, `choice`, `check`, `stepper`, `slider` (a line or pips)
+  and `label`.
+- `textField`: one line of text. A drag, a double press or Shift with an
+  arrow chooses text; Ctrl+A, C, X and V work. Enter gives the keys back, Esc
+  puts the old text back.
+- `list`: the caller draws each row, and only the rows in view are drawn. The
+  wheel and a bar scroll it, the arrow keys move the choice, Enter or a
+  double press opens a row, and rows can be dragged to another place.
+  `foldRow` is a heading among the rows that opens and shuts those under it.
+- `scrollArea`: anything taller than its room.
+- `tabs`: a tab can carry a dot for "not saved", a picture, counts of errors
+  and warnings, and a cross that closes it.
+- `pane`: the `panel` colour, a title, buttons at the right of the title and
+  a three-dots menu; it gives back the rect for what goes inside. `formRow`
+  draws a label and gives the rect of its control; `heading` stands over a
+  group of rows. `emptyState` is the line a pane shows when it has nothing to
+  show, with at most one button.
+- `menu` and `menuButton`; `popup` and `ask`, the question asked before
+  anything is lost, whose first answer is the safe one.
+
+Every press is named, `<id>` or `<id>:<part>`, so `test_editor_ui` finds a
+control by name as it finds the editor's other areas. Pictures of them from
+the engine: [the first set](editor-redesign/uikit-1.png) with a tip open,
+[the second](editor-redesign/uikit-2.png) with a pane's menu open, and
+[a pop-up](editor-redesign/uikit-2-popup.png).
 
 ## Hot Reload (`console.c`)
 

@@ -87,3 +87,10 @@ export function edge(rect: DithrRect, col: number): void {
         gfx.rect(rect.x, rect.y, rect.x + rect.w - 1, rect.y + rect.h - 1, col);
     }
 }
+
+/** Draw a picture of one colour from its rows of lit pixels, [x, y, length], at a corner. */
+export function drawRuns(runs: number[][], x: number, y: number, col: number): void {
+    for (const [runX, runY, len] of runs) {
+        gfx.line(x + runX, y + runY, x + runX + len - 1, y + runY, col);
+    }
+}

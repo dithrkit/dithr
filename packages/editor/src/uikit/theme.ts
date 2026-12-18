@@ -48,6 +48,10 @@ export interface Theme {
     error: number;
     /** A message that something may be wrong. */
     warning: number;
+    /** The text chosen in a field. */
+    select: number;
+    /** The edge of a pop-up and of a menu. */
+    popEdge: number;
     /** A tip. */
     tipBack: number;
     /** The first line of a tip. */
@@ -79,6 +83,8 @@ export const theme: Theme = {
     good: 14, // green
     error: 11, // red
     warning: 13, // yellow
+    select: 8, // dark grey
+    popEdge: 8, // dark grey
     tipBack: 10, // white
     tipText: 1, // black
     tipDim: 4, // #333333
@@ -109,6 +115,16 @@ export const size = {
     pip: 12,
     /** Characters in a line of a tip before it wraps. */
     tipChars: 35,
+    /** The title of a pane and of a pop-up: how tall. */
+    title: 18,
+    /** Between the edge of a pane and what is inside it. */
+    inner: 6,
+    /** A scroll bar: how wide. */
+    bar: 4,
+    /** The label of a form row: how wide. */
+    label: 84,
+    /** Characters in a line of a question before it wraps. */
+    askChars: 36,
 };
 
 /**
