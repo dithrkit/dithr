@@ -1,8 +1,9 @@
 # Editor redesign: design and order of work
 
 Status: **phase 1 is built.** Its seventeen steps (section 9) were merged in
-December 2026. What comes after it is listed in section 1; the first of it,
-pause and step, is built too. The decisions taken along the way are at the end.
+December 2026. It is not the whole of the wireframes: what is left is listed in
+section 1, and the first of that, pause and step, is built too. The decisions
+taken along the way are at the end.
 
 This is the record of the design and its order of work, written before the
 code. "Today" means before step 1, and what was decided while building is
@@ -97,25 +98,66 @@ editor has today:
 Phase 1 changes no file format and no part of the game API. It makes one
 change to the host, for the dev runtime only (section 2).
 
-**After phase 1**, in the order that seems most useful. Each is drawn on the
-wireframes and none is designed in detail here:
+**After phase 1.** This list was made again on 2026-12-18 from every board and
+note of the wireframes, as the first one had left out work that was agreed.
+Each item is drawn there, and none is designed in detail here.
+
+First, in this order:
 
 1. Pause and step, the game pausing when you leave its tab, and Esc handing
-   the keyboard back without stopping the game. These need the host. _Built, in
-   two pull requests (#223 and #224)._
-2. Themes: the editor sets its own interface colours (about 32), then Light,
-   High contrast and a theme file of your own.
-3. PROBLEMS for sprites, maps, sounds and music. USES. PERFORMANCE.
-4. HISTORY, and the help tour for each tab.
-5. What the tabs gain. A keyword search of today's source found none of these,
-   so they are new work; each tab's pull request confirms its own list.
-    - Code: the outline, API help. (Search in every file was here; the
-      owner moved it into phase 1 on 2026-12-18, see section 6.)
-    - Sprites: onion skin, tiled view.
-    - Map: flags shown on the map.
-    - SFX: the note envelope and waves of your own.
-    - Settings: the cart's page. Today the editor has no form for the cart.
-6. `uikit` for games: pad focus, and the four controls drawn for games.
+   the keyboard back without stopping the game. _Built (#223 and #224)._
+2. **The help tour** for each tab. HELP and F1 dim the tab and light one pane,
+   and a card says what it is, how to read it and its keys. BACK, NEXT and the
+   numbered panes step through them. The list of keys that phase 1 built is the
+   card's ALL KEYS.
+3. **What phase 1 missed.**
+    - The empty and error states of the states board that are not there: no
+      file open, no match, no map, an empty sound, no pattern with a sound,
+      and a save that failed, with TRY AGAIN.
+    - SHOW CONSOLE where the game stopped on an error.
+    - The minimap hides when the whole map is in view.
+    - Auto-tile leaves the editor until it is designed again.
+4. **Errors in the code**: a line under the text, a dot beside the line number,
+   a mark on the small map at the right, and the message in a tip.
+
+Then these. Their order is not settled, and is agreed before the next one is
+begun. The ones marked _cart_ change a file format, the game API or how a
+cart sounds, so they are better done before a release than after it.
+
+- Every tab
+    - Themes: the editor sets its own interface colours (about 32), then Light,
+      High contrast and a theme file of your own.
+    - HISTORY.
+    - The panel: PROBLEMS for sprites, maps, sounds and music; USES;
+      PERFORMANCE, with the frame's time on the GAME tab's bar; what each page
+      lists, chosen from a menu; and a count of errors on CONSOLE.
+- Code
+    - The outline, and API help.
+    - Completion that knows the API, with its arguments, and the names in every
+      file. Today it offers the words of the open file.
+- Sprites
+    - 16 flags, with names. Today there are 8, with none. _Cart._
+    - Onion skin, and the tiled view.
+    - A palette that is loaded: say that its first colour is seen through, and
+      offer to put one in before it.
+- Map
+    - Rooms: a map's room size, the guides, the rooms on the minimap, and making
+      a map larger by a room. _Cart._
+    - The map that the game starts on. _Cart._
+    - `map.levels()` and `map.currentLevel()` are named after maps. _Cart._
+    - Flags shown on the map.
+    - An object's properties, with the types and names the cart uses offered.
+- SFX and Music
+    - A loop plays what is before it once, then goes round. Today the notes
+      before a loop are never heard. _Cart._
+    - `sfx.play` and `mus.play` take a name. _Cart._
+    - 128 sounds and 128 patterns. Today there are 64 of each. _Cart._
+    - The note envelope, and waves of your own. _Cart._
+- Settings
+    - The cart's page. Today the editor has no form for the cart.
+    - Your defaults, and over them the settings of one project, in a file that
+      can be shared.
+- `uikit` for games: pad focus, and the four controls drawn for games.
 
 A pane whose feature does not exist yet is left out of phase 1. It is not
 drawn empty.
