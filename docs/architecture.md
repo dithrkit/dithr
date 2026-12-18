@@ -486,9 +486,10 @@ The editor's screen is its shell around the tab shown
 - **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
   STOP, RESTART, the scale, the game's frames a second and POP OUT, and the
   rest of the tab for the game. When no game shows there, the room says why
-  (`gameState`), with one button: nothing plays (PLAY); the last F5 found
-  errors in the build and played nothing, so that the build before it is not
-  taken for this one (the first error with a link to its place, and SHOW
+  (`gameState`), with one button: nothing plays (PLAY);
+  [the code is being built](editor-redesign/play-build.png) (STOP on the bar
+  gives that up); the last F5 found errors in the build and played nothing, so
+  that the build before it is not taken for this one (the first error with a link to its place, and SHOW
   PROBLEMS); or the game's code threw (the error, a link to the place its
   stack names first, and RESTART). The tab's label carries a green mark
   while the game plays and a red one for the last two.
@@ -670,9 +671,14 @@ unless the game is in its own window, and asks the host to start the
 game once the frame ends (`dtr_host_request_game`). The host makes a fresh
 program from the project's `cart.json`, as the player would, records it as the
 game (`host->game`) and gives it the keyboard. The game loads its assets from
-disk, so Play first saves the editor's unsaved assets. Before the game's code
-first runs, the host also copies the editor's palette, sheet, flags, maps,
-sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers an
+disk, so Play first saves the editor's unsaved assets, and its code files. A code
+file is built by `dithrkit dev` once it is saved, so Play then waits for the
+build to end (`build_wait.ts`): the first message of a build, which clears the
+one before, tells the editor. It does not wait when no build was ever heard of,
+and for 3 seconds at most, as the file may be one that no build reads. A code
+file that cannot be saved, or has to be asked about, plays nothing.
+Before the game's code first runs, the host also copies the editor's palette,
+sheet, flags, maps, sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers an
 asset the editor has not saved because it is asking about a change on disk.
 It does so again whenever the game reloads its assets from disk: when it
 restarts. Under the editor the game's file watcher reloads code

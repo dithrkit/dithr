@@ -57,7 +57,8 @@ These work on every tab that has a use for them:
 
 ![The GAME tab, with the game playing](editor/game.png)
 
-F5 saves, plays the game from the start and shows the GAME tab. The game then
+F5 saves everything, your code too, and plays the game from the start on the GAME
+tab, as soon as the code is built. The game then
 has the keyboard: Esc takes it back, and the game goes on. Click the game to give
 it the keyboard again. Shift+F5 stops the game.
 
@@ -89,7 +90,8 @@ with a link to its line. If the game's code throws, it shows that error.
 ## Saving
 
 Sprites, maps, sounds, music and colours are saved on their own, half a second
-after you stop. Code is saved with Ctrl+S, which rebuilds it.
+after you stop. Code is saved with Ctrl+S, which rebuilds it, and whenever you
+play.
 
 When another program changes a file, the editor loads it again. If you have
 edits to that file that are not saved, it asks which to keep.

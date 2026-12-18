@@ -67,8 +67,9 @@ This opens the editor on your project:
 Press F5 to play. The editor goes to its GAME tab, where the game shows
 `"hello, dithr!"`. Shift+F5 stops it.
 
-- **Code** is saved with Ctrl+S. `npm start` runs `dithrkit dev`, which
-  rebuilds your `.ts` files when they are saved and reloads the running game.
+- **Code** is saved with Ctrl+S, and when you play. `npm start` runs
+  `dithrkit dev`, which rebuilds your `.ts` files when they are saved and
+  reloads the running game.
 - **Sprites, maps, sounds and music** are saved on their own a moment after
   you change them, and the running game has them at once.
 - **Errors** are in the panel that PANEL opens, at the bottom right (or
