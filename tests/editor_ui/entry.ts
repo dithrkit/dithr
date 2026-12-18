@@ -12,7 +12,7 @@
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs, `toolbar` their tool buttons,
-// `hints` the hint line of the status bar. `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), and
+// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -30,7 +30,9 @@ import {
     reserveLevelFile,
 } from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
-import { musNames } from "../../packages/editor/src/music_editor.js";
+import { musNames } from "../../packages/editor/src/music_data.js";
+import * as musLayout from "../../packages/editor/src/music_layout.js";
+import * as musSong from "../../packages/editor/src/music_song.js";
 import { files } from "../../packages/editor/src/project.js";
 import * as sfxData from "../../packages/editor/src/sfx_data.js";
 import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
@@ -115,6 +117,8 @@ Object.assign(globalThis, {
     musNames,
     files,
     loadSfxFromDisk: sfxData.loadSfxFromDisk,
+    musLayout,
+    musSong,
     sfxData,
     sfxLayout,
     sfxView,

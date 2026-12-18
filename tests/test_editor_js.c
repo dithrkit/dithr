@@ -161,7 +161,7 @@ static void test_sprite_algo(void)
 
 static void test_music_editor(void)
 {
-    prv_run_js_test("test_music_editor.js");
+    prv_run_js_test_with("test_music_editor.js", "music_song");
     DTR_PASS();
 }
 

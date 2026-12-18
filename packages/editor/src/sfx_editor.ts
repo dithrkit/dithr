@@ -10,6 +10,7 @@ import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { CW, FG, FOOTBG, FOOTFG, TAB_MUSIC, textMid } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
+import { choosePattern } from './music_play.js';
 import { drawStatus, hintOver } from './hint.js';
 import { fillRect, inRect } from './layout.js';
 import type { Shell } from './layout.js';
@@ -78,7 +79,6 @@ import {
     drawKeysPane,
     drawSfxHead,
     drawSoundPane,
-    drawSoundsPane,
 } from './sfx_panes.js';
 import type { SoundAsk } from './sfx_panes.js';
 import { hearNote, heardNote, playSfx, stopSfx, togglePattern, togglePlay } from './sfx_play.js';
@@ -92,6 +92,7 @@ import {
     volumeAt,
 } from './sfx_view.js';
 import { showTab } from './shell.js';
+import { drawSounds } from './sounds_list.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
 import { ICONS } from './toolbar.js';
@@ -429,7 +430,7 @@ function doSound(ask: SoundAsk): void {
     if (ask.picked === 'export') exportWav();
     if (ask.picked === 'clear') askClear();
     if (pattern !== undefined) {
-        st.musSel = pattern;
+        choosePattern(pattern);
         showTab(TAB_MUSIC);
     }
 }
@@ -767,7 +768,7 @@ export function drawSfxEditor(covered: boolean): void {
     if (!covered && !kit.overlayOpen() && !drag) drawAim(board);
 
     // The panes; what they ask for is done after the drawing
-    const sounds = drawSoundsPane(soundsPane, covered);
+    const sounds = drawSounds('sfxSounds', soundsPane, { list: 'sfxList', disabled: covered });
     const keys = keysPane.h > 0 ? drawKeysPane(keysPane, covered) : {};
     const tools = SFX_TOOLS.map((item, at) => ({ ...item, key: '', on: at === st.sfxTool }));
     const rail = drawRail('sfxTools', shell.rail, tools, railSwitches(), covered);
@@ -787,5 +788,5 @@ export function drawSfxEditor(covered: boolean): void {
     if (head.pattern) togglePattern();
     if (head.choose !== undefined) choose(head.choose);
     if (sounds.choose !== undefined) choose(sounds.choose);
-    if (sounds.rename && soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
+    if (sounds.opened && soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
 }

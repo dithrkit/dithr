@@ -861,35 +861,33 @@ static void test_prompt_caret(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_5);
-    prv_tap(con, SDL_SCANCODE_N);
-    prv_type(con, "abcd");
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_type(con, "1234");
 
     // Typing and deleting happen at the caret
     prv_tap(con, SDL_SCANCODE_LEFT);
     prv_tap(con, SDL_SCANCODE_LEFT);
-    prv_type(con, "X");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "abXcd");
+    prv_type(con, "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "12534");
     prv_tap(con, SDL_SCANCODE_DELETE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "abXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "1254");
     prv_tap(con, SDL_SCANCODE_HOME);
-    prv_type(con, "12");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12abXd");
+    prv_type(con, "67");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "671254");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12bXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "67254");
     prv_tap(con, SDL_SCANCODE_END);
     prv_type(con, "9");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12bXd9");
-    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "672549");
 
     // A prompt that opens again has its caret at the end, not where it was left
-    prv_tap(con, SDL_SCANCODE_N);
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    prv_tap(con, SDL_SCANCODE_N);
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_type(con, "12");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "12bXd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gotoText"), "1");
 
     prv_close(con);
     DTR_PASS();
@@ -900,13 +898,24 @@ static void test_music_rename(void)
     dtr_console_t *con = prv_open();
 
     prv_ctrl(con, SDL_SCANCODE_5);
-    prv_tap(con, SDL_SCANCODE_N);
-    prv_type(con, "tune 1!xyz");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musRenaming, st.musRenameTxt].join()"), "true,tune 1!x");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.musPatterns[0].ch[0] = 5; 0");
+    prv_tap(con, SDL_SCANCODE_F2);
+    // The keys are the name's: Space plays nothing, and digits are no sound
+    prv_type(con, "tune 1!xyzabc");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[0], mus.current(), st.musPatterns[0].ch[0]].join()"),
+                      "tune 1!xyzab,-1,5");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musRenaming, st.musDirty].join()"), "false,true");
-    prv_tap(con, SDL_SCANCODE_N);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musRenameTxt"), "tune 1!x");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.current()"), "0");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    // It is one step back
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[0]"), "");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[0]"), "tune 1!xyzab");
 
     prv_close(con);
     DTR_PASS();
@@ -2351,6 +2360,7 @@ static void test_saving(void)
                       "\"panelH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
                       "\"sideShut\":false,\"swatch\":0,\"animShut\":false,\"mapSideShut\":false,"
+                      "\"musSongShut\":false,"
                       "\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
@@ -7274,30 +7284,58 @@ static void test_save_keeps_the_majority_line_ending(void)
     DTR_PASS();
 }
 
-// Music rows take their names along; Ctrl+Shift+Delete deletes the row
+// Patterns take their names along when one is put in or taken out; Ctrl+Shift+Delete clears one
 static void test_music_rows_and_names(void)
 {
-    dtr_console_t *con = prv_open();
+    const char    *both = "[3, 4].map((at) => musNames[at] + st.musPatterns[at].ch[0]).join()";
+    dtr_console_t *con  = prv_open();
 
     prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
     (void)prv_js(con, "st.musPatterns[3].ch[0] = 7; musNames[3] = 'verse'; st.musSel = 2; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
-    DTR_ASSERT_EQ_STR(prv_js(con,
-                             "musNames[4] + ',' + st.musPatterns[4].ch[0] + ',' + "
-                             "(musNames[3] === '')"),
-                      "verse,7,true");
-    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_DELETE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[3] + ',' + st.musPatterns[3].ch[0]"), "verse,7");
-    // Undo brings back the row with its name, and the row it was inserted as before
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "-1,verse7");
+    prv_click_button(con, "musPattern:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "musPattern:more:menu:2");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "verse7,-1");
+    // Undo brings back the pattern with its name, and the one it was inserted as before
     prv_ctrl(con, SDL_SCANCODE_Z);
-    DTR_ASSERT_EQ_STR(prv_js(con,
-                             "musNames[4] + ',' + st.musPatterns[4].ch[0] + ',' + "
-                             "(musNames[3] === '')"),
-                      "verse,7,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "-1,verse7");
     prv_ctrl(con, SDL_SCANCODE_Z);
-    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[3] + ',' + (musNames[4] === '')"), "verse,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "verse7,-1");
     prv_ctrl(con, SDL_SCANCODE_Y);
-    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[4] + ',' + (musNames[3] === '')"), "verse,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, both), "-1,verse7");
+
+    // Nothing is pushed off the end
+    (void)prv_js(con, "st.musPatterns[63].ch[0] = 1; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[4], st.musPatterns[63].ch[0]].join()"), "verse,1");
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "No room") != NULL);
+
+    // Clearing asks first, moves nothing, and shows the pattern again when taken back
+    (void)prv_js(con, "st.musSel = 4; st.musPatterns[4].flags = 3; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_DELETE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), musNames[4]].join()"), "true,verse");
+    prv_click_button(con, "tabSure:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "JSON.stringify([musNames[4], st.musPatterns[4], st.musPatterns[63].ch[0]])"),
+        "[\"\",{\"ch\":[-1,-1,-1,-1],\"flags\":0},1]");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[4], st.musPatterns[4].flags, st.musSel].join()"),
+                      "verse,3,4");
+
+    // A copy goes to the next empty pattern, without the name
+    prv_ctrl(con, SDL_SCANCODE_D);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[st.musSel, musNames[5], st.musPatterns[5].ch[0], st.musPatterns[5].flags]"
+               ".join()"),
+        "5,,7,3");
     prv_close(con);
     DTR_PASS();
 }
@@ -7699,24 +7737,22 @@ static void test_steppers(void)
     prv_click_button(con, "sfxPlay");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
 
-    // The music tab: the sound of the cell chosen, from empty
+    // The music tab: the pattern chosen, and Play and Stop
     prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[st.musSel].ch[st.musCol]"), "-1");
-    prv_click_button(con, "musSfx:minus");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPatterns[st.musSel].ch[st.musCol], st.musDirty].join()"),
-                      "-1,false");
-    prv_click_button(con, "musSfx:plus");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPatterns[st.musSel].ch[st.musCol], st.musDirty].join()"),
-                      "0,true");
-    prv_click_button(con, "musSfx:plus");
-    prv_click_button(con, "musSfx:plus");
-    prv_click_button(con, "musSfx:minus");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[st.musSel].ch[st.musCol]"), "1");
-    // Play and Stop
-    prv_click_button(con, "musPlay:play");
+    prv_click_button(con, "musIndex:plus");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musSel, st.musDirty].join()"), "1,false");
+    prv_click_button(con, "musIndex:minus");
+    prv_frames(con, 1);
+    prv_click_button(con, "musPlay");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, st.msg].join()"), "false,Pattern 00 is empty");
+    (void)prv_js(con, "st.musPatterns[0].ch[0] = 2; 0");
+    prv_click_button(con, "musPlay");
+    prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPlaying"), "true");
-    prv_click_button(con, "musPlay:play");
+    prv_click_button(con, "musPlay");
+    prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPlaying"), "false");
     prv_close(con);
     DTR_PASS();
@@ -8932,6 +8968,368 @@ static void test_sfx_small(void)
     DTR_PASS();
 }
 
+/** The middle of a pattern's cell in SONG; channel -1 is the pattern's number */
+static void prv_mus_cell(dtr_console_t *con, int pattern, int channel, int pos[2])
+{
+    char        code[512];
+    const char *text;
+
+    snprintf(code,
+             sizeof(code),
+             "globalThis.mg = musLayout.songGrid(musLayout.musShell().songPane); "
+             "globalThis.mr = musSong.songRows(st.musPatterns).findIndex((row) => "
+             "row.at === %d && !row.run); "
+             "(%d < 0 ? mg.list.x + 6 : mg.cells.x + %d * 18 + 9) + ',' + "
+             "(mg.list.y + mr * 12 + 6 - uikit.scrollPos('musSong'))",
+             pattern,
+             channel,
+             channel);
+    text   = prv_js(con, code);
+    pos[0] = SDL_atoi(text);
+    pos[1] = SDL_atoi(strchr(text, ',') + 1);
+}
+
+/** The middle of a channel's lane */
+static void prv_mus_lane(dtr_console_t *con, int channel, int pos[2])
+{
+    char        code[256];
+    const char *text;
+
+    snprintf(code,
+             sizeof(code),
+             "globalThis.ml = musLayout.musBoard(musLayout.musShell().board).lanes[%d]; "
+             "(ml.x + (ml.w >> 1)) + ',' + (ml.y + (ml.h >> 1))",
+             channel);
+    text   = prv_js(con, code);
+    pos[0] = SDL_atoi(text);
+    pos[1] = SDL_atoi(strchr(text, ',') + 1);
+}
+
+#define MUS_COLUMN "st.musPatterns.slice(0, 6).map((pattern) => pattern.ch[2]).join()"
+#define MUS_CELL   "[st.musSel, st.musCol].join()"
+
+// The sound chosen goes into the cells of SONG and into the lanes
+static void test_music_cells(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            pos[2];
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    prv_click_row(con, "musSoundList", 7);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "7");
+    prv_mus_cell(con, 1, 2, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "-1,7,-1,-1,-1,-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_CELL), "1,2");
+
+    // A drag fills those it passes, however fast and over a heading too, in the one column
+    prv_mus_cell(con, 0, 2, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_mus_cell(con, 4, 0, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "7,7,7,7,7,-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[4].ch.join()"), "-1,-1,7,-1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "-1,7,-1,-1,-1,-1");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+
+    // The right button clears, and Esc gives the drag up
+    prv_mus_cell(con, 1, 2, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "7,-1,7,7,7,-1");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "7,7,7,7,7,-1");
+    prv_mus_cell(con, 3, 2, pos);
+    prv_click_with(con, SDL_BUTTON_RIGHT, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "7,7,7,-1,7,-1");
+
+    // The number and a run's heading choose a pattern, and change nothing
+    prv_mus_cell(con, 2, -1, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "2");
+    prv_mus_cell(con, 4, -1, pos);
+    prv_click(con, pos[0], pos[1] - 12);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "4");
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_COLUMN), "7,7,7,-1,7,-1");
+
+    // Alt+click picks a sound up, from a cell or from a lane
+    (void)prv_js(con, "st.musPatterns[4].ch[0] = 12; 0");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_mus_lane(con, 0, pos);
+    prv_click(con, pos[0], pos[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "12");
+    prv_mus_cell(con, 0, 2, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, st.musSel, st.musPatterns[0].ch[2]].join()"),
+                      "7,0,7");
+
+    // A lane takes the sound chosen, and the right button clears it
+    prv_mus_lane(con, 3, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[0].ch.join() + ' ' + " MUS_CELL),
+                      "-1,-1,7,7 0,3");
+    prv_mus_lane(con, 2, pos);
+    prv_click_with(con, SDL_BUTTON_RIGHT, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[0].ch.join()"), "-1,-1,-1,7");
+
+    // A press that ends the typing of a name puts nothing in
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_type(con, "x");
+    prv_mus_lane(con, 0, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[0], st.musPatterns[0].ch[0]].join()"), "x,-1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What a press fills in can take a run's heading away: the rows stay under the pointer
+static void test_music_cells_stay(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            pos[2];
+    int            end[2];
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "st.sfxSel = 7; for (const at of [0, 2, 4, 6, 7, 8]) st.musPatterns[at].ch[2] = "
+                 "3; 0");
+    prv_mus_cell(con, 1, 2, pos);
+    prv_mus_cell(con, 5, 2, end);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, end[0], end[1]);
+    prv_frames(con, 5);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "st.musPatterns.slice(0, 9).map((pattern) => pattern.ch[2]).join()"),
+        "3,7,7,7,7,7,3,3,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_CELL), "5,2");
+
+    // A run of one, cleared: the pattern stays the one chosen, however long the press
+    (void)prv_js(con,
+                 "for (const pattern of st.musPatterns) pattern.ch[2] = -1; "
+                 "st.musPatterns[3].ch[2] = 3; st.musPatterns[4].ch[0] = 3; "
+                 "st.musPatterns[3].flags = 3; 0");
+    prv_mus_cell(con, 3, 2, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 5);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_CELL " + ' ' + st.musPatterns[3].ch[2]"), "3,2 -1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The keys of the Music tab, what comes after a pattern, and the heads of the lanes
+static void test_music_keys(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_1);
+    prv_tap(con, SDL_SCANCODE_2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MUS_CELL " + ' ' + st.musPatterns[1].ch.join()"),
+                      "1,1 -1,12,-1,-1");
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "11");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "-1");
+    // An empty cell has nothing below it
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "-1");
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "0");
+
+    // What comes after it: F goes through them, and a press on one chooses it
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_tap(con, SDL_SCANCODE_F);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].flags"), "2");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].flags"), "0");
+    prv_click_button(con, "musEnd:3");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPatterns[1].flags, mus.get(1).flags].join()"), "3,3");
+
+    // Copied whole to another pattern
+    prv_ctrl(con, SDL_SCANCODE_C);
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel + JSON.stringify(st.musPatterns[9])"),
+                      "9{\"ch\":[-1,0,-1,-1],\"flags\":3}");
+
+    // MUTE and SOLO on a lane, and its menu
+    prv_click_button(con, "musSolo:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musMute.join() + st.musCol"), "true,true,false,true2");
+    prv_tap(con, SDL_SCANCODE_S);
+    prv_click_button(con, "musMute:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musMute.join() + st.musCol"), "false,true,false,false1");
+    DTR_ASSERT(dtr_synth_music_muted(con->synth, 1));
+    prv_click_button(con, "musLane:1:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "musLane:1:more:menu:3");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[9].ch.join()"), "-1,-1,-1,-1");
+
+    // Tab shows the channel's sound on the SFX tab, and so does the button under SOUNDS
+    (void)prv_js(con, "st.musPatterns[9].ch[1] = 21; 0");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "3,21");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    prv_click_button(con, "musEditSound");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "3,21");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The music plays on, or one pattern round and round, and the choice goes along with it or not
+static void test_music_playing(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+
+    // Patterns a quarter of a second long, and a sound that is heard for 8 s
+    (void)prv_js(con,
+                 "globalThis.mn = (speed) => [Array.from({ length: 32 }, () => ({ pitch: 49, "
+                 "waveform: 0, volume: 5, effect: 0 })), speed, 0, 0]; synth.set(0, ...mn(1)); "
+                 "synth.set(1, ...mn(32)); for (const at of [0, 1, 2]) st.musPatterns[at].ch[0] "
+                 "= 0; st.musPatterns[2].flags = 2; st.musPatterns[5].ch[0] = 1; 0");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, st.musRound].join()"), "true,false");
+    DTR_ASSERT(prv_until(con, "mus.current() === 2 && st.musSel === 2"));
+    DTR_ASSERT(prv_until(con, "mus.current() === 0 && st.musSel === 0"));
+
+    // Another pattern chosen: the choice stays there
+    prv_tap(con, SDL_SCANCODE_END);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musFollow, st.musSel].join()"), "false,63");
+    DTR_ASSERT(prv_until(con, "mus.current() === 1"));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "63");
+    prv_click_button(con, "musFollow:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel < 3"), "true");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, mus.current()].join()"), "false,-1");
+
+    // One pattern alone: it comes after itself, though it goes on to the next
+    (void)prv_js(con, "st.musSel = 1; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mus.current(), st.musRound].join()"), "1,true");
+    (void)prv_js(con, "globalThis.ms = st.musPlayStart; globalThis.mo = 0; 0");
+    for (int pass = 0; pass < 3; ++pass) {
+        DTR_ASSERT(prv_until(
+            con,
+            "if (mus.current() !== 1) mo++; st.musPlayStart !== ms ? (ms = st.musPlayStart, "
+            "true) : false"));
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "mo"), "0");
+    prv_click_button(con, "musRound");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.current()"), "-1");
+
+    // Shift+Space does what the button does while the music plays: that pattern alone, then Stop
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mus.current() >= 0, st.musRound].join()"), "true,true");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.current()"), "-1");
+
+    // The pattern chosen already, chosen again while another plays, is not followed away from
+    (void)prv_js(con, "st.musSel = 5; st.musFollow = true; 0");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_ctrl(con, SDL_SCANCODE_4);
+    (void)prv_js(con, "st.musPatterns[7].ch[1] = st.sfxSel = 3; st.musSel = 7; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxUsedBy");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel, mus.current(), st.musFollow].join()"),
+                      "4,7,5,false");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+
+    // A sound is heard alone, from SOUNDS or from the cell; the music stops it, and it the music
+    prv_click_button(con, "musSoundList:hear:1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, st.sfxSel].join()"), "true,3");
+    prv_click_button(con, "musPlay");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, st.musPlaying].join()"), "false,true");
+    (void)prv_js(con, "st.musFollow = false; st.musSel = 5; 0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "true,-1");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// SONG folds away, and what has no room goes when the panel is dragged up
+static void test_music_small(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            pos[2];
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    prv_click_button(con, "musSongPane:fold");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musSongShut, musLayout.musShell().songPane.w].join()"),
+                      "true,0");
+    prv_click_button(con, "musUnfold");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSongShut"), "false");
+
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 9999; st.sfxSel = 4; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musLayout.musShell().patternPane.h"), "0");
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "No room for PATTERN") != NULL);
+    prv_mus_lane(con, 3, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[0].ch.join()"), "-1,-1,-1,4");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Each mouse button draws in a colour of its own, and the keys of the colours and the zoom
 static void test_sprite_two_colours(void)
 {
@@ -9604,6 +10002,11 @@ int main(void)
     DTR_RUN_TEST(test_sfx_steps);
     DTR_RUN_TEST(test_sfx_keep_playing);
     DTR_RUN_TEST(test_sfx_small);
+    DTR_RUN_TEST(test_music_cells);
+    DTR_RUN_TEST(test_music_cells_stay);
+    DTR_RUN_TEST(test_music_keys);
+    DTR_RUN_TEST(test_music_playing);
+    DTR_RUN_TEST(test_music_small);
     DTR_RUN_TEST(test_long_level_name_keeps_its_file);
     DTR_RUN_TEST(test_close_asks_and_save_all);
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);

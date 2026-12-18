@@ -119,6 +119,14 @@ declare const dev: {
      */
     playSfx(idx: number, note: number, channel?: number): boolean;
     /**
+     * Play one of the editor's music patterns (mus.set) round and round,
+     * whatever its flag says, until mus.stop or mus.play. False, with the
+     * music stopped, if it has no sound or there is nothing to hear it on.
+     */
+    playPattern(idx: number): boolean;
+    /** Seconds into the pattern that the editor's music plays, as the audio counts it, or -1. */
+    musicTime(): number;
+    /**
      * Project files changed on disk since the last call, relative to the
      * project folder: not the editor's own writes, nor dist/, node_modules/,
      * dot names or temporary files. The host looks every 250 ms; now looks at

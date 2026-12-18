@@ -1749,6 +1749,36 @@ static void test_synth_music_audio_clock(void)
     dtr_synth_music_update(tc->con.synth, aud, 0.0);
     DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
     prv_load_patterns(tc, LOOP, 4);
+    // Round and round: the pattern after it is itself, also with a stop flag, until play or stop
+    DTR_ASSERT(dtr_synth_music_time(tc->con.synth) < 0.0);
+    DTR_ASSERT(dtr_synth_music_play_round(tc->con.synth, aud, 2));
+    DTR_ASSERT_NEAR(dtr_synth_music_time(tc->con.synth), 0.0, 0.001);
+    // How far it is into it, and from its start again with each pass
+    dtr_synth_music_pump(tc->con.synth, -1, len / 2);
+    DTR_ASSERT_NEAR(
+        dtr_synth_music_time(tc->con.synth), (double)(len / 2) / DTR_SYNTH_SAMPLE_RATE, 0.001);
+    dtr_synth_music_pump(tc->con.synth, -1, len - (len / 2));
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_NEAR(dtr_synth_music_time(tc->con.synth), 0.0, 0.001);
+    for (int32_t pass = 0; pass < 3; ++pass) {
+        dtr_synth_music_pump(tc->con.synth, -1, len);
+        dtr_synth_music_update(tc->con.synth, aud, 0.0);
+        DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+    }
+    SDL_memset(&pat, 0, sizeof(pat));
+    SDL_memset(pat.sfx, -1, sizeof(pat.sfx));
+    pat.sfx[0] = 1;
+    pat.flags  = DTR_MUS_FLAG_STOP;
+    DTR_ASSERT(dtr_synth_music_set(tc->con.synth, 2, &pat));
+    dtr_synth_music_pump(tc->con.synth, -1, 2 * len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), 2);
+    DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 2));
+    dtr_synth_music_pump(tc->con.synth, -1, len);
+    dtr_synth_music_update(tc->con.synth, aud, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_synth_music_current(tc->con.synth), -1);
+    DTR_ASSERT(!dtr_synth_music_play_round(tc->con.synth, aud, 9));
+    DTR_ASSERT(!dtr_synth_music_play_round(tc->con.synth, aud, -1));
     DTR_ASSERT(dtr_synth_music_play(tc->con.synth, aud, 0));
     dtr_synth_music_stop(tc->con.synth);
     dtr_synth_music_pump(tc->con.synth, -1, 2 * len);

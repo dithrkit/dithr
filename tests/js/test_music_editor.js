@@ -1,7 +1,7 @@
-// ─── Music editor — pure function tests ──────────────────────────────────────
+// ─── The patterns of a song ──────────────────────────────────────────────────
 //
-// Self-contained: functions under test are inlined (no ES module imports)
-// so this file can be evaluated by a bare QuickJS context.
+// Runs the real music_song.ts, bundled into the global MusicSong, in a bare
+// QuickJS context.
 
 var __failures = 0;
 var __tests = 0;
@@ -28,162 +28,190 @@ function assertEq(a, b, msg) {
     }
 }
 
-// ─── Inlined constants ───────────────────────────────────────────────────────
-
-var FLAG_NONE = 0;
-var FLAG_LOOP_START = 1;
-
-// ─── Inlined: patternDuration ────────────────────────────────────────────────
-// Simulates synth.get() returning {speed: N} for channel SFX
-
-function patternDuration(pat, sfxSpeeds) {
-    var maxDur = 0;
-    for (var c = 0; c < 4; c++) {
-        if (pat.ch[c] >= 0) {
-            var spd = sfxSpeeds[pat.ch[c]] || 16;
-            var dur = spd / 4;
-            if (dur > maxDur) maxDur = dur;
-        }
-    }
-    return maxDur;
-}
-
-// ─── Inlined: number entry digit logic ───────────────────────────────────────
-
-function numberEntry(cur, digit) {
-    if (cur < 0) cur = 0;
-    var next = (cur % 10) * 10 + digit;
-    if (next > 63) next = digit;
-    return next;
-}
-
-// ─── patternDuration tests ───────────────────────────────────────────────────
-
-// Empty pattern → 0
-(function test_duration_empty() {
-    var pat = { ch: [-1, -1, -1, -1], flags: 0 };
-    assertEq(patternDuration(pat, {}), 0, "empty pattern should have 0 duration");
-})();
-
-// Single channel with speed 16 → 4 seconds
-(function test_duration_speed16() {
-    var pat = { ch: [0, -1, -1, -1], flags: 0 };
-    assertEq(patternDuration(pat, { 0: 16 }), 4, "speed 16 → 4 seconds");
-})();
-
-// Multiple channels — use the longest
-(function test_duration_max_across_channels() {
-    var pat = { ch: [0, 1, -1, -1], flags: 0 };
-    var dur = patternDuration(pat, { 0: 8, 1: 32 });
-    assertEq(dur, 8, "should use max duration (speed 32 → 8s)");
-})();
-
-// Speed 1 → 0.25 seconds
-(function test_duration_speed1() {
-    var pat = { ch: [0, -1, -1, -1], flags: 0 };
-    assertEq(patternDuration(pat, { 0: 1 }), 0.25, "speed 1 → 0.25 seconds");
-})();
-
-// Default speed when missing → 16 ÷ 4 = 4
-(function test_duration_default_speed() {
-    var pat = { ch: [5, -1, -1, -1], flags: 0 };
-    assertEq(patternDuration(pat, {}), 4, "missing speed defaults to 16 → 4s");
-})();
-
-// ─── Number entry tests ─────────────────────────────────────────────────────
-
-// Basic digit entry
-(function test_number_entry_single() {
-    assertEq(numberEntry(-1, 5), 5, "from empty, press 5 → 5");
-})();
-
-// Shift left and add
-(function test_number_entry_shift() {
-    assertEq(numberEntry(1, 2), 12, "from 1, press 2 → 12");
-})();
-
-// Wrap on overflow
-(function test_number_entry_overflow() {
-    assertEq(numberEntry(7, 8), 8, "78 > 63, should wrap to 8");
-})();
-
-// Two-digit boundary
-(function test_number_entry_63() {
-    assertEq(numberEntry(6, 3), 63, "from 6, press 3 → 63");
-})();
-
-// Zero
-(function test_number_entry_zero() {
-    assertEq(numberEntry(0, 0), 0, "from 0, press 0 → 0");
-})();
-
-// Chain three digits
-(function test_number_entry_chain() {
-    var v = numberEntry(-1, 1); // → 1
-    v = numberEntry(v, 2); // → 12
-    v = numberEntry(v, 3); // → 23
-    assertEq(v, 23, "1 → 12 → 23");
-})();
-
-// ─── Insert / Delete row aliasing tests ──────────────────────────────────────
-
-function clonePattern(p) {
-    return { ch: [p.ch[0], p.ch[1], p.ch[2], p.ch[3]], flags: p.flags };
-}
-
-function insertRow(patterns, sel) {
-    for (var i = 63; i > sel; i--) {
-        var src = patterns[i - 1];
-        patterns[i] = { ch: [src.ch[0], src.ch[1], src.ch[2], src.ch[3]], flags: src.flags };
-    }
-    patterns[sel] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
-}
-
-function deleteRow(patterns, sel) {
-    for (var i = sel; i < 63; i++) {
-        var src = patterns[i + 1];
-        patterns[i] = { ch: [src.ch[0], src.ch[1], src.ch[2], src.ch[3]], flags: src.flags };
-    }
-    patterns[63] = { ch: [-1, -1, -1, -1], flags: FLAG_NONE };
-}
-
-function makePatterns() {
-    var arr = [];
+/** A song of 64 patterns: those given as [sounds, flags, name], the rest empty. */
+function makeSong(given) {
+    var song = { patterns: [], names: [] };
     for (var i = 0; i < 64; i++) {
-        arr.push({ ch: [-1, -1, -1, -1], flags: FLAG_NONE });
+        var item = given[i];
+        var pattern = MusicSong.emptyPattern();
+        if (item) {
+            item[0].forEach((sound, channel) => (pattern.ch[channel] = sound));
+            pattern.flags = item[1] || 0;
+        }
+        song.patterns.push(pattern);
+        song.names.push((item && item[2]) || "");
     }
-    return arr;
+    return song;
 }
 
-// Insert should not share object references between rows
-(function test_insert_no_aliasing() {
-    var pats = makePatterns();
-    pats[0].ch = [1, 2, 3, 4];
-    pats[0].flags = FLAG_LOOP_START;
-    insertRow(pats, 0);
-    // Row 0 should be blank, row 1 should have the original data
-    assertEq(pats[0].ch[0], -1, "inserted row should be blank");
-    assertEq(pats[1].ch[0], 1, "shifted row should preserve ch[0]");
-    assertEq(pats[1].ch[3], 4, "shifted row should preserve ch[3]");
-    assertEq(pats[1].flags, FLAG_LOOP_START, "shifted row should preserve flags");
-    // Modifying row 1 should NOT affect row 2 (no aliasing)
-    pats[1].ch[0] = 99;
-    assert(pats[2].ch[0] !== 99, "rows should not be aliased after insert");
+function makeSound(speed, loopStart, loopEnd) {
+    var notes = [];
+    for (var i = 0; i < 32; i++) notes.push({ pitch: 30 + i, waveform: 0, volume: 5, effect: 0 });
+    return { notes, speed, loopStart: loopStart || 0, loopEnd: loopEnd || 0 };
+}
+
+// ─── A pattern put in, and taken out ─────────────────────────────────────────
+
+(function test_insert_and_remove() {
+    var song = makeSong([
+        [[1, 2, 3, 4], 1, "a"],
+        [[5], 2, "b"],
+    ]);
+    assert(MusicSong.insertPattern(song, 1), "there is room");
+    assertEq(song.patterns.length, 64);
+    assertEq(song.names.length, 64);
+    assertEq(song.patterns[1].ch.join(), "-1,-1,-1,-1");
+    assertEq(song.patterns[2].ch[0] + "," + song.patterns[2].flags + song.names[2], "5,2b");
+    // Each is its own
+    song.patterns[1].ch[0] = 9;
+    assertEq(song.patterns[3].ch[0], -1);
+
+    MusicSong.removePattern(song, 0);
+    assertEq(song.patterns.length, 64);
+    assertEq(song.patterns[0].ch[0], 9);
+    assertEq(song.names[1], "b");
+    assertEq(song.patterns[63].ch.join(), "-1,-1,-1,-1");
+
+    // What is in the last pattern is not pushed out, nor its name
+    song.patterns[63].flags = 3;
+    assert(!MusicSong.insertPattern(song, 0), "the last is in use");
+    assertEq(song.patterns[0].ch[0], 9);
+    song.patterns[63].flags = 0;
+    song.names[63] = "end";
+    assert(!MusicSong.insertPattern(song, 0), "the last has a name");
 })();
 
-// Delete should not share object references between rows
-(function test_delete_no_aliasing() {
-    var pats = makePatterns();
-    pats[0].ch = [10, 20, 30, 40];
-    pats[1].ch = [11, 21, 31, 41];
-    pats[2].ch = [12, 22, 32, 42];
-    deleteRow(pats, 0);
-    // Row 0 should now have row 1's old data
-    assertEq(pats[0].ch[0], 11, "row 0 should have old row 1 data");
-    assertEq(pats[1].ch[0], 12, "row 1 should have old row 2 data");
-    // Modifying row 0 should NOT affect row 1 (no aliasing)
-    pats[0].ch[0] = 99;
-    assert(pats[1].ch[0] !== 99, "rows should not be aliased after delete");
-    // Last row should be blank
-    assertEq(pats[63].ch[0], -1, "last row should be blank after delete");
+(function test_free_pattern() {
+    var song = makeSong([[[1]], [[1]], null, null, [[2]]]);
+    song.names[2] = "kept";
+    assertEq(MusicSong.freePattern(song, 0), 3);
+    assertEq(MusicSong.freePattern(song, 63), 3, "from the top again");
+    song.patterns.forEach((pattern) => (pattern.ch[0] = 1));
+    assertEq(MusicSong.freePattern(song, 0), -1);
+})();
+
+// ─── A sound typed, and the channels that are heard ──────────────────────────
+
+(function test_type_sound() {
+    assertEq(MusicSong.typeSound(-1, 5), 5);
+    assertEq(MusicSong.typeSound(1, 2), 12);
+    assertEq(MusicSong.typeSound(12, 3), 23);
+    assertEq(MusicSong.typeSound(6, 3), 63);
+    assertEq(MusicSong.typeSound(7, 8), 8, "there is no 78");
+    assertEq(MusicSong.typeSound(0, 0), 0);
+})();
+
+(function test_solo() {
+    var none = [false, false, false, false];
+    var one = MusicSong.soloOn(none, 1);
+    assertEq(one.join(), "true,false,true,true");
+    assert(MusicSong.isSolo(one, 1));
+    assert(!MusicSong.isSolo(one, 0));
+    assert(!MusicSong.isSolo(none, 1));
+    assertEq(MusicSong.soloOn(one, 2).join(), "true,true,false,true");
+    assertEq(MusicSong.soloOn(one, 1).join(), none.join(), "again: every one is heard");
+    assertEq(MusicSong.soloOn([true, true, true, true], 0).join(), "false,true,true,true");
+})();
+
+// ─── What follows what: as prv_next_pattern of the engine ────────────────────
+
+(function test_pattern_after() {
+    var { patterns } = makeSong([
+        [[1]],
+        [[1], 1],
+        [[1]],
+        [[1], 2],
+        [[1], 3],
+        [[1]],
+        null,
+        [[1], 2],
+    ]);
+    var after = patterns.slice(0, 8).map((_, at) => MusicSong.patternAfter(patterns, at));
+    // 5 is followed by an empty one, and 7 goes back to the nearest start above it
+    assertEq(after.join(), "1,2,3,1,-1,-1,7,1");
+})();
+
+(function test_loop_target() {
+    var { patterns } = makeSong([[[1], 2], [[1]], [[1], 2]]);
+    assertEq(MusicSong.loopTarget(patterns, 2), 0, "no start above it: the first");
+    assertEq(MusicSong.patternAfter(patterns, 0), 0, "round itself");
+    patterns[0] = MusicSong.emptyPattern();
+    assertEq(MusicSong.patternAfter(patterns, 2), -1, "the first is empty");
+    assertEq(MusicSong.patternAfter(makeSong(new Array(64).fill([[1]])).patterns, 63), -1);
+})();
+
+(function test_song_runs() {
+    function runs(given) {
+        return MusicSong.songRuns(makeSong(given).patterns)
+            .map(({ from, to, back }) => from + "-" + to + ">" + back)
+            .join(" ");
+    }
+    assertEq(runs([]), "");
+    assertEq(runs([[[1]], [[1], 1], [[1], 2], [[1], 3], null, [[4]]]), "0-2>1 3-3>-1 5-5>-1");
+    // One that goes back to another run
+    assertEq(runs([[[1], 1], null, [[2]], [[2], 2]]), "0-0>-1 2-3>0");
+    assertEq(runs(new Array(64).fill([[1]])), "0-63>-1");
+})();
+
+(function test_song_rows() {
+    var rows = MusicSong.songRows(makeSong([[[1]], null, [[2]], [[2], 2]]).patterns);
+    assertEq(rows.length, 66);
+    assertEq(
+        rows
+            .slice(0, 6)
+            .map(({ at, run }) => (run ? "h" : "") + at)
+            .join(),
+        "h0,0,1,h2,2,3",
+    );
+})();
+
+// ─── Time ────────────────────────────────────────────────────────────────────
+
+(function test_seconds() {
+    assertEq(MusicSong.soundSeconds(makeSound(16)), 4);
+    assertEq(MusicSong.soundSeconds(makeSound(1)), 0.25);
+    assertEq(MusicSong.soundSeconds(makeSound(32)), 8);
+})();
+
+(function test_ruler() {
+    assertEq(MusicSong.rulerStep(4, 400, 60), 1);
+    assertEq(MusicSong.rulerStep(8, 400, 60), 2);
+    assertEq(MusicSong.rulerStep(0.25, 400, 60), 0.1);
+    assertEq(MusicSong.rulerStep(2, 400, 60), 0.5);
+})();
+
+(function test_lane_notes() {
+    // As long as the lane: every note, side by side to the edge
+    var all = MusicSong.laneNotes(makeSound(16), 4, 320);
+    assertEq(all.length, 32);
+    assertEq([all[0].x, all[0].w, all[31].x, all[31].w].join(), "0,10,310,10");
+    assert(all.every(({ again }) => !again));
+
+    // Half as long: it fills half the lane, and a rest is left out
+    var sound = makeSound(8);
+    sound.notes[1].pitch = 0;
+    var half = MusicSong.laneNotes(sound, 4, 320);
+    assertEq(half.length, 31);
+    assertEq([half[1].note, half[1].x, half[30].x + half[30].w].join(), "2,10,160");
+
+    // A loop starts at its first note and goes round to the lane's end
+    var loop = MusicSong.laneNotes(makeSound(16, 8, 15), 4, 320);
+    assertEq(loop.length, 32);
+    assertEq(
+        loop
+            .filter((_, at) => at % 8 === 0)
+            .map(({ note, again }) => note + (again ? "+" : ""))
+            .join(),
+        "8,8+,8+,8+",
+    );
+
+    // Widths that do not divide leave no note out, and none past the edge
+    var odd = MusicSong.laneNotes(makeSound(16), 4, 413);
+    assertEq(odd.length, 32);
+    assertEq(odd[31].x + odd[31].w, 413);
+
+    // Notes thinner than a pixel: no more than there are pixels
+    var thin = MusicSong.laneNotes(makeSound(1, 0, 1), 8, 400);
+    assert(thin.length <= 400, "one a pixel at most");
+    assert(thin.every(({ x, w }) => w === 1 && x < 400));
 })();

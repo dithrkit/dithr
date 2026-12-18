@@ -264,6 +264,29 @@ static JSValue js_dev_play_sfx(JSContext *ctx, JSValueConst this_val, int argc, 
                                               dtr_api_opt_int(ctx, argc, argv, 1, 0)));
 }
 
+// dev.playPattern(idx) — play one of the editor's music patterns round and round
+static JSValue
+js_dev_play_pattern(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
+
+    (void)this_val;
+    con = dtr_api_get_console(ctx);
+    return JS_NewBool(ctx,
+                      dtr_synth_music_play_round(
+                          con->synth, con->audio, dtr_api_opt_int(ctx, argc, argv, 0, -1)));
+}
+
+// dev.musicTime() — seconds into the pattern that the editor's music plays, or -1
+static JSValue
+js_dev_music_time(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    return JS_NewFloat64(ctx, dtr_synth_music_time(dtr_api_get_console(ctx)->synth));
+}
+
 // dev.fileChanges(now) — project files changed on disk since the last call;
 // now looks at once instead of using the host's last look
 static JSValue
@@ -881,6 +904,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
     JS_CFUNC_DEF("playSfx", 2, js_dev_play_sfx),
+    JS_CFUNC_DEF("playPattern", 1, js_dev_play_pattern),
+    JS_CFUNC_DEF("musicTime", 0, js_dev_music_time),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
     JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),
     JS_CFUNC_DEF("moveFile", 2, js_dev_move_file),

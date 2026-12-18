@@ -77,7 +77,9 @@ import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './ma
 import { loadSfxFromDisk } from './sfx_data.js';
 import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
 import { followSfx } from './sfx_play.js';
-import { updateMusicEditor, drawMusicEditor, loadMusFromDisk, syncMusic } from './music_editor.js';
+import { loadMusFromDisk } from './music_data.js';
+import { drawMusicEditor, updateMusicEditor } from './music_editor.js';
+import { syncMusic } from './music_play.js';
 
 import { markUnloaded, unloadedPaths } from './unloaded.js';
 
@@ -278,7 +280,7 @@ export function _save() {
         musPatterns: st.musPatterns,
         musSel: st.musSel,
         musCol: st.musCol,
-        musScrollY: st.musScrollY,
+        musFollow: st.musFollow,
         sheetHex: gfx.sheetData(),
         flagsHex: gfx.flagsData(),
     };
@@ -369,7 +371,7 @@ export function _restore(s: any): void {
     st.musPatterns = s.musPatterns || null;
     st.musSel = s.musSel || 0;
     st.musCol = s.musCol || 0;
-    st.musScrollY = s.musScrollY || 0;
+    st.musFollow = s.musFollow ?? true;
     if (s.sheetHex) gfx.sheetLoad(s.sheetHex);
     if (s.flagsHex) gfx.flagsLoad(s.flagsHex);
     // Clamp sprite editor values to valid range for current sheet
@@ -520,7 +522,7 @@ function updateEditor(dt: number): void {
         return;
     }
     if (st.activeTab === TAB_MUSIC) {
-        updateMusicEditor(dt);
+        updateMusicEditor();
         return;
     }
     // The GAME tab's controls are pressed where they are drawn
@@ -562,7 +564,7 @@ function drawEditorScreen(): void {
     } else if (st.activeTab === TAB_SFX) {
         drawSfxEditor(covered);
     } else if (st.activeTab === TAB_MUSIC) {
-        drawMusicEditor();
+        drawMusicEditor(covered);
     } else {
         drawFileTabs();
         drawEditor();
@@ -858,44 +860,44 @@ function drawHelpOverlay() {
         }
     } else if (st.activeTab === TAB_MUSIC) {
         const left = [
-            '── Navigation ──',
-            'Up/Down     Prev/next pattern',
-            'Left/Right  Prev/next channel',
-            `${MOD}+Up/Dn  Page up/down`,
-            'Scroll      Scroll list',
-            'Tab         Jump to SFX editor',
+            '── The pattern ──',
+            'Up/Down     The one before/after',
+            `${MOD}+Up/Dn  Eight up/down`,
+            'Home/End    First/last pattern',
+            'F2          Name it',
+            'F           The next ending',
+            'Sh+F        It just goes on',
+            `${MOD}+D      Duplicate it`,
+            `${MOD}+Sh+I   Insert one here`,
+            `${MOD}+Sh+Del Clear it`,
             '',
-            '── Editing ──',
-            '0-9         Enter SFX index',
-            'Delete      Clear channel',
-            '+/-         Increment/decrement',
-            'F           Cycle flow flag',
-            'Sh+F        Clear flow flag',
-            'M           Toggle mute channel',
-            'S           Solo / unsolo channel',
-            `${MOD}+Sh+I   Insert pattern row`,
-            `${MOD}+Sh+Del Delete pattern row`,
-            'N           Rename pattern',
+            '── The channel ──',
+            'Left/Right  The one before/after',
+            '0-9         Its sound, by number',
+            '-/=         The sound before/after',
+            'Delete      No sound',
+            'Enter       Hear its sound',
+            'Tab         Its sound on the SFX tab',
+            'M           Silence it',
+            'S           Hear it alone',
         ];
         const right = [
-            '── Playback ──',
+            '── The mouse ──',
+            'Left/right  Put the sound in / clear',
+            'Drag down   Fill the cells',
+            'Alt+click   Pick up a sound',
+            'Esc         Give up the drag',
+            '',
+            '── Playing ──',
             'Space       Play / stop',
-            'Enter       Preview SFX slot',
+            'Shift+Space Play this pattern alone',
             '',
             '── Edit ──',
             `${MOD}+Z      Undo`,
             `${MOD}+Y      Redo`,
-            `${MOD}+C      Copy pattern`,
-            `${MOD}+V      Paste pattern`,
-            '',
-            '── File ──',
-            `${MOD}+S      Save music to disk`,
+            `${MOD}+C / V  Copy / paste the pattern`,
+            `${MOD}+S      Save`,
             `${MOD}+Sh+S   Save all`,
-            '',
-            '── Tabs ──',
-            `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
-            `${MOD}+J      Open or shut the panel`,
-            'F8/Sh+F8    Next/previous problem',
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)

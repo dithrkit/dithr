@@ -1,110 +1,22 @@
 // ─── The panes of the SFX tab ────────────────────────────────────────────────
 //
-// SOUNDS, KEYS, the bar over the board, BRUSH and SOUND: what they show, and
-// the presses on them. What a press asks for is given back, for sfx_editor.ts
+// KEYS, the bar over the board, BRUSH and SOUND: what they show, and the
+// presses on them. SOUNDS is in sounds_list.ts. What a press asks for is given back, for sfx_editor.ts
 // to do once everything is drawn.
 
 import { UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { GAP, paneRow } from './pane_layout.js';
-import { NUM_SFX, SFX_NAME_MAX, hasNotes, sfxNames, sfxNumber, sfxPitches } from './sfx_data.js';
+import { NUM_SFX, SFX_NAME_MAX, sfxNames, sfxNumber } from './sfx_data.js';
 import { PIANO_H } from './sfx_layout.js';
 import { NUM_NOTES, OCT_MAX, SPEED_MAX, commonField, hasLoop, playLength } from './sfx_notes.js';
 import type { NoteField, SfxData } from './sfx_notes.js';
 import { hearIn } from './sfx_play.js';
 import { FX_MARKS, LOOP_MARK, WAVE_COLORS, selectedNotes } from './sfx_view.js';
+import { MUSIC_MARK } from './sounds_list.js';
 import { st } from './state.js';
 import { ICONS } from './toolbar.js';
 import * as kit from './uikit/index.js';
-
-/** A note of music, at the sounds that the music uses: six wide. */
-const MUSIC_MARK: kit.Icon = [
-    [3, 0, 1],
-    [3, 1, 2],
-    [3, 2, 3],
-    [3, 3, 1],
-    [5, 3, 1],
-    [3, 4, 1],
-    [1, 5, 3],
-    [0, 6, 4],
-    [1, 7, 2],
-];
-
-// ─── SOUNDS ──────────────────────────────────────────────────────────────────
-
-/** What a press on SOUNDS asks for: a sound to choose, or to name the one chosen. */
-export interface SoundsAsk {
-    choose?: number;
-    rename?: boolean;
-}
-
-/** The width of a sound's shape in its row, and its height. */
-const SHAPE_W = NUM_NOTES;
-const SHAPE_H = 8;
-
-/** The least a shape's height stands for, in semitones: a step of one does not look like a leap. */
-const SHAPE_SPAN = 12;
-
-/** Draw a sound's shape, a dot for each note: its lowest at the foot, its highest at the top. */
-function drawShape(pitches: number[], x: number, y: number, col: number): void {
-    const played = pitches.filter((pitch) => pitch > 0);
-    const low = Math.min(...played);
-    const high = Math.max(...played);
-    const span = Math.max(high - low, SHAPE_SPAN);
-    // One flatter than that lies in the middle
-    const base = low - (span - (high - low)) / 2;
-
-    pitches.forEach((pitch, note) => {
-        if (pitch === 0) return;
-        const up = Math.round(((pitch - base) / span) * (SHAPE_H - 1));
-        gfx.pset(x + note, y + SHAPE_H - 1 - up, col);
-    });
-}
-
-/** Draw SOUNDS: every sound with its name, the mark of one the music uses, and its shape. */
-export function drawSoundsPane(rect: DithrRect, disabled: boolean): SoundsAsk {
-    const { body } = kit.pane('sfxSounds', rect, 'SOUNDS');
-    const inMusic = new Set(st.musPatterns?.flatMap((pattern) => pattern.ch));
-    const ask: SoundsAsk = {};
-    const used = { x: body.x, y: rect.y, w: body.w, h: kit.size.title };
-
-    let count = 0;
-    for (let i = 0; i < NUM_SFX; i++) if (hasNotes(i)) count++;
-    kit.label(used, `${count} of ${NUM_SFX}`, { kind: 'dim', align: 'right' });
-    const list = kit.list(
-        'sfxList',
-        body,
-        NUM_SFX,
-        st.sfxSel,
-        (row, at, state) => {
-            const full = hasNotes(row);
-            const quiet = state.chosen ? kit.theme.onText : kit.theme.textDim;
-            const numberCol = full || sfxNames[row] ? quiet : kit.theme.textOff;
-            const shapeX = at.x + at.w - SHAPE_W - 2;
-            const nameX = at.x + 2 + kit.textW('00 ');
-
-            kit.label(
-                { x: at.x + 2, y: at.y, w: nameX - at.x, h: at.h },
-                sfxNumber(row),
-                state.chosen ? { col: kit.theme.onText } : { col: numberCol },
-            );
-            kit.label(
-                { x: nameX, y: at.y, w: shapeX - 9 - nameX, h: at.h },
-                sfxNames[row],
-                state.chosen ? { col: kit.theme.onText } : {},
-            );
-            if (inMusic.has(row)) kit.drawRuns(MUSIC_MARK, shapeX - 8, at.y + 2, UI_GREEN);
-            if (!full) return;
-            drawShape(sfxPitches(row), shapeX, at.y + ((at.h - SHAPE_H) >> 1), quiet);
-        },
-        { disabled },
-    );
-    if (list.opened) ask.rename = true;
-    if (list.changed) ask.choose = list.chosen;
-    // The arrows are the notes', not the list's
-    if (kit.focus() === 'sfxList') kit.setFocus(null);
-    return ask;
-}
 
 // ─── KEYS ────────────────────────────────────────────────────────────────────
 
