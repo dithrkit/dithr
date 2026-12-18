@@ -2,8 +2,9 @@
 
 `npx dithrkit dev` (or `npm start`) opens your project in the editor: code,
 sprites, maps, sound effects and music, with the game playing in the same
-window. This page says what is where. For the keys of the tab you are on,
-press **F1**. On a Mac, Ctrl is Cmd.
+window. This page says what is where. On a Mac, Ctrl is Cmd.
+
+Press **F1**, or HELP, for a tour of the tab you are on.
 
 - [The window](#the-window)
 - [Playing the game](#playing-the-game)
@@ -29,6 +30,14 @@ press **F1**. On a Mac, Ctrl is Cmd.
 
 Rest the pointer on a button for its name, its key and what it does.
 
+![The tour of the Sprites tab, at its fifth card](editor/help.png)
+
+**HELP** (F1) walks you through the tab. It lights one part at a time, and a
+card says what the part is, how to read it and which keys matter there. NEXT and
+BACK, or the Right and Left keys, go from part to part, and a click on a
+numbered part goes straight to it. ALL KEYS (K) lists every key of the tab.
+Esc closes the help, and the next time it opens where you left it.
+
 These work on every tab that has a use for them:
 
 | Key                          | What it does                          |
@@ -39,7 +48,7 @@ These work on every tab that has a use for them:
 | F7                           | One frame of the game, while paused   |
 | F8 or Alt+Down               | Go to the next problem                |
 | Shift+F8 or Alt+Up           | Go to the problem before              |
-| F1 or Ctrl+?                 | The keys of the tab                   |
+| F1 or Ctrl+?                 | A tour of the tab, and all its keys   |
 | Ctrl+Z, Ctrl+Y               | Undo, redo                            |
 | F2, or a double-click        | Rename what is chosen                 |
 | Ctrl+Shift+= or Ctrl+Shift+- | Make the whole editor larger, smaller |

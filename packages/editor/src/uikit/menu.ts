@@ -9,6 +9,7 @@ import { ButtonOpts, button } from './button.js';
 import {
     appeared,
     control,
+    covered,
     declareKey,
     drawLater,
     enterLayer,
@@ -186,7 +187,7 @@ export function menuButton(
     for (const item of items)
         if (item !== 'line') declareKey(item.does ?? item.label, item.key ?? '');
     // A button that was not on screen, or cannot be pressed, has no menu open
-    if ((appeared(id) || opts.disabled) && openId === id) openId = null;
+    if ((appeared(id) || opts.disabled || covered()) && openId === id) openId = null;
     if (button(id, rect, label, { ...opts, on: opts.on || openId === id }).pressed) openId = id;
     if (openId === id) {
         const res = menu(`${id}:menu`, rect, items);

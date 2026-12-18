@@ -459,7 +459,18 @@ The editor's screen is its shell around the tab shown
   file changes). The PROBLEMS page lists each with its place and its text. A
   press on one, or F8 and Shift+F8 (Alt+Down and Alt+Up) from any tab, shows
   the code tab with the file open at the line and column.
-- **The list of keys** (`help.ts`; F1, Ctrl+?, HELP) lies over the tab. A key
+- **The help** (`help_tour.ts`; F1, Ctrl+?, HELP) is a tour of the tab shown:
+  `help_cards.ts` has a card for each of its parts, with the part's rect from
+  the tab's layout, and `editui/tour.ts` draws the one it is at. `editui/` is
+  for controls of the editor's own, written with `uikit`. A part that has no
+  room or is hidden has no card, and one folded away has its card on the strip.
+  When a tab changes, its cards are to be changed too. The tab and the panel are
+  drawn under the tour inside `kit.cover`, and not as disabled, so that the part
+  that is lit looks as it does when it is used. Pictures:
+  [the SFX tab's](editor-redesign/help-1.png),
+  [the map tab's](editor-redesign/help-2.png), and
+  [the open panel's](editor-redesign/help-3.png).
+- **The list of keys** (`help.ts`) is the other page of the help, ALL KEYS. A key
   that a button, a field or a line of a menu stands for is listed from what
   that control declares (`kit.keysSoFar()`), so a new button needs no line in
   the list. Keys with no control, such as the code's editing keys and what the

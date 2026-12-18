@@ -56,6 +56,7 @@ import {
 } from './search_text.js';
 import { hasConflict } from './save.js';
 import { SEARCH_FIELD, SIDE_SEARCH, showSide, sideHead } from './side.js';
+import { tourOpen } from './help_tour.js';
 import * as kit from './uikit/index.js';
 
 /** A file with matches: its lines that have one, each with its text when it was searched. */
@@ -694,7 +695,7 @@ function drawLine(row: Row, box: DithrRect, numW: number): void {
 
 /** Draw the pane in `rect`, and take its presses and its keys. */
 export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
-    const head = sideHead(rect, disabled);
+    const head = sideHead(rect, disabled && !tourOpen());
     const body = head.body;
     const high = kit.size.ctrl;
     const switchW = 18;

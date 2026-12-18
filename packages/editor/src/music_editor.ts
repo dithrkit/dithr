@@ -368,18 +368,24 @@ function lanePresses(lanes: DithrRect[], alt: boolean): void {
 
 // ─── Update ──────────────────────────────────────────────────────────────────
 
+/** Follow the music that plays, and with Follow on show its pattern: under the help too. */
+export function watchMusic(): void {
+    // Once neither the mouse nor the keys are changing the song, the change is one step back
+    if (!fill && !kit.typing()) settleSong();
+    if (!fill) holdRows(false);
+    followPlayer();
+    // The name being typed is the chosen pattern's: it stays chosen
+    const taken = kit.typing() || kit.overlayOpen() || fill !== null;
+    if (st.musPlaying && st.musFollow && !taken) st.musSel = st.musPlayRow;
+}
+
 export function updateMusicEditor(): void {
     const shell = musShell();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
     const alt = key.btn(key.LALT) || key.btn(key.RALT);
 
     busy = kit.typing() || kit.overlayOpen();
-    // Once neither the mouse nor the keys are changing the song, the change is one step back
-    if (!fill && !kit.typing()) settleSong();
-    if (!fill) holdRows(false);
-    followPlayer();
-    // The name being typed is the chosen pattern's: it stays chosen
-    if (st.musPlaying && st.musFollow && !busy && !fill) st.musSel = st.musPlayRow;
+    watchMusic();
 
     // A press that goes on is not taken back under itself
     if (command('undo') && !fill) step(undoSong);

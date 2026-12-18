@@ -60,17 +60,19 @@ import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused, renameShown } from './files_pane.js';
-import { drawHelp, updateHelp } from './help.js';
+import { drawHelp } from './help.js';
+import { drawTour, toggleHelp, tourOpen, updateHelpScreen } from './help_tour.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
+import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
 import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
 import { followSfx } from './sfx_play.js';
 import { loadMusFromDisk } from './music_data.js';
-import { drawMusicEditor, updateMusicEditor } from './music_editor.js';
+import { drawMusicEditor, updateMusicEditor, watchMusic } from './music_editor.js';
 import { syncMusic } from './music_play.js';
 
 import { markUnloaded, unloadedPaths } from './unloaded.js';
@@ -384,6 +386,16 @@ export function _restore(s: any): void {
 /** The keys that, with Mod, are the code's while the tree of files has the keys. */
 const CODE_CHORDS = [key.S, key.W, key.TAB, key.F, key.H, key.G, key.O, key.B];
 
+/** The tab under the help: the pointer is on nothing of it, and what plays in it goes on. */
+function restTab(dt: number): void {
+    st.sprHoverX = -1;
+    st.sprHoverY = -1;
+    st.mapHoverX = -1;
+    st.mapHoverY = -1;
+    if (st.activeTab === TAB_SPRITES) stepAnim(dt);
+    if (st.activeTab === TAB_MUSIC) watchMusic();
+}
+
 function updateEditor(dt: number): void {
     clearHint();
     escTaken = false;
@@ -485,20 +497,21 @@ function updateEditor(dt: number): void {
         return;
     }
 
-    // The list of keys (F1, Ctrl+?, which is Ctrl+Shift+/)
+    // The help (F1, Ctrl+?, which is Ctrl+Shift+/)
     // With Alt, Ctrl is AltGr, which types
     const alt = key.btn(key.LALT) || key.btn(key.RALT);
     if (key.btnp(key.F1) || (modKey() && shift && !alt && key.btnp(key.SLASH))) {
-        st.helpOverlay = !st.helpOverlay;
-        // The sprite canvas hides the pointer while it is over it
-        mouse.show();
+        toggleHelp();
         return;
     }
     if (st.helpOverlay) {
         if (key.btnp(key.ESCAPE)) {
             st.helpOverlay = false;
             escTaken = true;
-        } else updateHelp();
+        } else {
+            updateHelpScreen();
+            restTab(dt);
+        }
         return; // block all input while help is shown
     }
 
@@ -547,19 +560,21 @@ function updateEditor(dt: number): void {
 /** Draw the tab shown and the shell round it. */
 function drawTabScreen(): void {
     const covered = st.helpOverlay || questionOpen();
+    // Under the tour the tab is drawn as it is when it can be used, for the part that is lit
+    const off = covered && (questionOpen() || !tourOpen());
 
-    // The list of keys lies over the tab: its controls take no press and no wheel
+    // The help lies over the tab: its controls take no press and no wheel
     kit.cover(st.helpOverlay || escTaken);
     if (st.activeTab === TAB_GAME) {
         drawGameTab(covered);
     } else if (st.activeTab === TAB_SPRITES) {
-        drawSpriteEditor(covered);
+        drawSpriteEditor(off);
     } else if (st.activeTab === TAB_MAP) {
-        drawMapEditor(covered);
+        drawMapEditor(off);
     } else if (st.activeTab === TAB_SFX) {
-        drawSfxEditor(covered);
+        drawSfxEditor(off);
     } else if (st.activeTab === TAB_MUSIC) {
-        drawMusicEditor(covered);
+        drawMusicEditor(off);
     } else {
         drawFileTabs();
         drawEditor();
@@ -568,12 +583,16 @@ function drawTabScreen(): void {
     kit.cover(false);
     // The shell lies around the tab: the top bar, the panel, the status bar's end
     drawTopBar();
+    // The tour is of the panel too, and lies over it
+    kit.cover(tourOpen());
     drawPanel();
+    kit.cover(false);
     drawPanelButton();
     // The game shows on its own tab alone, with nothing over it: the top bar
     // may just have opened help or the settings, or shown another tab
     if (st.activeTab !== TAB_GAME || st.helpOverlay || st.settingsOpen) hideGame();
-    if (st.helpOverlay) drawHelp(own, kit.keysSoFar().slice(own.length));
+    if (tourOpen()) drawTour();
+    else if (st.helpOverlay) drawHelp(own, kit.keysSoFar().slice(own.length));
 }
 
 function drawEditorScreen(): void {

@@ -38,6 +38,7 @@ import {
     fixedFile,
 } from './file_ops.js';
 import { SIDE_FILES, showSide, sideHead } from './side.js';
+import { tourOpen } from './help_tour.js';
 import * as kit from './uikit/index.js';
 
 /** A row of the tree: a folder or a file, `depth` folders down. */
@@ -370,7 +371,9 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     // What + NEW and the menu are about: anything but cart.json
     const target: FileRow | undefined = rows[chosen];
     const free = target !== undefined && !fixedFile(target.path);
-    const head = sideHead(rect, disabled, [
+    // Under the tour its buttons are drawn as they are when they can be used
+    const off = disabled && !tourOpen();
+    const head = sideHead(rect, off, [
         {
             label: 'Rename',
             key: 'F2',
@@ -401,7 +404,7 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
         newBox,
         '+ NEW',
         [{ label: 'File' }, { label: 'Folder' }],
-        { tip: 'Make a file or a folder', disabled },
+        { tip: 'Make a file or a folder', disabled: off },
     );
     if (made.picked !== null) {
         // In the folder chosen, or the one the file chosen is in

@@ -12,6 +12,7 @@ import { askCommand } from './commands.js';
 import { TAB_CODE, TAB_GAME, TAB_NAMES } from './config.js';
 import { FAILED_MARK, PAUSED_MARK, PLAYING_MARK, gameState } from './game.js';
 import type { GameState } from './game.js';
+import { toggleHelp } from './help_tour.js';
 import { MOD_NAME } from './helpers.js';
 import { tabBar } from './layout.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
@@ -128,9 +129,9 @@ export function drawTopBar(): void {
     const help = kit.button('help', helpRect, '? HELP', {
         name: 'HELP',
         key: 'F1',
-        does: 'The keys of this tab',
+        does: 'What each part of this tab does',
         key2: `${MOD_NAME}+?`,
-        tip: 'The keys of this tab',
+        tip: 'What each part of this tab does, and its keys',
         on: st.helpOverlay,
         disabled: asking,
     });
@@ -139,6 +140,6 @@ export function drawTopBar(): void {
         does: 'The settings',
         disabled: asking,
     });
-    if (help.pressed) st.helpOverlay = !st.helpOverlay;
+    if (help.pressed) toggleHelp();
     if (settings.pressed) toggleSettings();
 }

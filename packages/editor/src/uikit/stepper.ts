@@ -5,7 +5,7 @@
 // number lets you type one: Enter keeps it, Esc puts the old one back.
 
 import { Changed, Icon } from './button.js';
-import { ControlOpts, appeared, control, focus, setFocus } from './core.js';
+import { ControlOpts, appeared, covered, control, focus, setFocus } from './core.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -150,6 +150,7 @@ export function stepper(
     if (
         typingId !== valueId &&
         !opts.disabled &&
+        !covered() &&
         ((res.pressed && focus() !== valueId) || (focus() === valueId && !fresh))
     ) {
         if (typingId !== '' && typingId !== valueId) {
@@ -163,7 +164,7 @@ export function stepper(
         caret = typed.length;
     }
     // Something lies over it now: the keys are no longer its own
-    if (opts.disabled && focus() === valueId) setFocus(null);
+    if ((opts.disabled || covered()) && focus() === valueId) setFocus(null);
     if (focus() === valueId && typingId === valueId) {
         const edit = ui.textField(typed, {
             caret,

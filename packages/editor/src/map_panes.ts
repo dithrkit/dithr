@@ -465,7 +465,8 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
         if (sameTile(item, left)) kit.edge(cell, kit.theme.text);
         else if (press.hover && under && under.index === idx) kit.edge(cell, kit.theme.textDim);
     });
-    const other = disabled ? false : ui.press('mapRecent', cells, mouse.RIGHT).pressed;
+    const other =
+        disabled || kit.blocked() ? false : ui.press('mapRecent', cells, mouse.RIGHT).pressed;
     if ((press.pressed || other) && under && !typing) {
         ask.again = used[under.index];
         ask.right = !press.pressed;

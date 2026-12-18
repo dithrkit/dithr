@@ -45,6 +45,14 @@ export function railW(room: number, tools: number, switches: number): number {
     return railGrid(room, tools, switches).cols * SIDE;
 }
 
+/** The part of its rect that the rail last drawn has buttons in. */
+let used: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
+
+/** The part of its rect that the rail last drawn has buttons in: the rest of its column is empty. */
+export function railUsed(): DithrRect {
+    return used;
+}
+
 /** Draw a rail in `rect` and take its presses: the id of the button pressed, or null. */
 export function drawRail(
     id: string,
@@ -87,5 +95,6 @@ export function drawRail(
     kit.fill(line, kit.theme.edge);
     top += GAP;
     group(switches, true);
+    used = { ...rect, h: top - rect.y };
     return pressed;
 }

@@ -765,7 +765,7 @@ export function drawSfxEditor(covered: boolean): void {
         effects = synth.fxNames();
     }
     drawBoard(board, data, heardNote());
-    if (!covered && !kit.overlayOpen() && !drag) drawAim(board);
+    if (!covered && !kit.blocked() && !kit.overlayOpen() && !drag) drawAim(board);
 
     // The panes; what they ask for is done after the drawing
     const sounds = drawSounds('sfxSounds', soundsPane, { list: 'sfxList', disabled: covered });

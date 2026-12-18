@@ -95,7 +95,8 @@ export const st = {
     sprSelDrag: null as { ox: number; oy: number } | null, // {ox,oy} drag offset when moving float
     sprLastPenX: -1, // last pen pixel X for line interpolation
     sprLastPenY: -1, // last pen pixel Y for line interpolation
-    helpOverlay: false, // show keyboard shortcut help
+    helpOverlay: false, // the help is open: the tour of the tab's parts, or the list of keys
+    helpKeys: false, // ... the list of keys
     settingsOpen: false, // show the settings page (settings_screen.ts)
     settingsRow: 0, // the setting chosen on it
 

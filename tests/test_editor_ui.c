@@ -2014,7 +2014,12 @@ static void test_help_covers_the_content(void)
     DTR_ASSERT(prv_count_in(con->graphics->overlay, body, 0) > 0);
     prv_tap(con, SDL_SCANCODE_F1);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.helpKeys].join()"), "true,false");
+    // The tour dims the sprites, and the list of keys has none of them
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, body, 0) > 0);
+    prv_tap(con, SDL_SCANCODE_K);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.helpKeys].join()"), "true,true");
     DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, body, 0), 0);
 
     // HELP on the top bar does what F1 does
@@ -3889,6 +3894,11 @@ static void test_console_panel(void)
     // is put, and not the code under the pointer's column
     DTR_ASSERT_EQ_STR(prv_js(editor, "[consoleFollows(), st.targetOy].join()"), "true,0");
     prv_host_send(host, SDL_EVENT_MOUSE_MOTION, 200, list[1] + 60);
+    // ... but not under the help's tour
+    prv_host_tap(host, SDL_SCANCODE_F1);
+    prv_host_wheel(host, 1.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.helpOverlay, consoleFollows()].join()"), "true,true");
+    prv_host_tap(host, SDL_SCANCODE_F1);
     prv_host_wheel(host, 1.0f);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[consoleFollows(), st.targetOy].join()"), "false,0");
     prv_host_wheel(host, -100.0f);
@@ -10907,6 +10917,7 @@ static void test_help_lists_the_keys(void)
 
     // A key is on a tab's list once, and every box has lines
     prv_tap(con, SDL_SCANCODE_F1);
+    prv_tap(con, SDL_SCANCODE_K);
     for (int tab = 0; tab < 6; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
         prv_click_button(con, code);
@@ -10923,13 +10934,13 @@ static void test_help_lists_the_keys(void)
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Shift+F5 \xC2\xB7 Ctrl+."),
                           "EVERY TAB: Stop the game");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "F1 \xC2\xB7 Ctrl+?"),
-                          "EVERY TAB: The keys of this tab");
+                          "EVERY TAB: What each part of this tab does");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 6"), "EVERY TAB: Go to a tab");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1"), "none");
     }
     // On the GAME tab, the last shown, the keys of the game
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Esc"),
-                      "EVERY TAB: Shut this list or a pop-up, give up a drag");
+                      "EVERY TAB: Shut the help or a pop-up, give up a drag");
     DTR_ASSERT_EQ_STR(prv_help_line(con, "F6"), "EVERY TAB: Pause the game, or go on with it");
     DTR_ASSERT_EQ_STR(prv_help_line(con, "F7"),
                       "EVERY TAB: One frame of the game, while it is paused");
@@ -11032,6 +11043,295 @@ static void test_help_lists_the_keys(void)
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, sfxData.sfxNames[0]].join()"), "false,jumpy");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Where the tour is: "<at>/<of> <title>", with "!" when its card or a number is badly placed
+static const char *prv_tour(dtr_console_t *con)
+{
+    return prv_js(
+        con,
+        "(() => { if (!st.helpOverlay || st.helpKeys) return 'none';"
+        "const { index, steps, card, badges } = tourShown();"
+        "const on = (a) => a.x >= 0 && a.y >= config.TAB_H && a.x + a.w <= sys.width() "
+        "&& a.y + a.h <= sys.height();"
+        "const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h "
+        "&& b.y < a.y + a.h;"
+        "const marks = badges.filter((box) => box);"
+        "const good = on(card) && card.y + card.h <= sys.height() - config.STATUS_H "
+        "&& steps.every(({ rect }) => rect.w > 0 && rect.h > 0 && on(rect)) "
+        "&& badges[index] === null && marks.every((box, at) => on(box) && !meet(box, card) "
+        "&& !marks.some((other, by) => by !== at && meet(box, other)));"
+        "return `${index + 1}/${steps.length} ${steps[index].title}${good ? '' : '!'}`; })()");
+}
+
+// Walk a tab's tour from its first card with Right, and give the titles; "!" marks a bad place
+static const char *prv_tour_walk(dtr_console_t *con)
+{
+    static char all[512];
+    int         count;
+
+    all[0] = '\0';
+    for (int step = 0; step < 12; ++step) {
+        const char *now = prv_tour(con);
+        const char *title;
+
+        if (strchr(now, '/') == NULL)
+            return now;
+        count = SDL_atoi(strchr(now, '/') + 1);
+        title = strchr(now, ' ') + 1;
+        if (step > 0)
+            SDL_strlcat(all, ",", sizeof(all));
+        SDL_strlcat(all, title, sizeof(all));
+        if (step + 1 >= count)
+            break;
+        prv_tap(con, SDL_SCANCODE_RIGHT);
+    }
+    return all;
+}
+
+/*
+ * The tour of the help: a card for each part of a tab, walked with the keys,
+ * the card's buttons and the parts themselves. What lies under it takes no
+ * press.
+ */
+static void test_help_tour(void)
+{
+    static const char *const titles[] = {
+        "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL",
+        "PALETTE,TOOLS,CANVAS,SHEET,SPRITE,ANIMATION,PREVIEW",
+        "MAPS,LAYERS,TOOLS,MAP VIEW,MINIMAP,SHEET,TILE",
+        "SOUNDS,KEYS,TOOLS,NOTES,PITCHES,VOLUMES,BRUSH,SOUND",
+        "SONG,PLAY,CHANNELS,SOUNDS,PATTERN",
+        "THE BAR,THE GAME,THE PANEL",
+    };
+    dtr_console_t *con = prv_open();
+    int            rect[4];
+    char           code[64];
+
+    // A map for the minimap. A control's place is known once it has been asked about, which
+    // it is not under the tour
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_J);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_J);
+    // Every tab's cards, each on the screen and clear of the numbers of the other parts
+    prv_tap(con, SDL_SCANCODE_F1);
+    for (int tab = 0; tab < 6; ++tab) {
+        snprintf(code, sizeof(code), "tab:%d", tab);
+        prv_click_button(con, code);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_tour_walk(con), titles[tab]);
+    }
+    // Right stays on the last card, Left goes back, and stays on the first
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "3/3 THE PANEL");
+    for (int step = 0; step < 4; ++step)
+        prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/3 THE BAR");
+
+    // Each tab stays where it was. The buttons step too, and DONE ends it: the next starts anew
+    prv_click_button(con, "tab:1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "7/7 PREVIEW");
+    prv_click_button(con, "tour:back");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+    prv_click_button(con, "tour:next");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "7/7 PREVIEW");
+    prv_click_button(con, "tour:next");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "false");
+    prv_click_button(con, "help");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 PALETTE");
+    // BACK does nothing there
+    prv_click_button(con, "tour:back");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 PALETTE");
+
+    // A press on a number goes to its part, and so does one anywhere on the part
+    prv_click_button(con, "tour:badge:4");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "5/7 SPRITE");
+    prv_area(con, "tour:step:5", rect);
+    prv_click(con, rect[0] + 8, rect[1] + rect[3] - 8);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+    // ... but not one on the card that lies over a part: between its title and the count
+    prv_area(con, "tour:card", rect);
+    prv_click(con, rect[0] + rect[2] / 2, rect[1] + 10);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+    // What is lit takes no press either, however it looks
+    prv_click_button(con, "sprAnimPlay");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprAnimPlay, st.sprSel, st.sprTool].join()"), "false,0,0");
+
+    // Closed on the way, it goes on from there
+    prv_click_button(con, "tour:close");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "false");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+
+    // ALL KEYS, and back; K does both. The arrows are the list's there
+    prv_click_button(con, "tour:keys");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.helpKeys].join()"), "true,true");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_click_button(con, "helpHead:tour");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+    prv_tap(con, SDL_SCANCODE_K);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.helpKeys].join()"), "true,true");
+    prv_tap(con, SDL_SCANCODE_K);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.helpKeys].join()"), "true,false");
+    // Shut from the list, it opens on the tour
+    prv_tap(con, SDL_SCANCODE_K);
+    prv_frames(con, 1);
+    prv_click_button(con, "helpHead:close");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "false");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "6/7 ANIMATION");
+
+    // The card of the panel is of its button while it is shut, and of all of it once it opens
+    prv_click_button(con, "tab:0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "4/4 THE PANEL");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps[3].rect.h === config.STATUS_H"), "true");
+    prv_click_button(con, "panel");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "4/4 THE PANEL");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps[3].rect.h"), "112");
+    // Nothing in it is pressed, and its edge is not dragged
+    prv_click_button(con, "panelShut");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.panelOpen"), "true");
+    prv_area(con, "tour:step:3", rect);
+    prv_move(con, rect[0] + rect[2] - 40, rect[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, rect[0] + rect[2] - 40, rect[1] - 60);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.panelH"), "0");
+
+    // With the panel over most of the tab, the cards of the parts that have no room are left out
+    (void)prv_js(con, "st.panelH = 999; 0");
+    for (int tab = 0; tab < 6; ++tab) {
+        static const char *const left[] = {
+            "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL",
+            "PALETTE,TOOLS,CANVAS,SHEET,ANIMATION,PREVIEW",
+            "LAYERS,TOOLS,MAP VIEW,SHEET",
+            "SOUNDS,TOOLS,NOTES,BRUSH",
+            "SONG,PLAY,CHANNELS,SOUNDS",
+            "THE BAR,THE GAME,THE PANEL",
+        };
+
+        snprintf(code, sizeof(code), "tab:%d", tab);
+        prv_click_button(con, code);
+        prv_frames(con, 2);
+        for (int step = 0; step < 8; ++step)
+            prv_tap(con, SDL_SCANCODE_LEFT);
+        DTR_ASSERT_EQ_STR(prv_tour_walk(con), left[tab]);
+    }
+    (void)prv_js(con, "st.panelOpen = false; st.panelH = 0; 0");
+
+    // A column folded away has its cards on the strip that is left
+    (void)prv_js(con, "st.mapSideShut = true; st.musSongShut = true; st.sideShut = true; 0");
+    prv_click_button(con, "tab:2");
+    prv_frames(con, 2);
+    for (int step = 0; step < 8; ++step)
+        prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 MAPS");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps.slice(0, 2).map((one) => one.rect.w).join()"),
+                      "14,14");
+    prv_click_button(con, "tab:4");
+    prv_frames(con, 1);
+    for (int step = 0; step < 8; ++step)
+        prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/5 SONG");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "tourShown().steps.map((one) => one.text.includes('folded away')).join()"),
+        "true,false,false,false,false");
+    (void)prv_js(con, "st.mapSideShut = false; st.musSongShut = false; st.sideShut = false; 0");
+
+    // On an object layer, the card is of OBJECT
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps.at(-1).title"), "OBJECT");
+
+    // ... and the cards before it are of objects, not of painting
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "tourShown().steps.filter((one) => one.text.includes('paints'))"
+                             ".length"),
+                      "0");
+
+    // A card that is gone leaves the tour at the one in its place, not at the first
+    prv_click_button(con, "tour:badge:4");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "5/7 MINIMAP");
+    (void)prv_js(con, "st.mapMinimap = false; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "5/6 SHEET");
+    (void)prv_js(con, "st.mapMinimap = true; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "tour:badge:0");
+
+    // It is of the tab's parts: the whole sheet over them is shut
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "true");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "false");
+
+    // The pointer is on nothing under it, and an animation plays on
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_area(con, "mapView", rect);
+    prv_move(con, rect[0] + 20, rect[1] + 20);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapHoverX >= 0"), "true");
+    prv_tap(con, SDL_SCANCODE_F1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapHoverX, st.mapHoverY].join()"), "-1,-1");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_area(con, "sprCanvas", rect);
+    prv_move(con, rect[0] + (rect[2] / 2), rect[1] + (rect[3] / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprHoverX >= 0"), "true");
+    (void)prv_js(con,
+                 "st.sprAnimFrom = 0; st.sprAnimTo = 3; st.sprAnimFps = 60; st.sprAnimLoop = true;"
+                 "st.sprAnimPlay = true; st.sprAnimTimer = 0; st.sprAnimFrame = 0; 0");
+    prv_tap(con, SDL_SCANCODE_F1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprHoverX"), "-1");
+    (void)prv_js(con, "globalThis.seen = new Set([st.sprAnimFrame]); st.sprAnimTimer = 1; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "seen.add(st.sprAnimFrame).size"), "2");
+    (void)prv_js(con, "st.sprAnimPlay = false; 0");
+
+    prv_click_button(con, "tab:2");
+    prv_frames(con, 1);
+
+    // A question over the tour has the arrow keys and the presses
+    (void)prv_js(con,
+                 "st.sfxDirty = true; globalThis.changes = ['sfx.json'];"
+                 "dev.fileChanges = () => changes.splice(0); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "true");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 MAPS");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_click_button(con, "tour:next");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 MAPS");
 
     prv_close(con);
     DTR_PASS();
@@ -11436,6 +11736,7 @@ int main(void)
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_help_lists_the_keys);
+    DTR_RUN_TEST(test_help_tour);
     DTR_RUN_TEST(test_rename_and_duplicate_keys);
     DTR_RUN_TEST(test_pause_and_step);
     DTR_RUN_TEST(test_second_play_keys);
