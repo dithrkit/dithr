@@ -165,12 +165,3 @@ export function sprToTile(sprIdx: number) {
 export function tileToSpr(tileId: number) {
     return tileId > 0 ? tileId - 1 : -1;
 }
-
-/** Return the auto-tile group base for a sprite index, or -1 if not in any group. */
-export function getAutoGroup(sprIdx: number) {
-    for (let i = 0; i < st.mapAutoGroups.length; i++) {
-        const base = st.mapAutoGroups[i];
-        if (sprIdx >= base && sprIdx < base + 16) return base;
-    }
-    return -1;
-}

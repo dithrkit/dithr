@@ -10,6 +10,7 @@
 // MAPS, TILE, and the minimap.
 
 import { SIDE_SHUT_W, TAB_H } from './config.js';
+import { tileH, tileW } from './helpers.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, paneNode } from './pane_layout.js';
@@ -43,6 +44,24 @@ const FLOAT = 4;
 /** The least of the view that is left above the minimap, for it to show. */
 const MIN_OVER_MINI = 60;
 
+/** The minimap is dragged on: it stays until that ends. */
+let dragged = false;
+
+/** Note whether the minimap is dragged on. */
+export function holdMinimap(held: boolean): void {
+    dragged = held;
+}
+
+/** Whether all of the map shows in the view as it is scrolled. */
+function allInView(view: DithrRect): boolean {
+    return (
+        st.mapCamX === 0 &&
+        st.mapCamY === 0 &&
+        map.width() * tileW() * st.mapZoom <= view.w &&
+        map.height() * tileH() * st.mapZoom <= view.h
+    );
+}
+
 /** The size of the minimap: the whole map in its shape, or nothing when it does not show. */
 function miniSize(viewH: number): { w: number; h: number } {
     const wide = map.width();
@@ -61,15 +80,24 @@ function miniSize(viewH: number): { w: number; h: number } {
  * The map tab's rects. The panes are `mapsPane`, `layersPane`, `sheetPane` and
  * `tilePane`; folded away, the first two are the strip `sideShut`. Between
  * them are the `rail` and the `view`, over which lie `zoomBox` and
- * `miniPane`, with the `minimap` in it.
+ * `miniPane`, with the `minimap` in it, unless the whole map is in view.
  */
 export function mapShell(): Shell {
+    const bare = shellWith({ w: 0, h: 0 });
+    const mini = miniSize(bodyRect().h - 2 * GAP);
+
+    // Over the view, the minimap takes no room from anything
+    if (mini.w === 0 || (allInView(bare.view) && !dragged)) return bare;
+    return shellWith(mini);
+}
+
+/** The tab's rects with a minimap of a size; none when that is nothing. */
+function shellWith(mini: { w: number; h: number }): Shell {
     const room = bodyRect().h - 2 * GAP;
     const shut = st.mapSideShut;
     const noMaps = !shut && room - GAP < 2 * MIN_LIST_H;
     const noTile = room - GAP - TILE_H < MIN_SHEET_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
-    const mini = miniSize(room);
     const miniW = Math.max(mini.w, kit.textW('MINIMAP')) + 2 * kit.size.inner;
     const zoomW = kit.textW('Zoom') + kit.size.gap + kit.stepperW(1) + kit.size.inner + 2;
     const key = `map:${shut}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;

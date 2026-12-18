@@ -85,7 +85,8 @@ a window of its own, which can go on a second screen. There it plays on while
 you work on other tabs, and Esc goes to the game.
 
 If the code does not build, F5 plays nothing, and the tab shows the first error
-with a link to its line. If the game's code throws, it shows that error.
+with a link to its line. If the game's code throws, it shows that error, and
+SHOW CONSOLE opens the panel on all of it.
 
 ## Saving
 
