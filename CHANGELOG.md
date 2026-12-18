@@ -135,15 +135,14 @@
     - **The sprite tab is panes**: PALETTE at the left, then a column of
       tool buttons, the CANVAS, SHEET over SPRITE at the right, ANIMATION
       and PREVIEW along the foot. The
-      left panel and the sheet strip are gone from it; the strip stays in the
-      map tab.
+      left panel and the sheet strip are gone from it.
         - PALETTE has three sizes of swatch, S, M and L. Until one is picked
           the palette's size chooses. Colour 0, which sprites are seen
           through at, has checks on its swatch. Removing a colour is in the
           menu behind the three dots.
         - SHEET shows the sheet at the zoom its stepper or Ctrl+wheel sets,
           and has a bar each way when the sheet is larger than the pane. The zoom is
-          the map tab's strip's too.
+          the map tab's too.
         - SPRITE has the sprite's number, which can be typed; its size, any
           from 1×1 to 4×4 tiles in place of seven fixed ones; flip and
           rotate; and its flags. **A flag is now set or cleared on every tile
@@ -173,32 +172,51 @@
           button draws.
         - The size of the swatches and the fold are kept in
           `.dithr/editor.json`.
+    - **The map tab is panes** too: MAPS over LAYERS at the left, then the
+      tool buttons, the map, and SHEET over TILE at the right. The zoom and
+      the minimap lie over the map's right corners. The layer list and the sheet
+      strip with its divider are gone.
+        - MAPS lists the project's maps with their sizes: a press shows one.
+          `+ NEW` asks for a name and a size; the three dots rename the map
+          shown, duplicate it or delete it with its file, after asking.
+          SETTINGS (`Ctrl+Shift+R`) has its name and its size. A map keeps
+          its file's name when it is renamed. The list that `Ctrl+L` opened is gone.
+        - LAYERS lists the layers, the one drawn last at the top. Its dot
+          shows a layer or hides it, a drag moves it in the stack, and the
+          three dots rename it, duplicate it, move it or delete it. Undo takes
+          every one of these back, where a layer's new name stayed.
+        - TILE has the tile or stamp that is painted with, its size, which can
+          be set there as well as by a drag with Shift over the sheet, the
+          flags, and the tiles used lately. EDIT IN SPRITES shows it in the
+          sprite tab.
+        - The map scrolls past its right and lower edges by half a view, and
+          what is past the edge is striped. `Ctrl`+wheel zooms about the
+          pointer, and `-` and `=` about the middle.
+        - The minimap shows each tile in the colour most of it has, and a drag
+          on it goes along.
+        - Auto-tile has no button any more: `Ctrl+A` switches it, as before.
+        - MAPS and LAYERS fold away together, and that is kept in
+          `.dithr/editor.json`.
     - Help covers the tab only: the top bar and the status bar stay.
     - The dividers of the right column are gone. Where they were left
       (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or
-      written. The sheet strip's divider is as before.
-    - The sheet strip and the sheet view have the wider tab: an 8×8 sprite is
-      32 pixels a side in the strip of the smallest window, up from 24.
+      written.
 
-- The editor's sprite and map tabs choose sprites and tiles from a **sheet
-  strip** along the bottom of the tab (in the sprite tab since a SHEET pane,
-  as above), in place of the small panels at the side. It shows the sheet in its own columns, so a sprite of several tiles
-  stays in one piece, at the largest whole-number zoom that fits them all: an
-  8×8 sprite is 24 pixels a side in the default window, up from 10.
-    - Ctrl+wheel over the strip zooms it, from 1x to 8x. The wheel scrolls it,
-      sideways with Shift or a trackpad when the sheet is wider than the strip.
-    - In the map tab its top edge drags to change its height; a double click
-      puts the height and the zoom back. Both are kept in
-      `.dithr/editor.json`, and the zoom is the same in the two tabs.
+- The editor's sprite and map tabs choose sprites and tiles from the **sheet
+  as it is**, in a SHEET pane (as above), in place of the small panels at the
+  side. A sprite of several tiles stays in one piece, at the largest
+  whole-number zoom that fits every column of the sheet.
+    - Ctrl+wheel over the sheet zooms it, from 1x to 8x. The wheel scrolls it,
+      sideways with Shift or a trackpad when the sheet is wider than the pane.
+      The zoom is kept in `.dithr/editor.json`, and is the same in the two tabs.
     - It scrolls to the sprite chosen with the arrow keys or `N`, and to a
       tile picked from the map with a right click.
     - The sprite under the pointer is outlined, and shows enlarged in a box
-      with its number and flags, above the strip or left of the pane.
-    - Tab opens the sheet view: the strip alone, filling the tab, at a zoom
+      with its number and flags, left of the pane.
+    - Tab opens the sheet view: the sheet alone, filling the tab, at a zoom
       that shows the whole sheet when one does. Choosing a sprite, a tile or
       a stamp there closes it, and so do Tab and Esc.
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
-    - In the map tab the layer list is on the left.
 - The editor's sprite and map tabs have **tool buttons**, small icons for
   the tools, the switches and the one-key changes, so that they can be found
   without knowing the keys. A button shows its name and its key when the
@@ -207,8 +225,8 @@
     - Sprite tab, in a column beside the canvas in place of the three
       shortcut lines: pen, eraser, fill, rectangle, line, circle, select;
       filled shapes, dither, mirror.
-    - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
-      objects; grid, dimmed layers, auto-tile, minimap.
+    - Map tab, in a column beside the map: pen, eraser, fill, rectangle,
+      select, objects; grid, other layers, minimap.
 - The editor's status bar has a **hint line** at its right end: it says what
   the pointer can do where it is, such as `Right-click: pick tile
 Space+drag: pan` over the map, or how a divider drags. A status message is
@@ -225,11 +243,10 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   and the footer shows the speed of the sound chosen, where it could show
   another sound's.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
-  is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
-  the sheet strip, where it opened at 1x. The zoom chosen is kept in
+  is 24 pixels a side or less: 3x for 8-pixel tiles, where it opened at 1x. The zoom chosen is kept in
   `.dithr/editor.json`, and Home goes back to the opening zoom.
-- The editor's map tab lists the **recently used tiles** and stamps below
-  its tool buttons, the latest first, up to twelve. A tile or stamp is listed
+- The editor's map tab lists the **recently used tiles** and stamps in
+  TILE, the latest first, up to twelve. A tile or stamp is listed
   once it is painted with, and a click chooses it again. The list is kept in
   `.dithr/editor.json`.
 

@@ -16,7 +16,7 @@ export const SIDE_SEARCH = 1;
 export const SEARCH_FIELD = 'search:text';
 
 /** The arrow that folds the column away, and the one that brings it back. */
-const FOLD_ICON: kit.Icon = [
+export const FOLD_ICON: kit.Icon = [
     [7, 3, 1],
     [6, 4, 2],
     [5, 5, 3],
@@ -25,7 +25,7 @@ const FOLD_ICON: kit.Icon = [
     [6, 8, 2],
     [7, 9, 1],
 ];
-const UNFOLD_ICON: kit.Icon = [
+export const UNFOLD_ICON: kit.Icon = [
     [4, 3, 1],
     [4, 4, 2],
     [4, 5, 3],

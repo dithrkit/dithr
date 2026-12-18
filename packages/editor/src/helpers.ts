@@ -63,7 +63,7 @@ export function handleTabSwitch() {
 /**
  * The zoom the map view opens at and Home goes back to: the largest at which
  * a tile is MAP_OPEN_TILE pixels or less, so that an 8-pixel tile is as easy
- * to see and to hit as it is in the sheet strip.
+ * to see and to hit as it is in the sheet.
  */
 export function mapOpenZoom(): number {
     const tile = Math.max(tileW(), tileH(), 1);

@@ -325,9 +325,17 @@ dtr_map_level_t *
 dtr_map_level_clone(const dtr_map_level_t *src, JSContext *src_ctx, JSContext *dst_ctx);
 
 /**
+ * \brief           Put a layer at another place in a level's stack
+ * \param[in]       to: The layer's index once it is moved
+ * \return          false if there is no such layer or place
+ */
+bool dtr_map_level_move_layer(dtr_map_level_t *level, int32_t from, int32_t to);
+
+/**
  * \brief           Replace every map of dst with a copy of src's
  *
- * The current map stays the same slot when src has it, else becomes 0.
+ * The current map stays the one of its name, or its slot when src has no map
+ * of that name; without either it becomes 0.
  *
  * \return          false if memory ran out; dst then has the maps copied so far
  */

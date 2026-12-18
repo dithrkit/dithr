@@ -7,6 +7,7 @@
 // it too. Every change is saved at once.
 
 import { fileOpOpen } from './file_ops.js';
+import { mapAskOpen } from './map_ask.js';
 import { CH, CODE_FONT, CW, FG, FONT_SIZES, PANELBG, TABHOV, UI_LIGHT_GREY } from './config.js';
 import { GAME_SCALES, setPopOut } from './game.js';
 import { modKey, status } from './helpers.js';
@@ -151,7 +152,7 @@ export function toggleSettings(): void {
 
 /** Whether a question (a file changed on disk, a sheet's new colours) is open over everything. */
 export function questionOpen(): boolean {
-    return conflictOpen() || newColorsOpen() || closeAskOpen() || fileOpOpen();
+    return conflictOpen() || newColorsOpen() || closeAskOpen() || fileOpOpen() || mapAskOpen();
 }
 
 /**

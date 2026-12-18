@@ -1,21 +1,21 @@
-// ─── Sheet strip ─────────────────────────────────────────────────────────────
+// ─── The sheet ───────────────────────────────────────────────────────────────
 //
-// The sprite sheet, to pick sprites and tiles from. The sprite tab has it in
-// its SHEET pane at the right; the map tab, until the redesign reaches it, in a
-// strip along the bottom. It shows the sheet as it is, at a whole-number zoom,
-// and scrolls both ways when the sheet is larger than its room. Ctrl+wheel over
-// it changes the zoom, which is the same in both tabs and a setting of the
-// project's, kept in .dithr/editor.json. So is the strip's height: its top
-// edge is a divider (dividers.ts). Each tab keeps its own scroll position.
+// The sprite sheet, to pick sprites and tiles from, in the SHEET pane at the
+// right of the sprite tab and of the map tab. It shows the sheet as it is, at a
+// whole-number zoom, and scrolls both ways when the sheet is larger than its
+// room. Ctrl+wheel over it and the stepper in the pane's title change the zoom,
+// which is the same in both tabs and a setting of the project's, kept in
+// .dithr/editor.json. Each tab keeps its own scroll position.
 //
 // The sprite under the pointer is outlined, and shown enlarged with its number
-// and flags in a box above the strip, or at the left of the pane
-// (drawStripHover).
+// and flags in a box at the left of the pane (drawStripHover).
 //
-// Tab opens the sheet view in either tab: the strip alone, filling the tab,
+// Tab opens the sheet view in either tab: the sheet alone, filling the tab,
 // at a zoom that shows the whole sheet when one does. A sprite chosen there
 // closes it; so do Tab and Esc. It has a scroll position of its own
-// (viewScroll), so the strip is where it was when the view closes.
+// (viewScroll), so the pane is where it was when the view closes.
+//
+// Here "strip" is the part of the sheet that shows, in the pane or the view.
 
 import { st } from './state.js';
 import {
@@ -26,9 +26,7 @@ import {
     GUTFG,
     PANELBG,
     SCROLLFG,
-    SEPC,
     TAB_H,
-    TAB_SPRITES,
     UI_BLACK,
     UI_LIGHT_GREY,
 } from './config.js';
@@ -43,10 +41,10 @@ import {
     tabLayout,
 } from './layout.js';
 import type { Shell } from './layout.js';
+import { titleRight } from './pane_layout.js';
+import * as kit from './uikit/index.js';
 import { size } from './uikit/index.js';
 
-/** Rows of sprites the strip shows until its divider is dragged. */
-export const STRIP_ROWS = 4;
 /** The largest zoom of the strip's sprites. */
 export const STRIP_MAX_ZOOM = 8;
 /** The strip chooses its own zoom to show sprites no larger than this, in pixels a side. */
@@ -55,8 +53,6 @@ const STRIP_FIT_CELL = 32;
 const STRIP_BAR_W = size.bar;
 /** The SHEET pane's width: a sheet 128 pixels wide shows whole at 2x. */
 export const SHEET_PANE_W = 256 + STRIP_BAR_W + 2 * size.inner;
-/** The strip's divider leaves the panels above it this much height. */
-const MIN_ABOVE_H = 96;
 
 /** The hover box shows the sprite this many pixels a side, or as near below it as a whole zoom is. */
 const HOVER_PIC = 64;
@@ -97,19 +93,12 @@ export function sheetRows(): number {
     return Math.floor(gfx.sheetH() / tileH());
 }
 
-/** Whether the tab shown has the sheet in a pane, and not in a strip across its foot. */
-function inPane(): boolean {
-    return st.activeTab === TAB_SPRITES;
-}
-
 /**
  * The zoom the strip chooses: the largest at which every column of the sheet
  * shows and a sprite is STRIP_FIT_CELL pixels a side or less.
  */
 function fitZoom(): number {
-    const room = inPane()
-        ? SHEET_PANE_W - 2 * size.inner - STRIP_BAR_W
-        : screenRect().w - STRIP_BAR_W;
+    const room = SHEET_PANE_W - 2 * size.inner - STRIP_BAR_W;
     const cols = Math.max(1, sheetCols());
     let zoom = Math.max(1, Math.floor(STRIP_FIT_CELL / Math.max(tileW(), tileH())));
     while (zoom > 1 && cols * tileW() * zoom > room) zoom--;
@@ -145,42 +134,15 @@ export function stripCellH(): number {
     return tileH() * stripZoom();
 }
 
-/** The strip's height when it shows `rows` rows: they and the divider's line. */
-function heightOf(rows: number): number {
-    return rows * stripCellH() + 1;
-}
-
-/**
- * The strip's height: where its divider was left, or STRIP_ROWS rows. It
- * keeps a row's height or more, and leaves the panels above it MIN_ABOVE_H.
- */
-export function stripHeight(want = st.stripH): number {
-    const auto = heightOf(clamp(sheetRows(), 1, STRIP_ROWS));
-    const most = Math.max(heightOf(1), screenRect().h - TAB_H - FOOT_H - MIN_ABOVE_H);
-    return clamp(want > 0 ? Math.round(want) : auto, heightOf(1), most);
-}
-
-/**
- * The strip in a tab's layout: `strip`, its sprites (`stripTiles`) and
- * scrollbar (`stripBar`). It is stripHeight() tall, or with `fill` takes the
- * room it is given.
- */
-export function stripNode(fill = false): DithrUiNode {
+/** The sheet filling the sheet view: its sprites (`stripTiles`) and its scrollbar (`stripBar`). */
+function viewNode(): DithrUiNode {
     return {
         id: 'strip',
-        ...(fill ? { grow: 1 } : { h: stripHeight() }),
-        dir: 'col',
+        grow: 1,
+        dir: 'row',
         children: [
-            // The divider's line
-            { h: 1 },
-            {
-                dir: 'row',
-                grow: 1,
-                children: [
-                    { id: 'stripTiles', grow: 1 },
-                    { id: 'stripBar', w: STRIP_BAR_W },
-                ],
-            },
+            { id: 'stripTiles', grow: 1 },
+            { id: 'stripBar', w: STRIP_BAR_W },
         ],
     };
 }
@@ -191,7 +153,7 @@ function paneOverflows(): boolean {
 }
 
 /**
- * The sheet in the SHEET pane's layout: the same nodes as the strip's, with
+ * The sheet in the SHEET pane's layout: the same nodes as the view's, with
  * a bar at the foot (`stripBarX`) when the sheet is wider than the pane.
  */
 export function sheetNode(): DithrUiNode {
@@ -215,21 +177,9 @@ export function sheetNode(): DithrUiNode {
     };
 }
 
-/** What the sprite tab's layout depends on in the sheet, for its cache key. */
+/** What a tab's layout depends on in the sheet, for its cache key. */
 export function sheetPaneKey(): string {
     return paneOverflows() ? 'wide' : '';
-}
-
-/** What a tab's layout depends on in the strip, for its cache key. */
-export function stripKey(): string {
-    return `${stripHeight()}`;
-}
-
-/** The strip's rect in the tab area, for its divider. */
-export function stripRect(): DithrRect {
-    const screen = screenRect();
-    const h = stripHeight();
-    return { x: screen.x, y: screen.y + screen.h - FOOT_H - h, w: screen.w, h };
 }
 
 /** Whole columns and rows of sprites that show in the strip's sprite area. */
@@ -376,8 +326,6 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
 
     stripHover = null;
     fillRect(strip, PANELBG);
-    // The divider's line, which the pane does not have
-    if (tiles.y > strip.y) gfx.line(strip.x, strip.y, strip.x + strip.w - 1, strip.y, SEPC);
     if (cols <= 0 || rows <= 0) return;
 
     // From the first sprite that shows to the last that does, cut off or not
@@ -424,8 +372,8 @@ export function flagNames(index: number): string {
 
 /**
  * Outline the sprite under the pointer and show it enlarged, with its number
- * and flags, in a box above the strip (at the left of the SHEET pane, or
- * beside the sprite in the sheet view). Call it last in a tab's drawing, after
+ * and flags, in a box at the left of the SHEET pane (above the sprite, or
+ * below it, in the sheet view). Call it last in a tab's drawing, after
  * drawStrip, and not while a prompt or dialog has the tab: the box lies over
  * the panels there. Nothing shows while a mouse button is down.
  */
@@ -456,12 +404,11 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const boxW = Math.max(tw * zoom, textW) + 2 * HOVER_PAD + 2;
     const boxH = th * zoom + 2 * CH + 2 * HOVER_PAD + 3;
     const screen = screenRect();
-    // Above the strip; in the sheet view, which has no room there, above the sprite or below it
     const top = screen.y + TAB_H + 1;
-    const beside = inPane() && !st.sheetView;
-    let boxY = strip.y - boxH - 1;
-    if (beside) boxY = Math.min(cell.y, screen.y + screen.h - FOOT_H - boxH - 1);
-    if (boxY < top) boxY = cell.y - boxH - 2;
+    const beside = !st.sheetView;
+    let boxY = beside
+        ? Math.min(cell.y, screen.y + screen.h - FOOT_H - boxH - 1)
+        : cell.y - boxH - 2;
     if (boxY < top) boxY = cell.y + cell.h + 2;
     const box = {
         // Centred on the sprite, within the tab area; or beside the pane
@@ -492,6 +439,32 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     stripHover = { index: cell.index, box, pic };
 }
 
+// ─── The SHEET pane ──────────────────────────────────────────────────────────
+
+/**
+ * Draw the SHEET pane of a tab, `note` dim in its title and the stepper of
+ * its zoom, whose press is `<id>Zoom`. The sheet itself is drawStrip's.
+ */
+export function drawSheetPane(id: string, shell: Shell, disabled: boolean, note = ''): void {
+    const { sheetPane } = shell;
+    const at = titleRight(sheetPane, kit.stepperW(1));
+    const labelW = kit.textW('Zoom') + size.gap;
+    const noteX = sheetPane.x + size.inner + kit.textW('SHEET') + size.inner;
+
+    kit.pane(id, sheetPane, 'SHEET');
+    kit.label({ x: noteX, y: sheetPane.y, w: at.x - labelW - noteX, h: size.title }, note, {
+        kind: 'dim',
+    });
+    kit.label({ x: at.x - labelW, y: at.y, w: labelW, h: at.h }, 'Zoom', { kind: 'dim' });
+    const zoom = kit.stepper(`${id}Zoom`, at, stripZoom(), {
+        min: 1,
+        max: STRIP_MAX_ZOOM,
+        name: 'Zoom of the sheet',
+        disabled,
+    });
+    if (zoom.changed) st.stripZoom = zoom.value;
+}
+
 // ─── The sheet view ──────────────────────────────────────────────────────────
 
 /** Where the sheet view has scrolled to. */
@@ -504,7 +477,7 @@ export function sheetViewOpen(): boolean {
 
 /** The sheet view's layout: the tab bar (`tabs`), the strip filling the tab, and the `footer`. */
 export function sheetViewShell(): Shell {
-    return tabLayout('sheetView', () => stripNode(true));
+    return tabLayout('sheetView', () => viewNode());
 }
 
 /**

@@ -776,6 +776,44 @@ static void test_map_cart_free_map_invalid(void)
     DTR_PASS();
 }
 
+// The map in use is found again by its name when the ones before it have changed
+static void test_map_copy_keeps_the_map_in_use(void)
+{
+    dtr_cart_t *dst;
+    dtr_cart_t *src;
+    dtr_cart_t *other;
+
+    dst              = prv_make_cart(4, 4, "one");
+    other            = prv_make_cart(4, 4, "two");
+    dst->maps[1]     = other->maps[0];
+    dst->map_count   = 2;
+    dst->current_map = 1;
+    other->maps[0]   = NULL;
+    dtr_cart_destroy(other);
+
+    // "one" was taken out: "two" is now the first of two
+    src            = prv_make_cart(4, 4, "two");
+    other          = prv_make_cart(4, 4, "three");
+    src->maps[1]   = other->maps[0];
+    src->map_count = 2;
+    other->maps[0] = NULL;
+    dtr_cart_destroy(other);
+
+    DTR_ASSERT(dtr_cart_copy_maps(dst, src));
+    DTR_ASSERT_EQ_INT(dst->map_count, 2);
+    DTR_ASSERT_EQ_INT(dst->current_map, 0);
+
+    // Renamed, it is the one in the same slot
+    dst->current_map = 1;
+    SDL_strlcpy(src->maps[1]->name, "four", sizeof(src->maps[1]->name));
+    DTR_ASSERT(dtr_cart_copy_maps(dst, src));
+    DTR_ASSERT_EQ_INT(dst->current_map, 1);
+
+    dtr_cart_destroy(src);
+    dtr_cart_destroy(dst);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Multiple maps
 // ------------------------------------------------------------------
@@ -913,6 +951,7 @@ int main(void)
     // Cleanup
     DTR_RUN_TEST(test_map_cart_free_map);
     DTR_RUN_TEST(test_map_cart_free_map_invalid);
+    DTR_RUN_TEST(test_map_copy_keeps_the_map_in_use);
 
     // Multiple levels
     DTR_RUN_TEST(test_map_multiple_levels);

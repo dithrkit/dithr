@@ -1,4 +1,4 @@
-// ─── The PALETTE, SHEET and SPRITE panes ─────────────────────────────────────
+// ─── The PALETTE and SPRITE panes ────────────────────────────────────────────
 //
 // What these panes of the sprite tab show, and the presses on them. A press
 // that only changes how a pane looks is done here; one that changes the
@@ -10,16 +10,10 @@ import { tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
 import { colorHex } from './palette.js';
-import { STRIP_MAX_ZOOM, sheetCols, sheetRows, stripZoom } from './sheet_strip.js';
+import { paneRow, titleRight } from './pane_layout.js';
+import { sheetCols, sheetRows } from './sheet_strip.js';
 import { nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
-import {
-    SWATCH_NAMES,
-    blocks,
-    paletteView,
-    palGrid,
-    paneRow,
-    swatchSize,
-} from './sprite_layout.js';
+import { SWATCH_NAMES, blocks, paletteView, palGrid, swatchSize } from './sprite_layout.js';
 import { ICONS } from './toolbar.js';
 import * as kit from './uikit/index.js';
 
@@ -41,16 +35,6 @@ const HATCH = 0xa5a5;
 
 /** The bar of the palette as updatePalette last had it. */
 let thumb: DithrRect | null = null;
-
-/** Where something as wide as `wide` goes at the right of a pane's title. */
-function titleRight(pane: DithrRect, wide: number): DithrRect {
-    return {
-        x: pane.x + pane.w - 2 - wide,
-        y: pane.y + ((kit.size.title - kit.size.ctrl) >> 1),
-        w: wide,
-        h: kit.size.ctrl,
-    };
-}
 
 // ─── PALETTE ─────────────────────────────────────────────────────────────────
 
@@ -269,25 +253,6 @@ export function drawPalettePane(
     if (add.pressed) asked = 'add';
     if (more.picked === 0) asked = 'remove';
     return asked;
-}
-
-// ─── SHEET ───────────────────────────────────────────────────────────────────
-
-/** Draw the SHEET pane and the stepper of its zoom. The sheet itself is the strip's to draw. */
-export function drawSheetPane(shell: Shell, disabled: boolean): void {
-    const { sheetPane } = shell;
-    const at = titleRight(sheetPane, kit.stepperW(1));
-    const labelW = kit.textW('Zoom') + kit.size.gap;
-
-    kit.pane('sprSheet', sheetPane, 'SHEET');
-    kit.label({ x: at.x - labelW, y: at.y, w: labelW, h: at.h }, 'Zoom', { kind: 'dim' });
-    const zoom = kit.stepper('sprSheetZoom', at, stripZoom(), {
-        min: 1,
-        max: STRIP_MAX_ZOOM,
-        name: 'Zoom of the sheet',
-        disabled,
-    });
-    if (zoom.changed) st.stripZoom = zoom.value;
 }
 
 // ─── SPRITE ──────────────────────────────────────────────────────────────────

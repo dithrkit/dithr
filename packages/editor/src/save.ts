@@ -245,7 +245,6 @@ function prefsJson(): string {
         panel: st.panelOpen,
         panelPage: st.panelPage,
         panelH: st.panelH,
-        stripH: st.stripH,
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
@@ -253,6 +252,7 @@ function prefsJson(): string {
         sideShut: st.sideShut,
         swatch: st.sprSwatch,
         animShut: st.animShut,
+        mapSideShut: st.mapSideShut,
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
@@ -274,8 +274,6 @@ export function loadPrefs(): void {
         if (prefs.panelPage === 0 || prefs.panelPage === 1) st.panelPage = prefs.panelPage;
         // The panel's top edge; kept within the window as it is laid out
         if (Number.isInteger(prefs.panelH) && prefs.panelH >= 0) st.panelH = prefs.panelH;
-        // The sheet strip's divider; kept within the window as it is laid out
-        if (Number.isInteger(prefs.stripH) && prefs.stripH >= 0) st.stripH = prefs.stripH;
         if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
             st.stripZoom = Math.min(prefs.stripZoom, STRIP_MAX_ZOOM);
         }
@@ -316,6 +314,7 @@ export function loadPrefs(): void {
         if (typeof prefs.sideShut === 'boolean') st.sideShut = prefs.sideShut;
         if ([0, 1, 2, 3].includes(prefs.swatch)) st.sprSwatch = prefs.swatch;
         if (typeof prefs.animShut === 'boolean') st.animShut = prefs.animShut;
+        if (typeof prefs.mapSideShut === 'boolean') st.mapSideShut = prefs.mapSideShut;
         // Where the game's window was, before it is opened
         const win = prefs.gameWindow;
         if (
@@ -334,7 +333,7 @@ export function loadPrefs(): void {
 /** Write the editor's settings if they changed. */
 export function savePrefs(): void {
     const json = prefsJson();
-    // Not while a divider is dragged: once it is let go
+    // Not while the panel is being resized: once it is let go
     if (json === prefsSaved || st.dividerHeld) return;
     // Tried once per change: a folder that cannot be written is not tried every frame
     writeText(PREFS_FILE, json);

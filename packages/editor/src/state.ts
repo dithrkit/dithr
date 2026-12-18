@@ -49,17 +49,16 @@ export const st = {
     panelPage: 0, // the page it shows: 0 PROBLEMS, 1 CONSOLE
     panelH: 0, // its height, as its top edge was left; 0 is the height it starts at
     statusEndW: STATUS_END_W, // the right end of the status bar: the counts and PANEL
-    dividerHeld: '', // the divider being dragged: 'strip', 'panel' or ''
-    stripH: 0, // the sheet strip's height, as its divider was left; 0 shows four rows
-    stripZoom: 0, // the sheet strip's zoom; 0 fits the sheet's columns
-    sheetView: false, // the sheet view is open: the strip alone, filling the tab
+    dividerHeld: false, // the panel's top edge is being dragged
+    stripZoom: 0, // the sheet's zoom in its pane; 0 fits the sheet's columns
+    sheetView: false, // the sheet view is open: the sheet alone, filling the tab
 
     // sprite editor state
     sprSel: 0,
     sprCol: 7, // the colour the left button draws in
     sprColR: 0, // ... and the right one
     sprTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect, 4=line, 5=circle
-    sprScrollX: 0, // the sheet strip's first column and row in the sprite tab
+    sprScrollX: 0, // the sheet's first column and row in the sprite tab
     sprScrollY: 0,
     sprHoverX: -1, // pixel coord under cursor (-1 = none)
     sprHoverY: -1,
@@ -122,7 +121,9 @@ export const st = {
     sideTab: 0,
     /** That column is folded away. Kept with the editor's settings. */
     sideShut: false,
-    mapPickScrollX: 0, // the sheet strip's first column and row in the map tab
+    /** MAPS and LAYERS are folded away. Kept with the editor's settings. */
+    mapSideShut: false,
+    mapPickScrollX: 0, // the sheet's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom of the map view, 1 to MAP_ZOOM_MAX; set from mapOpenZoom when a project opens
     mapHoverX: -1, // tile coord under cursor (-1 = none)
@@ -131,7 +132,7 @@ export const st = {
     mapRectAnchor: null as { x: number; y: number } | null, // {x,y} for rect tool drag start
     mapLastPenX: -1, // last pen tile X for interpolation
     mapLastPenY: -1,
-    mapGhostLayers: true, // show ghost of other layers
+    mapGhostLayers: true, // the layers that are not chosen are left out
     mapSelAnchor: null as { x: number; y: number } | null, // {x,y} for selection marquee start
     mapSelRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} selected tile region
     mapSelFloat: null as { x: number; y: number; w: number; h: number; tiles: number[] } | null, // {x,y,w,h,tiles[]} floating selection
@@ -140,20 +141,12 @@ export const st = {
     mapStampAnchor: null as { x: number; y: number } | null, // sheet column and row where a stamp's drag started
     mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in sheet columns and rows
     mapLayerVis: [] as boolean[], // bool per layer (true=visible)
-    mapResizeMode: false,
-    mapResizeW: '',
-    mapResizeH: '',
-    mapResizeField: 0, // 0=width, 1=height
-    mapLevelMode: false, // level picker active
-    mapLevelIdx: 0, // selected index in level picker
     mapMinimap: true, // show minimap overlay
     mapAutoTile: false, // auto-tile mode active
     mapAutoGroups: [] as number[], // array of base sprite indices (each group = 16 tiles)
     mapObjSel: -1, // selected object index (-1 = none)
     mapObjDrag: null as any, // {ox,oy} drag offset when moving object
     mapObjCounter: 0, // incrementing counter for default object names
-    mapRenameMode: false, // layer rename dialog active
-    mapRenameTxt: '', // layer rename input text
     mapSpacePan: false, // spacebar+drag panning active
 
     // sfx editor state

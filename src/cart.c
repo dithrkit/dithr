@@ -1684,10 +1684,53 @@ dtr_map_level_clone(const dtr_map_level_t *src, JSContext *src_ctx, JSContext *d
     return level;
 }
 
+bool dtr_map_level_move_layer(dtr_map_level_t *level, int32_t from, int32_t to)
+{
+    dtr_map_layer_t moved;
+
+    if (level == NULL || from < 0 || from >= level->layer_count || to < 0 ||
+        to >= level->layer_count) {
+        return false;
+    }
+    moved = level->layers[from];
+    for (int32_t idx = from; idx < to; ++idx) {
+        level->layers[idx] = level->layers[idx + 1];
+    }
+    for (int32_t idx = from; idx > to; --idx) {
+        level->layers[idx] = level->layers[idx - 1];
+    }
+    level->layers[to] = moved;
+    return true;
+}
+
+// Make the map of a name the one in use, unless the one in use has that name or none does
+static void prv_use_map_named(dtr_cart_t *cart, const char *name)
+{
+    if (name[0] == '\0' ||
+        (cart->current_map < cart->map_count && cart->maps[cart->current_map] != NULL &&
+         SDL_strcmp(cart->maps[cart->current_map]->name, name) == 0)) {
+        return;
+    }
+    for (int32_t idx = 0; idx < cart->map_count; ++idx) {
+        if (cart->maps[idx] != NULL && SDL_strcmp(cart->maps[idx]->name, name) == 0) {
+            cart->current_map = idx;
+            return;
+        }
+    }
+}
+
 bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src)
 {
+    char used[sizeof(((dtr_map_level_t *)0)->name)];
+
     if (dst == NULL || src == NULL || dst == src) {
         return false;
+    }
+    // A map can have been taken out before the one in use, which is then in another slot
+    used[0] = '\0';
+    if (dst->current_map >= 0 && dst->current_map < dst->map_count &&
+        dst->maps[dst->current_map] != NULL) {
+        SDL_strlcpy(used, dst->maps[dst->current_map]->name, sizeof(used));
     }
     for (int32_t idx = 0; idx < dst->map_count; ++idx) {
         dtr_cart_free_map(dst, idx);
@@ -1705,6 +1748,7 @@ bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src)
         }
         dst->map_count = idx + 1;
     }
+    prv_use_map_named(dst, used);
     if (dst->current_map < 0 || dst->current_map >= dst->map_count ||
         dst->maps[dst->current_map] == NULL) {
         dst->current_map = 0;

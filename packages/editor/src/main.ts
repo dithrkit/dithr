@@ -19,7 +19,7 @@ import {
     useFont,
 } from './config.js';
 import { bodyRect, fillRect } from './layout.js';
-import { drawDividers, updateDividers } from './dividers.js';
+import { updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
 import { clearToolTip, drawToolTip } from './toolbar.js';
 import { clearCommand, command } from './commands.js';
@@ -72,6 +72,7 @@ import { filesChanged, filesFocused } from './files_pane.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
+import { cancelMapAsk, drawMapAsk, mapAskOpen } from './map_ask.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { updateSfxEditor, drawSfxEditor, loadSfxFromDisk } from './sfx_editor.js';
 import { updateMusicEditor, drawMusicEditor, loadMusFromDisk, syncMusic } from './music_editor.js';
@@ -439,13 +440,10 @@ function updateEditor(dt: number): void {
     // While a divider is dragged, nothing else takes the mouse or the keys
     if (updateDividers()) return;
 
-    // A question of the editor's own comes before one of the FILES pane's
-    if (
-        fileOpOpen() &&
-        (closeAskOpen() || conflictOpen() || newColorsOpen() || st.activeTab !== TAB_CODE)
-    ) {
-        cancelFileOp();
-    }
+    // A question of the editor's own comes before one of a tab's
+    const asked = closeAskOpen() || conflictOpen() || newColorsOpen();
+    if (fileOpOpen() && (asked || st.activeTab !== TAB_CODE)) cancelFileOp();
+    if (mapAskOpen() && (asked || st.activeTab !== TAB_MAP)) cancelMapAsk();
     // A question about a file changed on disk takes the keyboard until answered
     if (closeAskOpen()) {
         updateCloseAsk();
@@ -460,7 +458,8 @@ function updateEditor(dt: number): void {
         return;
     }
     // The FILES pane asks for a name, or about a delete: its keys are taken where it is drawn
-    if (fileOpOpen()) return;
+    // So does the map tab, for a map or a layer
+    if (fileOpOpen() || mapAskOpen()) return;
 
     // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
     if (updateSettingsKeys()) return;
@@ -552,7 +551,7 @@ function drawEditorScreen(): void {
     } else if (st.activeTab === TAB_SPRITES) {
         drawSpriteEditor(covered);
     } else if (st.activeTab === TAB_MAP) {
-        drawMapEditor();
+        drawMapEditor(covered);
     } else if (st.activeTab === TAB_SFX) {
         drawSfxEditor();
     } else if (st.activeTab === TAB_MUSIC) {
@@ -562,7 +561,6 @@ function drawEditorScreen(): void {
         drawEditor();
         if (st.gotoMode) drawGoto();
     }
-    drawDividers();
     // The shell lies around the tab: the top bar, the panel, the status bar's end
     drawTopBar();
     drawPanel();
@@ -578,6 +576,7 @@ function drawEditorScreen(): void {
     else if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();
     else if (fileOpOpen()) drawFileOp();
+    else if (mapAskOpen()) drawMapAsk();
     // The tip of the shell's control under the pointer, over everything
     kit.end();
 }
@@ -748,8 +747,8 @@ function drawHelpOverlay() {
             'Shift+Move  Fast pan',
             'Mid-click   Drag pan',
             'Space+drag  Pan camera',
-            'Scroll      Pan vertical',
-            'Sh+Scroll   Pan horizontal',
+            'Wheel       Pan vertical',
+            'Sh+Wheel    Pan horizontal',
             '-/=         Zoom out/in',
             `${MOD}+Wheel  Zoom map or sheet`,
             'Home        Reset view',
@@ -757,9 +756,10 @@ function drawHelpOverlay() {
         ];
         const right = [
             '── Editing ──',
-            '[/]         Prev/next layer',
+            '[/]         Layer below/above',
+            'F2          Rename layer',
             'G           Toggle grid',
-            'H           Toggle ghost layers',
+            'H           Show the other layers',
             'Escape      Cancel shape',
             `${MOD}+Z      Undo`,
             `${MOD}+Y      Redo`,
@@ -775,16 +775,11 @@ function drawHelpOverlay() {
             'Sh+click    Place object',
             'Delete      Remove selected',
             '',
-            '── Dialogs ──',
-            `${MOD}+Sh+R   Resize map`,
-            `${MOD}+L      Level picker`,
-            '',
-            '── Layers ──',
-            'Click eye   Toggle visibility',
-            'Click name  Switch layer',
-            'Click active Rename layer',
-            'F2          Rename layer',
-            '[+] / [-]   Add/remove layer',
+            '── Maps and layers ──',
+            `${MOD}+Sh+R   Settings of the map`,
+            'DblClick    Rename',
+            'Click dot   Show or hide a layer',
+            'Drag        Move a layer up or down',
             '',
             '── Tabs ──',
             `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,

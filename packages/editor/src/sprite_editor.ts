@@ -34,6 +34,7 @@ import { drawRail } from './rail.js';
 import { ICONS } from './toolbar.js';
 import {
     closeSheetView,
+    drawSheetPane,
     drawStrip,
     drawStripHover,
     openSheetView,
@@ -58,9 +59,9 @@ import {
 import { fitBlock, nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
 import { blocks, paletteView, spriteShell } from './sprite_layout.js';
 import {
+    BLOCK_MAX,
     blockSprites,
     drawPalettePane,
-    drawSheetPane,
     drawSpritePane,
     scrollPalette,
     showColour,
@@ -511,6 +512,12 @@ function setBlock(w: number, h: number): void {
     showSelected(spriteShell());
 }
 
+/** Show the block of `w` by `h` sprites from `index` on, as far as a block goes, for the map tab. */
+export function showSprite(index: number, w: number, h: number): void {
+    setBlock(Math.min(w, BLOCK_MAX), Math.min(h, BLOCK_MAX));
+    chooseSprite(index);
+}
+
 /** Keep what is chosen on the sheet, which may have been loaded again smaller. */
 function fitToSheet(): void {
     setBlock(st.sprSizeW, st.sprSizeH);
@@ -518,7 +525,7 @@ function fitToSheet(): void {
     fitAnim();
 }
 
-/** Where the sprite tab has scrolled the sheet strip to, read from and written back to the state. */
+/** Where the sprite tab has scrolled the sheet to, read from and written back to the state. */
 function stripScroll(): StripScroll {
     return { x: st.sprScrollX, y: st.sprScrollY };
 }
@@ -529,7 +536,7 @@ function keepStripScroll(scroll: StripScroll): void {
 }
 
 /**
- * Take the mouse for the sheet strip of a layout, scrolled to `scroll`: a
+ * Take the mouse for the sheet of a layout, scrolled to `scroll`: a
  * click chooses the sprite under it, or the multi-tile block it lies in.
  * True when a sprite was chosen.
  */
@@ -549,7 +556,7 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     return true;
 }
 
-/** Scroll the sheet strip to show the sprite chosen. */
+/** Scroll the sheet to show the sprite chosen. */
 function showSelected(shell: Shell): void {
     const scroll = stripScroll();
     showInStrip(shell, scroll, st.sprSel, st.sprSizeW, st.sprSizeH);
@@ -1857,7 +1864,7 @@ function fillSpritePixels(
     }
 }
 
-/** Outline the sprite chosen, a block of tiles, in the sheet strip of a layout. */
+/** Outline the sprite chosen, a block of tiles, in the sheet of a layout. */
 function outlineSelected(shell: Shell, scroll: StripScroll): void {
     const cols = stripCols();
     if (cols <= 0) return;
@@ -1958,7 +1965,7 @@ export function drawSpriteEditor(covered: boolean) {
 
     // ── The panes round the canvas; what they ask for is done after the drawing ──
     const colourAsk = drawPalettePane(shell, st.sprPalRemove?.replacement ?? null, disabled);
-    drawSheetPane(shell, disabled);
+    drawSheetPane('sprSheet', shell, disabled);
     const spriteAsk = spritePane.h > 0 ? drawSpritePane(spritePane, disabled) : {};
     const part = spritePane.h > 0 ? shownFlag() : null;
     const frame = drawAnimation(animPane, disabled);
@@ -2141,7 +2148,7 @@ export function drawSpriteEditor(covered: boolean) {
     // Reset clip after canvas drawing
     gfx.clip();
 
-    // ── The sprite under the pointer in the sheet strip, enlarged ──
+    // ── The sprite under the pointer in the sheet, enlarged ──
     if (!disabled) drawStripHover(shell, scroll);
 
     // ── Colour edit prompt and remove question ──

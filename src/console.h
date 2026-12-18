@@ -330,6 +330,13 @@ bool dtr_console_reload_sheet(dtr_console_t *con);
  */
 bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot);
 
+/**
+ * \brief           Take a map out of the cart; the ones after it move down a slot
+ * \param[in]       slot: The map slot, 0 being the first
+ * \return          false if there is no such slot or it is the cart's only map
+ */
+bool dtr_console_remove_map(dtr_console_t *con, int32_t slot);
+
 #if DEV_BUILD
 /**
  * \brief           Note that the cart wrote or deleted a file itself

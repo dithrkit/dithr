@@ -128,7 +128,8 @@ export function stepper(
         next = opts.move ? opts.move(value, steps) : value + steps * (opts.step ?? 1);
     }
 
-    if (appeared(valueId)) {
+    const fresh = appeared(valueId);
+    if (fresh) {
         // It was off the screen: what was typed before that is dropped
         if (typingId === valueId) typingId = '';
         if (leftId === valueId) leftId = '';
@@ -139,7 +140,12 @@ export function stepper(
         leftId = '';
         next = typedNumber(leftText, next);
     }
-    if (res.pressed && focus() !== valueId) {
+    // A press on it, or the keys given to it from outside as a form's Tab does, starts the typing
+    if (
+        typingId !== valueId &&
+        !opts.disabled &&
+        ((res.pressed && focus() !== valueId) || (focus() === valueId && !fresh))
+    ) {
         if (typingId !== '' && typingId !== valueId) {
             leftId = typingId;
             leftText = typed;
