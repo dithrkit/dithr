@@ -12,7 +12,7 @@ import type { Shell } from './layout.js';
 import { lastEditOf } from './live.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { mapShell } from './map_layout.js';
-import { TOOL_PEN, stampIndex, tileToSpr } from './map_tiles.js';
+import { TOOL_PEN, brushCell, brushInHand, tileToSpr } from './map_tiles.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -213,12 +213,23 @@ function tileInk(tile: number): number {
 }
 
 /** The minimap's pixels as runs [x, y, length, colour], and what they were made from. */
+/** The layer the minimap shows: the one chosen, or for an object layer the tiles under it. */
+function miniLayer(): number {
+    if (!isObjectLayer(st.mapLayer)) return st.mapLayer;
+    const tiles = map
+        .layers()
+        .map((_, idx) => idx)
+        .filter((idx) => !isObjectLayer(idx));
+    return tiles.filter((idx) => idx < st.mapLayer).pop() ?? tiles[0] ?? st.mapLayer;
+}
+
 let miniRuns: number[][] = [];
 let miniKey = '';
 
 function minimapRuns(mmW: number, mmH: number, mw: number, mh: number): number[][] {
+    const layer = miniLayer();
     const sheet = `${lastEditOf('sheet')}:${gfx.sheetW()}x${gfx.sheetH()}`;
-    const key = `${sheet}:${lastEditOf('map')}:${map.currentLevel()}:${st.mapLayer}:${mmW}x${mmH}:${mw}x${mh}`;
+    const key = `${sheet}:${lastEditOf('map')}:${map.currentLevel()}:${layer}:${mmW}x${mmH}:${mw}x${mh}`;
     if (key === miniKey) return miniRuns;
     miniKey = key;
     if (sheet !== inkKey) {
@@ -231,7 +242,7 @@ function minimapRuns(mmW: number, mmH: number, mw: number, mh: number): number[]
         let from = 0;
         let ink = 0;
         for (let px = 0; px <= mmW; px++) {
-            const tile = px < mmW ? map.get(Math.floor((px / mmW) * mw), ty, st.mapLayer) : 0;
+            const tile = px < mmW ? map.get(Math.floor((px / mmW) * mw), ty, layer) : 0;
             const next = tile > 0 ? tileInk(tile) : 0;
             if (next === ink) continue;
             if (ink > 0) miniRuns.push([from, py, px - from, ink]);
@@ -272,10 +283,7 @@ export function drawMapView(shell: Shell): void {
     const mh = map.height();
     const layers = map.layers();
     const sw = gfx.sheetW();
-    const sh = gfx.sheetH();
     const sheetCols = sw > 0 ? Math.floor(sw / tileW()) : 0;
-    const sheetRows = sh > 0 ? Math.floor(sh / tileH()) : 0;
-    const sheetCount = sheetCols * sheetRows;
     const tsw = tileSizeW();
     const tsh = tileSizeH();
     const { view } = shell;
@@ -344,34 +352,18 @@ export function drawMapView(shell: Shell): void {
         }
     }
 
-    // Tile preview on cursor (ghost of selected tile/stamp)
-    if (
-        st.mapHoverX >= 0 &&
-        st.mapHoverY >= 0 &&
-        st.mapTool === TOOL_PEN &&
-        sheetCols > 0 &&
-        !st.mapSelFloat
-    ) {
+    // What the next press paints, under the pointer
+    const brush = st.mapTool === TOOL_PEN && !st.mapPickFrom ? brushInHand() : null;
+    if (brush && st.mapHoverX >= 0 && sheetCols > 0 && !st.mapSelFloat) {
         const hx = view.x + (st.mapHoverX - st.mapCamX) * tsw;
         const hy = view.y + (st.mapHoverY - st.mapCamY) * tsh;
-        if (inRect(view, hx, hy)) {
-            if (st.mapStampRect) {
-                const sr = st.mapStampRect;
-                for (let dy = sr.y0; dy <= sr.y1; dy++) {
-                    for (let dx = sr.x0; dx <= sr.x1; dx++) {
-                        const sprIdx = stampIndex(dx, dy);
-                        if (sprIdx >= sheetCount) continue;
-                        const srcX = (sprIdx % sheetCols) * tw;
-                        const srcY = Math.floor(sprIdx / sheetCols) * th;
-                        const px = hx + (dx - sr.x0) * tsw;
-                        const py = hy + (dy - sr.y0) * tsh;
-                        gfx.sspr(srcX, srcY, tw, th, px, py, tsw, tsh);
-                    }
-                }
-            } else {
-                const srcX = (st.mapTile % sheetCols) * tw;
-                const srcY = Math.floor(st.mapTile / sheetCols) * th;
-                gfx.sspr(srcX, srcY, tw, th, hx, hy, tsw, tsh);
+        for (let dy = 0; dy < brush.h; dy++) {
+            for (let dx = 0; dx < brush.w; dx++) {
+                const spr = tileToSpr(brushCell(brush, dx, dy));
+                if (spr < 0) continue;
+                const srcX = (spr % sheetCols) * tw;
+                const srcY = Math.floor(spr / sheetCols) * th;
+                gfx.sspr(srcX, srcY, tw, th, hx + dx * tsw, hy + dy * tsh, tsw, tsh);
             }
         }
     }
@@ -406,10 +398,11 @@ export function drawMapView(shell: Shell): void {
         }
     }
 
-    // Rect tool preview
-    if (st.mapRectAnchor !== null && st.mapHoverX >= 0) {
-        const ax = st.mapRectAnchor.x;
-        const ay = st.mapRectAnchor.y;
+    // The rectangle or the object being drawn, or the tiles being picked up
+    const from = st.mapRectAnchor ?? st.mapPickFrom;
+    if (from && st.mapHoverX >= 0) {
+        const ax = from.x;
+        const ay = from.y;
         const bx = st.mapHoverX;
         const by = st.mapHoverY;
         const x0 = Math.min(ax, bx);

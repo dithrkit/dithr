@@ -253,6 +253,8 @@ export function _save() {
         mapCamY: st.mapCamY,
         mapLayer: st.mapLayer,
         mapTile: st.mapTile,
+        mapLeft: st.mapLeft,
+        mapRight: st.mapRight,
         mapTool: st.mapTool,
         mapGridOn: st.mapGridOn,
         mapZoom: st.mapZoom,
@@ -261,7 +263,6 @@ export function _save() {
         mapMinimap: st.mapMinimap,
         mapAutoTile: st.mapAutoTile,
         mapAutoGroups: st.mapAutoGroups,
-        mapObjCounter: st.mapObjCounter,
         sfxSel: st.sfxSel,
         sfxNote: st.sfxNote,
         sfxField: st.sfxField,
@@ -342,15 +343,16 @@ export function _restore(s: any): void {
     st.mapCamY = s.mapCamY || 0;
     st.mapLayer = s.mapLayer || 0;
     st.mapTile = s.mapTile || 0;
+    st.mapLeft = s.mapLeft !== undefined ? s.mapLeft : 'sheet';
+    st.mapRight = s.mapRight ?? null;
     st.mapTool = s.mapTool || 0;
     st.mapGridOn = s.mapGridOn !== undefined ? s.mapGridOn : true;
     st.mapZoom = s.mapZoom || mapOpenZoom();
-    st.mapGhostLayers = s.mapGhostLayers !== undefined ? s.mapGhostLayers : true;
+    st.mapGhostLayers = s.mapGhostLayers || false;
     st.mapLayerVis = s.mapLayerVis || [];
     st.mapMinimap = s.mapMinimap !== undefined ? s.mapMinimap : true;
     st.mapAutoTile = s.mapAutoTile || false;
     st.mapAutoGroups = s.mapAutoGroups || [];
-    st.mapObjCounter = s.mapObjCounter || 0;
     st.sfxSel = s.sfxSel || 0;
     st.sfxNote = s.sfxNote || 0;
     st.sfxField = s.sfxField || 0;
@@ -730,9 +732,12 @@ function drawHelpOverlay() {
             'E           Eraser',
             'F           Flood fill',
             'R           Rectangle',
-            'V           Selection',
+            'S           Selection',
             'O           Object tool',
-            'Right-click Pick tile',
+            'L/R click   Paint the tile of L or R',
+            'X           Swap L and R',
+            'Alt+click   Pick up a tile for that button',
+            'Alt+drag    Pick up a stamp of tiles',
             'Sh+drag     Stamp from sheet',
             'Tab         Whole sheet',
             '',
@@ -743,8 +748,7 @@ function drawHelpOverlay() {
             'Escape      Deselect',
             '',
             '── View ──',
-            'WASD/Arrows Pan camera',
-            'Shift+Move  Fast pan',
+            'Arrows      Pan, faster with Shift',
             'Mid-click   Drag pan',
             'Space+drag  Pan camera',
             'Wheel       Pan vertical',
@@ -772,8 +776,10 @@ function drawHelpOverlay() {
             '',
             '── Objects ──',
             `${MOD}+Sh+O   Add object layer`,
-            'Sh+click    Place object',
-            'Delete      Remove selected',
+            'Click, drag Choose, move',
+            'Drag        Draw one on an empty place',
+            'Sh+click    A copy of the one chosen',
+            'Delete      Delete the one chosen',
             '',
             '── Maps and layers ──',
             `${MOD}+Sh+R   Settings of the map`,

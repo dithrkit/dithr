@@ -4,7 +4,7 @@
 // (map_history.ts). A selection that floats over the map is put down before
 // any of them is called: it belongs to the layer it was lifted from.
 
-import { status } from './helpers.js';
+import { fitName, status } from './helpers.js';
 import {
     ensureLayerVis,
     insertLayer,
@@ -32,6 +32,9 @@ export function chooseLayer(idx: number): void {
     if (idx === st.mapLayer) return;
     st.mapLayer = idx;
     st.mapObjSel = -1;
+    // Nothing is drawn on from one layer to another
+    st.mapObjDrag = null;
+    st.mapRectAnchor = null;
     if (st.mapTool === TOOL_OBJ && !isObjectLayer(idx)) st.mapTool = TOOL_PEN;
 }
 
@@ -121,7 +124,7 @@ export function moveLayer(from: number, to: number): void {
 
 /** Give the layer chosen another name; says what is wrong with it, or ''. */
 export function renameLayer(text: string): string {
-    const name = text.trim();
+    const name = fitName(text.trim(), LAYER_NAME_MAX);
     const was = map.layers()[st.mapLayer];
 
     if (name === '') return 'Give it a name';

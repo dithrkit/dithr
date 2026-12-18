@@ -4,6 +4,7 @@
 // can freely read *and* write it via `st.cx`, `st.buf`, etc.
 
 import { STATUS_END_W, TAB_CODE } from './config.js';
+import type { Brush } from './map_tiles.js';
 
 export const st = {
     buf: [''], // line buffer
@@ -111,10 +112,13 @@ export const st = {
     mapCamY: 0,
     mapLayer: 0,
     mapTile: 0,
+    mapLeft: 'sheet' as 'sheet' | Brush | null, // what the left button paints: what is chosen on the sheet (mapTile, mapStampRect), tiles picked from the map, or nothing (it erases)
+    mapRight: null as Brush | null, // what the right button paints, or nothing
+    mapPickFrom: null as { x: number; y: number } | null, // where a drag with Alt began to pick tiles from the map
     mapTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect
     mapGridOn: true,
     // The tiles and stamps painted with last, the latest first: the top-left tile and the size in tiles
-    mapRecent: [] as { tile: number; w: number; h: number }[],
+    mapRecent: [] as Brush[],
     /** The folders open in the code tab's FILES pane, by path. Kept with the editor's settings. */
     filesOpen: [] as string[],
     /** The pane the code tab's left column shows: FILES (0) or SEARCH (1). */
@@ -132,21 +136,26 @@ export const st = {
     mapRectAnchor: null as { x: number; y: number } | null, // {x,y} for rect tool drag start
     mapLastPenX: -1, // last pen tile X for interpolation
     mapLastPenY: -1,
-    mapGhostLayers: true, // the layers that are not chosen are left out
+    mapGhostLayers: false, // the layers that are not chosen are left out
     mapSelAnchor: null as { x: number; y: number } | null, // {x,y} for selection marquee start
     mapSelRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} selected tile region
     mapSelFloat: null as { x: number; y: number; w: number; h: number; tiles: number[] } | null, // {x,y,w,h,tiles[]} floating selection
     mapSelDrag: null as { ox: number; oy: number } | null, // {ox,oy} drag offset when moving float
     mapClipboard: null as { w: number; h: number; tiles: number[] } | null, // {w,h,tiles[]} for copy/paste
-    mapStampAnchor: null as { x: number; y: number } | null, // sheet column and row where a stamp's drag started
+    mapStampAnchor: null as { x: number; y: number; right: boolean } | null, // sheet column and row where a stamp's drag started, and its button
     mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in sheet columns and rows
     mapLayerVis: [] as boolean[], // bool per layer (true=visible)
     mapMinimap: true, // show minimap overlay
     mapAutoTile: false, // auto-tile mode active
     mapAutoGroups: [] as number[], // array of base sprite indices (each group = 16 tiles)
     mapObjSel: -1, // selected object index (-1 = none)
-    mapObjDrag: null as any, // {ox,oy} drag offset when moving object
-    mapObjCounter: 0, // incrementing counter for default object names
+    mapObjDrag: null as {
+        resize: boolean;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null, // the drag of an object: where it was taken, or where its sizing began and from what size
     mapSpacePan: false, // spacebar+drag panning active
 
     // sfx editor state
