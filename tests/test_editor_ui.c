@@ -91,6 +91,19 @@ static const char *const CART_FILES[] = {
     ".hidden",
     "notes/a.txt",
     "notes/b.txt",
+    "src/enemy.ts",
+    "src/dusk.ts",
+    "src/dawn.ts",
+    "src/Foe.ts",
+    "src/old.ts",
+    "src/older.ts",
+    "src/old-copy.ts",
+    ".dithr/unsaved-src-older.ts",
+    ".dithr/unsaved-src-old.ts",
+    "src/foe.ts.renaming",
+    "src/enemy.ts.x",
+    "src/foe.ts",
+    "src/foe-copy.ts",
     "notes/c.txt",
     "notes/d.txt",
     "notes",
@@ -2025,6 +2038,14 @@ static void test_saving(void)
     DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":3") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty"), "false");
     // Its own save is not news to it
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+    // ... nor a file it makes a second one of, gives another name or deletes
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[dev.copyFile('src/main.ts', 'src/dusk.ts'), "
+                             "dev.moveFile('src/dusk.ts', 'src/dawn.ts')].join()"),
+                      "true,true");
+    DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sys.deleteFile('src/dawn.ts')"), "true");
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
 
     // The editor's settings go in .dithr: the game panel's scale too
@@ -5916,6 +5937,231 @@ static void test_files_pane(void)
     DTR_PASS();
 }
 
+/*
+ * The FILES pane's + NEW and its three dots: a new file and a new name are
+ * asked for in a pop-up, a copy is made at once, and a delete always asks.
+ * The cart's own files keep their names
+ */
+static void test_files_new_rename_delete(void)
+{
+    const char    *has   = "(n => filesPane.fileRows().some(r => r.path === n))";
+    const char    *state = "[fileOps.fileOpOpen(), st.fname, st.openFiles.length].join()";
+    dtr_console_t *con   = prv_open();
+    char           code[512];
+    int            steps;
+    int            idx;
+
+    // + NEW asks for a name, in the folder of the file shown
+    prv_click_button(con, "files:pane:new");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/main.ts,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "fileOp:name");
+    // What is typed is the name's, not the code's; Enter makes the file and shows it
+    prv_type(con, "enemy.ts");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('\\n') === fileio.readText('src/main.ts')"), "true");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/enemy.ts,2");
+    snprintf(
+        code, sizeof(code), "[%s('src/enemy.ts'), fileio.readText('src/enemy.ts')].join()", has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,");
+    // ... and the keys are the code's again
+    prv_type(con, "let a");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.dirty].join()"), "let a,true");
+
+    // A name that is taken, or is not a name, is said so, and nothing is made
+    prv_click_button(con, "files:pane:new");
+    prv_frames(con, 2);
+    prv_type(con, "enemy.ts");
+    prv_click_button(con, "fileOp:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/enemy.ts,2");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, ".env");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "a/b.ts");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "nul.ts");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "main.ts");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/enemy.ts,2");
+    // A press on a button of the pop-up does not choose the whole name again: what is
+    // typed next is added to it
+    prv_type(con, "enemy.ts.");
+    prv_click_button(con, "fileOp:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/enemy.ts,2");
+    prv_type(con, "x");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/enemy.ts.x,3");
+    (void)prv_js(con, "fileOps.askDelete('src/enemy.ts.x'); 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/enemy.ts,2");
+    prv_click_button(con, "files:pane:new");
+    prv_frames(con, 2);
+    // CANCEL, like Esc, shuts it
+    prv_click_button(con, "fileOp:cancel");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/enemy.ts,2");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.fileExists('src/.env'), fileio.fileExists('src/a/b.ts'), "
+                             "fileio.fileExists('src/nul.ts'), st.buf[0]].join()"),
+                      "false,false,false,let a");
+
+    // Rename, from the three dots, gives the file shown another name: its
+    // edits stay edits, and its file is as it was under the new name
+    prv_click_button(con, "files:pane:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:more:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/enemy.ts,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "fileOp:name");
+    prv_type(con, "foe.ts");
+    prv_click_button(con, "fileOp:go");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/foe.ts,2");
+    snprintf(code,
+             sizeof(code),
+             "[%s('src/foe.ts'), %s('src/enemy.ts'), fileio.fileExists('src/enemy.ts'), "
+             "fileio.readText('src/foe.ts'), st.buf[0], st.dirty, st.openFiles[1].path].join()",
+             has,
+             has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "true,false,false,,let a,true,src/foe.ts");
+
+    // F2 renames the row chosen while the tree has the keys; Esc drops the question
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/foe.ts,2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), String(uikit.focus())].join()"),
+                      "false,null");
+    // A name that differs only in the case of a letter is another name, on any disk
+    (void)prv_js(con, "fileOps.askRename('src/foe.ts'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('Foe.ts')"), "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileOps.fileOpOpen(), st.fname, "
+                             "dev.listFolder('src').files.filter(n => /^foe/i.test(n)).join('+')]"
+                             ".join()"),
+                      "false,src/Foe.ts,Foe.ts");
+    (void)prv_js(con, "fileOps.askRename('src/Foe.ts'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('foe.ts')"), "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/foe.ts,2");
+
+    // The three dots are about the row the keys chose, not the file shown
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('src/old.ts', 'old')"), "true");
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    steps = SDL_atoi(prv_js(con,
+                            "(r => r.findIndex(x => x.path === 'src/old.ts') - "
+                            "r.findIndex(x => x.path === st.fname))(filesPane.fileRows())"));
+    for (idx = 0; idx < SDL_abs(steps); ++idx) {
+        prv_tap(con, steps > 0 ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+    }
+    prv_click_button(con, "files:pane:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:more:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/old-copy.ts,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.readText('src/old-copy.ts')"), "old");
+    (void)prv_js(con, "fileOps.askDelete('src/old-copy.ts'); 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    prv_click_button(con, "file:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/foe.ts,2");
+
+    // Edits kept for a file that is not open go with its name, and with the file
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.writeText('.dithr/unsaved-src-old.ts', 'kept'), "
+                             "(fileOps.askRename('src/old.ts'), fileOps.renameTo('older.ts'))]"
+                             ".join()"),
+                      "true,");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.readText('.dithr/unsaved-src-older.ts'), "
+                             "fileio.fileExists('.dithr/unsaved-src-old.ts'), "
+                             "fileio.readText('src/older.ts')].join()"),
+                      "kept,false,old");
+    (void)prv_js(con, "fileOps.askDelete('src/older.ts'); 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.fileExists('.dithr/unsaved-src-older.ts'), "
+                             "fileio.fileExists('src/older.ts')].join()"),
+                      "false,false");
+
+    // Duplicate makes a second file of the one on disk, and shows it
+    prv_click_button(con, "files:pane:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:more:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,src/foe-copy.ts,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileio.readText('src/foe-copy.ts'), st.dirty].join()"),
+                      ",false");
+
+    // Delete asks first: CANCEL keeps the file
+    prv_click_button(con, "file:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "src/foe.ts");
+    prv_click_button(con, "files:pane:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:more:menu:3");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,src/foe.ts,3");
+    prv_click_button(con, "fileDelete:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), fileio.fileExists('src/foe.ts')].join()"),
+                      "false,true");
+    // ... and DELETE removes it and closes it, edits and all
+    prv_click_button(con, "files:pane:more");
+    prv_frames(con, 2);
+    prv_click_button(con, "files:pane:more:menu:3");
+    prv_frames(con, 2);
+    prv_click_button(con, "fileDelete:1");
+    prv_frames(con, 2);
+    snprintf(code,
+             sizeof(code),
+             "[fileOps.fileOpOpen(), fileio.fileExists('src/foe.ts'), %s('src/foe.ts'), "
+             "st.openFiles.map(f => f.path).join('+')].join()",
+             has);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "false,false,false,src/main.ts+src/foe-copy.ts");
+
+    // The cart's own files keep their names and are not deleted here
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['cart.json', 'palette.hex', files.sheet, './' + files.map, "
+                             "'src/main.ts', 'SRC/Main.ts', 'src/foe-copy.ts']"
+                             ".map(p => fileOps.fixedFile(p)).join()"),
+                      "true,true,true,true,true,true,false");
+    (void)prv_js(con, "fileOps.askRename('cart.json'); fileOps.askDelete(files.map); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.fileOpOpen()"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Backspace and the arrows never split a surrogate pair
 static void test_non_ascii_text(void)
 {
@@ -7052,6 +7298,7 @@ int main(void)
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
     DTR_RUN_TEST(test_files_pane);
+    DTR_RUN_TEST(test_files_new_rename_delete);
     DTR_RUN_TEST(test_non_ascii_text);
     DTR_RUN_TEST(test_layer_removal_undo);
     DTR_RUN_TEST(test_save_keeps_line_endings);

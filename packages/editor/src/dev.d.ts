@@ -114,6 +114,14 @@ declare const dev: {
      * sys.listFiles reads the whole tree.
      */
     listFolder(dir?: string): { files: string[]; dirs: string[] } | null;
+    /**
+     * Give a project file another name, its bytes as they are. False when
+     * `from` is not a file, `to` is there already, `to`'s folder is not there
+     * or a path is not allowed. Not reported by fileChanges.
+     */
+    moveFile(from: string, to: string): boolean;
+    /** Make a second file of a project file, under the rules of moveFile. */
+    copyFile(from: string, to: string): boolean;
     /** Play the project from its files once this frame ends; a game playing restarts. */
     play(): void;
     /** Stop the game once this frame ends, discarding everything it changed. */

@@ -307,6 +307,11 @@ set_tests_properties(${DTR_TEST_TARGETS}
         # DITHR_SAVE_DIR: saves the suites' carts write stay in the build folder
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy;DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
 )
+if (DTR_EDITOR_UI_TESTS)
+    # The whole editor, a frame at a time: under ASan on a CI runner it takes
+    # well over a minute and a half, and grows with the editor
+    set_tests_properties(test_editor_ui PROPERTIES TIMEOUT 300)
+endif()
 
 # --- Optional micro-benchmarks (LABELS perf, opt-in) ---
 option(DTR_BUILD_PERF "Build the tests/perf/ benchmark suite" OFF)

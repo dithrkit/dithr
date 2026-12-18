@@ -936,6 +936,32 @@ static void test_console_runs_editor_on_project(void)
                                        "dev.listFolder('none') === null && "
                                        "dev.listFolder('../bundle') === null ? 1 : 0"),
                       1);
+    // A file is copied and given another name, bytes as they are, never over one that is there
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "dev.copyFile('palette.hex', 'two.hex') && "
+                                       "sys.readFile('two.hex') === sys.readFile('palette.hex') && "
+                                       "!dev.copyFile('palette.hex', 'two.hex') ? 1 : 0"),
+                      1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "dev.moveFile('two.hex', 'dist/three.hex') && "
+                                       "!dev.listFolder().files.includes('two.hex') && "
+                                       "sys.readFile('dist/three.hex') === "
+                                       "sys.readFile('palette.hex') ? 1 : 0"),
+                      1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "[dev.moveFile('dist/three.hex', 'dist/main.js'), "
+                                       "dev.moveFile('dist/three.hex', '../three.hex'), "
+                                       "dev.moveFile('dist/three.hex', 'none/three.hex'), "
+                                       "dev.moveFile('none.hex', 'four.hex'), "
+                                       "dev.moveFile('dist', 'dist2'), "
+                                       "dev.copyFile('../bundle/main.js', 'five.js'), "
+                                       "dev.copyFile('palette.hex')].some(Boolean) ? 1 : 0"),
+                      0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
+                                       "dev.listFolder('dist').files.sort().join() === "
+                                       "'main.js,three.hex' && "
+                                       "sys.deleteFile('dist/three.hex') ? 1 : 0"),
+                      1);
     // The engine's screens ignore the camera the editor left on its layer
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
     con->paused = true;

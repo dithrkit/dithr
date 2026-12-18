@@ -378,6 +378,79 @@ js_dev_list_folder(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 }
 
 // ------------------------------------------------------------------
+// dev.moveFile(from, to), dev.copyFile(from, to) — a project file under another name
+// ------------------------------------------------------------------
+
+/*
+ * Give a project file another name (move) or make a second one of it (copy),
+ * its bytes as they are. false when from is not a file, to is there already,
+ * a path is refused, to's folder is not there or the disk said no. Neither is
+ * told to the editor as a change on disk.
+ */
+static JSValue prv_file_to(JSContext *ctx, int argc, JSValueConst *argv, bool move)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+    const char    *from;
+    const char    *dest;
+    char           from_full[1024];
+    char           dest_full[1024];
+    SDL_PathInfo   info;
+    bool           done = false;
+
+    if (argc < 2 || con->cart == NULL || dtr_cart_fs_is_archive(con->cart)) {
+        return JS_FALSE;
+    }
+    from = JS_ToCString(ctx, argv[0]);
+    if (from == NULL) {
+        return JS_EXCEPTION;
+    }
+    dest = JS_ToCString(ctx, argv[1]);
+    if (dest == NULL) {
+        JS_FreeCString(ctx, from);
+        return JS_EXCEPTION;
+    }
+    if (dtr_cart_fs_resolve_for(con->cart,
+                                from,
+                                move ? DTR_CART_FS_WRITE : DTR_CART_FS_READ,
+                                con->is_editor,
+                                from_full,
+                                sizeof(from_full)) &&
+        dtr_cart_fs_resolve_for(
+            con->cart, dest, DTR_CART_FS_WRITE, con->is_editor, dest_full, sizeof(dest_full)) &&
+        SDL_GetPathInfo(from_full, &info) && info.type == SDL_PATHTYPE_FILE &&
+        !SDL_GetPathInfo(dest_full, NULL)) {
+        done = move ? SDL_RenamePath(from_full, dest_full) : SDL_CopyFile(from_full, dest_full);
+        // A copy that stopped part of the way is not left as if it were the file
+        if (!done && !move) {
+            (void)SDL_RemovePath(dest_full);
+        }
+    }
+    if (done) {
+        if (move) {
+            dtr_host_wrote(con->host, con, from);
+            dtr_console_wrote(con, from_full);
+        }
+        dtr_host_wrote(con->host, con, dest);
+        dtr_console_wrote(con, dest_full);
+    }
+    JS_FreeCString(ctx, from);
+    JS_FreeCString(ctx, dest);
+    return JS_NewBool(ctx, done);
+}
+
+static JSValue js_dev_move_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    return prv_file_to(ctx, argc, argv, true);
+}
+
+static JSValue js_dev_copy_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    return prv_file_to(ctx, argc, argv, false);
+}
+
+// ------------------------------------------------------------------
 // dev.gameStats() — how the game is doing
 // ------------------------------------------------------------------
 
@@ -757,6 +830,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
     JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),
+    JS_CFUNC_DEF("moveFile", 2, js_dev_move_file),
+    JS_CFUNC_DEF("copyFile", 2, js_dev_copy_file),
     JS_CFUNC_DEF("play", 0, js_dev_play),
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),
