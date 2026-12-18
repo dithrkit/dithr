@@ -1,12 +1,8 @@
-// ─── Tab bar (shared across all tabs) ────────────────────────────────────────
+// ─── The code tab's drawing ──────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { askCommand } from './commands.js';
-import type { Command } from './commands.js';
-import { ICONS, TOOL_BTN, drawToolbar, toolbarSize, updateToolbar } from './toolbar.js';
-import type { Toolbar } from './toolbar.js';
 import { drawStatus } from './hint.js';
-import { questionOpen, toggleSettings } from './settings_screen.js';
+import { questionOpen } from './settings_screen.js';
 import {
     CW,
     CH,
@@ -39,17 +35,14 @@ import {
     MINIMAP_W,
     MODCOL,
     ADDCOL,
-    TABBG,
-    TABFG,
     TABHOV,
     TABINACT,
     FILETABBG,
     SEPC,
-    TAB_NAMES,
     textMid,
 } from './config.js';
-import { clamp, ensureCaches, getCachedBracketMatch, MOD_NAME } from './helpers.js';
-import { tabBar, codeShell, editRows, editCols, fillRect } from './layout.js';
+import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
+import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
 
@@ -76,79 +69,6 @@ function ensureFindCache(text: string) {
     }
 }
 
-/** The buttons of the top bar: their ids are the commands they ask for. */
-const TOP_BAR: Toolbar = [
-    { id: 'undo', icon: ICONS.undo, tip: `Undo (${MOD_NAME}+Z)` },
-    { id: 'redo', icon: ICONS.redo, tip: `Redo (${MOD_NAME}+Y)` },
-    { id: 'save', icon: ICONS.save, tip: `Save all (${MOD_NAME}+Shift+S)` },
-];
-
-export function drawTabBar() {
-    const tabs = tabBar();
-    const tabBottom = tabs.y + tabs.h - 1;
-    fillRect(tabs, TABBG);
-    let tx = tabs.x;
-    const textY = textMid(tabs.y, tabs.h); // vertically center text
-    for (let i = 0; i < TAB_NAMES.length; i++) {
-        const dirtyFlags = [
-            st.dirty,
-            st.sprDirty || st.flagsDirty,
-            st.mapDirty,
-            st.sfxDirty,
-            st.musDirty,
-        ];
-        const dirty = dirtyFlags[i] || false;
-        const label = ` ${i + 1}:${TAB_NAMES[i]} `;
-        const w = label.length * CW;
-        const tab = ui.press(`tab${i}`, ui.rect(tx, tabs.y, w, tabs.h));
-        const hovered = tab.hover;
-        if (i === st.activeTab) {
-            gfx.rectfill(tx, tabs.y, tx + w - 1, tabBottom, BG);
-            gfx.print(label, tx, textY, TABFG);
-            // underline
-            gfx.line(tx, tabBottom, tx + w - 1, tabBottom, TABFG);
-        } else {
-            if (hovered) {
-                gfx.rectfill(tx, tabs.y, tx + w - 1, tabBottom, TABHOV);
-            }
-            gfx.print(label, tx, textY, hovered ? TABFG : TABINACT);
-        }
-        // Draw dirty dot (2x2 filled rect centered in the leading space)
-        if (dirty) {
-            const dx = tx + Math.floor(CW / 2) - 1;
-            const dy = textY + Math.floor(CH / 2) - 1;
-            gfx.rectfill(dx, dy, dx + 1, dy + 1, DIRTCOL);
-        }
-        // Click to switch tabs, unless the settings screen is over them
-        if (tab.pressed && !st.settingsOpen) {
-            st.activeTab = i;
-            mouse.show(); // restore cursor when leaving sprite editor
-        }
-        tx += w + 1;
-    }
-
-    // The settings screen opens from the right end
-    const label = ' SETTINGS ';
-    const w = label.length * CW;
-    const rect = ui.rect(tabs.x + tabs.w - w, tabs.y, w, tabs.h);
-
-    // Undo and redo for the tab shown, and Save All, between the two; a screen
-    // or a question over the editor has the mouse
-    const barX = tx + CW;
-    const barY = tabs.y + Math.floor((tabs.h - TOOL_BTN) / 2);
-    if (barX + toolbarSize(TOP_BAR).w + CW <= rect.x) {
-        const inert = st.settingsOpen || st.helpOverlay || questionOpen();
-        const hit = inert ? null : updateToolbar('top', TOP_BAR, barX, barY, tabs.y + tabs.h + 1);
-        drawToolbar('top', TOP_BAR, barX, barY, () => false);
-        if (hit) askCommand(hit as Command);
-    }
-    const settings = ui.press('settings', rect);
-    if (st.settingsOpen || settings.hover) {
-        gfx.rectfill(rect.x, rect.y, rect.x + rect.w - 1, tabBottom, settings.hover ? TABHOV : BG);
-    }
-    gfx.print(label, rect.x, textY, st.settingsOpen || settings.hover ? TABFG : TABINACT);
-    if (settings.pressed && !questionOpen()) toggleSettings();
-}
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 export function drawFileTabs() {

@@ -1,25 +1,26 @@
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
 // Panel rects for every tab, computed with ui.layout. Each layout is cached
-// under a key and rebuilt only when the framebuffer size, a divider or the
-// code font's size changes, so callers can ask for it every frame.
+// under a key and rebuilt only when the framebuffer size, the panel's height
+// or the code font's size changes, so callers can ask for it every frame.
 
 import { st } from './state.js';
 import {
     TAB_H,
     FILE_TAB_H,
     FOOT_H,
+    STATUS_H,
+    STATUS_END_W,
+    PANEL_H,
+    MIN_TAB_H,
     LINE_H,
     GUTTER,
     CH,
     CODE_CW,
     MINIMAP_W,
     SCROLLBAR_W,
-    MIN_TABS_W,
-    MIN_SIDE_W,
-    MIN_GAME_H,
-    MIN_BELOW_H,
     UI_NONE,
+    useFoot,
 } from './config.js';
 
 /** Rects of a layout, keyed by node id. */
@@ -27,87 +28,86 @@ export type Shell = Record<string, DithrUiRect>;
 
 let fbW = 0;
 let fbH = 0;
-let laidSideW = 0;
-let laidGameH = 0;
+let laidPanelH = -1;
 let laidCodeCw = 0;
 let screen: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
-let side: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let cache: Record<string, Shell> = {};
 
-function clamp(value: number, min: number, max: number): number {
-    return Math.max(min, Math.min(value, max));
-}
-
 /**
- * The right column's width for a divider left at `want` on a screen `w`
- * pixels wide: the tabs and the column each keep their smallest width.
+ * The panel's height on a screen `h` pixels tall: none while it is shut, and
+ * no more than leaves the tab above it its smallest height.
  */
-export function sideWidth(want: number, w = sys.width()): number {
-    return clamp(Math.round(want), MIN_SIDE_W, Math.max(MIN_SIDE_W, w - MIN_TABS_W));
-}
-
-/**
- * The game panel's height for a divider left at `want` on a screen `h`
- * pixels tall: the game and console panels each keep their smallest height.
- */
-export function gameHeight(want: number, h = sys.height()): number {
-    return clamp(Math.round(want), MIN_GAME_H, Math.max(MIN_GAME_H, h - TAB_H - MIN_BELOW_H));
+function panelHeight(h: number): number {
+    if (!st.panelOpen) return 0;
+    return Math.max(0, Math.min(PANEL_H, h - TAB_H - STATUS_H - MIN_TAB_H));
 }
 
 function sync() {
     const w = sys.width();
     const h = sys.height();
-    const sideW = sideWidth(st.sideW, w);
-    const gameH = gameHeight(st.gameH, h);
-    if (
-        w !== fbW ||
-        h !== fbH ||
-        sideW !== laidSideW ||
-        gameH !== laidGameH ||
-        CODE_CW !== laidCodeCw
-    ) {
+    const panelH = panelHeight(h);
+    if (w !== fbW || h !== fbH || panelH !== laidPanelH || CODE_CW !== laidCodeCw) {
         fbW = w;
         fbH = h;
-        laidSideW = sideW;
-        laidGameH = gameH;
+        laidPanelH = panelH;
         // The code's gutter is as wide as its font's digits
         laidCodeCw = CODE_CW;
-        // The tabs on the left, the game and console column on the right
-        screen = ui.rect(0, 0, w - sideW, h);
-        side = ui.rect(w - sideW, 0, sideW, h);
+        // Every tab makes room at its foot for the panel
+        useFoot(panelH);
+        screen = ui.rect(0, 0, w, h);
         cache = {};
     }
 }
 
-/** The area the tabs use: the framebuffer left of the side column. */
+/** The whole screen: the top bar, the tab shown, and its foot. */
 export function screenRect(): DithrRect {
     sync();
     return screen;
 }
 
-/**
- * The side column on the right: its header (`head`) with Play and Stop and
- * the game's scale, the game panel (`game`), and the rest (`below`), which
- * the console panel will use.
- */
-export function sideShell(): Shell {
+/** The part of the screen the tab shown has: below the top bar, above the panel and the status bar. */
+export function bodyRect(): DithrRect {
     sync();
-    let shell = cache['#side'];
-    if (!shell) {
-        shell = ui.layout(side, {
-            dir: 'col',
-            children: [
-                { id: 'head', h: TAB_H },
-                { id: 'game', h: laidGameH },
-                { id: 'below', grow: 1 },
-            ],
-        });
-        cache['#side'] = shell;
-    }
-    return shell;
+    return { x: screen.x, y: screen.y + TAB_H, w: screen.w, h: screen.h - TAB_H - FOOT_H };
 }
 
-/** Lay out `spec()` over the tab area, reusing the result for `key`. */
+/** The panel above the status bar; no height while it is shut. */
+export function panelRect(): DithrRect {
+    sync();
+    return { x: screen.x, y: screen.y + screen.h - FOOT_H, w: screen.w, h: laidPanelH };
+}
+
+/** The right end of the status bar, which the shell draws: the rest is the tab's. */
+export function statusEnd(): DithrRect {
+    sync();
+    return {
+        x: screen.x + screen.w - STATUS_END_W,
+        y: screen.y + screen.h - STATUS_H,
+        w: STATUS_END_W,
+        h: STATUS_H,
+    };
+}
+
+/**
+ * The foot of a tab, as a node of its layout: room for the panel, then the
+ * status bar, whose left part is the tab's `footer`.
+ */
+export function footNode(): DithrUiNode {
+    return {
+        dir: 'col',
+        h: FOOT_H,
+        children: [
+            { grow: 1 },
+            {
+                dir: 'row',
+                h: STATUS_H,
+                children: [{ id: 'footer', grow: 1 }, { w: STATUS_END_W }],
+            },
+        ],
+    };
+}
+
+/** Lay out `spec()` over the screen, reusing the result for `key`. */
 export function screenLayout(key: string, spec: () => DithrUiNode): Shell {
     sync();
     let shell = cache[key];
@@ -119,21 +119,17 @@ export function screenLayout(key: string, spec: () => DithrUiNode): Shell {
 }
 
 /**
- * The frame most tabs share: the tab bar (`tabs`) on top, `body()` filling the
- * middle and a footer (`footer`) of `footH` pixels at the bottom.
+ * The frame most tabs share: the top bar (`tabs`), `body()` filling the
+ * middle, and the foot, whose status bar is the tab's `footer`.
  */
-export function tabLayout(key: string, footH: number, body: () => DithrUiNode): Shell {
+export function tabLayout(key: string, body: () => DithrUiNode): Shell {
     return screenLayout(key, () => ({
         dir: 'col',
-        children: [
-            { id: 'tabs', h: TAB_H },
-            { ...body(), grow: 1 },
-            { id: 'footer', h: footH },
-        ],
+        children: [{ id: 'tabs', h: TAB_H }, { ...body(), grow: 1 }, footNode()],
     }));
 }
 
-/** The tab bar across the top of every tab. */
+/** The top bar across every tab. */
 export function tabBar(): DithrRect {
     return screenLayout('tabbar', () => ({ dir: 'col', children: [{ id: 'tabs', h: TAB_H }] }))
         .tabs;
@@ -146,7 +142,7 @@ export function tabBar(): DithrRect {
  * bar lies over the last lines of the editing area, just above the footer.
  */
 export function codeShell(): Shell {
-    return tabLayout('code', FOOT_H, () => ({
+    return tabLayout('code', () => ({
         dir: 'col',
         children: [
             { id: 'fileTabs', h: FILE_TAB_H },
@@ -180,7 +176,7 @@ export function codeShell(): Shell {
                     },
                 ],
             },
-            { id: 'replace', position: 'absolute', left: 0, right: 0, bottom: 0, h: FOOT_H },
+            { id: 'replace', position: 'absolute', left: 0, right: 0, bottom: 0, h: STATUS_H },
         ],
     }));
 }

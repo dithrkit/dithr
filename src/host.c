@@ -344,7 +344,8 @@ prv_layout_program(dtr_host_t *host, dtr_host_program_t *prog, float px_x, float
         px_x             = 1.0f;
         px_y             = 1.0f;
     }
-    if (fit && prv_expands(prog->con)) {
+    // A panel with no room is a program not shown: its screen stays the size it was
+    if (fit && prv_expands(prog->con) && prog->view.panel.w > 0.0f && prog->view.panel.h > 0.0f) {
         (void)prv_fit_expand(host,
                              prog,
                              (int32_t)(prog->view.panel.w * px_x),
@@ -1425,6 +1426,10 @@ SDL_FRect dtr_host_set_view(dtr_host_t *host, int32_t index, SDL_FRect panel, in
         prog->view.docked = panel;
     } else {
         prog->view.panel = panel;
+        // A panel with no room is a program not shown: it does not keep the keyboard
+        if ((panel.w <= 0.0f || panel.h <= 0.0f) && host->focus == index) {
+            dtr_host_set_focus(host, DTR_HOST_MAIN);
+        }
     }
     prv_pixel_scale(host, &px_x, &px_y);
     prv_layout_program(host, prog, px_x, px_y, true);

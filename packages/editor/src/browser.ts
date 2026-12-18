@@ -1,9 +1,9 @@
 // ─── File browser ────────────────────────────────────────────────────────────
 
 import { st } from './state.js';
-import { CW, CH, FG, GUTFG, SELBG, HEADBG, HEADFG } from './config.js';
+import { CW, CH, FG, GUTFG, SELBG, HEADBG, HEADFG, textMid } from './config.js';
 import { clamp } from './helpers.js';
-import { tabBar, codeShell, screenRect } from './layout.js';
+import { codeShell, bodyRect } from './layout.js';
 import { openFile, refreshBrowser } from './buffer.js';
 
 /** A file's row: the list is in the interface's font, not the code's. */
@@ -31,7 +31,7 @@ export function updateBrowser() {
     if (ui.press('browser', edit).pressed && entry) st.brIdx = entry.row;
 
     // Mouse wheel scroll
-    const scrolled = ui.scroll('browser', screenRect(), st.brScroll, {
+    const scrolled = ui.scroll('browser', bodyRect(), st.brScroll, {
         size: rows,
         content: st.brEntries.length,
         step: 3,
@@ -63,13 +63,13 @@ export function updateBrowser() {
 
 export function drawBrowser() {
     // Header
-    const tabs = tabBar();
-    const { edit } = codeShell();
+    const { edit, fileTabs: tabs } = codeShell();
     const rows = browserRows();
     const right = edit.x + edit.w - 1;
-    gfx.rectfill(tabs.x, tabs.y, tabs.x + tabs.w - 1, tabs.y + CH - 1, HEADBG);
+    // Over the row of open files
+    gfx.rectfill(tabs.x, tabs.y, tabs.x + tabs.w - 1, tabs.y + tabs.h - 1, HEADBG);
     const hdr = `Open: /${st.brDir}  Up/Down select  Enter open  Esc cancel`;
-    gfx.print(hdr, CW, 0, HEADFG);
+    gfx.print(hdr, CW, textMid(tabs.y, tabs.h), HEADFG);
 
     const editY = edit.y;
     for (let i = 0; i < rows && st.brScroll + i < st.brEntries.length; i++) {

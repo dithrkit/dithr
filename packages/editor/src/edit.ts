@@ -3,7 +3,7 @@
 import { st } from './state.js';
 import { command } from './commands.js';
 import { LINE_H, CODE_CW, TAB } from './config.js';
-import { codeShell, editRows, screenRect } from './layout.js';
+import { codeShell, editRows, bodyRect } from './layout.js';
 import {
     codeCellUnderPointer,
     ensureVisible,
@@ -115,13 +115,17 @@ export function updateEdit() {
         st.acActive = false;
     }
 
-    // ── Undo and redo from the top bar ──
+    // ── Undo, redo and save from the top bar ──
     if (command('undo')) {
         doUndo();
         return;
     }
     if (command('redo')) {
         doRedo();
+        return;
+    }
+    if (command('save')) {
+        saveFile();
         return;
     }
 
@@ -473,7 +477,7 @@ export function updateEdit() {
     }
 
     // ── Mouse wheel ──
-    st.targetOy = ui.scroll('code', screenRect(), st.targetOy, {
+    st.targetOy = ui.scroll('code', bodyRect(), st.targetOy, {
         size: 1,
         content: st.buf.length,
         step: 3,

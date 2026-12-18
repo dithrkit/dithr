@@ -186,7 +186,10 @@ int32_t dtr_host_program_index(const dtr_host_t *host, const dtr_console_t *con)
 
 /**
  * \brief           Give a program other than the main one a panel and a scale
- * \param[in]       panel: Room for it, in the main program's pixels
+ * \param[in]       panel: Room for it, in the main program's pixels. With no
+ *                  room the program is not shown: it is not drawn, one whose
+ *                  screen expands keeps the size it has, and the keyboard goes
+ *                  back to the main program if it had it
  * \param[in]       scale: 0 to fit the panel; n > 0 for exactly n physical
  *                  pixels per program pixel, cropped to the panel
  * \return          The rectangle the program covers, in the main program's

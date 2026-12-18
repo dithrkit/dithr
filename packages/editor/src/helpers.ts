@@ -11,6 +11,7 @@ import {
     TAB_MAP,
     TAB_SFX,
     TAB_MUSIC,
+    TAB_GAME,
     CODE_CW,
     LINE_H,
 } from './config.js';
@@ -50,6 +51,10 @@ export function handleTabSwitch() {
     }
     if (key.btnp(key.NUM5)) {
         st.activeTab = TAB_MUSIC;
+        return true;
+    }
+    if (key.btnp(key.NUM6)) {
+        st.activeTab = TAB_GAME;
         return true;
     }
     return false;
