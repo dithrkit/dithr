@@ -8,7 +8,8 @@
 import { ButtonOpts, Icon, button, buttonW } from './button.js';
 import { label } from './label.js';
 import { MenuItem, menuButton } from './menu.js';
-import { charW, cutText, fill, print, textW, wrapText } from './text.js';
+import { control } from './core.js';
+import { charW, cutText, fill, print, textMid, textW, wrapText } from './text.js';
 import { size, theme } from './theme.js';
 
 /** A button in a pane's title. Its press is `<pane id>:<id>`. */
@@ -24,6 +25,14 @@ export interface PaneOpts {
     buttons?: PaneButton[];
     /** The lines of its three-dots menu, for what is done less often. */
     menu?: MenuItem[];
+    /** Buttons right of the menu's: one that folds the pane away. */
+    after?: PaneButton[];
+    /**
+     * Tabs in place of its title, for a pane that is two or more in one
+     * place, with tab `tab` chosen. The press of tab `n` is `<id>:tab:<n>`.
+     */
+    tabs?: string[];
+    tab?: number;
 }
 
 /** What a pane gives back. */
@@ -34,6 +43,10 @@ export interface PaneResult {
     pressed: string | null;
     /** The line of its menu picked this frame, or null. */
     picked: number | null;
+    /** The tab chosen: another than it was given after a press on one. */
+    tab: number;
+    /** The tab a press landed on this frame, chosen before or not; or null. */
+    tabPressed: number | null;
 }
 
 /** Three dots: the button of a pane's menu. */
@@ -56,8 +69,18 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
     let right = rect.x + rect.w - 2;
     let pressed: string | null = null;
     let picked: number | null = null;
+    let tab = opts.tab ?? 0;
+    let tabPressed: number | null = null;
 
     fill(rect, theme.panel);
+    for (const item of [...(opts.after ?? [])].reverse()) {
+        const text = item.label ?? '';
+        const wide = buttonW(text, item);
+        right -= wide;
+        const box = { x: right, y: top, w: wide, h: size.ctrl };
+        if (button(`${id}:${item.id}`, box, text, item).pressed) pressed = item.id;
+        right -= size.gap;
+    }
     if (opts.menu) {
         right -= size.ctrl;
         const more = { x: right, y: top, w: size.ctrl, h: size.ctrl };
@@ -72,11 +95,37 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
         if (button(`${id}:${item.id}`, box, text, item).pressed) pressed = item.id;
         right -= size.gap;
     }
-    label(
-        { x: rect.x + size.inner, y: rect.y, w: right - rect.x - size.inner, h: size.title },
-        title,
-        { kind: 'heading' },
-    );
+    if (opts.tabs) {
+        // The one chosen is underlined, the others are dim until the pointer is over them
+        let left = rect.x + size.inner;
+        opts.tabs.forEach((name, at) => {
+            const box = { x: left - 2, y: rect.y, w: textW(name) + 3, h: size.title };
+            const res = control(`${id}:tab:${at}`, box, { name });
+            const on = at === opts.tab;
+            if (res.pressed) {
+                tab = at;
+                tabPressed = at;
+            }
+            print(
+                name,
+                left,
+                textMid(rect.y, size.title),
+                on ? theme.text : res.hover ? theme.heading : theme.textDim,
+            );
+            if (on)
+                fill(
+                    { x: left, y: rect.y + size.title - 2, w: textW(name) - 1, h: 1 },
+                    theme.focus,
+                );
+            left += textW(name) + 2 * size.gap;
+        });
+    } else {
+        label(
+            { x: rect.x + size.inner, y: rect.y, w: right - rect.x - size.inner, h: size.title },
+            title,
+            { kind: 'heading' },
+        );
+    }
     return {
         body: {
             x: rect.x + size.inner,
@@ -86,6 +135,8 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
         },
         pressed,
         picked,
+        tab,
+        tabPressed,
     };
 }
 

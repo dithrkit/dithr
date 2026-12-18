@@ -112,6 +112,7 @@ static const char *const CART_FILES[] = {
     "later/x.txt",
     "later",
     ".dithr/unsaved-notes-b.txt",
+    ".dithr/unsaved-notes-a.txt",
     "a.json",
     "b.json",
     "level_1.json",
@@ -2166,7 +2167,7 @@ static void test_saving(void)
                       "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,\"stripH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
-                      "\"popOut\":false,\"gameWindow\":null}");
+                      "\"sideShut\":false,\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -6123,6 +6124,239 @@ static void test_files_pane(void)
 }
 
 /*
+ * The SEARCH pane, beside FILES in the code tab's left column: what is typed
+ * is looked for in every file, the matches are listed, and Enter, F3 and a
+ * press go to them. The column folds away
+ */
+static void test_search_pane(void)
+{
+    const char    *found = "(f => [f.matches, f.files.join('+'), f.error].join())"
+                           "(searchPane.searchFound())";
+    const char    *place = "[st.fname, st.cy, st.anchor ? st.anchor.x : -1, st.cx].join()";
+    dtr_console_t *con   = prv_open();
+    int            list[4];
+    int            head[4];
+    int            text[4];
+    int            line;
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_save("notes/a.txt", "glowworm one\nno\n  Glowworm two glowworm\n");
+    prv_save("notes/b.txt", "x glowworms\n");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+
+    // Ctrl+Shift+F shows the pane in the place of FILES, wider, with the keys in its field
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideTab, codeShell().files.w === config.FILES_W].join()"),
+                      "0,true");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sideTab, uikit.focus(), codeShell().files.w === config.SEARCH_W].join()"),
+        "1,search:text,true");
+    // What is typed is looked for in every file, a moment after the last key: any case
+    prv_type(con, "glowworm");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// score keeper");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "4,notes/a.txt+notes/b.txt,");
+
+    // Enter goes to the next match, through the files and round; the keys stay in the field
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,0,0,8");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,2,2,10");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,2,15,23");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/b.txt,0,2,10");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,0,0,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "search:text");
+    // ... and Shift+Enter to the one before, and F3 and Shift+F3 do the same
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/b.txt,0,2,10");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F3);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,2,15,23");
+    prv_tap(con, SDL_SCANCODE_F3);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/b.txt,0,2,10");
+    // The order of the files is as it was: stepping through them does not change it
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "4,notes/a.txt+notes/b.txt,");
+
+    // The matches in the file shown are marked in the code
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "searchPane.searchMarks().map(l => l.map(h => h.x + ':' + h.len)"
+                             ".join('+')).join()"),
+                      "0:8,,2:8+15:8,");
+
+    // The switches: the same case, a whole word, a regular expression
+    prv_click_button(con, "search:case");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "3,notes/a.txt+notes/b.txt,");
+    // ... and the keys are still the field's
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "search:text");
+    prv_click_button(con, "search:case");
+    prv_click_button(con, "search:word");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "3,notes/a.txt,");
+    prv_click_button(con, "search:word");
+    prv_click_button(con, "search:regex");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "gl.wworms?$");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "2,notes/a.txt+notes/b.txt,");
+    // What is no regular expression is said so, and Enter goes nowhere
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "glow(");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "0,,Not a regular expression");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "notes/a.txt");
+    prv_click_button(con, "search:regex");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "glowworm");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "4,notes/a.txt+notes/b.txt,");
+
+    // A press on a line of the list shows it in the code, and the keys are the code's
+    prv_area(con, "search:list", list);
+    prv_click(con, list[0] + 60, list[1] + (2 * line) + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,2,2,10");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    // ... where F3 goes on to the next
+    prv_tap(con, SDL_SCANCODE_F3);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "notes/a.txt,2,15,23");
+    // A press on a file's row folds its lines away, and another brings them back
+    prv_area(con, "search:file:1", head);
+    DTR_ASSERT_EQ_INT(head[1], list[1] + (3 * line));
+    prv_click_button(con, "search:file:0");
+    prv_frames(con, 2);
+    prv_area(con, "search:file:1", head);
+    DTR_ASSERT_EQ_INT(head[1], list[1] + line);
+    prv_click_button(con, "search:file:0");
+    prv_frames(con, 2);
+    prv_area(con, "search:file:1", head);
+    DTR_ASSERT_EQ_INT(head[1], list[1] + (3 * line));
+
+    // An open file is searched as it is in the editor, edits and all
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_type(con, "glowworm ");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, searchPane.searchFound().matches].join()"), "true,5");
+    // ... and a file made since is searched too
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('notes/c.txt', 'a glowworm')"), "true");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "6,notes/a.txt+notes/b.txt+notes/c.txt,");
+    // ... and one that is not open is read again when it changes on disk, as the host reports
+    prv_save("notes/c.txt", "none\n");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, found), "5,notes/a.txt+notes/b.txt,");
+
+    // Under the help the field takes no key, and has the keys again when the help is shut
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "search:text");
+    // A chord that is no one's leaves the keys where they are
+    prv_ctrl(con, SDL_SCANCODE_E);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "search:text");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    prv_type(con, "q");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, searchPane.searchQuery().text].join()"),
+                      "true,glowworm");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, uikit.focus()].join()"), "false,search:text");
+    // Esc gives the keys to the code, and what is looked for stays
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[String(uikit.focus()), st.sideTab, searchPane.searchQuery().text].join()"),
+        "null,1,glowworm");
+    // A press on the pane's own tab gives them back to the field
+    prv_click_button(con, "files:pane:tab:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideTab, uikit.focus()].join()"), "1,search:text");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+
+    // Ctrl+Shift+F looks for what the code has chosen
+    (void)prv_js(con, "st.cy = 1; st.anchor = { x: 0, y: 1 }; st.cx = 2; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), searchPane.searchQuery().text].join()"),
+                      "search:text,no");
+
+    // A press on FILES shows the tree again, and one on SEARCH the search with the keys
+    prv_click_button(con, "files:pane:tab:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[st.sideTab, String(uikit.focus()), "
+               "codeShell().files.w === config.FILES_W, searchPane.searchMarks()].join()"),
+        "0,null,true,");
+    prv_click_button(con, "files:pane:tab:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideTab, uikit.focus()].join()"), "1,search:text");
+
+    // Ctrl+B folds the column away to a strip, and that is kept with the editor's settings
+    prv_ctrl(con, SDL_SCANCODE_B);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sideShut, String(uikit.focus()), "
+                             "codeShell().files.w === config.SIDE_SHUT_W].join()"),
+                      "true,null,true");
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideShut\":true") != NULL);
+    // ... where the code is typed in as ever
+    prv_area(con, "codeText", text);
+    prv_click(con, text[0] + 2, text[1] + 2);
+    prv_type(con, "z");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0][0]"), "z");
+    // The arrow on the strip brings it back, and the one at its head folds it
+    prv_click_button(con, "files:pane:unfold");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideShut, st.sideTab].join()"), "false,1");
+    prv_click_button(con, "files:pane:fold");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideShut"), "true");
+    // Ctrl+Shift+E shows FILES with the keys in the tree, from wherever
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideShut, st.sideTab, uikit.focus()].join()"),
+                      "false,0,files");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_ctrl(con, SDL_SCANCODE_B);
+    prv_frames(con, 2);
+    // ... as Ctrl+O does, and Ctrl+Shift+F the search
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideShut, st.sideTab, uikit.focus()].join()"),
+                      "false,0,files");
+    prv_ctrl(con, SDL_SCANCODE_B);
+    prv_frames(con, 2);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideShut, st.sideTab, uikit.focus()].join()"),
+                      "false,1,search:text");
+    prv_close(con);
+
+    // The column opens folded if it was left so
+    prv_save(".dithr/editor.json", "{\"sideShut\":true}");
+    con = prv_open_written();
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sideShut, codeShell().files.w === config.SIDE_SHUT_W].join()"),
+        "true,true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
  * The FILES pane's + NEW and its three dots: a new file and a new name are
  * asked for in a pop-up, a copy is made at once, and a delete always asks.
  * The cart's own files keep their names
@@ -7485,6 +7719,7 @@ int main(void)
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
     DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_files_new_rename_delete);
+    DTR_RUN_TEST(test_search_pane);
     DTR_RUN_TEST(test_non_ascii_text);
     DTR_RUN_TEST(test_layer_removal_undo);
     DTR_RUN_TEST(test_save_keeps_line_endings);

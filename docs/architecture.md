@@ -448,8 +448,11 @@ The editor's screen is its shell around the tab shown
   PROBLEMS); or the game's code threw (the error, a link to the place its
   stack names first, and RESTART). The tab's label carries a green mark
   while the game plays and a red one for the last two.
-- **The code tab** (`layout.ts`'s `codeShell`) is the FILES pane, then the
-  open files' tabs over the code. The pane (`files_pane.ts`) is the
+- **The code tab** (`layout.ts`'s `codeShell`) is a left column, then the
+  open files' tabs over the code. The column (`side.ts`) is two panes with
+  one head, FILES and SEARCH as tabs in it (`st.sideTab`); it is as wide as
+  the pane it shows, and folds away to a strip (`st.sideShut`, Ctrl+B, kept
+  with the project's personal settings). The FILES pane (`files_pane.ts`) is the
   project's folders and files as a tree, without the folders tools fill
   (`node_modules`, `build`, `dist`) and names that start with a dot. It is
   read from disk a folder at a time (`dev.listFolder`) when the tab is shown,
@@ -461,11 +464,22 @@ The editor's screen is its shell around the tab shown
   project's personal settings. Ctrl+O
   gives the tree the keys (`kit.setFocus('files')`); while a control of the
   kit has them the code takes none, and a press in the code takes them back.
-  `+ NEW` and the pane's three dots make, rename, duplicate and delete files
+  `+ NEW` under the tree and the three dots at the pane's head make, rename, duplicate and delete files
   (`file_ops.ts`): a name is asked for in a pop-up, a delete in a question,
   and the cart's own files (`fixedFile`) keep their names. A file is renamed
   and copied by the engine (`dev.moveFile`, `dev.copyFile`), its bytes as
   they are, and neither is a change on disk to ask about.
+  The SEARCH pane (`search_pane.ts`) looks for its field's text in every
+  text file of the tree: an open file as the editor has it, the others as
+  on disk, read once and kept until a file changes. It searches a few
+  frames after its text, a file or the code last changed, not every frame,
+  and stops at 2000 matches. The search itself (`search_text.ts`: the
+  pattern of a query, the matches in a line, the piece of a line the list
+  shows and where it wraps) knows nothing of the editor, and
+  `tests/js/test_search_text.js` runs it. Enter in the field and F3 from
+  the code go to the next match (`stepSearch`), through the files in the
+  list's order; the matches of the file shown are marked in the code
+  (`searchMarks`) unless the find bar is open, whose own are.
   The find bar (`find.ts`) is two of the kit's text fields and its buttons,
   drawn over the tab's footer, with find over replace when both show. It
   is open (`st.findMode`) whether or not one of its fields has the keys: a
@@ -477,6 +491,7 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the code tab's FILES pane](editor-redesign/code-1.png),
 [a new file's name](editor-redesign/code-2.png),
 [the find bar](editor-redesign/code-3.png),
+[the SEARCH pane](editor-redesign/code-4.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
@@ -585,11 +600,11 @@ Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
 the file each is saved in, and writes the shared ones into `cart.json` with a
 text edit that leaves the rest of the file as it was (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                                        | Where                                                                                                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, the sheet strip's divider, the panel, the game's scale, its own window, the FILES pane's open folders | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                                                  | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                                          | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                                                           | Where                                                                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, the sheet strip's divider, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's column folded away | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the code's text size                                                                                                                     | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                                                             | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
@@ -720,7 +735,8 @@ The controls:
 - `tabs`: a tab can carry a dot for "not saved", a picture, counts of errors
   and warnings, and a cross that closes it.
 - `pane`: the `panel` colour, a title, buttons at the right of the title and
-  a three-dots menu; it gives back the rect for what goes inside. `formRow`
+  a three-dots menu; it gives back the rect for what goes inside. With
+  `tabs` its title is tabs, for two panes in one place. `formRow`
   draws a label and gives the rect of its control; `heading` stands over a
   group of rows. `emptyState` is the line a pane shows when it has nothing to
   show, with at most one button.

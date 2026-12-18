@@ -36,6 +36,8 @@ import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
 import { conflictOpen } from "../../packages/editor/src/save.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
+import { codeShell } from "../../packages/editor/src/layout.js";
+import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
@@ -88,6 +90,8 @@ Object.assign(globalThis, {
     problems,
     game,
     filesPane,
+    searchPane,
+    codeShell,
     consoleEntries,
     consoleFollows,
     conflictOpen,

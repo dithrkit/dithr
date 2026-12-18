@@ -444,7 +444,7 @@ Jake settled these on 2026-12-18, after the Code step's first pull requests:
 6. **Authors can delete and move any file, and folders**, and the editor
    says what that breaks. It is new work, done after the editing tabs.
 
-Proposed with those three, and settled when the owner approves this change:
+Settled with those three, when the owner approved that change:
 
 - Finding in one file moves into SEARCH too. There is one search, of every
   file, with the file shown listed first; Ctrl+F and Ctrl+Shift+F both show

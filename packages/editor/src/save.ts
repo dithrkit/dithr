@@ -250,6 +250,7 @@ function prefsJson(): string {
         mapZoom: st.mapZoom,
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
         filesOpen: st.filesOpen,
+        sideShut: st.sideShut,
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
@@ -310,6 +311,7 @@ export function loadPrefs(): void {
                 .slice(0, FILES_OPEN_MAX)
                 .sort();
         }
+        if (typeof prefs.sideShut === 'boolean') st.sideShut = prefs.sideShut;
         // Where the game's window was, before it is opened
         const win = prefs.gameWindow;
         if (
