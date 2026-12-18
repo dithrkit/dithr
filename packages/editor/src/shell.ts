@@ -53,8 +53,8 @@ export function drawTopBar(): void {
     const bar = tabBar();
     const top = bar.y + ((bar.h - kit.size.ctrl) >> 1);
     const asking = questionOpen();
-    // A screen or a question over the editor: the tab shown takes no command
-    const covered = st.settingsOpen || st.helpOverlay || asking;
+    // The help or a question over the editor: the tab shown takes no command
+    const covered = st.helpOverlay || asking;
     const dirty = unsaved();
     // SAVE saves the file shown, of the code tab's files
     const canSave = st.activeTab === TAB_CODE ? st.dirty : dirty[st.activeTab];
@@ -71,7 +71,7 @@ export function drawTopBar(): void {
     const tabsRect = { x: bar.x, y: bar.y, w: kit.tabsW(items), h: bar.h };
     const picked = kit.tabs('tab', tabsRect, items, st.activeTab, {
         bar: true,
-        disabled: st.settingsOpen || asking,
+        disabled: asking,
     });
     if (picked.changed) showTab(picked.value);
 
@@ -119,11 +119,10 @@ export function drawTopBar(): void {
         key: 'F1',
         tip: 'The keys of this tab',
         on: st.helpOverlay,
-        disabled: st.settingsOpen || asking,
+        disabled: asking,
     });
     const settings = kit.button('settings', setRect, 'SETTINGS', {
         key: `${MOD_NAME}+,`,
-        on: st.settingsOpen,
         disabled: asking,
     });
     if (help.pressed) st.helpOverlay = !st.helpOverlay;

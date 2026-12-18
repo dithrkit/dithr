@@ -88,8 +88,8 @@ export function drawPanel(): void {
     const head = { x: rect.x, y: rect.y, w: rect.w, h: kit.size.title };
     const body = { x: rect.x, y: rect.y + head.h, w: rect.w, h: rect.h - head.h };
     const top = head.y + ((head.h - kit.size.ctrl) >> 1);
-    // A question or the settings have the editor: the panel is only drawn
-    const disabled = questionOpen() || st.settingsOpen;
+    // A question has the editor: the panel is only drawn
+    const disabled = questionOpen();
 
     if (rect.h < head.h) return;
     kit.fill(head, kit.theme.panel);
@@ -192,7 +192,7 @@ function drawCounts(rect: DithrRect, disabled: boolean): void {
 /** Draw the right end of the status bar: the counts of problems, and the PANEL button. */
 export function drawPanelButton(): void {
     const end = statusEnd();
-    const disabled = questionOpen() || st.settingsOpen;
+    const disabled = questionOpen();
     const rect = {
         x: end.x + end.w - STATUS_END_W + 4,
         y: end.y + ((end.h - kit.size.ctrl) >> 1),

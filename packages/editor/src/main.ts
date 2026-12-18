@@ -90,7 +90,7 @@ function onTextInput(ch: string) {
     if (st.activeTab !== TAB_CODE) return;
     // The tree of files, or another of the kit's controls, has the keys
     if (kit.hasKeys()) return;
-    // Nothing is typed under the settings screen or the help
+    // Nothing is typed under the settings page or the help
     if (st.settingsOpen || st.helpOverlay) return;
     // A question is answered with a key: what is typed under it is not for the code
     if (conflictOpen() || newColorsOpen() || closeAskOpen()) return;
@@ -472,7 +472,7 @@ function updateEditor(dt: number): void {
 
     // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
     if (updateSettingsKeys()) return;
-    // The settings screen (Ctrl+,) takes the keyboard while it is open
+    // The settings page (Ctrl+,) takes the keyboard while it is open
     if (updateSettingsScreen()) return;
 
     // The panel opens and shuts on every tab (Ctrl+J)
@@ -548,13 +548,10 @@ function updateEditor(dt: number): void {
     else updateEdit();
 }
 
-function drawEditorScreen(): void {
-    const covered = st.helpOverlay || st.settingsOpen || questionOpen();
+/** Draw the tab shown and the shell round it. */
+function drawTabScreen(): void {
+    const covered = st.helpOverlay || questionOpen();
 
-    gfx.cls(BG);
-    // A command of the top bar that no update took is dropped: a prompt had the keys
-    clearCommand();
-    kit.begin();
     if (st.activeTab === TAB_GAME) {
         drawGameTab(covered);
     } else if (st.activeTab === TAB_SPRITES) {
@@ -580,7 +577,20 @@ function drawEditorScreen(): void {
     // The tip of the tab's tool button under the pointer
     drawToolTip();
     if (st.helpOverlay) drawHelpOverlay();
-    if (st.settingsOpen) drawSettingsScreen();
+}
+
+function drawEditorScreen(): void {
+    gfx.cls(BG);
+    // A command of the top bar that no update took is dropped: a prompt had the keys
+    clearCommand();
+    kit.begin();
+    // The settings have the whole window
+    if (st.settingsOpen) {
+        hideGame();
+        drawSettingsScreen();
+    } else {
+        drawTabScreen();
+    }
     if (closeAskOpen()) drawCloseAsk();
     else if (conflictOpen()) drawConflict();
     else if (newColorsOpen()) drawNewColors();

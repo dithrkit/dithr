@@ -370,7 +370,7 @@ reference.
 | `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use              |
 | `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                     |
-| `dev.settingsPath()`                 | Where that file is, for the settings screen to show                                                 |
+| `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                   |
 
 ### The editor's screen follows the window
 
@@ -588,12 +588,14 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the Music tab playing](editor-redesign/music-1.png),
 [a loop, a silent end and a muted channel on it](editor-redesign/music-2.png),
 [its SONG folded away](editor-redesign/music-3.png),
+[the settings page](editor-redesign/settings-1.png),
+[a change it could not make](editor-redesign/settings-2.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
 
 The host only learns the rect the game has, through `dev.gameView`. On every
-other tab, and while help or the settings lie over the GAME tab, the editor
+other tab, and while help lies over the GAME tab or the settings page is open, the editor
 gives it an empty rect, because the host draws the game over everything of
 the editor's. With an empty rect the host draws no game, leaves the size of
 an expanding game's screen as it is, and gives the editor the keyboard if the
@@ -651,7 +653,7 @@ dropped.
   ignored with a note in the console while it is on its tab, as only
   the editor owns that window. In its own window they change that window.
 - **Its own window.** POP OUT on the GAME tab's bar, or the settings
-  screen, calls `dev.popOut(true)`; DOCK, or closing the window, brings the
+  page, calls `dev.popOut(true)`; DOCK, or closing the window, brings the
   game back and shows its tab. While it is out the tab says where the game
   is, and its scale still sets the scale the window shows the game at.
 
@@ -692,9 +694,12 @@ sheet as hex. Code is written on Ctrl+S; `dithrkit dev` rebuilds it and the
 game reloads it. Undo stays in memory for the session.
 
 The editor keeps its settings in three places (`packages/editor/src/settings.ts`).
-Its settings screen (Ctrl+,, `settings_screen.ts`) lists them by place, with
-the file each is saved in, and writes the shared ones into `cart.json` with a
-text edit that leaves the rest of the file as it was (`json_edit.ts`):
+Its settings page (Ctrl+,, `settings_screen.ts`) has the whole window: while it
+is open neither the tab nor the shell is drawn, and only a question lies over
+it. It is a list of groups with a pane each, and says beside each setting whom
+it is for and at its foot which file that is. It writes the shared ones into
+`cart.json` with a text edit that leaves the rest of the file as it was
+(`json_edit.ts`):
 
 | Whose                   | Settings                                                                                                                                                                                                                                                                                           | Where                                                                                                                                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

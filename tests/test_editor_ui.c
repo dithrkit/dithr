@@ -1699,7 +1699,8 @@ static void test_settings_screen(void)
     dtr_console_t    *con      = prv_open();
     int               rect[4];
 
-    // Ctrl+, opens and closes it, as does SETTINGS at the right of the tab bar
+    // Ctrl+, opens and closes it. SETTINGS at the right of the top bar opens it
+    // too, and it fills the window: the top bar is not drawn, nor the tab
     prv_ctrl(con, SDL_SCANCODE_COMMA);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
     prv_ctrl(con, SDL_SCANCODE_COMMA);
@@ -1707,6 +1708,14 @@ static void test_settings_screen(void)
     prv_area(con, "settings", rect);
     prv_click(con, rect[0] + 2, rect[1] + 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+
+    // The cross at its right closes it, and what it says is not from before
+    (void)prv_js(con, "st.msg = 'From the tab'; st.msgT = 3; 0");
+    prv_click_button(con, "settings:close");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
+    prv_frames(con, 1);
+    prv_click_button(con, "settings");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.settingsOpen, st.msg].join()"), "true,");
 
     // While it is open, nothing is typed into the code and the tabs stay
     prv_type(con, "zz");
@@ -1722,6 +1731,7 @@ static void test_settings_screen(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "4");
 
     // Right on the indent writes it into cart.json, and nothing else changes there
+    (void)prv_js(con, "st.settingsRow = 1; 0");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH_3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[settings.indentSetting(), st.msg].join()"),
@@ -1744,16 +1754,26 @@ static void test_settings_screen(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[settings.indentSetting(), st.buf[3]].join()"),
                       "2,  \"editor\": { \"indent\": 2 }");
 
-    // A click on < or > changes a setting: the code text size, the game panel's scale
-    prv_area(con, "settingsMore1", rect);
-    prv_click(con, rect[0] + 2, rect[1] + 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, st.settingsRow].join()"), "md,1");
-    prv_area(con, "settingsLess1", rect);
-    prv_click(con, rect[0] + 2, rect[1] + 2);
+    // A press on a value chooses it, and its row for the keys: the code's text
+    // size, the game's scale
+    prv_click_button(con, "settings:0:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, st.settingsRow].join()"), "md,0");
+    prv_click_button(con, "settings:0:1");
     DTR_ASSERT_EQ_STR(prv_js(con, "config.CODE_FONT"), "sm");
-    prv_area(con, "settingsMore2", rect);
-    prv_click(con, rect[0] + 2, rect[1] + 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameScale"), "1");
+    prv_click_button(con, "settings:2:3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.gameScale, st.settingsRow].join()"), "3,2");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.gameScale"), "2");
+    // So does one on its name, which changes nothing
+    prv_area(con, "settings:row:1", rect);
+    prv_click(con, rect[0] + 4, rect[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.settingsRow, settings.indentSetting()].join()"), "1,2");
+
+    // The indent goes into cart.json from a press as it does from the keys
+    prv_click_button(con, "settings:1:3");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"editor\": { \"indent\": 4 }") != NULL);
+    prv_click_button(con, "settings:1:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.settingsRow, settings.indentSetting()].join()"), "1,2");
 
     // With no host to take it, a scale that cannot be chosen is still refused
     DTR_ASSERT_EQ_STR(
@@ -1762,8 +1782,7 @@ static void test_settings_screen(void)
                " catch (e) { return e.name } }).join() + ',' + dev.uiScale(1.5)"),
         "RangeError,RangeError,RangeError,RangeError,1");
     // The UI scale goes as far as the window shows: 1x in 960x500
-    prv_tap(con, SDL_SCANCODE_UP);
-    prv_tap(con, SDL_SCANCODE_UP);
+    (void)prv_js(con, "st.settingsRow = 4; 0");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_RIGHT);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "1");
@@ -1771,7 +1790,9 @@ static void test_settings_screen(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "0");
 
     // The open files' tabs do not switch under it either
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_area(con, "file:0", rect);
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
     prv_click(con, rect[0] + 2, rect[1] + 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.fileIdx"), "1");
 
@@ -1781,11 +1802,9 @@ static void test_settings_screen(void)
                  "dev.fileChanges = () => changes.splice(0); 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.settingsOpen].join()"), "true,true");
-    prv_area(con, "settingsMore4", rect);
-    prv_click(con, rect[0] + 2, rect[1] + 2);
+    prv_click_button(con, "settings:1:4");
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.indentSetting()"), "2");
-    prv_area(con, "settings", rect);
-    prv_click(con, rect[0] + 2, rect[1] + 2);
+    prv_click_button(con, "settings:close");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
     prv_tap(con, SDL_SCANCODE_K);
     DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "false");
@@ -2026,7 +2045,7 @@ static void test_play_edit_and_stop(void)
     prv_host_click(host, "gamePlay");
     DTR_ASSERT_NULL(dtr_host_game(host));
 
-    // F5 under the settings screen closes it: the game is seen, and has the keyboard
+    // F5 under the settings page closes it: the game is seen, and has the keyboard
     prv_host_click(host, "tab:0");
     prv_host_click(host, "settings");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "0,true");
@@ -3120,7 +3139,7 @@ static void test_editor_settings(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.indentSetting(), st.msg].join()"),
                       "4,Saved cart.json");
 
-    // The settings screen shows where the file is
+    // The settings page shows where the file is
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.settingsPath()"), EDITOR_UI_SETTINGS_DIR "/editor.json");
 
     // No settings file yet: nothing is written until a setting changes
@@ -3421,7 +3440,7 @@ static void test_game_pop_out(void)
     DTR_ASSERT_NULL(prog->window);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The game is on the GAME tab");
 
-    // The settings screen chooses it too
+    // The settings page chooses it too
     dtr_host_set_focus(host, DTR_HOST_MAIN);
     prv_host_ctrl(host, SDL_SCANCODE_COMMA, false);
     (void)prv_js(editor, "st.settingsRow = 3; 0");
@@ -6221,6 +6240,8 @@ static void test_top_bar_buttons(void)
                            "for (let x = 0; x < 8; x++) n += map.get(x, y, 0) ? 1 : 0; return n; })()";
     int            area[4];
     int            btn[4];
+    int            code[4];
+    int            undo[4];
 
     // The code tab: a letter typed is undone and redone
     prv_frames(con, 2);
@@ -6294,17 +6315,19 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
 
-    // The settings screen is over the bar: its buttons take no press
+    // The settings page has the whole window: where the buttons of the bar and
+    // the tabs were takes no press
+    prv_area(con, "top:undo", undo);
+    prv_area(con, "tab:0", code);
     prv_click_button(con, "settings");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
-    prv_click_button(con, "top:undo");
+    prv_click(con, undo[0] + 2, undo[1] + 2);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
-    // ...and the tabs none; SETTINGS closes the screen again
-    prv_click_button(con, "tab:0");
+    prv_click(con, code[0] + 2, code[1] + 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
-    prv_click_button(con, "settings");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
 
     // The GAME tab has nothing to undo or to save

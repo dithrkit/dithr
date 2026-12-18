@@ -130,7 +130,7 @@ the operating system's user settings, beside the games' saves:
 | Linux   | `~/.local/share/dithr/editor.json`                |
 
 Settings shared with the project go in the `editor` section of `cart.json`,
-which exports leave out. The editor's settings screen (Ctrl+,, or Cmd+, on
+which exports leave out. The editor's settings page (Ctrl+,, or Cmd+, on
 macOS) changes them all, and shows where each is kept. `dithrkit run` and
 exports use `dithr`, the player runtime, which has no editor or hot reload.
 
