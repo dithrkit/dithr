@@ -302,7 +302,25 @@
       everyone on the project. The foot lists the file each of those is kept
       in. With UI scale on AUTO the page says what it comes to. The arrow
       keys work as they did, and the cross, `Esc` or `Ctrl+,` closes it.
-    - Help covers the tab only: the top bar and the status bar stay.
+    - **Each function key has a second key**, and both always work: `Ctrl+R`
+      plays and `Ctrl+.` stops (`F5`, `Shift+F5`), `Ctrl+?` is `F1`, and
+      `Alt+Down` and `Alt+Up` go to the next problem and the one before (`F8`,
+      `Shift+F8`). Tips name both. On a Mac, Ctrl is Cmd.
+    - **`F2` or a double-click renames** on every tab that has something with a
+      name. `F2` in the code renames the file shown, or what is lit in FILES,
+      and a double-click on a row of FILES renames it. `Ctrl+D` duplicates the
+      layer on the map tab, and the file while FILES has the keys; in the code
+      it copies the line, as before. (On the Music tab a double-click on a
+      sound still shows it on the SFX tab.)
+    - **The list of keys (`F1`) is made from the buttons themselves**, so it
+      and the tips say the same. The keys of every tab are in a box at the
+      left, the keys of the tab shown beside it, and the list scrolls where
+      the panel leaves it too little room. It covers the tab only: the top bar
+      and the status bar stay.
+    - The list of completions (`Ctrl+Space`) stays until a name is taken or
+      the caret moves. It closed again at once, before it could be seen.
+    - On the map tab, the keys that change or add a layer wait while a stroke
+      is drawn: the rest of the stroke went to the other layer.
     - The dividers of the right column are gone. Where they were left
       (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or
       written.

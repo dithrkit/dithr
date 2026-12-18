@@ -9,6 +9,7 @@
 
 import { Changed } from './button.js';
 import {
+    arrowsGone,
     ControlOpts,
     blocked,
     clipPop,
@@ -118,8 +119,8 @@ export function list(
 
     if (focus() === id && !opts.disabled && !blocked()) {
         const page = Math.max(1, Math.floor(view.h / rowH) - 1);
-        if (key.btnr(key.UP)) next--;
-        if (key.btnr(key.DOWN)) next++;
+        if (key.btnr(key.UP) && !arrowsGone()) next--;
+        if (key.btnr(key.DOWN) && !arrowsGone()) next++;
         if (key.btnr(key.PAGEUP)) next -= page;
         if (key.btnr(key.PAGEDOWN)) next += page;
         if (key.btnp(key.HOME)) next = 0;

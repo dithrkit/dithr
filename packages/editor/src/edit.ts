@@ -92,11 +92,20 @@ export function scrollCode(): void {
     }).pos;
 }
 
+/** Where the caret was, and in what, when the completions opened: they close when that changes. */
+let acAt = '';
+
+/** The file, the caret and the text of its line. */
+function caretAt(): string {
+    return [st.fname, st.cy, st.cx, st.buf[st.cy]].join('\n');
+}
+
 export function updateEdit() {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
     // ── Autocomplete popup handling ──
+    if (st.acActive && caretAt() !== acAt) st.acActive = false;
     if (st.acActive) {
         if (key.btnp(key.ESCAPE)) {
             st.acActive = false;
@@ -123,8 +132,6 @@ export function updateEdit() {
             resetBlink();
             return;
         }
-        // Any other key dismisses autocomplete
-        st.acActive = false;
     }
 
     // ── Undo, redo and save from the top bar ──
@@ -295,6 +302,7 @@ export function updateEdit() {
                 }
                 if (items.length > 0) {
                     st.acActive = true;
+                    acAt = caretAt();
                     st.acItems = items;
                     st.acIdx = 0;
                     st.acPrefix = prefix;

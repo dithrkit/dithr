@@ -193,7 +193,14 @@ function drawControls(body: DithrRect, disabled: boolean): void {
         'sprAnimFps',
         { x: row.x, y: top, w: kit.stepperW(digits), h: high },
         st.sprAnimFps,
-        { min: 1, max: FPS_MAX, name: 'Frames a second', key: '[ and ]', disabled },
+        {
+            min: 1,
+            max: FPS_MAX,
+            name: 'Frames a second',
+            key: '[ and ]',
+            does: 'Frames slower · faster',
+            disabled,
+        },
     );
     if (fps.changed) st.sprAnimFps = fps.value;
 
@@ -203,6 +210,7 @@ function drawControls(body: DithrRect, disabled: boolean): void {
         kind: st.sprAnimPlay ? 'danger' : 'accent',
         icon: st.sprAnimPlay ? ICONS.stop : ICONS.play,
         key: 'Space',
+        does: 'Play the animation, or stop it',
         tip: st.sprAnimPlay ? 'Stop the animation' : 'Play the frames in PREVIEW',
         disabled,
     };

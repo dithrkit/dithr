@@ -28,7 +28,16 @@ import { keptFor, openFile, pushUndo, selOrdered } from './buffer.js';
 import { askFirst } from './file_ops.js';
 import { readText, writeStamp } from './fileio.js';
 import { filesStamp, projectFiles } from './files_pane.js';
-import { MOD_NAME, clamp, ensureVisible, modKey, resetBlink, snapCol, status } from './helpers.js';
+import {
+    IS_MAC,
+    MOD_NAME,
+    clamp,
+    ensureVisible,
+    modKey,
+    resetBlink,
+    snapCol,
+    status,
+} from './helpers.js';
 import {
     Change,
     ChangeMark,
@@ -709,7 +718,9 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
         kit.button('search:more', { x: body.x, y: top, w: high, h: high }, '', {
             icon: replaceOpen ? LESS_ICON : MORE_ICON,
             name: replaceOpen ? 'Hide replace' : 'Replace',
-            key: `${MOD_NAME}+H`,
+            // Cmd+H hides the window on a Mac
+            key: IS_MAC ? 'Cmd+Alt+F' : `${MOD_NAME}+H`,
+            does: 'Search and replace',
             disabled,
         }).pressed
     ) {
@@ -772,6 +783,7 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
         const all = kit.button('search:all', { x, y: top, w: allW, h: high }, 'ALL', {
             tip: 'Replace every match in every file',
             key: `${MOD_NAME}+Enter`,
+            does: 'Replace every match in every file',
             disabled: disabled || !query.text || error !== '',
         });
         // With Mod a field is given no key, Enter among them

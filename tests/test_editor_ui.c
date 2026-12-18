@@ -3866,6 +3866,35 @@ static void test_problems(void)
     DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,0");
     prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemAt()"), "3");
+    // Alt+Up and Alt+Down do the same, once for as long as they are held, and
+    // move neither the caret of the code nor the row of the tree
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_key(con, SDL_SCANCODE_UP, true);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
+    // ... nor when Alt comes up first
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
+    prv_key(con, SDL_SCANCODE_UP, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_UP);
+    (void)prv_js(con, "st.cx = 9; 0");
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_key(con, SDL_SCANCODE_DOWN, true);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "files");
+    prv_key(con, SDL_SCANCODE_DOWN, false);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,3");
     // A pop-up has the keys: F8 is not asked about under it
     prv_ctrl(con, SDL_SCANCODE_G);
     prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
@@ -10679,6 +10708,353 @@ static void test_uikit_second_set(void)
     DTR_PASS();
 }
 
+// What a line of the list of keys says the keys do, with Cmd as Ctrl: "<box>: <what>", or "none"
+static const char *prv_help_line(dtr_console_t *con, const char *keys)
+{
+    char code[512];
+
+    snprintf(code,
+             sizeof(code),
+             "(() => { for (const box of help.helpShown()) for (const [keys, what] of box.lines) "
+             "if (keys.replace(/Cmd/g, 'Ctrl') === '%s') return box.title + ': ' + what; "
+             "return 'none'; })()",
+             keys);
+    return prv_js(con, code);
+}
+
+/*
+ * The list of keys: what the controls of the tab declare, with the keys that
+ * have none. It is drawn whole, scrolls where the panel leaves it too little
+ * room, and what lies under it takes no press and no wheel.
+ */
+static void test_help_lists_the_keys(void)
+{
+    dtr_console_t *con = prv_open();
+    int            rect[4];
+    char           code[128];
+
+    // The map tab makes a map where there is none, but not under the list. A control's
+    // place is known once it has been asked about, which it is not under the list
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_1);
+
+    // The second key opens it and shuts it
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_SLASH);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.buf[0]].join()"), "true,// score keeper");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_SLASH);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.buf[0]].join()"), "false,// score keeper");
+    // ... and without Shift the key is the code's
+    prv_ctrl(con, SDL_SCANCODE_SLASH);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, st.buf[0]].join()"), "false,score keeper");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // A key is on a tab's list once, and every box has lines
+    prv_tap(con, SDL_SCANCODE_F1);
+    for (int tab = 0; tab < 6; ++tab) {
+        snprintf(code, sizeof(code), "tab:%d", tab);
+        prv_click_button(con, code);
+        prv_frames(con, 1);
+        snprintf(code, sizeof(code), "%d,EVERY TAB,true", tab);
+        DTR_ASSERT_EQ_STR(
+            prv_js(con,
+                   "(() => { const boxes = help.helpShown(); return [st.activeTab, boxes[0].title, "
+                   "boxes.every((box) => box.lines.length > 0 && new Set(box.lines.map("
+                   "([keys]) => keys)).size === box.lines.length)].join(); })()"),
+            code);
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "F5 \xC2\xB7 Ctrl+R"),
+                          "EVERY TAB: Save, and play from the start");
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "Shift+F5 \xC2\xB7 Ctrl+."),
+                          "EVERY TAB: Stop the game");
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "F1 \xC2\xB7 Ctrl+?"),
+                          "EVERY TAB: The keys of this tab");
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 6"), "EVERY TAB: Go to a tab");
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1"), "none");
+    }
+    // On the GAME tab F5 has a line for each: what it does in the editor, and in the game
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F5"), "WHILE THE GAME HAS THE KEYS: Load its code again");
+
+    // What a button, a button of the rail and a line of a menu declare
+    prv_click_button(con, "tab:0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "1:CODE: Rename the file, or what is lit in FILES");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Space"), "WRITING: Complete a name");
+    prv_click_button(con, "tab:1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "B"), "2:SPRITES: Pen");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "M"), "2:SPRITES: The next block size");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Space"), "2:SPRITES: Play the animation, or stop it");
+    prv_click_button(con, "tab:2");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "3:MAP: Rename the layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+O"), "3:MAP: A new object layer");
+    // A key of a control that is not on screen is listed all the same
+    prv_click_button(con, "tab:4");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "5:MUSIC: The cell's sound on the SFX tab");
+    (void)prv_js(con, "st.musPatterns[0].ch[0] = 1; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "5:MUSIC: The cell's sound on the SFX tab");
+
+    // With room for all of it the list stays; under the open panel it scrolls
+    prv_click_button(con, "tab:3");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "0");
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 250; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "12");
+    prv_tap(con, SDL_SCANCODE_END);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys') > 12"), "true");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "0");
+    // ... with the wheel too, wherever the pointer is: the list of sounds under it stays
+    prv_area(con, "sfxList", rect);
+    prv_move(con, rect[0] + 10, rect[1] + 10);
+    prv_frames(con, 1);
+    prv_wheel(con, -1.0f);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[uikit.scrollPos('helpKeys'), uikit.scrollPos('sfxList')].join()"), "36,0");
+    // Another tab's list starts at its top
+    prv_click_button(con, "tab:2");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "0");
+    (void)prv_js(con, "st.panelOpen = false; 0");
+    prv_frames(con, 2);
+
+    // The keys of a pane that is folded away work, and are listed
+    (void)prv_js(con, "st.mapSideShut = true; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "3:MAP: Rename the layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+R"), "3:MAP: Name and size of the map");
+    (void)prv_js(con, "st.mapSideShut = false; 0");
+    // A channel that is silent does not give M a second line
+    (void)prv_js(con, "st.musMute[1] = true; 0");
+    prv_click_button(con, "tab:4");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "help.helpShown().flatMap((box) => box.lines)"
+                             ".filter(([keys]) => keys === 'M').length"),
+                      "1");
+    prv_click_button(con, "tab:2");
+    prv_frames(con, 1);
+
+    // A menu under the list does not open, and one that was open is shut
+    prv_area(con, "mapLayers:more", rect);
+    prv_click(con, rect[0] + 5, rect[1] + 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    prv_click_button(con, "mapLayers:more");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, uikit.overlayOpen()].join()"), "true,false");
+
+    // The Esc that shuts the list is not for the name being typed, which has no tip under it
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_type(con, "jump");
+    prv_move(con, 900, 480);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, String(uikit.tipShown())].join()"),
+                      "true,null");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_type(con, "y");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, sfxData.sfxNames[0]].join()"), "false,jumpy");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * F2, and a double press on a row, rename on the code tab and the map tab as
+ * they do on the others, and Ctrl+D duplicates what F2 renames.
+ */
+static void test_rename_and_duplicate_keys(void)
+{
+    dtr_console_t *con = prv_open();
+    const char    *asked =
+        "[fileOps.fileOpOpen(), fileOps.fileOpPath(), st.fname, st.buf.length].join()";
+    int pos[2];
+    int rect[4];
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    prv_save("notes/a.txt", "one\n");
+    (void)prv_js(con, "filesPane.filesChanged(); st.filesOpen = ['notes']; 0");
+    prv_frames(con, 2);
+
+    // In the code F2 renames the file shown, whether FILES is there or not
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, asked), "true,src/main.ts,src/main.ts,10");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_ctrl(con, SDL_SCANCODE_B);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, asked), "true,src/main.ts,src/main.ts,10");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_ctrl(con, SDL_SCANCODE_B);
+    prv_frames(con, 1);
+
+    // The second press of a double one renames the row
+    prv_click_file(con, "notes/a.txt");
+    prv_file_row(con, "notes/a.txt", pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_press_nth(con, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, asked), "true,notes/a.txt,notes/a.txt,2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    // ... a folder too, which stays as the first press left it, and F2 then means it
+    prv_click_file(con, "notes");
+    prv_press_nth(con, 1);
+    prv_file_row(con, "notes", pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_press_nth(con, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, asked), "true,notes,notes/a.txt,2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.filesOpen.includes('notes')"), "true");
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, asked), "true,notes,notes/a.txt,2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    // ... but not cart.json, which has one name
+    prv_click_file(con, "cart.json");
+    prv_file_row(con, "cart.json", pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_press_nth(con, 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fileOps.fileOpOpen(), st.fname].join()"), "false,cart.json");
+
+    // Ctrl+D copies the line in the code, and the file in the tree
+    prv_click_file(con, "notes/a.txt");
+    prv_ctrl(con, SDL_SCANCODE_D);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('+')"), "one+one+");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_D);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname, st.buf.join('+')].join()"), "notes/a-copy.txt,one+");
+
+    // On the map, the layer
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "map.set(2, 2, 5, 0); 0");
+    prv_ctrl(con, SDL_SCANCODE_D);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.layers().length, map.get(2, 2, 1)].join()"), "2,5");
+    // ... not while a stroke goes on, which stays on its layer
+    prv_area(con, "mapView", rect);
+    prv_move(con, rect[0] + 100, rect[1] + 100);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_D);
+    prv_tap(con, SDL_SCANCODE_LEFTBRACKET);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.layers().length, st.mapLayer].join()"), "2,1");
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    // ... and a map with as many as it can have says so
+    (void)prv_js(con, "while (map.addLayer('x') >= 0); 0");
+    prv_ctrl(con, SDL_SCANCODE_D);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg.startsWith('A map has at most')"), "true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Ctrl+Space lists the names that go on from what is typed, until one is taken or the caret moves
+static void test_code_completion(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "st.cy = 2; st.cx = 0; 0");
+    prv_type(con, "sc");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 10);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.acItems.join('+')].join()"), "true,score");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.buf[2], st.cx].join()"), "false,score,5");
+
+    prv_type(con, " res");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.acItems.join('+')].join()"), "true,resetScore");
+    prv_type(con, "t");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.buf[2]].join()"), "false,score rest");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * Ctrl+R plays and Ctrl+. stops, as F5 and Shift+F5 do. With Shift they are
+ * not the game's: Ctrl+Shift+R is the map's.
+ */
+static void test_second_play_keys(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
+    prv_host_ctrl(host, SDL_SCANCODE_R, true);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "tabAsk.tabAskOpen()"), "true");
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+
+    // Ctrl with Alt is AltGr, which types
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RALT, 0);
+    prv_host_ctrl(host, SDL_SCANCODE_R, false);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_RALT, 0);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    prv_host_ctrl(host, SDL_SCANCODE_R, false);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_INT(host->focus, host->game);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+
+    // On another tab, where the editor has the keys. The keys do nothing else there
+    prv_host_click(host, "tab:0");
+    prv_host_ctrl(host, SDL_SCANCODE_PERIOD, true);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    prv_host_ctrl(host, SDL_SCANCODE_PERIOD, false);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.buf[0], st.dirty].join()"),
+                      "0,// score keeper,false");
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -10717,6 +11093,10 @@ int main(void)
     DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);
+    DTR_RUN_TEST(test_help_lists_the_keys);
+    DTR_RUN_TEST(test_rename_and_duplicate_keys);
+    DTR_RUN_TEST(test_second_play_keys);
+    DTR_RUN_TEST(test_code_completion);
     DTR_RUN_TEST(test_cart_json_edit);
     DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_play_edit_and_stop);

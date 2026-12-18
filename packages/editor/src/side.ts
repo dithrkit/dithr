@@ -8,6 +8,9 @@ import { st } from './state.js';
 import { MOD_NAME } from './helpers.js';
 import * as kit from './uikit/index.js';
 
+/** What Mod+B does, for the list of keys. */
+const FOLD_DOES = 'Hide FILES and SEARCH, or show them';
+
 /** The panes of the column, as `st.sideTab` numbers them. */
 export const SIDE_FILES = 0;
 export const SIDE_SEARCH = 1;
@@ -61,9 +64,18 @@ export function sideHead(
     const head = kit.pane('files:pane', rect, '', {
         tabs: ['FILES', 'SEARCH'],
         tab: st.sideTab,
-        // No menu under the help or a question
-        menu: disabled ? undefined : menu,
-        after: [{ id: 'fold', icon: FOLD_ICON, name: 'Hide', key: `${MOD_NAME}+B`, disabled }],
+        menu,
+        disabled,
+        after: [
+            {
+                id: 'fold',
+                icon: FOLD_ICON,
+                name: 'Hide',
+                key: `${MOD_NAME}+B`,
+                does: FOLD_DOES,
+                disabled,
+            },
+        ],
     });
     let left = false;
 
@@ -96,6 +108,7 @@ export function drawSideShut(rect: DithrRect, disabled: boolean): void {
             icon: UNFOLD_ICON,
             name: 'Files and search',
             key: `${MOD_NAME}+B`,
+            does: FOLD_DOES,
             disabled,
         }).pressed
     ) {

@@ -103,6 +103,11 @@ export function fileOpText(): string {
     return op.kind === 'delete' || op.kind === 'confirm' ? op.text : op.note;
 }
 
+/** The file or the folder the question is about, or an empty text. For tests. */
+export function fileOpPath(): string {
+    return op !== null && 'path' in op ? op.path : '';
+}
+
 /** Drop the question, as when its tab is left. */
 export function cancelFileOp(): void {
     op = null;

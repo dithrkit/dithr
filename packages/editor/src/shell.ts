@@ -96,11 +96,13 @@ export function drawTopBar(): void {
     left += kit.size.group - BAR_GAP;
     const save = kit.button('top:save', place('SAVE'), 'SAVE', {
         key: `${MOD_NAME}+S`,
+        does: 'Save what this tab shows',
         tip: 'Save what this tab shows',
         disabled: covered || !canSave,
     });
     const saveAll = kit.button('top:saveAll', place('SAVE ALL'), 'SAVE ALL', {
         key: `${MOD_NAME}+Shift+S`,
+        does: 'Save everything',
         tip: 'Save everything that is not saved',
         disabled: covered,
     });
@@ -117,12 +119,15 @@ export function drawTopBar(): void {
     const help = kit.button('help', helpRect, '? HELP', {
         name: 'HELP',
         key: 'F1',
+        does: 'The keys of this tab',
+        key2: `${MOD_NAME}+?`,
         tip: 'The keys of this tab',
         on: st.helpOverlay,
         disabled: asking,
     });
     const settings = kit.button('settings', setRect, 'SETTINGS', {
         key: `${MOD_NAME}+,`,
+        does: 'The settings',
         disabled: asking,
     });
     if (help.pressed) st.helpOverlay = !st.helpOverlay;

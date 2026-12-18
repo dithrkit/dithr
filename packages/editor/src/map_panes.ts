@@ -92,14 +92,13 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
     let asked: MapsAsk | null = null;
 
     const pane = kit.pane('mapMaps', rect, 'MAPS', {
-        menu: disabled
-            ? undefined
-            : [
-                  { label: 'Rename…' },
-                  { label: 'Duplicate', disabled: full },
-                  'line',
-                  { label: 'Delete…', disabled: mapsLoaded() < 2 },
-              ],
+        disabled,
+        menu: [
+            { label: 'Rename…' },
+            { label: 'Duplicate', disabled: full },
+            'line',
+            { label: 'Delete…', disabled: mapsLoaded() < 2 },
+        ],
         after: [foldButton(disabled)],
     });
     if (pane.picked === 0) asked = 'rename';
@@ -144,6 +143,7 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
         {
             name: 'Settings of the map',
             key: `${MOD_NAME}+Shift+R`,
+            does: 'Name and size of the map',
             tip: 'Its name and its size',
             disabled,
         },
@@ -195,16 +195,20 @@ export function drawLayersPane(
     let asked: LayersAsk | null = null;
 
     const pane = kit.pane('mapLayers', rect, `LAYERS · ${map.currentLevel()}`, {
-        menu: disabled
-            ? undefined
-            : [
-                  { label: 'Rename…', key: 'F2' },
-                  { label: 'Duplicate', disabled: full },
-                  { label: 'Move up', disabled: at >= count - 1 },
-                  { label: 'Move down', disabled: at <= 0 },
-                  'line',
-                  { label: 'Delete…', disabled: count < 2 },
-              ],
+        disabled,
+        menu: [
+            { label: 'Rename…', key: 'F2', does: 'Rename the layer' },
+            {
+                label: 'Duplicate',
+                key: `${MOD_NAME}+D`,
+                does: 'Duplicate the layer',
+                disabled: full,
+            },
+            { label: 'Move up', disabled: at >= count - 1 },
+            { label: 'Move down', disabled: at <= 0 },
+            'line',
+            { label: 'Delete…', disabled: count < 2 },
+        ],
         after: alone ? [foldButton(disabled)] : [],
     });
     if (pane.picked === 0) asked = { kind: 'rename' };
@@ -258,7 +262,10 @@ export function drawLayersPane(
         'mapLayerNew',
         { ...foot, w: kit.buttonW('+ NEW') },
         '+ NEW',
-        [{ label: 'Tile layer' }, { label: 'Object layer', key: `${MOD_NAME}+Shift+O` }],
+        [
+            { label: 'Tile layer' },
+            { label: 'Object layer', key: `${MOD_NAME}+Shift+O`, does: 'A new object layer' },
+        ],
         {
             name: 'New layer',
             tip: full ? 'The map has as many layers as it can' : undefined,
@@ -572,7 +579,14 @@ export function drawZoomBox(shell: Shell, max: number, disabled: boolean): numbe
         'mapZoom',
         { x: zoomBox.x + zoomBox.w - 2 - wide, y: top, w: wide, h: kit.size.ctrl },
         st.mapZoom,
-        { min: 1, max, name: 'Zoom of the map', key: '-/=', disabled },
+        {
+            min: 1,
+            max,
+            name: 'Zoom of the map',
+            key: '- and =',
+            does: 'Zoom the map out · in',
+            disabled,
+        },
     );
     return zoom.changed ? zoom.value : null;
 }

@@ -81,7 +81,11 @@ export function duplicateLayer(): void {
     const spec = layerSpec(st.mapLayer);
     const at = st.mapLayer + 1;
 
-    if (!spec || !layerRoom()) return;
+    if (!spec) return;
+    if (!layerRoom()) {
+        status(`A map has at most ${sys.limit('max_map_layers')} layers`);
+        return;
+    }
     spec.name = freeName(spec.name);
     const shown = isLayerVisible(st.mapLayer);
     if (insertLayer(at, spec) < 0) {

@@ -141,6 +141,7 @@ export function drawPanel(): void {
         icon: CROSS_ICON,
         name: 'Close the panel',
         key: `${MOD_NAME}+J`,
+        does: 'Open or close the panel',
         disabled,
     });
     if (clear.pressed) clearConsole();
@@ -166,7 +167,7 @@ function drawCounts(rect: DithrRect, disabled: boolean): void {
     const { errors, warnings } = problemCounts();
     const res = kit.control('problemCounts', rect, {
         name: `${countText(errors, 'error')}, ${countText(warnings, 'warning').toLowerCase()}`,
-        tip: 'Click to list them, or to shut the list. F8 goes to the next one, Shift+F8 to the one before.',
+        tip: 'Click to list them, or to shut the list. F8 or Alt+Down goes to the next one, Shift+F8 or Alt+Up to the one before.',
         disabled,
     });
     const markY = rect.y + ((rect.h - kit.MARK_W) >> 1);
@@ -204,6 +205,7 @@ export function drawPanelButton(): void {
     const pressed = kit.button('panel', rect, 'PANEL', {
         icon: st.panelOpen ? DOWN_ICON : UP_ICON,
         key: `${MOD_NAME}+J`,
+        does: 'Open or close the panel',
         tip: st.panelOpen ? 'Close the panel' : 'Open the panel: problems and the console',
         on: st.panelOpen,
         disabled,

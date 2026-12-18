@@ -25,13 +25,20 @@ export interface ControlOpts {
     tip?: string;
     /** Its key as text, `B` or `Ctrl+S`: shown in its tip and listed by keys(). */
     key?: string;
+    /** A second key that does the same: shown after the first in its tip, and listed with it. */
+    key2?: string;
+    /**
+     * What its key does, in the list of keys, where its name does not say it. With `''`
+     * the key is not listed.
+     */
+    does?: string;
     /** Its name in its tip and in the list of keys, when its label is not one. */
     name?: string;
     /** It cannot be used: it is drawn dim and takes no press. */
     disabled?: boolean;
 }
 
-/** A key that a control on screen declared. */
+/** A key that a control on screen declared, and what it does. */
 export interface KeyEntry {
     name: string;
     key: string;
@@ -85,6 +92,10 @@ let topLayer = 0;
 let blockLayer = 0;
 /** Drawing put off to end(), to lie over the controls. */
 let later: (() => void)[] = [];
+/** Whether something the kit does not draw lies over the controls asked about now. */
+let under = false;
+/** The control that has the keys is under such a cover: it keeps them, and has no tip. */
+let keyedUnder = false;
 /** The rects that drawing and presses are cut to, the innermost last. */
 let clips: DithrRect[] = [];
 /** A rect that this frame's tip keeps clear of, or null. */
@@ -92,6 +103,22 @@ let avoid: DithrRect | null = null;
 /** The ids told to appeared() this frame, and in the frame before. */
 let live = new Set<string>();
 let lastLive = new Set<string>();
+
+/** Whether the caller has this frame's Up and Down. */
+let arrowsTaken = false;
+
+/**
+ * Say that Up and Down are the caller's this frame, as with Alt they may be:
+ * the list that has the keys leaves them alone. Call it before the controls.
+ */
+export function takeArrows(): void {
+    arrowsTaken = true;
+}
+
+/** Whether Up and Down are the caller's this frame. */
+export function arrowsGone(): boolean {
+    return arrowsTaken;
+}
 
 /** Start a frame of controls. */
 export function begin(): void {
@@ -106,12 +133,23 @@ export function begin(): void {
     later = [];
     live = new Set();
     avoid = null;
+    under = false;
+    keyedUnder = false;
     while (clips.length > 0) clipPop();
 }
 
-/** Whether the controls asked about now lie under a pop-up or a menu, and so get nothing. */
+/** Whether the controls asked about now lie under a pop-up, a menu or a cover, and so get nothing. */
 export function blocked(): boolean {
-    return layer < blockLayer;
+    return under || layer < blockLayer;
+}
+
+/**
+ * Say that the controls from here on lie under something the caller draws
+ * over them, until cover(false) or the end of the frame: they are told
+ * nothing of the mouse, and the one that has the keys keeps them.
+ */
+export function cover(on: boolean): void {
+    under = on;
 }
 
 /** Whether a pop-up or a menu is open. */
@@ -232,9 +270,19 @@ function nothing(rect: DithrRect): DithrUiPress {
 }
 
 /** A tip's first line: the control's name and its key. */
-function tipTitle(name: string, key: string | undefined): string {
+function tipTitle(name: string, key: string): string {
     if (!key) return name;
     return name ? `${name} · ${key}` : key;
+}
+
+/** The key, or the two keys, of a control or of a line of a menu, as text. */
+function keyText(opts: { key?: string; key2?: string }): string {
+    return [opts.key, opts.key2].filter(Boolean).join(' · ');
+}
+
+/** Take a key into the list of keys(), for what is not a control: the lines of a menu that is shut. */
+export function declareKey(name: string, key: string): void {
+    if (name && key) declared.push({ name, key });
 }
 
 /**
@@ -242,7 +290,7 @@ function tipTitle(name: string, key: string | undefined): string {
  * Every control that can be pressed calls this once a frame; `label` is its
  * name unless the options give one. A disabled control is still asked about,
  * so that it has a tip and nothing under it is pressed through it. A control
- * under a pop-up or a menu is not asked about at all.
+ * under a pop-up, a menu or a cover is not asked about: only its key is taken in.
  */
 export function control(
     id: string,
@@ -250,11 +298,18 @@ export function control(
     opts: ControlOpts = {},
     label = '',
 ): DithrUiPress {
-    if (blocked()) return nothing(rect);
-    const res = ui.press(id, rect);
     const name = opts.name ?? label;
-    const source = { id, rect, title: tipTitle(name, opts.key), body: opts.tip ?? '' };
-    if (opts.key && name) declared.push({ name, key: opts.key });
+    const itsKeys = keyText(opts);
+    const source = { id, rect, title: tipTitle(name, itsKeys), body: opts.tip ?? '' };
+    declareKey(opts.does ?? name, itsKeys);
+    if (blocked()) {
+        if (under && id === focusId) {
+            keyed = source;
+            keyedUnder = true;
+        }
+        return nothing(rect);
+    }
+    const res = ui.press(id, rect);
     if (res.hover) hot = source;
     if (id === focusId) keyed = source;
     if (opts.disabled) {
@@ -309,8 +364,18 @@ export function hovered(): string | null {
 
 /** The keys that the controls of the last whole frame declared, each once. */
 export function keys(): KeyEntry[] {
+    return eachOnce(lastDeclared);
+}
+
+/** The keys declared so far this frame, each once, in the order the controls were drawn. */
+export function keysSoFar(): KeyEntry[] {
+    return eachOnce(declared);
+}
+
+/** The entries with none twice. */
+function eachOnce(entries: KeyEntry[]): KeyEntry[] {
     const seen = new Set<string>();
-    return lastDeclared.filter((entry) => {
+    return entries.filter((entry) => {
         const both = `${entry.name}\n${entry.key}`;
         if (seen.has(both)) return false;
         seen.add(both);
@@ -397,7 +462,7 @@ export function end(): void {
     }
     if (focusId === null) focusText = false;
 
-    const source = hot ?? (focusId !== null ? keyed : null);
+    const source = hot ?? (focusId !== null && !keyedUnder ? keyed : null);
     if (source === null || down || source.id !== restId) restFrames = 0;
     else restFrames++;
     restId = source === null ? null : source.id;
@@ -406,4 +471,5 @@ export function end(): void {
         tip = drawTip(source);
     }
     lastDeclared = declared;
+    arrowsTaken = false;
 }

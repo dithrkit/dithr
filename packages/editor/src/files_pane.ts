@@ -25,6 +25,7 @@
 import { st } from './state.js';
 import { openFile } from './buffer.js';
 import { listFolder, writeStamp } from './fileio.js';
+import { modKey } from './helpers.js';
 import {
     askDelete,
     askMove,
@@ -341,6 +342,18 @@ function unsaved(path: string): boolean {
     return st.openFiles.some((file) => file.path === path && file.dirty);
 }
 
+/** Ask for a new name for the row that is lit in the tree, or the file the code shows (F2). */
+export function renameShown(): void {
+    const treeShown = st.sideTab === SIDE_FILES && !st.sideShut;
+    const lit =
+        treeShown && pickFor === st.fname
+            ? fileRows().find((row) => row.path === pickPath)
+            : undefined;
+    const path = lit?.path ?? st.fname;
+
+    if (path && !fixedFile(path)) askRename(path, lit?.dir ?? false);
+}
+
 /** Draw the pane in `rect`, and take its presses and its keys. */
 export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     const rows = fileRows();
@@ -358,7 +371,12 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     const target: FileRow | undefined = rows[chosen];
     const free = target !== undefined && !fixedFile(target.path);
     const head = sideHead(rect, disabled, [
-        { label: 'Rename', key: 'F2', disabled: !free },
+        {
+            label: 'Rename',
+            key: 'F2',
+            does: 'Rename the file, or what is lit in FILES',
+            disabled: !free,
+        },
         { label: 'Duplicate', disabled: !target || target.dir },
         { label: 'Move to…', disabled: !free },
         'line',
@@ -464,8 +482,15 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     // A press is not a wish for the keys, on a row or below the last: Mod+O is
     if (!focused && filesFocused()) kit.setFocus(null);
     if (res.pressed !== null) {
+        const row = rows[res.pressed];
         kit.setFocus(null);
-        heldPath = rows[res.pressed].path;
+        heldPath = row.path;
+        // A double press renames, as in the other lists of things that have a name
+        if (res.opened && !fixedFile(row.path)) {
+            heldPath = '';
+            askRename(row.path, row.dir);
+            return;
+        }
     }
     if (res.dragged !== null) {
         drawDrag(heldPath.slice(heldPath.lastIndexOf('/') + 1), dragDir);
@@ -486,6 +511,13 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     if (free && target && !disabled && key.btnp(key.F2)) {
         kit.setFocus(null);
         askRename(target.path, target.dir);
+        return;
+    }
+    // As on the other tabs. In the code Mod+D copies the line
+    const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+    if (target && !target.dir && !disabled && modKey() && !shift && key.btnp(key.D)) {
+        kit.setFocus(null);
+        duplicateFile(target.path);
         return;
     }
     at = res.chosen;

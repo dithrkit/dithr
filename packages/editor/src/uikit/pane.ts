@@ -25,6 +25,8 @@ export interface PaneOpts {
     buttons?: PaneButton[];
     /** The lines of its three-dots menu, for what is done less often. */
     menu?: MenuItem[];
+    /** Its menu cannot be opened: something lies over the pane. */
+    disabled?: boolean;
     /** Buttons right of the menu's: one that folds the pane away. */
     after?: PaneButton[];
     /**
@@ -87,6 +89,7 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
         picked = menuButton(`${id}:more`, more, '', opts.menu, {
             icon: DOTS_ICON,
             name: 'More',
+            disabled: opts.disabled,
         }).picked;
         right -= size.gap;
     }
