@@ -112,7 +112,7 @@ dithrkit run --no-build   # skip auto-build
 
 Build TypeScript in watch mode and open the project in the editor, run by
 `dithr-dev`, the dev runtime. [The Editor](editor.md) describes its tabs. F5 or
-PLAY plays the game on the GAME tab and gives it the keyboard; Esc or STOP stops it. While it
+PLAY plays the game on the GAME tab and gives it the keyboard; Esc takes that back, and Shift+F5 or STOP stops it. While it
 plays, edits to sprites, flags, maps, sound effects, music and the palette reach it at once, and
 each save rebuilds the code, which the runtime reloads within about half a
 second, keeping state through `_save` and `_restore`. The editor saves asset

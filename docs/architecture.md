@@ -370,7 +370,7 @@ reference.
 | `dev.moveFolder(from, to)`           | Put a project folder somewhere else, with all that is in it; `false` if `to` is there               |
 | `dev.deleteFolder(path)`             | Delete a project folder and all that is in it; a link in it goes, not what it leads to              |
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
-| `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys                                                   |
+| `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)              |
 | `dev.pause(on?)`, `dev.step()`       | Make the game stand still or go on, and run one frame of it while it stands still                   |
 | `dev.gameStats()`                    | The game's frames over its last second and in all, and the uncaught error that stopped its code     |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
@@ -639,6 +639,8 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the settings page](editor-redesign/settings-1.png),
 [a change it could not make](editor-redesign/settings-2.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
+[a game paused on its tab](editor/game-paused.png),
+[one paused behind another tab](editor-redesign/pause-1-other-tab.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).
 
@@ -647,8 +649,11 @@ other tab, and while help lies over the GAME tab or the settings page is open, t
 gives it an empty rect, because the host draws the game over everything of
 the editor's. With an empty rect the host draws no game, leaves the size of
 an expanding game's screen as it is, and gives the editor the keyboard if the
-game had it (`dtr_host_set_view`): the game runs on, and nothing is typed
-into a game that is not seen. A tip of the editor's keeps clear of the game
+game had it (`dtr_host_set_view`), so that nothing is typed into a game that
+is not seen. The game then stands still (`settleGame` in `game.ts`, through
+`dev.pause`) until it is on screen again. PAUSE (F6) makes it stand still on
+its tab too, and STEP (F7) runs a frame of it. A game in its own window is
+always on screen, so only PAUSE stops it. A tip of the editor's keeps clear of the game
 (`kit.tipAvoid`). Play (F5) shows the GAME tab,
 unless the game is in its own window, and asks the host to start the
 game once the frame ends (`dtr_host_request_game`). The host makes a fresh
@@ -659,7 +664,7 @@ first runs, the host also copies the editor's palette, sheet, flags, maps,
 sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers an
 asset the editor has not saved because it is asking about a change on disk.
 It does so again whenever the game reloads its assets from disk: when it
-restarts, or on F6. Under the editor the game's file watcher reloads code
+restarts. Under the editor the game's file watcher reloads code
 only (`watch_assets` is off): the editor reloads assets changed on disk and
 pushes them, as an asset reload would stop the game's sounds on every save.
 
@@ -694,8 +699,12 @@ dropped.
   A push replaces whatever the game had, including its own changes.
 - **Code.** The game is an ordinary program of the dev runtime, so its file
   watcher hot-reloads it when `dithrkit dev` rebuilds the code.
-- **Stopping.** Esc while the game has the keys, Shift+F5 or Ctrl+. in the
-  editor or the Stop button destroys the game program. Only its copies changed, so nothing
+- **Keys.** While the game has the keyboard the host still gives the editor F5,
+  Shift+F5, F6, F7 while the game is paused, and, with the game on its tab,
+  Ctrl+1 to Ctrl+6 (`prv_editor_key`). Esc takes the keyboard from a game on
+  its tab, which goes on; in its own window Esc is the game's. A game that
+  starts or goes on on its tab has the keyboard.
+- **Stopping.** Shift+F5, Ctrl+. in the editor or the Stop button destroys the game program. Only its copies changed, so nothing
   it did survives. `sys.quit()` in the game stops it too, and `sys.restart()`
   plays it again from the start. Its fullscreen and window-size calls are
   ignored with a note in the console while it is on its tab, as only

@@ -938,16 +938,19 @@ static void test_host_play_push_and_stop(void)
     DTR_ASSERT_EQ_INT(host->game, index);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
 
-    // Esc stops the game while it has the keyboard, and the editor gets it back
+    // Esc gives the keyboard back to the editor; the game goes on, and neither sees the key
     dtr_host_set_focus(host, DTR_HOST_MAIN);
     prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     dtr_host_set_focus(host, index);
+    main_con->keys->current[DTR_KEY_ESCAPE] = false;
     prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_NULL(dtr_host_game(host));
-    DTR_ASSERT_EQ_INT(host->game, -1);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT(!dtr_host_game(host)->keys->current[DTR_KEY_ESCAPE]);
     DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
     DTR_ASSERT(!main_con->keys->current[DTR_KEY_ESCAPE]);
+    dtr_host_stop_game(host);
+    DTR_ASSERT_EQ_INT(host->game, -1);
 
     // Pushes without a game do nothing
     dtr_host_push(host, DTR_ASSET_SHEET);
@@ -1106,6 +1109,83 @@ static void test_host_pause_and_step(void)
     dtr_host_stop_game(host);
     DTR_ASSERT(!dtr_host_game_paused(host));
     prv_due_frame(host);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// Paused, a game takes no text and its pause key does nothing, as nothing would show; and one that
+// restarts itself in a step shows its empty screen, not a texture that was never written
+static void test_host_paused_game_input_and_restart(void)
+{
+    static const char           json[]  = "{\"display\":{\"width\":160,\"height\":90},"
+                                          "\"audio\":{\"channels\":0}}";
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *game;
+    SDL_Surface                *shot;
+    SDL_Event                   event;
+    int32_t                     index;
+    uint8_t                     red;
+    uint8_t                     green;
+
+    DTR_ASSERT(SDL_SaveFile(TEST_GAME_CART, json, sizeof(json) - 1));
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    // The main program's palette is the game's: its colour 0 tells an empty screen
+    dtr_host_main(host)->graphics->colors[0] = 0xFF0000FFu;
+    DTR_ASSERT(dtr_host_pop_out(host, true));
+    index = dtr_host_play(host);
+    DTR_ASSERT(index > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game,
+                               "globalThis.texts = 0; evt.on('text:input', () => { ++texts; });"
+                               "globalThis._update = () => { if (key.btnp(key.R)) sys.restart(); };"
+                               "globalThis._draw = () => { gfx.cls(7); }; 0"),
+                      0);
+    prv_due_frame(host);
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(!game->paused);
+    SDL_zero(event);
+    event.type      = SDL_EVENT_TEXT_INPUT;
+    event.text.text = "a";
+    dtr_host_event(host, &event);
+    dtr_host_pause_game(host, false);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "texts"), 0);
+    // ... and playing it takes both
+    dtr_host_event(host, &event);
+    prv_due_frame(host);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "texts"), 1);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(game->paused);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
+
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_R);
+    DTR_ASSERT(dtr_host_step_game(host));
+    prv_due_frame(host);
+    prv_due_frame(host);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT(dtr_host_game_paused(host));
+    DTR_ASSERT_EQ_INT((int32_t)game->frame_count, 0);
+    // What the window shows: its back buffer is undefined once presented, so draw it again
+    DTR_ASSERT(SDL_RenderTexture(
+        host->programs[index].renderer, host->programs[index].texture, NULL, NULL));
+    shot = SDL_RenderReadPixels(host->programs[index].renderer, NULL);
+    DTR_ASSERT_NOT_NULL(shot);
+    DTR_ASSERT(SDL_ReadSurfacePixel(shot, shot->w / 2, shot->h / 2, &red, &green, NULL, NULL));
+    SDL_DestroySurface(shot);
+    DTR_ASSERT_EQ_INT(red, 255);
+    DTR_ASSERT_EQ_INT(green, 0);
 
     dtr_host_destroy(host);
     DTR_PASS();
@@ -1888,6 +1968,7 @@ int main(void)
     DTR_RUN_TEST(test_host_play_push_and_stop);
     DTR_RUN_TEST(test_host_game_window);
     DTR_RUN_TEST(test_host_pause_and_step);
+    DTR_RUN_TEST(test_host_paused_game_input_and_restart);
     DTR_RUN_TEST(test_host_pause_in_own_window);
     DTR_RUN_TEST(test_host_game_keeps_main_assets);
 #if DEV_BUILD

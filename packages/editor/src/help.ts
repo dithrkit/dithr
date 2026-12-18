@@ -32,6 +32,8 @@ const EVERY_TAB: KeyLine[] = [
     [`${MOD}+1 to ${TAB_NAMES.length}`, 'Go to a tab'],
     [`F5 · ${MOD}+R`, 'Save, and play from the start'],
     [`Shift+F5 · ${MOD}+.`, 'Stop the game'],
+    ['F6', 'Pause the game, or go on with it'],
+    ['F7', 'One frame of the game, while it is paused'],
     ['F8 · Alt+Down', 'The next problem'],
     ['Shift+F8 · Alt+Up', 'The problem before'],
     ['Esc', 'Shut this list or a pop-up, give up a drag'],
@@ -292,12 +294,10 @@ function tables(tab: number): HelpBox[] {
         {
             title: 'WHILE THE GAME HAS THE KEYS',
             lines: [
-                ['Esc', 'Stop it'],
-                ['F5', 'Load its code again'],
-                ['F4', 'Go back to the code before that'],
-                ['F6', 'Load its pictures, maps and sounds again'],
-                ['Click the editor', 'The editor has the keys again'],
-                ['Click the game', 'The game has them'],
+                ['Esc', 'Give them back; the game goes on'],
+                ['Click the editor', 'The same'],
+                ['Click the game', 'The game has them again'],
+                ['F4', 'Go back to the code before the last save'],
             ],
         },
     ];
