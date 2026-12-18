@@ -344,6 +344,7 @@ reference.
 | `dev.paletteSize()`                  | Colours in the project's palette                                                                    |
 | `dev.palette()`                      | The project's palette, as `0xRRGGBB` numbers                                                        |
 | `dev.setPalette(colors)`             | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                       |
+| `dev.uiColors(colors)`               | Give the interface layer up to 239 colours besides its 16, numbered from 17                         |
 | `dev.loadPalette(text)`              | Replace the palette with `palette.hex` text                                                         |
 | `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too        |
 | `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
@@ -508,7 +509,7 @@ The editor's screen is its shell around the tab shown
   edits kept for it (`keptFor` in `buffer.ts`); a file with a question
   about a change on disk waiting (`hasConflict`) is not replaced in, and
   nor is a line longer than what is searched of one (`LINE_MOST`).
-  Mod+G's prompt for a line is `goto.ts`, on the tab's footer.
+  Mod+G asks for a line in a pop-up (`goto.ts`).
 - **The sprite tab** is panes: PALETTE, the tool rail, the CANVAS, SHEET over SPRITE, and
   ANIMATION and PREVIEW along the foot. `sprite_layout.ts` has their rects,
   and what gives way when the panel is dragged up over them: the animation
@@ -569,6 +570,25 @@ The editor's screen is its shell around the tab shown
   player; one pattern goes round and round through `dev.playPattern`,
   and `dev.musicTime` says how far the playhead is.
 
+Whatever lies over the editor is one of the kit's. While `questionOpen()` is
+true (`settings_screen.ts`) no tab is updated, and the pop-up takes its presses
+and its keys as `main.ts` draws it, last of all:
+
+- **The editor's own questions**: closing a file with edits (`close_ask.ts`), a
+  file changed on disk (`save.ts`) and a PNG sheet's new colours
+  (`palette.ts`). They come before a tab's: one about a map, a layer or a
+  sound is dropped, and a number typed or a colour mixed is there again after it.
+- **What the FILES pane asks** (`file_ops.ts`).
+- **What a tab asks** (`tab_ask.ts`): `askName`, `askNumber`, `askMap` and
+  `askSure` take what is to be done with the answer, and `askWith` opens a
+  pop-up that draws itself. One is open at a time, and another tab drops it.
+- **The colour picker** (`color_picker.ts`) is one of those. It needs colours
+  the interface does not have, so each frame it gives them to the interface
+  layer with `dev.uiColors`: 196 for the square, mixed in a pattern, 28 hues,
+  and the colour as it was and as it is. `color_math.ts` has the arithmetic,
+  tested by `tests/js/test_color_math.js`. `color_remove.ts` asks which colour
+  takes a removed one's place.
+
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
 [the code tab's FILES pane](editor-redesign/code-1.png),
@@ -588,6 +608,11 @@ Pictures from the engine: [the code tab with the panel open](editor-redesign/she
 [the Music tab playing](editor-redesign/music-1.png),
 [a loop, a silent end and a muted channel on it](editor-redesign/music-2.png),
 [its SONG folded away](editor-redesign/music-3.png),
+[the colour picker](editor-redesign/popups-1.png),
+[removing a colour](editor-redesign/popups-2.png),
+[closing a file with edits](editor-redesign/popups-3.png),
+[a file changed on disk](editor-redesign/popups-4.png),
+[going to a line](editor-redesign/popups-5.png),
 [the settings page](editor-redesign/settings-1.png),
 [a change it could not make](editor-redesign/settings-2.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
@@ -841,8 +866,11 @@ The controls:
   draws a label and gives the rect of its control; `heading` stands over a
   group of rows. `emptyState` is the line a pane shows when it has nothing to
   show, with at most one button.
-- `menu` and `menuButton`; `popup` and `ask`, the question asked before
-  anything is lost, whose first answer is the safe one.
+- `menu` and `menuButton`; `popup`, with `popupFoot` for its CANCEL and the
+  button that does it; and `ask`, the question asked before anything is lost,
+  whose first answer is the safe one. An answer can have a key of its own. A
+  question with no safe answer is asked with `unsafe`: Enter and Esc then
+  answer nothing until an answer is chosen.
 
 Every press is named, `<id>` or `<id>:<part>`, so `test_editor_ui` finds a
 control by name as it finds the editor's other areas. Pictures of them from

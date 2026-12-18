@@ -823,6 +823,25 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(3, 2, 0), 0"), 0);
     dtr_gfx_flip(con->graphics);
     DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xFF004DFFu);
+    // The interface layer takes colours of the editor's own after its 16, which
+    // leave the project's palette alone
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con, "dev.uiColors([0x102030, 0xabcdef]) && (gfx.pset(3, 2, 18), 1)"), 1);
+    dtr_gfx_flip(con->graphics);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xABCDEFFFu);
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con,
+                         "[dev.uiColors(Array(239).fill(1)), dev.uiColors(Array(240).fill(1)), "
+                         "dev.uiColors(), dev.uiColors('a')].join() === 'true,false,false,false' "
+                         "? 1 : 0"),
+        1);
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(
+            con,
+            "(() => { try { dev.uiColors([{ valueOf() { throw Error('x') } }]) } catch (e) "
+            "{ return e.message === 'x' ? 1 : 0 } return 0 })()"),
+        1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.uiColors([]) ? 1 : 0"), 1);
     // Bad layer names throw; the project's palette size is there to read
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('sky')"), -999);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);

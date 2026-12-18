@@ -15,23 +15,10 @@ import { st } from './state.js';
 import { cartFilesChanged } from './cart_files.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
-import {
-    CH,
-    CW,
-    FG,
-    MAP_RECENT_MAX,
-    FILES_OPEN_MAX,
-    MAP_ZOOM_MAX,
-    PANELBG,
-    TABHOV,
-    TAB_MUSIC,
-    UI_LIGHT_GREY,
-} from './config.js';
+import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_MUSIC } from './config.js';
 import { status } from './helpers.js';
-import { dialog, fillRect } from './layout.js';
 import { lastEditOf, pushAsset } from './live.js';
 import { lineEnding, loadFileState, storeFileState, textHash } from './buffer.js';
-import { disarm, ready } from './question.js';
 import {
     clearSpriteHistory,
     saveFlagsToDisk,
@@ -48,6 +35,7 @@ import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.
 import { loadSharedSettings } from './settings.js';
 import { STRIP_MAX_ZOOM } from './sheet_strip.js';
 import { clearUnloaded, markUnloaded } from './unloaded.js';
+import * as kit from './uikit/index.js';
 
 /** Seconds after an asset's last edit that it is saved. */
 export const AUTOSAVE_DELAY = 0.5;
@@ -577,8 +565,6 @@ export function rewriteFile(path: string, edit: (text: string) => string | null)
 
 /** Keep the editor's version of the first path asked about, or load the disk's. */
 function answer(load: boolean): void {
-    // The key that answered is still down: the next question waits for it
-    disarm('conflict');
     const path = conflicts.shift();
     if (path === undefined) return;
     const kind = assetOf(path);
@@ -639,35 +625,25 @@ export function conflictOpen(): boolean {
     return conflicts.length > 0;
 }
 
-/** Answer the open question: K keeps the editor's version, L loads the disk's. */
-export function updateConflict(): void {
-    if (!ready('conflict', [key.K, key.L])) return;
-    if (key.btnp(key.K)) answer(false);
-    else if (key.btnp(key.L)) answer(true);
-}
-
+/**
+ * Draw the question, over everything, and do what is answered. Neither answer
+ * is safe: one lets the edits go, the other may write over the file.
+ */
 export function drawConflict(): void {
     const path = conflicts[0];
     if (path === undefined) return;
-    const { box, title, body, hint } = dialog(CW * 52, CH * 8);
-    fillRect(box, PANELBG);
-    gfx.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, FG);
-    gfx.print('Changed on disk', title.x, title.y, FG);
-    gfx.print(normalPath(path), body.x, body.y, FG);
-    gfx.print('You have edits to it that are not saved.', body.x, body.y + CH + 2, UI_LIGHT_GREY);
-
-    // Two buttons along the bottom
-    const keepText = ' K: keep mine ';
-    const loadText = ' L: load from disk ';
-    const keepRect = ui.rect(hint.x, hint.y - 2, keepText.length * CW, CH + 2);
-    const loadW = loadText.length * CW;
-    const loadRect = ui.rect(hint.x + hint.w - loadW, hint.y - 2, loadW, CH + 2);
-    const keep = ui.press('conflictKeep', keepRect);
-    const load = ui.press('conflictLoad', loadRect);
-    if (keep.hover) fillRect(keepRect, TABHOV);
-    if (load.hover) fillRect(loadRect, TABHOV);
-    gfx.print(keepText, keepRect.x, hint.y, FG);
-    gfx.print(loadText, loadRect.x, hint.y, FG);
-    if (keep.pressed) answer(false);
-    else if (load.pressed) answer(true);
+    const name = normalPath(path);
+    const text = keptOffers.has(name)
+        ? `${name} changed on disk after your last edits to it, which were not saved.`
+        : `${name} changed on disk, and your edits to it are not saved.`;
+    const picked = kit.ask(
+        'conflict',
+        text,
+        [
+            { label: 'KEEP MINE', code: key.K, key: 'K' },
+            { label: 'LOAD FROM DISK', code: key.L, key: 'L' },
+        ],
+        { unsafe: true },
+    );
+    if (picked !== null) answer(picked === 1);
 }

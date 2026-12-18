@@ -33,12 +33,6 @@ export const st = {
     undoStack: [] as any[],
     redoStack: [] as any[],
 
-    // find & replace
-
-    // go to line
-    gotoMode: false,
-    gotoText: '',
-
     // smooth scrolling
     targetOy: 0,
 
@@ -74,17 +68,12 @@ export const st = {
     flagsDirty: false, // sprite flags have unsaved changes
     palDirty: false, // palette has unsaved changes
     palRemoved: false, // a colour was removed: the sheet is saved before the palette
-    sprPalEdit: false, // colour edit prompt open (for st.sprCol)
-    sprPalEditTxt: '', // colour edit prompt text, rrggbb
-    sprPalRemove: null as { index: number; replacement: number } | null, // colour removal being asked about
     sprSizeW: 1, // multi-tile width in tiles
     sprSizeH: 1, // multi-tile height in tiles
     sprZoom: 0, // canvas zoom override (0 = auto-fit)
     sprPanX: 0, // canvas pan offset X (pixels)
     sprPanY: 0, // canvas pan offset Y (pixels)
     sprPanning: false, // middle-click pan in progress
-    sprGoto: false, // sprite goto input active
-    sprGotoTxt: '', // sprite goto input text
     sprClipboard: null as { w: number; h: number; pixels: number[] } | null, // {w,h,pixels[]} for copy/paste
     sprFilled: false, // filled shape mode for rect/circle
     sprDither: 0, // dither pattern index (0=off, 1-4=presets)

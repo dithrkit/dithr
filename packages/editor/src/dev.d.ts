@@ -76,6 +76,12 @@ declare const dev: {
      * any other count.
      */
     setPalette(colors: number[]): boolean;
+    /**
+     * Give the interface layer colours besides its 16, as 0xRRGGBB numbers:
+     * they are numbered from 17, and replace those given before. false,
+     * changing nothing, for more than 239.
+     */
+    uiColors(colors: number[]): boolean;
     /** Replace the palette with palette.hex text. false, changing nothing, if it is not one. */
     loadPalette(text: string): boolean;
     /**

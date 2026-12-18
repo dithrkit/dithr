@@ -1,18 +1,23 @@
 // ─── What a tab asks ─────────────────────────────────────────────────────────
 //
-// The pop-ups of the panes: a name, a map's name and size, and whether to
-// delete or to clear something. What is to be done with the answer comes with
-// the question. One is open at a time, over the tab that asks; showing another
-// tab drops it.
+// The pop-ups of the panes: a name, a number, a map's name and size, and
+// whether to delete or to clear something; and those that draw themselves, as
+// the colour picker does. What is to be done with the answer comes with the
+// question. One is open at a time, over the tab that asks; showing another tab
+// drops it.
 
 import { MAP_SIZE_MAX } from './map_files.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
-/** What is asked: for a name, with a size or without, or before a delete. */
+/** What is asked: for a name or a number, with a size or without, or before a delete. */
 interface FormAsk {
     title: string;
     go: string;
+    /** What the field is for, when it is not a name. */
+    label?: string;
+    /** It takes a number. */
+    numeric?: boolean;
     name: string;
     /** The longest name, in characters. */
     max: number;
@@ -26,7 +31,10 @@ interface FormAsk {
     start: boolean;
     run: (name: string, w: number, h: number) => string;
 }
-type TabAsk = { form: FormAsk } | { sure: string; go: string; run: () => void };
+type TabAsk =
+    | { form: FormAsk }
+    | { sure: string; go: string; run: () => void }
+    | { draw: () => boolean; ended: () => void };
 
 let open: TabAsk | null = null;
 
@@ -34,8 +42,19 @@ let open: TabAsk | null = null;
 let askedOn = -1;
 
 function openAsk(ask: TabAsk): void {
+    endAsk();
     open = ask;
     askedOn = st.activeTab;
+    // The sprite canvas hides the pointer while it is over it
+    mouse.show();
+}
+
+/** Close what is open, if anything is. */
+function endAsk(): void {
+    const ask = open;
+
+    open = null;
+    if (ask && 'ended' in ask) ask.ended();
 }
 
 /** The pop-up's width, and the label of its rows. */
@@ -49,7 +68,7 @@ const TALL_ID = 'tabAsk:h';
 
 /** Whether the tab shown is asking something: the keys are the question's. */
 export function tabAskOpen(): boolean {
-    if (askedOn !== st.activeTab) open = null;
+    if (askedOn !== st.activeTab) endAsk();
     return open !== null;
 }
 
@@ -60,9 +79,13 @@ export function shownForm(): { name: string; w: number; h: number; error: string
     return { name, w: size?.w ?? 0, h: size?.h ?? 0, error };
 }
 
-/** Drop the question. */
-export function cancelTabAsk(): void {
-    open = null;
+/**
+ * A question of the editor's own comes first. What is asked about a map, a
+ * layer or a sound is dropped, since the answer to that one may change them; a
+ * number typed and a colour mixed are still there after it.
+ */
+export function dropTabAsk(): void {
+    if (open && !('draw' in open) && !('form' in open && open.form.numeric)) endAsk();
 }
 
 /** Ask for a name; `run` does it and says what stopped it, or ''. */
@@ -75,6 +98,41 @@ export function askName(
     openAsk({
         form: { title, go: 'RENAME', name, max, note: '', error: '', start: true, run },
     });
+}
+
+/**
+ * Ask for a number; `range` says which there are. `run` takes it and says what
+ * stopped it, or ''. Enter with none typed closes the pop-up.
+ */
+export function askNumber(
+    title: string,
+    label: string,
+    range: string,
+    run: (value: number) => string,
+): void {
+    openAsk({
+        form: {
+            title,
+            go: 'GO',
+            label,
+            numeric: true,
+            name: '',
+            max: 6,
+            note: range,
+            error: '',
+            start: true,
+            run: (text) => (text === '' ? '' : run(Number(text))),
+        },
+    });
+}
+
+/**
+ * Open a pop-up that draws itself: `draw` is called for as long as it is open,
+ * and gives true once it is answered. `ended` is called when it closes, that
+ * way or another.
+ */
+export function askWith(draw: () => boolean, ended: () => void): void {
+    openAsk({ draw, ended });
 }
 
 /** Ask for a map's name and size. */
@@ -113,6 +171,8 @@ function nextField(form: FormAsk, step: number): void {
 
 /** Draw the pop-up with its fields, and take its answer. */
 function drawForm(form: FormAsk): void {
+    // It opens, or it is back after a question that lay over it
+    if (kit.appeared('tabAsk:form')) form.start = true;
     const high = kit.size.ctrl;
     const rowH = high + kit.size.gap;
     const rows = 1 + (form.size ? 2 : 0);
@@ -141,8 +201,9 @@ function drawForm(form: FormAsk): void {
                 top += rowH;
                 return rect;
             };
-            const field = kit.textField(NAME_ID, row('Name'), form.name, {
+            const field = kit.textField(NAME_ID, row(form.label ?? 'Name'), form.name, {
                 max: form.max,
+                numeric: form.numeric,
                 invalid: form.error !== '',
                 keepKeys: true,
             });
@@ -171,23 +232,9 @@ function drawForm(form: FormAsk): void {
             if (form.note) {
                 kit.label({ ...body, y: top, h: kit.size.line }, form.note, { kind: 'dim' });
             }
-            const foot = body.y + body.h - high;
-            const goW = kit.buttonW(form.go);
-            const noW = kit.buttonW('CANCEL');
-            const goX = body.x + body.w - goW;
-            const noX = goX - kit.size.gap - noW;
-            kit.label({ x: body.x, y: foot, w: noX - body.x - 4, h: high }, form.error, {
-                kind: 'error',
-            });
-            if (kit.button('tabAsk:cancel', { x: noX, y: foot, w: noW, h: high }, 'CANCEL').pressed)
-                quit = true;
-            if (
-                kit.button('tabAsk:go', { x: goX, y: foot, w: goW, h: high }, form.go, {
-                    kind: 'accent',
-                }).pressed
-            ) {
-                done = true;
-            }
+            const foot = kit.popupFoot('tabAsk', body, form.go, { error: form.error });
+            if (foot.quit) quit = true;
+            if (foot.done) done = true;
         },
     );
     if (res.closed || quit) {
@@ -205,6 +252,12 @@ export function drawTabAsk(): void {
     if (!ask) return;
     if ('form' in ask) {
         drawForm(ask.form);
+        return;
+    }
+    if ('draw' in ask) {
+        if (!ask.draw()) return;
+        endAsk();
+        kit.setFocus(null);
         return;
     }
     const answer = kit.ask('tabSure', ask.sure, ['CANCEL', { label: ask.go, kind: 'danger' }]);

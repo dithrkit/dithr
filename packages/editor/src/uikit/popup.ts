@@ -89,8 +89,62 @@ export function popup(
     return { closed: esc || close.pressed };
 }
 
-/** An answer to a question: its label, or its label and what kind of button it is. */
-export type Answer = string | { label: string; kind?: 'plain' | 'accent' | 'danger' };
+/** What the foot of a pop-up takes. */
+export interface FootOpts {
+    /** What is wrong, at its left. */
+    error?: string;
+    /** The button that does it cannot be pressed. */
+    disabled?: boolean;
+    kind?: 'accent' | 'danger';
+}
+
+/**
+ * The foot of a pop-up: CANCEL, and the button `go` that does what it is
+ * for, along the bottom of its body. Their presses are `<id>:cancel` and
+ * `<id>:go`.
+ */
+export function popupFoot(
+    id: string,
+    body: DithrRect,
+    go: string,
+    opts: FootOpts = {},
+): { done: boolean; quit: boolean } {
+    const top = body.y + body.h - size.ctrl;
+    const goRect = { x: 0, y: top, w: buttonW(go), h: size.ctrl };
+    const noRect = { x: 0, y: top, w: buttonW('CANCEL'), h: size.ctrl };
+    goRect.x = body.x + body.w - goRect.w;
+    noRect.x = goRect.x - size.gap - noRect.w;
+
+    if (opts.error) {
+        const room = { x: body.x, y: top, w: noRect.x - body.x - size.gap, h: size.ctrl };
+        label(room, opts.error, { kind: 'error' });
+    }
+    const quit = button(`${id}:cancel`, noRect, 'CANCEL').pressed;
+    const look = { kind: opts.kind ?? 'accent', disabled: opts.disabled };
+    const done = button(`${id}:go`, goRect, go, look).pressed;
+    return { done, quit };
+}
+
+/** An answer to a question: its label, or its label with what kind of button it is and its key. */
+export type Answer =
+    | string
+    | {
+          label: string;
+          kind?: 'plain' | 'accent' | 'danger';
+          /** A key that gives it, by its code, and that key's name for the tip. */
+          code?: number;
+          key?: string;
+      };
+
+/** What a question takes. */
+export interface AskOpts {
+    /**
+     * No answer is safe: none has the keys until an arrow key or Tab chooses
+     * one, and Esc gives none. Enter pressed by someone who was typing as the
+     * question opened then answers nothing.
+     */
+    unsafe?: boolean;
+}
 
 /** Between the edge of a question and what is in it. */
 const ASK_PAD = 10;
@@ -103,10 +157,15 @@ let askAt = 0;
  * A question, asked for as long as it is called: gives the answer pressed,
  * as its place in `answers`, or null. The first answer is the safe one: it
  * has the keys when the question opens, and Esc gives it. Left, Right and
- * Tab go from answer to answer, Enter gives the one that has the keys. The
- * press of answer `n` is `<id>:<n>`.
+ * Tab go from answer to answer, Enter gives the one that has the keys, and an
+ * answer may have a key of its own. The press of answer `n` is `<id>:<n>`.
  */
-export function ask(id: string, text: string, answers: Answer[]): number | null {
+export function ask(
+    id: string,
+    text: string,
+    answers: Answer[],
+    opts: AskOpts = {},
+): number | null {
     const fresh = appeared(id);
     const prior = enterLayer(false);
     const lines = wrapText(text, size.askChars);
@@ -120,6 +179,9 @@ export function ask(id: string, text: string, answers: Answer[]): number | null 
         lines.length * size.line + size.group + size.ctrl + 2 * ASK_PAD,
     );
     let picked: number | null = null;
+    // Asked anew, also after one that was dropped: its first answer has the keys,
+    // not the one chosen then
+    if (fresh) askId = '';
     let at = ids.indexOf(focus() ?? '');
     let left = box.x + box.w - ASK_PAD - buttonsW;
 
@@ -130,8 +192,10 @@ export function ask(id: string, text: string, answers: Answer[]): number | null 
     if (!blocked()) {
         if (at < 0) {
             // The safe answer has the keys; a press beside the answers leaves them where they were
-            at = !fresh && askId === id && askAt < ids.length ? askAt : 0;
-            setFocus(ids[at]);
+            const first = opts.unsafe ? -1 : 0;
+            at = !fresh && askId === id && askAt < ids.length ? askAt : first;
+            // ... and what had them before the question gives them up
+            setFocus(at < 0 ? null : ids[at]);
         }
         if (!fresh) {
             const back = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
@@ -139,11 +203,16 @@ export function ask(id: string, text: string, answers: Answer[]): number | null 
             if (key.btnp(key.LEFT) || (key.btnp(key.TAB) && back)) step = -1;
             else if (key.btnp(key.RIGHT) || key.btnp(key.TAB)) step = 1;
             if (step !== 0) {
-                at = (at + step + ids.length) % ids.length;
+                if (at < 0) at = step > 0 ? 0 : ids.length - 1;
+                else at = (at + step + ids.length) % ids.length;
                 setFocus(ids[at]);
             }
-            if (key.btnp(key.ENTER)) picked = at;
-            if (key.btnp(key.ESCAPE)) picked = 0;
+            answers.forEach((answer, place) => {
+                if (typeof answer === 'string' || answer.code === undefined) return;
+                if (key.btnp(answer.code)) picked = place;
+            });
+            if (key.btnp(key.ENTER) && at >= 0) picked = at;
+            if (key.btnp(key.ESCAPE) && !opts.unsafe) picked = 0;
         }
         askId = id;
         askAt = at;
@@ -156,8 +225,8 @@ export function ask(id: string, text: string, answers: Answer[]): number | null 
             w: wide,
             h: size.ctrl,
         };
-        const kind = typeof answer === 'string' ? undefined : answer.kind;
-        if (button(ids[place], rect, labels[place], { kind }).pressed) picked = place;
+        const look = typeof answer === 'string' ? {} : { kind: answer.kind, key: answer.key };
+        if (button(ids[place], rect, labels[place], look).pressed) picked = place;
         left += wide + size.gap;
     });
     leaveLayer(prior);

@@ -164,6 +164,9 @@ typedef enum {
     DTR_OVERLAY_COLOR_COUNT
 } dtr_overlay_color_t;
 
+/** The most colours dtr_gfx_overlay_colors adds: the numbers the editor palette leaves */
+#define DTR_OVERLAY_EXTRA_MAX (CONSOLE_PALETTE_SIZE - DTR_OVERLAY_COLOR_COUNT)
+
 // ------------------------------------------------------------------------
 // Graphics state
 // ------------------------------------------------------------------------
@@ -572,6 +575,19 @@ void dtr_gfx_flip_argb_to(dtr_graphics_t *gfx, uint32_t *dst);
  * \return          The overlay, or NULL if it could not be allocated
  */
 dtr_graphics_t *dtr_gfx_overlay(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Give the overlay colours of the caller's own, after the editor palette
+ *
+ * They are numbered from DTR_OVERLAY_COLOR_COUNT, and replace those given before.
+ * The editor's colour picker draws with them.
+ *
+ * \param[in]       gfx: Graphics state
+ * \param[in]       rgb: 0xRRGGBB colours
+ * \param[in]       count: How many: 0 to DTR_OVERLAY_EXTRA_MAX
+ * \return          false, changing nothing, for another count or with no overlay
+ */
+bool dtr_gfx_overlay_colors(dtr_graphics_t *gfx, const uint32_t *rgb, int32_t count);
 
 /**
  * \brief           Stop drawing the overlay, until dtr_gfx_overlay is called again

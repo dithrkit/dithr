@@ -154,6 +154,8 @@ export const UI_YELLOW = 13;
 export const UI_GREEN = 14;
 export const UI_BLUE = 15;
 export const UI_PINK = 16;
+/** The first of the colours that dev.uiColors gives the interface layer. */
+export const UI_OWN = 17;
 
 // ─── Interface colours ───────────────────────────────────────────────────────
 

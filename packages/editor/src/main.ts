@@ -45,7 +45,7 @@ import {
     saveAllCode,
     keepUnsavedCode,
 } from './buffer.js';
-import { closeAskOpen, drawCloseAsk, updateCloseAsk } from './close_ask.js';
+import { closeAskOpen, drawCloseAsk } from './close_ask.js';
 import { scrollCode, updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame } from './game.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
@@ -61,18 +61,16 @@ import {
     loadPrefs,
     saveAssets,
     savePrefs,
-    updateConflict,
 } from './save.js';
 import { drawFileTabs, drawEditor } from './draw.js';
-import { drawNewColors, loadPaletteText, newColorsOpen, updateNewColors } from './palette.js';
-import { updateGoto, drawGoto } from './goto.js';
+import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused } from './files_pane.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
-import { cancelTabAsk, drawTabAsk, tabAskOpen } from './tab_ask.js';
+import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
 import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
@@ -86,16 +84,15 @@ import { markUnloaded, unloadedPaths } from './unloaded.js';
 // ─── Text input event handler ────────────────────────────────────────────────
 
 function onTextInput(ch: string) {
-    // The prompts (find, go to, rename, …) read the keyboard with ui.textField
+    // The fields read the keyboard themselves
     if (st.activeTab !== TAB_CODE) return;
     // The tree of files, or another of the kit's controls, has the keys
     if (kit.hasKeys()) return;
     // Nothing is typed under the settings page or the help
     if (st.settingsOpen || st.helpOverlay) return;
     // A question is answered with a key: what is typed under it is not for the code
-    if (conflictOpen() || newColorsOpen() || closeAskOpen()) return;
+    if (questionOpen()) return;
     if (modKey()) return;
-    if (st.gotoMode) return;
 
     // Skip over matching closing bracket already at cursor
     if ((ch === ')' || ch === ']' || ch === '}') && st.buf[st.cy][st.cx] === ch) {
@@ -452,23 +449,15 @@ function updateEditor(dt: number): void {
     // A question of the editor's own comes before one of a tab's
     const asked = closeAskOpen() || conflictOpen() || newColorsOpen();
     if (fileOpOpen() && (asked || st.activeTab !== TAB_CODE)) cancelFileOp();
-    if (tabAskOpen() && asked) cancelTabAsk();
-    // A question about a file changed on disk takes the keyboard until answered
-    if (closeAskOpen()) {
-        updateCloseAsk();
+    if (tabAskOpen() && asked) dropTabAsk();
+    // A question, a name asked for, the colour picker: the keys are taken where it is drawn
+    if (questionOpen()) {
+        // The sprite canvas hides the pointer while it is over it
+        mouse.show();
+        st.sprHoverX = -1;
+        st.sprHoverY = -1;
         return;
     }
-    if (conflictOpen()) {
-        updateConflict();
-        return;
-    }
-    if (newColorsOpen()) {
-        updateNewColors();
-        return;
-    }
-    // The FILES pane asks for a name, or about a delete: its keys are taken where it is drawn
-    // So do the other tabs, for a map, a layer or a sound
-    if (fileOpOpen() || tabAskOpen()) return;
 
     // Code font size and UI scale (Ctrl+= and Ctrl+-, with Shift for the scale)
     if (updateSettingsKeys()) return;
@@ -544,8 +533,7 @@ function updateEditor(dt: number): void {
         }
         kit.setFocus(null);
     }
-    if (st.gotoMode) updateGoto();
-    else updateEdit();
+    updateEdit();
 }
 
 /** Draw the tab shown and the shell round it. */
@@ -565,7 +553,6 @@ function drawTabScreen(): void {
     } else {
         drawFileTabs();
         drawEditor();
-        if (st.gotoMode) drawGoto();
     }
     // The shell lies around the tab: the top bar, the panel, the status bar's end
     drawTopBar();

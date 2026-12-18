@@ -84,8 +84,8 @@ function buttonsOf(col: number): string {
     return `${col === st.sprCol ? 'L' : ''}${col === st.sprColR ? 'R' : ''}`;
 }
 
-/** Draw the swatches: those of the two buttons have outlines, and `marked` another, or null. */
-function drawSwatches(shell: Shell, marked: number | null): void {
+/** Draw the swatches: those of the two buttons have outlines. */
+function drawSwatches(shell: Shell): void {
     const { pal, bar, rows, vis, max } = paletteView(shell);
     const { cols, cellW, cellH } = palGrid();
     const count = dev.paletteSize();
@@ -140,7 +140,6 @@ function drawSwatches(shell: Shell, marked: number | null): void {
     };
     ring(st.sprColR, kit.theme.textDim);
     ring(st.sprCol, kit.theme.text);
-    if (marked !== null) ring(marked, kit.theme.focus);
 
     if (rows > vis) {
         kit.fill(bar, kit.theme.raised);
@@ -167,13 +166,9 @@ export type PaletteAsk = 'edit' | 'add' | 'remove' | 'swap';
 
 /**
  * Draw PALETTE: the swatches, the colours of the two buttons and what can be done with them.
- * `marked` is a colour to outline too, or null. Gives what a press asks for.
+ * Gives what a press asks for.
  */
-export function drawPalettePane(
-    shell: Shell,
-    marked: number | null,
-    disabled: boolean,
-): PaletteAsk | null {
+export function drawPalettePane(shell: Shell, disabled: boolean): PaletteAsk | null {
     const { palPane, colour, colourBar } = shell;
     const count = dev.paletteSize();
     const high = kit.size.ctrl;
@@ -193,7 +188,7 @@ export function drawPalettePane(
         st.sprSwatch = size.value + 1;
         showColour(shell, st.sprCol);
     }
-    drawSwatches(shell, marked);
+    drawSwatches(shell);
 
     // The colour of each button: the left one's with its value
     const well = (x: number, col: number) => {

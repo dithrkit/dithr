@@ -437,6 +437,34 @@ static void test_gfx_overlay(void)
     // The frame's own pixels are untouched
     DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 1);
 
+    // Colours of the caller's own follow the editor palette, until others replace them
+    {
+        static const uint32_t OWN[2]                          = {0x010203, 0xABCDEF};
+        static const uint32_t FULL[DTR_OVERLAY_EXTRA_MAX + 1] = {[DTR_OVERLAY_EXTRA_MAX - 1] =
+                                                                     0x445566};
+
+        DTR_ASSERT(dtr_gfx_overlay_colors(gfx, OWN, 2));
+        dtr_gfx_pset(layer, 4, 0, DTR_OVERLAY_COLOR_COUNT + 1);
+        dtr_gfx_flip(gfx);
+        DTR_ASSERT_EQ_INT(gfx->pixels[4], 0xABCDEFFF);
+        DTR_ASSERT_EQ_INT(gfx->pixels[0], 0xFF004DFF);
+        dtr_gfx_flip_argb_to(gfx, gfx->pixels);
+        DTR_ASSERT_EQ_INT(gfx->pixels[4], 0xFFABCDEF);
+        // ... up to the last number, and no further
+        DTR_ASSERT(dtr_gfx_overlay_colors(gfx, FULL, DTR_OVERLAY_EXTRA_MAX));
+        DTR_ASSERT(!dtr_gfx_overlay_colors(gfx, FULL, DTR_OVERLAY_EXTRA_MAX + 1));
+        DTR_ASSERT(!dtr_gfx_overlay_colors(gfx, NULL, 1));
+        DTR_ASSERT(!dtr_gfx_overlay_colors(gfx, OWN, -1));
+        DTR_ASSERT(!dtr_gfx_overlay_colors(NULL, OWN, 2));
+        dtr_gfx_pset(layer, 4, 0, 255);
+        dtr_gfx_flip(gfx);
+        DTR_ASSERT_EQ_INT(gfx->pixels[4], 0x445566FF);
+        // With none, such a number shows the frame again
+        DTR_ASSERT(dtr_gfx_overlay_colors(gfx, NULL, 0));
+        dtr_gfx_flip(gfx);
+        DTR_ASSERT_EQ_INT(gfx->pixels[4], 0x29ADFFFF);
+    }
+
     // Asking again keeps what was drawn
     DTR_ASSERT(dtr_gfx_overlay(gfx) == layer);
     dtr_gfx_flip(gfx);
