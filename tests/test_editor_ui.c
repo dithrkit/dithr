@@ -118,6 +118,9 @@ static const char *const CART_FILES[] = {
     "a.json",
     "b.json",
     "level_1.json",
+    "map_1.json",
+    "map_3.json",
+    "cave_copy.json",
     "sounds.json",
     ".dithr",
     "palette.hex",
@@ -294,8 +297,8 @@ static void prv_swatch(dtr_console_t *con, int colour, int *pos_x, int *pos_y)
 }
 
 /*
- * The middle of a sprite's cell in the sheet strip of the tab that shows. `area` is the press
- * on the strip's sprites: "sprGrid" in the sprite tab, "mapTiles" in the map tab. The strip
+ * The middle of a sprite's cell in the sheet of the tab that shows. `area` is the press
+ * on the sheet's sprites: "sprGrid" in the sprite tab, "mapTiles" in the map tab. The strip
  * must have been drawn, and show the sprite.
  */
 static void prv_strip_cell(dtr_console_t *con, const char *area, int sprite, int *pos_x, int *pos_y)
@@ -902,45 +905,63 @@ static void test_music_rename(void)
     DTR_PASS();
 }
 
+// The pop-up of the map tab that is open: its name, its size and what is wrong with it
+#define MAP_FORM                                                                                   \
+    "(() => { const f = mapAsk.shownForm(); return f ? [f.name, f.w, f.h, f.error].join() : "      \
+    "'none'; })()"
+
 static void test_map_resize(void)
 {
     dtr_console_t *con = prv_open();
 
     prv_map_tab(con);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
-    DTR_ASSERT_EQ_STR(
-        prv_js(con, "[st.mapResizeMode, st.mapResizeW, st.mapResizeH, st.mapResizeField].join()"),
-        "true,64,64,0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "default,64,64,");
 
-    // Digits only, four at most
+    // Tab goes to the width: digits only, four at most
+    prv_tap(con, SDL_SCANCODE_TAB);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "4a8x123");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapResizeW, st.mapResizeH].join()"), "4812,64");
-
-    // Each field has its own caret: Home in one leaves the other at its end
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_tap(con, SDL_SCANCODE_DELETE);
     prv_tap(con, SDL_SCANCODE_DELETE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapResizeW"), "12");
+    // ... then to the height; what was typed in the width is kept
     prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "default,12,64,");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "0");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapResizeW, st.mapResizeH, st.mapResizeField].join()"),
-                      "12,60,1");
+    // ... and Shift+Tab back
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
     prv_tap(con, SDL_SCANCODE_TAB);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
     prv_type(con, "8");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapResizeW"), "128");
-
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapResizeMode, map.width(), map.height()].join()"),
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.width(), map.height()].join()"),
                       "false,128,60");
 
-    // Escape leaves the size alone
+    // Escape leaves the size alone: once for the field, once for the pop-up
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
     prv_type(con, "9");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapResizeMode, map.width()].join()"), "false,128");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.width()].join()"), "false,128");
+
+    // While it is open the keys are its own: B in the name chooses no tool, and the view stays
+    (void)prv_js(con, "st.mapTool = 1; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    prv_type(con, "bad");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapTool, st.mapCamX].join() + " MAP_FORM), "1,0bad,128,60,");
+    prv_click_button(con, "mapAsk:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.currentLevel()].join()"),
+                      "false,default");
 
     prv_close(con);
     DTR_PASS();
@@ -952,19 +973,35 @@ static void test_map_rename_layer(void)
 
     prv_map_tab(con);
     prv_tap(con, SDL_SCANCODE_F2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRenameMode"), "true");
-    (void)prv_js(con, "globalThis.before = st.mapRenameTxt");
-    prv_type(con, " two");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "Layer 1,0,0,");
+    // The whole name is chosen: what is typed takes its place
+    prv_type(con, "ground two");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRenameMode"), "false");
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers()[st.mapLayer] === before + ' two'"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.layers().join()].join()"),
+                      "false,ground two");
 
-    // A name stops at 31 characters
+    // It can be undone and done again
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "ground two");
+
+    // A name stops at 31 characters, and an empty one is not taken
     prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 2);
     prv_type(con, "0123456789012345678901234567890123456789");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapRenameTxt.length"), "31");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapAsk.shownForm().name.length"), "31");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), ",0,0,Give it a name");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers()[st.mapLayer] === before + ' two'"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapAsk.mapAskOpen(), map.layers().join()].join()"),
+                      "false,ground two");
 
     prv_close(con);
     DTR_PASS();
@@ -2303,9 +2340,9 @@ static void test_saving(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
                       "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
-                      "\"panelH\":0,\"stripH\":0,"
+                      "\"panelH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
-                      "\"sideShut\":false,\"swatch\":0,\"animShut\":false,"
+                      "\"sideShut\":false,\"swatch\":0,\"animShut\":false,\"mapSideShut\":false,"
                       "\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
@@ -2872,7 +2909,6 @@ static void test_dividers(void)
     const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
                                            .settings_dir = EDITOR_UI_SETTINGS_DIR};
     dtr_console_t              *con     = prv_open();
-    int                         strip_y;
 
     // The host makes .dithr, where the settings go; there is no host here
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
@@ -2880,8 +2916,8 @@ static void test_dividers(void)
     // The tabs have the whole window: the right column and its dividers are
     // gone, and where an older editor left them is not kept
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/.dithr/editor.json",
-                            "{\"tab\":1,\"sideW\":560,\"gameH\":432}",
-                            SDL_strlen("{\"tab\":1,\"sideW\":560,\"gameH\":432}")));
+                            "{\"tab\":1,\"sideW\":560,\"gameH\":432,\"stripH\":73}",
+                            SDL_strlen("{\"tab\":1,\"sideW\":560,\"gameH\":432,\"stripH\":73}")));
     prv_close(con);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
@@ -2893,61 +2929,16 @@ static void test_dividers(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "areas.sprPal.x < 16 && areas['sprFlag:3'].x > sys.width() - 80"),
                       "true");
 
-    // The sprite tab has the sheet in a pane, and no divider
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerStrip.w"), "0");
-
-    // The sheet strip's top edge, in the map tab: four rows of 8 by 8 sprites at 4x until it
-    // is dragged
+    // The sheet is in a pane at the right, in the sprite tab and in the map tab: the strip
+    // along the foot of the map tab has gone, with its divider
     (void)prv_js(con, "st.activeTab = 2; 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, sheetStrip.stripHeight()].join()"), "0,129");
-    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
-    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "areas.mapTiles.y - 1")), strip_y);
-    prv_drag(con, 200, strip_y, 200, strip_y - 30);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.mapDirty].join()"), "159,false");
-    // ... up to where the map keeps 96 pixels, down to one row of sprites
-    prv_drag(con, 200, strip_y - 30, 200, 0);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH === sys.height() - config.TAB_H - config.FOOT_H - 96"),
-                      "true");
-    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
-    prv_drag(con, 200, strip_y, 200, 499);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "33");
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapTiles.h"), "32");
-    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
-    prv_drag(con, 200, strip_y, 200, strip_y - 40);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.mapDirty].join()"), "73,false");
-    // ... and not there in the other tabs
-    (void)prv_js(con, "st.activeTab = 0; 0");
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "areas.dividerStrip.w"), "0");
-
-    // Where they were left is kept with the project's editor settings
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[areas.dividerStrip, st.stripH, areas.mapTiles.x === areas.sprGrid.x].join()"),
+        ",,true");
     prv_frames(con, 1);
     DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "sideW") == NULL);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"stripH\":73,\"stripZoom\":0") != NULL);
-    prv_close(con);
-    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
-    DTR_ASSERT_NOT_NULL(con);
-    con->running = true;
-    prv_frames(con, 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.stripH"), "73");
-
-    // A double click on the strip's edge puts it, and the strip's zoom, back
-    (void)prv_js(con, "st.activeTab = 2; st.stripZoom = 5; 0");
-    prv_frames(con, 2);
-    strip_y = SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2"));
-    prv_move(con, 200, strip_y);
-    prv_frames(con, 1);
-    prv_button(con, SDL_BUTTON_LEFT, true);
-    prv_frames(con, 1);
-    prv_button(con, SDL_BUTTON_LEFT, false);
-    prv_frames(con, 1);
-    prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
-    prv_frames(con, 1);
-    prv_button_nth(con, SDL_BUTTON_LEFT, false, 2);
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.stripH, st.stripZoom].join()"), "0,0");
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "stripH") == NULL);
     prv_close(con);
     DTR_PASS();
 }
@@ -3834,7 +3825,16 @@ static void test_map_hover_tile(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, hover), "0,0");
 
-    // The last pixel column and row of the view still belong to a tile
+    // The last pixel column and row of the view still belong to a tile; under the minimap and
+    // the zoom there is none
+    prv_move(con, view[0] + view[2] - 10, view[1] + view[3] - 10);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "-1,-1");
+    prv_move(con, view[0] + view[2] - 10, view[1] + 10);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hover), "-1,-1");
+    (void)prv_js(con, "st.mapMinimap = false; 0");
+    prv_frames(con, 1);
     prv_move(con, view[0] + view[2] - 1, view[1] + view[3] - 1);
     prv_frames(con, 1);
     DTR_ASSERT(snprintf(want, sizeof(want), "%d,%d", (view[2] - 1) / 8, (view[3] - 1) / 8) > 0);
@@ -3873,6 +3873,7 @@ static void test_levels_have_their_own_files(void)
 {
     dtr_console_t *con;
     char           before[4096];
+    int            list[4];
 
     prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
     prv_save("a.json", LEVEL_A);
@@ -3888,10 +3889,14 @@ static void test_levels_have_their_own_files(void)
     prv_map_tab(con);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha");
 
-    // + New level: Ctrl+L, Down, Enter
-    prv_ctrl(con, SDL_SCANCODE_L);
-    prv_tap(con, SDL_SCANCODE_DOWN);
+    // + NEW, with the name and the size it offers
+    prv_frames(con, 2);
+    prv_click_button(con, "mapNew");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "map_1,64,64,");
+    prv_type(con, "level_1");
     prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha,level_1");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "false");
     DTR_ASSERT_EQ_STR(prv_file("a.json"), LEVEL_A);
@@ -3900,8 +3905,8 @@ static void test_levels_have_their_own_files(void)
 
     // Painting in the new level, then back to the first: neither file is the other's
     (void)prv_js(con, "map.set(1, 1, 9, 0); st.mapDirty = true; 0");
-    prv_ctrl(con, SDL_SCANCODE_L);
-    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_area(con, "mapList", list);
+    prv_click(con, list[0] + 30, list[1] + 5);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel() + ',' + st.mapDirty"), "alpha,false");
     DTR_ASSERT(strstr(prv_file("level_1.json"), "9") != NULL);
     DTR_ASSERT_EQ_STR(prv_file("a.json"), LEVEL_A);
@@ -3915,13 +3920,14 @@ static void test_levels_have_their_own_files(void)
 
     // Resizing can be undone, tiles and all
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_type(con, "1");
-    prv_tap(con, SDL_SCANCODE_TAB);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_type(con, "1");
+    prv_frames(con, 2);
+    for (int field = 0; field < 2; ++field) {
+        prv_tap(con, SDL_SCANCODE_TAB);
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+        prv_type(con, "1");
+    }
     prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "1x1");
     prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height() + ',' + map.get(2, 0, 0)"),
@@ -4680,9 +4686,12 @@ static void test_resize_undo_with_a_narrow_layer(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "4x2");
 
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "3");
     prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "3x2");
     prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + 'x' + map.height()"), "4x2");
@@ -4845,6 +4854,272 @@ static void test_map_tile_ids_follow_the_tile_size(void)
     DTR_PASS();
 }
 
+// Press a row of a list, at its text
+static void prv_click_row(dtr_console_t *con, const char *area, int row)
+{
+    int list[4];
+    int line;
+
+    prv_area(con, area, list);
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+    prv_click(con, list[0] + 30, list[1] + row * line + line / 2);
+    prv_frames(con, 2);
+}
+
+// The map shown, and the project's maps
+#define MAPS_NOW "[map.currentLevel(), map.levels().join('/')].join()"
+
+// MAPS: a press shows a map; its menu and buttons make, copy, name and delete one
+static void test_maps_pane(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\", \"b.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    prv_save("b.json",
+             "{\"name\":\"beta\",\"width\":5,\"height\":4,\"tileW\":8,\"tileH\":8,"
+             "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\","
+             "\"data\":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]}");
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "alpha,alpha/beta");
+
+    // An edit is written before the other map shows
+    (void)prv_js(con, "map.set(0, 1, 6, 0); st.mapDirty = true; 0");
+    prv_click_row(con, "mapList", 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), st.mapDirty].join()"),
+                      "beta,5,false");
+    DTR_ASSERT(strstr(prv_file("a.json"), "[1,2,3,6,0,4]") != NULL);
+
+    // Rename, in the menu: the file keeps its name. One that is taken is not taken
+    prv_click_button(con, "mapMaps:more");
+    prv_click_button(con, "mapMaps:more:menu:0");
+    prv_frames(con, 2);
+    prv_type(con, "alpha");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "alpha,0,0,There is a map alpha");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "cave");
+    prv_click_button(con, "mapAsk:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "cave,alpha/cave");
+    DTR_ASSERT(strstr(prv_file("b.json"), "\"cave\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"b.json\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.get(0, 0, 0)].join()"), "5,7");
+
+    // Duplicate: the same tiles under another name, in a file of its own
+    prv_click_button(con, "mapMaps:more");
+    prv_click_button(con, "mapMaps:more:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "cave_copy,alpha/cave/cave_copy");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.get(0, 0, 0)].join()"), "5,7");
+    DTR_ASSERT(strstr(prv_file("cave_copy.json"), "\"cave_copy\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"cave_copy.json\"") != NULL);
+
+    // + NEW, with the size set by the steppers of the pop-up
+    prv_click_button(con, "mapNew");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapAsk:w:minus");
+    prv_click_button(con, "mapAsk:h:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "map_3,63,65,");
+    prv_click_button(con, "mapAsk:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), map.height()].join()"),
+                      "map_3,63,65");
+
+    // Delete asks first, and takes the file and its line in cart.json
+    prv_click_button(con, "mapMaps:more");
+    prv_click_button(con, "mapMaps:more:menu:3");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapSure:0");
+    DTR_ASSERT(prv_project_has("map_3.json"));
+    prv_click_button(con, "mapMaps:more");
+    prv_click_button(con, "mapMaps:more:menu:3");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapSure:1");
+    prv_frames(con, 2);
+    DTR_ASSERT(!prv_project_has("map_3.json"));
+    DTR_ASSERT(strstr(prv_file("cart.json"), "map_3") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAPS_NOW), "cave_copy,alpha/cave/cave_copy");
+
+    // ... but never the last one
+    (void)prv_js(con, "mapFiles.deleteMap(); mapFiles.deleteMap(); mapFiles.deleteMap(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().length"), "1");
+    DTR_ASSERT(strstr(prv_file("cart.json"), prv_js(con, "currentLevelFile()")) != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+#define LAYERS_NOW "[st.mapLayer, map.layers().join('/')].join()"
+
+// LAYERS lists the layer drawn last at the top; what is done to them can be undone
+static void test_layers_pane(void)
+{
+    dtr_console_t *con = prv_open_level("alpha", 8, 8);
+    int            list[4];
+    int            line;
+
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "map.set(2, 2, 5, 0); 0");
+    prv_click_button(con, "mapLayerNew");
+    prv_click_button(con, "mapLayerNew:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LAYERS_NOW), "1,ground/Layer 2");
+
+    // The second row is the first layer
+    prv_click_row(con, "mapLayerList", 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapLayer"), "0");
+
+    // Its dot hides it, and does not choose it
+    prv_click_button(con, "mapLayerDot:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapLayer, st.mapLayerVis[1]].join()"), "0,false");
+    prv_click_button(con, "mapLayerDot:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapLayerVis[1]"), "true");
+
+    // Duplicate goes over the layer, with its tiles, and is chosen
+    prv_click_button(con, "mapLayers:more");
+    prv_click_button(con, "mapLayers:more:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LAYERS_NOW), "1,ground/ground 2/Layer 2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(2, 2, 1)"), "5");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join('/')"), "ground/Layer 2");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join('/') + map.get(2, 2, 1)"),
+                      "ground/ground 2/Layer 25");
+
+    // Move up, in the menu: the layer stays chosen; undone, it is back
+    prv_click_row(con, "mapLayerList", 1);
+    prv_click_button(con, "mapLayers:more");
+    prv_click_button(con, "mapLayers:more:menu:2");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LAYERS_NOW), "2,ground/Layer 2/ground 2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, LAYERS_NOW), "1,ground/ground 2/Layer 2");
+
+    // Dragged: the bottom row to the top
+    prv_area(con, "mapLayerList", list);
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+    prv_drag(con, list[0] + 30, list[1] + 2 * line + line / 2, list[0] + 30, list[1] + 1);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join('/')"), "ground 2/Layer 2/ground");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(2, 2, 0), map.get(2, 2, 1), map.get(2, 2, 2)].join()"),
+                      "5,0,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The view scrolls past the end of the map, and what lies over it takes its own presses
+static void test_map_view_overlays(void)
+{
+    dtr_console_t *con = prv_open_level("wide", 60, 50);
+    int            view[4];
+    int            mini[4];
+
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 2; st.mapTile = 3; st.mapTool = 0; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+
+    // A drag on the minimap goes along, and paints nothing, also where it leaves the minimap
+    prv_area(con, "mapMinimap", mini);
+    prv_drag(con, mini[0] + 2, mini[1] + 2, mini[0] + mini[2] - 1, mini[1] + mini[3] - 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX > 30, st.mapCamY > 30].join()"), "true,true");
+    // The end of the map is in the middle of the view, and no further
+    (void)prv_js(con, "st.mapCamX = 999; st.mapCamY = 999; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(
+        SDL_atoi(prv_js(con, "Math.round((60 - st.mapCamX) * 16 / areas.mapView.w * 10)")), 5);
+    DTR_ASSERT_EQ_INT(
+        SDL_atoi(prv_js(con, "Math.round((50 - st.mapCamY) * 16 / areas.mapView.h * 10)")), 5);
+    // A press past the end paints nothing
+    prv_click(con, view[0] + view[2] * 3 / 4, view[1] + view[3] / 4);
+
+    // The stepper of the zoom
+    prv_click_button(con, "mapZoom:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
+    // ... typed into: the press that ends the typing does not paint either
+    (void)prv_js(con, "st.mapCamX = 0; st.mapCamY = 0; 0");
+    prv_click_button(con, "mapZoom:value");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "2");
+    prv_click(con, view[0] + 100, view[1] + 100);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapHist.undoStack.length, st.mapDirty].join()"), "0,false");
+
+    // The next press does, and goes on under the zoom, where it began on the map
+    prv_drag(con, view[0] + 100, view[1] + 8, view[0] + view[2] - 8, view[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapHist.undoStack.length"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(Math.floor((areas.mapView.w - 9) / 16), 0, 0)"), "4");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The left column folds away, what has no room goes, and TILE sets the size of the stamp
+static void test_map_panes_and_room(void)
+{
+    dtr_console_t *con;
+    int            view[4];
+    int            wide;
+
+    con = prv_open_tiled(8, 8, 128, 64);
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    wide = view[2];
+    prv_click_button(con, "mapMaps:fold");
+    (void)prv_js(con, "delete areas.mapList; delete areas.mapLayerList; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    DTR_ASSERT(view[2] > wide + 100);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapSideShut, areas.mapList, areas.mapLayerList].join()"),
+                      "true,,");
+    prv_click_button(con, "mapUnfold");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    DTR_ASSERT_EQ_INT(view[2], wide);
+
+    // The stamp by its size; it ends where the sheet does
+    (void)prv_js(con, "st.mapTile = 14; st.mapStampRect = null; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "mapStampW:plus");
+    prv_click_button(con, "mapStampW:plus");
+    prv_click_button(con, "mapStampH:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.mapStampRect)"),
+                      "{\"x0\":14,\"y0\":0,\"x1\":15,\"y1\":1}");
+    prv_click_button(con, "mapStampW:minus");
+    prv_click_button(con, "mapStampH:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapStampRect, st.mapTile].join()"), ",14");
+
+    // With the panel dragged up the panes used least make room, and come back after it
+    (void)prv_js(con,
+                 "st.panelOpen = true; st.panelH = 330; "
+                 "for (const id of ['mapList', 'mapStampW:plus']) delete areas[id]; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[areas.mapList, areas['mapStampW:plus'], areas.mapMinimap.w, !!areas.mapLayerList,"
+               " !!areas['mapLayers:fold'], !!areas.mapTiles].join()"),
+        ",,0,true,true,true");
+    (void)prv_js(con, "st.panelOpen = false; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "!!areas.mapList"), "true");
+
+    // EDIT IN SPRITES goes there with the tile
+    prv_click_button(con, "mapEditTile");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "1,14");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The tile size the next three tests use: wide tiles, and a sheet of seven of them in a row
 enum { WIDE_W = 16, WIDE_H = 8, WIDE_SHEET_W = 112, WIDE_SHEET_H = 32 };
 
@@ -4997,11 +5272,11 @@ static void test_map_stamps_follow_the_tile_size(void)
 }
 
 /*
- * A stamp dragged over a rectangle of the sheet strip is the tiles shown in it, in the sheet's
+ * A stamp dragged over a rectangle of the sheet is the tiles shown in it, in the sheet's
  * own columns: dragged from right to left on a sheet of 16, at 16 by 8, and on a sheet of an
  * odd width
  */
-static void test_map_stamps_are_what_the_strip_shows(void)
+static void test_map_stamps_are_what_the_sheet_shows(void)
 {
     static const struct {
         int tile_w;
@@ -5295,9 +5570,8 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
 }
 
 /*
- * The sprite under the pointer in the sheet shows enlarged in a box, left of the sprite tab's
- * pane and above the map tab's strip, with its number and flags; not while a button is down or a
- * prompt is open
+ * The sprite under the pointer in the sheet shows enlarged in a box, left of its pane, with
+ * its number and flags; not while a button is down or a prompt is open
  */
 static void test_sheet_strip_hover(void)
 {
@@ -5338,12 +5612,7 @@ static void test_sheet_strip_hover(void)
             8);
         // The box does not cover the sheet and is within the tab area, the picture 8x and inside
         prv_area(con, area, grid);
-        if (tab == 1) {
-            DTR_ASSERT(box[0] + box[2] <= grid[0] && box[1] > 0);
-        } else {
-            DTR_ASSERT(box[1] + box[3] <= SDL_atoi(prv_js(con, "areas.dividerStrip.y + 2")));
-            DTR_ASSERT(box[0] >= 0 && box[0] + box[2] <= 480);
-        }
+        DTR_ASSERT(box[0] + box[2] <= grid[0] && box[1] > 0);
         DTR_ASSERT_EQ_INT(pic[2], 64);
         DTR_ASSERT_EQ_INT(pic[3], 64);
         DTR_ASSERT(pic[0] > box[0] && pic[0] + pic[2] < box[0] + box[2]);
@@ -5402,16 +5671,16 @@ static void test_sheet_view(void)
     prv_area(con, "sprGrid", grid);
     DTR_ASSERT(grid[2] == 256 && grid[3] >= 8 * 8);
 
-    // The view fills the tab, from the line below the tab bar to the footer, at 7x: 128 by 64
+    // The view fills the tab, from the tab bar to the footer, at 7x: 128 by 64
     // whole
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sheetView, sheetStrip.stripZoom(), st.stripZoom].join()"),
                       "true,7,1");
     prv_area(con, "sprGrid", grid);
-    DTR_ASSERT_EQ_INT(grid[1], SDL_atoi(prv_js(con, "config.TAB_H + 1")));
+    DTR_ASSERT_EQ_INT(grid[1], SDL_atoi(prv_js(con, "config.TAB_H")));
     DTR_ASSERT_EQ_INT(grid[3],
-                      SDL_atoi(prv_js(con, "sys.height() - config.TAB_H - config.FOOT_H - 1")));
+                      SDL_atoi(prv_js(con, "sys.height() - config.TAB_H - config.FOOT_H")));
     DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.viewScroll.x, sheetStrip.viewScroll.y].join()"),
                       "0,0");
 
@@ -5619,7 +5888,7 @@ static void test_tool_buttons(void)
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 2);
 
-    // The map tab: tools, then switches, below the layer list; their tips open below them
+    // The map tab has a rail of its own: the tools, then the switches
     prv_map_tab(con);
     prv_frames(con, 2);
     prv_click_button(con, "mapTools:fill");
@@ -5633,23 +5902,16 @@ static void test_tool_buttons(void)
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
         "true,true,false,true");
-    prv_click_button(con, "mapSwitches:grid");
-    prv_click_button(con, "mapSwitches:ghost");
-    prv_click_button(con, "mapSwitches:autoTile");
-    prv_click_button(con, "mapSwitches:minimap");
+    prv_click_button(con, "mapTools:grid");
+    prv_click_button(con, "mapTools:ghost");
+    prv_click_button(con, "mapTools:minimap");
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
-        "false,false,true,false");
-    prv_area(con, "mapSwitches:minimap", btn);
+        "false,false,false,false");
+    prv_area(con, "mapTools:minimap", btn);
     prv_move(con, btn[0] + 4, btn[1] + 4);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "toolbar.toolTip.text"), "Minimap (M)");
-    DTR_ASSERT(SDL_atoi(prv_js(con, "toolbar.toolTip.box.y")) >= btn[1] + btn[3]);
-
-    // Another tab: the tip does not follow
-    prv_ctrl(con, SDL_SCANCODE_2);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "String(toolbar.toolTip)"), "null");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().lines[0]"), "Minimap \xc2\xb7 M");
     prv_close(con);
     DTR_PASS();
 }
@@ -5694,6 +5956,7 @@ static void test_map_recent_tiles(void)
     DTR_ASSERT_EQ_STR(prv_js(con, RECENT_TILES), "17:2:2,9:1:1,5:1:1");
 
     // A click on the list chooses again, and uses nothing: the order stays
+    prv_area(con, "mapRecent", list);
     prv_click(con, list[0] + 2 * 16 + 8, list[1] + 8);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapTile, String(st.mapStampRect)].join()"), "5,null");
     prv_click(con, list[0] + 8, list[1] + 8);
@@ -5851,7 +6114,7 @@ static void test_hint_line(void)
     prv_move(con, area[0] + area[2] / 2, area[1] + 10);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "Right-click: pick tile  Space+drag: pan");
-    prv_area(con, "mapLayers", area);
+    prv_area(con, "mapLayerList", area);
     prv_move(con, area[0] + 4, area[1] + 4);
     prv_frames(con, 2);
     DTR_ASSERT(strstr(prv_js(con, hint), "F2: rename") != NULL);
@@ -5860,8 +6123,10 @@ static void test_hint_line(void)
     prv_frames(con, 2);
     DTR_ASSERT(strstr(prv_js(con, hint), "Shift+drag: stamp") != NULL);
 
-    // A divider says that it drags
-    prv_area(con, "dividerStrip", area);
+    // The panel's top edge says that it drags
+    (void)prv_js(con, "st.panelOpen = true; 0");
+    prv_frames(con, 2);
+    prv_area(con, "dividerPanel", area);
     prv_move(con, area[0] + 40, area[1] + area[3] / 2);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "Drag: resize  Double click: reset");
@@ -6016,10 +6281,15 @@ static void test_failed_level_is_not_listed(void)
     prv_frames(con, 3);
     prv_map_tab(con);
     (void)prv_js(con, "map.create = () => false; 0");
-    prv_ctrl(con, SDL_SCANCODE_L);
-    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_frames(con, 2);
+    prv_click_button(con, "mapNew");
+    prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT(strstr(prv_file("cart.json"), "level_1") == NULL);
+    prv_frames(con, 1);
+    // The pop-up stays and says why
+    DTR_ASSERT(strstr(prv_js(con, MAP_FORM), "too large") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel()"), "alpha");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "map_1") == NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "files.maps.join()"), "a.json");
     prv_close(con);
     DTR_PASS();
@@ -6797,10 +7067,6 @@ static void test_non_ascii_text(void)
 static void test_layer_removal_undo(void)
 {
     dtr_console_t *con = prv_open();
-    char           code[512];
-    int            row_h;
-    int            btn_x;
-    int            btn_y;
 
     prv_map_tab(con);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
@@ -6810,14 +7076,15 @@ static void test_layer_removal_undo(void)
                  "map.addLayer('Top'); st.mapLayer = 1; "
                  "st.mapLayerVis = [true, false, false]; 0");
     prv_frames(con, 2);
-    row_h = SDL_atoi(prv_js(con, "config.CH + 2"));
-    btn_x = SDL_atoi(prv_js(con, "areas.mapLayers.x + 2 + config.CW * 5"));
-    snprintf(code, sizeof(code), "areas.mapLayers.y + %d * %d + 3", 3, row_h);
-    btn_y = SDL_atoi(prv_js(con, code));
-    prv_click(con, btn_x, btn_y);
+    // Delete, in the pane's menu, asks first
+    prv_click_button(con, "mapLayers:more");
+    prv_click_button(con, "mapLayers:more:menu:5");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().length"), "3");
+    prv_click_button(con, "mapSure:1");
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Top");
     prv_ctrl(con, SDL_SCANCODE_Z);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Objects 1,Top");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Layer 1,Objects,Top");
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "map.layerType(1) + ',' + map.layerObjects(1).length + ',' + "
                              "map.layerObjects(1)[0].name + ',' + map.layerObjects(1)[0].props.to"),
@@ -7094,6 +7361,7 @@ static void test_map_view_pixels_at_zoom(void)
     dtr_console_t *con;
     uint32_t       zoom4_hash;
     int            view[4];
+    int            zoom_h;
 
     con = prv_open_lamplighter();
     prv_map_tab(con);
@@ -7103,7 +7371,7 @@ static void test_map_view_pixels_at_zoom(void)
                  "{ if ((x * 3 + y) % 5 === 0) map.set(x, y, 7 + (x % 5), 2); "
                  "map.set(x, y, 20 + (x + y) % 9, 3); } "
                  "st.mapLayerVis = [true, true, true, false]; st.mapLayer = 0; "
-                 "st.mapCamX = 3; st.mapCamY = 2; 0");
+                 "st.mapCamX = 3; st.mapCamY = 2; st.mapMinimap = false; 0");
     for (int zoom = 2; zoom <= 4; ++zoom) {
         char code[64];
 
@@ -7111,6 +7379,10 @@ static void test_map_view_pixels_at_zoom(void)
         (void)prv_js(con, code);
         prv_frames(con, 2);
         prv_area(con, "mapView", view);
+        // The zoom lies over the view's top
+        zoom_h = SDL_atoi(prv_js(con, "uikit.size.ctrl + 8"));
+        view[1] += zoom_h;
+        view[3] -= zoom_h;
         prv_check_view(con, code, MAP_REFERENCE, view);
     }
     zoom4_hash = prv_frame_hash(con);
@@ -8368,6 +8640,10 @@ int main(void)
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);
     DTR_RUN_TEST(test_levels_have_their_own_files);
+    DTR_RUN_TEST(test_maps_pane);
+    DTR_RUN_TEST(test_layers_pane);
+    DTR_RUN_TEST(test_map_view_overlays);
+    DTR_RUN_TEST(test_map_panes_and_room);
     DTR_RUN_TEST(test_kept_edits_follow_their_file);
     DTR_RUN_TEST(test_level_file_changes_on_disk);
     DTR_RUN_TEST(test_resize_undo_with_a_narrow_layer);
@@ -8380,7 +8656,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_pixels_follow_the_tile_size);
     DTR_RUN_TEST(test_png_sheet_follows_the_tile_size);
     DTR_RUN_TEST(test_map_stamps_follow_the_tile_size);
-    DTR_RUN_TEST(test_map_stamps_are_what_the_strip_shows);
+    DTR_RUN_TEST(test_map_stamps_are_what_the_sheet_shows);
     DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
     DTR_RUN_TEST(test_sprite_strip_picks_scrolls_and_zooms);
     DTR_RUN_TEST(test_sheet_strip_hover);

@@ -11,8 +11,9 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json, and `openFile` opens a code file.
-// `sheetStrip` is the sheet strip of the sprite and map tabs, `toolbar` their tool buttons,
-// `hints` the hint line of the status bar.
+// `sheetStrip` is the sheet of the sprite and map tabs, `toolbar` their tool buttons,
+// `hints` the hint line of the status bar. `mapAsk` is what the map tab asks (map_ask.ts), and
+// `mapFiles` what is done to the project's maps (map_files.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history. `uikit` is the editor's control kit and
@@ -41,6 +42,9 @@ import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
+import * as mapAsk from "../../packages/editor/src/map_ask.js";
+import { mapHist } from "../../packages/editor/src/map_history.js";
+import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
@@ -109,5 +113,8 @@ Object.assign(globalThis, {
     uikit,
     fileio,
     fileOps,
+    mapAsk,
+    mapFiles,
+    mapHist,
     kitScene,
 });

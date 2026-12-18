@@ -146,6 +146,17 @@ export function releaseLevelFile(name: string, path: string): void {
     levelFiles.delete(name);
 }
 
+/** Take a deleted level's file out of cart.json; false, with nothing changed, if that fails. */
+export function dropLevelFile(path: string): boolean {
+    const list = files.maps.filter((listed) => listed !== path);
+    if (list.length === files.maps.length || list.length === 0) return false;
+    if (!rewriteFile('cart.json', (text) => setMaps(text, list))) return false;
+    files.maps = list;
+    [files.map] = list;
+    resetLevelFiles();
+    return true;
+}
+
 /** Whether a new level can be added: there is room, and cart.json can be written. */
 export function reserveLevelFile(name: string): string | null {
     indexLevels();

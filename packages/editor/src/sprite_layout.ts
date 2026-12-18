@@ -13,13 +13,11 @@ import { st } from './state.js';
 import { TAB_H } from './config.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
+import { GAP, paneNode } from './pane_layout.js';
 import { railW } from './rail.js';
 import { SHEET_PANE_W, sheetCols, sheetNode, sheetPaneKey, sheetRows } from './sheet_strip.js';
 import type { SheetBlocks } from './sprite_frames.js';
 import * as kit from './uikit/index.js';
-
-/** Between two panes, and around them all. */
-const GAP = 4;
 
 /** The PALETTE pane's width: four of its largest swatches, the bar and the margins. */
 const PALETTE_W = 171;
@@ -102,17 +100,6 @@ export function animFolded(): boolean {
     return st.animShut || bodyRect().h - 3 * GAP - ANIM_H < MIN_MAIN_H;
 }
 
-/** A pane as a node: its title, then what is inside it, within its margins. */
-function paneNode(id: string, inside: DithrUiNode[], rest: DithrUiNode): DithrUiNode {
-    return {
-        id,
-        dir: 'col',
-        pad: [kit.size.title, kit.size.inner, kit.size.inner, kit.size.inner],
-        children: inside,
-        ...rest,
-    };
-}
-
 /**
  * The sprite tab's rects. The panes are `palPane`, `canvasPane`, `sheetPane`,
  * `spritePane`, `animPane` and `previewPane`, and the `rail` is between two.
@@ -184,9 +171,4 @@ export function spriteShell(): Shell {
             footNode(),
         ],
     }));
-}
-
-/** A row of controls in a pane, as tall as a control. */
-export function paneRow(body: DithrRect, top: number): DithrRect {
-    return { x: body.x, y: top, w: body.w, h: kit.size.ctrl };
 }

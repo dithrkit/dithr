@@ -1,0 +1,140 @@
+// ─── The map tab's layout ────────────────────────────────────────────────────
+//
+// MAPS over LAYERS at the left, which fold away together, the tool rail, the
+// view of the map, and SHEET over TILE at the right. The zoom and the minimap
+// lie over the view's right corners. The rects here are the panes and the rows
+// inside them; each pane draws its own title.
+//
+// The screen is never smaller than 960 by 500, but the panel can be dragged
+// up over most of it. What has no room then is left out, from the least used:
+// MAPS, TILE, and the minimap.
+
+import { SIDE_SHUT_W, TAB_H } from './config.js';
+import { bodyRect, footNode, screenLayout } from './layout.js';
+import type { Shell } from './layout.js';
+import { GAP, paneNode } from './pane_layout.js';
+import { railW } from './rail.js';
+import { SHEET_PANE_W, sheetNode, sheetPaneKey } from './sheet_strip.js';
+import { st } from './state.js';
+import * as kit from './uikit/index.js';
+
+/** The width of MAPS and LAYERS. */
+const SIDE_W = 150;
+
+/** The buttons of the rail, as many as MAP_TOOLS and railSwitches() of map_editor.ts have. */
+const RAIL_TOOLS = 6;
+const RAIL_SWITCHES = 3;
+
+/** The TILE pane's height: the tile, the size, the flags, the recent ones and the button. */
+const TILE_H = 132;
+
+/** The least MAPS and LAYERS are tall before MAPS goes, and the sheet before TILE does. */
+const MIN_LIST_H = 84;
+const MIN_SHEET_H = 70;
+
+/** The most the minimap is across and down, and the most pixels a side a tile has on it. */
+const MINI_W = 96;
+const MINI_H = 60;
+const MINI_TILE = 4;
+
+/** Between the view's edge and what lies over its corners. */
+const FLOAT = 4;
+
+/** The least of the view that is left above the minimap, for it to show. */
+const MIN_OVER_MINI = 60;
+
+/** The size of the minimap: the whole map in its shape, or nothing when it does not show. */
+function miniSize(viewH: number): { w: number; h: number } {
+    const wide = map.width();
+    const tall = map.height();
+
+    if (!st.mapMinimap || wide <= 0 || tall <= 0) return { w: 0, h: 0 };
+    const scale = Math.min(MINI_W / wide, MINI_H / tall, MINI_TILE);
+    const mini = {
+        w: Math.max(Math.floor(wide * scale), 8),
+        h: Math.max(Math.floor(tall * scale), 6),
+    };
+    return viewH - mini.h - kit.size.title - kit.size.inner < MIN_OVER_MINI ? { w: 0, h: 0 } : mini;
+}
+
+/**
+ * The map tab's rects. The panes are `mapsPane`, `layersPane`, `sheetPane` and
+ * `tilePane`; folded away, the first two are the strip `sideShut`. Between
+ * them are the `rail` and the `view`, over which lie `zoomBox` and
+ * `miniPane`, with the `minimap` in it.
+ */
+export function mapShell(): Shell {
+    const room = bodyRect().h - 2 * GAP;
+    const shut = st.mapSideShut;
+    const noMaps = !shut && room - GAP < 2 * MIN_LIST_H;
+    const noTile = room - GAP - TILE_H < MIN_SHEET_H;
+    const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
+    const mini = miniSize(room);
+    const miniW = Math.max(mini.w, kit.textW('MINIMAP')) + 2 * kit.size.inner;
+    const zoomW = kit.textW('Zoom') + kit.size.gap + kit.stepperW(1) + kit.size.inner + 2;
+    const key = `map:${shut}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;
+
+    return screenLayout(key, () => ({
+        dir: 'col',
+        children: [
+            { id: 'tabs', h: TAB_H },
+            {
+                dir: 'row',
+                basis: 0,
+                grow: 1,
+                pad: GAP,
+                gap: GAP,
+                children: [
+                    { id: 'sideShut', w: SIDE_SHUT_W, hidden: !shut },
+                    {
+                        dir: 'col',
+                        w: SIDE_W,
+                        gap: GAP,
+                        hidden: shut,
+                        children: [
+                            { id: 'mapsPane', basis: 0, grow: 1, hidden: noMaps },
+                            { id: 'layersPane', basis: 0, grow: 1 },
+                        ],
+                    },
+                    { id: 'rail', w: rail },
+                    {
+                        id: 'view',
+                        basis: 0,
+                        grow: 1,
+                        children: [
+                            {
+                                id: 'zoomBox',
+                                position: 'absolute',
+                                right: FLOAT,
+                                top: FLOAT,
+                                w: zoomW,
+                                h: kit.size.ctrl + 4,
+                            },
+                            {
+                                id: 'miniPane',
+                                position: 'absolute',
+                                right: FLOAT,
+                                bottom: FLOAT,
+                                w: miniW,
+                                h: kit.size.title + mini.h + kit.size.inner,
+                                pad: [kit.size.title, 0, 0, (miniW - mini.w) >> 1],
+                                hidden: mini.w === 0,
+                                children: [{ id: 'minimap', w: mini.w, h: mini.h }],
+                            },
+                        ],
+                    },
+                    {
+                        dir: 'col',
+                        w: SHEET_PANE_W,
+                        gap: GAP,
+                        children: [
+                            paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),
+                            { id: 'tilePane', h: TILE_H, hidden: noTile },
+                        ],
+                    },
+                ],
+            },
+            footNode(),
+        ],
+    }));
+}

@@ -1452,6 +1452,21 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "map.load('two') && map.width() === 6"));
     DTR_ASSERT(prv_true(main_con, "!dev.loadMap('map2.json', 2) && !dev.loadMap('map2.json', -1)"));
 
+    // dev.removeMap takes one out: the later ones move down, and the one in use stays in use
+    DTR_ASSERT(prv_true(main_con, "map.create(7, 1, 'three') && map.levels().length === 3"));
+    DTR_ASSERT(prv_true(main_con, "!dev.removeMap(3) && !dev.removeMap(-1) && !dev.removeMap()"));
+    DTR_ASSERT(prv_true(main_con, "map.load('three') && dev.removeMap(1)"));
+    DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.levels()[1] === 'three'"));
+    DTR_ASSERT(prv_true(main_con, "map.currentLevel() === 'three' && map.width() === 7"));
+    DTR_ASSERT(prv_true(main_con, "!map.load('two')"));
+    // The one in use removed: the one before it is, when it was the last
+    DTR_ASSERT(prv_true(main_con, "dev.removeMap(1) && map.width() === 4"));
+    // ... and the one after it when there is one
+    DTR_ASSERT(prv_true(main_con, "map.create(8, 1, 'four') && map.load(map.levels()[0])"));
+    DTR_ASSERT(prv_true(main_con, "dev.removeMap(0) && map.currentLevel() === 'four'"));
+    // The only map stays
+    DTR_ASSERT(prv_true(main_con, "!dev.removeMap(0) && map.width() === 8"));
+
     dtr_host_destroy(host);
     prv_remove_watch_files();
     DTR_PASS();
