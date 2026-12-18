@@ -1,6 +1,6 @@
 // ─── The sprite tab's layout ─────────────────────────────────────────────────
 //
-// PALETTE at the left, the CANVAS beside it, SHEET over SPRITE at the right,
+// PALETTE at the left, the tool rail, the CANVAS beside it, SHEET over SPRITE at the right,
 // and ANIMATION and PREVIEW along the foot, which fold away together. The
 // rects here are the panes and the rows inside them; each pane draws its own
 // title.
@@ -13,6 +13,7 @@ import { st } from './state.js';
 import { TAB_H } from './config.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
+import { railW } from './rail.js';
 import { SHEET_PANE_W, sheetCols, sheetNode, sheetPaneKey, sheetRows } from './sheet_strip.js';
 import type { SheetBlocks } from './sprite_frames.js';
 import * as kit from './uikit/index.js';
@@ -25,6 +26,10 @@ const PALETTE_W = 171;
 
 /** The PREVIEW pane's width. */
 const PREVIEW_W = 166;
+
+/** The buttons of the rail, as many as SPR_TOOLS and railSwitches() of sprite_editor.ts have. */
+const RAIL_TOOLS = 7;
+const RAIL_SWITCHES = 4;
 
 /** ANIMATION and PREVIEW: their height, and folded away. */
 const ANIM_H = 88;
@@ -110,8 +115,9 @@ function paneNode(id: string, inside: DithrUiNode[], rest: DithrUiNode): DithrUi
 
 /**
  * The sprite tab's rects. The panes are `palPane`, `canvasPane`, `sheetPane`,
- * `spritePane`, `animPane` and `previewPane`. In them: `palRoom` for the
- * swatches, `colour` for the current one and `colourBar` for its buttons;
+ * `spritePane`, `animPane` and `previewPane`, and the `rail` is between two.
+ * In them: `palRoom` for the swatches, `colour` for the colours on the two
+ * mouse buttons and `colourBar` for the pane's buttons;
  * the `canvas`; the sheet's own (sheetNode).
  */
 export function spriteShell(): Shell {
@@ -119,8 +125,9 @@ export function spriteShell(): Shell {
     const sideH = bodyRect().h - 3 * GAP - animH;
     const noSprite = sideH - GAP - SPRITE_H < MIN_SHEET_H;
     const row = kit.size.ctrl;
+    const rail = railW(sideH, RAIL_TOOLS, RAIL_SWITCHES);
 
-    return screenLayout(`sprites:${animH}:${noSprite}:${sheetPaneKey()}`, () => ({
+    return screenLayout(`sprites:${animH}:${noSprite}:${rail}:${sheetPaneKey()}`, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -147,6 +154,7 @@ export function spriteShell(): Shell {
                                 ],
                                 { w: PALETTE_W },
                             ),
+                            { id: 'rail', w: rail },
                             paneNode('canvasPane', [{ id: 'canvas', basis: 0, grow: 1 }], {
                                 basis: 0,
                                 grow: 1,

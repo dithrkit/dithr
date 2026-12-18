@@ -22,9 +22,6 @@ export const TOOL_BTN = ICON + 4;
 /** The space between two groups of a toolbar. */
 const GROUP_GAP = 4;
 
-/** The space between two rows of a toolbar. */
-const ROW_GAP = 1;
-
 /** An icon as rows of lit pixels: [x, y, length]. */
 type Icon = number[][];
 
@@ -463,86 +460,20 @@ export const ICONS = {
     ),
 };
 
-/** A row's width: its groups and the gaps between them. */
-function rowW(row: ToolButton[][]): number {
-    let width = (row.length - 1) * GROUP_GAP;
-    for (const group of row) width += group.length * TOOL_BTN;
-    return width;
-}
-
-/** The groups in `count` rows, in order, split so that the widest row is as narrow as can be. */
-function evenRows(groups: ToolButton[][], count: number): ToolButton[][][] {
-    if (count <= 1 || groups.length <= 1) return [groups];
-    let best: ToolButton[][][] = [];
-    let bestW = Infinity;
-    for (let first = 1; first <= groups.length - (count - 1); first++) {
-        const rows = [groups.slice(0, first), ...evenRows(groups.slice(first), count - 1)];
-        const width = Math.max(...rows.map(rowW));
-        if (width < bestW) {
-            best = rows;
-            bestW = width;
-        }
-    }
-    return best;
-}
-
-/**
- * The rows a toolbar takes in a width: one when its groups fit, or the
- * fewest that do, with the groups shared out evenly.
- */
-function toolbarRows(bar: Toolbar, maxW: number): ToolButton[][][] {
-    const groups: ToolButton[][] = [[]];
-    for (const btn of bar) {
-        if (btn) groups[groups.length - 1].push(btn);
-        else groups.push([]);
-    }
-    for (let count = 1; count < groups.length; count++) {
-        const rows = evenRows(groups, count);
-        if (Math.max(...rows.map(rowW)) <= maxW) return rows;
-    }
-    return groups.map((group) => [group]);
-}
-
-/** The room a toolbar takes when it has `maxW` across: a row, or more when its groups do not fit. */
-export function toolbarSize(bar: Toolbar, maxW = Infinity): { w: number; h: number } {
-    const rows = toolbarRows(bar, maxW);
-    return {
-        w: Math.max(...rows.map(rowW)),
-        h: rows.length * TOOL_BTN + (rows.length - 1) * ROW_GAP,
-    };
-}
-
-/**
- * The rect of every button of a toolbar whose top-left corner is at `x`, `y`,
- * in the toolbar's order. Its rows are centred over one another.
- */
-function buttonRects(
-    bar: Toolbar,
-    x: number,
-    y: number,
-    maxW: number,
-): { btn: ToolButton; rect: DithrRect }[] {
+/** The rect of every button of a toolbar whose top-left corner is at `x`, `y`, in its order. */
+function buttonRects(bar: Toolbar, x: number, y: number): { btn: ToolButton; rect: DithrRect }[] {
     const out: { btn: ToolButton; rect: DithrRect }[] = [];
-    const rows = toolbarRows(bar, maxW);
-    const width = Math.max(...rows.map(rowW));
-    let top = y;
-    for (const row of rows) {
-        let left = x + Math.floor((width - rowW(row)) / 2);
-        for (const group of row) {
-            for (const btn of group) {
-                out.push({ btn, rect: { x: left, y: top, w: TOOL_BTN, h: TOOL_BTN } });
-                left += TOOL_BTN;
-            }
-            left += GROUP_GAP;
-        }
-        top += TOOL_BTN + ROW_GAP;
+    let left = x;
+    for (const btn of bar) {
+        if (btn) out.push({ btn, rect: { x: left, y, w: TOOL_BTN, h: TOOL_BTN } });
+        left += btn ? TOOL_BTN : GROUP_GAP;
     }
     return out;
 }
 
 /**
- * Take the mouse for the toolbar `id` whose top-left corner is at `x`, `y`,
- * with `maxW` across. The id of the button pressed this frame, or null. Ask
+ * Take the mouse for the toolbar `id` whose top-left corner is at `x`, `y`.
+ * The id of the button pressed this frame, or null. Ask
  * before the panel the toolbar lies on, so that a press on a button is the
  * button's. The tip of the button under the pointer opens above it, or with
  * its top at `tipY` when that is given.
@@ -553,10 +484,9 @@ export function updateToolbar(
     x: number,
     y: number,
     tipY: number | null = null,
-    maxW = Infinity,
 ): string | null {
     let hit: string | null = null;
-    for (const { btn, rect } of buttonRects(bar, x, y, maxW)) {
+    for (const { btn, rect } of buttonRects(bar, x, y)) {
         const pressId = `${id}:${btn.id}`;
         const press = ui.press(pressId, ui.rect(rect.x, rect.y, rect.w, rect.h));
         if (press.pressed) hit = btn.id;
@@ -566,7 +496,7 @@ export function updateToolbar(
 }
 
 /**
- * Draw the toolbar whose top-left corner is at `x`, `y`, with `maxW` across.
+ * Draw the toolbar whose top-left corner is at `x`, `y`.
  * `lit` tells which buttons are on: the tool chosen and the switches set.
  */
 export function drawToolbar(
@@ -575,9 +505,8 @@ export function drawToolbar(
     x: number,
     y: number,
     lit: (button: string) => boolean,
-    maxW = Infinity,
 ): void {
-    for (const { btn, rect } of buttonRects(bar, x, y, maxW)) {
+    for (const { btn, rect } of buttonRects(bar, x, y)) {
         const on = lit(btn.id);
         const hover = hovered !== null && hovered.id === `${id}:${btn.id}`;
         fillRect(rect, on ? SELBG : hover ? TABHOV : PANELBG);

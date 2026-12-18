@@ -56,7 +56,8 @@ export const st = {
 
     // sprite editor state
     sprSel: 0,
-    sprCol: 7,
+    sprCol: 7, // the colour the left button draws in
+    sprColR: 0, // ... and the right one
     sprTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect, 4=line, 5=circle
     sprScrollX: 0, // the sheet strip's first column and row in the sprite tab
     sprScrollY: 0,

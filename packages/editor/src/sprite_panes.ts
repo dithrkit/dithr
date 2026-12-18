@@ -95,7 +95,12 @@ function inkOn(rgb: number): number {
     return lum > 128000 ? kit.theme.back : kit.theme.text;
 }
 
-/** Draw the swatches: the one chosen has an outline, and `marked` another, or null. */
+/** What a colour's swatch says after its number: the buttons that draw in it. */
+function buttonsOf(col: number): string {
+    return `${col === st.sprCol ? 'L' : ''}${col === st.sprColR ? 'R' : ''}`;
+}
+
+/** Draw the swatches: those of the two buttons have outlines, and `marked` another, or null. */
 function drawSwatches(shell: Shell, marked: number | null): void {
     const { pal, bar, rows, vis, max } = paletteView(shell);
     const { cols, cellW, cellH } = palGrid();
@@ -138,7 +143,9 @@ function drawSwatches(shell: Shell, marked: number | null): void {
     if (shows(0)) drawClear(place(0));
     for (let col = first * cols; numbers && col < count && shows(col); col++) {
         const at = place(col);
-        kit.print(`${col}`, at.x + 2, at.y + 2, inkOn(colours[col] ?? 0));
+        const both = `${col} ${buttonsOf(col)}`;
+        const text = kit.textW(both) + 4 <= wide ? both : `${col}`;
+        kit.print(text, at.x + 2, at.y + 2, inkOn(colours[col] ?? 0));
     }
 
     const ring = (col: number, outer: number) => {
@@ -147,6 +154,7 @@ function drawSwatches(shell: Shell, marked: number | null): void {
         kit.edge({ x: at.x - 1, y: at.y - 1, w: at.w + 2, h: at.h + 2 }, outer);
         kit.edge(at, kit.theme.back);
     };
+    ring(st.sprColR, kit.theme.textDim);
     ring(st.sprCol, kit.theme.text);
     if (marked !== null) ring(marked, kit.theme.focus);
 
@@ -156,10 +164,10 @@ function drawSwatches(shell: Shell, marked: number | null): void {
     }
 }
 
-/** The checks over colour 0's swatch, at its right end: the number has the left. */
+/** The checks over colour 0's swatch, at its right end: the number and the button have the left. */
 function drawClear(at: DithrRect): void {
     const side = 3;
-    const across = Math.floor(at.w / 2 / side);
+    const across = Math.floor(at.w / 3 / side);
     const left = at.x + at.w - across * side;
     for (let row = 0; row * side < at.h; row++) {
         for (let col = 0; col < across; col++) {
@@ -170,19 +178,22 @@ function drawClear(at: DithrRect): void {
     }
 }
 
+/** What a press on PALETTE asks for. All but the swap are of the left button's colour. */
+export type PaletteAsk = 'edit' | 'add' | 'remove' | 'swap';
+
 /**
- * Draw PALETTE: the swatches, the colour chosen and what can be done with it.
+ * Draw PALETTE: the swatches, the colours of the two buttons and what can be done with them.
  * `marked` is a colour to outline too, or null. Gives what a press asks for.
  */
 export function drawPalettePane(
     shell: Shell,
     marked: number | null,
     disabled: boolean,
-): 'edit' | 'add' | 'remove' | null {
+): PaletteAsk | null {
     const { palPane, colour, colourBar } = shell;
     const count = dev.paletteSize();
     const high = kit.size.ctrl;
-    let asked: 'edit' | 'add' | 'remove' | null = null;
+    let asked: PaletteAsk | null = null;
 
     kit.pane('sprPalette', palPane, 'PALETTE');
     const sizes = titleRight(palPane, kit.choiceW(SWATCH_NAMES));
@@ -200,18 +211,29 @@ export function drawPalettePane(
     }
     drawSwatches(shell, marked);
 
-    const swatch = { x: colour.x, y: colour.y, w: 2 * high, h: high };
-    beginContent(swatch, st.sprCol);
-    endContent();
-    kit.edge(swatch, kit.theme.held);
-    const textX = swatch.x + swatch.w + kit.size.inner;
-    const number = `${st.sprCol}`;
-    kit.label({ x: textX, y: colour.y, w: 24, h: high }, number);
-    kit.label(
-        { x: textX + 24, y: colour.y, w: 60, h: high },
+    // The colour of each button: the left one's with its value
+    const well = (x: number, col: number) => {
+        const box = { x, y: colour.y, w: high, h: high };
+        beginContent(box, col);
+        endContent();
+        if (col === 0) drawClear(box);
+        kit.edge(box, kit.theme.held);
+    };
+    const words = (x: number, wide: number, text: string, dim = false) =>
+        kit.label({ x, y: colour.y, w: wide, h: high }, text, { kind: dim ? 'dim' : 'plain' });
+    const numberW = kit.textW('L 255');
+    const textX = colour.x + high + kit.size.gap;
+    const rightX = colour.x + colour.w - numberW;
+    well(colour.x, st.sprCol);
+    words(textX, numberW, `L ${st.sprCol}`);
+    words(
+        textX + numberW + 2,
+        kit.textW('#rrggbb'),
         `#${colorHex(dev.palette()[st.sprCol] ?? 0)}`,
-        { kind: 'dim' },
+        true,
     );
+    well(rightX - kit.size.gap - high, st.sprColR);
+    words(rightX, numberW, `R ${st.sprColR}`);
 
     let left = colourBar.x;
     const place = (wide: number) => {
@@ -234,6 +256,15 @@ export function drawPalettePane(
         [{ label: 'Remove the colour…', disabled: st.sprCol === 0 }],
         { icon: kit.DOTS_ICON, name: 'More', disabled },
     );
+    const swapW = kit.buttonW('SWAP');
+    const swapAt = { x: colourBar.x + colourBar.w - swapW, y: colourBar.y, w: swapW, h: high };
+    const swap = kit.button('sprColour:swap', swapAt, 'SWAP', {
+        name: 'Swap L and R',
+        key: 'X',
+        tip: 'The left mouse button draws in L, the right one in R',
+        disabled,
+    });
+    if (swap.pressed) asked = 'swap';
     if (edit.pressed) asked = 'edit';
     if (add.pressed) asked = 'add';
     if (more.picked === 0) asked = 'remove';
@@ -280,6 +311,36 @@ export function blockSprites(): number[] {
         for (let col = 0; col < st.sprSizeW; col++) list.push(st.sprSel + row * cols + col);
     }
     return list;
+}
+
+/** A flag that some tiles of the block have and others do not. */
+export interface PartFlag {
+    flag: number;
+    /** The sprites that have it. */
+    on: number[];
+}
+
+/**
+ * The flag to show on the canvas: the one whose button the pointer is on, or
+ * the first that only some tiles of the block have. Null when there is none.
+ * Call it after the pane is drawn.
+ */
+export function shownFlag(): PartFlag | null {
+    const sprites = blockSprites();
+    const having = (flag: number) => sprites.filter((index) => (gfx.fget(index) >> flag) & 1);
+    const under = /^sprFlag:(\d)$/.exec(kit.hovered() ?? '');
+
+    if (sprites.length < 2) return null;
+    if (under) {
+        const flag = Number(under[1]);
+        const on = having(flag);
+        return on.length > 0 ? { flag, on } : null;
+    }
+    for (let flag = 0; flag < FLAGS; flag++) {
+        const on = having(flag);
+        if (on.length > 0 && on.length < sprites.length) return { flag, on };
+    }
+    return null;
 }
 
 /** The eight flags of the block: on, off, or on for some of its sprites; and the line about those. */
