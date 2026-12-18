@@ -117,10 +117,12 @@ drawn empty.
 - The window opens at 960×500 times the scale, as it opens at 800×450 times
   the scale today. It cannot be made smaller than 960×500 window pixels.
 - **Scale.** When the window is too small for 2×, the host scales the 960×500
-  screen by the fraction that fits. It draws at 2× and smooths the picture
-  down, so strokes are even and slightly soft. When 2× or more fits, the host
-  uses the largest whole scale, and a bigger window gives the editor a bigger
-  screen, as today.
+  screen by the fraction that fits. It uses SDL's pixel-art scaling, which
+  smooths only the edges of each editor pixel, so strokes are even and
+  slightly soft. (The first plan was to draw at 2× and smooth the picture
+  down; this gives the same result with no second picture.) When 2× or more
+  fits, the host uses the largest whole scale, and a bigger window gives the
+  editor a bigger screen, as today.
 - `dev.uiScale` and the UI scale setting accept 1.25, 1.5 and 1.75 as well as
   whole numbers.
 - This is tried first. If the soft text is not good enough on a plain 1080p

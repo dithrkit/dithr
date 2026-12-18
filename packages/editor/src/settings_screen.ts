@@ -16,10 +16,11 @@ import { newColorsOpen } from './palette.js';
 import { PREFS_FILE, conflictOpen, rewriteFile } from './save.js';
 import {
     MAX_INDENT,
-    MAX_UI_SCALE,
     indentSetting,
     largestFit,
     loadSharedSettings,
+    scaleText,
+    scalesUpTo,
     setCodeFont,
     setUiScale,
     uiScaleSetting,
@@ -50,8 +51,7 @@ function stepIn<T>(values: T[], at: T, dir: number): T | undefined {
 
 /** The UI scales to choose from: automatic, then up to the largest the window shows. */
 function uiScales(): number[] {
-    const top = Math.min(MAX_UI_SCALE, Math.max(uiScaleSetting(), largestFit()));
-    return Array.from({ length: top + 1 }, (_, i) => i);
+    return [0, ...scalesUpTo(Math.max(uiScaleSetting(), largestFit()))];
 }
 
 /** Indent the project's code by a number of spaces, kept in cart.json for everyone. */
@@ -73,8 +73,10 @@ const GROUPS: Group[] = [
                 value: () => {
                     const now = dev.uiScale();
                     const chosen = uiScaleSetting();
-                    if (chosen === 0) return `Automatic (${now}x)`;
-                    return chosen === now ? `${chosen}x` : `${chosen}x (shows ${now}x)`;
+                    if (chosen === 0) return `Automatic (${scaleText(now)})`;
+                    return chosen === now
+                        ? scaleText(chosen)
+                        : `${scaleText(chosen)} (shows ${scaleText(now)})`;
                 },
                 step: (dir) => {
                     const next = stepIn(uiScales(), uiScaleSetting(), dir);
