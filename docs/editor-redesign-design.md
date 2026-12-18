@@ -1,7 +1,13 @@
 # Editor redesign: design and order of work
 
-Status: **draft**, for Jake's approval. The decisions taken so far are at the
-end.
+Status: **phase 1 is built.** Its seventeen steps (section 9) were merged in
+December 2026. What comes after it is listed in section 1, and none of it has
+begun. The decisions taken along the way are at the end.
+
+This is the record of the design and its order of work, written before the
+code. "Today" means before step 1, and what was decided while building is
+in the pull request of its step. For the editor as it is, see
+[the user's guide](editor.md) and `docs/architecture.md`.
 
 The editor's game panel and console leave the right-hand column. The game gets
 a tab of its own, the console becomes a panel that opens over the foot of any
@@ -29,7 +35,7 @@ show the whole agreed design, so some panes on them come after phase 1
 | [keys.png](editor-redesign/keys.png)                 | Every key, in one table               |
 | [states.png](editor-redesign/states.png)             | The empty and error states            |
 
-## What the code looks like today
+## What the code looked like before
 
 - **Size.** The editor is about 15,600 lines of TypeScript in
   `packages/editor/src`. Four files hold most of it: `map_editor.ts` (2,546),
@@ -380,7 +386,8 @@ there.
 
 ## 9. Order of work
 
-Each pull request leaves `main` working, with the editor usable.
+All of these are merged. Each pull request left `main` working, with the
+editor usable.
 
 1. This document, and a pointer to it in the roadmap.
 2. The host: 960×500, the fractional scale, `dev.uiScale`, and the roadmap's and

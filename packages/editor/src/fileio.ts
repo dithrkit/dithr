@@ -82,15 +82,6 @@ export function removeText(path: string): boolean {
     }
 }
 
-/** The names of the files in a project folder; none if it cannot be listed. */
-export function listNames(dir: string): string[] {
-    try {
-        return sys.listFiles(dir) ?? [];
-    } catch {
-        return [];
-    }
-}
-
 /**
  * Whether the project has a file at a path, whatever it holds. It is read to
  * find out: sys.listFiles lists everything below a folder, which for a file
@@ -98,15 +89,6 @@ export function listNames(dir: string): string[] {
  */
 export function fileExists(path: string): boolean {
     return readText(path) !== undefined;
-}
-
-/** The names of the folders in a project folder; none if it cannot be listed. */
-export function listFolders(dir: string): string[] {
-    try {
-        return sys.listDirs(dir) ?? [];
-    } catch {
-        return [];
-    }
 }
 
 /** The files and the folders in one project folder, and nothing below it; none if it cannot be listed. */

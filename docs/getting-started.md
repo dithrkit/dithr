@@ -60,16 +60,24 @@ npm create @dithrkit my-game -- --template platformer  # movement and gravity
 npm start
 ```
 
-This opens the editor on your project. Press F5 to play: the editor goes to
-its GAME tab, where the game shows `"hello, dithr!"`. `npm start` runs `dithrkit dev`,
-which watches your `.ts` files, rebuilds them with esbuild, and reloads the
-running game when you save. The editor saves sprite, map and sound edits on
-its own a moment after you make them; code is saved with Ctrl+S. When a file
-changes on disk, the editor loads it again, or asks first if you have edits
-to it it has not saved. Esc stops the game. The panel that
-PANEL at the bottom right opens (or Ctrl+J) has two pages. PROBLEMS lists build errors and
-type errors, which TypeScript checks in the background: click one, or press F8, to go to its line. CONSOLE
-lists what the game logs with `sys.log` and its errors as well.
+This opens the editor on your project:
+
+![The editor, with the files at the left and the code open](editor/code.png)
+
+Press F5 to play. The editor goes to its GAME tab, where the game shows
+`"hello, dithr!"`. Esc stops it.
+
+- **Code** is saved with Ctrl+S. `npm start` runs `dithrkit dev`, which
+  rebuilds your `.ts` files when they are saved and reloads the running game.
+- **Sprites, maps, sounds and music** are saved on their own a moment after
+  you change them, and the running game has them at once.
+- **Errors** are in the panel that PANEL opens, at the bottom right (or
+  Ctrl+J). PROBLEMS lists build errors and type errors: click one, or press
+  F8, to go to its line. CONSOLE lists what the game logs with `sys.log`, and
+  its errors.
+- **F1** lists the keys of the tab you are on.
+
+[The Editor](editor.md) goes through each tab.
 
 ### Trying it in a browser
 
@@ -103,7 +111,8 @@ export function _draw(): void {
 ```
 
 All engine APIs are available as globals, with no imports needed. Their types
-come from the SDK, so your editor completes and checks every call:
+come from the SDK, so a mistake in a call is listed under PROBLEMS, and other
+code editors, such as VS Code, complete and check every call:
 
 | Namespace   | Purpose                         |
 | ----------- | ------------------------------- |
@@ -199,18 +208,22 @@ See [Cart Format](cart-format.md) for the full schema.
 
 ### Sprites
 
-Place your sprite sheet PNG in `assets/sprites/` and reference it in
-`cart.json`:
+Draw sprites on the editor's Sprites tab, which saves them as `sprites.hex`,
+and their flags as `flags.hex`. Name both in `cart.json`:
 
 ```json
 {
     "sprites": {
-        "sheet": "assets/sprites/sheet.png",
+        "sheet": "sprites.hex",
+        "flags": "flags.hex",
         "tileW": 8,
         "tileH": 8
     }
 }
 ```
+
+To use a PNG made in another program, put it in the project and give its path
+as `sheet`. The editor opens it, and saves it as a PNG.
 
 Draw sprites with `gfx.spr()`:
 
@@ -221,8 +234,8 @@ gfx.spr(1, 20, 10, 1, 1); // sprite 1, normal size
 
 ### Tilemaps
 
-Draw maps in the editor, which saves them as `map.json`, and reference them in
-`cart.json`:
+Draw maps on the editor's Map tab, which saves the first as `map.json`, and
+list them in `cart.json`. Maps made with `+ NEW` are listed for you:
 
 ```json
 {
@@ -240,7 +253,7 @@ const spawn = map.object("player_spawn");
 
 ### Sound effects and music
 
-Make sound effects and music in the editor's SFX and music tabs, which save
+Make sound effects and music on the editor's SFX and Music tabs, which save
 `sfx.json` and `music.json`, and point the cart at them:
 
 ```json
@@ -355,6 +368,7 @@ first time and cached.
 
 ## Next steps
 
+- See what each tab of [the editor](editor.md) does
 - Browse the [API Reference](api-reference.md) for all drawing, input, audio,
   and system functions
 - Study the [examples](https://github.com/dithrkit/dithr/tree/main/examples)

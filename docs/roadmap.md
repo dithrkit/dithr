@@ -2,7 +2,7 @@
 
 **Status:** complete as of 0.10.0. All three milestones have shipped, and this
 document is kept as a record of the plan and why it was made. The sections
-"What stays", "Next: the editor redesign" and "Deferred" are still current; the
+"What stays", "The editor redesign" and "Deferred" are still current; the
 rest is written as it was planned, with the lines that no longer match what
 shipped corrected.
 
@@ -320,16 +320,18 @@ A page that takes a visitor's own cart is deferred (see below).
   and music. The Lua code is kept as a text file to port by hand. Picture
   cartridges (`.p8.png`) are not read. See `docs/cli.md`.
 
-## Next: the editor redesign
+## The editor redesign
 
-The game and the console leave the editor's right-hand column: the game gets a
-tab of its own, the console becomes a panel that opens over the foot of any
-tab, and the five editing tabs use the freed width. The editor's screen grows
-to 960×500, and the UI scale may be a fraction below 2×. The design, the order
-of work and what waits until later are in `docs/editor-redesign-design.md`.
-The size and scale have shipped, and so have the GAME tab and the panel with
-the console: what milestone 2 says above about the docked game, the console
-panel and their dividers is how it was before them.
+The first phase is built. The game and the console left the editor's right-hand
+column: the game has a tab of its own, the console is in a panel that opens
+over the foot of any tab, and the five editing tabs have new layouts in the
+freed width. The editor's screen grew to 960×500, and the UI scale may be a
+fraction below 2×. What milestone 2 says above about the docked game, the
+console panel and their dividers is how it was before.
+
+[The Editor](editor.md) describes the result. The design is in
+`docs/editor-redesign-design.md`, with what comes next in its section 1:
+pausing and stepping the game first, then themes.
 
 ## Deferred
 

@@ -189,7 +189,6 @@ export const st = {
 
     // caches (invalidated on edit)
     _blockStateCache: [] as boolean[],
-    _blockStateDirty: true,
     _bracketMatchCache: null as {
         cy: number;
         cx: number;
@@ -197,7 +196,6 @@ export const st = {
     } | null,
     _bracketDepthCache: [] as number[],
     _cacheLines: [] as string[], // the lines the two caches above were made from
-    _bracketDepthDirty: true,
     _bufVersion: 0,
     _lastCacheVersion: -1,
 
@@ -207,7 +205,6 @@ export const st = {
 
     // token cache (per-line tokenization results)
     _tokenCache: [] as any[], // [{src, inBlock, toks}] per line, made when a line is shown
-    _tokenCacheVersion: -1, // buf version when cache was last built
 
     // autocomplete state
     acActive: false, // completion menu visible

@@ -18,7 +18,7 @@ import type { Shell } from './layout.js';
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { drawRail } from './rail.js';
-import { ICONS } from './toolbar.js';
+import { ICONS } from './icons.js';
 import {
     closeSheetView,
     drawSheetPane,
@@ -813,7 +813,7 @@ function handleSelection(
                 st.sprHoverY >= sr.y0 &&
                 st.sprHoverY <= sr.y1
             ) {
-                liftSelection(base, sr, cw, ch);
+                liftSelection(base, sr);
                 st.sprSelDrag = { ox: st.sprHoverX - sr.x0, oy: st.sprHoverY - sr.y0 };
             } else {
                 st.sprSelRect = null;
@@ -1327,8 +1327,6 @@ function plotRect(
 function liftSelection(
     base: { x: number; y: number },
     sr: { x0: number; y0: number; x1: number; y1: number },
-    _cw: number,
-    _ch: number,
 ) {
     const w = sr.x1 - sr.x0 + 1;
     const h = sr.y1 - sr.y0 + 1;

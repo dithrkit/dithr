@@ -26,6 +26,7 @@ in the browser via WebAssembly.
 - **Sprite sheet** rendering with flip, stretch-blit, and per-sprite flags
 - **Tilemap** support with multiple levels, layers, and object queries
 - **Synth sound effects & music**, made in the built-in editor and played on 4 channels
+- **Built-in editor** for code, sprites, maps, sounds and music, with the game playing in the same window
 - **Keyboard, mouse, and gamepad** input with a virtual action-mapping layer
 - **Collision helpers** — rect, circle, point-in-shape, circle-vs-rect tests
 - **Camera helpers** — set, get, reset, lerp follow
@@ -79,11 +80,13 @@ Open your project in the editor, which rebuilds the code on save:
 npx dithrkit dev
 ```
 
+![The editor's map tab, with the lamplighter example open](docs/editor/map.png)
+
 Press F5 to play the game on the editor's GAME tab. Edits to sprites, maps and sounds
 show in the running game at once, and saved code reloads it, keeping its state.
-The panel that opens from the status bar lists build errors and type errors
-under PROBLEMS (F8 goes to the next one), and the game's logs and errors in its
-console.
+PANEL, at the bottom right, opens the list of build errors and type errors (F8
+goes to the next one) and the console, with the game's logs and errors.
+[The Editor](docs/editor.md) says what each tab does, and F1 lists its keys.
 
 To try it in a browser, export it for the web and serve the export:
 
@@ -210,6 +213,7 @@ executable if there is one, and otherwise `cart.json` in the current directory.
 | Document                                   | Description                                              |
 | ------------------------------------------ | -------------------------------------------------------- |
 | [Getting Started](docs/getting-started.md) | Create, run, and export your first game                  |
+| [The Editor](docs/editor.md)               | What is on each tab, and how to use it                   |
 | [API Reference](docs/api-reference.md)     | All 19 JS namespaces with every function and constant    |
 | [CLI Reference](docs/cli.md)               | SDK CLI commands and workflows                           |
 | [Cart Format](docs/cart-format.md)         | `cart.json` schema and asset conventions                 |
