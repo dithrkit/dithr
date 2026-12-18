@@ -20,6 +20,8 @@ interface DevGameView {
 interface DevGameStats {
     /** Its frames over the last whole second of them; 0 in its first second. */
     fps: number;
+    /** How many frames it has run. */
+    frame: number;
     /** The message, then the stack, of the uncaught error that stopped its code; null while it runs. */
     error: string | null;
 }
@@ -172,6 +174,19 @@ declare const dev: {
     playing(): boolean;
     /** Whether the game has the keyboard. */
     gameFocused(): boolean;
+    /**
+     * Make the game stand still from its next frame on (true), or go on
+     * (false). Paused, it runs no code and makes no sound, and its picture
+     * stays; edits still reach it, and saved code is loaded. The game does not
+     * know: its own sys.pause is another thing. A game played anew is not
+     * paused. Returns whether a game is playing and is paused.
+     */
+    pause(on?: boolean): boolean;
+    /**
+     * Run one frame of the paused game, which lasts one frame of its target
+     * rate. False, doing nothing, when no paused game is there.
+     */
+    step(): boolean;
     /** How the game is doing, or null when no game is playing. */
     gameStats(): DevGameStats | null;
     /**

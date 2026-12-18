@@ -344,8 +344,10 @@ prv_layout_program(dtr_host_t *host, dtr_host_program_t *prog, float px_x, float
         px_x             = 1.0f;
         px_y             = 1.0f;
     }
-    // A panel with no room is a program not shown: its screen stays the size it was
-    if (fit && prv_expands(prog->con) && prog->view.panel.w > 0.0f && prog->view.panel.h > 0.0f) {
+    // A panel with no room is a program not shown: its screen stays the size it was. So does
+    // a held game's, as a new size loses the picture
+    if (fit && !(host->game_held && prog == &host->programs[host->game]) &&
+        prv_expands(prog->con) && prog->view.panel.w > 0.0f && prog->view.panel.h > 0.0f) {
         (void)prv_fit_expand(host,
                              prog,
                              (int32_t)(prog->view.panel.w * px_x),
@@ -1125,8 +1127,10 @@ static void prv_stop(dtr_host_t *host, int32_t index)
         host->focus = DTR_HOST_MAIN;
     }
     if (host->game == index) {
-        host->game   = -1;
-        host->pushes = 0;
+        host->game      = -1;
+        host->pushes    = 0;
+        host->game_held = false;
+        host->game_step = false;
 #if DEV_BUILD
         dtr_host_note(host, DTR_DEV_INFO, "The game stopped");
 #endif
@@ -1446,6 +1450,7 @@ int32_t dtr_host_play(dtr_host_t *host)
         return -1;
     }
     dtr_host_stop_game(host);
+    host->game_paused = false;
     // The game runs the cart itself, with the sound muted if the main program's is
     SDL_zero(options);
     options.mute = host->programs[DTR_HOST_MAIN].options.mute;
@@ -1470,6 +1475,28 @@ void dtr_host_request_game(dtr_host_t *host, bool play)
     if (host != NULL) {
         host->game_request = play ? 1 : -1;
     }
+}
+
+void dtr_host_pause_game(dtr_host_t *host, bool paused)
+{
+    if (dtr_host_game(host) != NULL) {
+        host->game_paused = paused;
+        host->game_step   = host->game_step && paused;
+    }
+}
+
+bool dtr_host_game_paused(const dtr_host_t *host)
+{
+    return dtr_host_game(host) != NULL && host->game_paused;
+}
+
+bool dtr_host_step_game(dtr_host_t *host)
+{
+    if (!dtr_host_game_paused(host)) {
+        return false;
+    }
+    host->game_step = true;
+    return true;
 }
 
 dtr_console_t *dtr_host_game(const dtr_host_t *host)
@@ -2220,6 +2247,32 @@ static bool prv_handle_requests(dtr_host_t *host, int32_t index)
     return true;
 }
 
+/**
+ * \brief           Hold the game while it is paused, and let it go on after
+ * \return          true when it runs no frame now; false when it runs as it would, or a step
+ */
+static bool prv_hold_game(dtr_host_t *host)
+{
+    dtr_host_program_t *prog = &host->programs[host->game];
+
+    if (host->game_paused != host->game_held) {
+        host->game_held = host->game_paused;
+        dtr_console_set_held(prog->con, host->game_held);
+        // An expanding screen in a window resized meanwhile
+        host->expand_due = host->expand_due || !host->game_held;
+    }
+    if (!host->game_held) {
+        return false;
+    }
+    if (host->game_step) {
+        host->game_step   = false;
+        prog->next_due_ns = 0;
+        dtr_console_step(prog->con);
+        return false;
+    }
+    return true;
+}
+
 bool dtr_host_iterate(dtr_host_t *host)
 {
     uint64_t now_ns;
@@ -2268,10 +2321,23 @@ bool dtr_host_iterate(dtr_host_t *host)
     own_shown = 0;
     for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
         dtr_host_program_t *prog = &host->programs[idx];
+        bool                held;
 
-        if (prog->con == NULL ||
-            !dtr_host_frame_due(
+        if (prog->con == NULL) {
+            continue;
+        }
+        held = idx == host->game && prv_hold_game(host);
+        if (!dtr_host_frame_due(
                 now_ns, &prog->next_due_ns, prog->con->target_fps, host->frame_ns)) {
+            continue;
+        }
+        if (held) {
+            dtr_console_held_frame(prog->con);
+            // Its own window may have been covered or resized
+            if (prog->window != NULL) {
+                prv_present_own(prog);
+                own_shown |= 1u << (uint32_t)idx;
+            }
             continue;
         }
         prog->con->frame_ready = false;
