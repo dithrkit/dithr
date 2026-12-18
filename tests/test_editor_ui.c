@@ -5257,18 +5257,6 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, lit), "1");
 
-    // A button names itself and its key below the bar, once the pointer rests on it
-    prv_area(con, "top:saveAll", btn);
-    prv_move(con, btn[0] + 4, btn[1] + 4);
-    prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown())"), "null");
-    prv_frames(con, 32);
-    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().id"), "top:saveAll");
-    DTR_ASSERT(strstr(prv_js(con, "uikit.tipShown().lines[0]"), "SAVE ALL \xc2\xb7 ") != NULL);
-    DTR_ASSERT(strstr(prv_js(con, "uikit.tipShown().lines[0]"), "+Shift+S") != NULL);
-    DTR_ASSERT(SDL_atoi(prv_js(con, "uikit.tipShown().box.y")) >=
-               SDL_atoi(prv_js(con, "config.TAB_H")));
-
     // SAVE writes what the tab shows: the sheet. With nothing left to save it takes no press
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.dirty].join()"), "true,true");
     prv_click_button(con, "top:save");
@@ -5283,6 +5271,19 @@ static void test_top_bar_buttons(void)
     prv_click_button(con, "top:saveAll");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.msg].join()"), "false,All saved");
+
+    // A button names itself and its key below the bar, once the pointer rests on it.
+    // This comes after the saves: an edit saves itself while the pointer rests
+    prv_area(con, "top:saveAll", btn);
+    prv_move(con, btn[0] + 4, btn[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown())"), "null");
+    prv_frames(con, 32);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().id"), "top:saveAll");
+    DTR_ASSERT(strstr(prv_js(con, "uikit.tipShown().lines[0]"), "SAVE ALL \xc2\xb7 ") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, "uikit.tipShown().lines[0]"), "+Shift+S") != NULL);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "uikit.tipShown().box.y")) >=
+               SDL_atoi(prv_js(con, "config.TAB_H")));
 
     // The map tab: a tile painted
     prv_map_tab(con);
