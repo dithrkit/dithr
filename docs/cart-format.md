@@ -238,7 +238,7 @@ is resized. A new size starts from a cleared screen with the clip rectangle
 reset, so draw the whole screen every frame and set a clip where you draw. A
 size change the game asks for itself, with `sys.windowSize(w, h)`, takes effect
 before its next frame. On the web the canvas fills the space it is given, and in
-the editor the game fills its panel.
+the editor the game fills the GAME tab, or its own window.
 
 ### Web toolbar
 

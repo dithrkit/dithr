@@ -30,7 +30,7 @@ import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
 import { FOLD_ICON, UNFOLD_ICON } from './side.js';
 import { st } from './state.js';
-import { ICONS } from './toolbar.js';
+import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
 
 // ─── SONG ────────────────────────────────────────────────────────────────────

@@ -15,7 +15,7 @@ import { hearIn } from './sfx_play.js';
 import { FX_MARKS, LOOP_MARK, WAVE_COLORS, selectedNotes } from './sfx_view.js';
 import { MUSIC_MARK } from './sounds_list.js';
 import { st } from './state.js';
-import { ICONS } from './toolbar.js';
+import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
 
 // ─── KEYS ────────────────────────────────────────────────────────────────────

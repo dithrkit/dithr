@@ -305,7 +305,8 @@ namespace:
 
 ## The editor (`--editor`)
 
-The editor is a cart in `packages/editor`, bundled into `@dithrkit/sdk` under
+[The user's guide to the editor](editor.md) says what is on each tab; this is how
+it works. The editor is a cart in `packages/editor`, bundled into `@dithrkit/sdk` under
 `editor/`. The dev runtime runs it on a project with
 `dithr-dev --editor <bundle> <project>/cart.json`:
 
@@ -404,7 +405,7 @@ number from 2 up, or 1, 1.25, 1.5 or 1.75. It is worked out again when the windo
 display. The window cannot be made smaller than 960×500 pixels, the editor's
 screen at a scale of 1.
 
-Only the editor's own picture is scaled this way. The game in its panel is
+Only the editor's own picture is scaled this way. The game on its tab is
 drawn over it at a whole number of window pixels for each game pixel, from a
 corner on a whole window pixel, at any UI scale (`dtr_host_layout_view`).
 
@@ -421,7 +422,7 @@ layer's composite cover every pixel. In a release build on an M-series Mac
 the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
 0.91 ms at 1920×1080 (`perf_primitives`, "editor frame").
 
-### Playing the game beside the editor
+### The shell, the tabs and the game
 
 The editor's screen is its shell around the tab shown
 (`packages/editor/src/`):
@@ -531,7 +532,7 @@ The editor's screen is its shell around the tab shown
   with the control kit, and give back what a press asks for;
   `sprite_editor.ts` has the canvas with its tools, the undo history, and
   does what they ask. The rail is `rail.ts`, a column of icon buttons that any
-  tab can use. Each mouse button draws in its own colour (`canvasPress`, over `buttons.ts`):
+  tab can use; `icons.ts` has the icons. Each mouse button draws in its own colour (`canvasPress`, over `buttons.ts`):
   `sprCol` on the left, `sprColR` on the right. While a number is typed into a pane, or its menu is
   open, the tab's keys and the canvas's presses are off. The block of tiles
   chosen is always whole on the sheet (`fitBlock`), and a flag is set on all
@@ -804,12 +805,12 @@ palette colour shares its cell of the quantising lookup table.
 
 ### The control kit (`packages/editor/src/uikit/`)
 
-The editor redesign (`docs/editor-redesign-design.md`) draws the editor from
-one set of controls. `uikit` is that set, written in TypeScript on the
-engine's `ui` functions. It imports nothing from the rest of the editor, so
-that it can be given to games later as it is. The shell and the GAME tab are
-made of it; the other tabs move onto it one at a time, and until then draw
-themselves as before, inside the shell.
+The editor is drawn from one set of controls. `uikit` is that set, written in
+TypeScript on the engine's `ui` functions. It imports nothing from the rest of
+the editor, so that it can be given to games later as it is. The shell, the
+panes, the pop-ups and the settings page are made of it. What a tab edits (the
+code, the canvas, the map, the notes, the lanes) the tab draws itself. The
+design is `docs/editor-redesign-design.md`.
 
 ```ts
 kit.begin();

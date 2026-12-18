@@ -142,7 +142,7 @@ import { showTab } from './shell.js';
 import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
 import { record, redo, undo } from './stroke_history.js';
-import { ICONS } from './toolbar.js';
+import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
