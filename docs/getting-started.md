@@ -66,9 +66,10 @@ which watches your `.ts` files, rebuilds them with esbuild, and reloads the
 running game when you save. The editor saves sprite, map and sound edits on
 its own a moment after you make them; code is saved with Ctrl+S. When a file
 changes on disk, the editor loads it again, or asks first if you have edits
-to it it has not saved. Esc stops the game. The console, in the panel that
-PANEL at the bottom right opens (or Ctrl+J), lists what the game logs with `sys.log`, its errors, build errors, and
-type errors, which TypeScript checks in the background.
+to it it has not saved. Esc stops the game. The panel that
+PANEL at the bottom right opens (or Ctrl+J) has two pages. PROBLEMS lists build errors and
+type errors, which TypeScript checks in the background: click one, or press F8, to go to its line. CONSOLE
+lists what the game logs with `sys.log` and its errors as well.
 
 ### Trying it in a browser
 

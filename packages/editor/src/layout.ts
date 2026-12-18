@@ -10,8 +10,8 @@ import {
     FILE_TAB_H,
     FOOT_H,
     STATUS_H,
-    STATUS_END_W,
     PANEL_H,
+    MIN_PANEL_H,
     MIN_TAB_H,
     LINE_H,
     GUTTER,
@@ -29,27 +29,41 @@ export type Shell = Record<string, DithrUiRect>;
 let fbW = 0;
 let fbH = 0;
 let laidPanelH = -1;
+let laidEndW = 0;
 let laidCodeCw = 0;
 let screen: DithrRect = { x: 0, y: 0, w: 0, h: 0 };
 let cache: Record<string, Shell> = {};
 
 /**
- * The panel's height on a screen `h` pixels tall: none while it is shut, and
- * no more than leaves the tab above it its smallest height.
+ * The panel's height for a top edge left at `want` (0: where it starts) on a
+ * screen `h` pixels tall: its smallest height or more, and no more than
+ * leaves the tab above it its smallest height.
  */
+export function panelHeightFor(want: number, h = sys.height()): number {
+    const most = Math.max(0, h - TAB_H - STATUS_H - MIN_TAB_H);
+    return Math.min(Math.max(MIN_PANEL_H, want > 0 ? Math.round(want) : PANEL_H), most);
+}
+
+/** The panel's height on a screen `h` pixels tall: none while it is shut. */
 function panelHeight(h: number): number {
-    if (!st.panelOpen) return 0;
-    return Math.max(0, Math.min(PANEL_H, h - TAB_H - STATUS_H - MIN_TAB_H));
+    return st.panelOpen ? panelHeightFor(st.panelH, h) : 0;
 }
 
 function sync() {
     const w = sys.width();
     const h = sys.height();
     const panelH = panelHeight(h);
-    if (w !== fbW || h !== fbH || panelH !== laidPanelH || CODE_CW !== laidCodeCw) {
+    if (
+        w !== fbW ||
+        h !== fbH ||
+        panelH !== laidPanelH ||
+        st.statusEndW !== laidEndW ||
+        CODE_CW !== laidCodeCw
+    ) {
         fbW = w;
         fbH = h;
         laidPanelH = panelH;
+        laidEndW = st.statusEndW;
         // The code's gutter is as wide as its font's digits
         laidCodeCw = CODE_CW;
         // Every tab makes room at its foot for the panel
@@ -81,9 +95,9 @@ export function panelRect(): DithrRect {
 export function statusEnd(): DithrRect {
     sync();
     return {
-        x: screen.x + screen.w - STATUS_END_W,
+        x: screen.x + screen.w - laidEndW,
         y: screen.y + screen.h - STATUS_H,
-        w: STATUS_END_W,
+        w: laidEndW,
         h: STATUS_H,
     };
 }
@@ -101,7 +115,7 @@ export function footNode(): DithrUiNode {
             {
                 dir: 'row',
                 h: STATUS_H,
-                children: [{ id: 'footer', grow: 1 }, { w: STATUS_END_W }],
+                children: [{ id: 'footer', grow: 1 }, { w: laidEndW }],
             },
         ],
     };

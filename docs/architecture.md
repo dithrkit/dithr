@@ -419,16 +419,28 @@ The editor's screen is its shell around the tab shown
   of the control kit's controls, which are pressed where they are drawn; a
   button's command is taken by the tab's next update (`commands.ts`).
 - **The status bar** (18 pixels): the tab shown draws its left part, with the
-  hint line (`hint.ts`); the right end is the PANEL button.
+  hint line (`hint.ts`); the right end is the counts of problems and the
+  PANEL button. A press on the counts opens the panel on PROBLEMS, or shuts
+  it when that is the page it shows.
 - **The panel** (`panel.ts`): a drawer above the status bar, the same on every
   tab, opened and shut with its button or Ctrl+J and never by itself. The tab
   shown makes room for it: `FOOT_H`, the foot every tab's layout leaves, is
-  the status bar and the open panel (`layout.ts`). It has one page so far,
-  the console. Whether it is open is kept in `.dithr/editor.json`.
+  the status bar and the open panel (`layout.ts`). It has two pages,
+  PROBLEMS and the console. Its top edge drags (`dividers.ts`), between 54
+  pixels and what leaves the tab 120; a double click puts it back at 112. (A
+  window too short for both gives the tab its 120 first.)
+  Whether it is open, its page and its height are kept in
+  `.dithr/editor.json`.
+- **Problems** (`problems.ts`) are the errors and warnings among the
+  console's `build` and `types` messages, so a new build or check replaces
+  the last one's. The PROBLEMS page lists each with its place and its text. A
+  press on one, or F8 and Shift+F8 from any tab, shows the code tab with the
+  file open at the line and column.
 - **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
   STOP, the scale and POP OUT, and the rest of the tab for the game.
 
-Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png)
+Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
+[the panel on PROBLEMS](editor-redesign/shell-2.png)
 and [the GAME tab](editor-redesign/shell-1-game.png).
 
 The host only learns the rect the game has, through `dev.gameView`. On every
@@ -496,8 +508,9 @@ dropped.
 
 ### The console
 
-In the panel, the editor lists messages from four sources in one
-scrolling list (`packages/editor/src/console_panel.ts`):
+On the panel's CONSOLE page, the editor lists messages from four sources in
+one scrolling list (`packages/editor/src/console_panel.ts`). A message that
+names a place ends in it, as a link that opens the file there:
 
 | Source  | What                                                                                    | From                                                   |
 | ------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |

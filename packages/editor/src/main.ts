@@ -49,7 +49,8 @@ import { closeAskOpen, drawCloseAsk, updateCloseAsk } from './close_ask.js';
 import { updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame } from './game.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
-import { drawPanel, drawPanelButton, updatePanelKeys } from './panel.js';
+import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.js';
+import { updateProblemKeys } from './problems.js';
 import { drawTopBar } from './shell.js';
 import * as kit from './uikit/index.js';
 import {
@@ -422,6 +423,7 @@ function updateEditor(dt: number): void {
     // The engine's music player gets every pattern edit, whichever tab made it,
     // and edits are saved a moment after they stop.
     takeMessages();
+    syncPanel();
     syncMusic();
     checkFiles();
     autosave();
@@ -450,6 +452,8 @@ function updateEditor(dt: number): void {
 
     // The panel opens and shuts on every tab (Ctrl+J)
     if (updatePanelKeys()) return;
+    // The next problem and the one before, from every tab (F8, Shift+F8)
+    if (updateProblemKeys()) return;
 
     // Tab switching (Ctrl+1 to 6) — handled once here for all tabs
     if (handleTabSwitch()) {
@@ -610,6 +614,7 @@ function drawHelpOverlay() {
             '── Tabs ──',
             `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
             `${MOD}+J      Open or shut the panel`,
+            'F8/Sh+F8    Next/previous problem',
             '',
             '── Settings ──',
             `${MOD}+=/-    Code text size`,
@@ -676,6 +681,7 @@ function drawHelpOverlay() {
             '── Tabs ──',
             `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
             `${MOD}+J      Open or shut the panel`,
+            'F8/Sh+F8    Next/previous problem',
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)
@@ -748,6 +754,7 @@ function drawHelpOverlay() {
             '── Tabs ──',
             `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
             `${MOD}+J      Open or shut the panel`,
+            'F8/Sh+F8    Next/previous problem',
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)
@@ -846,6 +853,7 @@ function drawHelpOverlay() {
             '── Tabs ──',
             `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
             `${MOD}+J      Open or shut the panel`,
+            'F8/Sh+F8    Next/previous problem',
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {
             if (i < left.length)
@@ -868,6 +876,7 @@ function drawHelpOverlay() {
             '── Tabs ──',
             `${MOD}+1-6    Code/Spr/Map/SFX/Mus/Game`,
             `${MOD}+J      Open or shut the panel`,
+            'F8/Sh+F8    Next/previous problem',
             `${MOD}+Sh+S   Save all`,
         ];
         for (let i = 0; i < Math.max(left.length, right.length); i++) {

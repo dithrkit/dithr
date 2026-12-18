@@ -47,9 +47,10 @@ export let CW = 5; // char advance
 export let CH = 8; // line advance: a line of text and the space below it
 export const TAB_H = 20; // the top bar's height in pixels
 export const STATUS_H = 18; // the status bar's height in pixels
-export const PANEL_H = 112; // the panel's height in pixels, when it is open
+export const PANEL_H = 112; // the panel's height in pixels when it is open, until it is dragged
+export const MIN_PANEL_H = 54; // ... and the least it is dragged to: its title and three lines
 export const MIN_TAB_H = 120; // the panel leaves a tab at least this tall
-export const STATUS_END_W = 64; // the right end of the status bar, which the PANEL button has
+export const STATUS_END_W = 64; // the right end of the status bar with no counts: the PANEL button
 export let FILE_TAB_H = 14; // file tab bar height in pixels
 // The foot of a tab: the status bar, and the panel above it when it is open (useFoot)
 export let FOOT_H = STATUS_H;

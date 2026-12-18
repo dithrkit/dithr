@@ -4,6 +4,9 @@
 // logs and uncaught errors, the dev runtime's notes on the game, and the build
 // results and type errors `dithrkit dev` sends. A new build or type check
 // replaces the last one's messages, so those always show the current state.
+// A message that names a place ends in it, as a link: a press opens the file
+// there. The errors and warnings of builds and checks are also the PROBLEMS
+// page's list (problems.ts).
 
 import {
     BG,
@@ -20,6 +23,7 @@ import {
     UI_YELLOW,
 } from './config.js';
 import { fillRect } from './layout.js';
+import * as kit from './uikit/index.js';
 
 /** Messages kept; the oldest from the game and the dev runtime go first. */
 const MAX_ENTRIES = 500;
@@ -46,6 +50,8 @@ interface ListRow {
     entry: Entry;
     text: string;
     first: boolean;
+    /** The entry's place, on its last line; '' on the others. */
+    link: string;
 }
 
 /** The list's rows and counts, made again only when the entries or the width change. */
@@ -140,29 +146,27 @@ export function clearConsole(): void {
     removeSource('dev');
 }
 
-/** The counts, made again only when the entries change. */
-let counted = { errors: 0, warnings: 0 };
-let countedRev = -1;
-let countedLen = -1;
-
-/** Errors and warnings listed. */
-export function consoleCounts(): { errors: number; warnings: number } {
-    if (countedRev === rev && countedLen === entries.length) return counted;
-    counted = { errors: 0, warnings: 0 };
-    for (const entry of entries) {
-        if (entry.level === 'error') counted.errors++;
-        else if (entry.level === 'warning') counted.warnings++;
-    }
-    countedRev = rev;
-    countedLen = entries.length;
-    return counted;
+/** A text that is another whenever the messages listed have changed. */
+export function consoleStamp(): string {
+    return `${rev}:${entries.length}`;
 }
 
 /** Where a message points: file:line:col, or nothing. */
-function place(msg: DevMessage): string {
+export function placeOf(msg: DevMessage): string {
     if (!msg.file) return '';
-    if (!msg.line) return `${msg.file} `;
-    return `${msg.file}:${msg.line}:${msg.col ?? 1} `;
+    if (!msg.line) return msg.file;
+    return `${msg.file}:${msg.line}:${msg.col ?? 1}`;
+}
+
+/** A character's advance: the space between two includes the gap after the first. */
+function advance(): number {
+    return Math.max(1, gfx.textWidth('00') - gfx.textWidth('0'));
+}
+
+/** How many characters fit in `width` pixels. The font is fixed-width. */
+function charsIn(width: number): number {
+    const step = advance();
+    return Math.max(1, Math.floor((width + step - gfx.textWidth('0')) / step));
 }
 
 /**
@@ -170,9 +174,7 @@ function place(msg: DevMessage): string {
  * fixed-width, so one character's width measures them all.
  */
 export function wrapText(text: string, width: number): string[] {
-    // A character's advance: the space between two includes the gap after the first
-    const advance = Math.max(1, gfx.textWidth('00') - gfx.textWidth('0'));
-    const perRow = Math.max(1, Math.floor((width + advance - gfx.textWidth('0')) / advance));
+    const perRow = charsIn(width);
     const rows: string[] = [];
     for (const para of text.split('\n')) {
         let rest = para.replace(/\t/g, '  ');
@@ -190,24 +192,36 @@ export function wrapText(text: string, width: number): string[] {
 /** An entry's rows at a width, wrapping it again only when the width changes. */
 function rowsOf(entry: Entry, width: number): string[] {
     if (entry.rows === undefined || entry.rowsW !== width) {
-        entry.rows = wrapText(place(entry) + entry.text, width);
+        entry.rows = wrapText(entry.text, width);
         entry.rowsW = width;
     }
     return entry.rows;
 }
 
-/** Draw the list of messages in `list`, and scroll it. */
-export function drawConsoleList(list: DithrRect): void {
+/**
+ * Draw the list of messages in `list`, and scroll it. Gives the message whose
+ * link was pressed, or null; none is pressed while `disabled`.
+ */
+export function drawConsoleList(list: DithrRect, disabled = false): DevMessage | null {
     // The list's rows are made again only when the entries or the width change
     const tagW = gfx.textWidth('types ');
     const textX = list.x + PAD + 1 + tagW;
     const textW = list.x + list.w - SCROLLBAR_W - PAD - textX;
     if (listRev !== rev || listLen !== entries.length || listWidth !== textW) {
+        const perRow = charsIn(textW);
         listRows = [];
         for (const entry of entries) {
             const lines = rowsOf(entry, textW);
+            const where = placeOf(entry);
+            const last = lines.length - 1;
+            // Its place ends its last line, or has a line to itself where it does not fit
+            const fits = where !== '' && lines[last].length + 1 + where.length <= perRow;
             for (let i = 0; i < lines.length; i++) {
-                listRows.push({ entry, text: lines[i], first: i === 0 });
+                const link = fits && i === last ? where : '';
+                listRows.push({ entry, text: lines[i], first: i === 0, link });
+            }
+            if (where !== '' && !fits) {
+                listRows.push({ entry, text: '', first: false, link: where });
             }
         }
         listRev = rev;
@@ -215,9 +229,10 @@ export function drawConsoleList(list: DithrRect): void {
         listWidth = textW;
     }
     const rows = listRows;
+    let followed: DevMessage | null = null;
 
     fillRect(list, BG);
-    if (list.h < ROW_H) return;
+    if (list.h < ROW_H) return null;
 
     const visRows = Math.floor((list.h - 2 * PAD) / ROW_H);
 
@@ -230,7 +245,7 @@ export function drawConsoleList(list: DithrRect): void {
         );
         scrollRow = 0;
         follow = true;
-        return;
+        return null;
     }
 
     const maxRow = Math.max(0, rows.length - visRows);
@@ -259,16 +274,27 @@ export function drawConsoleList(list: DithrRect): void {
             const tag = TAGS[row.entry.source];
             gfx.print(tag.label, list.x + PAD + 1, y, tag.col);
         }
-        // The place, then the text, in the level's colour
-        const where = row.first ? place(row.entry) : '';
-        const shown = where.length > 0 && row.text.startsWith(where) ? where : '';
-        if (shown !== '') gfx.print(shown, textX, y, GUTFG);
-        gfx.print(
-            row.text.slice(shown.length),
-            textX + gfx.textWidth(shown),
-            y,
-            LEVEL_COL[row.entry.level],
-        );
+        // The text in the level's colour, then the place it leads to
+        gfx.print(row.text, textX, y, LEVEL_COL[row.entry.level]);
+        if (row.link !== '') {
+            const link = {
+                x: textX + (row.text === '' ? 0 : (row.text.length + 1) * advance()),
+                y: y - kit.textMid(0, ROW_H),
+                w: gfx.textWidth(row.link),
+                h: ROW_H,
+            };
+            const res = kit.control(`consoleLink:${i}`, link, {
+                name: `Open ${row.entry.file}`,
+                disabled,
+            });
+            const lit = (res.hover || res.held) && !disabled;
+            kit.label(link, row.link, {
+                kind: 'link',
+                col: lit ? kit.theme.text : kit.theme.textDim,
+                cut: false,
+            });
+            if (res.pressed) followed = row.entry;
+        }
     }
     gfx.clip();
 
@@ -276,4 +302,5 @@ export function drawConsoleList(list: DithrRect): void {
         fillRect(bar, SCROLLBG);
         fillRect(scroll.thumb, SCROLLFG);
     }
+    return followed;
 }

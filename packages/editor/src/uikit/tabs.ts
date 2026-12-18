@@ -42,21 +42,22 @@ export interface TabsResult extends Changed<number> {
 /** Between a tab's edge and its label. */
 const PAD = 6;
 
-/** The mark of an error, of a warning, and the cross that closes a tab. */
-const DOT = [
+/** The mark of an error and of a warning, each MARK_W pixels square. */
+export const ERROR_MARK = [
     [1, 0, 3],
     [0, 1, 5],
     [0, 2, 5],
     [0, 3, 5],
     [1, 4, 3],
 ];
-const WARN = [
+export const WARNING_MARK = [
     [2, 0, 1],
     [2, 1, 1],
     [1, 2, 3],
     [1, 3, 3],
     [0, 4, 5],
 ];
+/** The cross that closes a tab. */
 const CROSS = [
     [0, 0, 1],
     [4, 0, 1],
@@ -70,7 +71,7 @@ const CROSS = [
 ];
 
 /** How wide a mark of 5 pixels is, and the cross with the room around it. */
-const MARK_W = 5;
+export const MARK_W = 5;
 const CLOSE_W = 11;
 
 /** A tab given as its label alone, as a tab. */
@@ -161,8 +162,8 @@ export function tabs(
             pen += size.gap + size.icon;
         }
         for (const [count, runs, col] of [
-            [tab.counts?.errors, DOT, theme.error],
-            [tab.counts?.warnings, WARN, theme.warning],
+            [tab.counts?.errors, ERROR_MARK, theme.error],
+            [tab.counts?.warnings, WARNING_MARK, theme.warning],
         ] as [number | undefined, number[][], number][]) {
             if (!count) continue;
             drawRuns(runs, pen + size.gap, markY, col);
