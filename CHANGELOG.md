@@ -132,6 +132,32 @@
       button shows its name, its key and what it does when the pointer rests
       on it. A tab's dot now says that any of its files is not saved: for
       CODE, any open file.
+    - **The sprite tab is panes**: PALETTE at the left, the CANVAS, SHEET
+      over SPRITE at the right, ANIMATION and PREVIEW along the foot. The
+      left panel and the sheet strip are gone from it; the strip stays in the
+      map tab.
+        - PALETTE has three sizes of swatch, S, M and L. Until one is picked
+          the palette's size chooses. Colour 0, which sprites are seen
+          through at, has checks on its swatch. Removing a colour is in the
+          menu behind the three dots.
+        - SHEET shows the sheet at the zoom its stepper or Ctrl+wheel sets,
+          and has a bar each way when the sheet is larger than the pane. The zoom is
+          the map tab's strip's too.
+        - SPRITE has the sprite's number, which can be typed; its size, any
+          from 1×1 to 4×4 tiles in place of seven fixed ones; flip and
+          rotate; and its flags. **A flag is now set or cleared on every tile
+          of the block chosen**, where it was the first tile's alone. One
+          that only some of the tiles have is hatched, with a line that says
+          on how many, and MAKE SAME sets it on them all. Undo takes a change of
+          a flag back, which it did not.
+        - ANIMATION shows its frames as pictures: a press chooses one, and
+          the place after the last adds one. A frame is a whole block of the
+          size chosen, so 16×16 sprites of 8×8 tiles play as they are, where
+          frames went a tile at a time. It can play once or round and round,
+          and back and forth. PREVIEW beside it plays them. The two fold away
+          with the arrow in PREVIEW's title.
+        - The size of the swatches and the fold are kept in
+          `.dithr/editor.json`.
     - Help covers the tab only: the top bar and the status bar stay.
     - The dividers of the right column are gone. Where they were left
       (`sideW`, `gameH` in `.dithr/editor.json`) is no longer read or
@@ -141,25 +167,24 @@
     - The sprite tab's tool buttons are always one row.
 
 - The editor's sprite and map tabs choose sprites and tiles from a **sheet
-  strip** along the bottom of the tab, in place of the small panels at the
-  side. It shows the sheet in its own columns, so a sprite of several tiles
+  strip** along the bottom of the tab (in the sprite tab since a SHEET pane,
+  as above), in place of the small panels at the side. It shows the sheet in its own columns, so a sprite of several tiles
   stays in one piece, at the largest whole-number zoom that fits them all: an
   8×8 sprite is 24 pixels a side in the default window, up from 10.
     - Ctrl+wheel over the strip zooms it, from 1x to 8x. The wheel scrolls it,
       sideways with Shift or a trackpad when the sheet is wider than the strip.
-    - Its top edge drags to change its height; a double click puts the height
-      and the zoom back. Both are kept in `.dithr/editor.json` and are the
-      same in the two tabs.
+    - In the map tab its top edge drags to change its height; a double click
+      puts the height and the zoom back. Both are kept in
+      `.dithr/editor.json`, and the zoom is the same in the two tabs.
     - It scrolls to the sprite chosen with the arrow keys or `N`, and to a
       tile picked from the map with a right click.
     - The sprite under the pointer is outlined, and shows enlarged in a box
-      above the strip with its number and flags.
+      with its number and flags, above the strip or left of the pane.
     - Tab opens the sheet view: the strip alone, filling the tab, at a zoom
       that shows the whole sheet when one does. Choosing a sprite, a tile or
       a stamp there closes it, and so do Tab and Esc.
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
-    - In the sprite tab the 2x preview moved to the left panel, below the
-      palette; in the map tab the layer list is on the left.
+    - In the map tab the layer list is on the left.
 - The editor's sprite and map tabs have **tool buttons**, small icons for
   the tools, the switches and the one-key changes, so that they can be found
   without knowing the keys. A button shows its name and its key when the
@@ -167,8 +192,7 @@
   side, in buttons of 16.
     - Sprite tab, along the bottom of the canvas in place of the three
       shortcut lines: pen, eraser, fill, rectangle, line, circle, select;
-      filled shapes, dither, mirror; flip, rotate; sprite size, play. They
-      take two rows when the canvas is too narrow for one.
+      filled shapes, dither, mirror.
     - Map tab, below the layer list: pen, eraser, fill, rectangle, select,
       objects; grid, dimmed layers, auto-tile, minimap.
 - The editor's status bar has a **hint line** at its right end: it says what
@@ -186,15 +210,6 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   tab's `PLAY` was not a button. The SFX name moved above the note grid,
   and the footer shows the speed of the sound chosen, where it could show
   another sound's.
-- The editor's sprite tab has a **reworked left panel**. The palette's
-  swatches are as large as its colours allow: sixteen colours fill the
-  panel four to a row at 40 pixels, more take 20 or 10, and a swatch of 20
-  or more has its colour's number on it. Below it are the current colour
-  with buttons to edit it, add a colour and remove it, in place of the
-  `EDIT` and `REMOVE` words and the small `+` cell; the sprite's number
-  between `-` and `+` buttons, where Shift+click goes a row of the sheet;
-  eight numbered **flag buttons**, each in its own colour while its flag
-  is set; and the preview, at up to 4x where it was 2x.
 - The editor's map view opens zoomed in, at the largest zoom at which a tile
   is 24 pixels a side or less: 3x for 8-pixel tiles, as large as they are in
   the sheet strip, where it opened at 1x. The zoom chosen is kept in
