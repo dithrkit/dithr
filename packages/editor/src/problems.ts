@@ -94,7 +94,6 @@ export function goToPlace(msg: DevMessage): boolean {
     st.activeTab = TAB_CODE;
     mouse.show();
     st.helpOverlay = false;
-    st.findMode = false;
     st.gotoMode = false;
     // ... and the keys, if the tree of files had them
     if (filesFocused()) kit.setFocus(null);

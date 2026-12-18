@@ -19,7 +19,7 @@
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
 
-import { UNDO_MAX_SLOTS, openFile } from "../../packages/editor/src/buffer.js";
+import { UNDO_MAX_SLOTS, openFile, textHash } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries, consoleFollows } from "../../packages/editor/src/console_panel.js";
 import {
@@ -41,7 +41,6 @@ import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
-import * as find from "../../packages/editor/src/find.js";
 import * as hints from "../../packages/editor/src/hint.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
@@ -97,6 +96,7 @@ Object.assign(globalThis, {
     conflictOpen,
     newColorsOpen,
     openFile,
+    textHash,
     currentLevelFile,
     engineLevelName,
     UNDO_MAX_SLOTS,
@@ -109,6 +109,5 @@ Object.assign(globalThis, {
     uikit,
     fileio,
     fileOps,
-    find,
     kitScene,
 });

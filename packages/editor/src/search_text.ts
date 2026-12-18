@@ -3,7 +3,9 @@
 // The search of the code tab's SEARCH pane, with no editor state, so that
 // tests can run the real code: what is looked for becomes a pattern, a
 // pattern finds its matches in a line or in a file's lines, and a line that
-// has a match is cut to the piece of it the pane has room to show.
+// has a match is cut to the piece of it the pane has room to show. Replacing
+// is here too: what a match becomes, a line with its matches replaced, and a
+// line that shows both what goes and what comes.
 
 /** What is looked for, and how. */
 export interface Query {
@@ -106,11 +108,11 @@ export function searchLines(
  * cut round its first match, with `…` where it was cut. `marks` are the
  * matches in `text`, those that are whole in it.
  */
-export function context(
+export function context<T extends Hit>(
     line: string,
-    hits: readonly Hit[],
+    hits: readonly T[],
     room: number,
-): { text: string; marks: Hit[] } {
+): { text: string; marks: T[] } {
     const lead = line.length - line.trimStart().length;
     const whole = line.trim().replace(/\t/g, ' ');
     const first = hits.length > 0 ? hits[0].x - lead : 0;
@@ -127,7 +129,7 @@ export function context(
     const low = from > 0 ? 1 : 0;
     const high = from + room < whole.length ? text.length - 1 : text.length;
     const marks = hits
-        .map((hit) => ({ x: hit.x - lead - from, len: hit.len }))
+        .map((hit) => ({ ...hit, x: hit.x - lead - from }))
         .filter((hit) => hit.x >= low && hit.x + hit.len <= high);
     return { text, marks };
 }
@@ -188,4 +190,126 @@ export function wrapRows(
     }
     if (rows.length === 0) rows.push({ from: 0, to: 0 });
     return rows;
+}
+
+// ─── Replacing ───────────────────────────────────────────────────────────────
+
+/** What a match is replaced with, and how. */
+export interface Change {
+    text: string;
+    /** `$1` to `$99` in the text are the pattern's groups, `$&` the match, `$$` a dollar. */
+    regex: boolean;
+    /** The new text takes the case of what it replaces: `Lamp` gives `Lantern`, `LAMP` `LANTERN`. */
+    keepCase: boolean;
+}
+
+/** A piece of a line that shows a replacement: what goes (`old`) or what comes (`new`). */
+export interface ChangeMark extends Hit {
+    kind: 'old' | 'new';
+}
+
+/** The text of a change with the groups of a match put in. */
+function withGroups(text: string, found: RegExpExecArray): string {
+    return text.replace(/\$(\$|&|\d{1,2})/g, (whole, name: string) => {
+        if (name === '$') return '$';
+        if (name === '&') return found[0];
+        // Two digits name a group if there is one, else the first does
+        if (name.length === 2 && Number(name) < found.length && Number(name) > 0) {
+            return found[Number(name)] ?? '';
+        }
+        const one = Number(name[0]);
+        if (one > 0 && one < found.length) return (found[one] ?? '') + name.slice(1);
+        return whole;
+    });
+}
+
+/** A text in the case of another: all capitals, all small letters, or a capital first. */
+function inCaseOf(text: string, like: string): string {
+    const upper = like.toUpperCase();
+    const lower = like.toLowerCase();
+
+    // No letters to go by
+    if (upper === lower) return text;
+    if (like === upper) return text.toUpperCase();
+    if (like === lower) return text.toLowerCase();
+    if (like[0] !== lower[0]) return text.slice(0, 1).toUpperCase() + text.slice(1);
+    return text;
+}
+
+/** What a match becomes. */
+export function replacement(found: RegExpExecArray, change: Change): string {
+    const text = change.regex ? withGroups(change.text, found) : change.text;
+    return change.keepCase ? inCaseOf(text, found[0]) : text;
+}
+
+/** Every match of a pattern in a line, in order, as the pattern gives them: none of no length. */
+function eachMatch(re: RegExp, line: string, most: number): RegExpExecArray[] {
+    const text = line.length > LINE_MOST ? line.slice(0, LINE_MOST) : line;
+    const all: RegExpExecArray[] = [];
+
+    re.lastIndex = 0;
+    while (all.length < most) {
+        const found = re.exec(text);
+        if (found === null) break;
+        if (found[0].length === 0) {
+            re.lastIndex = found.index + 1;
+            if (re.lastIndex > text.length) break;
+            continue;
+        }
+        all.push(found);
+    }
+    return all;
+}
+
+/**
+ * A line with its matches replaced: all of them, or with `only` the one
+ * that starts at that column. `count` is how many were. A line longer than
+ * what is searched of one is left as it is: where the search stops is no
+ * end of a line or of a word, and a pattern could take it for one.
+ */
+export function replaceLine(
+    re: RegExp,
+    line: string,
+    change: Change,
+    only?: number,
+): { text: string; count: number } {
+    let text = '';
+    let last = 0;
+    let count = 0;
+
+    if (line.length > LINE_MOST) return { text: line, count: 0 };
+    for (const found of eachMatch(re, line, Infinity)) {
+        if (only !== undefined && found.index !== only) continue;
+        text += line.slice(last, found.index) + replacement(found, change);
+        last = found.index + found[0].length;
+        count++;
+    }
+    return { text: text + line.slice(last), count };
+}
+
+/**
+ * A line that shows a change: after each match, what it becomes. `marks`
+ * say which pieces of the text go and which come, for at most `most`
+ * matches.
+ */
+export function preview(
+    re: RegExp,
+    line: string,
+    change: Change,
+    most = HITS_PER_LINE,
+): { text: string; marks: ChangeMark[] } {
+    const marks: ChangeMark[] = [];
+    let text = '';
+    let last = 0;
+
+    for (const found of eachMatch(re, line, most)) {
+        const next = replacement(found, change);
+        text += line.slice(last, found.index);
+        marks.push({ x: text.length, len: found[0].length, kind: 'old' });
+        text += found[0];
+        if (next) marks.push({ x: text.length, len: next.length, kind: 'new' });
+        text += next;
+        last = found.index + found[0].length;
+    }
+    return { text: text + line.slice(last), marks };
 }

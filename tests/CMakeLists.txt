@@ -188,7 +188,7 @@ if (NOT EMSCRIPTEN)
         set(_js_real_outputs "")
         # A module in a folder (uikit/index) is bundled under the folder's name,
         # and built again when any file of the folder changes
-        foreach (_pair "find_match=FindMatch" "search_text=SearchText" "uikit/index=Uikit")
+        foreach (_pair "search_text=SearchText" "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
             list(GET _parts 0 _src)
             list(GET _parts 1 _global)

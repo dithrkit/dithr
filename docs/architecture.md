@@ -479,19 +479,24 @@ The editor's screen is its shell around the tab shown
   `tests/js/test_search_text.js` runs it. Enter in the field and F3 from
   the code go to the next match (`stepSearch`), through the files in the
   list's order; the matches of the file shown are marked in the code
-  (`searchMarks`) unless the find bar is open, whose own are.
-  The find bar (`find.ts`) is two of the kit's text fields and its buttons,
-  drawn over the tab's footer, with find over replace when both show. It
-  is open (`st.findMode`) whether or not one of its fields has the keys: a
-  press in the code takes them, and a press on the bar (`overFind`) is not
-  one in the code under it.
+  (`searchMarks`). With its replace field open each line of the list shows
+  what it becomes (`preview`), and a replacement is an edit of the file's
+  buffer with one undo step (`replaceIn`): the match chosen, a line's, or
+  with ALL every match in every file, which opens the files that were not
+  open and asks first (`askFirst` in `file_ops.ts`) when a file other than
+  the one shown would change. Nothing is written to disk by replacing. A
+  file that is not open is searched as opening it would show it, with the
+  edits kept for it (`keptFor` in `buffer.ts`); a file with a question
+  about a change on disk waiting (`hasConflict`) is not replaced in, and
+  nor is a line longer than what is searched of one (`LINE_MOST`).
+  Mod+G's prompt for a line is `goto.ts`, on the tab's footer.
 
 Pictures from the engine: [the code tab with the panel open](editor-redesign/shell-1.png),
 [the panel on PROBLEMS](editor-redesign/shell-2.png),
 [the code tab's FILES pane](editor-redesign/code-1.png),
 [a new file's name](editor-redesign/code-2.png),
-[the find bar](editor-redesign/code-3.png),
 [the SEARCH pane](editor-redesign/code-4.png),
+[replacing in it](editor-redesign/code-5.png),
 [the GAME tab](editor-redesign/shell-1-game.png),
 [a game that did not start](editor-redesign/shell-3-not-started.png)
 and [a game that threw](editor-redesign/shell-3-threw.png).

@@ -177,12 +177,6 @@ static void test_tokenizer(void)
     DTR_PASS();
 }
 
-static void test_find_replace(void)
-{
-    prv_run_js_test_with("test_find_replace.js", "find_match");
-    DTR_PASS();
-}
-
 static void test_search_text(void)
 {
     prv_run_js_test_with("test_search_text.js", "search_text");
@@ -215,7 +209,6 @@ int main(void)
     DTR_RUN_TEST(test_music_editor);
     DTR_RUN_TEST(test_sfx_editor);
     DTR_RUN_TEST(test_tokenizer);
-    DTR_RUN_TEST(test_find_replace);
     DTR_RUN_TEST(test_search_text);
     DTR_RUN_TEST(test_map_autotile);
     DTR_RUN_TEST(test_uikit);

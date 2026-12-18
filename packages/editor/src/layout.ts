@@ -157,8 +157,7 @@ export function tabBar(): DithrRect {
  * The code tab: the `files` pane at the left, and beside it the open-file
  * tabs, then the editing area (`edit`) split into the line-number `gutter`
  * and the `text` area. The `minimap` and `scrollbar` lie over the right edge
- * of the text area, and the `replace` row of the find bar lies over the last
- * lines of the editing area, just above the footer.
+ * of the text area.
  */
 export function codeShell(): Shell {
     // The left column is as wide as the pane it shows, or a strip when folded away
@@ -207,7 +206,6 @@ function codeColumn(): DithrUiNode {
                     },
                 ],
             },
-            { id: 'replace', position: 'absolute', left: 0, right: 0, bottom: 0, h: STATUS_H },
         ],
     };
 }

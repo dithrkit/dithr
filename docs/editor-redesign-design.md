@@ -295,7 +295,7 @@ and the message over the code on those boards still wait for after phase 1.
   shown is listed first.
 - **The matches in the file shown are still marked in the code**, and Enter
   and Shift+Enter in the field, or F3 and Shift+F3, go to the next and the
-  one before, as the find bar does today.
+  one before, as the find bar did.
 - **With the replace field open**, each match shows what it becomes: the old
   text struck out, the new beside it. A button on a match's row replaces
   that one, and ALL replaces every match.
