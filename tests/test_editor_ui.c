@@ -2140,11 +2140,12 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_EQ_INT(game->graphics->sheet.width, editor->graphics->sheet.width);
     DTR_ASSERT_EQ_STR(prv_js(game, "map.get(2, 2)"), "3");
 
-    // A click on another tab gives the editor the keys back; the game runs on, not shown
+    // A click on another tab gives the editor the keys back; the game stands still, not shown
     prv_host_click(host, "tab:1");
     DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, dev.playing()].join()"), "1,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, dev.playing(), dev.pause()].join()"),
+                      "1,true,true");
     DTR_ASSERT(host->programs[host->game].view.rect.w == 0.0f);
 
     // A click on the sprite canvas paints; the game sees it
@@ -2165,11 +2166,12 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT(memchr(editor->graphics->sheet.pixels, 9, size) != NULL);
     DTR_ASSERT(memcmp(game->graphics->sheet.pixels, editor->graphics->sheet.pixels, size) == 0);
 
-    // The game changes its map; Esc, while the game has the keys, stops it
+    // The game changes its map; Shift+F5 stops it
     DTR_ASSERT_EQ_STR(prv_js(game, "map.set(2, 2, 7), map.get(2, 2)"), "7");
-    dtr_host_set_focus(host, host->game);
-    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE, 0);
-    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE, 0);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, 0);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
     DTR_ASSERT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing()"), "false");
 
@@ -10925,8 +10927,14 @@ static void test_help_lists_the_keys(void)
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 6"), "EVERY TAB: Go to a tab");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1"), "none");
     }
-    // On the GAME tab F5 has a line for each: what it does in the editor, and in the game
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "F5"), "WHILE THE GAME HAS THE KEYS: Load its code again");
+    // On the GAME tab, the last shown, the keys of the game
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Esc"),
+                      "EVERY TAB: Shut this list or a pop-up, give up a drag");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F6"), "EVERY TAB: Pause the game, or go on with it");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F7"),
+                      "EVERY TAB: One frame of the game, while it is paused");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Click the game"),
+                      "WHILE THE GAME HAS THE KEYS: The game has them again");
 
     // What a button, a button of the rail and a line of a menu declare
     prv_click_button(con, "tab:0");
@@ -11155,6 +11163,187 @@ static void test_code_completion(void)
     DTR_PASS();
 }
 
+// How many frames the game of the host has run
+static int prv_game_frames(const dtr_host_t *host)
+{
+    return (int)dtr_host_game(host)->frame_count;
+}
+
+// PAUSE and STEP, the game standing still while it is not on screen, and the keys the editor
+// keeps while the game has the keyboard
+static void test_pause_and_step(void)
+{
+    static const char           game_js[] = "globalThis.f7 = 0; globalThis.esc = 0;\n"
+                                            "globalThis.ones = 0;\n"
+                                            "export function _update() {\n"
+                                            "    if (key.btnp(key.F7)) f7++;\n"
+                                            "    if (key.btnp(key.ESCAPE)) esc++;\n"
+                                            "    if (key.btnp(key.NUM1)) ones++;\n"
+                                            "}\n";
+    const dtr_console_options_t options   = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char *state = "[game.gameState(), st.activeTab, dev.pause(), dev.gameFocused()].join()";
+    dtr_host_t *host;
+    dtr_console_t *editor;
+    int            ran;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/dist/main.js", game_js, sizeof(game_js) - 1));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+
+    // With no game, nothing to pause or step
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_tap(host, SDL_SCANCODE_F7);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, dev.playing()].join()"), "0,false");
+
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT(prv_game_frames(host) > 0);
+
+    // While it plays F7 is the game's
+    prv_host_tap(host, SDL_SCANCODE_F7);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "f7"), "1");
+
+    // Esc takes the keyboard back, and the game, which does not see it, goes on
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    ran = prv_game_frames(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,false");
+    DTR_ASSERT(prv_game_frames(host) > ran);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "esc"), "0");
+    dtr_host_set_focus(host, host->game);
+
+    // F6 pauses it from the game too, which keeps the keyboard; F7 is then a frame each time
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,true");
+    ran = prv_game_frames(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
+    DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
+    prv_host_tap(host, SDL_SCANCODE_F7);
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 1);
+    prv_host_tap(host, SDL_SCANCODE_F7);
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 2);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "f7"), "1");
+    // STEP does the same, and RESUME lets it go on with the keyboard
+    prv_host_click(host, "gameStep");
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,false");
+    prv_host_click(host, "gamePause");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT(prv_game_frames(host) > ran + 3);
+
+    // The keys of the tabs are the editor's, and neither the game nor the code gets the number.
+    // Off its tab the game stands still; back on it it goes on, with the keyboard
+    prv_host_ctrl(host, SDL_SCANCODE_1, false);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,0,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.buf[0], st.dirty].join()"), "// score keeper,false");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "0");
+    ran = prv_game_frames(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
+    prv_host_ctrl(host, SDL_SCANCODE_6, false);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT(prv_game_frames(host) > ran);
+    // Without Ctrl the number is the game's
+    prv_host_tap(host, SDL_SCANCODE_1);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "1");
+
+    // Paused by hand it is still paused on coming back
+    prv_host_click(host, "gamePause");
+    prv_host_click(host, "tab:2");
+    prv_host_click(host, "tab:5");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,false");
+    // F6 on another tab shows the game and lets it go on
+    prv_host_ctrl(host, SDL_SCANCODE_2, false);
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    // ... and F7 shows it a frame on, paused
+    prv_host_ctrl(host, SDL_SCANCODE_2, false);
+    prv_host_frames(host, 1);
+    ran = prv_game_frames(host);
+    prv_host_tap(host, SDL_SCANCODE_F7);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,false");
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 1);
+
+    // Under the help it stands still, and goes on once that is shut
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_click(host, "help");
+    prv_host_frames(host, 1);
+    ran = prv_game_frames(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
+    prv_host_tap(host, SDL_SCANCODE_F1);
+    prv_host_frames(host, 2);
+    DTR_ASSERT(prv_game_frames(host) > ran);
+    // ... with the keyboard, which is no longer taken back once it goes on
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,false");
+
+    // F5 runs no more of the game that was paused: not a frame, and so nothing it would save
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    (void)prv_js(dtr_host_game(host),
+                 "cart.delete('late');"
+                 "globalThis._update = () => { cart.save('late', 'yes'); }; 0");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "String(cart.load('late'))"), "undefined");
+
+    // F5 plays a paused game from the start, not paused, and Shift+F5 stops it from the game
+    prv_host_click(host, "gamePause");
+    prv_host_frames(host, 1);
+    dtr_host_set_focus(host, host->game);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "0");
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, 0);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+
+    // In its own window it plays on whatever the tab, and Ctrl+1 is the game's. So is Esc, which
+    // brings up the cart's own pause screen as it does in the player
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(true)"), "true");
+    prv_host_ctrl(host, SDL_SCANCODE_2, false);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 1);
+    ran = prv_game_frames(host);
+    prv_host_frames(host, 3);
+    DTR_ASSERT(prv_game_frames(host) > ran);
+    dtr_host_set_focus(host, host->game);
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(dtr_host_game(host)->paused);
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(!dtr_host_game(host)->paused);
+    prv_host_ctrl(host, SDL_SCANCODE_1, false);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,1,false,true");
+    // F6 pauses it there too, and leaves the tab; going on it is not given the keyboard
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,1,true,true");
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,1,false,false");
+
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
+    DTR_PASS();
+}
+
 /*
  * Ctrl+R plays and Ctrl+. stops, as F5 and Shift+F5 do. With Shift they are
  * not the game's: Ctrl+Shift+R is the map's.
@@ -11248,6 +11437,7 @@ int main(void)
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_help_lists_the_keys);
     DTR_RUN_TEST(test_rename_and_duplicate_keys);
+    DTR_RUN_TEST(test_pause_and_step);
     DTR_RUN_TEST(test_second_play_keys);
     DTR_RUN_TEST(test_code_completion);
     DTR_RUN_TEST(test_cart_json_edit);

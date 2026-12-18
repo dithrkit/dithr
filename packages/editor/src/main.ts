@@ -40,7 +40,7 @@ import {
 } from './buffer.js';
 import { closeAskOpen, drawCloseAsk } from './close_ask.js';
 import { scrollCode, updateEdit } from './edit.js';
-import { updateGameKeys, drawGameTab, hideGame } from './game.js';
+import { updateGameKeys, drawGameTab, hideGame, settleGame } from './game.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
 import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.js';
 import { updateProblemKeys } from './problems.js';
@@ -593,6 +593,7 @@ function drawEditorScreen(): void {
     else if (newColorsOpen()) drawNewColors();
     else if (fileOpOpen()) drawFileOp();
     else if (tabAskOpen()) drawTabAsk();
+    settleGame();
     // The tip of the shell's control under the pointer, over everything
     kit.end();
 }

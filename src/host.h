@@ -214,7 +214,9 @@ void dtr_host_set_focus(dtr_host_t *host, int32_t index);
  * A game already playing is stopped first. The game gets the main program's
  * assets (DTR_HOST_GAME_ASSETS) before its code first runs, and again
  * whenever it reloads them from disk. The game takes the keyboard. While it
- * has the keyboard, Esc stops it, and the game never sees that key press.
+ * has the keyboard in its panel, Esc gives it back to the main program, and
+ * the game never sees that key press. The editor keeps the keys that play,
+ * stop, pause and step the game, and in the panel those of its tabs.
  *
  * \return          The game's index, or -1 if it could not start
  */

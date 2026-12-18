@@ -160,7 +160,7 @@ this milestone: `dithrkit dev` runs the dev runtime.
   because the player must first belong to each program rather than be shared.
 - The game shows in a panel of the editor at the largest whole-number scale that
   fits. It is never stretched.
-- Play runs the game from the start. Esc stops it and silences it.
+- Play runs the game from the start. Stop (Shift+F5) ends it and silences it.
 - A console panel shows build output, live-edit messages and cart logs.
 - `dithrkit dev` type-checks in the background with the TypeScript compiler and
   lists errors in the console panel. Type errors do not block the game.

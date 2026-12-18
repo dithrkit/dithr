@@ -35,6 +35,8 @@
     - On the SFX tab notes and loops are drawn with the mouse, and on the Music
       tab sounds are put in with it. The Music tab shows how the patterns follow
       one another.
+    - The game can be paused (`F6`) and run a frame at a time (`F7`), and it
+      pauses by itself while you are on another tab.
     - There is a colour picker, a settings page, undo for layers, flags and
       every sound, and a list of keys (`F1`) for each tab.
     - Below 2× the editor fills the window at a fraction, so its text is larger
@@ -44,6 +46,9 @@
 
     | Tab     | Was                                        | Is now                                                                |
     | ------- | ------------------------------------------ | --------------------------------------------------------------------- |
+    | Game    | `Esc`: stop the game                       | Takes the keyboard back; the game goes on. `Shift+F5` stops it        |
+    | Game    | `F5`, with the keyboard: load the code     | Plays from the start. Saving the code loads it, as before             |
+    | Game    | `F6`, with the keyboard: load the assets   | Pauses. Edits to assets reach the game by themselves                  |
     | Code    | `Ctrl+F`, `Ctrl+H`: a prompt for this file | The SEARCH pane, for every file                                       |
     | Code    | `Ctrl+O`: a list over the code             | The FILES tree takes the keys                                         |
     | Sprites | `-` and `=`: the colour before and after   | Zoom. The colours are on `,` and `.`                                  |
@@ -80,12 +85,21 @@
     - **GAME is a sixth tab** (`Ctrl+6`), where the game plays. Its bar has
       PLAY or STOP, the scale (FIT, 1X to 4X) and POP OUT. `F5` on any tab
       saves, plays from the start and shows the GAME tab; with the game in
-      its own window you stay on the tab you are on. On the other tabs the
-      game runs on and is not shown, and the GAME tab's label carries a
-      green mark while it plays. Closing the game's own window shows it on
-      its tab. A game that is not shown keeps the size of its screen and
-      does not have the keyboard. The editor opens next time on the last tab
-      that was not GAME.
+      its own window you stay on the tab you are on. The GAME tab's label
+      carries a green mark while the game plays. Closing the game's own window
+      shows it on its tab. A game that is not shown keeps the size of its
+      screen and does not have the keyboard. The editor opens next time on the
+      last tab that was not GAME.
+    - **PAUSE and STEP.** PAUSE (`F6`) makes the game and its sound stand
+      still, with the picture as it is, and STEP (`F7`) runs one frame, which
+      sees the keys you hold. The game does not know that it is paused:
+      `sys.paused()` is the game's own pause, as before. Leaving the GAME tab
+      pauses the game, and so do the help and a question over it; it goes on
+      when it is shown again. In its own window it plays on. A game that starts
+      or goes on on its tab has the keyboard, and `Esc` takes it back without
+      stopping the game. While the game has the keyboard, `F5`, `Shift+F5`,
+      `F6` and `Ctrl+1` to `Ctrl+6` are still the editor's; in its own window
+      `Esc` and `Ctrl+1` to `Ctrl+6` are the game's.
     - **The GAME tab says what the game is doing.** Its bar gains RESTART
       and the game's frames a second. With no game playing the tab says so,
       with PLAY. When the build has errors, `F5` plays nothing, stops a game

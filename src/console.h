@@ -82,6 +82,7 @@ typedef struct dtr_console {
     bool is_editor; /**< Runs the editor on a project (--editor): no hot reload or save data */
     bool draw_ui;   /**< Editor: shapes and text go to the interface layer (dev.layer) */
     bool paused;
+    bool held;        /**< The host runs no frames of it (dtr_console_set_held) */
     bool frame_ready; /**< A frame was rendered into graphics for the host to present */
     bool restart;
     bool reload; /**< Hot-reload: re-eval JS without tearing down subsystems */
@@ -254,7 +255,8 @@ void dtr_console_iterate(dtr_console_t *con);
  * last frame stays as it is, and its sound stops where it is. The host holds
  * the console by not calling dtr_console_iterate, which it does again after
  * the hold. Keys and buttons pressed during it are then down, not newly
- * pressed, and the time it took is not handed to the cart.
+ * pressed, and the time it took is not handed to the cart. Text typed during
+ * it is dropped, and the pause key does not bring up the pause screen.
  */
 void dtr_console_set_held(dtr_console_t *con, bool held);
 

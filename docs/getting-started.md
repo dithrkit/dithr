@@ -65,7 +65,7 @@ This opens the editor on your project:
 ![The editor, with the files at the left and the code open](editor/code.png)
 
 Press F5 to play. The editor goes to its GAME tab, where the game shows
-`"hello, dithr!"`. Esc stops it.
+`"hello, dithr!"`. Shift+F5 stops it.
 
 - **Code** is saved with Ctrl+S. `npm start` runs `dithrkit dev`, which
   rebuilds your `.ts` files when they are saved and reloads the running game.

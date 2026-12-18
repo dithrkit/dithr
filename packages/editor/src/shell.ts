@@ -10,7 +10,7 @@
 import { st } from './state.js';
 import { askCommand } from './commands.js';
 import { TAB_CODE, TAB_GAME, TAB_NAMES } from './config.js';
-import { FAILED_MARK, PLAYING_MARK, gameState } from './game.js';
+import { FAILED_MARK, PAUSED_MARK, PLAYING_MARK, gameState } from './game.js';
 import type { GameState } from './game.js';
 import { MOD_NAME } from './helpers.js';
 import { tabBar } from './layout.js';
@@ -26,10 +26,19 @@ function unsaved(): boolean[] {
     return [code, st.sprDirty || st.flagsDirty, st.mapDirty, st.sfxDirty, st.musDirty, false];
 }
 
-/** The mark the GAME tab's label carries, and its tip: the game plays, or it failed. */
+/** The mark the GAME tab's label carries, and its tip: the game plays, is paused, or failed. */
 function gameMark(state: GameState): Partial<kit.Tab> {
     if (state === 'playing')
         return { mark: PLAYING_MARK, markKind: 'good', tip: 'The game is playing' };
+    if (state === 'paused')
+        return {
+            mark: PAUSED_MARK,
+            markKind: 'warning',
+            tip:
+                st.activeTab === TAB_GAME
+                    ? 'The game is paused'
+                    : 'The game is paused. F6, or its tab, shows it',
+        };
     if (state === 'threw')
         return { mark: FAILED_MARK, markKind: 'error', tip: 'The game stopped on an error' };
     if (state === 'notStarted')

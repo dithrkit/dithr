@@ -1096,6 +1096,9 @@ static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
 #endif
     }
     dtr_console_boot(con);
+    // A paused game that restarts is shown before its next frame, and a new
+    // texture is undefined until written
+    prv_upload(prog);
     return true;
 }
 
@@ -1875,6 +1878,34 @@ static int32_t prv_gamepad_target(const dtr_host_t *host)
     return DTR_HOST_MAIN;
 }
 
+/**
+ * \brief           Whether the editor gets a key while the game has the keyboard
+ *
+ * F5, with Shift or without, and F6 play, stop and pause the game, and F7 steps it while it is
+ * paused. With the game on its tab, Ctrl (or Cmd) with 1 to 6 goes to a tab.
+ */
+static bool prv_editor_key(const dtr_host_t *host, SDL_Scancode scancode)
+{
+    const dtr_console_t *editor = dtr_host_main(host);
+    const bool          *down   = editor->keys->current;
+
+    if (!editor->is_editor || host->game <= DTR_HOST_MAIN || host->focus != host->game) {
+        return false;
+    }
+    if (scancode == SDL_SCANCODE_F5 || scancode == SDL_SCANCODE_F6) {
+        return true;
+    }
+    if (scancode == SDL_SCANCODE_F7) {
+        return host->game_paused;
+    }
+    // With Alt, Ctrl is AltGr, which types
+    return scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_6 &&
+           host->programs[host->game].window == NULL &&
+           (down[DTR_KEY_LCTRL] || down[DTR_KEY_RCTRL] || down[DTR_KEY_LGUI] ||
+            down[DTR_KEY_RGUI]) &&
+           !down[DTR_KEY_LALT] && !down[DTR_KEY_RALT];
+}
+
 void dtr_host_event(dtr_host_t *host, SDL_Event *event)
 {
     dtr_console_t *con;
@@ -1964,11 +1995,22 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 return;
             }
 #endif
-            // Esc stops the game when it has the keyboard; the game never sees it
+            // Esc takes the keyboard from a game in its panel, which never sees it and goes on.
+            // In a window of its own the game has every Esc: the way out is another window
             if (event->key.scancode == SDL_SCANCODE_ESCAPE && host->game > DTR_HOST_MAIN &&
-                host->focus == host->game) {
-                dtr_host_stop_game(host);
+                host->focus == host->game && host->programs[host->game].window == NULL) {
+                dtr_host_set_focus(host, DTR_HOST_MAIN);
                 return;
+            }
+            if (focused != con && con->is_editor) {
+                // The editor knows which of these are down, for the keys it keeps
+                if (event->key.scancode >= SDL_SCANCODE_LCTRL &&
+                    event->key.scancode <= SDL_SCANCODE_RGUI) {
+                    dtr_key_set(con->keys, dtr_key_from_scancode(event->key.scancode), true);
+                }
+                if (prv_editor_key(host, event->key.scancode)) {
+                    focused = con;
+                }
             }
             // A key held down before focus moved repeats into a program that never saw it pressed
             if (event->key.repeat) {
@@ -2303,7 +2345,7 @@ bool dtr_host_iterate(dtr_host_t *host)
     prv_update_rate(host);
 
     // The main program's edits since the game's last frame, and all of its
-    // assets again if the game reloaded its own from disk (its file watcher, F6)
+    // assets again if the game reloaded its own from disk (its file watcher, cart.reloadAssets)
     if (dtr_host_game(host) != NULL) {
         dtr_console_t *game = dtr_host_game(host);
 

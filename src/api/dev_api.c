@@ -386,15 +386,20 @@ static JSValue js_dev_playing(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_NewBool(ctx, dtr_host_game(prv_host(ctx)) != NULL);
 }
 
-// Whether the game has the keyboard
+/*
+ * Whether the game has the keyboard. true gives it to a game in its panel; one
+ * in a window of its own has it while that window does.
+ */
 static JSValue
 js_dev_game_focused(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_host_t *host = prv_host(ctx);
 
     (void)this_val;
-    (void)argc;
-    (void)argv;
+    if (argc >= 1 && JS_IsBool(argv[0]) && JS_ToBool(ctx, argv[0]) == 1 &&
+        dtr_host_game(host) != NULL && host->programs[host->game].window == NULL) {
+        dtr_host_set_focus(host, host->game);
+    }
     return JS_NewBool(ctx, dtr_host_game(host) != NULL && host->focus == host->game);
 }
 
@@ -1234,7 +1239,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("play", 0, js_dev_play),
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),
-    JS_CFUNC_DEF("gameFocused", 0, js_dev_game_focused),
+    JS_CFUNC_DEF("gameFocused", 1, js_dev_game_focused),
     JS_CFUNC_DEF("pause", 1, js_dev_pause),
     JS_CFUNC_DEF("step", 0, js_dev_step),
     JS_CFUNC_DEF("gameStats", 0, js_dev_game_stats),

@@ -1829,15 +1829,28 @@ The engine emits the following events on the `evt` bus. Subscribe with
 whichever has the keyboard: Play gives it to the game, and a click gives it to
 the editor or the game under the pointer.
 
-| Key            | Editor has the keys | Game has the keys                                         |
-| -------------- | ------------------- | --------------------------------------------------------- |
-| F5             | Play, or play again | Force hot reload (re-evaluate JS source from disk)        |
-| Shift+F5       | Stop the game       | Force hot reload, as F5                                   |
-| Ctrl+R, Ctrl+. | As F5, as Shift+F5  | The game's own                                            |
-| F4             | —                   | Undo last hot reload (revert to previous JS code)         |
-| F6             | —                   | Reload assets only (sprites, maps, SFX, music) without JS |
-| Esc            | Used by the editor  | Stop the game                                             |
-| F11            | Toggle fullscreen   | Toggle fullscreen                                         |
+| Key              | Editor has the keys        | Game has the keys                                                               |
+| ---------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| F5               | Play, or play again        | The same                                                                        |
+| Shift+F5         | Stop the game              | The same                                                                        |
+| F6               | Pause the game, or go on   | The same                                                                        |
+| F7               | One frame of a paused game | The same while it is paused, else the game's own                                |
+| Ctrl+1 to Ctrl+6 | Go to a tab                | The same; the game's own in its own window                                      |
+| Ctrl+R, Ctrl+.   | As F5, as Shift+F5         | The game's own                                                                  |
+| F4               | —                          | Undo last hot reload (revert to previous JS code)                               |
+| Esc              | Used by the editor         | Give the keyboard back to the editor; in its own window, the game's own (pause) |
+| F11              | Toggle fullscreen          | Toggle fullscreen                                                               |
+
+The editor's pause is not the game's: the game stands still without knowing, and
+`sys.paused()` stays false.
 
 A cart run directly by the dev runtime, `dithr-dev path/to/cart.json`, or by a
-development build has the game's keys, and Esc toggles pause.
+development build has these keys instead:
+
+| Key | What it does                                              |
+| --- | --------------------------------------------------------- |
+| F5  | Force hot reload (re-evaluate JS source from disk)        |
+| F6  | Reload assets only (sprites, maps, SFX, music) without JS |
+| F4  | Undo last hot reload (revert to previous JS code)         |
+| Esc | Toggle pause                                              |
+| F11 | Toggle fullscreen                                         |
