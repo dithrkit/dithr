@@ -495,6 +495,20 @@ The editor's screen is its shell around the tab shown
   link to the place its stack names first, RESTART, and SHOW CONSOLE). The
   tab's label carries a green mark while the game plays and a red one for the
   last two.
+- **A tab with nothing to show** says so with `kit.emptyState`: a line, and at
+  most the one button that mends it. They are
+  [no file open](editor-redesign/empty-code.png),
+  [no match](editor-redesign/empty-search.png),
+  [no map](editor-redesign/empty-map.png),
+  [an empty sound](editor-redesign/empty-sfx.png) and
+  [a song with no sounds](editor-redesign/empty-music.png). With no file open
+  the code's keys do nothing, and with no map `map.width()` is 0 and the map
+  tab's keys do nothing.
+- **A save that failed** ([picture](editor-redesign/save-failed.png)) is kept in
+  `save_fail.ts` with the reason (`dev.saveError`), and `hint.ts` draws it on
+  every tab's status bar with TRY AGAIN. Every save of a project file tells it
+  how it went (`saveEnded`). It is forgotten once the file is saved or has no
+  edits left (`watchFailed` in `save.ts`).
 - **The code tab** (`layout.ts`'s `codeShell`) is a left column, then the
   open files' tabs over the code. The column (`side.ts`) is two panes with
   one head, FILES and SEARCH as tabs in it (`st.sideTab`); it is as wide as

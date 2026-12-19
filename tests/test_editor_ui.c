@@ -5744,10 +5744,19 @@ static void test_empty_states(void)
     prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "No pattern plays a sound yet");
+    // It is said once: the lanes say that they are empty only when another is not
+    (void)prv_js(con,
+                 "globalThis.printed = []; { const print = gfx.print; gfx.print = (...args) =>"
+                 " { printed.push(args[0]); return print(...args); }; } 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "printed.filter((text) => text === 'Empty').length"), "0");
     prv_area(con, "musLanes", lanes);
     prv_click(con, lanes[0] + lanes[2] / 2, lanes[1] + 10);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+    (void)prv_js(con, "printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "printed.filter((text) => text === 'Empty').length"), "3");
     prv_close(con);
     DTR_PASS();
 }
