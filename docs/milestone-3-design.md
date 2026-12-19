@@ -7,6 +7,10 @@ in [roadmap.md](roadmap.md), as the roadmap requires before any code is written.
 The roadmap's decisions are taken as given, and this document decides how to
 build them. The questions it cannot settle alone are listed at the end.
 
+> Two of these decisions changed in December 2026: cart files are compressed, and
+> `--source` took the place of `--sealed`. See
+> [Exports and limits](export-and-limits-design.md).
+
 ## What the code looks like today
 
 - **Reading a cart.** A cart is a folder. `dtr_console_open` reads `cart.json`,

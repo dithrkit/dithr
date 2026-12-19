@@ -493,12 +493,9 @@ function loadLevel(text: string, path: string): boolean {
     );
     let name = '';
     whyNotLoaded = '';
-    try {
-        const given = JSON.parse(text)?.name;
-        name = typeof given === 'string' && given !== '' ? engineLevelName(given) : `map_${slot}`;
-    } catch {
-        // Not a map: the engine says so
-    }
+    const given = dev.mapName(path);
+    // One that is not a map the engine speaks of
+    if (typeof given === 'string') name = engineLevelName(given) || `map_${slot}`;
     if (map.levels().some((level, idx) => idx !== slot && level === name)) {
         whyNotLoaded = `another map is named ${name}`;
         return false;

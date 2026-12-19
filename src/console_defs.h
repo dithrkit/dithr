@@ -44,7 +44,7 @@
 
 // Cart files
 #ifndef CONSOLE_MAX_CART_FILE_BYTES
-#define CONSOLE_MAX_CART_FILE_BYTES (16u * 1024u * 1024u) // Largest file a cart may name or read
+#define CONSOLE_MAX_CART_FILE_BYTES (32u * 1024u * 1024u) // Largest file a cart may name or read
 #endif
 #ifndef CONSOLE_MAX_CART_BYTES
 #define CONSOLE_MAX_CART_BYTES (64u * 1024u * 1024u) // All of a cart file's entries, unpacked
@@ -68,8 +68,11 @@
 #ifndef CONSOLE_MAX_MAPS
 #define CONSOLE_MAX_MAPS 32
 #endif
+#ifndef CONSOLE_MAX_MAP_SIZE
+#define CONSOLE_MAX_MAP_SIZE 1024 // Map width and height, in tiles
+#endif
 #ifndef CONSOLE_MAX_MAP_LAYERS
-#define CONSOLE_MAX_MAP_LAYERS 8
+#define CONSOLE_MAX_MAP_LAYERS 6
 #endif
 #ifndef CONSOLE_MAX_MAP_OBJECTS
 #define CONSOLE_MAX_MAP_OBJECTS 512

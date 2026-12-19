@@ -358,6 +358,10 @@ reference.
 | `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
 | `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
+| `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap |
+| `dev.mapName(path)`                  | The name in a map file, without loading the map                                                     |
+| `dev.layerTiles(layer)`              | A layer's tiles as an `Int32Array`, with its width                                                  |
+| `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                           |
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
 | `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                      |
@@ -1019,7 +1023,7 @@ size limit, with no second copy to drift:
   schemes), control characters, and `..` anywhere. Either separator works on
   every system.
 - Only regular files are read, each at most `CONSOLE_MAX_CART_FILE_BYTES`
-  (16 MiB), checked on the file opened, before it is read.
+  (32 MiB), checked on the file opened, before it is read.
 - The data is zero-terminated and freed with `SDL_free`, as `SDL_LoadFile`'s
   is. Images are decoded from memory (`dtr_import_png_mem`).
 
@@ -1084,7 +1088,7 @@ src/
 ├── cart_fs.c/h         Reading a cart's files: the path rule and size limit
 ├── cart_zip.c/h        Reading a cart file (.dithr): a zip of stored entries
 ├── cart_import.c/h     Sprite sheet image loading (PNG)
-├── map_json.c/h        map.json map loader
+├── map_json.c/h        Reading and writing map.json, its tiles outside the JS heap
 ├── synth_json.c/h      sfx.json and music.json loaders
 ├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data, written by tools/build-font.js

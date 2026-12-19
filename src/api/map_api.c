@@ -739,7 +739,7 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
     wid = prv_arg_int(ctx, argc, argv, 0, 0);
     hgt = prv_arg_int(ctx, argc, argv, 1, 0);
 
-    if (wid <= 0 || hgt <= 0 || wid > 4096 || hgt > 4096) {
+    if (wid <= 0 || hgt <= 0 || wid > CONSOLE_MAX_MAP_SIZE || hgt > CONSOLE_MAX_MAP_SIZE) {
         return JS_FALSE;
     }
 
@@ -835,7 +835,7 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
     new_w = prv_arg_int(ctx, argc, argv, 0, 0);
     new_h = prv_arg_int(ctx, argc, argv, 1, 0);
 
-    if (new_w <= 0 || new_h <= 0 || new_w > 4096 || new_h > 4096) {
+    if (new_w <= 0 || new_h <= 0 || new_w > CONSOLE_MAX_MAP_SIZE || new_h > CONSOLE_MAX_MAP_SIZE) {
         return JS_FALSE;
     }
 
@@ -1063,17 +1063,10 @@ js_map_rename_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 // map.data(slot?) — return tile data as flat array for serialization
 // ------------------------------------------------------------------
 
-static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool tiles)
 {
-    dtr_map_level_t *level;
-    JSValue          result;
-    JSValue          layer_arr;
-
-    (void)this_val;
-    level = prv_get_level(ctx, argc, argv, 0);
-    if (level == NULL) {
-        return JS_NULL;
-    }
+    JSValue result;
+    JSValue layer_arr;
 
     result = JS_NewObject(ctx);
     prv_def_str(ctx, result, "name", JS_NewString(ctx, level->name));
@@ -1096,15 +1089,18 @@ static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSVa
                     JS_NewString(ctx, layer->is_tile_layer ? "tilelayer" : "objectgroup"));
 
         if (layer->is_tile_layer && layer->tiles != NULL) {
-            JSValue tiles;
+            JSValue data;
             int32_t cnt;
 
-            cnt   = layer->width * layer->height;
-            tiles = JS_NewArray(ctx);
-            for (int32_t idx = 0; idx < cnt; ++idx) {
-                prv_def_idx(ctx, tiles, (uint32_t)idx, JS_NewInt32(ctx, layer->tiles[idx]));
+            data = JS_NewInt32(ctx, li);
+            if (tiles) {
+                cnt  = layer->width * layer->height;
+                data = JS_NewArray(ctx);
+                for (int32_t idx = 0; idx < cnt; ++idx) {
+                    prv_def_idx(ctx, data, (uint32_t)idx, JS_NewInt32(ctx, layer->tiles[idx]));
+                }
             }
-            prv_def_str(ctx, lobj, "data", tiles);
+            prv_def_str(ctx, lobj, "data", data);
             prv_def_str(ctx, lobj, "width", JS_NewInt32(ctx, layer->width));
             prv_def_str(ctx, lobj, "height", JS_NewInt32(ctx, layer->height));
         } else if (!layer->is_tile_layer) {
@@ -1122,6 +1118,15 @@ static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     prv_def_str(ctx, result, "layers", layer_arr);
 
     return result;
+}
+
+static JSValue js_map_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_map_level_t *level;
+
+    (void)this_val;
+    level = prv_get_level(ctx, argc, argv, 0);
+    return level != NULL ? dtr_map_level_to_js(ctx, level, true) : JS_NULL;
 }
 
 // ------------------------------------------------------------------

@@ -5,7 +5,7 @@ const { foldName } = require("./cart-files.js");
 const { nameProblem } = require("./cart-writer.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
-const MAX_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4096;
 // The largest cart file the engine opens: every entry with its two headers

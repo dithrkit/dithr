@@ -329,12 +329,12 @@ test("readCartFile refuses clashing names", () => {
 });
 
 test("readCartFile enforces the engine's limits", () => {
-    const big = Buffer.alloc(16 * 1024 * 1024 + 1);
+    const big = Buffer.alloc(32 * 1024 * 1024 + 1);
     refuses(rawZip([{ name: "big", data: big }]), /too large/);
-    const full = Buffer.alloc(16 * 1024 * 1024);
-    const four = [0, 1, 2, 3].map((idx) => ({ name: `f${idx}`, data: full }));
-    assert.equal(readCartFile(rawZip(four)).length, 4);
-    refuses(rawZip([...four, text("one", "x")]), /too large unpacked/);
+    const full = Buffer.alloc(32 * 1024 * 1024);
+    const two = [0, 1].map((idx) => ({ name: `f${idx}`, data: full }));
+    assert.equal(readCartFile(rawZip(two)).length, 2);
+    refuses(rawZip([...two, text("one", "x")]), /too large unpacked/);
 
     const many = Array.from({ length: 4097 }, (_, idx) => ({ name: `e${idx}` }));
     refuses(rawZip(many), /more than 4096/);

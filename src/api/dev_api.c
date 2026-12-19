@@ -11,6 +11,7 @@
 #include "../cart_fs.h"
 #include "../graphics.h"
 #include "../host.h"
+#include "../map_json.h"
 #include "api_common.h"
 
 #if DEV_BUILD
@@ -294,6 +295,191 @@ js_dev_move_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
     return JS_NewBool(ctx, dtr_map_level_move_layer(cart->maps[cart->current_map], from, to));
+}
+
+// The level in a slot of the project, or NULL
+static dtr_map_level_t *prv_level_at(const dtr_cart_t *cart, int32_t slot)
+{
+    return (slot >= 0 && slot < cart->map_count) ? cart->maps[slot] : NULL;
+}
+
+/*
+ * dev.saveMap(path, slot?, name?) — write the map in a slot (the one in use) to a
+ * project file, with another name if one is given. As sys.writeFile with
+ * JSON.stringify(map.data(slot)), but the tiles do not pass through the heap
+ */
+static JSValue js_dev_save_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t *cart = dtr_api_get_console(ctx)->cart;
+    dtr_map_level_t  *level;
+    const char       *path;
+    const char       *doc;
+    char             *text;
+    size_t            len;
+    size_t            text_len;
+    int32_t           slot;
+    JSValue           obj;
+    JSValue           json;
+    JSValue           res;
+
+    (void)this_val;
+    slot = cart->current_map;
+    if (argc >= 2 && !JS_IsUndefined(argv[1]) && JS_ToInt32(ctx, &slot, argv[1]) < 0) {
+        return JS_EXCEPTION;
+    }
+    level = prv_level_at(cart, slot);
+    if (argc < 1 || level == NULL) {
+        return JS_FALSE;
+    }
+
+    obj = dtr_map_level_to_js(ctx, level, false);
+    if (argc >= 3 && JS_IsString(argv[2])) {
+        JS_SetPropertyStr(ctx, obj, "name", JS_DupValue(ctx, argv[2]));
+    }
+    json = JS_JSONStringify(ctx, obj, JS_UNDEFINED, JS_UNDEFINED);
+    JS_FreeValue(ctx, obj);
+    doc = JS_IsException(json) ? NULL : JS_ToCStringLen(ctx, &len, json);
+    JS_FreeValue(ctx, json);
+    if (doc == NULL) {
+        return JS_EXCEPTION;
+    }
+    text = dtr_map_json_write(doc, len, level, &text_len);
+    JS_FreeCString(ctx, doc);
+    if (text == NULL) {
+        return JS_FALSE;
+    }
+
+    path = JS_ToCString(ctx, argv[0]);
+    res  = JS_EXCEPTION;
+    if (path != NULL) {
+        res = dtr_api_save_file(ctx, "saveMap", path, text, text_len);
+        JS_FreeCString(ctx, path);
+    }
+    DTR_FREE(text);
+    return res;
+}
+
+/*
+ * dev.mapName(path) — the name a map file gives its map, '' if it gives none, null
+ * if it is not valid JSON, and undefined if it cannot be read
+ */
+static JSValue js_dev_map_name(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    const char          *path;
+    char                *json;
+    char                 name[256];
+    size_t               len;
+    bool                 valid;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_UNDEFINED;
+    }
+    path = JS_ToCString(ctx, argv[0]);
+    if (path == NULL) {
+        return JS_EXCEPTION;
+    }
+    json = dtr_cart_fs_path_ok(path) ?
+               (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, path, &len) :
+               NULL;
+    JS_FreeCString(ctx, path);
+    if (json == NULL) {
+        return JS_UNDEFINED;
+    }
+    valid = dtr_map_json_name(ctx, json, len, name, sizeof(name));
+    SDL_free(json);
+    return valid ? JS_NewString(ctx, name) : JS_NULL;
+}
+
+// The tiles of a tile layer of the map in use, or NULL
+static dtr_map_layer_t *prv_tile_layer(JSContext *ctx, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t      *cart  = dtr_api_get_console(ctx)->cart;
+    const dtr_map_level_t *level = prv_level_at(cart, cart->current_map);
+    int32_t                idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+
+    if (level == NULL || idx < 0 || idx >= level->layer_count || level->layers[idx].tiles == NULL) {
+        return NULL;
+    }
+    return &level->layers[idx];
+}
+
+/*
+ * dev.layerTiles(layer) — { w, tiles }: how wide a tile layer of the map in use is, and
+ * its tiles, an Int32Array, row by row; null for another layer
+ */
+static JSValue
+js_dev_layer_tiles(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_map_layer_t *layer = prv_tile_layer(ctx, argc, argv);
+    JSValue                buf;
+    JSValue                tiles;
+    JSValue                res;
+
+    (void)this_val;
+    if (layer == NULL) {
+        return JS_NULL;
+    }
+    buf = JS_NewArrayBufferCopy(ctx,
+                                (const uint8_t *)layer->tiles,
+                                (size_t)layer->width * (size_t)layer->height * sizeof(int32_t));
+    if (JS_IsException(buf)) {
+        return JS_EXCEPTION;
+    }
+    tiles = JS_NewTypedArray(ctx, 1, (JSValueConst *)&buf, JS_TYPED_ARRAY_INT32);
+    JS_FreeValue(ctx, buf);
+    if (JS_IsException(tiles)) {
+        return JS_EXCEPTION;
+    }
+    res = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, res, "w", JS_NewInt32(ctx, layer->width));
+    JS_SetPropertyStr(ctx, res, "tiles", tiles);
+    return res;
+}
+
+/*
+ * dev.setLayerTiles(layer, tiles, w) — give a tile layer of the map in use the tiles of an
+ * Int32Array with rows of w. What does not fit is left out, and what it lacks is empty
+ */
+static JSValue
+js_dev_set_layer_tiles(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_map_layer_t *layer = prv_tile_layer(ctx, argc, argv);
+    int32_t          wid   = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    JSValue          buf;
+    const uint8_t   *bytes;
+    size_t           off;
+    size_t           len;
+    size_t           buf_len;
+
+    (void)this_val;
+    if (layer == NULL || wid <= 0 || JS_GetTypedArrayType(argv[1]) != JS_TYPED_ARRAY_INT32) {
+        return JS_FALSE;
+    }
+    buf = JS_GetTypedArrayBuffer(ctx, argv[1], &off, &len, NULL);
+    if (JS_IsException(buf)) {
+        return JS_EXCEPTION;
+    }
+    bytes = JS_GetArrayBuffer(ctx, &buf_len, buf);
+    if (bytes == NULL || off > buf_len || len > buf_len - off) {
+        JS_FreeValue(ctx, buf);
+        return JS_FALSE;
+    }
+    SDL_memset(
+        layer->tiles, 0, (size_t)layer->width * (size_t)layer->height * sizeof(*layer->tiles));
+    for (int32_t row = 0; row < layer->height; ++row) {
+        size_t start = (size_t)row * (size_t)wid * sizeof(int32_t);
+
+        if (start >= len) {
+            break;
+        }
+        SDL_memcpy(&layer->tiles[(size_t)row * (size_t)layer->width],
+                   bytes + off + start,
+                   SDL_min((size_t)SDL_min(wid, layer->width) * sizeof(int32_t), len - start));
+    }
+    JS_FreeValue(ctx, buf);
+    return JS_TRUE;
 }
 
 // dev.playSfx(idx, note, channel) — play one of the editor's sounds from a note on
@@ -1291,6 +1477,10 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadSheet", 1, js_dev_load_sheet),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
+    JS_CFUNC_DEF("saveMap", 3, js_dev_save_map),
+    JS_CFUNC_DEF("mapName", 1, js_dev_map_name),
+    JS_CFUNC_DEF("layerTiles", 1, js_dev_layer_tiles),
+    JS_CFUNC_DEF("setLayerTiles", 3, js_dev_set_layer_tiles),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
     JS_CFUNC_DEF("playSfx", 2, js_dev_play_sfx),
     JS_CFUNC_DEF("playPattern", 1, js_dev_play_pattern),

@@ -7,7 +7,7 @@
 import { clamp } from './helpers.js';
 import { pushAsset } from './live.js';
 import { st } from './state.js';
-import { commit, createHistory } from './stroke_history.js';
+import { commit, createHistory, record } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
 /** A step of the history; its `type` says of what, and none is a tile. */
@@ -22,13 +22,14 @@ export interface MapOp {
  */
 const MAP_HIST_MAX_WEIGHT = 100000;
 
-/** What an undo step weighs: a tile edit is one, a snapshot of layers is a slot per tile. */
+/** How many tiles of a layer kept whole, four bytes each, take the memory of one tile edit. */
+const TILES_PER_EDIT = 25;
+
+/** What an undo step weighs: a tile edit is one, a layer kept whole is by its size. */
 function mapOpWeight(op: MapOp): number {
     let total = 1;
-    if (Array.isArray(op.layers)) {
-        for (const data of op.layers) if (Array.isArray(data)) total += data.length;
-    }
-    if (Array.isArray(op.spec?.data)) total += op.spec.data.length;
+    for (const kept of op.layers ?? []) if (kept) total += kept.tiles.length / TILES_PER_EDIT;
+    for (const kept of [op, op.spec]) if (kept?.tiles) total += kept.tiles.length / TILES_PER_EDIT;
     return total;
 }
 
@@ -64,38 +65,30 @@ export function isLayerVisible(idx: number) {
 /** A layer as the history keeps it: its kind, name and contents. */
 export interface LayerSpec {
     name: string;
-    tile: boolean;
-    /** The tiles; rows are `w` long, as a layer can be of another width than the map. */
-    data: number[];
+    /** The tiles, null for an object layer; rows are `w` long, as a layer can be of another width than the map. */
+    tiles: Int32Array | null;
     w: number;
     objects: any[];
 }
 
 export function layerSpec(idx: number): LayerSpec | null {
-    const layer = map.data()?.layers[idx];
-    if (!layer) return null;
-    const tile = layer.type === 'tilelayer';
+    const name = map.layers()[idx];
+    if (name === undefined) return null;
+    const kept = dev.layerTiles(idx);
     return {
-        name: layer.name,
-        tile,
-        data: tile && Array.isArray(layer.data) ? layer.data : [],
-        w: layer.width > 0 ? layer.width : map.width(),
-        objects: !tile && Array.isArray(layer.objects) ? layer.objects : [],
+        name,
+        tiles: kept?.tiles ?? null,
+        w: kept?.w ?? map.width(),
+        objects: kept ? [] : map.layerObjects(idx).map((_, at) => objectSpec(idx, at)),
     };
 }
 
 /** Add a layer made from a spec after the last; its index, or -1. */
 function appendLayer(spec: LayerSpec): number {
-    const idx = spec.tile ? map.addLayer(spec.name) : map.addObjectLayer(spec.name);
+    const idx = spec.tiles ? map.addLayer(spec.name) : map.addObjectLayer(spec.name);
     if (idx < 0) return idx;
-    if (spec.tile) {
-        const w = spec.w;
-        for (let i = 0; i < spec.data.length; i++) {
-            if (spec.data[i] !== 0) map.set(i % w, Math.floor(i / w), spec.data[i], idx);
-        }
-    } else {
-        for (const obj of spec.objects) map.addObject(idx, obj);
-    }
+    if (spec.tiles) dev.setLayerTiles(idx, spec.tiles, spec.w);
+    else for (const obj of spec.objects) map.addObject(idx, obj);
     return idx;
 }
 
@@ -134,15 +127,9 @@ function insertObject(layer: number, at: number, obj: any): number {
 
 /** The map's size and every tile layer's tiles (null for an object layer), for the history. */
 export function snapshotTiles(): MapOp {
-    const data = map.data();
-    const layers: (number[] | null)[] = [];
-    const widths: number[] = [];
-    for (const layer of data?.layers ?? []) {
-        layers.push(layer.type === 'tilelayer' && Array.isArray(layer.data) ? layer.data : null);
-        // A layer's rows are as long as it is wide, which may not be the map's width
-        widths.push(layer.width > 0 ? layer.width : map.width());
-    }
-    return { type: 'resize', w: map.width(), h: map.height(), layers, widths };
+    // With each its width: a layer's rows are as long as it is wide, which may not be the map's width
+    const layers = map.layers().map((_, idx) => dev.layerTiles(idx));
+    return { type: 'resize', w: map.width(), h: map.height(), layers };
 }
 
 /** Put a layer at index `to`; it stays shown or hidden, and chosen. */
@@ -164,16 +151,17 @@ export function applyMapOp(op: MapOp): MapOp {
         const now = snapshotTiles();
         map.resize(op.w, op.h);
         for (let li = 0; li < op.layers.length; li++) {
-            const data: number[] | null = op.layers[li];
-            if (!data) continue;
-            const lw: number = op.widths?.[li] ?? op.w;
-            for (let idx = 0; idx < data.length; idx++) {
-                if (data[idx] !== 0) map.set(idx % lw, Math.floor(idx / lw), data[idx], li);
-            }
+            const kept = op.layers[li];
+            if (kept) dev.setLayerTiles(li, kept.tiles, kept.w);
         }
         st.mapCamX = clamp(st.mapCamX, 0, Math.max(0, map.width() - 1));
         st.mapCamY = clamp(st.mapCamY, 0, Math.max(0, map.height() - 1));
         return now;
+    }
+    if (op.type === 'tiles') {
+        const now = dev.layerTiles(op.layer);
+        dev.setLayerTiles(op.layer, op.tiles, op.w);
+        return { type: 'tiles', layer: op.layer, ...now };
     }
     if (op.type === 'addLayer') {
         const { idx } = op;
@@ -227,6 +215,37 @@ export function applyMapOp(op: MapOp): MapOp {
     }
     map.set(op.x, op.y, op.prev, op.layer);
     return { x: op.x, y: op.y, layer: op.layer, prev: op.next, next: op.prev };
+}
+
+/** The most tiles a stroke keeps one by one; past it, it keeps the layer as it was. */
+export const STROKE_EDITS_MAX = 20000;
+
+/** Record a tile layer as it is now, every tile of it, before more than a few are set. */
+export function recordLayer(layer: number): void {
+    const kept = dev.layerTiles(layer);
+    if (kept) record(mapHist, { type: 'tiles', layer, ...kept });
+}
+
+/**
+ * Record a tile of the layer about to be set. A stroke that goes over a great
+ * many, as a fill of a large map does, keeps the whole layer instead: a
+ * million edits would fill the heap.
+ */
+export function recordTile(x: number, y: number, layer: number, prev: number, next: number): void {
+    const { pending } = mapHist;
+    if (pending[0]?.type === 'tiles' && pending[0].layer === layer) return;
+    record(mapHist, { x, y, layer, prev, next });
+    if (pending.length !== STROKE_EDITS_MAX) return;
+    if (pending.some((op) => op.type !== undefined || op.layer !== layer)) return;
+    const kept = dev.layerTiles(layer);
+    if (!kept) return;
+    for (let i = pending.length - 1; i >= 0; i--) {
+        const op = pending[i];
+        kept.tiles[op.y * kept.w + op.x] = op.prev;
+    }
+    // The same list: a selection that is lifted knows its stroke by it
+    pending.length = 0;
+    pending.push({ type: 'tiles', layer, ...kept });
 }
 
 /** Undo the stroke being drawn, which is not yet in the history. */

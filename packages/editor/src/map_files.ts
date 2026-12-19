@@ -6,7 +6,7 @@
 // are not undone with Ctrl+Z. The engine calls a map a level.
 
 import { closeFile } from './buffer.js';
-import { readText, removeText, writeError, writeText } from './fileio.js';
+import { readText, removeText, writeError, writeWith } from './fileio.js';
 import { status } from './helpers.js';
 import {
     currentLevelFile,
@@ -30,7 +30,9 @@ import { clearUnloaded, refuseSave } from './unloaded.js';
 export const MAP_NAME_MAX = 63;
 
 /** The most tiles a map is across, and down. */
-export const MAP_SIZE_MAX = 4096;
+export function mapSizeMax(): number {
+    return sys.limit('max_map_size');
+}
 
 /** The size a new map has until another is given. */
 export const NEW_MAP_SIZE = 64;
@@ -123,20 +125,15 @@ export function showLoaded(): boolean {
 
 /** Whether a map file gives its map no name: the engine then names it by its slot. */
 function isNameless(path: string): boolean {
-    try {
-        const name = JSON.parse(readText(path) ?? '')?.name;
-        return typeof name !== 'string' || name === '';
-    } catch {
-        return false;
-    }
+    return dev.mapName(path) === '';
 }
 
 /**
- * Add a map to the project, holding `data` with another name, or empty, and
+ * Add a map to the project, a copy of the one in slot `from` or an empty one, and
  * show it. Its file is listed in cart.json first: if that fails there is no
  * new map. Says what stopped it, or ''.
  */
-function addMap(name: string, w: number, h: number, data: any): string {
+function addMap(name: string, w: number, h: number, from: number | null): string {
     const wasShown = map.currentLevel();
     if (!mapRoom()) return `A cart has at most ${maxLevels()} maps`;
     if (!putAway()) return 'The map shown could not be saved first';
@@ -150,9 +147,9 @@ function addMap(name: string, w: number, h: number, data: any): string {
     // makes a map in the slot after the last, which is another when a listed file was not there
     const at = map.levels().length - 1;
     const slot = at > 0 ? files.maps.indexOf(path) : at;
-    if (made && (data || slot !== at)) {
+    if (made && (from !== null || slot !== at)) {
         // The engine reads a whole map, or one into a slot, from a file only
-        const wrote = writeText(path, JSON.stringify(data ? { ...data, name } : map.data()));
+        const wrote = writeWith(path, () => dev.saveMap(path, from ?? at, name));
         if (!wrote) wrong = `${path} could not be written: ${writeError()}`;
         if (slot !== at) dev.removeMap(at);
         made = wrote && dev.loadMap(path, slot);
@@ -181,10 +178,10 @@ export function newMap(text: string, w: number, h: number): string {
 /** Make a second map of the one shown, and show it. */
 export function duplicateMap(): void {
     settleMap();
-    const data = map.data();
-    if (!data) return;
-    const stem = engineLevelName(data.name).slice(0, MAP_NAME_MAX - 5);
-    const wrong = addMap(freeName(`${stem}_copy`), 1, 1, data);
+    const slot = shownSlot();
+    if (slot < 0) return;
+    const stem = map.currentLevel().slice(0, MAP_NAME_MAX - 5);
+    const wrong = addMap(freeName(`${stem}_copy`), 1, 1, slot);
     if (wrong) status(wrong, 4);
 }
 
@@ -204,11 +201,10 @@ export function renameMap(text: string): string {
     checkFiles(true);
     const path = currentLevelFile();
     const slot = shownSlot();
-    const data = map.data();
-    if (path === null || !data || hasConflict(path) || refuseSave(path)) {
+    if (path === null || slot < 0 || hasConflict(path) || refuseSave(path)) {
         return 'Its file cannot be written now';
     }
-    if (!writeText(path, JSON.stringify({ ...data, name })) || !dev.loadMap(path, slot)) {
+    if (!writeWith(path, () => dev.saveMap(path, slot, name)) || !dev.loadMap(path, slot)) {
         return 'Its file could not be written';
     }
     resetLevelFiles();

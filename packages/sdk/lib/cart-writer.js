@@ -12,7 +12,7 @@ const {
 } = require("./cart-files.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
-const MAX_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4096;
 const MAX_NAME_BYTES = 255;
@@ -132,7 +132,7 @@ function checkEntries(entries) {
         }
         seen.set(folded, name);
         if (data.length > MAX_FILE_BYTES) {
-            throw new Error(`${name} is over 16 MiB, the most a file in a cart may be.`);
+            throw new Error(`${name} is over 32 MiB, the most a file in a cart may be.`);
         }
         total += data.length;
     }

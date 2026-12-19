@@ -259,6 +259,232 @@ static void test_map_data_output(void)
     DTR_PASS();
 }
 
+// The tiles of the only layer of a 3x1 map whose layer holds \p member, or false
+static bool prv_three_tiles(const char *member, int32_t *out)
+{
+    dtr_map_level_t *level;
+    char             json[512];
+
+    SDL_snprintf(json,
+                 sizeof(json),
+                 "{\"width\":3,\"height\":1,\"layers\":[{\"type\":\"tilelayer\",%s}]}",
+                 member);
+    if (!prv_parse(json, &level)) {
+        return false;
+    }
+    SDL_memcpy(out, level->layers[0].tiles, 3 * sizeof(int32_t));
+    dtr_map_level_destroy(level, s_ctx);
+    return true;
+}
+
+static void test_tiles_from_the_text(void)
+{
+    static const char *const bad[] = {
+        "\"data\":[100,200,300,]",
+        "\"data\":[100,,200,300]",
+        "\"data\":[,100,200,300]",
+        "\"data\":[100 200,300]",
+        "\"data\":[100,0200,300]",
+        "\"data\":[100,-,300]",
+        "\"data\":[100,+200,300]",
+        "\"data\":[100,200,0x300]",
+        "\"data\":[100,200,300",
+        "\"data\":[100,200,300}",
+        "\"data\":[100,200,2147483648]",
+        "\"data\":[100,200,-2147483649]",
+        "\"data\":[100,200,99999999999999999999999]",
+        "\"data\":[100,200,[300]]",
+        "\"data\":[100,200,null]",
+        "\"data\":[100,200]",
+        "\"data\":[100,200,300,400]",
+        "\"data\":[        ]",
+        "\"data\":0",
+        // After a list that was read ahead of the rest
+        "\"data\":[100,200,300],\"data\":0",
+        "\"data\":[100,200,300],\"data\":0.5",
+        "\"data\":[100,200,300].5",
+        "\"data\":[100,200,300]e0",
+        "\"data\":[100,200,300]]",
+    };
+    dtr_map_level_t *level;
+    int32_t          got[3];
+
+    prv_setup();
+    // However a list is written, its tiles are the same
+    DTR_ASSERT(prv_three_tiles("\"data\":[100,200,300]", got));
+    DTR_ASSERT_EQ_INT(got[0] + got[1] * 10 + got[2], 2400);
+    DTR_ASSERT(prv_three_tiles("\"data\" :\n[ 100 ,\t200,\r\n 300 ]", got));
+    DTR_ASSERT_EQ_INT(got[0] + got[1] * 10 + got[2], 2400);
+    DTR_ASSERT(prv_three_tiles("\"data\":[2147483647,-2147483648,-0]", got));
+    DTR_ASSERT_EQ_INT(got[0], INT32_MAX);
+    DTR_ASSERT(got[1] == INT32_MIN);
+    DTR_ASSERT_EQ_INT(got[2], 0);
+    // What is not a plain list of whole numbers, QuickJS reads
+    DTR_ASSERT(prv_three_tiles("\"data\":[100.0,2e2,300]", got));
+    DTR_ASSERT_EQ_INT(got[0] + got[1] * 10 + got[2], 2400);
+    DTR_ASSERT(prv_three_tiles("\"d\\u0061ta\":[100,200,300]", got));
+    DTR_ASSERT_EQ_INT(got[0] + got[1] * 10 + got[2], 2400);
+    // Of two, the last counts, as in JSON.parse
+    DTR_ASSERT(prv_three_tiles("\"data\":[100,200,300],\"data\":[400,500,600]", got));
+    DTR_ASSERT_EQ_INT(got[0], 400);
+    DTR_ASSERT(prv_three_tiles("\"data\":[100,200,300],\"d\\u0061ta\":[7,8,9]", got));
+    DTR_ASSERT_EQ_INT(got[0], 7);
+    DTR_ASSERT(!prv_three_tiles("\"data\":[100,200,300],\"data\":\"x\"", got));
+    // Text that looks like a list is not one
+    DTR_ASSERT(prv_three_tiles("\"name\":\"\\\"data\\\":[100,200,300]\",\"data\":[1,2,3]", got));
+    DTR_ASSERT_EQ_INT(got[0], 1);
+
+    for (size_t idx = 0; idx < SDL_arraysize(bad); ++idx) {
+        if (prv_three_tiles(bad[idx], got)) {
+            printf("  accepted: %s\n", bad[idx]);
+            DTR_ASSERT(false);
+        }
+    }
+
+    // Nor can a layer have another's list, whatever it says
+    DTR_ASSERT(!prv_parse("{\"width\":3,\"height\":1,\"layers\":["
+                          "{\"type\":\"tilelayer\",\"data\":\"=tiles 0=\"},"
+                          "{\"type\":\"objectgroup\",\"data\":[100,200,300]}]}",
+                          &level));
+
+    // Only a layer's own data: an object's props keep theirs, and so does another key
+    DTR_ASSERT(prv_parse(
+        "{\"data\":[100,200,300],\"width\":1,\"height\":1,"
+        "\"x\":{\"layers\":[{\"data\":[100,200,300]}]},"
+        "\"layers\":[{\"type\":\"objectgroup\",\"objects\":[{\"props\":"
+        "{\"data\":[100,200,300],\"layers\":[{\"data\":[100,200,300]}]}}]},"
+        "{\"type\":\"tilelayer\",\"width\":4,\"height\":1,\"data\":[1000,2000,3000,4000]}]}",
+        &level));
+    DTR_ASSERT_EQ_INT(level->layers[1].tiles[3], 4000);
+    {
+        JSValue data = JS_GetPropertyStr(s_ctx, level->layers[0].objects[0].props, "data");
+        int64_t len  = 0;
+
+        DTR_ASSERT(JS_IsArray(data));
+        DTR_ASSERT_EQ_INT(JS_GetLength(s_ctx, data, &len), 0);
+        DTR_ASSERT_EQ_INT((int32_t)len, 3);
+        JS_FreeValue(s_ctx, data);
+    }
+    dtr_map_level_destroy(level, s_ctx);
+    prv_teardown();
+    DTR_PASS();
+}
+
+// The largest map there is loads in a cart's heap, and is written as it was
+static void test_largest_map(void)
+{
+    const size_t     side  = CONSOLE_MAX_MAP_SIZE;
+    const size_t     count = side * side;
+    const size_t     room  = (size_t)CONSOLE_MAX_MAP_LAYERS * (count * 5 + 128) + 64;
+    dtr_map_level_t *level;
+    char            *json;
+    char            *doc;
+    char            *out;
+    size_t           pos;
+    size_t           doc_len;
+    size_t           out_len;
+
+    json = SDL_malloc(room);
+    doc  = SDL_malloc(room);
+    DTR_ASSERT_NOT_NULL(json);
+    DTR_ASSERT_NOT_NULL(doc);
+    pos = (size_t)SDL_snprintf(json,
+                               room,
+                               "{\"name\":\"big\",\"width\":%d,\"height\":%d,\"layers\":[",
+                               (int)side,
+                               (int)side);
+    SDL_memcpy(doc, json, pos);
+    doc_len = pos;
+    for (int32_t li = 0; li < CONSOLE_MAX_MAP_LAYERS; ++li) {
+        size_t start = pos;
+
+        pos += (size_t)SDL_snprintf(json + pos,
+                                    room - pos,
+                                    "%s{\"name\":\"l\",\"type\":\"tilelayer\",\"data\":",
+                                    li > 0 ? "," : "");
+        SDL_memcpy(doc + doc_len, json + start, pos - start);
+        doc_len += pos - start;
+        doc_len += (size_t)SDL_snprintf(doc + doc_len, room - doc_len, "%d}", (int)li);
+        for (size_t idx = 0; idx < count; ++idx) {
+            int32_t tile = 1000 + (int32_t)((idx + (size_t)li) % 24);
+
+            json[pos++] = idx == 0 ? '[' : ',';
+            json[pos++] = (char)('0' + tile / 1000);
+            json[pos++] = (char)('0' + tile / 100 % 10);
+            json[pos++] = (char)('0' + tile / 10 % 10);
+            json[pos++] = (char)('0' + tile % 10);
+        }
+        json[pos++] = ']';
+        json[pos++] = '}';
+    }
+    json[pos++] = ']';
+    json[pos++] = '}';
+    SDL_memcpy(doc + doc_len, "]}", 3);
+    doc_len += 2;
+    DTR_ASSERT(pos < room && pos <= CONSOLE_MAX_CART_FILE_BYTES);
+
+    prv_setup();
+    JS_SetMemoryLimit(s_rt, (size_t)CONSOLE_JS_HEAP_MB * 1024 * 1024);
+    DTR_ASSERT(dtr_map_json_parse(s_ctx, json, pos, 8, 8, &level));
+    DTR_ASSERT_EQ_INT(level->layer_count, CONSOLE_MAX_MAP_LAYERS);
+    DTR_ASSERT_EQ_INT(level->layers[1].tiles[count - 1], 1000 + (int32_t)(count % 24));
+
+    out = dtr_map_json_write(doc, doc_len, level, &out_len);
+    DTR_ASSERT_NOT_NULL(out);
+    DTR_ASSERT(out_len == pos && SDL_memcmp(out, json, pos) == 0);
+    DTR_FREE(out);
+    dtr_map_level_destroy(level, s_ctx);
+    prv_teardown();
+    SDL_free(json);
+    SDL_free(doc);
+    DTR_PASS();
+}
+
+static void test_write(void)
+{
+    const char      *json = "{\"width\":3,\"height\":1,\"layers\":[{\"type\":\"objectgroup\"},"
+                            "{\"type\":\"tilelayer\",\"data\":[0,-2147483648,2147483647]}]}";
+    const char      *doc  = "{\"name\":\"\\\"data\\\":1\",\"layers\":[{\"objects\":[{\"data\":5}]},"
+                            "{\"data\":1,\"width\":3}]}";
+    dtr_map_level_t *level;
+    char            *out;
+    size_t           len;
+
+    prv_setup();
+    DTR_ASSERT(prv_parse(json, &level));
+    out = dtr_map_json_write(doc, strlen(doc), level, &len);
+    DTR_ASSERT_NOT_NULL(out);
+    DTR_ASSERT_EQ_STR(out,
+                      "{\"name\":\"\\\"data\\\":1\",\"layers\":[{\"objects\":[{\"data\":5}]},"
+                      "{\"data\":[0,-2147483648,2147483647],\"width\":3}]}");
+    DTR_ASSERT(len == strlen(out));
+    DTR_FREE(out);
+    // Not the document of this level: it has tiles where the level has none
+    DTR_ASSERT_NULL(dtr_map_json_write("{\"layers\":[{\"data\":0}]}", 23, level, &len));
+    DTR_ASSERT_NULL(dtr_map_json_write(NULL, 0, level, &len));
+    dtr_map_level_destroy(level, s_ctx);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_name(void)
+{
+    char name[8];
+
+    prv_setup();
+    DTR_ASSERT(dtr_map_json_name(s_ctx, "{\"name\":\"a\"}", 12, name, sizeof(name)));
+    DTR_ASSERT_EQ_STR(name, "a");
+    DTR_ASSERT(dtr_map_json_name(s_ctx, "{\"name\":\"abcdefghi\"}", 20, name, sizeof(name)));
+    DTR_ASSERT_EQ_STR(name, "abcdefg");
+    DTR_ASSERT(dtr_map_json_name(s_ctx, "{\"name\":5}", 10, name, sizeof(name)));
+    DTR_ASSERT_EQ_STR(name, "");
+    DTR_ASSERT(dtr_map_json_name(s_ctx, "[1]", 3, name, sizeof(name)));
+    DTR_ASSERT_EQ_STR(name, "");
+    DTR_ASSERT(!dtr_map_json_name(s_ctx, "{bad", 4, name, sizeof(name)));
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_ignores_prototype(void)
 {
     static const char *const SETUP = "globalThis.calls = 0;"
@@ -367,6 +593,10 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_object_layer);
     DTR_RUN_TEST(test_reject_malformed);
     DTR_RUN_TEST(test_map_data_output);
+    DTR_RUN_TEST(test_tiles_from_the_text);
+    DTR_RUN_TEST(test_largest_map);
+    DTR_RUN_TEST(test_write);
+    DTR_RUN_TEST(test_name);
     DTR_RUN_TEST(test_ignores_prototype);
     DTR_RUN_TEST(test_unterminated_input);
     DTR_RUN_TEST(test_null_arguments);

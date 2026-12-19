@@ -216,11 +216,11 @@ static void test_map_create_bounds(void)
     dtr_cart_t      *cart;
     dtr_map_level_t *level;
 
-    cart  = prv_make_cart(4096, 4096, "maxmap");
+    cart  = prv_make_cart(CONSOLE_MAX_MAP_SIZE, CONSOLE_MAX_MAP_SIZE, "maxmap");
     level = cart->maps[0];
 
-    DTR_ASSERT_EQ_INT(level->width, 4096);
-    DTR_ASSERT_EQ_INT(level->height, 4096);
+    DTR_ASSERT_EQ_INT(level->width, CONSOLE_MAX_MAP_SIZE);
+    DTR_ASSERT_EQ_INT(level->height, CONSOLE_MAX_MAP_SIZE);
 
     dtr_cart_destroy(cart);
     DTR_PASS();

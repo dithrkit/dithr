@@ -108,7 +108,8 @@ set(DTR_WINDOW_SCALE      3     CACHE STRING "Default window scale")
 set(DTR_MAX_SPRITES       1024  CACHE STRING "Max sprite tiles")
 set(DTR_SPRITE_FLAGS      8     CACHE STRING "Flags per sprite")
 set(DTR_MAX_MAPS          32    CACHE STRING "Max map slots")
-set(DTR_MAX_MAP_LAYERS    8     CACHE STRING "Max layers per map")
+set(DTR_MAX_MAP_SIZE      1024  CACHE STRING "Max map width and height, in tiles")
+set(DTR_MAX_MAP_LAYERS    6     CACHE STRING "Max layers per map")
 set(DTR_MAX_MAP_OBJECTS   512   CACHE STRING "Max objects per map")
 set(DTR_TARGET_FPS        60    CACHE STRING "Target framerate")
 set(DTR_JS_HEAP_MB        64    CACHE STRING "JS heap size in MB")
@@ -266,6 +267,7 @@ set(DITHR_COMPILE_DEFS
     CONSOLE_MAX_SPRITES=${DTR_MAX_SPRITES}
     CONSOLE_SPRITE_FLAGS=${DTR_SPRITE_FLAGS}
     CONSOLE_MAX_MAPS=${DTR_MAX_MAPS}
+    CONSOLE_MAX_MAP_SIZE=${DTR_MAX_MAP_SIZE}
     CONSOLE_MAX_MAP_LAYERS=${DTR_MAX_MAP_LAYERS}
     CONSOLE_MAX_MAP_OBJECTS=${DTR_MAX_MAP_OBJECTS}
     CONSOLE_TARGET_FPS=${DTR_TARGET_FPS}

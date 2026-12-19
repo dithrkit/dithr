@@ -132,9 +132,9 @@ export const st = {
     mapGhostLayers: false, // the layers that are not chosen are left out
     mapSelAnchor: null as { x: number; y: number } | null, // {x,y} for selection marquee start
     mapSelRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} selected tile region
-    mapSelFloat: null as { x: number; y: number; w: number; h: number; tiles: number[] } | null, // {x,y,w,h,tiles[]} floating selection
+    mapSelFloat: null as { x: number; y: number; w: number; h: number; tiles: Int32Array } | null, // {x,y,w,h,tiles[]} floating selection
     mapSelDrag: null as { ox: number; oy: number } | null, // {ox,oy} drag offset when moving float
-    mapClipboard: null as { w: number; h: number; tiles: number[] } | null, // {w,h,tiles[]} for copy/paste
+    mapClipboard: null as { w: number; h: number; tiles: Int32Array } | null, // {w,h,tiles[]} for copy/paste
     mapStampAnchor: null as { x: number; y: number; right: boolean } | null, // sheet column and row where a stamp's drag started, and its button
     mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in sheet columns and rows
     mapLayerVis: [] as boolean[], // bool per layer (true=visible)

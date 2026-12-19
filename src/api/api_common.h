@@ -6,6 +6,7 @@
 #ifndef DTR_API_COMMON_H
 #define DTR_API_COMMON_H
 
+#include "../cart.h"
 #include "../console.h"
 #include "../graphics.h"
 #include "../runtime.h"
@@ -140,6 +141,23 @@ static inline const char *dtr_api_get_string(JSContext *ctx, JSValueConst val)
 {
     return JS_ToCString(ctx, val);
 }
+
+/**
+ * \brief           The object map.data() returns for a level
+ * \param[in]       tiles: Whether each tile layer's \c data holds its tiles; if
+ *                  not, it is the layer's index, for dtr_map_json_write to fill in
+ */
+JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool tiles);
+
+/**
+ * \brief           Save text to a file of the cart, as sys.writeFile does
+ * \param[in]       what: The function's name, for the exception
+ * \param[in]       rel: Path in the cart
+ * \param[in]       text: NULL to only check that the file may be written
+ * \return          true or false, or an exception for a path that is refused
+ */
+JSValue
+dtr_api_save_file(JSContext *ctx, const char *what, const char *rel, const char *text, size_t len);
 
 // Per-namespace registration functions
 void dtr_gfx_api_register(JSContext *ctx, JSValue global);

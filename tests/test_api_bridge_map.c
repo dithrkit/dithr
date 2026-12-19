@@ -334,22 +334,38 @@ static void test_map_tile_budget(void)
     tc = prv_setup();
     prv_register(tc, dtr_map_api_register);
 
-    // 4 layers of 2048 x 2048 tiles are the whole budget
-    DTR_ASSERT(prv_eval_bool(tc, "map.create(2048, 2048, 'big')"));
-    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('b')") == 1);
-    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('c')") == 2);
-    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('d')") == 3);
-    DTR_ASSERT(prv_eval_i32(tc, "map.addLayer('e')") == -1);
+    // The largest map, with the most layers: no side and no layer more
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(1024, 1024, 'a')"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.create(1025, 1, 'wide')"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.create(1, 1025, 'tall')"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.resize(1025, 1024)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.resize(1024, 1025)"));
+    for (int32_t idx = 1; idx < CONSOLE_MAX_MAP_LAYERS; ++idx) {
+        DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addLayer('more')"), idx);
+    }
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addLayer('over')"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addObjectLayer('over')"), -1);
 
-    // No other map fits, and resizing to more tiles is refused
-    DTR_ASSERT(!prv_eval_bool(tc, "map.create(1, 1, 'more')"));
-    DTR_ASSERT(!prv_eval_bool(tc, "map.resize(2049, 2048)"));
-    DTR_ASSERT(prv_eval_i32(tc, "map.width()") == 2048);
-
-    // Making it smaller is fine, and frees room for another map
+    // 16 layers of 1024 x 1024 tiles are the whole budget: 6 + 6 + 4
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(1024, 1024, 'b')"));
+    for (int32_t idx = 1; idx < CONSOLE_MAX_MAP_LAYERS; ++idx) {
+        DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addLayer('more')"), idx);
+    }
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(1024, 1023, 'c')"));
+    for (int32_t idx = 1; idx < 4; ++idx) {
+        DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addLayer('more')"), idx);
+    }
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addLayer('over')"), -1);
     DTR_ASSERT(prv_eval_bool(tc, "map.resize(1024, 1024)"));
-    DTR_ASSERT(prv_eval_bool(tc, "map.create(2048, 2048, 'next')"));
-    DTR_ASSERT(!prv_eval_bool(tc, "map.create(4096, 4096, 'next2')"));
+
+    // No other map fits, until one is made smaller
+    DTR_ASSERT(!prv_eval_bool(tc, "map.create(1, 1, 'more')"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.resize(512, 512)"));
+    DTR_ASSERT(!prv_eval_bool(tc,
+                              "map.load('a') && map.load('c') && map.resize(1024, 1024) && "
+                              "map.create(1, 1, 'over')"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.resize(512, 512)"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(1024, 1024, 'next')"));
 
     prv_teardown(tc);
     DTR_PASS();

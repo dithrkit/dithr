@@ -261,7 +261,8 @@ All console defaults can be overridden at configure time:
 | `DTR_MAX_SPRITES`             | 1024                                          | Max sprite tiles                                                 |
 | `DTR_SPRITE_FLAGS`            | 8                                             | Flag bits per sprite                                             |
 | `DTR_MAX_MAPS`                | 32                                            | Max map slots                                                    |
-| `DTR_MAX_MAP_LAYERS`          | 8                                             | Max layers per map                                               |
+| `DTR_MAX_MAP_SIZE`            | 1024                                          | Max width and height of a map, in tiles                          |
+| `DTR_MAX_MAP_LAYERS`          | 6                                             | Max layers per map                                               |
 | `DTR_MAX_MAP_OBJECTS`         | 512                                           | Max objects per map                                              |
 | `DTR_TARGET_FPS`              | 60                                            | Target framerate                                                 |
 | `DTR_JS_HEAP_MB`              | 64                                            | QuickJS heap limit (MB)                                          |
@@ -311,7 +312,7 @@ cmake --preset debug -DDTR_FB_WIDTH=128 -DDTR_FB_HEIGHT=128 -DDTR_WINDOW_SCALE=4
 | `test_cart_import`      | Test exe       | Sprite sheet image loading tests                                                                                               |
 | `test_cart_fs`          | Test exe       | Cart file reading and the path rule tests                                                                                      |
 | `test_cart_zip`         | Test exe       | `.dithr` cart file (zip) reader tests                                                                                          |
-| `test_map_json`         | Test exe       | map.json map loader tests                                                                                                      |
+| `test_map_json`         | Test exe       | map.json reading and writing tests                                                                                             |
 | `test_synth_json`       | Test exe       | sfx.json and music.json loader tests                                                                                           |
 | `test_graphics`         | Test exe       | Graphics primitives tests (links `dithr_core_test`)                                                                            |
 | `test_graphics_ext`     | Test exe       | Extended graphics tests                                                                                                        |

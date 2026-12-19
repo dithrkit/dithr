@@ -111,14 +111,14 @@ test("writeZip refuses what the engine would refuse, naming the file", () => {
     assert.throws(() => writeZip([entry("a:b")]), /"a:b".*has a :/);
     assert.throws(() => writeZip([entry("Sheet.png"), entry("sheet.png")]), /differ only in case/);
     assert.throws(
-        () => writeZip([entry("big.bin", 16 * 1024 * 1024 + 1)]),
-        /big\.bin is over 16 MiB/,
+        () => writeZip([entry("big.bin", 32 * 1024 * 1024 + 1)]),
+        /big\.bin is over 32 MiB/,
     );
     assert.throws(
         () => writeZip(Array.from({ length: 4097 }, (_, i) => entry(`f${i}`, 0))),
         /4097 files/,
     );
-    assert.doesNotThrow(() => writeZip([entry("ok.bin", 16 * 1024 * 1024)]));
+    assert.doesNotThrow(() => writeZip([entry("ok.bin", 32 * 1024 * 1024)]));
 });
 
 test("cartFileList holds the runtime files, source and package files only", (t) => {

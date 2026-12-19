@@ -352,40 +352,52 @@ static void test_long_cart_path_refused(void)
 // Maps: one console's tile data has a budget
 // ------------------------------------------------------------------
 
+#define LAYER "{\"type\":\"tilelayer\"}"
+
 static void test_map_list_over_budget(void)
 {
     dtr_console_t *con;
 
     prv_save_text("test_limits_maps.json",
-                  "{\"maps\":[\"test_limits_big.json\",\"test_limits_small.json\"]}");
-    // 4096 x 4096 tiles is the whole budget; no data: the layer starts empty
+                  "{\"maps\":[\"test_limits_big.json\",\"test_limits_big.json\","
+                  "\"test_limits_rest.json\",\"test_limits_small.json\"]}");
+    // 16 layers of 1024 x 1024 tiles are the whole budget; no data: they start empty
     prv_save_text("test_limits_big.json",
-                  "{\"width\":4096,\"height\":4096,\"layers\":[{\"type\":\"tilelayer\"}]}");
-    prv_save_text("test_limits_small.json",
-                  "{\"width\":1,\"height\":1,\"layers\":[{\"type\":\"tilelayer\"}]}");
+                  "{\"width\":1024,\"height\":1024,\"layers\":[" LAYER "," LAYER "," LAYER "," LAYER
+                  "," LAYER "," LAYER "]}");
+    prv_save_text("test_limits_rest.json",
+                  "{\"width\":1024,\"height\":1024,\"layers\":[" LAYER "," LAYER "," LAYER "," LAYER
+                  "]}");
+    prv_save_text("test_limits_small.json", "{\"width\":1,\"height\":1,\"layers\":[" LAYER "]}");
 
     con = dtr_console_create("test_limits_maps.json");
     DTR_ASSERT_NOT_NULL(con);
     DTR_ASSERT_NOT_NULL(con->cart->maps[0]);
+    DTR_ASSERT_NOT_NULL(con->cart->maps[1]);
+    DTR_ASSERT_NOT_NULL(con->cart->maps[2]);
     DTR_ASSERT_EQ_INT((long long)dtr_cart_map_tile_bytes(con->cart, -1),
                       (long long)DTR_MAP_TILE_BUDGET);
-    // The second map would go over the budget
-    DTR_ASSERT_NULL(con->cart->maps[1]);
+    // One more map would go over the budget
+    DTR_ASSERT_NULL(con->cart->maps[3]);
     dtr_console_destroy(con);
 
-    // One file with more tile data than the budget is refused
-    prv_save_text("test_limits_maps.json", "{\"maps\":[\"test_limits_big.json\"]}");
-    prv_save_text("test_limits_big.json",
-                  "{\"width\":4096,\"height\":4096,\"layers\":[{\"type\":\"tilelayer\"},"
-                  "{\"type\":\"tilelayer\"},{\"type\":\"tilelayer\"}]}");
+    // A map larger than one can be, or with more layers, is refused
+    prv_save_text("test_limits_maps.json",
+                  "{\"maps\":[\"test_limits_big.json\",\"test_limits_rest.json\"]}");
+    prv_save_text("test_limits_big.json", "{\"width\":1025,\"height\":1,\"layers\":[" LAYER "]}");
+    prv_save_text("test_limits_rest.json",
+                  "{\"width\":1,\"height\":1,\"layers\":[" LAYER "," LAYER "," LAYER "," LAYER
+                  "," LAYER "," LAYER "," LAYER "]}");
     con = dtr_console_create("test_limits_maps.json");
     DTR_ASSERT_NOT_NULL(con);
     DTR_ASSERT_NULL(con->cart->maps[0]);
+    DTR_ASSERT_NULL(con->cart->maps[1]);
     DTR_ASSERT_EQ_INT((long long)dtr_cart_map_tile_bytes(con->cart, -1), 0);
     dtr_console_destroy(con);
 
     (void)SDL_RemovePath("test_limits_maps.json");
     (void)SDL_RemovePath("test_limits_big.json");
+    (void)SDL_RemovePath("test_limits_rest.json");
     (void)SDL_RemovePath("test_limits_small.json");
     DTR_PASS();
 }

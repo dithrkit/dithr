@@ -65,24 +65,17 @@ function indexLevels(): void {
     indexed = true;
     const gone: number[] = [];
     files.maps.forEach((path, idx) => {
-        const text = readText(path);
         // One that did not load has no level of the name it gives: another may have it
-        if (text === undefined || isUnloaded(path)) {
+        const given = isUnloaded(path) ? undefined : dev.mapName(path);
+        if (given === undefined) {
             gone.push(idx);
             return;
         }
-        try {
-            const data = JSON.parse(text);
-            const name =
-                typeof data?.name === 'string' && data.name !== ''
-                    ? engineLevelName(data.name)
-                    : '';
-            // First file wins, as map.load picks the first level of a name
-            const key = name || `map_${idx}`;
-            if (!levelFiles.has(key)) levelFiles.set(key, path);
-        } catch {
-            // A file that is not a map has no level
-        }
+        // A file that is not a map has no level
+        if (given === null) return;
+        // First file wins, as map.load picks the first level of a name
+        const key = engineLevelName(given) || `map_${idx}`;
+        if (!levelFiles.has(key)) levelFiles.set(key, path);
     });
     // One deleted, or broken, since it was loaded: its level is still that file's, not a new one's.
     // Asked last: cart.json may list others now, and a level that a file holds is that file's

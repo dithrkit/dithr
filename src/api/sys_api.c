@@ -505,10 +505,12 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
             result = JS_NewInt32(ctx, dtr_api_get_console(ctx)->fb_height);
         } else if (SDL_strcmp(key, "palette_size") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_PALETTE_SIZE);
-        } else if (SDL_strcmp(key, "max_sprites") == 0) {
+        } else if (SDL_strcmp(key, "max_sprites") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_SPRITES);
         } else if (SDL_strcmp(key, "max_maps") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAPS);
+        } else if (SDL_strcmp(key, "max_map_size") == 0) {
+            result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_SIZE);
         } else if (SDL_strcmp(key, "max_map_layers") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_LAYERS);
         } else if (SDL_strcmp(key, "max_map_objects") == 0) { // NOLINT(bugprone-branch-clone)
@@ -871,13 +873,40 @@ static JSValue js_sys_read_file(JSContext *ctx, JSValueConst this_val, int argc,
     return result;
 }
 
+JSValue
+dtr_api_save_file(JSContext *ctx, const char *what, const char *rel, const char *text, size_t len)
+{
+    dtr_console_t *con = dtr_api_get_console(ctx);
+    char           full[1024];
+
+    if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_WRITE, full, sizeof(full))) {
+        return prv_throw_refused(ctx, what, rel);
+    }
+    // A cart file is read-only
+    if (dtr_cart_fs_is_archive(con->cart)) {
+        return JS_FALSE;
+    }
+    if (text == NULL) {
+        return JS_TRUE;
+    }
+    if (!dtr_cart_fs_save_atomic(full, text, len)) {
+        return JS_FALSE;
+    }
+#if DEV_BUILD
+    // The editor's own save is not a change on disk to tell it about, nor a game's to reload for
+    dtr_host_wrote(con->host, con, rel);
+    dtr_console_wrote(con, full);
+#endif
+    return JS_TRUE;
+}
+
 static JSValue
 js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char *rel;
     const char *content;
     size_t      content_len;
-    char        full[1024];
+    JSValue     res;
 
     (void)this_val;
     if (argc < 2) {
@@ -887,39 +916,18 @@ js_sys_write_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     if (rel == NULL) {
         return JS_FALSE;
     }
-
-    if (!prv_resolve_sandboxed(ctx, rel, DTR_CART_FS_WRITE, full, sizeof(full))) {
-        JSValue err = prv_throw_refused(ctx, "writeFile", rel);
-
-        JS_FreeCString(ctx, rel);
-        return err;
+    // Refused before the text is converted, which can run the cart's code
+    res = dtr_api_save_file(ctx, "writeFile", rel, NULL, 0);
+    if (JS_IsBool(res) && JS_ToBool(ctx, res) == 1) {
+        content = JS_ToCStringLen(ctx, &content_len, argv[1]);
+        res     = JS_FALSE;
+        if (content != NULL) {
+            res = dtr_api_save_file(ctx, "writeFile", rel, content, content_len);
+            JS_FreeCString(ctx, content);
+        }
     }
-    // A cart file is read-only
-    if (dtr_cart_fs_is_archive(dtr_api_get_console(ctx)->cart)) {
-        JS_FreeCString(ctx, rel);
-        return JS_FALSE;
-    }
-
-    content = JS_ToCStringLen(ctx, &content_len, argv[1]);
-    if (content == NULL) {
-        JS_FreeCString(ctx, rel);
-        return JS_FALSE;
-    }
-
-    if (!dtr_cart_fs_save_atomic(full, content, content_len)) {
-        JS_FreeCString(ctx, content);
-        JS_FreeCString(ctx, rel);
-        return JS_FALSE;
-    }
-#if DEV_BUILD
-    // The editor's own save is not a change on disk to tell it about, nor a game's to reload for
-    dtr_host_wrote(dtr_api_get_console(ctx)->host, dtr_api_get_console(ctx), rel);
-    dtr_console_wrote(dtr_api_get_console(ctx), full);
-#endif
-
-    JS_FreeCString(ctx, content);
     JS_FreeCString(ctx, rel);
-    return JS_TRUE;
+    return res;
 }
 
 static JSValue

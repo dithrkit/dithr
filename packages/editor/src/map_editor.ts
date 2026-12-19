@@ -18,7 +18,7 @@ import {
     UI_DARK_GREY,
     textMid,
 } from './config.js';
-import { fileThere, readText, writeText } from './fileio.js';
+import { fileThere, readText, writeWith } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
@@ -38,11 +38,14 @@ import {
     showLoaded,
 } from './map_files.js';
 import {
+    STROKE_EDITS_MAX,
     applyMapOp,
     ensureLayerVis,
     isObjectLayer,
     mapCommit,
     mapHist,
+    recordLayer,
+    recordTile,
     revertStroke,
     snapshotTiles,
 } from './map_history.js';
@@ -296,8 +299,9 @@ function paintTile(tx: number, ty: number, newTile: number) {
     const mh = map.height();
     if (tx < 0 || tx >= mw || ty < 0 || ty >= mh) return;
     const prev = map.get(tx, ty, st.mapLayer);
-    if (prev !== newTile) {
-        record(mapHist, { x: tx, y: ty, layer: st.mapLayer, prev, next: newTile });
+    // A layer can be smaller than the map: past its edge there is no tile to change
+    if (prev !== undefined && prev !== newTile) {
+        recordTile(tx, ty, st.mapLayer, prev, newTile);
         map.set(tx, ty, newTile, st.mapLayer);
     }
 }
@@ -332,39 +336,42 @@ function tileLine(
 
 /** Flood fill from (sx, sy) replacing target tile with replacement. */
 function floodFill(sx: number, sy: number, replacement: number) {
-    const mw = map.width();
-    const mh = map.height();
-    if (sx < 0 || sx >= mw || sy < 0 || sy >= mh) return;
-    const target = map.get(sx, sy, st.mapLayer);
+    const layer = st.mapLayer;
+    const kept = dev.layerTiles(layer);
+    if (!kept) return;
+    const { w, tiles } = kept;
+    const start = sy * w + sx;
+    if (sx < 0 || sx >= w || sy < 0 || start >= tiles.length) return;
+    const target = tiles[start];
     if (target === replacement) return;
 
-    // Flat queue of interleaved x,y pairs to avoid per-pixel array allocation
-    const queue = [sx, sy];
+    // Cells by number. Each is filled as it is queued, so none is queued twice
+    const queue = new Int32Array(tiles.length);
     let head = 0;
-    const visited = new Uint8Array(mw * mh);
-    visited[sy * mw + sx] = 1;
-    while (head < queue.length) {
-        const px = queue[head++];
-        const py = queue[head++];
-        if (map.get(px, py, st.mapLayer) !== target) continue;
-        paintTile(px, py, replacement);
-        if (px > 0 && !visited[py * mw + px - 1]) {
-            visited[py * mw + px - 1] = 1;
-            queue.push(px - 1, py);
-        }
-        if (px < mw - 1 && !visited[py * mw + px + 1]) {
-            visited[py * mw + px + 1] = 1;
-            queue.push(px + 1, py);
-        }
-        if (py > 0 && !visited[(py - 1) * mw + px]) {
-            visited[(py - 1) * mw + px] = 1;
-            queue.push(px, py - 1);
-        }
-        if (py < mh - 1 && !visited[(py + 1) * mw + px]) {
-            visited[(py + 1) * mw + px] = 1;
-            queue.push(px, py + 1);
-        }
+    let tail = 0;
+    const add = (cell: number) => {
+        if (tiles[cell] !== target) return;
+        tiles[cell] = replacement;
+        queue[tail++] = cell;
+    };
+    add(start);
+    while (head < tail) {
+        const cell = queue[head++];
+        const tx = cell % w;
+        if (tx > 0) add(cell - 1);
+        if (tx < w - 1) add(cell + 1);
+        if (cell >= w) add(cell - w);
+        if (cell + w < tiles.length) add(cell + w);
     }
+
+    if (tail < STROKE_EDITS_MAX) {
+        for (let i = 0; i < tail; i++) {
+            paintTile(queue[i] % w, Math.floor(queue[i] / w), replacement);
+        }
+        return;
+    }
+    recordLayer(layer);
+    dev.setLayerTiles(layer, tiles, w);
 }
 
 /** Paint a stamp with its top left at a tile; what has no tile in it leaves the map as it is. */
@@ -381,7 +388,7 @@ function paintStamp(tx: number, ty: number, stamp: Brush) {
 interface LiftSource {
     layer: number;
     rect: { x0: number; y0: number; x1: number; y1: number };
-    tiles: number[];
+    tiles: Int32Array;
     /** The stroke of the lift: it is in the history or still being drawn. */
     stroke: MapOp[];
 }
@@ -437,12 +444,12 @@ function liftSelection() {
     if (!r) return;
     const w = r.x1 - r.x0 + 1;
     const h = r.y1 - r.y0 + 1;
-    const tiles: number[] = [];
+    const tiles = new Int32Array(w * h);
+    let at = 0;
     liftSource = { layer: st.mapLayer, rect: { ...r }, tiles, stroke: mapHist.pending };
     for (let ty = r.y0; ty <= r.y1; ty++) {
         for (let tx = r.x0; tx <= r.x1; tx++) {
-            const t = map.get(tx, ty, st.mapLayer);
-            tiles.push(t);
+            tiles[at++] = map.get(tx, ty, st.mapLayer);
             paintTile(tx, ty, 0);
         }
     }
@@ -479,8 +486,8 @@ function clearSel() {
  * fails, as autosave does. path: write a copy there instead.
  */
 export function saveMapToDisk(quiet = false, path?: string): boolean {
-    const data = map.data();
-    if (!data) return false;
+    const name = map.currentLevel();
+    if (!name) return false;
     const own = currentLevelFile();
     const target = path ?? own;
     if (target === null) {
@@ -489,11 +496,11 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     }
     // The map in memory is not that file, or only part of it: saving would drop the rest
     if (refuseSave(target)) return false;
-    const ok = writeText(target, JSON.stringify(data));
+    const ok = writeWith(target, () => dev.saveMap(target));
     saveEnded(target, ok);
     if (!quiet && ok) status('Map saved');
     if (target === own) st.mapDirty = !ok;
-    if (ok && target === own) setLevelFile(data.name, target);
+    if (ok && target === own) setLevelFile(name, target);
     return ok;
 }
 
@@ -688,11 +695,12 @@ function copySelection(): void {
     if (float) {
         st.mapClipboard = { w: float.w, h: float.h, tiles: float.tiles.slice() };
     } else if (rect) {
-        const tiles: number[] = [];
-        for (let ty = rect.y0; ty <= rect.y1; ty++) {
-            for (let tx = rect.x0; tx <= rect.x1; tx++) tiles.push(map.get(tx, ty, st.mapLayer));
-        }
-        st.mapClipboard = { w: rect.x1 - rect.x0 + 1, h: rect.y1 - rect.y0 + 1, tiles };
+        const w = rect.x1 - rect.x0 + 1;
+        const h = rect.y1 - rect.y0 + 1;
+        const tiles = Int32Array.from({ length: w * h }, (_, i) =>
+            map.get(rect.x0 + (i % w), rect.y0 + Math.floor(i / w), st.mapLayer),
+        );
+        st.mapClipboard = { w, h, tiles };
     } else return;
     status(`Copied ${st.mapClipboard.w}x${st.mapClipboard.h}`);
 }
