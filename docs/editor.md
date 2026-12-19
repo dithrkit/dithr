@@ -124,6 +124,15 @@ undo takes it back, and SAVE ALL writes it.
 Ctrl+Space completes a name, Ctrl+G goes to a line, and Ctrl+B hides the
 column at the left.
 
+![An error in the code, with its message](editor-redesign/code-errors.png)
+
+What the last build or type check found wrong has a wavy line under it, red for
+an error and yellow for a warning. The line's number has a mark too, and so does
+the small picture of the file at the right. Rest the pointer on the word or on
+the number to read the message; the status bar says it while you are on the
+line. The marks move with the code as you edit, and are looked at again when
+you save.
+
 ## Sprites
 
 ![The Sprites tab: palette, canvas, sheet, and an animation along the foot](editor/sprites.png)

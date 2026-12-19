@@ -188,6 +188,16 @@
       step through them from any tab. The status bar counts them beside the
       PANEL button; a click on the counts opens the panel on PROBLEMS, or
       shuts it when that is the page it shows.
+    - **Errors show in the code.** A wavy line is under what the last build or
+      type check found wrong, the line's number is in its colour with a mark
+      beside it, and the small picture of the file has a mark there too. The
+      pointer on the word or the number brings up the message, and the status
+      bar says it while the caret is on the line. The marks move with the code
+      as it is edited, and `F8` goes to where they are now. The line numbers
+      are one character wider for the mark.
+    - The small picture of a short file shows all of it, a pixel to a line. It
+      showed only the first lines of a file with fewer lines than the view has
+      pixels.
     - **A save that fails stays in view.** The status bar of every tab says
       which file could not be saved and why, with TRY AGAIN, until it is saved.
       It was a message that went away by itself, with no reason.

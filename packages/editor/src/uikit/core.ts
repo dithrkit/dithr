@@ -326,11 +326,11 @@ export function control(
 
 /**
  * Give text that is not a control a tip: shown when the pointer rests in
- * `rect`. A control under the pointer keeps its own.
+ * `rect`, `text` over the lines of `body`. A control under the pointer keeps its own.
  */
-export function tipOver(rect: DithrRect, text: string): void {
+export function tipOver(rect: DithrRect, text: string, body = ''): void {
     if (hot !== null || !pointerIn(rect)) return;
-    hot = { id: `tip@${rect.x},${rect.y}`, rect, title: text, body: '' };
+    hot = { id: `tip@${rect.x},${rect.y}`, rect, title: text, body };
 }
 
 /** The id of the control that has the keys, or null. */
