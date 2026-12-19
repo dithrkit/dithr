@@ -134,7 +134,7 @@ interface DithrGfx {
      * Use the built-in font at a size. xs (the default) has 4×6 glyphs, a
      * 5-pixel letter advance and 6-pixel lines; sm, md, lg and xl advance 6,
      * 8, 9 and 10 pixels per letter, with 9, 13, 15 and 20-pixel lines.
-     * `family` is "mavee", dithr's own and the only one for now. `style` is
+     * `family` is "mavee mono", the only one for now. `style` is
      * "regular" unless given; a letter takes the same room in every style.
      * Throws a RangeError for any other size, family or style, and for a
      * style other than "regular" at xs, which is too small for one.
@@ -854,7 +854,7 @@ type DithrFontSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 /** A family of the built-in font, for `gfx.font`. */
 // prettier-ignore
-type DithrFontFamily = "mavee";
+type DithrFontFamily = "mavee mono";
 
 /** A style of the built-in font, for `gfx.font`. */
 // prettier-ignore

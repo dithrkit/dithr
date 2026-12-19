@@ -233,7 +233,7 @@ function cardButton(
 
 /** Text in bold, in the size the interface is drawn in. */
 function printBold(text: string, x: number, y: number, col: number): void {
-    gfx.font('sm', 'mavee', 'bold');
+    gfx.font('sm', 'mavee mono', 'bold');
     kit.print(text, x, y, col);
     gfx.font('sm');
 }

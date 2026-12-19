@@ -137,7 +137,7 @@ cart sounds, so they are better done before a release than after it.
       canvas, the map or the text. Below 960×500 nothing changes: the screen is
       scaled down, and nothing folds.
 - Fonts: variable width for games, then a FONT tab. The font family of dithr's
-  own, `mavee`, is built. The steps are in "Fonts" below. _Cart._
+  own, `mavee mono`, is built. The steps are in "Fonts" below. _Cart._
 - Code
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
@@ -170,7 +170,7 @@ drawn empty.
 
 ### Fonts
 
-The built-in font is `mavee`, drawn for dithr. It is compiled into the engine
+The built-in font is `mavee mono`, drawn for dithr. It is compiled into the engine
 from `src/font.h`, so no system font is used and text is the same on every
 platform. It took the place of letters from the X11 misc-fixed fonts in `sm` to
 `xl`. Those were in the public domain: the change was for a look of dithr's own.
@@ -182,13 +182,17 @@ In this order, each step a pull request or more:
    `src/font.h` from them. The source has a width for every glyph from the
    start, for step 3. `gfx.font(size, family, style)` takes a family and a
    style: bold, italic or both. _Built._
-2. **The family, `mavee`, in every size**, as the default. Its cells are those
+2. **The family, `mavee mono`, in every size**, as the default. Its cells are those
    of the letters it replaces, 6×9, 8×13, 9×15 and 10×20, so no layout changes.
    `xs` (4×6) was dithr's own already and joins the family as it is. _Built,_ in
    one step: the plan was to offer it first as a code font in the settings.
-3. **Variable width, for games.** `gfx.print`, `gfx.textWidth` and the wrapping
-   of text use each glyph's width. The code editor stays fixed-width, as it
-   counts columns, and so does the editor's interface.
+3. **Variable width, for games**, as a second family named `mavee`: the plain
+   name is for the variable one, as with most fonts. `gfx.print`,
+   `gfx.textWidth` and the wrapping of text use each glyph's width. Digits keep
+   one width, so that a score or a timer does not move as it counts.
+   `gfx.font(size)` without a family stays `mavee mono`, so no game changes. The
+   code editor stays fixed-width, as it counts columns, and so does the editor's
+   interface. In a mock-up of `sm` and `md`, dialogue took a quarter less room.
 4. **Later: a FONT tab**, with fonts as cart files. An author makes a font
    there, or changes a copy of a built-in one. Until then the built-in fonts
    are all there is besides a font on the sprite sheet, and they cannot be

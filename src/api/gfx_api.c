@@ -851,10 +851,10 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
         if (name == NULL) {
             return JS_EXCEPTION;
         }
-        known = SDL_strcmp(name, "mavee") == 0;
+        known = SDL_strcmp(name, "mavee mono") == 0;
         JS_FreeCString(ctx, name);
         if (!known) {
-            return JS_ThrowRangeError(ctx, "gfx.font: the only family is 'mavee'");
+            return JS_ThrowRangeError(ctx, "gfx.font: the only family is 'mavee mono'");
         }
     }
 
