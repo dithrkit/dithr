@@ -7,13 +7,7 @@ This page covers only the art and sound named below.
 Copyright (c) 2026 Jake Larson. The sprites, sprite flags, maps, sounds and music in
 `examples/` are under
 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
-(CC BY 4.0, [full text](https://creativecommons.org/licenses/by/4.0/legalcode)). Today
-those are:
-
-- `examples/lamplighter/`: `sprites.hex`, `flags.hex`, `map.json`, `sfx.json` and
-  `music.json`
-- `examples/tilemap/`: `sprites.hex`, `flags.hex` and `map.json`
-- `examples/spritemark/`: `assets/sprites/spritesheet.png`
+(CC BY 4.0, [full text](https://creativecommons.org/licenses/by/4.0/legalcode)).
 
 You may use, share and change them for any purpose, also in a game you sell. Give
 credit, link to the license, and say if you changed them. The credits of your game or
