@@ -277,8 +277,9 @@
           what is past the edge is striped. `Ctrl`+wheel zooms about the
           pointer, and `-` and `=` about the middle.
         - The minimap shows each tile in the colour most of it has, and a drag
-          on it goes along.
-        - Auto-tile has no button any more: `Ctrl+A` switches it, as before.
+          on it goes along. It hides while the whole map is in view.
+        - Auto-tile is gone until it is designed again, and so are its keys,
+          `Ctrl+A` and `Ctrl+Shift+A`. The tiles it painted stay as they are.
         - MAPS and LAYERS fold away together, and that is kept in
           `.dithr/editor.json`.
     - **The SFX tab is panes** too: SOUNDS over KEYS at the left, then the

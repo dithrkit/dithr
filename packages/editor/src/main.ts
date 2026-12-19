@@ -260,8 +260,6 @@ export function _save() {
         mapGhostLayers: st.mapGhostLayers,
         mapLayerVis: st.mapLayerVis,
         mapMinimap: st.mapMinimap,
-        mapAutoTile: st.mapAutoTile,
-        mapAutoGroups: st.mapAutoGroups,
         sfxSel: st.sfxSel,
         sfxNote: st.sfxNote,
         sfxField: st.sfxField,
@@ -351,8 +349,6 @@ export function _restore(s: any): void {
     st.mapGhostLayers = s.mapGhostLayers || false;
     st.mapLayerVis = s.mapLayerVis || [];
     st.mapMinimap = s.mapMinimap !== undefined ? s.mapMinimap : true;
-    st.mapAutoTile = s.mapAutoTile || false;
-    st.mapAutoGroups = s.mapAutoGroups || [];
     st.sfxSel = s.sfxSel || 0;
     st.sfxNote = s.sfxNote || 0;
     st.sfxField = s.sfxField || 0;

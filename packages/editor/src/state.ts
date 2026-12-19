@@ -139,8 +139,6 @@ export const st = {
     mapStampRect: null as { x0: number; y0: number; x1: number; y1: number } | null, // {x0,y0,x1,y1} in sheet columns and rows
     mapLayerVis: [] as boolean[], // bool per layer (true=visible)
     mapMinimap: true, // show minimap overlay
-    mapAutoTile: false, // auto-tile mode active
-    mapAutoGroups: [] as number[], // array of base sprite indices (each group = 16 tiles)
     mapObjSel: -1, // selected object index (-1 = none)
     mapObjDrag: null as {
         resize: boolean;
