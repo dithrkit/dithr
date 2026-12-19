@@ -184,12 +184,17 @@ In this order, each step a pull request or more:
    argument that is reserved today, and a style: bold, italic or both. Styles
    are made from the plain letters: bold draws each twice, a pixel apart, and
    italic slants the rows.
-2. **The new family in `sm`, `md` and `lg`**, offered as a code font in the
-   settings. Its cells are those of today, 6×9, 8×13 and 9×15, so no layout
-   changes. The look to aim for is the chunky 8×8 letter of the 8-bit home
-   computers, with strokes two pixels wide. A cell of 6×9 has little room for
-   them, so `sm` may need thinner ones. The letters are drawn from scratch, and
-   not traced from those computers' fonts.
+2. **The new family, `mavee`, in `sm`, `md` and `lg`**, offered as a code font
+   in the settings. Its cells are those of today, 6×9, 8×13 and 9×15, and its
+   capitals are as tall as today's, so no layout changes. The look is the chunky
+   letter of the 8-bit home computers, drawn from scratch and not traced from
+   their fonts:
+    - Upright strokes are two pixels wide and level ones are one. In `sm` every
+      stroke is one pixel wide, as two would fill in the letters.
+    - Small letters are tall beside the capitals: 5 rows to 6 in `sm`, 7 to 9 in
+      `md` and 8 to 10 in `lg`.
+    - Corners are square with a pixel cut off. `0` has a slash, `I` has bars and
+      `l` has a tail, so that no two are mistaken for each other.
 3. **The switch.** `xl` (10×20) is drawn too, the new family becomes the
    default, and the X11 letters go. They stay until then, so that every size
    works throughout. Text in a cart that uses these sizes looks different but
@@ -206,8 +211,13 @@ In this order, each step a pull request or more:
 Every font has the 95 ASCII characters it has today. TrueType stays out: see
 "Deferred" in [the roadmap](roadmap.md).
 
-Still to settle, before step 2: the look, from pictures of a few letters, and
-the family's name.
+The look was chosen from pictures of 24 letters in each size. They showed that
+bold made from the plain letters is weak in `mavee`: it adds little to strokes
+that are heavy already, fills in the `0`, and makes the letters of `sm` touch.
+So bold is the first style to draw by hand.
+
+The family is named after Mavee, Jake's corgi, who had stubby legs and was a
+little chunky too.
 
 ## 2. Screen size and scale
 
