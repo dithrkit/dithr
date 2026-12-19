@@ -8,6 +8,8 @@
 #include "graphics.h"
 #include "test_harness.h"
 
+#include <math.h>
+
 #define TW 64
 #define TH 64
 
@@ -88,27 +90,61 @@ static void test_cam_default_zero(void)
 static void test_cam_follow_lerp(void)
 {
     dtr_graphics_t *gfx;
-    double          speed;
-    double          cx;
-    double          cy;
 
     gfx = dtr_gfx_create(TW, TH);
-
-    // Start at origin, follow toward (100, 200) at speed 0.5
-    speed = 0.5;
-    cx    = 0.0 + (100.0 - 0.0) * speed; // 50
-    cy    = 0.0 + (200.0 - 0.0) * speed; // 100
-    dtr_gfx_camera(gfx, (int32_t)cx, (int32_t)cy);
+    dtr_gfx_camera_follow(gfx, 100.0, 200.0, 0.5);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 50);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 100);
-
-    // Second follow from (50,100) toward (100,200) at speed 0.5
-    cx = 50.0 + (100.0 - 50.0) * speed;   // 75
-    cy = 100.0 + (200.0 - 100.0) * speed; // 150
-    dtr_gfx_camera(gfx, (int32_t)cx, (int32_t)cy);
+    dtr_gfx_camera_follow(gfx, 100.0, 200.0, 0.5);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 75);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 150);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
 
+// However slow, it gets there, from each side, and stays
+static void test_cam_follow_arrives(void)
+{
+    static const double speeds[] = {0.5, 0.1, 0.02};
+    dtr_graphics_t     *gfx;
+
+    gfx = dtr_gfx_create(TW, TH);
+    for (size_t idx = 0; idx < sizeof(speeds) / sizeof(speeds[0]); ++idx) {
+        dtr_gfx_camera(gfx, 0, 100);
+        for (int frame = 0; frame < 400; ++frame) {
+            int32_t was_x = gfx->camera_x;
+            int32_t was_y = gfx->camera_y;
+
+            dtr_gfx_camera_follow(gfx, 100.0, -100.0, speeds[idx]);
+            // Never back, nor past it
+            DTR_ASSERT(gfx->camera_x >= was_x && gfx->camera_x <= 100);
+            DTR_ASSERT(gfx->camera_y <= was_y && gfx->camera_y >= -100);
+        }
+        DTR_ASSERT_EQ_INT(gfx->camera_x, 100);
+        DTR_ASSERT_EQ_INT(gfx->camera_y, -100);
+    }
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Moved by something else, it is followed from there, and put back it goes on
+static void test_cam_follow_from_the_camera(void)
+{
+    dtr_graphics_t *gfx;
+
+    gfx = dtr_gfx_create(TW, TH);
+    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 0.1); // 1.5
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 1);
+    // As around a HUD, drawn with the camera at 0, 0
+    dtr_gfx_camera(gfx, 0, 0);
+    dtr_gfx_camera(gfx, 1, 1);
+    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 0.1); // 2.85
+    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 0.1); // 4.065
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 4);
+    dtr_gfx_camera(gfx, 50, 50);
+    dtr_gfx_camera_follow(gfx, 100.0, 100.0, 0.5);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 75);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, 75);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -116,18 +152,12 @@ static void test_cam_follow_lerp(void)
 static void test_cam_follow_speed_one(void)
 {
     dtr_graphics_t *gfx;
-    double          cx;
-    double          cy;
 
+    // There at once, at the pixel that cam.set takes for a place between two
     gfx = dtr_gfx_create(TW, TH);
-
-    // Speed 1.0 should snap to target immediately
-    cx = 0.0 + (80.0 - 0.0) * 1.0;
-    cy = 0.0 + (60.0 - 0.0) * 1.0;
-    dtr_gfx_camera(gfx, (int32_t)cx, (int32_t)cy);
+    dtr_gfx_camera_follow(gfx, 80.9, -60.9, 1.0);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 80);
-    DTR_ASSERT_EQ_INT(gfx->camera_y, 60);
-
+    DTR_ASSERT_EQ_INT(gfx->camera_y, -60);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -135,20 +165,31 @@ static void test_cam_follow_speed_one(void)
 static void test_cam_follow_speed_zero(void)
 {
     dtr_graphics_t *gfx;
-    double          cx;
-    double          cy;
 
     gfx = dtr_gfx_create(TW, TH);
-
     dtr_gfx_camera(gfx, 30, 40);
-
-    // Speed 0.0 should not move
-    cx = 30.0 + (200.0 - 30.0) * 0.0;
-    cy = 40.0 + (200.0 - 40.0) * 0.0;
-    dtr_gfx_camera(gfx, (int32_t)cx, (int32_t)cy);
+    dtr_gfx_camera_follow(gfx, 200.0, 39.6, 0.0);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 30);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 40);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
 
+// A place that is no number leaves the camera, and one out of range is the last there is
+static void test_cam_follow_odd_places(void)
+{
+    dtr_graphics_t *gfx;
+
+    gfx = dtr_gfx_create(TW, TH);
+    dtr_gfx_camera(gfx, 30, 40);
+    dtr_gfx_camera_follow(gfx, (double)NAN, (double)INFINITY, 0.5);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 30);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, 40);
+    dtr_gfx_camera_follow(gfx, 1e12, -1e12, 1.0);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, INT32_MAX);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, INT32_MIN);
+    dtr_gfx_camera_follow(gfx, 10.0, 10.0, 1.0);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 10);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -266,6 +307,9 @@ int main(void)
 
     // follow (lerp)
     DTR_RUN_TEST(test_cam_follow_lerp);
+    DTR_RUN_TEST(test_cam_follow_arrives);
+    DTR_RUN_TEST(test_cam_follow_from_the_camera);
+    DTR_RUN_TEST(test_cam_follow_odd_places);
     DTR_RUN_TEST(test_cam_follow_speed_one);
     DTR_RUN_TEST(test_cam_follow_speed_zero);
 

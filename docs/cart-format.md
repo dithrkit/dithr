@@ -479,6 +479,9 @@ Each binding string in `default_mappings` has one of these forms:
 | `PAD_AXIS_<axis>` | `PAD_AXIS_LX`, `PAD_AXIS_RY`     | Gamepad axis   |
 | `MOUSE_<button>`  | `MOUSE_LEFT`, `MOUSE_RIGHT`      | Mouse button   |
 
+A stick presses its action once it is moved a quarter of the way. For another
+distance, bind it with [`input.map`](api-reference.md#input--virtual-actions).
+
 ## Sprite sheet
 
 The sprite sheet is a standard PNG image. Sprites are indexed left-to-right,

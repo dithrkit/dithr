@@ -6,6 +6,8 @@
 #include "../input.h"
 #include "api_common.h"
 
+#include <math.h>
+
 #define INP(ctx) (dtr_api_get_console(ctx)->input)
 
 static JSValue js_input_btn(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -68,6 +70,9 @@ static JSValue js_input_axis(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_NewFloat64(ctx, (double)result);
 }
 
+// How far an axis moves before its action is pressed, when the binding does not say
+#define PRV_THRESHOLD_DEFAULT 0.5
+
 static JSValue js_input_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char   *action;
@@ -120,11 +125,14 @@ static JSValue js_input_map(JSContext *ctx, JSValueConst this_val, int argc, JSV
             {
                 double th;
 
-                if (JS_ToFloat64(ctx, &th, thresh_val) == 0) {
-                    bindings[bind_count].threshold = (float)th;
-                } else {
-                    bindings[bind_count].threshold = 0.5f;
+                // Left out it is undefined, which converts without an error, to NaN
+                if (JS_ToFloat64(ctx, &th, thresh_val) != 0) {
+                    dtr_api_drop_exception(ctx);
+                    th = PRV_THRESHOLD_DEFAULT;
+                } else if (isnan(th)) {
+                    th = PRV_THRESHOLD_DEFAULT;
                 }
+                bindings[bind_count].threshold = (float)th;
             }
 
             JS_FreeValue(ctx, type_val);

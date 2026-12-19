@@ -262,6 +262,9 @@ struct dtr_graphics {
     // Camera offset
     int32_t camera_x;
     int32_t camera_y;
+    // Where dtr_gfx_camera_follow has it, between the pixels
+    double follow_x;
+    double follow_y;
 
     // Clip rectangle
     int32_t clip_x;
@@ -694,6 +697,13 @@ void dtr_gfx_pal_sync(dtr_graphics_t *gfx);
 // ------------------------------------------------------------------------
 
 void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y);
+
+/**
+ * \brief           Move the camera a part of the way to a place, from where the last call left it
+ *                  between the pixels: however slow, it gets there
+ * \param[in]       speed: The part of the way, 0 to 1
+ */
+void dtr_gfx_camera_follow(dtr_graphics_t *gfx, double tx, double ty, double speed);
 void dtr_gfx_clip(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h);
 void dtr_gfx_clip_reset(dtr_graphics_t *gfx);
 void dtr_gfx_fillp(dtr_graphics_t *gfx, uint16_t pattern);

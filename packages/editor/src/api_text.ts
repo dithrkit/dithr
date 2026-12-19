@@ -3535,7 +3535,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['tx: number', 'ty: number', 'speed?: number'],
                                 gives: 'void',
-                                text: 'Move the camera a part of the way to tx, ty. Call it in each `_update`. `speed` is that part, 0.1 unless given: 1 goes there at once. The camera moves by whole pixels, so at 0.1 it can stop up to 9 pixels short.',
+                                text: 'Move the camera a part of the way to tx, ty. Call it in each `_update`. `speed` is that part, 0.1 unless given: 1 goes there at once.',
                             },
                         ],
                         text: '',
@@ -3648,7 +3648,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'envRelease?: number',
                                 ],
                                 gives: 'void',
-                                text: 'Play one note. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to 7. Give the first four: with fewer it plays nothing.',
+                                text: 'Play one note. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to 7, 5 unless given. `speed` is 8 unless given.',
                             },
                         ],
                         text: '',
@@ -4042,7 +4042,7 @@ export const API_TYPES: Record<string, ApiType> = {
             { field: 'code: number', text: 'Which one: `key.Z`, `pad.A` and so on.' },
             {
                 field: 'threshold?: number',
-                text: 'How far a stick or a trigger moves before the action is pressed, such as 0.5. Give one for `input.PAD_AXIS`: without it the action is never pressed.',
+                text: 'How far a stick or a trigger moves before the action is pressed, 0 to 1. 0.5 unless given.',
             },
         ],
     },

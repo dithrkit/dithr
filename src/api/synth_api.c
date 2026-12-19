@@ -1267,7 +1267,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     size_t             pcm_len;
 
     (void)this_val;
-    if (argc < 4) {
+    if (argc < 2) {
         return JS_UNDEFINED;
     }
 

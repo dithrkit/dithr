@@ -635,13 +635,13 @@ Map abstract action names to physical bindings. Bindings can come from
 `cart.json`, where they are strings such as `"KEY_Z"` and `"PAD_A"`, or be set at
 runtime with `input.map()`, which takes objects.
 
-| Function | Parameters         | Returns | Description                                                                                                                                     |
-| -------- | ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `btn`    | `action`           | `bool`  | Is the named action held?                                                                                                                       |
-| `btnp`   | `action`           | `bool`  | Was the named action just pressed?                                                                                                              |
-| `axis`   | `action`           | `float` | Analog axis value for the named action                                                                                                          |
-| `map`    | `action, bindings` | —       | Map an action to an array of binding objects `{type, code, threshold?}`. Anything that is not an object is skipped. Up to 8 bindings per action |
-| `clear`  | `action?`          | —       | Clear one action or all if no argument                                                                                                          |
+| Function | Parameters         | Returns | Description                                                                                                                                                                                                                              |
+| -------- | ------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `btn`    | `action`           | `bool`  | Is the named action held?                                                                                                                                                                                                                |
+| `btnp`   | `action`           | `bool`  | Was the named action just pressed?                                                                                                                                                                                                       |
+| `axis`   | `action`           | `float` | Analog axis value for the named action                                                                                                                                                                                                   |
+| `map`    | `action, bindings` | —       | Map an action to an array of binding objects `{type, code, threshold?}`. `threshold` is how far an axis moves before the action is pressed, 0 to 1 (default 0.5). Anything that is not an object is skipped. Up to 8 bindings per action |
+| `clear`  | `action?`          | —       | Clear one action or all if no argument                                                                                                                                                                                                   |
 
 ```js
 // Set up bindings and check them
