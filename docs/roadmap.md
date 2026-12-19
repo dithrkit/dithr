@@ -351,9 +351,8 @@ out.
   not pop the game out into a second window.
 - **A particle editor.** It needs a particle asset file, a way to spawn a saved
   effect by name, and sprite particles, which the particle system does not have.
-- **Fonts as cart files, and a FONT tab** to make them in. They come
-  after dithr's own fonts, `mavee mono` and `mavee`, which are built: see "Fonts" in
-  `docs/editor-redesign-design.md`. TrueType fonts are not planned, because
+- **A FONT tab** to make a cart's fonts in. The fonts are built as cart files: see
+  [Fonts in a cart](fonts-design.md). TrueType fonts are not planned, because
   smooth edges do not fit a fixed colour palette.
 - **A fixed scale for expand mode.** The cart chooses how many physical pixels
   a game pixel takes, and a larger window shows more of the game. Today the

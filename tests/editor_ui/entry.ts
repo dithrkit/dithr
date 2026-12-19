@@ -46,7 +46,7 @@ import * as sfxView from "../../packages/editor/src/sfx_view.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
-import { conflictOpen } from "../../packages/editor/src/save.js";
+import { codeSaved, conflictOpen } from "../../packages/editor/src/save.js";
 import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
 import { codeShell } from "../../packages/editor/src/layout.js";
@@ -121,6 +121,7 @@ Object.assign(globalThis, {
     codeShell,
     consoleEntries,
     consoleFollows,
+    codeSaved,
     conflictOpen,
     failedText,
     newColorsOpen,

@@ -829,6 +829,79 @@ static void test_gfx_font_size(void)
     DTR_PASS();
 }
 
+/** Whether the error that an expression throws has a text in its message */
+static bool prv_throws_with(test_ctx_t *tc, const char *expr, const char *text)
+{
+    char code[512];
+
+    snprintf(code,
+             sizeof(code),
+             "(function () { try { %s; return false; } catch (e) {"
+             " return e.message.includes(\"%s\"); } })()",
+             expr,
+             text);
+    return prv_eval_bool(tc, code);
+}
+
+// The cart's own fonts go by the name in their file
+static void test_gfx_font_cart(void)
+{
+    static dtr_cart_font_t fonts[CONSOLE_MAX_FONTS];
+    test_ctx_t            *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    DTR_ASSERT(prv_throws(tc, "gfx.font('talk')", "RangeError"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('talk')", "the cart has no fonts"));
+
+    for (int32_t idx = 0; idx < CONSOLE_MAX_FONTS; ++idx) {
+        snprintf(fonts[idx].name, sizeof(fonts[idx].name), "font%d", (int)idx);
+        fonts[idx].height = 10 + idx;
+        memset(fonts[idx].advance, 5, sizeof(fonts[idx].advance));
+    }
+    snprintf(fonts[0].name, sizeof(fonts[0].name), "talk");
+    fonts[0].has_bold = true;
+    memset(fonts[0].advance[1], 7, sizeof(fonts[0].advance[1]));
+    fonts[1].has_italic = true;
+    DTR_ASSERT(dtr_gfx_set_fonts(tc->con.graphics, fonts, 2));
+
+    prv_eval_void(tc, "gfx.font('talk')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 10);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('AB')"), 10);
+    prv_eval_void(tc, "gfx.font('talk', 'bold')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('AB')"), 14);
+    prv_eval_void(tc, "gfx.font('font1', 'italic')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 11);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_ITALIC);
+    prv_eval_void(tc, "gfx.font('font1', undefined)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, 0);
+
+    // No such name or style: the font stays, and the error says what there is
+    DTR_ASSERT(prv_throws(tc, "gfx.font('Talk')", "RangeError"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('tall')", "fonts: 'talk', 'font1'"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('talk', 'italic')", "RangeError"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('talk', 'italic')", "'talk' has no italic"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('talk', 'bold italic')", "'talk' has no italic"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('font1', 'bold italic')", "'font1' has no bold"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('talk', 'heavy')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('talk', 5)", "TypeError"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('mavee')", "gfx.font('md', 'mavee')"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 11);
+
+    // A list of them that does not fit in the message ends in dots
+    for (int32_t idx = 0; idx < CONSOLE_MAX_FONTS; ++idx) {
+        memset(fonts[idx].name, 'a' + (int)idx, sizeof(fonts[idx].name) - 1);
+    }
+    DTR_ASSERT(dtr_gfx_set_fonts(tc->con.graphics, fonts, CONSOLE_MAX_FONTS));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('tall')", "aaa', 'bbb"));
+    DTR_ASSERT(prv_throws_with(tc, "gfx.font('tall')", "ccc', ..."));
+
+    // The built-in font comes back
+    prv_eval_void(tc, "gfx.font('md')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 13);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // The editor's sprite tab: a 17 px tab row, 160 px sheet, 2 px divider, 14 px footer
 static void test_ui_layout_editor_shell(void)
 {
@@ -1886,6 +1959,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_circ);
     DTR_RUN_TEST(test_gfx_print);
     DTR_RUN_TEST(test_gfx_font_size);
+    DTR_RUN_TEST(test_gfx_font_cart);
     DTR_RUN_TEST(test_gfx_text_width);
     DTR_RUN_TEST(test_gfx_clip);
     DTR_RUN_TEST(test_gfx_camera);

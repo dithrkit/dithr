@@ -1,0 +1,602 @@
+/**
+ * \file            test_font_json.c
+ * \brief           Unit tests for a cart's fonts: reading the files, and drawing with them
+ */
+
+#include "font.h"
+#include "font_json.h"
+#include "graphics.h"
+#include "test_harness.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
+
+static JSRuntime      *s_rt;
+static JSContext      *s_ctx;
+static dtr_cart_font_t s_font;
+
+static void prv_setup(void)
+{
+    s_rt  = JS_NewRuntime();
+    s_ctx = JS_NewContext(s_rt);
+}
+
+static void prv_teardown(void)
+{
+    JS_FreeContext(s_ctx);
+    JS_FreeRuntime(s_rt);
+    s_ctx = NULL;
+    s_rt  = NULL;
+}
+
+static bool prv_parse(const char *json)
+{
+    return dtr_font_json_parse(s_ctx, json, strlen(json), "talk.json", &s_font);
+}
+
+static int32_t prv_idx(char chr)
+{
+    return (int32_t)(uint8_t)chr - DTR_CART_FONT_FIRST;
+}
+
+/** Whether a letter has the rows of a picture of it: '#' is a pixel, and '/' ends a row */
+static bool prv_looks_like(int32_t weight, char chr, const char *picture)
+{
+    const uint32_t *rows = s_font.rows[weight][prv_idx(chr)];
+    uint32_t        bits = 0;
+    int32_t         row  = 0;
+    int32_t         col  = 0;
+
+    for (;; ++picture) {
+        if (*picture == '/' || *picture == '\0') {
+            if (rows[row] != bits) {
+                return false;
+            }
+            bits = 0;
+            col  = 0;
+            ++row;
+            if (*picture == '\0') {
+                break;
+            }
+            continue;
+        }
+        if (*picture == '#') {
+            bits |= (uint32_t)1 << (31 - col);
+        }
+        ++col;
+    }
+    return row == s_font.height;
+}
+
+// ------------------------------------------------------------------
+// Reading a file
+// ------------------------------------------------------------------
+
+static void test_font_variable(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"talk\", \"height\": 3, \"gap\": 2, \"lines\": {\"cap\": 1},"
+                         " \"letters\": {"
+                         "\"A\": {\"width\": 3, \"rows\": \"40 a0 E0\"},"
+                         "\"1\": {\"width\": 1, \"rows\": \"80 80 80\"},"
+                         "\" \": {\"width\": 4, \"rows\": \"00 00 00\"},"
+                         "\"\\\"\": {\"width\": 9, \"rows\": \"ff80 0000 0080\"},"
+                         "\"\\u00e9\": {\"rows\": 5}, \"AB\": null}}"));
+    DTR_ASSERT_EQ_STR(s_font.name, "talk");
+    DTR_ASSERT_EQ_INT(s_font.height, 3);
+    DTR_ASSERT_EQ_INT(s_font.gap, 2);
+    DTR_ASSERT(!s_font.has_bold);
+    DTR_ASSERT(!s_font.has_italic);
+    // The gap is in the advance
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('A')], 5);
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('1')], 3);
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx(' ')], 6);
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('"')], 11);
+    DTR_ASSERT(prv_looks_like(0, 'A', ".#./#.#/###"));
+    DTR_ASSERT(prv_looks_like(0, '1', "#/#/#"));
+    DTR_ASSERT(prv_looks_like(0, '"', "#########/........./........#"));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// The widest letter there can be uses every bit of its rows
+static void test_font_largest(void)
+{
+    char   json[1024];
+    size_t len;
+
+    prv_setup();
+    len = (size_t)snprintf(json,
+                           sizeof(json),
+                           "{\"name\":\"big\",\"height\":32,\"gap\":16,"
+                           "\"letters\":{\"~\":{\"width\":32,\"rows\":\"");
+    for (int32_t row = 0; row < 32; ++row) {
+        len += (size_t)snprintf(json + len, sizeof(json) - len, "%sffffffff", row > 0 ? " " : "");
+    }
+    (void)snprintf(json + len, sizeof(json) - len, "\"}}}");
+    DTR_ASSERT(prv_parse(json));
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('~')], 48);
+    for (int32_t row = 0; row < 32; ++row) {
+        DTR_ASSERT(s_font.rows[0][prv_idx('~')][row] == 0xFFFFFFFFu);
+    }
+    prv_teardown();
+    DTR_PASS();
+}
+
+// Every letter of a mono font is as wide as the font; one that was drawn wider is cut
+static void test_font_mono(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"grid\", \"height\": 2, \"width\": 3, \"letters\": {"
+                         "\"a\": {\"width\": 5, \"rows\": \"f8 08\"},"
+                         "\"b\": {\"rows\": \"80 20\"}}}"));
+    DTR_ASSERT(prv_looks_like(0, 'a', "###/..."));
+    DTR_ASSERT(prv_looks_like(0, 'b', "#../..#"));
+    for (int32_t idx = 0; idx <= DTR_CART_FONT_COUNT; ++idx) {
+        DTR_ASSERT_EQ_INT(s_font.advance[0][idx], 4);
+    }
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_font_missing_letters(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"caps\", \"height\": 12, \"letters\": {"
+                         "\"A\": {\"width\": 2, \"rows\": \"c0 0 0 0 0 0 0 0 0 0 0 0\"}}}") ==
+               false);
+    DTR_ASSERT(
+        prv_parse("{\"name\": \"caps\", \"height\": 12, \"letters\": {"
+                  "\"A\": {\"width\": 2, \"rows\": \"c0 00 00 00 00 00 00 00 00 00 00 00\"}},"
+                  "\"bold\": {"
+                  "\"B\": {\"width\": 3, \"rows\": \"e0 00 00 00 00 00 00 00 00 00 00 00\"}}}"));
+    // A small letter is its capital
+    DTR_ASSERT(prv_looks_like(0, 'a', "##///////////"));
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('a')], 3);
+    // Without one it is a box with an X, half as wide as the height, down to the baseline
+    // that leaves a sixth of the height below it
+    DTR_ASSERT(prv_looks_like(
+        0, 'b', "######/##..##/##..##/#.##.#/#.##.#/#.##.#/#.##.#/##..##/##..##/######//"));
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('b')], 7);
+    DTR_ASSERT(memcmp(s_font.rows[0][prv_idx('b')],
+                      s_font.rows[0][prv_idx('?')],
+                      sizeof(s_font.rows[0][0])) == 0);
+    // A space is empty, a third as wide as the height
+    DTR_ASSERT(prv_looks_like(0, ' ', "///////////"));
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx(' ')], 5);
+    DTR_ASSERT_EQ_INT(s_font.advance[0][DTR_CART_FONT_COUNT], 5);
+
+    // Bold is filled in by itself: no letter comes from the regular ones but the space's width
+    DTR_ASSERT(s_font.has_bold);
+    DTR_ASSERT(prv_looks_like(1, 'b', "###///////////"));
+    DTR_ASSERT_EQ_INT(s_font.advance[1][prv_idx('a')], 7);
+    DTR_ASSERT_EQ_INT(s_font.advance[1][prv_idx(' ')], 5);
+
+    // A font with no letters at all is boxes; a baseline of its own ends them
+    DTR_ASSERT(prv_parse("{\"name\": \"none\", \"height\": 6, \"baseline\": 3, \"width\": 3,"
+                         " \"letters\": {}}"));
+    DTR_ASSERT(prv_looks_like(0, '!', "###/###/###///"));
+    // ... as small as they come
+    DTR_ASSERT(prv_parse("{\"name\": \"dot\", \"height\": 1, \"letters\": {}}"));
+    DTR_ASSERT(prv_looks_like(0, '!', "#"));
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx(' ')], 2);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_font_italic(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"lean\", \"height\": 6, \"italic\": {\"right\": 2, "
+                         "\"left\": 5}, \"bold\": null, \"letters\": {}}"));
+    DTR_ASSERT(s_font.has_italic);
+    DTR_ASSERT(!s_font.has_bold);
+    DTR_ASSERT_EQ_INT(s_font.upright, 2);
+    DTR_ASSERT_EQ_INT(s_font.back, 5);
+    DTR_ASSERT(
+        prv_parse("{\"name\": \"lean\", \"height\": 6, \"italic\": {\"right\": 0, \"left\": 6}, "
+                  "\"letters\": {}}"));
+    DTR_ASSERT(prv_parse("{\"name\": \"lean\", \"height\": 6, \"italic\": null, \"letters\": {}}"));
+    DTR_ASSERT(!s_font.has_italic);
+    prv_teardown();
+    DTR_PASS();
+}
+
+static void test_font_reject(void)
+{
+    // What comes before ,"letters":{}} in a file that is wrong
+    static const char *const BAD_HEAD[] = {
+        "{\"height\":8",
+        "{\"name\":\"\",\"height\":8",
+        "{\"name\":5,\"height\":8",
+        "{\"name\":\"a name that is one byte too long\",\"height\":8",
+        "{\"name\":\"md\",\"height\":8",
+        "{\"name\":\"mavee\",\"height\":8",
+        "{\"name\":\"mavee mono\",\"height\":8",
+        "{\"name\":\"ok\"",
+        "{\"name\":\"ok\",\"height\":0",
+        "{\"name\":\"ok\",\"height\":33",
+        "{\"name\":\"ok\",\"height\":7.5",
+        "{\"name\":\"ok\",\"height\":\"8\"",
+        "{\"name\":\"ok\",\"height\":8,\"baseline\":0",
+        "{\"name\":\"ok\",\"height\":8,\"baseline\":9",
+        "{\"name\":\"ok\",\"height\":8,\"gap\":-1",
+        "{\"name\":\"ok\",\"height\":8,\"gap\":17",
+        "{\"name\":\"ok\",\"height\":8,\"width\":0",
+        "{\"name\":\"ok\",\"height\":8,\"width\":33",
+        "{\"name\":\"ok\",\"height\":8,\"width\":34",
+        "{\"name\":\"ok\",\"height\":8,\"italic\":true",
+        "{\"name\":\"ok\",\"height\":8,\"italic\":{}",
+        "{\"name\":\"ok\",\"height\":8,\"italic\":{\"right\":3}",
+        "{\"name\":\"ok\",\"height\":8,\"italic\":{\"right\":5,\"left\":4}",
+        "{\"name\":\"ok\",\"height\":8,\"italic\":{\"right\":-1,\"left\":4}",
+        "{\"name\":\"ok\",\"height\":8,\"italic\":{\"right\":2,\"left\":9}",
+        "{\"name\":\"ok\",\"height\":8,\"bold\":[]",
+    };
+    // The letter A of a font two rows high
+    static const char *const BAD_LETTER[] = {
+        "null",
+        "\"80 80\"",
+        "{\"rows\":\"80 80\"}",
+        "{\"width\":0,\"rows\":\"80 80\"}",
+        "{\"width\":33,\"rows\":\"80 80\"}",
+        "{\"width\":1.5,\"rows\":\"80 80\"}",
+        "{\"width\":2}",
+        "{\"width\":2,\"rows\":[128,128]}",
+        "{\"width\":2,\"rows\":\"\"}",
+        "{\"width\":2,\"rows\":\"80\"}",
+        "{\"width\":2,\"rows\":\"80 80 80\"}",
+        "{\"width\":2,\"rows\":\"8 80\"}",
+        "{\"width\":2,\"rows\":\"800 80\"}",
+        "{\"width\":2,\"rows\":\"8000000000 80\"}",
+        "{\"width\":2,\"rows\":\"80,80\"}",
+        "{\"width\":2,\"rows\":\"8g 80\"}",
+        // A pixel in the third column
+        "{\"width\":2,\"rows\":\"80 20\"}",
+    };
+    static const char *const BAD_FILE[] = {
+        "",
+        "{",
+        "[]",
+        "null",
+        "{\"name\":\"ok\",\"height\":8}",
+        "{\"name\":\"ok\",\"height\":8,\"letters\":[]}",
+        "{\"name\":\"ok\",\"height\":8,\"letters\":null}",
+    };
+    char json[512];
+
+    prv_setup();
+    for (size_t idx = 0; idx < sizeof(BAD_HEAD) / sizeof(BAD_HEAD[0]); ++idx) {
+        (void)snprintf(json, sizeof(json), "%s,\"letters\":{}}", BAD_HEAD[idx]);
+        if (prv_parse(json)) {
+            printf("taken: %s\n", json);
+            DTR_ASSERT(false);
+        }
+    }
+    for (size_t idx = 0; idx < sizeof(BAD_LETTER) / sizeof(BAD_LETTER[0]); ++idx) {
+        (void)snprintf(json,
+                       sizeof(json),
+                       "{\"name\":\"ok\",\"height\":2,\"letters\":{\"A\":%s}}",
+                       BAD_LETTER[idx]);
+        if (prv_parse(json)) {
+            printf("taken: %s\n", json);
+            DTR_ASSERT(false);
+        }
+        // A bold letter is held to the same
+        (void)snprintf(json,
+                       sizeof(json),
+                       "{\"name\":\"ok\",\"height\":2,\"letters\":{},\"bold\":{\"A\":%s}}",
+                       BAD_LETTER[idx]);
+        DTR_ASSERT(!prv_parse(json));
+    }
+    for (size_t idx = 0; idx < sizeof(BAD_FILE) / sizeof(BAD_FILE[0]); ++idx) {
+        DTR_ASSERT(!prv_parse(BAD_FILE[idx]));
+    }
+    // The longest name there can be, and spaces around the rows
+    DTR_ASSERT(prv_parse("{\"name\":\"a name of exactly 31 characters\",\"height\":2,"
+                         "\"letters\":{\"A\":{\"width\":2,\"rows\":\" 80  80 \"}}}"));
+    DTR_ASSERT(!dtr_font_json_parse(s_ctx, "{}", 2, "talk.json", NULL));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// A built-in font drawn as a cart's own
+// ------------------------------------------------------------------
+
+enum { SCR_W = 96, SCR_H = 72 };
+
+/** Write the letters of the font that is set on \p gfx as a font file has them */
+static size_t prv_write_letters(dtr_graphics_t *gfx, char *out, size_t size)
+{
+    size_t len = 0;
+
+    for (int32_t chr = DTR_CART_FONT_FIRST; chr < DTR_CART_FONT_FIRST + DTR_CART_FONT_COUNT;
+         ++chr) {
+        char        text[] = {(char)chr, '\0'};
+        const char *quote  = chr == '"' || chr == '\\' ? "\\" : "";
+        int32_t     height = dtr_gfx_text_height(gfx, text);
+
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_print(gfx, text, 0, 0, 1);
+        len += (size_t)snprintf(out + len,
+                                size - len,
+                                "%s\"%s%c\":{\"width\":%d,\"rows\":\"",
+                                chr > DTR_CART_FONT_FIRST ? "," : "",
+                                quote,
+                                (char)chr,
+                                (int)dtr_gfx_text_width(gfx, text));
+        for (int32_t row = 0; row < height; ++row) {
+            uint32_t bits = 0;
+
+            for (int32_t col = 0; col < 32; ++col) {
+                bits = (bits << 1) | gfx->framebuffer[(row * SCR_W) + col];
+            }
+            len += (size_t)snprintf(
+                out + len, size - len, "%s%08x", row > 0 ? " " : "", (unsigned)bits);
+        }
+        len += (size_t)snprintf(out + len, size - len, "\"}");
+    }
+    return len;
+}
+
+/** Draw the same text in both fonts, every way there is, and compare every pixel */
+static void prv_compare(dtr_graphics_t *own, dtr_graphics_t *cart, const char *text)
+{
+    static const struct {
+        int32_t  pos_x;
+        int32_t  pos_y;
+        int32_t  scale;
+        uint16_t pattern;
+        bool     clip;
+        bool     cam;
+    } ways[] = {
+        {3, 4, 1, 0, false, false},
+        {-3, -2, 1, 0, false, false},
+        {0, 0, 1, 0, false, false},
+        {SCR_W - 5, SCR_H - 6, 1, 0, false, false},
+        {12, 9, 1, 0, true, true},
+        {12, 9, 1, 0xA5C3, true, false},
+        {5, 5, 1, 0x5A5A, false, true},
+        {-9, 3, 2, 0, false, false},
+        {12, 9, 3, 0, true, false},
+        {7, -5, 3, 0xA5C3, true, true},
+    };
+    dtr_graphics_t *both[] = {own, cart};
+
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_width(own, text), dtr_gfx_text_width(cart, text));
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(own, text), dtr_gfx_text_height(cart, text));
+    for (size_t idx = 0; idx < sizeof(ways) / sizeof(ways[0]); ++idx) {
+        int32_t width[2];
+
+        for (int32_t one = 0; one < 2; ++one) {
+            dtr_graphics_t *gfx = both[one];
+
+            dtr_gfx_cls(gfx, 2);
+            if (ways[idx].clip) {
+                dtr_gfx_clip(gfx, 13, 11, 41, 23);
+            }
+            dtr_gfx_camera(gfx, ways[idx].cam ? 4 : 0, ways[idx].cam ? -3 : 0);
+            dtr_gfx_fillp(gfx, ways[idx].pattern);
+            width[one] = dtr_gfx_print_scaled(
+                gfx, text, ways[idx].pos_x, ways[idx].pos_y, 7, ways[idx].scale);
+            dtr_gfx_fillp(gfx, 0);
+            dtr_gfx_camera(gfx, 0, 0);
+            dtr_gfx_clip_reset(gfx);
+        }
+        DTR_ASSERT_EQ_INT(width[0], width[1]);
+        DTR_ASSERT_EQ_INT(own->cursor_x, cart->cursor_x);
+        DTR_ASSERT_EQ_INT(own->cursor_y, cart->cursor_y);
+        DTR_ASSERT(memcmp(own->framebuffer, cart->framebuffer, (size_t)SCR_W * SCR_H) == 0);
+    }
+    // Wrapped text measures its words in the font
+    dtr_gfx_cls(own, 0);
+    dtr_gfx_cls(cart, 0);
+    dtr_gfx_print_wrapped(own, text, 1, 1, 60, 5);
+    dtr_gfx_print_wrapped(cart, text, 1, 1, 60, 5);
+    DTR_ASSERT(memcmp(own->framebuffer, cart->framebuffer, (size_t)SCR_W * SCR_H) == 0);
+}
+
+static void test_font_draws_as_the_built_in(void)
+{
+    static const struct {
+        dtr_font_family_t family;
+        dtr_font_size_t   size;
+        int32_t           right;
+        int32_t           left;
+    } faces[] = {
+        {DTR_FONT_FAMILY_MAVEE_MONO, DTR_FONT_SIZE_SM, DTR_FONT_SM_UPRIGHT, DTR_FONT_SM_BACK},
+        {DTR_FONT_FAMILY_MAVEE_MONO, DTR_FONT_SIZE_MD, DTR_FONT_MD_UPRIGHT, DTR_FONT_MD_BACK},
+        {DTR_FONT_FAMILY_MAVEE_MONO, DTR_FONT_SIZE_LG, DTR_FONT_LG_UPRIGHT, DTR_FONT_LG_BACK},
+        {DTR_FONT_FAMILY_MAVEE_MONO, DTR_FONT_SIZE_XL, DTR_FONT_XL_UPRIGHT, DTR_FONT_XL_BACK},
+        {DTR_FONT_FAMILY_MAVEE, DTR_FONT_SIZE_SM, DTR_FONT_VAR_SM_UPRIGHT, DTR_FONT_VAR_SM_BACK},
+        {DTR_FONT_FAMILY_MAVEE, DTR_FONT_SIZE_MD, DTR_FONT_VAR_MD_UPRIGHT, DTR_FONT_VAR_MD_BACK},
+        {DTR_FONT_FAMILY_MAVEE, DTR_FONT_SIZE_LG, DTR_FONT_VAR_LG_UPRIGHT, DTR_FONT_VAR_LG_BACK},
+        {DTR_FONT_FAMILY_MAVEE, DTR_FONT_SIZE_XL, DTR_FONT_VAR_XL_UPRIGHT, DTR_FONT_VAR_XL_BACK},
+    };
+    enum { JSON_SIZE = 96 * 1024 };
+    char           *json = malloc(JSON_SIZE);
+    dtr_graphics_t *own  = dtr_gfx_create(SCR_W, SCR_H);
+    dtr_graphics_t *cart = dtr_gfx_create(SCR_W, SCR_H);
+
+    prv_setup();
+    DTR_ASSERT(json != NULL && own != NULL && cart != NULL);
+    for (size_t idx = 0; idx < sizeof(faces) / sizeof(faces[0]); ++idx) {
+        size_t len;
+
+        dtr_gfx_font_size(own, faces[idx].size);
+        DTR_ASSERT(dtr_gfx_font_family(own, faces[idx].family));
+        dtr_gfx_font_style(own, 0);
+        len =
+            (size_t)snprintf(json,
+                             JSON_SIZE,
+                             "{\"name\":\"copy\",\"height\":%d,\"gap\":%d,"
+                             "\"italic\":{\"right\":%d,\"left\":%d},\"letters\":{",
+                             (int)dtr_gfx_text_height(own, "A"),
+                             (int)(dtr_gfx_print(own, "A", 0, 0, 1) - dtr_gfx_text_width(own, "A")),
+                             (int)faces[idx].right,
+                             (int)faces[idx].left);
+        len += prv_write_letters(own, json + len, JSON_SIZE - len);
+        len += (size_t)snprintf(json + len, JSON_SIZE - len, "},\"bold\":{");
+        dtr_gfx_font_style(own, DTR_FONT_STYLE_BOLD);
+        len += prv_write_letters(own, json + len, JSON_SIZE - len);
+        len += (size_t)snprintf(json + len, JSON_SIZE - len, "}}");
+        DTR_ASSERT(len < JSON_SIZE);
+        DTR_ASSERT(prv_parse(json));
+        DTR_ASSERT(dtr_gfx_set_fonts(cart, &s_font, 1));
+
+        for (uint8_t style = 0; style < 4; ++style) {
+            dtr_gfx_font_style(own, style);
+            DTR_ASSERT(dtr_gfx_cart_font(cart, dtr_gfx_find_font(cart, "copy"), style));
+            prv_compare(own, cart, "Quick\nfjords, 37 (gy)!");
+            for (int32_t chr = DTR_CART_FONT_FIRST; chr < DTR_CART_FONT_FIRST + DTR_CART_FONT_COUNT;
+                 chr += 3) {
+                char text[] = {(char)chr, (char)(chr + 1), (char)(chr + 2), '\0'};
+
+                // Past '~' there is the corgi, which no cart font has
+                if (chr + 2 >= DTR_CART_FONT_FIRST + DTR_CART_FONT_COUNT) {
+                    text[DTR_CART_FONT_FIRST + DTR_CART_FONT_COUNT - chr] = '\0';
+                }
+                prv_compare(own, cart, text);
+            }
+        }
+    }
+    dtr_gfx_destroy(cart);
+    dtr_gfx_destroy(own);
+    free(json);
+    prv_teardown();
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// The fonts of a screen
+// ------------------------------------------------------------------
+
+static void prv_fonts(dtr_cart_font_t *fonts)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"one\", \"height\": 4, \"letters\": {\"A\": {\"width\": 2, "
+                         "\"rows\": \"c0 80 80 c0\"}}}"));
+    fonts[0] = s_font;
+    DTR_ASSERT(prv_parse("{\"name\": \"two\", \"height\": 3, \"italic\": {\"right\": 1, "
+                         "\"left\": 3}, \"letters\": {}, \"bold\": {\"A\": {\"width\": 4, "
+                         "\"rows\": \"f0 f0 f0\"}}}"));
+    fonts[1] = s_font;
+    prv_teardown();
+}
+
+DTR_GFX_TEST(test_font_set, 32, 16)
+{
+    static dtr_cart_font_t fonts[2];
+    const dtr_cart_font_t *one;
+    const dtr_cart_font_t *two;
+
+    prv_fonts(fonts);
+    DTR_ASSERT_NULL(dtr_gfx_find_font(gfx, "one"));
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, fonts, 2));
+    one = dtr_gfx_find_font(gfx, "one");
+    two = dtr_gfx_find_font(gfx, "two");
+    DTR_ASSERT(one != NULL && two != NULL && one != two && one != &fonts[0]);
+    DTR_ASSERT_NULL(dtr_gfx_find_font(gfx, "One"));
+    DTR_ASSERT_NULL(dtr_gfx_find_font(gfx, NULL));
+
+    // A style that a font does not have changes nothing
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, two, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC));
+    DTR_ASSERT(!dtr_gfx_cart_font(gfx, one, DTR_FONT_STYLE_BOLD));
+    DTR_ASSERT(!dtr_gfx_cart_font(gfx, one, DTR_FONT_STYLE_ITALIC));
+    DTR_ASSERT(!dtr_gfx_cart_font(gfx, NULL, 0));
+    DTR_ASSERT(gfx->cart_font == two);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "A"), 4);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A\nA"), 6);
+
+    // A character that the font does not cover is as wide as a space, with nothing drawn
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, one, 0));
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "\x7F\xC3\x01", 2, 2, 7), 6);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "\x7F\xC3\x01"), 5);
+    for (int32_t idx = 0; idx < 32 * 16; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[idx], 0);
+    }
+    // ... and the draw palette gives the colour
+    dtr_gfx_pal(gfx, 7, 9, false);
+    dtr_gfx_print(gfx, "A", 2, 2, 7);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 9);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 3), 0);
+    dtr_gfx_pal_reset(gfx);
+
+    // Any other font takes its place, and it takes theirs
+    dtr_gfx_font(gfx, 0, 0, 8, 8, ' ', 95);
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, one, 0));
+    DTR_ASSERT(!gfx->custom_font.active);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A"), 4);
+    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_MD);
+    DTR_ASSERT_NULL(gfx->cart_font);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A"), 13);
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, one, 0));
+    dtr_gfx_font_reset(gfx);
+    DTR_ASSERT_NULL(gfx->cart_font);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A"), 6);
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, one, 0));
+    dtr_gfx_reset(gfx);
+    DTR_ASSERT_NULL(gfx->cart_font);
+    // ... a reset keeps the fonts themselves
+    DTR_ASSERT_EQ_INT(gfx->font_count, 2);
+    DTR_PASS();
+}
+
+// The font that is set stays set by its name when the fonts are replaced
+DTR_GFX_TEST(test_font_replace, 32, 16)
+{
+    static dtr_cart_font_t fonts[2];
+    dtr_cart_font_t        swap;
+
+    prv_fonts(fonts);
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, fonts, 2));
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "two"), DTR_FONT_STYLE_BOLD));
+    swap     = fonts[0];
+    fonts[0] = fonts[1];
+    fonts[1] = swap;
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, fonts, 2));
+    DTR_ASSERT(gfx->cart_font == dtr_gfx_find_font(gfx, "two"));
+    DTR_ASSERT_EQ_INT(gfx->font_style, DTR_FONT_STYLE_BOLD);
+
+    // Its style gone, text is in xs
+    fonts[0].has_bold = false;
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, fonts, 2));
+    DTR_ASSERT_NULL(gfx->cart_font);
+    DTR_ASSERT_EQ_INT(gfx->font_style, 0);
+    // ... and so it is with the font gone
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "one"), 0));
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, fonts, 1));
+    DTR_ASSERT_NULL(gfx->cart_font);
+    // A font on the sprite sheet used in place of one that goes stays in use
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "two"), 0));
+    dtr_gfx_font(gfx, 0, 0, 8, 7, ' ', 95);
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, NULL, 5));
+    DTR_ASSERT_NULL(gfx->cart_font);
+    DTR_ASSERT(gfx->custom_font.active);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A"), 7);
+    DTR_ASSERT_EQ_INT(gfx->font_count, 0);
+    DTR_ASSERT_NULL(gfx->fonts);
+    DTR_PASS();
+}
+
+int main(void)
+{
+    DTR_TEST_BEGIN("test_font_json");
+    DTR_RUN_TEST(test_font_variable);
+    DTR_RUN_TEST(test_font_largest);
+    DTR_RUN_TEST(test_font_mono);
+    DTR_RUN_TEST(test_font_missing_letters);
+    DTR_RUN_TEST(test_font_italic);
+    DTR_RUN_TEST(test_font_reject);
+    DTR_RUN_TEST(test_font_draws_as_the_built_in);
+    DTR_RUN_TEST(test_font_set);
+    DTR_RUN_TEST(test_font_replace);
+    DTR_TEST_END();
+}

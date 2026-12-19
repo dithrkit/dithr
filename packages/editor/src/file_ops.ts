@@ -520,8 +520,11 @@ function confirmName(ask: NameOp): string {
         status(`Made the folder ${path}`);
         return '';
     }
-    // The tabs make these, with something in them
-    const asset = cartFilesAt(path, false).find((file) => file.at !== null && file.at[0] !== 'web');
+    // The tabs make these, with something in them. No tab makes a font yet
+    const own = ['web', 'fonts'];
+    const asset = cartFilesAt(path, false).find(
+        (file) => file.at !== null && !own.includes(String(file.at[0])),
+    );
     if (asset) return `${name} is ${asset.what}: its tab makes it`;
     const owner = keptOwner(path, keptCopies());
     if (owner) return keptError(owner);

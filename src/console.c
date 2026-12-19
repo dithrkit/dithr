@@ -12,6 +12,7 @@
 #include "cart_import.h"
 #include "cart_zip.h"
 #include "event.h"
+#include "font_json.h"
 #include "gamepad.h"
 #include "graphics.h"
 #include "host.h"
@@ -1607,6 +1608,9 @@ bool dtr_console_reload(dtr_console_t *con)
     dtr_font_size_t   saved_font_size   = DTR_FONT_SIZE_XS;
     uint8_t           saved_font_style  = 0;
 
+    // The cart's font by its name: the new code may reload the fonts as it loads
+    char saved_cart_font[DTR_CART_FONT_NAME] = "";
+
     if (con == NULL) {
         return false;
     }
@@ -1695,6 +1699,9 @@ bool dtr_console_reload(dtr_console_t *con)
         saved_font_family = con->graphics->font_family;
         saved_font_size   = con->graphics->font_size;
         saved_font_style  = con->graphics->font_style;
+        if (con->graphics->cart_font != NULL) {
+            SDL_strlcpy(saved_cart_font, con->graphics->cart_font->name, sizeof(saved_cart_font));
+        }
     }
 
     // ---- 2c. Snapshot fixed-update accumulator ----
@@ -1856,10 +1863,17 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(con->graphics->screen_pal, saved_screen_pal, sizeof(saved_screen_pal));
         SDL_memcpy(con->graphics->transparent, saved_transparent, sizeof(saved_transparent));
         dtr_gfx_pal_sync(con->graphics);
-        con->graphics->custom_font = saved_custom_font;
         con->graphics->font_family = saved_font_family;
         con->graphics->font_size   = saved_font_size;
         con->graphics->font_style  = saved_font_style;
+        con->graphics->cart_font   = NULL;
+        if (saved_cart_font[0] != '\0' &&
+            !dtr_gfx_cart_font(con->graphics,
+                               dtr_gfx_find_font(con->graphics, saved_cart_font),
+                               saved_font_style)) {
+            dtr_gfx_font_reset(con->graphics);
+        }
+        con->graphics->custom_font = saved_custom_font;
 
         // Reset draw list in case reload hit mid-batch
         con->graphics->draw_list.active = false;
@@ -2132,6 +2146,85 @@ static bool prv_load_sheet(dtr_console_t *con)
                               cart->sprites.tile_h);
 }
 
+/** Whether one of the first \p count fonts has the name of the one after them */
+static bool prv_font_name_used(const dtr_cart_font_t *fonts, int32_t count)
+{
+    for (int32_t idx = 0; idx < count; ++idx) {
+        if (SDL_strcmp(fonts[idx].name, fonts[count].name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Take over the font that a file gave before, now that it cannot be loaded; false without one */
+static bool prv_keep_old_font(const dtr_graphics_t *gfx, const char *path, dtr_cart_font_t *font)
+{
+    for (int32_t idx = 0; idx < gfx->font_count; ++idx) {
+        if (SDL_strcmp(gfx->fonts[idx].file, path) == 0) {
+            *font = gfx->fonts[idx];
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * \brief           Load the fonts that cart.json lists, in place of those there are
+ *
+ * A file that is not there, or cannot be parsed, or whose name another font
+ * has, is skipped with a log message. One that cannot be parsed leaves the
+ * font that it gave before, so that a mistake in it does not stop the game.
+ * \param[out]      loaded: Whether each of the files was loaded, or NULL
+ */
+static void prv_load_fonts(dtr_console_t *con, bool *loaded)
+{
+    const dtr_cart_t *cart  = con->cart;
+    dtr_cart_font_t  *fonts = NULL;
+    int32_t           count = 0;
+
+    if (cart->font_count > 0) {
+        fonts = DTR_CALLOC((size_t)cart->font_count, sizeof(*fonts));
+        if (fonts == NULL) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Out of memory loading the fonts");
+            return;
+        }
+    }
+    for (int32_t idx = 0; idx < cart->font_count; ++idx) {
+        const char *path = cart->font_paths[idx];
+        char       *json;
+        size_t      len;
+        bool        valid;
+
+        json = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, path, &len);
+        if (json == NULL) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read font: %s", path);
+            continue;
+        }
+        valid = dtr_font_json_parse(con->runtime->ctx, json, len, path, &fonts[count]);
+        SDL_free(json);
+        SDL_strlcpy(fonts[count].file, path, sizeof(fonts[count].file));
+        if (valid && prv_font_name_used(fonts, count)) {
+            SDL_Log("%s: another font is named '%s' too", path, fonts[count].name);
+            valid = false;
+        }
+        if (loaded != NULL) {
+            loaded[idx] = valid;
+        }
+        if (!valid) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected font: %s", path);
+        }
+        if (valid || (prv_keep_old_font(con->graphics, path, &fonts[count]) &&
+                      !prv_font_name_used(fonts, count))) {
+            ++count;
+        }
+    }
+    if (!dtr_gfx_set_fonts(con->graphics, fonts, count)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Out of memory loading the fonts");
+    }
+    DTR_FREE(fonts);
+}
+
 static bool prv_load_cart_assets(dtr_console_t *con)
 {
     dtr_cart_t *cart;
@@ -2171,6 +2264,8 @@ static bool prv_load_cart_assets(dtr_console_t *con)
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unsupported map format: %s", src);
         }
     }
+
+    prv_load_fonts(con, NULL);
 
     // Synth SFX bank and music: the editor's sfx.json and music.json
     prv_load_synth_file(con, cart->synth_sfx_path, false);
@@ -2252,6 +2347,13 @@ bool dtr_console_reload_sheet(dtr_console_t *con, const char *path)
         SDL_strlcpy(con->cart->sprite_sheet_path, path, sizeof(con->cart->sprite_sheet_path));
     }
     return prv_load_sheet(con);
+}
+
+void dtr_console_reload_fonts(dtr_console_t *con, bool *loaded)
+{
+    if (con != NULL && con->cart != NULL) {
+        prv_load_fonts(con, loaded);
+    }
 }
 
 bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)
@@ -2339,6 +2441,10 @@ void dtr_console_push_assets(dtr_console_t *dst, const dtr_console_t *src, uint3
     }
     if ((kinds & DTR_ASSET_MAP) != 0u && !dtr_cart_copy_maps(dst->cart, src->cart)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "push: out of memory copying the maps");
+    }
+    if ((kinds & DTR_ASSET_FONT) != 0u &&
+        !dtr_gfx_set_fonts(dst->graphics, src->graphics->fonts, src->graphics->font_count)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "push: out of memory copying the fonts");
     }
     // New patterns must not leave voices of the old ones playing
     if ((kinds & DTR_ASSET_MUSIC) != 0u) {

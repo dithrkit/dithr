@@ -1787,6 +1787,32 @@ static void test_host_watch_project(void)
     // The only map stays
     DTR_ASSERT(prv_true(main_con, "!dev.removeMap(0) && map.width() === 8"));
 
+    // dev.loadFonts replaces the fonts, and says which files it could not load
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('talk.json', JSON.stringify({name: 'talk', height: 9, "
+                        "letters: {}})) && sys.writeFile('bad.json', '{}')"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadFonts(['talk.json']).length === 0"));
+    DTR_ASSERT(prv_true(main_con, "gfx.font('talk'), gfx.textHeight('A') === 9"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.loadFonts(['bad.json', 'talk.json', 'gone.json', '../x.json', "
+                        "'./talk.json']).join() === 'bad.json,gone.json,../x.json,./talk.json'"));
+    DTR_ASSERT(prv_true(main_con, "gfx.textHeight('A') === 9"));
+    // ... as it does of those past the most there can be
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.loadFonts([...new Array(sys.limit('max_fonts')).fill('bad.json'), "
+                        "'talk.json']).length === sys.limit('max_fonts') + 1"));
+    DTR_ASSERT(prv_true(main_con, "gfx.textHeight('A') === 6"));
+    // The game has them when they are pushed into it
+    DTR_ASSERT(prv_true(main_con, "dev.loadFonts(['talk.json']).length === 0"));
+    DTR_ASSERT_EQ_INT(dtr_host_game(host)->graphics->font_count, 0);
+    DTR_ASSERT(prv_true(main_con, "dev.push('font') === undefined"));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(prv_true(dtr_host_game(host), "gfx.font('talk'), gfx.textHeight('A') === 9"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadFonts().length === 0"));
+    DTR_ASSERT_EQ_INT(main_con->graphics->font_count, 0);
+    DTR_ASSERT_EQ_INT(dtr_host_game(host)->graphics->font_count, 1);
+    DTR_ASSERT(prv_true(main_con, "sys.deleteFile('talk.json') && sys.deleteFile('bad.json')"));
+
     // dev.saveMap writes what JSON.stringify of map.data() gives, for any slot and by any name
     DTR_ASSERT(
         prv_true(main_con,

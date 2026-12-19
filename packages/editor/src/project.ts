@@ -17,6 +17,8 @@ export interface ProjectFiles {
     maps: string[];
     /** The one of them that cart.json has the game start on, or '' when it does not say. */
     startMap: string;
+    /** The font files cart.json lists, in order. */
+    fonts: string[];
     /** The names of the sprites' flags, in the order of their numbers; '' for one with none. */
     flagNames: string[];
 }
@@ -34,6 +36,7 @@ const DEFAULT_FILES: ProjectFiles = {
     music: 'music.json',
     maps: ['map.json'],
     startMap: '',
+    fonts: [],
     flagNames: [],
 };
 
@@ -41,11 +44,19 @@ const DEFAULT_FILES: ProjectFiles = {
 export const files: ProjectFiles = {
     ...DEFAULT_FILES,
     maps: [...DEFAULT_FILES.maps],
+    fonts: [],
     flagNames: [],
 };
 
 function stringOr(value: unknown, fallback: string): string {
     return typeof value === 'string' && value !== '' ? value : fallback;
+}
+
+/** The paths in a list of cart.json's; none when it is not a list. */
+function pathsIn(list: unknown): string[] {
+    return Array.isArray(list)
+        ? list.filter((path: unknown): path is string => typeof path === 'string' && path !== '')
+        : [];
 }
 
 /** Work out the project's files from a cart.json text. */
@@ -59,11 +70,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
             cart = null;
         }
     }
-    const listed: string[] = Array.isArray(cart?.maps)
-        ? cart.maps.filter(
-              (path: unknown): path is string => typeof path === 'string' && path !== '',
-          )
-        : [];
+    const listed = pathsIn(cart?.maps);
     const named = Array.isArray(cart?.sprites?.flagNames) ? cart.sprites.flagNames : [];
     return {
         palette: stringOr(cart?.display?.palette, DEFAULT_FILES.palette),
@@ -72,6 +79,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
         map: stringOr(Array.isArray(cart?.maps) ? cart.maps[0] : undefined, DEFAULT_FILES.map),
         maps: listed.length > 0 ? listed : [...DEFAULT_FILES.maps],
         startMap: stringOr(cart?.startMap, ''),
+        fonts: pathsIn(cart?.fonts),
         sfx: stringOr(cart?.audio?.sfx, DEFAULT_FILES.sfx),
         music: stringOr(cart?.audio?.music, DEFAULT_FILES.music),
         // A name is shown on one line

@@ -151,6 +151,13 @@ interface DithrGfx {
      */
     font(size: DithrFontSize, family?: DithrFontFamily, style?: DithrFontStyle): void;
     /**
+     * Use one of the cart's own fonts, by the name in its file: `cart.json`
+     * lists the files in `fonts`. `style` is "regular" unless given.
+     * Throws a RangeError for a name that no font of the cart has, and for a
+     * style that the font does not have.
+     */
+    font(name: string, style?: DithrFontStyle): void;
+    /**
      * Use a custom monospaced font drawn on the sprite sheet, in place of the
      * built-in one until `font(size)` or `font()`. With no arguments, go back
      * to the built-in font at xs.
@@ -871,7 +878,7 @@ type DithrFontSize = "xs" | "sm" | "md" | "lg" | "xl";
 // prettier-ignore
 type DithrFontFamily = "mavee mono" | "mavee";
 
-/** A style of the built-in font, for `gfx.font`. */
+/** A style of a font, for `gfx.font`. */
 // prettier-ignore
 type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
 

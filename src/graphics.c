@@ -6,6 +6,7 @@
 #include "graphics.h"
 
 #include "font.h"
+#include "graphics_internal.h"
 #include "simd.h"
 
 #include <math.h>
@@ -87,6 +88,7 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
         DTR_FREE(gfx->pal_lut);
     }
     prv_tile_cache_free(&gfx->tile_cache);
+    DTR_FREE(gfx->fonts);
     // The overlay only ever owns its framebuffer: nothing loads sheets into it
     if (gfx->overlay != NULL) {
         DTR_FREE(gfx->overlay->framebuffer);
@@ -161,6 +163,7 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->font_family  = DTR_FONT_FAMILY_MAVEE_MONO;
     gfx->font_size    = DTR_FONT_SIZE_XS;
     gfx->font_style   = 0;
+    gfx->cart_font    = NULL;
 
     // Identity palettes
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
@@ -1970,6 +1973,13 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
         // A cart sets the cell size, so it may be huge
         met.step   = prv_add_sat(gfx->custom_font.char_w, met.gap);
         met.line_h = gfx->custom_font.char_h;
+    } else if (gfx->cart_font != NULL) {
+        const dtr_cart_font_t *font = gfx->cart_font;
+
+        met.advance = font->advance[(gfx->font_style & DTR_FONT_STYLE_BOLD) != 0 ? 1 : 0];
+        met.gap     = font->gap;
+        met.step    = 0; // Never used: there is an advance
+        met.line_h  = font->height;
     } else {
         prv_face_t face = prv_builtin_face(gfx);
 
@@ -2218,6 +2228,9 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
         scale = 1;
     } else if (scale > DTR_GFX_MAX_TEXT_SCALE) {
         scale = DTR_GFX_MAX_TEXT_SCALE;
+    }
+    if (gfx->cart_font != NULL && !gfx->custom_font.active) {
+        return dtr_gfx_print_cart_font(gfx, str, x, y, col, scale);
     }
     ox   = x;
     face = prv_builtin_face(gfx);
@@ -2512,6 +2525,7 @@ void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size)
     gfx->custom_font.active = false;
     gfx->font_family        = DTR_FONT_FAMILY_MAVEE_MONO;
     gfx->font_style         = 0;
+    gfx->cart_font          = NULL;
     gfx->font_size =
         (size >= DTR_FONT_SIZE_XS && size < DTR_FONT_SIZE_COUNT) ? size : DTR_FONT_SIZE_XS;
 }
@@ -2593,6 +2607,10 @@ bool dtr_gfx_font_style_from_name(const char *name, uint8_t *style)
     }
     return false;
 }
+
+// A character that a cart's font does not cover has the advance past the last letter's
+_Static_assert(DTR_CART_FONT_FIRST == DTR_FONT_FIRST && DTR_CART_FONT_COUNT + 1 == DTR_FONT_COUNT,
+               "prv_char_step reads the advances of both by the same index");
 
 // ------------------------------------------------------------------
 // Sprites

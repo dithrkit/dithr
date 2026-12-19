@@ -828,8 +828,89 @@ static const char *prv_font_arg(JSContext *ctx, JSValueConst *argv, int idx)
     return JS_ToCString(ctx, argv[idx]);
 }
 
-/** gfx.font(size, family?, style?): nothing changes unless all three are known */
-static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
+/** The style argv[idx] names, regular without one; false with an exception when it names none */
+static bool prv_font_style_arg(JSContext *ctx, int argc, JSValueConst *argv, int idx, uint8_t *out)
+{
+    const char *name;
+    bool        known;
+
+    *out = 0;
+    if (argc <= idx || JS_IsUndefined(argv[idx])) {
+        return true;
+    }
+    name = prv_font_arg(ctx, argv, idx);
+    if (name == NULL) {
+        return false;
+    }
+    known = dtr_gfx_font_style_from_name(name, out);
+    JS_FreeCString(ctx, name);
+    if (!known) {
+        (void)JS_ThrowRangeError(
+            ctx, "gfx.font: style must be 'regular', 'bold', 'italic' or 'bold italic'");
+    }
+    return known;
+}
+
+/** Throw a RangeError for a name that is no font, with those there are */
+static JSValue prv_throw_no_font(JSContext *ctx, const char *name)
+{
+    const dtr_graphics_t *gfx = GFX(ctx);
+    dtr_font_family_t     family;
+    // QuickJS cuts a message at 255 bytes
+    char   list[128];
+    size_t used;
+
+    if (dtr_gfx_font_family_from_name(name, &family)) {
+        return JS_ThrowRangeError(
+            ctx, "gfx.font: '%s' needs a size first, as in gfx.font('md', '%s')", name, name);
+    }
+    used    = 0;
+    list[0] = '\0';
+    for (int32_t idx = 0; idx < gfx->font_count; ++idx) {
+        size_t need = SDL_strlen(gfx->fonts[idx].name) + 4;
+
+        // Those that fit, and a sign of the rest
+        if (used + need + 5 > sizeof(list)) {
+            (void)SDL_strlcat(list, ", ...", sizeof(list));
+            break;
+        }
+        (void)SDL_strlcat(list, idx == 0 ? "'" : ", '", sizeof(list));
+        (void)SDL_strlcat(list, gfx->fonts[idx].name, sizeof(list));
+        used = SDL_strlcat(list, "'", sizeof(list));
+    }
+    return JS_ThrowRangeError(ctx,
+                              "gfx.font: '%s' is not a size ('xs', 'sm', 'md', 'lg' or 'xl')%s%s",
+                              name,
+                              used > 0 ? ", nor one of the cart's fonts: " :
+                                         ", and the cart has no fonts",
+                              list);
+}
+
+/** gfx.font(name, style?): one of the cart's fonts */
+static JSValue prv_font_cart(JSContext *ctx, const char *name, int argc, JSValueConst *argv)
+{
+    const dtr_cart_font_t *font;
+    uint8_t                style;
+
+    font = dtr_gfx_find_font(GFX(ctx), name);
+    if (font == NULL) {
+        return prv_throw_no_font(ctx, name);
+    }
+    if (!prv_font_style_arg(ctx, argc, argv, 1, &style)) {
+        return JS_EXCEPTION;
+    }
+    if (!dtr_gfx_cart_font(DRAW(ctx), font, style)) {
+        return JS_ThrowRangeError(ctx,
+                                  "gfx.font: '%s' has no %s",
+                                  name,
+                                  (style & DTR_FONT_STYLE_BOLD) != 0 && !font->has_bold ? "bold" :
+                                                                                          "italic");
+    }
+    return JS_UNDEFINED;
+}
+
+/** gfx.font(size, family?, style?), or a cart font's name: nothing changes unless all are known */
+static JSValue prv_font_named(JSContext *ctx, int argc, JSValueConst *argv)
 {
     const char       *name;
     dtr_font_size_t   size;
@@ -841,11 +922,13 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
     if (name == NULL) {
         return JS_EXCEPTION;
     }
-    known = dtr_gfx_font_size_from_name(name, &size);
-    JS_FreeCString(ctx, name);
-    if (!known) {
-        return JS_ThrowRangeError(ctx, "gfx.font: size must be 'xs', 'sm', 'md', 'lg' or 'xl'");
+    if (!dtr_gfx_font_size_from_name(name, &size)) {
+        JSValue result = prv_font_cart(ctx, name, argc, argv);
+
+        JS_FreeCString(ctx, name);
+        return result;
     }
+    JS_FreeCString(ctx, name);
 
     family = DTR_FONT_FAMILY_MAVEE_MONO;
     if (argc > 1 && !JS_IsUndefined(argv[1])) {
@@ -864,22 +947,12 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
         }
     }
 
-    style = 0;
-    if (argc > 2 && !JS_IsUndefined(argv[2])) {
-        name = prv_font_arg(ctx, argv, 2);
-        if (name == NULL) {
-            return JS_EXCEPTION;
-        }
-        known = dtr_gfx_font_style_from_name(name, &style);
-        JS_FreeCString(ctx, name);
-        if (!known) {
-            return JS_ThrowRangeError(
-                ctx, "gfx.font: style must be 'regular', 'bold', 'italic' or 'bold italic'");
-        }
-        if (style != 0 && !dtr_gfx_font_has_styles(size)) {
-            return JS_ThrowRangeError(
-                ctx, "gfx.font: 'xs' is too small for bold or italic; use 'sm' or larger");
-        }
+    if (!prv_font_style_arg(ctx, argc, argv, 2, &style)) {
+        return JS_EXCEPTION;
+    }
+    if (style != 0 && !dtr_gfx_font_has_styles(size)) {
+        return JS_ThrowRangeError(
+            ctx, "gfx.font: 'xs' is too small for bold or italic; use 'sm' or larger");
     }
 
     dtr_gfx_font_size(DRAW(ctx), size);
@@ -894,7 +967,7 @@ static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     if (argc == 0) {
         dtr_gfx_font_reset(DRAW(ctx));
     } else if (JS_IsString(argv[0])) {
-        return prv_font_builtin(ctx, argc, argv);
+        return prv_font_named(ctx, argc, argv);
     } else {
         int32_t first_char;
 

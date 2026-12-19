@@ -8,6 +8,7 @@ set(DITHR_CORE_SOURCES
     runtime.c
     graphics.c
     graphics_state.c
+    graphics_font.c
     graphics_sprite_meta.c
     graphics_sheet.c
     audio.c
@@ -20,6 +21,7 @@ set(DITHR_CORE_SOURCES
     cart_import.c
     cart_zip.c
     inflate.c
+    font_json.c
     map_json.c
     json_read.c
     synth_json.c

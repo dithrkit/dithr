@@ -12,6 +12,8 @@ my-game/
 ├── palette.hex             the cart's colours
 ├── sfx.json                synth sound effects (saved by the editor)
 ├── music.json              synth music patterns (saved by the editor)
+├── fonts/                  the cart's own fonts, if it has any
+│   └── talk.json
 ├── src/
 │   └── main.ts             entry point, bundled to dist/main.js
 └── assets/
@@ -103,6 +105,9 @@ my-game/
     // --- Maps (map.json files from the editor) ---
     "maps": [],
     // "startMap": "cave.json", // the one the game starts on; the first by default
+
+    // --- The cart's own fonts (optional) ---
+    "fonts": ["fonts/talk.json"],
 }
 ```
 
@@ -146,6 +151,7 @@ my-game/
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                      |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                       |
 | `startMap`               | string | —            | The file in `maps` the game starts on; the first one by default          |
+| `fonts`                  | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                    |
 | `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused        |
 | `sealed`                 | bool   | —            | Written by an export without its source: it plays, and is never edited   |
 
@@ -163,6 +169,7 @@ noted, reset to the default), with a log message for some.
 | `sprites.tileW`, `tileH`        | 4 to 64; otherwise 8                                            |
 | `input.default_mappings`        | 16 actions, each with up to 8 bindings; the rest are ignored    |
 | `maps`                          | 32 maps                                                         |
+| `fonts`                         | 16 fonts; the rest are not loaded                               |
 | `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 255 bytes       |
 | `cart.dset` slots               | 64 numeric slots, numbered 0 to 63                              |
 
@@ -345,6 +352,45 @@ A map can also have `roomW` and `roomH`, the size in tiles of one room (1–1024
 each). The editor sets them in MAP SETTINGS and shows where each room ends. The
 engine does nothing with them: your code reads them from `map.data()`. Leave both
 out for a map with no rooms. A wrong size is ignored with a log message.
+
+### Fonts
+
+`fonts` lists the files of the cart's own fonts. Each is a JSON file, and
+`gfx.font` uses the font by the `name` in it:
+
+```json
+{
+    "name": "talk",
+    "height": 7,
+    "letters": {
+        " ": { "width": 2, "rows": "00 00 00 00 00 00 00" },
+        "H": { "width": 4, "rows": "90 90 f0 90 90 90 00" },
+        "i": { "width": 1, "rows": "80 00 80 80 80 80 00" }
+    }
+}
+```
+
+| Field      | Needed | Description                                                                                                                                                         |
+| ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | Yes    | What `gfx.font` calls it, up to 31 bytes. Not `xs`, `sm`, `md`, `lg`, `xl`, `mavee` or `mavee mono`                                                                 |
+| `height`   | Yes    | Rows in each letter, 1 to 32. It is the line height too                                                                                                             |
+| `letters`  | Yes    | The regular letters, by character                                                                                                                                   |
+| `bold`     | No     | The bold letters, in the same form. Without it the font has no bold                                                                                                 |
+| `italic`   | No     | `{ "right": 2, "left": 5 }` slants the letters: rows above row `right` move a pixel right, rows from row `left` on move one left. Without it the font has no italic |
+| `gap`      | No     | Empty pixels after each letter, 0 to 16. The default is 1                                                                                                           |
+| `width`    | No     | Gives every letter this width, 1 to 32. Pixels past it are cut off, and the letters' own widths are ignored                                                         |
+| `baseline` | No     | The row that letters stand on, counted from the top. The box for a missing letter ends there. The default leaves a sixth of the height below it                     |
+| `lines`    | No     | Where the editor draws its guides. The engine does nothing with them                                                                                                |
+
+- **A letter** has a `width` from 1 to 32, and `rows`: one hex number for each row,
+  from the top, with two digits for every 8 pixels. The first bit is the leftmost
+  pixel, so `90` is `#..#`. They are the rows of a BDF file.
+- **The characters** are the 95 printable ASCII ones. Any other is ignored.
+- **A missing letter** shows as a box with an X in it. A small letter uses its
+  capital first. A missing space is empty, a third as wide as the font is high.
+- A file that breaks a rule is skipped, with a log message that says which. So is
+  one with the name of a font before it in the list. If that happens while the
+  game runs, it keeps the font that the file had before.
 
 ### Palette
 
