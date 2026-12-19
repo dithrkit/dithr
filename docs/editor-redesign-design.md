@@ -216,6 +216,12 @@ bold made from the plain letters is weak in `mavee`: it adds little to strokes
 that are heavy already, fills in the `0`, and makes the letters of `sm` touch.
 So bold is the first style to draw by hand.
 
+`sm` is lighter than the other two on purpose, as the interface and most code
+are read in it. Its bold has the same proportions with upright strokes two
+pixels wide, which is the weight of `md` and `lg`. It was drawn for the same 24
+letters; its `M` and `0` need more work, as the `M` closes up and the `0` loses
+its slash.
+
 The family is named after Mavee, Jake's corgi, who had stubby legs and was a
 little chunky too.
 
