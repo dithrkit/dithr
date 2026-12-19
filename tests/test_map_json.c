@@ -467,6 +467,47 @@ static void test_write(void)
     DTR_PASS();
 }
 
+// The size of the rooms is optional: a wrong one is ignored, and the map loads
+static void test_rooms(void)
+{
+    static const char *const wrong[] = {"\"roomW\":10",
+                                        "\"roomH\":8",
+                                        "\"roomW\":0,\"roomH\":8",
+                                        "\"roomW\":10,\"roomH\":0",
+                                        "\"roomW\":-1,\"roomH\":8",
+                                        "\"roomW\":10,\"roomH\":-8",
+                                        "\"roomW\":1025,\"roomH\":8",
+                                        "\"roomW\":10,\"roomH\":1025",
+                                        "\"roomW\":\"ten\",\"roomH\":8",
+                                        "\"roomW\":10,\"roomH\":{}"};
+    dtr_map_level_t         *level;
+    char                     json[256];
+
+    prv_setup();
+    DTR_ASSERT(
+        prv_parse("{\"width\":4,\"height\":4,\"roomW\":1024,\"roomH\":1,\"layers\":[]}", &level));
+    DTR_ASSERT_EQ_INT(level->room_w, 1024);
+    DTR_ASSERT_EQ_INT(level->room_h, 1);
+
+    DTR_ASSERT(!dtr_map_level_set_rooms(level, 0, 5));
+    DTR_ASSERT(!dtr_map_level_set_rooms(level, 5, 1025));
+    DTR_ASSERT_EQ_INT(level->room_w, 1024);
+    DTR_ASSERT(dtr_map_level_set_rooms(level, 0, 0));
+    DTR_ASSERT_EQ_INT(level->room_w, 0);
+    DTR_ASSERT_EQ_INT(level->room_h, 0);
+    dtr_map_level_destroy(level, s_ctx);
+
+    for (size_t idx = 0; idx < sizeof(wrong) / sizeof(wrong[0]); ++idx) {
+        snprintf(json, sizeof(json), "{\"width\":4,\"height\":4,%s,\"layers\":[]}", wrong[idx]);
+        DTR_ASSERT(prv_parse(json, &level));
+        DTR_ASSERT_EQ_INT(level->room_w, 0);
+        DTR_ASSERT_EQ_INT(level->room_h, 0);
+        dtr_map_level_destroy(level, s_ctx);
+    }
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_name(void)
 {
     char name[8];
@@ -596,6 +637,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_tiles_from_the_text);
     DTR_RUN_TEST(test_largest_map);
     DTR_RUN_TEST(test_write);
+    DTR_RUN_TEST(test_rooms);
     DTR_RUN_TEST(test_name);
     DTR_RUN_TEST(test_ignores_prototype);
     DTR_RUN_TEST(test_unterminated_input);

@@ -537,6 +537,36 @@ static bool prv_parse_layer(JSContext       *ctx,
 // The level
 // ------------------------------------------------------------------
 
+bool dtr_map_level_set_rooms(dtr_map_level_t *level, int32_t room_w, int32_t room_h)
+{
+    const bool none = room_w == 0 && room_h == 0;
+
+    if (!none && (room_w < 1 || room_h < 1 || room_w > CONSOLE_MAX_MAP_SIZE ||
+                  room_h > CONSOLE_MAX_MAP_SIZE)) {
+        return false;
+    }
+    level->room_w = room_w;
+    level->room_h = room_h;
+    return true;
+}
+
+/**
+ * \brief           Read the size of the rooms. The engine draws nothing from it, so a map with a
+ *                  wrong one loads, without rooms
+ */
+static void prv_parse_rooms(JSContext *ctx, JSValueConst root, dtr_map_level_t *level)
+{
+    int32_t room_w = 0;
+    int32_t room_h = 0;
+
+    if (!dtr_json_opt_int(ctx, root, "roomW", &room_w) ||
+        !dtr_json_opt_int(ctx, root, "roomH", &room_h) ||
+        !dtr_map_level_set_rooms(level, room_w, room_h)) {
+        SDL_Log("map.json: roomW and roomH must both be whole numbers from 1 to %d: ignored",
+                CONSOLE_MAX_MAP_SIZE);
+    }
+}
+
 /**
  * \brief           Build a level from a parsed file
  * \return          The level, or NULL with the reason logged
@@ -582,6 +612,7 @@ static dtr_map_level_t *prv_parse_level(JSContext   *ctx,
 
     layers = JS_UNDEFINED;
     if (valid) {
+        prv_parse_rooms(ctx, root, level);
         layers = dtr_json_get_own(ctx, root, "layers");
         valid  = dtr_json_array_length(ctx, layers, &layer_count) &&
                  layer_count <= CONSOLE_MAX_MAP_LAYERS;

@@ -269,6 +269,7 @@ export function _save() {
         mapRight: st.mapRight,
         mapTool: st.mapTool,
         mapGridOn: st.mapGridOn,
+        mapRooms: st.mapRooms,
         mapZoom: st.mapZoom,
         mapGhostLayers: st.mapGhostLayers,
         mapLayerVis: st.mapLayerVis,
@@ -358,6 +359,7 @@ export function _restore(s: any): void {
     st.mapRight = s.mapRight ?? null;
     st.mapTool = s.mapTool || 0;
     st.mapGridOn = s.mapGridOn !== undefined ? s.mapGridOn : true;
+    st.mapRooms = s.mapRooms !== undefined ? s.mapRooms : true;
     st.mapZoom = s.mapZoom || mapOpenZoom();
     st.mapGhostLayers = s.mapGhostLayers || false;
     st.mapLayerVis = s.mapLayerVis || [];

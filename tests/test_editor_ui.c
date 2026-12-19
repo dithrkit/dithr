@@ -480,6 +480,18 @@ static void prv_click_button(dtr_console_t *con, const char *name)
     prv_frames(con, 1);
 }
 
+// Type a number into the value of a stepper
+static void prv_set_stepper(dtr_console_t *con, const char *name, const char *text)
+{
+    prv_click_button(con, name);
+    prv_frames(con, 1);
+    for (int idx = 0; idx < 4; ++idx) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    prv_type(con, text);
+    prv_frames(con, 1);
+}
+
 // Click the middle of a colour's swatch in the sprite tab's palette
 static void prv_click_swatch(dtr_console_t *con, int colour)
 {
@@ -1131,6 +1143,23 @@ static void test_map_resize(void)
     prv_type(con, "8");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.width(), map.height()].join()"),
+                      "false,128,60");
+
+    // A number typed is used by a press on APPLY too, with no Enter before it
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    prv_set_stepper(con, "tabAsk:h:value", "50");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.width(), map.height()].join()"),
+                      "false,128,50");
+    // ... and by a press on its own button, which steps on from it
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    prv_set_stepper(con, "tabAsk:h:value", "59");
+    prv_click_button(con, "tabAsk:h:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "default,128,60,");
+    prv_click_button(con, "tabAsk:go");
     DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.width(), map.height()].join()"),
                       "false,128,60");
 
@@ -6737,6 +6766,237 @@ static void test_failed_save_stays(void)
     DTR_PASS();
 }
 
+// A colour of the theme at a pixel of the frame that the editor drew last
+static bool prv_is_colour(dtr_console_t *con, int pos_x, int pos_y, const char *col)
+{
+    char code[128];
+
+    snprintf(code, sizeof(code), "gfx.pget(%d, %d) === (%s)", pos_x, pos_y, col);
+    return strcmp(prv_js(con, code), "true") == 0;
+}
+
+// A room size of the map: where its rooms are shown
+static void test_map_rooms_shown(void)
+{
+    dtr_console_t *con   = prv_open_level("world", 60, 32);
+    const char    *green = "uikit.theme.good";
+    const char    *undo  = "[mapHist.undoStack.length, st.mapDirty].join()";
+    int            view[4];
+    int            mini[4];
+
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 3; st.mapGridOn = false; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+
+    // A map has none: no lines, nothing in the status bar, and the switch says where they are from
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 240, view[1] + 100, green));
+    prv_click_button(con, "mapTools:rooms");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapRooms, st.msg].join()"),
+                      "false,This map has no rooms: SETTINGS… gives it some");
+    prv_click_button(con, "mapTools:rooms");
+
+    // 10 by 8 tiles are 240 by 192 pixels: a line where each room ends, and none at the map's start
+    (void)prv_js(con, "dev.setRoomSize(10, 8); 0");
+    prv_move(con, view[0] + 300, view[1] + 250);
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_is_colour(con, view[0] + 240, view[1] + 100, green));
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 239, view[1] + 100, green));
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 241, view[1] + 100, green));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 100, view[1] + 192, green));
+    DTR_ASSERT(!prv_is_colour(con, view[0], view[1] + 100, green));
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 100, view[1], green));
+    // ... with the number of the room beside its corner
+    DTR_ASSERT(prv_is_colour(con, view[0] + 242, view[1] + 194, "uikit.theme.back"));
+    // ... and in the status bar
+    DTR_ASSERT_EQ_STR(prv_js(con, "whereText()"), "room 1,1 · tile 12,10");
+    prv_move(con, view[0] + 239, view[1] + 191);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "whereText()"), "room 0,0 · tile 9,7");
+    // Scrolled, the lines go along
+    (void)prv_js(con, "st.mapCamX = 3; st.mapCamY = 1; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_is_colour(con, view[0] + 168, view[1] + 100, green));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 100, view[1] + 168, green));
+
+    // A press on the minimap shows the whole of a room, in the middle of the view
+    prv_area(con, "mapMinimap", mini);
+    prv_click(con, mini[0] + mini[2] * 45 / 60, mini[1] + mini[3] * 20 / 32);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const a = areas.mapView; const cols = Math.ceil(a.w / 24); "
+               "const rows = Math.ceil(a.h / 24); return [st.mapCamX === 40 - ((cols - 10) >> 1), "
+               "st.mapCamY === 16 - ((rows - 8) >> 1)].join(); })()"),
+        "true,true");
+    // ... wherever in the room it is
+    (void)prv_js(con, "globalThis.cam = [st.mapCamX, st.mapCamY].join(); st.mapCamX = 0; 0");
+    prv_click(con, mini[0] + mini[2] * 48 / 60, mini[1] + mini[3] * 23 / 32);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cam === [st.mapCamX, st.mapCamY].join()"), "true");
+    // ... and the minimap marks it, also at the map's edge, where it is not in the middle
+    prv_click(con, mini[0] + 3, mini[1] + 3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX, st.mapCamY].join()"), "0,0");
+    DTR_ASSERT(prv_is_colour(con, mini[0] + mini[2] * 10 / 60, mini[1] + 5, green));
+    DTR_ASSERT(!prv_is_colour(con, mini[0] + mini[2] * 20 / 60, mini[1] + 5, green));
+    // A room larger than the view is shown from its corner
+    (void)prv_js(con, "dev.setRoomSize(30, 32); 0");
+    prv_click(con, mini[0] + mini[2] * 45 / 60, mini[1] + mini[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX, st.mapCamY].join()"), "30,0");
+    // A drag takes the view along, a tile at a time
+    (void)prv_js(con, "dev.setRoomSize(10, 8); 0");
+    prv_drag(con, mini[0] + mini[2] / 2, mini[1] + 8, mini[0] + mini[2] / 2 + 5, mini[1] + 8);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const mid = st.mapCamX + (areas.mapView.w / 24 >> 1); "
+                             "return mid > 30 && mid < 37; })()"),
+                      "true");
+
+    // Shift+G hides them, and is not the grid's key; the rooms are still named
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_G);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    (void)prv_js(con, "st.mapCamX = 0; st.mapCamY = 0; 0");
+    prv_move(con, view[0] + 300, view[1] + 250);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapRooms, st.mapGridOn].join()"), "false,false");
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 240, view[1] + 100, green));
+    DTR_ASSERT_EQ_STR(prv_js(con, "whereText()"), "room 1,1 · tile 12,10");
+    // ... and the minimap goes to where the press is
+    prv_click(con, mini[0] + mini[2] * 45 / 60, mini[1] + mini[3] * 20 / 32);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cam === [st.mapCamX, st.mapCamY].join()"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, undo), "0,false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// MAP SETTINGS gives a map its rooms, and makes it larger by one at any side
+static void test_map_rooms_grow(void)
+{
+    dtr_console_t *con  = prv_open_level("world", 20, 16);
+    const char    *form = "(() => { const f = tabAsk.shownForm(); return f ? [f.w, f.h, "
+                          "f.rooms.size.w, f.rooms.size.h, f.rooms.shift.x, f.rooms.shift.y, "
+                          "f.error].join() : 'none'; })()";
+    // The size, the rooms, where the tile 3,2 is now, and where the object is
+    const char *now = "(() => { const r = dev.roomSize(); let at = ''; "
+                      "for (let y = 0; y < map.height(); y++) for (let x = 0; x < map.width(); x++)"
+                      " if (map.get(x, y, 0) !== 0) at += `${x},${y}=${map.get(x, y, 0)};`; "
+                      "const o = map.layerObjects(1)[0]; return [map.width(), map.height(), r.w, "
+                      "r.h].join() + ' ' + at + ' ' + o.x + ',' + o.y; })()";
+
+    prv_map_tab(con);
+    (void)prv_js(con,
+                 "map.set(3, 2, 7, 0); map.set(19, 15, 8, 0); map.addObjectLayer('things'); "
+                 "map.addObject(1, {name: 'a', x: 10.3, y: 8, w: 8, h: 8}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "20,16,0,0 3,2=7;19,15=8; 10.300000190734863,8");
+
+    // With no rooms the map cannot grow by one
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_click_button(con, "tabAsk:grow:left");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "20,16,0,0,0,0,");
+    // A room has both sides: nothing is done with one, not even the name
+    prv_type(con, "new");
+    prv_set_stepper(con, "tabAsk:roomW:value", "10");
+    prv_click_button(con, "tabAsk:grow:left");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "20,16,10,0,0,0,A room needs a width and a height");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "world");
+    // Tab goes from one side to the other
+    prv_click_button(con, "tabAsk:roomW:value");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "8");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "tabAsk:name");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "20,16,10,8,0,0,");
+    prv_click_button(con, "tabAsk:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "20,16,0,0 3,2=7;19,15=8; 10.300000190734863,8");
+
+    // The size alone, and back
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_set_stepper(con, "tabAsk:roomW:value", "10");
+    prv_set_stepper(con, "tabAsk:roomH:value", "8");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[tabAsk.tabAskOpen(), mapHist.undoStack.length, st.mapDirty]"
+                             ".join()"),
+                      "false,1,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "20,16,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "20,16,0,0 3,2=7;19,15=8; 10.300000190734863,8");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "20,16,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+
+    // At the right and the bottom nothing moves
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_click_button(con, "tabAsk:grow:right");
+    prv_click_button(con, "tabAsk:grow:down");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "30,24,10,8,0,0,");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+
+    // At the left and the top what is on it moves along, and so does the view: one step
+    (void)prv_js(con,
+                 "st.mapCamX = 2; st.mapCamY = 1; st.mapZoom = 8; "
+                 "st.mapSelRect = {x0: 3, y0: 2, x1: 5, y1: 4}; 0");
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_click_button(con, "tabAsk:grow:left");
+    prv_click_button(con, "tabAsk:grow:left");
+    prv_click_button(con, "tabAsk:grow:up");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "50,32,10,8,20,8,");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.height()].join()"), "30,24");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "50,32,10,8 23,10=7;39,23=8; 170.3000030517578,72");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX, st.mapCamY, mapHist.undoStack.length].join()"),
+                      "22,9,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "Object.values(st.mapSelRect).join()"), "23,10,25,12");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapCamX, st.mapCamY].join()"), "2,1");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "50,32,10,8 23,10=7;39,23=8; 170.3000030517578,72");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // The size and the rooms together are one step; made narrower as well, what is past the end
+    // goes
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_click_button(con, "tabAsk:grow:left");
+    prv_set_stepper(con, "tabAsk:w:value", "14");
+    prv_set_stepper(con, "tabAsk:roomH:value", "6");
+    prv_click_button(con, "tabAsk:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "14,24,10,6 13,2=7; 90.30000305175781,8");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+
+    // No larger than a map can be
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_set_stepper(con, "tabAsk:w:value", "1014");
+    prv_click_button(con, "tabAsk:grow:right");
+    prv_click_button(con, "tabAsk:grow:right");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "1024,24,10,8,0,0,");
+    prv_click_button(con, "tabAsk:cancel");
+
+    // It is saved with the map, and is there when the file is read again
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("a.json"), "\"tileH\":8,\"roomW\":10,\"roomH\":8,") != NULL);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The minimap hides while all of the map is in the view, and stays while it is dragged on
 static void test_map_minimap_hides(void)
 {
@@ -10393,6 +10653,13 @@ static void test_sprite_animation(void)
     DTR_ASSERT_EQ_STR(prv_js(con, range), "32,34");
     prv_click_button(con, "sprAnimFrom:minus");
     DTR_ASSERT_EQ_STR(prv_js(con, range), "14,34");
+    // A number typed is stepped on from by a press on the button beside it
+    (void)prv_js(con, "st.sprSizeW = 1; st.sprSizeH = 1; st.sprAnimFrom = 0; st.sprAnimTo = 10; 0");
+    prv_frames(con, 2);
+    prv_set_stepper(con, "sprAnimTo:value", "40");
+    prv_click_button(con, "sprAnimTo:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, range), "0,41");
+    (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; 0");
     // What is off the sheet, loaded again smaller or cut into larger blocks, is brought onto it
     (void)prv_js(con, "st.sprAnimFrom = 15; st.sprAnimTo = 999; st.sprSel = 999; 0");
     prv_frames(con, 1);
@@ -13216,6 +13483,8 @@ int main(void)
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_minimap_hides);
+    DTR_RUN_TEST(test_map_rooms_shown);
+    DTR_RUN_TEST(test_map_rooms_grow);
     DTR_RUN_TEST(test_empty_states);
     DTR_RUN_TEST(test_project_without_a_map);
     DTR_RUN_TEST(test_failed_save_stays);
