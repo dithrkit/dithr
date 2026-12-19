@@ -192,7 +192,7 @@ if (NOT EMSCRIPTEN)
         # A module in a folder (uikit/index) is bundled under the folder's name,
         # and built again when any file of the folder changes
         foreach (_pair "search_text=SearchText" "mark_text=MarkText" "sprite_frames=SpriteFrames" "sfx_notes=SfxNotes"
-                "waves=Waves" "fonts=Fonts"
+                "waves=Waves" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
                 "music_song=MusicSong" "color_math=ColorMath"
                        "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
@@ -206,6 +206,10 @@ if (NOT EMSCRIPTEN)
             else()
                 set(_mod "${_src}")
                 set(_mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/${_src}.ts")
+            endif()
+            if (_mod STREQUAL "complete")
+                list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/api_list.ts"
+                                         "${PROJECT_SOURCE_DIR}/packages/editor/src/code_text.ts")
             endif()
             add_custom_command(
                 OUTPUT "${_js_real_dir}/${_mod}.js"

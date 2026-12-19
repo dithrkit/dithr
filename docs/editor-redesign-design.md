@@ -141,7 +141,8 @@ cart sounds, so they are better done before a release than after it.
 - Code
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
-      file. Today it offers the words of the open file.
+      file. _Built._
+    - A hint with the arguments of the call you are in, as you type them.
 - Sprites
     - 16 flags, with names. _Cart. Built._
     - Onion skin, and the tiled view.

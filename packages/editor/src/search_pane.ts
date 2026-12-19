@@ -24,10 +24,9 @@
 
 import { st } from './state.js';
 import { MATCHBG } from './config.js';
-import { keptFor, openFile, pushUndo, selOrdered } from './buffer.js';
+import { openFile, pushUndo, selOrdered } from './buffer.js';
 import { askFirst } from './file_ops.js';
-import { readText, writeStamp } from './fileio.js';
-import { filesStamp, projectFiles } from './files_pane.js';
+import { projectFiles } from './files_pane.js';
 import {
     IS_MAC,
     MOD_NAME,
@@ -54,6 +53,7 @@ import {
     stepHit,
     wrapRows,
 } from './search_text.js';
+import { linesOf, textStamp } from './project_text.js';
 import { hasConflict } from './save.js';
 import { SEARCH_FIELD, SIDE_SEARCH, showSide, sideHead } from './side.js';
 import { tourOpen } from './help_tour.js';
@@ -116,15 +116,11 @@ let error = '';
 let ranQuery = '';
 let seenQuery = '';
 let seenBuf = -1;
-let seenFiles = -1;
-let seenWrite = -1;
+let seenText = -1;
 /** The file listed first: the one shown when what is looked for last changed. */
 let firstPath = '';
 /** Frames until the search runs; -1 when none is due. */
 let wait = -1;
-
-/** The text of the files on disk, by path, as lines: null for one that is not text. */
-const onDisk = new Map<string, string[] | null>();
 
 /** The files whose matches are folded away. */
 const shut = new Set<string>();
@@ -180,28 +176,6 @@ function queryKey(): string {
 /** What a match is replaced with, and how. */
 function change(): Change {
     return { text: replaceText, regex: query.regex, keepCase };
-}
-
-/**
- * The lines of a file as the editor has them, or as opening it would show
- * them: the text on disk, or the edits kept for it from last time.
- */
-function linesOf(path: string): readonly string[] | null {
-    if (path === st.fname) return st.buf;
-    const open = st.openFiles.find((file) => file.path === path);
-    if (open) return open.buf;
-    let lines = onDisk.get(path);
-    if (lines === undefined) {
-        const text = readText(path);
-        if (text === undefined || text.includes('\0')) {
-            lines = null;
-        } else {
-            const kept = keptFor(path, text);
-            lines = (kept && !kept.stale ? kept.text : text).replace(/\r\n/g, '\n').split('\n');
-        }
-        onDisk.set(path, lines);
-    }
-    return lines;
 }
 
 /** Whether a query has a match in any file. */
@@ -266,22 +240,13 @@ function run(): void {
     if (total === 0) culprit = findCulprit(paths);
 }
 
-/**
- * Forget what was read from disk if a file has changed since: on disk, as
- * the host reports and the tree reads again, or by the editor's own hand.
- * True if one has.
- */
+/** Whether a file has changed since this was last asked. */
 function freshen(): boolean {
-    // The tree is read again here if it is due, which moves its stamp
-    projectFiles();
-    const files = filesStamp();
-    const write = writeStamp();
+    const stamp = textStamp();
+    const changed = stamp !== seenText;
 
-    if (files === seenFiles && write === seenWrite) return false;
-    seenFiles = files;
-    seenWrite = write;
-    onDisk.clear();
-    return true;
+    seenText = stamp;
+    return changed;
 }
 
 /** See what changed since the last frame, and search when it is time. */
