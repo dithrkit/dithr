@@ -818,30 +818,72 @@ static JSValue js_gfx_cursor(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
+/** The string at argv[idx], or NULL with an exception when it cannot be one */
+static const char *prv_font_arg(JSContext *ctx, JSValueConst *argv, int idx)
+{
+    if (!JS_IsString(argv[idx])) {
+        (void)JS_ThrowTypeError(ctx, "gfx.font: the family and the style are strings");
+        return NULL;
+    }
+    return JS_ToCString(ctx, argv[idx]);
+}
+
+/** gfx.font(size, family?, style?): nothing changes unless all three are known */
+static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
+{
+    const char     *name;
+    dtr_font_size_t size;
+    uint8_t         style;
+    bool            known;
+
+    name = JS_ToCString(ctx, argv[0]);
+    if (name == NULL) {
+        return JS_EXCEPTION;
+    }
+    known = dtr_gfx_font_size_from_name(name, &size);
+    JS_FreeCString(ctx, name);
+    if (!known) {
+        return JS_ThrowRangeError(ctx, "gfx.font: size must be 'xs', 'sm', 'md', 'lg' or 'xl'");
+    }
+
+    if (argc > 1 && !JS_IsUndefined(argv[1])) {
+        name = prv_font_arg(ctx, argv, 1);
+        if (name == NULL) {
+            return JS_EXCEPTION;
+        }
+        known = SDL_strcmp(name, "default") == 0;
+        JS_FreeCString(ctx, name);
+        if (!known) {
+            return JS_ThrowRangeError(ctx, "gfx.font: the only family is 'default'");
+        }
+    }
+
+    style = 0;
+    if (argc > 2 && !JS_IsUndefined(argv[2])) {
+        name = prv_font_arg(ctx, argv, 2);
+        if (name == NULL) {
+            return JS_EXCEPTION;
+        }
+        known = dtr_gfx_font_style_from_name(name, &style);
+        JS_FreeCString(ctx, name);
+        if (!known) {
+            return JS_ThrowRangeError(
+                ctx, "gfx.font: style must be 'regular', 'bold', 'italic' or 'bold italic'");
+        }
+    }
+
+    dtr_gfx_font_size(DRAW(ctx), size);
+    dtr_gfx_font_style(DRAW(ctx), style);
+    return JS_UNDEFINED;
+}
+
 static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
     if (argc == 0) {
         dtr_gfx_font_reset(DRAW(ctx));
     } else if (JS_IsString(argv[0])) {
-        const char     *name;
-        dtr_font_size_t size;
-        bool            known;
-
-        // The second argument is kept for font families
-        if (argc > 1 && !JS_IsUndefined(argv[1])) {
-            return JS_ThrowTypeError(ctx, "gfx.font: there is only one font family");
-        }
-        name = JS_ToCString(ctx, argv[0]);
-        if (name == NULL) {
-            return JS_EXCEPTION;
-        }
-        known = dtr_gfx_font_size_from_name(name, &size);
-        JS_FreeCString(ctx, name);
-        if (!known) {
-            return JS_ThrowRangeError(ctx, "gfx.font: size must be 'xs', 'sm', 'md', 'lg' or 'xl'");
-        }
-        dtr_gfx_font_size(DRAW(ctx), size);
+        return prv_font_builtin(ctx, argc, argv);
     } else {
         int32_t first_char;
 

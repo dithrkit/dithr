@@ -258,6 +258,7 @@ static void test_console_reload_roundtrip(void)
 
     // Mutate source and reload again; the game had set a font size
     dtr_gfx_font_size(con->graphics, DTR_FONT_SIZE_LG);
+    dtr_gfx_font_style(con->graphics, DTR_FONT_STYLE_BOLD);
     dtr_gfx_pal(con->graphics, 3, 9, false);
     dtr_gfx_palt(con->graphics, 0, false);
     dtr_gfx_palt(con->graphics, 7, true);
@@ -274,8 +275,9 @@ static void test_console_reload_roundtrip(void)
     DTR_ASSERT_EQ_INT(con->graphics->transp_count, 2);
 
     // The font size the game had set is kept, as the custom font is, over
-    // one set as the new code loads
+    // one set as the new code loads; so is its style
     DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_LG);
+    DTR_ASSERT_EQ_INT(con->graphics->font_style, DTR_FONT_STYLE_BOLD);
 
     // Code outside the cart is not read on reload, as it is not at start
     // (a path that does reach the file: up, and back into the folder by name)
@@ -868,7 +870,9 @@ static void test_console_runs_editor_on_project(void)
                                        ".a.h"),
                       13);
     // The FPS widget keeps to xs, and leaves the interface's size as it was
-    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.cls(0), gfx.font('xl'), sys.drawFps(), 0"), 0);
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con, "gfx.cls(0), gfx.font('xl', 'default', 'italic'), sys.drawFps(), 0"),
+        0);
     {
         int32_t label = 0;
         int32_t below = 0;
@@ -886,6 +890,7 @@ static void test_console_runs_editor_on_project(void)
         DTR_ASSERT_EQ_INT(below, 0);
     }
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.textHeight('A')"), 20);
+    DTR_ASSERT_EQ_INT(con->graphics->overlay->font_style, DTR_FONT_STYLE_ITALIC);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.font('md'), 0"), 0);
     // The screen's custom font is the screen's: going back to xs in the interface leaves it
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,

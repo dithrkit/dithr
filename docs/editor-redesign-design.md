@@ -183,7 +183,7 @@ In this order, each step a pull request or more:
    start, for step 4. `gfx.font(size, family, style)` takes a family, the
    argument that is reserved today, and a style: bold, italic or both. Styles
    are made from the plain letters: bold draws each twice, a pixel apart, and
-   italic slants the rows.
+   italic slants the rows. _Built._
 2. **The new family in `sm`, `md` and `lg`**, offered as a code font in the
    settings. Its cells are those of today, 6×9, 8×13 and 9×15, so no layout
    changes. The look to aim for is the chunky 8×8 letter of the 8-bit home

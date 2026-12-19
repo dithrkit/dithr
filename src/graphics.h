@@ -61,6 +61,12 @@ typedef enum dtr_font_size {
     DTR_FONT_SIZE_COUNT,
 } dtr_font_size_t;
 
+/**
+ * \brief           The styles of the built-in font, made from its plain letters; they combine
+ */
+#define DTR_FONT_STYLE_BOLD   1 /**< Strokes a pixel wider */
+#define DTR_FONT_STYLE_ITALIC 2 /**< Letters slanted to the right */
+
 // ------------------------------------------------------------------------
 // Draw list (sprite batch)
 // ------------------------------------------------------------------------
@@ -230,7 +236,8 @@ struct dtr_graphics {
     // Custom font (loaded from sprite sheet region); while active, it is used
     // in place of the built-in font
     dtr_custom_font_t custom_font;
-    dtr_font_size_t   font_size; /**< Size of the built-in font */
+    dtr_font_size_t   font_size;  /**< Size of the built-in font */
+    uint8_t           font_style; /**< DTR_FONT_STYLE_* of the built-in font; 0 is plain */
 
     // Draw list (sprite batch)
     dtr_draw_list_t draw_list;
@@ -421,7 +428,7 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
 void dtr_gfx_font_reset(dtr_graphics_t *gfx);
 
 /**
- * \brief           Use the built-in font at a size, in place of any custom font
+ * \brief           Use the built-in font at a size, plain, in place of any custom font
  * \param[in]       size: The size; one outside the enum is xs
  */
 void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size);
@@ -433,6 +440,24 @@ void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size);
  * \return          true if the name is a size
  */
 bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size);
+
+/**
+ * \brief           Draw the built-in font in a style, until a size is set
+ *
+ * A letter takes the same room in every style. What of it would be outside its cell is
+ * left out.
+ * \param[in]       style: DTR_FONT_STYLE_* flags; 0 is plain
+ */
+void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style);
+
+/**
+ * \brief           The style named "regular", "bold", "italic" or "bold italic"
+ * \param[in]       name: The name
+ * \param[out]      style: The DTR_FONT_STYLE_* flags, when the name is one
+ * \return          true if the name is a style
+ */
+bool dtr_gfx_font_style_from_name(const char *name, uint8_t *style);
+
 // ------------------------------------------------------------------------
 // Sprites
 // ------------------------------------------------------------------------
