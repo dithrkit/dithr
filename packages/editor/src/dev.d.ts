@@ -4,7 +4,7 @@
 type DevLayer = 'ui' | 'content';
 
 /** An asset dev.push copies from the editor into the game. */
-type DevAsset = 'sheet' | 'flags' | 'map' | 'sfx' | 'music' | 'palette';
+type DevAsset = 'sheet' | 'flags' | 'map' | 'sfx' | 'music' | 'palette' | 'font';
 
 /** Where the host draws the game, in editor pixels, and its scale. */
 interface DevGameView {
@@ -103,6 +103,12 @@ declare const dev: {
      * is then the project's. false if it could not.
      */
     loadSheet(path?: string): boolean;
+    /**
+     * Replace the project's fonts with those in the files at paths. Returns
+     * the paths of the ones that could not be loaded: the project does not
+     * have those fonts.
+     */
+    loadFonts(paths: readonly string[]): string[];
     /**
      * Replace the map in a slot (the first) with the project file at path, in
      * the editor's map.json format. The cart gets the slots up to it that it

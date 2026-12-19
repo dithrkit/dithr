@@ -176,6 +176,7 @@ gfx.print("HP: 100", 2, 5, 7);
 | `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                                                                                 |
 | `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                                                                                       |
 | `font`           | `size, family?, style?`                      | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). `family` is `'mavee mono'` (the default) or `'mavee'`, which has no `'xs'`. `style` is `'regular'` (the default), `'bold'`, `'italic'` or `'bold italic'`; `'xs'` has only `'regular'`. Any other size, family or style throws a `RangeError` (a `TypeError` if the family or style is not a string), and changes nothing |
+| `font`           | `name, style?`                               | —       | Use one of the cart's own fonts (see [Your own fonts](#your-own-fonts)). A name that no font of the cart has, or a style the font does not have, throws a `RangeError` and changes nothing                                                                                                                                                                                                                       |
 | `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                                           |
 
 ```js
@@ -201,8 +202,8 @@ takes the same width, and it comes in five sizes:
 
 The glyphs of `sm` to `xl` include the space between lines. `textWidth` and
 `textHeight` measure in the current size, and the size is kept across a code
-reload. A custom font set with the second form is used in place of the size
-until `gfx.font(size)` or `gfx.font()` is called.
+reload. One of your own fonts, or a custom font from the sprite sheet, is used in
+place of the size until `gfx.font(size)` or `gfx.font()` is called.
 
 Letters of `mavee mono` keep their width in bold and italic, so text takes the
 same room in every style. `xs` is too small for either: asking for one throws a
@@ -239,6 +240,27 @@ gfx.font("md", "mavee");
 gfx.printWrapped("Mind the moths, little lamplighter.", 10, 130, 300, 7);
 gfx.font("xs");
 ```
+
+#### Your own fonts
+
+A cart can have fonts of its own, each in a file that `cart.json` lists in `fonts`
+(see [Fonts](cart-format.md#fonts) for the file). Set one by the name in its file:
+
+```js
+gfx.font("talk");
+gfx.print("Night falls", 8, 8, 7);
+gfx.font("talk", "bold");
+gfx.print("Run!", 8, 24, 7);
+gfx.font("xs");
+```
+
+- It works with everything that draws or measures text: `print` and its `scale`,
+  `printWrapped`, `textWidth`, `textHeight`, `textWrapHeight` and the text of
+  `ui`.
+- A font has the styles that its file has. `"bold italic"` needs both.
+- A box with an X in it is a letter that the font does not have. A small letter
+  that is missing uses its capital, if there is one.
+- A font has one size. For a larger one, use `scale`, or make another font.
 
 ### Sprites
 
@@ -1076,7 +1098,7 @@ entries.
 | Function | Parameters | Returns                      | Description                                                                                                                                                                                                                                                                                                                             |
 | -------- | ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config` | `path?`    | `any`                        | Read cart config. Dot-separated path (e.g. `"display.width"`). Only eight paths are known: `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`, `timing.fps`, `sprites.tile_w`, `sprites.tile_h` and `audio.channels`. Any other path returns `undefined`. No argument returns an object with those values |
-| `limit`  | `key`      | `int`                        | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_channels"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"`                                                                                                     |
+| `limit`  | `key`      | `int`                        | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"max_font_size"`, `"max_channels"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"`                                                                   |
 | `stat`   | `n`        | `float`, `string`, or `bool` | System stat query. `0` = memory, `1` = CPU, `7` = FPS, `32` = mouse X, `33` = mouse Y, `34` = mouse button mask, `36` = wheel, `90` = ticks                                                                                                                                                                                             |
 
 ### Profiling

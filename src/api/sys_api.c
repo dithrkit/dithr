@@ -507,7 +507,7 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
             result = JS_NewInt32(ctx, CONSOLE_PALETTE_SIZE);
         } else if (SDL_strcmp(key, "max_sprites") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_SPRITES);
-        } else if (SDL_strcmp(key, "max_maps") == 0) {
+        } else if (SDL_strcmp(key, "max_maps") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAPS);
         } else if (SDL_strcmp(key, "max_map_size") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_SIZE);
@@ -515,6 +515,10 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_LAYERS);
         } else if (SDL_strcmp(key, "max_map_objects") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_OBJECTS);
+        } else if (SDL_strcmp(key, "max_fonts") == 0) {
+            result = JS_NewInt32(ctx, CONSOLE_MAX_FONTS);
+        } else if (SDL_strcmp(key, "max_font_size") == 0) {
+            result = JS_NewInt32(ctx, CONSOLE_MAX_FONT_SIZE);
         } else if (SDL_strcmp(key, "max_channels") == 0) {
             result = JS_NewInt32(ctx, DTR_SYNTH_CHANNELS);
         } else if (SDL_strcmp(key, "js_heap_mb") == 0) {
@@ -1184,6 +1188,8 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     uint8_t           font_style;
     char              buf[16];
 
+    const dtr_cart_font_t *cart_font;
+
     (void)this_val;
     (void)argc;
     (void)argv;
@@ -1229,11 +1235,13 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
     font_family = g->font_family;
     font_size   = g->font_size;
     font_style  = g->font_style;
+    cart_font   = g->cart_font;
     dtr_gfx_font_size(g, DTR_FONT_SIZE_XS);
     dtr_gfx_print(g, buf, wx + 2, wy + 1, DTR_OVERLAY_WHITE);
     g->font_family = font_family;
     g->font_size   = font_size;
     g->font_style  = font_style;
+    g->cart_font   = cart_font;
 
     // Graph border
     dtr_gfx_rect(g, wx + 1, wy + 8, wx + ww - 2, wy + 8 + gh, DTR_OVERLAY_DARK_GREY);

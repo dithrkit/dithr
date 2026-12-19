@@ -208,6 +208,44 @@ static int32_t prv_start_slot(const dtr_cart_t *cart, JSContext *ctx, JSValueCon
     return slot;
 }
 
+/** The files that fonts lists */
+static void prv_parse_fonts(dtr_cart_t *cart, JSContext *ctx, JSValueConst root)
+{
+    JSValue fonts;
+    int64_t count;
+
+    count = 0;
+    fonts = JS_GetPropertyStr(ctx, root, "fonts");
+    if (JS_IsArray(fonts)) {
+        JSValue length = JS_GetPropertyStr(ctx, fonts, "length");
+
+        (void)JS_ToInt64(ctx, &count, length);
+        JS_FreeValue(ctx, length);
+    }
+    if (count > CONSOLE_MAX_FONTS) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "fonts: a cart has at most %d, so the rest are not loaded",
+                    CONSOLE_MAX_FONTS);
+        count = CONSOLE_MAX_FONTS;
+    }
+    cart->font_count = (int32_t)count;
+    for (int32_t idx = 0; idx < cart->font_count; ++idx) {
+        JSValue elem = JS_GetPropertyUint32(ctx, fonts, (uint32_t)idx);
+
+        cart->font_paths[idx][0] = '\0';
+        if (JS_IsString(elem)) {
+            const char *path = JS_ToCString(ctx, elem);
+
+            if (path != NULL) {
+                SDL_strlcpy(cart->font_paths[idx], path, sizeof(cart->font_paths[idx]));
+                JS_FreeCString(ctx, path);
+            }
+        }
+        JS_FreeValue(ctx, elem);
+    }
+    JS_FreeValue(ctx, fonts);
+}
+
 bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t len)
 {
     JSValue root;
@@ -411,6 +449,8 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         JS_FreeValue(ctx, maps_val);
         cart->current_map = prv_start_slot(cart, ctx, root);
     }
+
+    prv_parse_fonts(cart, ctx, root);
 
     // --- input.default_mappings ---
     sub = JS_GetPropertyStr(ctx, root, "input");

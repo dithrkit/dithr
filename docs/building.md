@@ -314,6 +314,7 @@ cmake --preset debug -DDTR_FB_WIDTH=128 -DDTR_FB_HEIGHT=128 -DDTR_WINDOW_SCALE=4
 | `test_inflate`          | Test exe       | Decompressor tests                                                                                                             |
 | `test_map_json`         | Test exe       | map.json reading and writing tests                                                                                             |
 | `test_synth_json`       | Test exe       | sfx.json and music.json loader tests                                                                                           |
+| `test_font_json`        | Test exe       | Font file loader and cart font drawing tests                                                                                   |
 | `test_graphics`         | Test exe       | Graphics primitives tests (links `dithr_core_test`)                                                                            |
 | `test_graphics_ext`     | Test exe       | Extended graphics tests                                                                                                        |
 | `test_graphics_extreme` | Test exe       | Graphics tests at extreme sizes and values (links `dithr_core_test`)                                                           |

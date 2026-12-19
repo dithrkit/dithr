@@ -77,6 +77,10 @@
 #define CONSOLE_MAX_MAP_OBJECTS 512
 #endif
 
+// A cart's fonts. A letter's row is 32 bits, so neither is a build option
+#define CONSOLE_MAX_FONTS     16
+#define CONSOLE_MAX_FONT_SIZE 32 // Width and height of a letter, in pixels
+
 // Draw list
 #ifndef CONSOLE_MAX_DRAW_CMDS
 #define CONSOLE_MAX_DRAW_CMDS 1024

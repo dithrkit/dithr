@@ -24,6 +24,14 @@
   minimap. The map can be made a room larger at any side: at the left or the top,
   its tiles and objects move along. The size is kept in the map's file as `roomW`
   and `roomH`, and `map.data()` returns it.
+- **Fonts of your own.** A cart can have up to 16 fonts, each in a JSON file that
+  `fonts` in `cart.json` lists. `gfx.font("talk")` uses one by its name, and
+  `gfx.font("talk", "bold")` in a style it has. Letters can be up to 32×32 pixels,
+  each with a width of its own or all with the same. Text that is measured,
+  wrapped, scaled or laid out with `ui` works as with the built-in fonts. The file
+  is described in [Fonts](docs/cart-format.md#fonts), and for now is written by
+  hand: a tab of the editor to draw fonts in comes next.
+- `sys.limit` knows `"max_fonts"` and `"max_font_size"`.
 
 ### Changed
 

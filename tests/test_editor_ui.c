@@ -3436,6 +3436,113 @@ static void test_png_sheet_new_colors(void)
     DTR_PASS();
 }
 
+// Write a font file of boxes, as another program would
+static void prv_save_font(const char *rel, const char *name, int height)
+{
+    char json[160];
+
+    SDL_Delay(20);
+    snprintf(
+        json, sizeof(json), "{\"name\": \"%s\", \"height\": %d, \"letters\": {}}\n", name, height);
+    prv_save(rel, json);
+}
+
+// A font's file that changes is taken in, and the game that plays has the new font
+static void test_fonts_reload(void)
+{
+    static const char     CART[]  = "{\n  \"code\": \"dist/main.js\",\n"
+                                    "  \"fonts\": [\"fonts/talk.json\"]\n}\n";
+    static const char     BOTH[]  = "{\n  \"code\": \"dist/main.js\",\n"
+                                    "  \"fonts\": [\"fonts/talk.json\", \"big.json\"]\n}\n";
+    dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    char           path[1024];
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+
+    prv_write_project(CART);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    prv_save("dist/main.js", "gfx.font('talk');\n");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/fonts"));
+    prv_save_font("fonts/talk.json", "talk", 9);
+    snprintf(path, sizeof(path), "%s/cart.json", EDITOR_UI_CART_DIR);
+    host = dtr_host_create(path, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_host_frames(host, 3);
+    editor = dtr_host_main(host);
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "9");
+
+    // Saved by another program
+    prv_save_font("fonts/talk.json", "talk", 12);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Loaded fonts/talk.json again: it changed on disk");
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
+
+    // One that cannot be loaded is said, and the game keeps what it has
+    prv_save_font("fonts/talk.json", "talk", 99);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "Could not load fonts/talk.json: the game's fonts stay as they are");
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
+    // ... nor does it lose them to a cart.json with an error in it
+    SDL_Delay(20);
+    prv_save("cart.json", "{");
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
+
+    // A font that cart.json lists now
+    prv_save_font("fonts/talk.json", "talk", 10);
+    prv_save_font("big.json", "big", 30);
+    prv_save("cart.json", BOTH);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "10");
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.font('big'), gfx.textHeight('A')"), "30");
+
+    // Saved in the editor's own code tab
+    (void)prv_js(editor,
+                 "fileio.writeText('fonts/talk.json', "
+                 "JSON.stringify({name: 'talk', height: 11, letters: {}})); 0");
+    (void)prv_js(editor, "codeSaved('fonts/talk.json'); 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.font('talk'), gfx.textHeight('A')"), "11");
+
+    // Renamed in the FILES pane, it is still that font, and its file is still watched
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "(fileOps.askRename('fonts/talk.json', false), "
+                             "fileOps.renameTo('say.txt'))"),
+                      "The name of a font ends in .json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "fileOps.renameTo('say.json')"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "[\"fonts/say.json\", \"big.json\"]") != NULL);
+    prv_save_font("fonts/say.json", "talk", 14);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "14");
+
+    // Gone, it is a problem at its line of cart.json, and the game still plays with it
+    prv_remove_project_dir("fonts/say.json");
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "fonts/say.json was removed");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "problems.problems().map(p => p.text).join()"),
+                      "A font, fonts/say.json, is not there: the game does not have that font");
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "14");
+
+    dtr_host_destroy(host);
+    prv_remove_project_dir("dist/main.js");
+    prv_remove_project_dir("big.json");
+    prv_remove_project_dir("fonts");
+    DTR_PASS();
+}
+
 // Resize the window, then hand the host the events that brings
 static void prv_resize_window(dtr_host_t *host, int width, int height)
 {
@@ -13592,6 +13699,7 @@ int main(void)
     DTR_RUN_TEST(test_files_of_the_cart);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_missing_files_are_problems);
+    DTR_RUN_TEST(test_fonts_reload);
     DTR_RUN_TEST(test_cart_json_path);
     DTR_RUN_TEST(test_search_pane);
     DTR_RUN_TEST(test_non_ascii_text);

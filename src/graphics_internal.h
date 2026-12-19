@@ -8,6 +8,7 @@
 #define DTR_GRAPHICS_INTERNAL_H
 
 #include "console_defs.h"
+#include "graphics.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -60,6 +61,20 @@ bool dtr_gfx_hex_measure(const char *hex, size_t len, dtr_gfx_hex_shape_t *shape
  * \param[in]       count: How many, at most what the text holds
  */
 void dtr_gfx_hex_decode(const char *hex, uint8_t *out, size_t count);
+
+/**
+ * \brief           dtr_gfx_print_scaled in the cart's font that is set
+ *
+ * In a file of its own (graphics_font.c): inlined beside it, the code that draws the
+ * built-in fonts is compiled worse.
+ * \param[in]       scale: 1 to DTR_GFX_MAX_TEXT_SCALE
+ */
+int32_t dtr_gfx_print_cart_font(dtr_graphics_t *gfx,
+                                const char     *str,
+                                int32_t         x,
+                                int32_t         y,
+                                uint8_t         col,
+                                int32_t         scale);
 
 #ifdef __cplusplus
 }

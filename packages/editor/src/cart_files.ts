@@ -1,7 +1,7 @@
 // ─── The files a cart is made of ─────────────────────────────────────────────
 //
 // cart.json names some of a project's files: the palette, the sprite sheet and
-// its flags, the sounds, the music, the maps, the web export's page. The code
+// its flags, the sounds, the music, the maps, the fonts, the web export's page. The code
 // starts at a file found by its name, and so do the project's tools. This
 // knows which file is what, and what stops working without it: for the
 // questions the FILES pane asks (file_ops.ts), and for PROBLEMS, which lists
@@ -73,6 +73,11 @@ export function cartFilesIn(text: string): CartFile[] {
         });
     } else {
         add(files.map, 'a map', 'the game does not have that map', ['maps', 0]);
+    }
+    if (Array.isArray(cart?.fonts)) {
+        cart.fonts.forEach((path: unknown, at: number) => {
+            add(path, 'a font', 'the game does not have that font', ['fonts', at]);
+        });
     }
     add(cart?.web?.shell, "the web export's page", 'the web export fails', ['web', 'shell']);
 

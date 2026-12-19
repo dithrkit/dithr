@@ -251,6 +251,7 @@ reads input a cart or a player is given (Clang only, Linux/macOS). See
 | `fuzz_palette_hex`  | `palette.hex`                                 |
 | `fuzz_map_json`     | Tilemap JSON                                  |
 | `fuzz_synth_json`   | Sound and music JSON                          |
+| `fuzz_font_json`    | Font files, and drawing with them             |
 | `fuzz_synth`        | The synth, from random sound and music data   |
 | `fuzz_graphics`     | Drawing calls with random arguments           |
 | `fuzz_runtime`      | JavaScript evaluated by the runtime           |

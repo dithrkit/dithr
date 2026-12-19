@@ -78,6 +78,31 @@ typedef enum dtr_font_family {
 #define DTR_FONT_STYLE_BOLD   1 /**< Strokes about twice as wide */
 #define DTR_FONT_STYLE_ITALIC 2 /**< Letters slanted to the right */
 
+// The characters a cart's font has: ASCII ' ' to '~'
+#define DTR_CART_FONT_FIRST 32
+#define DTR_CART_FONT_COUNT 95
+// The room for a cart font's name, with its terminator
+#define DTR_CART_FONT_NAME 32
+
+/**
+ * \brief           One of the cart's own fonts (font_json.h reads them)
+ *
+ * Every character has a letter. The first of each pair of tables is regular,
+ * and the second bold. An advance has the gap after the letter in it, and the
+ * last one is for characters that the font does not cover.
+ */
+typedef struct dtr_cart_font {
+    char     name[DTR_CART_FONT_NAME]; /**< What gfx.font calls it */
+    bool     has_bold;                 /**< Whether the second tables are drawn */
+    bool     has_italic;               /**< Whether it can be slanted */
+    int32_t  height;                   /**< Rows of each letter, and the line height */
+    int32_t  gap;                      /**< Pixels after each letter */
+    int32_t  upright;                  /**< In italic, rows above this are a pixel to the right */
+    int32_t  back;                     /**< In italic, rows from this on are a pixel to the left */
+    uint8_t  advance[2][DTR_CART_FONT_COUNT + 1]; /**< How far each character moves the text */
+    uint32_t rows[2][DTR_CART_FONT_COUNT][CONSOLE_MAX_FONT_SIZE]; /**< Bit 31 is leftmost */
+} dtr_cart_font_t;
+
 // ------------------------------------------------------------------------
 // Draw list (sprite batch)
 // ------------------------------------------------------------------------
@@ -249,7 +274,13 @@ struct dtr_graphics {
     dtr_custom_font_t custom_font;
     dtr_font_family_t font_family; /**< Family of the built-in font; it has font_size */
     dtr_font_size_t   font_size;   /**< Size of the built-in font */
-    uint8_t           font_style;  /**< DTR_FONT_STYLE_* of the built-in font; 0 is plain */
+    uint8_t           font_style;  /**< DTR_FONT_STYLE_* of the font; 0 is plain */
+
+    // The cart's fonts (owned). The one that is set is used in place of the
+    // built-in font; the overlay's is one of those of the screen it belongs to
+    dtr_cart_font_t       *fonts;
+    int32_t                font_count;
+    const dtr_cart_font_t *cart_font;
 
     // Draw list (sprite batch)
     dtr_draw_list_t draw_list;
@@ -498,6 +529,37 @@ void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style);
  * \return          true if the name is a style
  */
 bool dtr_gfx_font_style_from_name(const char *name, uint8_t *style);
+
+/**
+ * \brief           Whether a name is a size or a family of the built-in font: no cart font's
+ * \param[in]       name: The name
+ */
+bool dtr_gfx_font_name_taken(const char *name);
+
+/**
+ * \brief           Replace the cart's fonts with copies of others
+ *
+ * A cart font that is set, here or on the overlay, stays set by its name. If
+ * there is none of that name any more, or it lost the style, text is in xs.
+ * \param[in]       fonts: The fonts, or NULL when there are none
+ * \param[in]       count: How many
+ * \return          false, leaving the fonts as they were, when out of memory
+ */
+bool dtr_gfx_set_fonts(dtr_graphics_t *gfx, const dtr_cart_font_t *fonts, int32_t count);
+
+/**
+ * \brief           The cart's font of a name
+ * \return          The font, which lasts until the fonts are replaced, or NULL
+ */
+const dtr_cart_font_t *dtr_gfx_find_font(const dtr_graphics_t *gfx, const char *name);
+
+/**
+ * \brief           Draw text in one of the cart's fonts, until another font is set
+ * \param[in]       font: A font of \p gfx, or of the screen that it is the overlay of
+ * \param[in]       style: DTR_FONT_STYLE_* flags; 0 is plain
+ * \return          false if the font does not have the style: nothing changes then
+ */
+bool dtr_gfx_cart_font(dtr_graphics_t *gfx, const dtr_cart_font_t *font, uint8_t style);
 
 // ------------------------------------------------------------------------
 // Sprites

@@ -65,8 +65,9 @@ in git.
   digits for every 8 pixels of width. The first bit is the leftmost pixel. These
   are the rows of a BDF file, so a font is easy to convert from one.
 - **A letter's pixels stay inside its `width`**, 1 to 32.
-- **In a mono font** a letter's own `width` is ignored, and the editor keeps it.
-  Switching to mono and back loses nothing.
+- **In a mono font** a letter's own `width` is ignored, and pixels past the font's
+  width are not shown. The editor keeps both, so switching to mono and back loses
+  nothing.
 - **Italic is not drawn**, as in dithr's own fonts. The file only says where the
   slant starts.
 - **A font has one size.** A larger one is another font, `title`, or the `scale`
@@ -106,6 +107,7 @@ of `ui` use the font that is set, so they need no new arguments.
 - **A small letter that is not drawn** uses its capital, as many pixel fonts have
   only those. It shows the box if that is missing too.
 - **A font without a space** gets an empty one, a third as wide as the font is high.
+  Bold letters without one use the regular space's width.
 - **The corgi stays in dithr's own fonts.** Character 127 is not one of the 95, so
   a font can't have it, and a copy of `mavee` leaves it out.
 - **After a code or asset reload** the font that is set stays set. If it is gone,
@@ -140,7 +142,9 @@ title that fills a 180-pixel screen can use `scale`, or be a sprite.
   A cart's font gets its own path. The text benchmark in `tests/perf` is run
   before and after, as a change nearby has made `xs` slower before.
 - The file's reader gets a fuzz target, as the others have.
-- `dev.push("fonts")` copies the editor's fonts into a running game.
+- `dev.loadFonts` loads the project's fonts again when a file of theirs changes,
+  and `dev.push("font")` copies them into a running game. While a file can't be
+  loaded, the game keeps the fonts it has.
 
 ## 6. Order of work
 

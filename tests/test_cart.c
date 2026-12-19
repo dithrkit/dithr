@@ -800,6 +800,43 @@ static void test_cart_parse_start_map(void)
     DTR_PASS();
 }
 
+static void test_cart_parse_fonts(void)
+{
+    dtr_cart_t *cart;
+    char        json[1024];
+    size_t      len;
+
+    cart = dtr_cart_create();
+    prv_setup();
+    // What is not a path is no file: its place in the list is kept
+    (void)SDL_strlcpy(json, "{\"fonts\": [\"fonts/talk.json\", 5, \"big.json\"]}", sizeof(json));
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, strlen(json)));
+    DTR_ASSERT_EQ_INT(cart->font_count, 3);
+    DTR_ASSERT_EQ_STR(cart->font_paths[0], "fonts/talk.json");
+    DTR_ASSERT_EQ_STR(cart->font_paths[1], "");
+    DTR_ASSERT_EQ_STR(cart->font_paths[2], "big.json");
+    // A cart.json read again may have none
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, "{}", 2));
+    DTR_ASSERT_EQ_INT(cart->font_count, 0);
+    (void)SDL_strlcpy(json, "{\"fonts\": \"talk.json\"}", sizeof(json));
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, strlen(json)));
+    DTR_ASSERT_EQ_INT(cart->font_count, 0);
+
+    // More than there can be
+    len = (size_t)snprintf(json, sizeof(json), "{\"fonts\": [");
+    for (int32_t idx = 0; idx < CONSOLE_MAX_FONTS + 3; ++idx) {
+        len += (size_t)snprintf(
+            json + len, sizeof(json) - len, "%s\"%d.json\"", idx > 0 ? "," : "", (int)idx);
+    }
+    (void)snprintf(json + len, sizeof(json) - len, "]}");
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, strlen(json)));
+    DTR_ASSERT_EQ_INT(cart->font_count, CONSOLE_MAX_FONTS);
+    DTR_ASSERT_EQ_STR(cart->font_paths[CONSOLE_MAX_FONTS - 1], "15.json");
+    prv_teardown();
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
 static void test_cart_parse_sprites(void)
 {
     dtr_cart_t *cart;
@@ -1516,6 +1553,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_sfx_music);
     DTR_RUN_TEST(test_cart_parse_code_maps);
     DTR_RUN_TEST(test_cart_parse_start_map);
+    DTR_RUN_TEST(test_cart_parse_fonts);
     DTR_RUN_TEST(test_cart_parse_sprites);
     DTR_RUN_TEST(test_cart_destroy_null);
     DTR_RUN_TEST(test_cart_parse_huge_display);

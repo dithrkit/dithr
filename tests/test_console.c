@@ -298,6 +298,76 @@ static void test_console_reload_roundtrip(void)
 }
 
 // ------------------------------------------------------------------
+// The cart's fonts: from disk, and kept over a reload
+// ------------------------------------------------------------------
+
+static void prv_save_font(const char *path, const char *name, int height, const char *more)
+{
+    char json[256];
+
+    SDL_snprintf(
+        json, sizeof(json), "{\"name\":\"%s\",\"height\":%d,\"letters\":{}%s}", name, height, more);
+    DTR_ASSERT(SDL_SaveFile(path, json, SDL_strlen(json)));
+}
+
+static void test_console_fonts(void)
+{
+    static const char cart[] = "{\"code\":\"main.js\",\"audio\":{\"channels\":0},\"fonts\":["
+                               "\"talk.json\",\"gone.json\",\"again.json\",\"bad.json\",5,"
+                               "\"big.json\"]}";
+    static const char code[] = "globalThis.n = 1;";
+    dtr_console_t    *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_fonts"));
+    DTR_ASSERT(SDL_SaveFile("test_console_fonts/cart.json", cart, sizeof(cart) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_fonts/main.js", code, sizeof(code) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_fonts/bad.json", "{", 1));
+    prv_save_font("test_console_fonts/talk.json", "talk", 9, "");
+    prv_save_font("test_console_fonts/again.json", "talk", 12, "");
+    prv_save_font("test_console_fonts/big.json", "big", 30, ",\"bold\":{}");
+
+    // Files that cannot be used are left out, the others loaded
+    con = dtr_console_create("test_console_fonts/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->graphics->font_count, 2);
+    DTR_ASSERT_EQ_INT(dtr_gfx_find_font(con->graphics, "talk")->height, 9);
+    DTR_ASSERT_EQ_INT(dtr_gfx_find_font(con->graphics, "big")->height, 30);
+
+    // Assets read again: the font that is set is the new one
+    DTR_ASSERT(dtr_gfx_cart_font(
+        con->graphics, dtr_gfx_find_font(con->graphics, "big"), DTR_FONT_STYLE_BOLD));
+    prv_save_font("test_console_fonts/big.json", "big", 20, ",\"bold\":{}");
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(con->graphics, "A"), 20);
+
+#if DEV_BUILD
+    // New code: the font stays set, though the code loads the fonts anew as it starts
+    {
+        static const char again[] = "gfx.font('talk'); cart.reloadAssets(); globalThis.n = 2;";
+
+        DTR_ASSERT(SDL_SaveFile("test_console_fonts/main.js", again, sizeof(again) - 1));
+        DTR_ASSERT(dtr_console_reload(con));
+        DTR_ASSERT(con->graphics->cart_font == dtr_gfx_find_font(con->graphics, "big"));
+        DTR_ASSERT_EQ_INT(con->graphics->font_style, DTR_FONT_STYLE_BOLD);
+        // ... unless it is gone by then: text is in xs
+        DTR_ASSERT(SDL_RemovePath("test_console_fonts/big.json"));
+        DTR_ASSERT(dtr_console_reload(con));
+        DTR_ASSERT_NULL(con->graphics->cart_font);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_height(con->graphics, "A"), 6);
+    }
+#endif
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_fonts/big.json");
+    (void)SDL_RemovePath("test_console_fonts/talk.json");
+    (void)SDL_RemovePath("test_console_fonts/again.json");
+    (void)SDL_RemovePath("test_console_fonts/bad.json");
+    (void)SDL_RemovePath("test_console_fonts/main.js");
+    (void)SDL_RemovePath("test_console_fonts/cart.json");
+    (void)SDL_RemovePath("test_console_fonts");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // reload: JS values held by the engine move to the new runtime
 // ------------------------------------------------------------------
 
@@ -3152,6 +3222,7 @@ int main(void)
     DTR_RUN_TEST(test_host_presents_and_restarts);
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
+    DTR_RUN_TEST(test_console_fonts);
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_runs_picture);
     DTR_RUN_TEST(test_console_refuses_cart_files);

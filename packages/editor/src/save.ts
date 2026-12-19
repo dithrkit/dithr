@@ -12,7 +12,7 @@
 
 import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
-import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
+import { CartFile, cartBroken, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
@@ -547,6 +547,37 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     return true;
 }
 
+/** The fonts' files as cart.json listed them when they were last loaded. */
+let fontsLoaded = '';
+
+/**
+ * Load the project's fonts again when a project file at path has changed, if
+ * it is one of them or cart.json, which lists them. A game that is playing
+ * keeps the fonts it has while a file cannot be loaded.
+ */
+function reloadFonts(path: string): void {
+    const isFont = files.fonts.some((font) => isFileAt(font, path));
+    const listed = JSON.stringify(files.fonts);
+
+    if (!isFont && normalPath(path) !== 'cart.json') return;
+    if (cartBroken()) {
+        // The fonts are not known until it is fixed, and are loaded then
+        fontsLoaded = '';
+        return;
+    }
+    if (!isFont && listed === fontsLoaded) return;
+    fontsLoaded = listed;
+    const failed = dev.loadFonts(files.fonts);
+    if (failed.length === 0) {
+        pushAsset('font');
+        if (isFont) status(`Loaded ${path} again: it changed on disk`);
+    } else if (failed.every((font) => fileExists(font))) {
+        status(`Could not load ${failed.join(', ')}: the game's fonts stay as they are`, 8);
+    } else if (isFont && !fileExists(path)) {
+        status(`${path} was removed`);
+    }
+}
+
 /** Load open code file idx again, as it is on disk. */
 function reloadCode(idx: number): void {
     const path = st.openFiles[idx].path;
@@ -588,6 +619,7 @@ function onFilesChanged(paths: string[]): void {
             loadProjectFiles();
             resetLevelFiles();
         }
+        reloadFonts(path);
         if (conflicts.includes(path)) continue;
         const kind = assetOf(path);
         if (kind) {
@@ -610,7 +642,10 @@ function onFilesChanged(paths: string[]): void {
  */
 export function codeSaved(path: string): void {
     const kind = assetOf(path);
-    if (!kind) return;
+    if (!kind) {
+        if (typeof dev !== 'undefined') reloadFonts(path);
+        return;
+    }
     if (!holdsEdits(kind, path)) reloadAsset(kind, path);
     else if (!hasConflict(path)) conflicts.push(normalPath(path));
 }
