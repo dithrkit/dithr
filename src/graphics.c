@@ -1858,61 +1858,56 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
 
 /** A size of the built-in font */
 typedef struct prv_face {
-    const uint16_t *rows;   /**< h rows per glyph, from DTR_FONT_FIRST; bit (w - 1) is the left */
-    int32_t         w;      /**< Cell width */
-    int32_t         h;      /**< Cell height, and the line height */
-    int32_t         gap;    /**< Pixels the text adds after each cell */
-    int32_t         ascent; /**< Rows above the baseline */
+    const uint16_t *rows;    /**< h rows per glyph, from DTR_FONT_FIRST; bit (w - 1) is the left */
+    const uint16_t *bold;    /**< The same in bold, or NULL for a size with no styles */
+    int32_t         w;       /**< Cell width */
+    int32_t         h;       /**< Cell height, and the line height */
+    int32_t         gap;     /**< Pixels the text adds after each cell */
+    int32_t         upright; /**< In italic, the rows above this are a pixel to the right */
+    int32_t         back;    /**< In italic, the rows from this on are a pixel to the left */
 } prv_face_t;
 
-/** The face of the built-in font whose constants in font.h start with a prefix */
+/** The face with styles whose constants in font.h start with a prefix */
 #define PRV_FACE(prefix)                                                                           \
-    {&prefix##_DATA[0][0], prefix##_W, prefix##_H, prefix##_GAP, prefix##_ASCENT}
+    {&prefix##_DATA[0][0],                                                                         \
+     &prefix##_BOLD[0][0],                                                                         \
+     prefix##_W,                                                                                   \
+     prefix##_H,                                                                                   \
+     prefix##_GAP,                                                                                 \
+     prefix##_UPRIGHT,                                                                             \
+     prefix##_BACK}
 
 /** The built-in font at a size */
 static prv_face_t prv_builtin_face(dtr_font_size_t size)
 {
     static const prv_face_t faces[DTR_FONT_SIZE_COUNT] = {
-        PRV_FACE(DTR_FONT),    // xs
-        PRV_FACE(DTR_FONT_SM), // sm
-        PRV_FACE(DTR_FONT_MD), // md
-        PRV_FACE(DTR_FONT_LG), // lg
-        PRV_FACE(DTR_FONT_XL), // xl
+        {&DTR_FONT_DATA[0][0], NULL, DTR_FONT_W, DTR_FONT_H, DTR_FONT_GAP, 0, DTR_FONT_H}, // xs
+        PRV_FACE(DTR_FONT_SM),                                                             // sm
+        PRV_FACE(DTR_FONT_MD),                                                             // md
+        PRV_FACE(DTR_FONT_LG),                                                             // lg
+        PRV_FACE(DTR_FONT_XL),                                                             // xl
     };
 
     return faces[size];
 }
 
 /**
- * \brief           Make a glyph bold, italic or both
+ * \brief           Make a glyph italic
  *
- * Bold adds the pixel at the right of each one, but not where it would close a gap of one
- * pixel: strokes that near would run into each other. Italic moves the rows a pixel to the
- * right for every 4 above the baseline, and the whole glyph back by half of that, so it
- * stays in the middle of its cell. What leaves the cell is cut off.
- * \param[out]      out: The rows of the styled glyph, face->h of them
+ * tools/build-font.js checks that no glyph loses a pixel at the side of its cell.
+ * \param[out]      out: The rows of the slanted glyph, face->h of them
  */
-static void
-prv_style_glyph(const prv_face_t *face, const uint16_t *glyph, uint8_t style, uint16_t *out)
+static void prv_slant_glyph(const prv_face_t *face, const uint16_t *glyph, uint16_t *out)
 {
-    const int32_t base = face->ascent - 1;
-
     for (int32_t row = 0; row < face->h; ++row) {
-        // A column to spare at the right: italic may bring a bold pixel there back into the cell
-        uint32_t bits = (uint32_t)glyph[row] << 1;
+        uint32_t bits = glyph[row];
 
-        if ((style & DTR_FONT_STYLE_BOLD) != 0) {
-            bits |= (bits >> 1) & ~(bits << 1);
+        if (row < face->upright) {
+            bits >>= 1;
+        } else if (row >= face->back) {
+            bits <<= 1;
         }
-        if ((style & DTR_FONT_STYLE_ITALIC) != 0) {
-            const int32_t rise = base - row;
-            // Rounded down, above the baseline and below it
-            const int32_t shift = ((rise >= 0 ? rise : rise - 3) / 4) - (base / 8);
-
-            bits = shift >= 0 ? bits >> shift : bits << -shift;
-        }
-        // Bits past the left of the cell are left in: they are not drawn
-        out[row] = (uint16_t)(bits >> 1);
+        out[row] = (uint16_t)bits;
     }
 }
 
@@ -2109,9 +2104,8 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
     int32_t        gap;
     prv_face_t     face;
     prv_text_ctx_t txt;
-    uint16_t       styled[DTR_FONT_MAX_H];
-    // A copy, as a store to the framebuffer could change the field for all the compiler knows
-    const uint8_t style = gfx->font_style;
+    uint16_t       slanted[DTR_FONT_MAX_H];
+    bool           italic;
 
     if (scale < 1) {
         scale = 1;
@@ -2120,6 +2114,11 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
     }
     ox   = x;
     face = prv_builtin_face(gfx->font_size);
+    // A size with no bold has no styles
+    italic = face.bold != NULL && (gfx->font_style & DTR_FONT_STYLE_ITALIC) != 0;
+    if (face.bold != NULL && (gfx->font_style & DTR_FONT_STYLE_BOLD) != 0) {
+        face.rows = face.bold;
+    }
     prv_font_metrics(gfx, &cell_w, &cell_h, &gap);
     // The advance and the line height, at the scale; a custom font's cell may be huge
     cw = (int32_t)prv_clamp64(((int64_t)cell_w + gap) * scale, 0, INT32_MAX);
@@ -2170,9 +2169,9 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
                 const uint16_t *glyph;
 
                 glyph = &face.rows[(ptrdiff_t)(chr - DTR_FONT_FIRST) * face.h];
-                if (style != 0) {
-                    prv_style_glyph(&face, glyph, style, styled);
-                    glyph = styled;
+                if (italic && chr != DTR_FONT_CORGI) {
+                    prv_slant_glyph(&face, glyph, slanted);
+                    glyph = slanted;
                 }
                 if (scale == 1) {
                     prv_draw_glyph(gfx, &txt, &face, glyph, scr_x0, scr_y0);
@@ -2436,8 +2435,16 @@ bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size)
     return false;
 }
 
+bool dtr_gfx_font_has_styles(dtr_font_size_t size)
+{
+    return size > DTR_FONT_SIZE_XS && size < DTR_FONT_SIZE_COUNT;
+}
+
 void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style)
 {
+    if (!dtr_gfx_font_has_styles(gfx->font_size)) {
+        style = 0;
+    }
     gfx->font_style = style & (DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
 }
 

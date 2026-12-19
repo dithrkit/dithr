@@ -17,7 +17,10 @@ const FONT_DIR = path.join(ROOT, "src", "fonts");
 const HEADER = path.join(ROOT, "src", "font.h");
 
 const FIRST = 32;
-const LAST = 126;
+const LAST = 127;
+
+/** The last character: a corgi, sitting up in every style. A font may leave him out. */
+const CORGI = 127;
 
 /** The most bits a row has: the tables are uint16_t. */
 const MAX_W = 16;
@@ -25,13 +28,18 @@ const MAX_W = 16;
 /** Rows a glyph has before its values go on two lines. */
 const ONE_LINE_ROWS = 13;
 
-/** The sizes, in the order of dtr_font_size_t. `macro` is the size's part of the C names. */
+/**
+ * The sizes, in the order of dtr_font_size_t. `macro` is the size's part of the
+ * C names. A size with a bold file has styles; in italic its rows above the
+ * first number of `slant` move a pixel to the right, and those from the second
+ * on a pixel to the left.
+ */
 const FACES = [
-    { size: "xs", file: "dithr-xs.bdf", macro: "", about: "dithr's own font" },
-    { size: "sm", file: "fixed-sm.bdf", macro: "SM_", about: "from the 6x9 font" },
-    { size: "md", file: "fixed-md.bdf", macro: "MD_", about: "from the 8x13 font" },
-    { size: "lg", file: "fixed-lg.bdf", macro: "LG_", about: "from the 9x15 font" },
-    { size: "xl", file: "fixed-xl.bdf", macro: "XL_", about: "from the 10x20 font" },
+    { size: "xs", file: "mavee-xs.bdf", macro: "" },
+    { size: "sm", file: "mavee-sm.bdf", bold: "mavee-sm-bold.bdf", macro: "SM_", slant: [4, 9] },
+    { size: "md", file: "mavee-md.bdf", bold: "mavee-md-bold.bdf", macro: "MD_", slant: [4, 8] },
+    { size: "lg", file: "mavee-lg.bdf", bold: "mavee-lg-bold.bdf", macro: "LG_", slant: [5, 10] },
+    { size: "xl", file: "mavee-xl.bdf", bold: "mavee-xl-bold.bdf", macro: "XL_", slant: [6, 12] },
 ];
 
 /** The whole numbers after a BDF keyword: `count` of them, or an error. */
@@ -46,8 +54,7 @@ function numbers(words, count, where) {
 /**
  * Read a BDF font into its cell and its glyphs.
  *
- * The cell is the font's bounding box: `w` by `h` pixels, `ascent` of its rows
- * above the baseline. `glyphs` maps a
+ * The cell is the font's bounding box: `w` by `h` pixels. `glyphs` maps a
  * character code to { advance, rows }, with one number a row of the cell, whose
  * bit (w - 1) is the leftmost pixel. A glyph may have a smaller box than the
  * font's, as font editors write them, and is put where it goes in the cell.
@@ -103,7 +110,7 @@ function parseBdf(text, name) {
     if (!box) {
         throw new Error(`${name}: no FONTBOUNDINGBOX`);
     }
-    return { w: box.w, h: box.h, ascent: box.h + box.y, glyphs };
+    return { w: box.w, h: box.h, glyphs };
 }
 
 /** The rows of the font's cell for a glyph's own box and bitmap. */
@@ -135,6 +142,7 @@ function checkFont(font, name) {
     const advance = font.glyphs.get(FIRST)?.advance;
     for (let code = FIRST; code <= LAST; code++) {
         const glyph = font.glyphs.get(code);
+        if (!glyph && code === CORGI) continue;
         if (!glyph) {
             throw new Error(`${name}: no glyph for '${String.fromCharCode(code)}' (${code})`);
         }
@@ -147,10 +155,33 @@ function checkFont(font, name) {
     }
 }
 
+/** Check that a bold font has the cell of its regular one, so that text takes the same room. */
+function checkBold(bold, font, name) {
+    const advance = (of) => of.glyphs.get(FIRST).advance;
+    if (bold.w !== font.w || bold.h !== font.h || advance(bold) !== advance(font)) {
+        throw new Error(`${name}: its cell or its advance is not that of the regular font`);
+    }
+}
+
+/** Check that no character loses a pixel at the side of its cell in italic. */
+function checkSlant(font, [upright, back], name) {
+    for (const [code, { rows }] of font.glyphs) {
+        if (code < FIRST || code > LAST || code === CORGI) continue;
+        const cut = rows.some(
+            (row, y) => (y < upright && row & 1) || (y >= back && row & (1 << (font.w - 1))),
+        );
+        if (cut) {
+            throw new Error(
+                `${name}: '${String.fromCharCode(code)}' (${code}) does not fit its cell in italic`,
+            );
+        }
+    }
+}
+
 /** A glyph's line in its table, or its two lines. */
 function glyphLines(font, code) {
     const digits = font.w > 4 ? 3 : 1;
-    const { rows } = font.glyphs.get(code);
+    const rows = font.glyphs.get(code)?.rows ?? new Array(font.h).fill(0);
     const cells = rows.map(
         (row) =>
             `0x${row
@@ -158,7 +189,8 @@ function glyphLines(font, code) {
                 .toUpperCase()
                 .padStart(font.w > 12 ? 4 : digits, "0")}`,
     );
-    const note = `// ${String(code).padStart(3)} '${String.fromCharCode(code)}'`;
+    const char = code === CORGI ? "the corgi" : `'${String.fromCharCode(code)}'`;
+    const note = `// ${String(code).padStart(3)} ${char}`;
 
     if (font.h <= ONE_LINE_ROWS) {
         return `    {${cells.join(",")}}, ${note}\n`;
@@ -170,19 +202,38 @@ function glyphLines(font, code) {
     );
 }
 
-/** One size: its cell, and its table. */
-function faceSource(face, font) {
-    const name = `DTR_FONT_${face.macro}`;
-    const gap = font.glyphs.get(FIRST).advance - font.w;
-    let out = `// ${face.size}: ${face.about}\n`;
-    out += `#define ${name}W      ${font.w}\n#define ${name}H      ${font.h}\n`;
-    out += `#define ${name}GAP    ${gap}\n#define ${name}ASCENT ${font.ascent}\n`;
-    out += "\n// clang-format off\n";
-    out += `static const uint16_t ${name}DATA[DTR_FONT_COUNT][${name}H] = {\n`;
+/** A font's table. */
+function tableSource(name, rows, font) {
+    let out = "\n// clang-format off\n";
+    out += `static const uint16_t ${name}[DTR_FONT_COUNT][${rows}] = {\n`;
     for (let code = FIRST; code <= LAST; code++) {
         out += glyphLines(font, code);
     }
-    return `${out}};\n// clang-format on\n\n`;
+    return `${out}};\n// clang-format on\n`;
+}
+
+/** One size: its cell, and its tables. */
+function faceSource(face, { font, bold }) {
+    const name = `DTR_FONT_${face.macro}`;
+    const gap = font.glyphs.get(FIRST).advance - font.w;
+    const values = [
+        ["W", font.w],
+        ["H", font.h],
+        ["GAP", gap],
+    ];
+    if (bold) {
+        values.push(["UPRIGHT", face.slant[0]], ["BACK", face.slant[1]]);
+    }
+    const wide = Math.max(...values.map(([key]) => key.length));
+    let out = `// ${face.size}${bold ? "" : ", which has no styles"}\n`;
+    for (const [key, value] of values) {
+        out += `#define ${name}${key.padEnd(wide)} ${value}\n`;
+    }
+    out += tableSource(`${name}DATA`, `${name}H`, font);
+    if (bold) {
+        out += tableSource(`${name}BOLD`, `${name}H`, bold);
+    }
+    return `${out}\n`;
 }
 
 /** src/font.h for fonts read with parseBdf, one for each of FACES. */
@@ -194,16 +245,15 @@ function headerSource(fonts) {
  * Written by tools/build-font.js from the BDF files in src/fonts: change those,
  * not this file.
  *
- * Each size covers ASCII 32 (' ') through 126 ('~'), 95 glyphs, one row of
- * bits per glyph row: bit (W - 1) is the leftmost pixel and bit 0 the
- * rightmost. GAP is how many pixels the text adds after each glyph, and
- * ASCENT how many rows are above the baseline.
+ * The family is mavee, dithr's own. Each size covers ASCII 32 (' ') through
+ * 126 ('~') and the corgi at 127, one row of bits per glyph row: bit (W - 1) is
+ * the leftmost pixel and bit 0 the rightmost. GAP is how many pixels the text
+ * adds after each glyph: the cells from sm up already hold the gap between
+ * letters and the space between lines.
  *
- * xs is dithr's own 4x6 font: its glyphs are 4 pixels wide and 6 tall, and
- * the text adds a 1-pixel gap after each. sm, md, lg and xl come from the
- * X11 misc-fixed fonts 6x9, 8x13, 9x15 and 10x20 (X.Org's font/misc-misc,
- * "Public domain font. Share and enjoy."). Their cells already hold the gap
- * between letters and the space between lines, so text adds none.
+ * DATA is the regular font and BOLD the bold one. Italic is either with its rows
+ * above UPRIGHT a pixel to the right, and those from BACK on a pixel to the
+ * left; no glyph reaches out of its cell by that. The corgi is never slanted.
  */
 
 #ifndef DTR_FONT_H_INCLUDED
@@ -218,9 +268,10 @@ extern "C" {
 // The characters that every size covers
 #define DTR_FONT_FIRST ${FIRST}
 #define DTR_FONT_LAST  ${LAST}
+#define DTR_FONT_CORGI ${CORGI}
 #define DTR_FONT_COUNT (DTR_FONT_LAST - DTR_FONT_FIRST + 1)
 // The rows of the tallest size
-#define DTR_FONT_MAX_H ${Math.max(...fonts.map((font) => font.h))}
+#define DTR_FONT_MAX_H ${Math.max(...fonts.map(({ font }) => font.h))}
 
 ${FACES.map((face, i) => faceSource(face, fonts[i])).join("")}#ifdef __cplusplus
 }
@@ -230,17 +281,29 @@ ${FACES.map((face, i) => faceSource(face, fonts[i])).join("")}#ifdef __cplusplus
 `;
 }
 
+/** Read and check a font of 95 characters, or 96 with the corgi. */
+function readFont(dir, file) {
+    const font = parseBdf(fs.readFileSync(path.join(dir, file), "utf8"), file);
+    checkFont(font, file);
+    return font;
+}
+
 /** Read the fonts in `dir` and give what src/font.h is to hold. */
 function buildHeader(dir = FONT_DIR) {
-    const fonts = FACES.map(({ file }) => {
-        const font = parseBdf(fs.readFileSync(path.join(dir, file), "utf8"), file);
-        checkFont(font, file);
-        return font;
+    const fonts = FACES.map((face) => {
+        const font = readFont(dir, face.file);
+        if (!face.bold) return { font };
+
+        const bold = readFont(dir, face.bold);
+        checkBold(bold, font, face.bold);
+        checkSlant(font, face.slant, face.file);
+        checkSlant(bold, face.slant, face.bold);
+        return { font, bold };
     });
     return headerSource(fonts);
 }
 
-module.exports = { FACES, HEADER, buildHeader, checkFont, parseBdf };
+module.exports = { FACES, HEADER, buildHeader, checkBold, checkFont, checkSlant, parseBdf };
 
 if (require.main === module) {
     try {
