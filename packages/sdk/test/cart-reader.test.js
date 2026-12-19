@@ -8,62 +8,9 @@ const test = require("node:test");
 
 const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../lib/cart-reader.js");
 const { writeZip } = require("../lib/cart-writer.js");
+const { deflated, rawZip } = require("./raw-zip.js");
 
 const FIXTURE = path.resolve(__dirname, "..", "..", "..", "tests", "fixtures", "sdk-cart.dithr");
-
-/**
- * A zip of stored entries with knobs for the hostile archives a reader
- * refuses, as tests/test_zip_writer.h writes them for the engine's tests.
- */
-function rawZip(entries) {
-    const locals = [];
-    const offsets = [];
-    let offset = 0;
-    for (const entry of entries) {
-        const name = Buffer.isBuffer(entry.name) ? entry.name : Buffer.from(entry.name, "utf-8");
-        const data = entry.data ?? Buffer.alloc(0);
-        const local = Buffer.alloc(30);
-        local.writeUInt32LE(0x04034b50, 0);
-        local.writeUInt16LE(10, 4);
-        local.writeUInt16LE(entry.flags ?? 0, 6);
-        local.writeUInt16LE(entry.method ?? 0, 8);
-        local.writeUInt32LE(zlib.crc32(data), 14);
-        local.writeUInt32LE(data.length, 18);
-        local.writeUInt32LE(data.length, 22);
-        local.writeUInt16LE(name.length, 26);
-        offsets.push(offset);
-        locals.push(local, name, data);
-        offset += 30 + name.length + data.length;
-    }
-    const centrals = [];
-    entries.forEach((entry, idx) => {
-        const name = Buffer.isBuffer(entry.name) ? entry.name : Buffer.from(entry.name, "utf-8");
-        const data = entry.data ?? Buffer.alloc(0);
-        const central = Buffer.alloc(46);
-        central.writeUInt32LE(0x02014b50, 0);
-        central.writeUInt16LE(entry.madeBy ?? 0, 4);
-        central.writeUInt16LE(10, 6);
-        central.writeUInt16LE(entry.flags ?? 0, 8);
-        central.writeUInt16LE(entry.method ?? 0, 10);
-        central.writeUInt32LE((zlib.crc32(data) ^ (entry.badCrc ? 1 : 0)) >>> 0, 16);
-        central.writeUInt32LE(entry.csize ?? data.length, 20);
-        central.writeUInt32LE(entry.usize ?? data.length, 24);
-        central.writeUInt16LE(name.length, 28);
-        central.writeUInt16LE(entry.disk ?? 0, 34);
-        central.writeUInt32LE(entry.attrs ?? 0, 38);
-        const local = entry.localOf !== undefined ? offsets[entry.localOf] : offsets[idx];
-        central.writeUInt32LE(entry.local ?? local, 42);
-        centrals.push(central, name);
-    });
-    const directory = Buffer.concat(centrals);
-    const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50, 0);
-    end.writeUInt16LE(entries.length, 8);
-    end.writeUInt16LE(entries.length, 10);
-    end.writeUInt32LE(directory.length, 12);
-    end.writeUInt32LE(offset, 16);
-    return Buffer.concat([...locals, directory, end]);
-}
 
 function refuses(buf, pattern) {
     assert.throws(
@@ -93,7 +40,7 @@ test("readCartFile reads what the writer writes, and the engine's fixture", () =
     const fixture = readCartFile(fs.readFileSync(FIXTURE));
     assert.deepEqual(
         fixture.map((entry) => entry.name),
-        ["assets/snd/é.txt", "cart.json", "main.js"],
+        ["assets/snd/é.txt", "cart.json", "main.js", "map.json"],
     );
 });
 
@@ -209,7 +156,10 @@ test("readCartFile refuses entries the engine refuses", () => {
         [{ ...text("a", "x"), flags: 0x1 }, /Encrypted/],
         [{ ...text("a", "x"), flags: 0x40 }, /Encrypted/],
         [{ ...text("a", "x"), flags: 0x2000 }, /Encrypted/],
-        [{ ...text("a", "x"), method: 8 }, /Compressed/],
+        [{ ...text("a", "x"), method: 12 }, /Unknown compression/],
+        [{ ...text("a", "x"), method: 8 }, /Damaged/],
+        [{ ...text("a", "x"), usize: 2 }, /Damaged/],
+        [{ name: "d/", packed: Buffer.from([3, 0]), method: 8 }, /Damaged/],
         [{ ...text("a", "x"), usize: 0xffffffff }, /Zip64/],
         [{ ...text("a", "x"), csize: 0xffffffff }, /Zip64/],
         [{ ...text("a", "x"), local: 0xffffffff }, /Zip64/],
@@ -328,6 +278,37 @@ test("readCartFile refuses clashing names", () => {
     assert.equal(read.length, 3);
 });
 
+test("readCartFile unpacks deflated entries, and only whole ones", () => {
+    const data = Buffer.from("hello hello hello hello");
+    const entry = deflated("a.txt", data);
+    const [read] = readCartFile(rawZip([entry]));
+    assert.deepEqual(read, { name: "a.txt", data, isDir: false });
+    assert.equal(readCartFile(rawZip([deflated("empty", Buffer.alloc(0))]))[0].data.length, 0);
+
+    const { packed } = entry;
+    const broken = [
+        { packed: packed.subarray(0, packed.length - 1) },
+        { packed: Buffer.concat([packed, Buffer.from([0])]) },
+        { packed: Buffer.alloc(0) },
+        { packed: Buffer.from([7, 0]) },
+        { usize: data.length - 1 },
+        { usize: data.length + 1 },
+        { usize: 0 },
+        { badCrc: true },
+    ];
+    for (const change of broken) refuses(rawZip([{ ...entry, ...change }]), /Damaged/);
+});
+
+test("readCartFile reads a cart file with a picture in front of it", () => {
+    const png = Buffer.from("\x89PNG\r\n\x1a\n and the rest of a picture", "latin1");
+    const buf = Buffer.concat([png, rawZip([text("cart.json", "{}")])]);
+    const end = buf.length - 22;
+    const cdOff = buf.readUInt32LE(end + 16) + png.length;
+    buf.writeUInt32LE(cdOff, end + 16);
+    buf.writeUInt32LE(png.length, cdOff + 42);
+    assert.equal(readCartFile(buf)[0].name, "cart.json");
+});
+
 test("readCartFile enforces the engine's limits", () => {
     const big = Buffer.alloc(32 * 1024 * 1024 + 1);
     refuses(rawZip([{ name: "big", data: big }]), /too large/);
@@ -335,6 +316,11 @@ test("readCartFile enforces the engine's limits", () => {
     const two = [0, 1].map((idx) => ({ name: `f${idx}`, data: full }));
     assert.equal(readCartFile(rawZip(two)).length, 2);
     refuses(rawZip([...two, text("one", "x")]), /too large unpacked/);
+    // What counts is the size unpacked, however small the file is
+    refuses(rawZip([deflated("big", big)]), /too large/);
+    const packed = [0, 1].map((idx) => deflated(`f${idx}`, full));
+    assert.equal(readCartFile(rawZip(packed)).length, 2);
+    refuses(rawZip([...packed, text("one", "x")]), /too large unpacked/);
 
     const many = Array.from({ length: 4097 }, (_, idx) => ({ name: `e${idx}` }));
     refuses(rawZip(many), /more than 4096/);

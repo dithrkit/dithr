@@ -16,10 +16,18 @@ const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4096;
 const MAX_NAME_BYTES = 255;
+// The most a finished cart file may take. The player does not check it: it keeps
+// games quick to download, and leaves room to raise it later.
+const MAX_PACKED_BYTES = 16 * 1024 * 1024;
 
-// Project files an open cart carries beside its runtime files, so it can be
-// unpacked into a project again
-const SOURCE_ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.json"];
+// Project files a cart with source carries beside its runtime files, so it can
+// be unpacked into a project again. Not the lock file: it is large, and
+// unpacking never trusts one.
+const SOURCE_ROOT_FILES = ["package.json", "tsconfig.json"];
+
+// How an entry is kept in the zip
+const METHOD_STORE = 0;
+const METHOD_DEFLATE = 8;
 
 // Default-ignorable code points: soft hyphen, combining grapheme joiner, Arabic
 // letter mark, Hangul fillers, Mongolian and zero-width/bidi/format controls,
@@ -84,18 +92,18 @@ function treeFiles(root, dir) {
 }
 
 /**
- * The files a cart file holds: the runtime files, and for an open cart the
+ * The files a cart file holds: the runtime files, and when asked for, the
  * project's source (src/) and package files too. Sorted, without the files a
  * cart file never holds.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ sealed?: boolean }} [options]
+ * @param {{ source?: boolean }} [options]
  * @returns {string[]}
  */
-function cartFileList(cartDir, { sealed = false } = {}) {
+function cartFileList(cartDir, { source = false } = {}) {
     const root = path.resolve(cartDir);
     const files = new Set(runtimeFiles(root));
-    if (!sealed) {
+    if (source) {
         for (const rel of treeFiles(root, path.join(root, "src"))) files.add(rel);
         for (const name of SOURCE_ROOT_FILES) {
             const full = path.join(root, name);
@@ -142,9 +150,10 @@ function checkEntries(entries) {
 }
 
 /**
- * Write entries as a zip archive of stored (uncompressed) entries, the cart
- * file format. The same entries always give the same bytes: times are fixed
- * at 1980-01-01 and entries are written in the order given.
+ * Write entries as a zip archive, the cart file format. Each entry is
+ * compressed, or stored as it is when that is no larger. The same entries give
+ * the same bytes with the same version of Node: times are fixed at 1980-01-01
+ * and entries are written in the order given.
  *
  * @param {{ name: string, data: Buffer }[]} entries
  * @returns {Buffer}
@@ -158,18 +167,23 @@ function writeZip(entries) {
     for (const { name, data } of entries) {
         const nameBytes = Buffer.from(name, "utf-8");
         const crc = zlib.crc32(data);
+        const deflated = zlib.deflateRawSync(data, { level: 9 });
+        const smaller = deflated.length < data.length;
+        const packed = smaller ? deflated : data;
+        const method = smaller ? METHOD_DEFLATE : METHOD_STORE;
+        const needed = smaller ? 20 : 10; // the zip version that can read it
         // Bit 11: the name is UTF-8
         const flags = /^[\x20-\x7e]*$/.test(name) ? 0 : 0x0800;
 
         const local = Buffer.alloc(30);
         local.writeUInt32LE(0x04034b50, 0);
-        local.writeUInt16LE(10, 4); // version needed: 1.0, stored
+        local.writeUInt16LE(needed, 4);
         local.writeUInt16LE(flags, 6);
-        local.writeUInt16LE(0, 8); // stored
+        local.writeUInt16LE(method, 8);
         local.writeUInt16LE(0, 10); // time 00:00
         local.writeUInt16LE(0x21, 12); // date 1980-01-01
         local.writeUInt32LE(crc, 14);
-        local.writeUInt32LE(data.length, 18);
+        local.writeUInt32LE(packed.length, 18);
         local.writeUInt32LE(data.length, 22);
         local.writeUInt16LE(nameBytes.length, 26);
         local.writeUInt16LE(0, 28);
@@ -177,13 +191,13 @@ function writeZip(entries) {
         const central = Buffer.alloc(46);
         central.writeUInt32LE(0x02014b50, 0);
         central.writeUInt16LE((3 << 8) | 20, 4); // made by Unix, zip 2.0
-        central.writeUInt16LE(10, 6);
+        central.writeUInt16LE(needed, 6);
         central.writeUInt16LE(flags, 8);
-        central.writeUInt16LE(0, 10);
+        central.writeUInt16LE(method, 10);
         central.writeUInt16LE(0, 12);
         central.writeUInt16LE(0x21, 14);
         central.writeUInt32LE(crc, 16);
-        central.writeUInt32LE(data.length, 20);
+        central.writeUInt32LE(packed.length, 20);
         central.writeUInt32LE(data.length, 24);
         central.writeUInt16LE(nameBytes.length, 28);
         central.writeUInt16LE(0, 30); // extra
@@ -193,9 +207,9 @@ function writeZip(entries) {
         central.writeUInt32LE((0o100644 << 16) >>> 0, 38); // a regular file, rw-r--r--
         central.writeUInt32LE(offset, 42);
 
-        locals.push(local, nameBytes, data);
+        locals.push(local, nameBytes, packed);
         centrals.push(central, nameBytes);
-        offset += 30 + nameBytes.length + data.length;
+        offset += 30 + nameBytes.length + packed.length;
     }
 
     const directory = Buffer.concat(centrals);
@@ -213,10 +227,10 @@ function writeZip(entries) {
 
 /**
  * Make a cart project's cart file: its exported cart.json and runtime files,
- * and unless sealed its source and package files.
+ * and when asked for, its source and package files.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ sealed?: boolean }} [options]
+ * @param {{ source?: boolean }} [options]
  * @returns {Buffer}
  */
 function writeCartFile(cartDir, options = {}) {
@@ -228,17 +242,31 @@ function writeCartFile(cartDir, options = {}) {
                 ? Buffer.from(exportedCartJson(root, options), "utf-8")
                 : fs.readFileSync(path.join(root, ...name.split("/"))),
     }));
-    return writeZip(entries);
+    const file = writeZip(entries);
+    if (file.length > MAX_PACKED_BYTES) {
+        const mib = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+        const largest = [...entries]
+            .sort((a, b) => b.data.length - a.data.length)
+            .slice(0, 3)
+            .map(({ name, data }) => `${name} (${mib(data.length)})`);
+        throw new Error(
+            `The cart file would take ${mib(file.length)}; the most is 16 MiB. ` +
+                `Its largest files, unpacked: ${largest.join(", ")}.`,
+        );
+    }
+    return file;
 }
 
 /**
  * A file name for a cart file from the cart's title: "My Game!" gives
- * "my-game.dithr"; a title with no letters or digits gives "cart.dithr".
+ * "my-game.dithr"; a title with no letters or digits gives "cart.dithr". With
+ * source it is "my-game-source.dithr", so neither export replaces the other.
  *
  * @param {unknown} title
+ * @param {{ source?: boolean }} [options]
  * @returns {string}
  */
-function cartFileName(title) {
+function cartFileName(title, { source = false } = {}) {
     const slug = String(typeof title === "string" ? title : "")
         .normalize("NFKD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -247,12 +275,14 @@ function cartFileName(title) {
         .replace(/^-+|-+$/g, "")
         .slice(0, 64)
         .replace(/-+$/, "");
-    return `${slug || "cart"}.dithr`;
+    return `${slug || "cart"}${source ? "-source" : ""}.dithr`;
 }
 
 module.exports = {
     isDeviceName,
     CART_FORMAT,
+    METHOD_DEFLATE,
+    METHOD_STORE,
     cartFileList,
     cartFileName,
     isExcluded,

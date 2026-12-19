@@ -741,7 +741,7 @@ test("writeDesktopArchive writes a tar.gz for Linux with the player at 0755", (t
     assert.deepEqual(cart, ["cart.json", "main.js"]);
 });
 
-test("writeDesktopArchive writes a zip for Windows and honours sealed", (t) => {
+test("writeDesktopArchive writes a zip for Windows, without the source", (t) => {
     const root = tempDir(t);
     const cartDir = makeProject(root);
     fs.mkdirSync(path.join(cartDir, "src"));
@@ -752,7 +752,7 @@ test("writeDesktopArchive writes a zip for Windows and honours sealed", (t) => {
         title: "Desk Top",
     });
     assert.equal(path.basename(plain.file), "desk-top-win32-x64.zip");
-    let entries = parseZip(fs.readFileSync(plain.file));
+    const entries = parseZip(fs.readFileSync(plain.file));
     assert.deepEqual(
         entries.map((e) => e.name),
         [
@@ -762,16 +762,9 @@ test("writeDesktopArchive writes a zip for Windows and honours sealed", (t) => {
         ],
     );
     assert.equal(entries[1].data.toString(), "MZ");
-    assert.ok(readCartFile(entries[2].data).some((e) => e.name === "src/main.ts"));
-
-    writeDesktopArchive(cartDir, out, target, Buffer.from("MZ"), {
-        title: "Desk Top",
-        sealed: true,
-    });
-    entries = parseZip(fs.readFileSync(plain.file));
-    const sealed = readCartFile(entries[2].data);
-    assert.ok(!sealed.some((e) => e.name === "src/main.ts"));
-    assert.equal(JSON.parse(sealed[0].data.toString()).sealed, true);
+    const cart = readCartFile(entries[2].data);
+    assert.ok(!cart.some((e) => e.name === "src/main.ts"));
+    assert.equal(JSON.parse(cart[0].data.toString()).sealed, true);
 });
 
 test(

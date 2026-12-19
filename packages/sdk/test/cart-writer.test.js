@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -15,8 +16,8 @@ const {
     writeZip,
 } = require("../lib/cart-writer.js");
 
-// The cart file the C tests read (tests/test_cart_zip.c): this writer must
-// still produce it byte for byte
+// The cart file the C tests read (tests/test_cart_zip.c), from this writer.
+// DITHR_WRITE_FIXTURE=1 writes it again.
 const FIXTURE = path.resolve(__dirname, "..", "..", "..", "tests", "fixtures", "sdk-cart.dithr");
 const FIXTURE_ENTRIES = [
     { name: "assets/snd/é.txt", data: Buffer.from("unicode\n") },
@@ -25,9 +26,11 @@ const FIXTURE_ENTRIES = [
         data: Buffer.from('{"title":"Fixture","code":"main.js","cartFormat":1}\n'),
     },
     { name: "main.js", data: Buffer.from("globalThis.fixture = 1;\n") },
+    // Compressed; the others are too small to gain from it
+    { name: "map.json", data: Buffer.from(`[${"0,1,2,".repeat(500)}0]\n`) },
 ];
 
-/** Read a stored zip the way the engine does, checking what the writer promises */
+/** Read a zip the way the engine does, checking what the writer promises */
 function readZip(buf) {
     const end = buf.length - 22;
     assert.equal(buf.readUInt32LE(end), 0x06054b50);
@@ -41,15 +44,22 @@ function readZip(buf) {
         assert.equal(buf.readUInt32LE(pos), 0x02014b50);
         const method = buf.readUInt16LE(pos + 10);
         const crc = buf.readUInt32LE(pos + 16);
-        const size = buf.readUInt32LE(pos + 20);
-        assert.equal(buf.readUInt32LE(pos + 24), size);
+        const csize = buf.readUInt32LE(pos + 20);
+        const usize = buf.readUInt32LE(pos + 24);
         const nameLen = buf.readUInt16LE(pos + 28);
         const local = buf.readUInt32LE(pos + 42);
         const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString("utf-8");
         assert.equal(buf.readUInt32LE(local), 0x04034b50);
         const dataOff = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-        const data = buf.subarray(dataOff, dataOff + size);
-        assert.equal(method, 0);
+        const packed = buf.subarray(dataOff, dataOff + csize);
+        const data = method === 8 ? zlib.inflateRawSync(packed) : packed;
+        assert.equal(data.length, usize);
+        // Stored only when compressing it gains nothing
+        if (method === 8) assert.ok(csize < usize);
+        else assert.equal(method, 0);
+        assert.equal(buf.readUInt16LE(local + 8), method);
+        assert.equal(buf.readUInt32LE(local + 18), csize);
+        assert.equal(buf.readUInt32LE(local + 22), usize);
         assert.equal(zlib.crc32(data), crc);
         entries.push({ name, data: Buffer.from(data) });
         pos += 46 + nameLen;
@@ -68,11 +78,14 @@ function makeProject(t, files) {
     return dir;
 }
 
-test("writeZip gives the fixture the C reader is tested on, byte for byte", () => {
+test("the C reader is tested on a cart file from this writer", () => {
     const written = writeZip(FIXTURE_ENTRIES);
     if (process.env.DITHR_WRITE_FIXTURE === "1") fs.writeFileSync(FIXTURE, written);
-    assert.deepEqual(written, fs.readFileSync(FIXTURE));
+    // Not byte for byte: another version of zlib may compress a little differently
+    assert.deepEqual(readZip(fs.readFileSync(FIXTURE)), FIXTURE_ENTRIES);
     assert.deepEqual(readZip(written), FIXTURE_ENTRIES);
+    assert.deepEqual(writeZip(FIXTURE_ENTRIES), written);
+    assert.ok(written.length < 1000, "the map is compressed");
     // Non-ASCII names are marked UTF-8
     assert.equal(written.readUInt16LE(6) & 0x0800, 0x0800);
 });
@@ -121,7 +134,25 @@ test("writeZip refuses what the engine would refuse, naming the file", () => {
     assert.doesNotThrow(() => writeZip([entry("ok.bin", 32 * 1024 * 1024)]));
 });
 
-test("cartFileList holds the runtime files, source and package files only", (t) => {
+test("writeCartFile refuses a cart file over 16 MiB, naming the largest files", (t) => {
+    const noise = (mib) => crypto.randomBytes(mib * 1024 * 1024);
+    const dir = makeProject(t, {
+        "cart.json": JSON.stringify({ title: "T", code: "main.js" }),
+        "main.js": "game",
+        "assets/big.png": noise(9),
+        "assets/small.png": noise(1),
+        "assets/long.wav": noise(7),
+    });
+    assert.throws(
+        () => writeCartFile(dir),
+        /would take 17\.0 MiB; the most is 16 MiB\. .*assets\/big\.png \(9\.0 MiB\), assets\/long\.wav/,
+    );
+    // What counts is the size compressed
+    fs.writeFileSync(path.join(dir, "assets", "big.png"), Buffer.alloc(9 * 1024 * 1024));
+    assert.ok(writeCartFile(dir).length < 9 * 1024 * 1024);
+});
+
+test("cartFileList holds the runtime files, and with source the source and package files", (t) => {
     const dir = makeProject(t, {
         "cart.json": JSON.stringify({
             title: "T",
@@ -147,12 +178,10 @@ test("cartFileList holds the runtime files, source and package files only", (t) 
     });
     fs.symlinkSync(path.join(dir, "notes.md"), path.join(dir, "src", "link.ts"));
 
-    assert.deepEqual(cartFileList(dir), [
-        "art/sheet.png",
-        "assets/music.json",
-        "cart.json",
-        "dist/main.js",
-        "package-lock.json",
+    const runtime = ["art/sheet.png", "assets/music.json", "cart.json", "dist/main.js"];
+    assert.deepEqual(cartFileList(dir), runtime);
+    assert.deepEqual(cartFileList(dir, { source: true }), [
+        ...runtime,
         "package.json",
         "src/lib/util.ts",
         "src/main.ts",
@@ -181,12 +210,13 @@ test("cartFileName makes a file name from the title", () => {
     assert.equal(cartFileName("../../etc/passwd"), "etc-passwd.dithr");
     assert.equal(cartFileName("!!!"), "cart.dithr");
     assert.equal(cartFileName(undefined), "cart.dithr");
+    assert.equal(cartFileName("My Game!", { source: true }), "my-game-source.dithr");
     assert.equal(cartFileName("a".repeat(100)), `${"a".repeat(64)}.dithr`);
 });
 
-test("a sealed cart file holds the runtime files only, and says it is sealed", (t) => {
+test("a cart file without its source says it is sealed, and one with it does not", (t) => {
     const dir = makeProject(t, {
-        "cart.json": JSON.stringify({ title: "T", code: "dist/main.js", sealed: true }),
+        "cart.json": JSON.stringify({ title: "T", code: "dist/main.js" }),
         "dist/main.js": "game",
         "src/main.ts": "source",
         "assets/a.png": "png",
@@ -194,20 +224,19 @@ test("a sealed cart file holds the runtime files only, and says it is sealed", (
         "tsconfig.json": "{}",
     });
 
-    assert.deepEqual(cartFileList(dir, { sealed: true }), [
-        "assets/a.png",
-        "cart.json",
-        "dist/main.js",
-    ]);
-    const sealedCart = readZip(writeCartFile(dir, { sealed: true }));
+    const sealedCart = readZip(writeCartFile(dir));
     assert.deepEqual(
         sealedCart.map((e) => e.name),
         ["assets/a.png", "cart.json", "dist/main.js"],
     );
     assert.equal(JSON.parse(sealedCart[1].data.toString("utf-8")).sealed, true);
 
-    // An open export never says it is sealed, whatever the project's cart.json says
-    const open = readZip(writeCartFile(dir));
+    // Whatever the project's cart.json says
+    fs.writeFileSync(
+        path.join(dir, "cart.json"),
+        JSON.stringify({ title: "T", code: "dist/main.js", sealed: true }),
+    );
+    const open = readZip(writeCartFile(dir, { source: true }));
     assert.ok(open.some((e) => e.name === "src/main.ts"));
     const openCart = JSON.parse(open.find((e) => e.name === "cart.json").data.toString("utf-8"));
     assert.equal(openCart.sealed, undefined);

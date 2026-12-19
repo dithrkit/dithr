@@ -30,10 +30,10 @@ function otherCartFiles(out, keep) {
  * @param {string} cartDir  Directory containing cart.json
  * @param {string} out  The export's folder
  * @param {string} binary  The player to copy
- * @param {{ title?: unknown, sealed?: boolean }} [options]
+ * @param {{ title?: unknown }} [options]
  * @returns {{ binaryName: string, cartName: string }}
  */
-function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}) {
+function writeDesktopExport(cartDir, out, binary, { title } = {}) {
     const cartName = cartFileName(title);
     checkOutDir(cartDir, out);
     const others = otherCartFiles(out, cartName);
@@ -44,7 +44,7 @@ function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}
         );
     }
     // Check and write the whole cart before anything in out changes
-    const data = writeCartFile(cartDir, { sealed });
+    const data = writeCartFile(cartDir);
 
     prepareOutDir(cartDir, out);
     const binaryName = path.basename(binary);
@@ -64,17 +64,17 @@ function writeDesktopExport(cartDir, out, binary, { title, sealed = false } = {}
  * @param {string} out  The export's folder
  * @param {{ key: string, binaryName: string, zip: boolean }} target
  * @param {Buffer} binary  The target's player
- * @param {{ title?: unknown, sealed?: boolean }} [options]
+ * @param {{ title?: unknown }} [options]
  * @returns {{ file: string, folder: string, binaryName: string, cartName: string }}
  */
-function writeDesktopArchive(cartDir, out, target, binary, { title, sealed = false } = {}) {
+function writeDesktopArchive(cartDir, out, target, binary, { title } = {}) {
     const cartName = cartFileName(title);
     const stem = cartName.slice(0, -".dithr".length);
     const folder = `${stem}-${target.key}`;
     const file = path.join(out, `${folder}${target.zip ? ".zip" : ".tar.gz"}`);
     checkOutDir(cartDir, out);
     // Check and write the whole cart before anything in out changes
-    const data = writeCartFile(cartDir, { sealed });
+    const data = writeCartFile(cartDir);
     const entries = [
         { name: `${folder}/`, mode: 0o755 },
         { name: `${folder}/${target.binaryName}`, data: binary, mode: 0o755 },

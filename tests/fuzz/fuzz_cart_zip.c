@@ -4,7 +4,7 @@
  *
  * Opens arbitrary bytes as a cart file with small limits, and for an archive
  * it accepts, reads every entry and lists every folder. Each entry read must
- * stay within the input and within the limits.
+ * stay within the limits.
  */
 
 #include "cart_zip.h"
@@ -45,7 +45,7 @@ static void prv_check(const uint8_t *data, size_t size, const dtr_cart_zip_limit
         }
         entry = dtr_cart_zip_load(zip, name, &len);
         if (entry != NULL) {
-            if (is_dir || len > limits.max_file || len > size) {
+            if (is_dir || len > limits.max_file) {
                 abort();
             }
             total += len;

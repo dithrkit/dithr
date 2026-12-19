@@ -141,7 +141,7 @@ my-game/
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                      |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                       |
 | `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused        |
-| `sealed`                 | bool   | —            | Written by `dithrkit export --sealed`: no source; never edited           |
+| `sealed`                 | bool   | —            | Written by an export without its source: it plays, and is never edited   |
 
 ### Limits
 
@@ -440,16 +440,22 @@ length, or with any other character, is skipped, and the flags stay clear.
 A cart file is the whole cart in one file, for sharing and running:
 `dithr game.dithr` and `dithr-dev game.dithr` run it as they run a folder.
 
-- **It is a zip archive** whose entries are stored, not compressed. Its paths
-  are the project folder's, with `cart.json` at the top. Any zip tool can open
-  one.
+- **It is a zip archive** whose entries are compressed with deflate, or stored
+  as they are when that is no larger. Its paths are the project folder's, with
+  `cart.json` at the top. Any zip tool can open one. Older players refuse a
+  compressed cart, with a message to export it again.
 - **The player checks the whole file before running it.** It refuses
-  compressed or encrypted entries, entries that overlap or lie outside the
-  file, duplicate names (also names that differ only in case), a file and a
-  folder of one name, a folder spelt two ways (`A/` and `a/`), names with
+  encrypted entries, other kinds of compression, entries that overlap or lie
+  outside the file, duplicate names (also names that differ only in case), a file
+  and a folder of one name, a folder spelt two ways (`A/` and `a/`), names with
   `..`, `\`, `:`, a leading `/` or control characters, symbolic links, Zip64,
-  and a cart over its limits: 32 MiB a file, 64 MiB in all and 4096 entries. An
-  entry whose data doesn't match its CRC-32 is refused when it is read.
+  and a cart over its limits: 32 MiB a file and 64 MiB in all, both unpacked,
+  and 4096 entries. An entry that doesn't unpack to the size it gives, or whose
+  data doesn't match its CRC-32, is refused when it is read.
+- **An export is at most 16 MiB.** `dithrkit export` refuses to write a larger
+  cart file and names its largest files. The player doesn't check this.
+- **Something can come before the zip**, as a zip is read from its end. The
+  offsets in it count from the start of the file.
 - **Names match exactly**, as on Linux and the web: `Sheet.png` doesn't name
   `sheet.png`.
 - **`cartFormat`** in its `cart.json` is the format version, a whole number. A
@@ -460,13 +466,13 @@ A cart file is the whole cart in one file, for sharing and running:
   kept in the save folder, not in the cart.
 - **It is a finished cart:** it isn't watched for changes, `dithr-dev`'s
   reload keys (F4, F5, F6) do nothing, and the editor opens project folders
-  only. `dithrkit unpack game.dithr` makes a project folder from an open cart
-  file, and refuses one that holds dot files, `node_modules/` or `build/`,
-  naming the entry, or a destination that is a symbolic link; a sealed cart (`"sealed": true`) is never unpacked or opened in the
-  editor, from a cart file or a folder, though it still plays.
-
-A cart re-zipped with compression is refused, with a message saying to export
-it again.
+  only. `dithrkit unpack game.dithr` makes a project folder from a cart file
+  with its source, and refuses one that holds dot files, `node_modules/` or
+  `build/`, naming the entry, or a destination that is a symbolic link.
+- **Most carts come without their source.** Their `cart.json` has
+  `"sealed": true`: they play, but are never unpacked or opened in the editor,
+  from a cart file or a folder. `dithrkit export --cart --source` makes one with
+  its source.
 
 ## The folder is the sandbox
 

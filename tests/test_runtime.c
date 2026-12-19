@@ -518,6 +518,43 @@ static void test_eval_export_detected_as_module(void)
     DTR_PASS();
 }
 
+// An export's code is minified: `export{...}` follows the rest on the same line
+static void test_eval_minified_module(void)
+{
+    dtr_runtime_t *rt;
+    const char    *code = "function n(){globalThis.__min=5}export{n as _init};\n";
+
+    rt = prv_make_rt();
+    DTR_ASSERT(dtr_runtime_eval(rt, code, strlen(code), "<test>"));
+    DTR_ASSERT(!rt->error_active);
+    DTR_ASSERT(dtr_runtime_call(rt, rt->atom_init));
+    DTR_ASSERT_EQ_INT(prv_read_global_int(rt, "__min"), 5);
+    dtr_runtime_destroy(rt);
+    DTR_PASS();
+}
+
+// Text that looks like an export does not make a script a module, which would
+// keep its functions from being found
+static void test_eval_script_with_module_text(void)
+{
+    static const char *const scripts[] = {
+        "var help='buy;export goods';\nfunction _init(){globalThis.__txt=1}",
+        "var a=1; // was: b();import x\nfunction _init(){globalThis.__txt=1}",
+        "var t=`a{b}export {c}`;function _init(){globalThis.__txt=1}",
+    };
+
+    for (size_t idx = 0; idx < sizeof(scripts) / sizeof(scripts[0]); ++idx) {
+        dtr_runtime_t *rt = prv_make_rt();
+
+        DTR_ASSERT(dtr_runtime_eval(rt, scripts[idx], strlen(scripts[idx]), "<test>"));
+        DTR_ASSERT(!rt->error_active);
+        DTR_ASSERT(dtr_runtime_call(rt, rt->atom_init));
+        DTR_ASSERT_EQ_INT(prv_read_global_int(rt, "__txt"), 1);
+        dtr_runtime_destroy(rt);
+    }
+    DTR_PASS();
+}
+
 static void test_eval_import_keyword_not_module(void)
 {
     dtr_runtime_t *rt;
@@ -832,6 +869,8 @@ int main(int argc, char *argv[])
 
     // Module detection + eval
     DTR_RUN_TEST(test_eval_export_detected_as_module);
+    DTR_RUN_TEST(test_eval_minified_module);
+    DTR_RUN_TEST(test_eval_script_with_module_text);
     DTR_RUN_TEST(test_eval_import_keyword_not_module);
     DTR_RUN_TEST(test_eval_no_module_keywords);
     DTR_RUN_TEST(test_eval_comment_then_export);

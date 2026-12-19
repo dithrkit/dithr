@@ -150,7 +150,7 @@ This creates `web/shell.html` and configures it in `cart.json`.
 | `npx dithrkit dev`    | Open the editor; play beside it with hot reload                       |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
 | `npx dithrkit serve`  | Serve an existing web export in the browser                           |
-| `npx dithrkit unpack` | Make a project folder from a `.dithr` cart file                       |
+| `npx dithrkit unpack` | Make a project folder from a cart with its source                     |
 | `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
 
 ## Building from Source

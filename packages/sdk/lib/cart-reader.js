@@ -2,7 +2,7 @@
 
 const zlib = require("node:zlib");
 const { foldName } = require("./cart-files.js");
-const { nameProblem } = require("./cart-writer.js");
+const { METHOD_DEFLATE, METHOD_STORE, nameProblem } = require("./cart-writer.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
@@ -41,8 +41,28 @@ function findEnd(buf) {
 }
 
 /**
+ * What deflated data unpacks to, or null unless it is exactly `size` bytes
+ * and the data ends with them.
+ *
+ * @param {Buffer} packed
+ * @param {number} size
+ */
+function inflate(packed, size) {
+    try {
+        // Stops past the size, so a small entry can't unpack to a huge one
+        const { buffer, engine } = zlib.inflateRawSync(packed, {
+            maxOutputLength: Math.max(1, size),
+            info: true,
+        });
+        return buffer.length === size && engine.bytesWritten === packed.length ? buffer : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Read a cart file, checking it as the engine does (src/cart_zip.c) before
- * anything in it is used: stored entries only, nothing encrypted, nothing
+ * anything in it is used: entries stored or deflated, nothing encrypted, nothing
  * overlapping or outside the file, no duplicate or unsafe names, no file
  * and folder of one name, no symbolic links, no Zip64, and within the limits.
  *
@@ -101,9 +121,15 @@ function readCartFile(buf) {
         if (csize === 0xffffffff || usize === 0xffffffff || local === 0xffffffff) {
             fail("Zip64 cart files are not supported.");
         }
-        if (method !== 0) fail(`Compressed entry ${shown}: export the cart again.`);
-        if (csize !== usize || disk !== 0 || (isDir && usize !== 0))
+        if (method !== METHOD_STORE && method !== METHOD_DEFLATE)
+            fail(`Unknown compression in ${shown}: export the cart again.`);
+        if (
+            (method === METHOD_STORE && csize !== usize) ||
+            disk !== 0 ||
+            (isDir && (usize !== 0 || csize !== 0))
+        ) {
             fail(`Damaged entry: ${shown}.`);
+        }
         if (madeBy >> 8 === 3 && ((attrs >>> 16) & 0xf000) === 0xa000)
             fail(`Symbolic link: ${shown}.`);
 
@@ -111,10 +137,10 @@ function readCartFile(buf) {
             fail(`Damaged entry: ${shown}.`);
         const dataOff = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
         if (
-            buf.readUInt16LE(local + 8) !== 0 ||
+            buf.readUInt16LE(local + 8) !== method ||
             (buf.readUInt16LE(local + 6) & FLAGS_ENCRYPTED) !== 0 ||
             buf.readUInt16LE(local + 26) !== nameLen ||
-            dataOff + usize > cdOff ||
+            dataOff + csize > cdOff ||
             !buf.subarray(local + 30, local + 30 + nameLen).equals(nameBytes)
         ) {
             fail(`Damaged entry: ${shown}.`);
@@ -123,9 +149,10 @@ function readCartFile(buf) {
         total += usize;
         if (total > MAX_TOTAL_BYTES) fail("The cart file is too large unpacked.");
 
-        const data = buf.subarray(dataOff, dataOff + usize);
-        if (zlib.crc32(data) !== crc) fail(`Damaged entry: ${shown}.`);
-        entries.push({ name, data, isDir, start: local, end: dataOff + usize });
+        const packed = buf.subarray(dataOff, dataOff + csize);
+        const data = method === METHOD_DEFLATE && !isDir ? inflate(packed, usize) : packed;
+        if (data === null || zlib.crc32(data) !== crc) fail(`Damaged entry: ${shown}.`);
+        entries.push({ name, data, isDir, start: local, end: dataOff + csize });
         pos = recEnd;
     }
     if (pos !== end) fail("The cart file is damaged.");

@@ -55,16 +55,16 @@ const PROJECT = {
 
 test("unpack makes a project from an exported cart file", (t) => {
     const project = makeCart(t, PROJECT);
-    let result = run(project, "export", "--cart");
+    let result = run(project, "export", "--cart", "--source");
     assert.equal(result.status, 0, result.stderr);
 
     const work = tempDir(t, "dithr-unpack-out-");
-    const cartFile = path.join(project, "build", "round-trip.dithr");
+    const cartFile = path.join(project, "build", "round-trip-source.dithr");
     result = run(work, "unpack", cartFile);
     assert.equal(result.status, 0, result.stderr);
     // The default folder is named for the file, here
-    const out = path.join(work, "round-trip");
-    assert.match(result.stdout, /Unpacked \d+ files into round-trip\//);
+    const out = path.join(work, "round-trip-source");
+    assert.match(result.stdout, /Unpacked \d+ files into round-trip-source\//);
     assert.match(result.stdout, /read package\.json/);
     assert.match(result.stdout, /dithrkit dev/);
     assert.ok(fs.statSync(path.join(out, ".dithr")).isDirectory());
@@ -87,10 +87,10 @@ test("unpack makes a project from an exported cart file", (t) => {
     assert.equal(JSON.parse(files["cart.json"]).cartFormat, 1);
 
     // The project builds and exports again, to the same files
-    result = run(out, "export", "--cart");
+    result = run(out, "export", "--cart", "--source");
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(
-        fs.readFileSync(path.join(out, "build", "round-trip.dithr")),
+        fs.readFileSync(path.join(out, "build", "round-trip-source.dithr")),
         fs.readFileSync(cartFile),
     );
 });
@@ -128,11 +128,11 @@ test("unpack writes into a named folder that is new or empty", (t) => {
     assert.match(result.stderr, /is not empty/);
 });
 
-test("unpack refuses sealed carts, newer formats and broken files, writing nothing", (t) => {
+test("unpack refuses carts without their source, newer formats and broken files, writing nothing", (t) => {
     const work = tempDir(t, "dithr-unpack-refuse-");
     const cases = [
-        ['{"code":"main.js","cartFormat":1,"sealed":true}', /sealed/],
-        ['{"code":"main.js","sealed":1}', /sealed/],
+        ['{"code":"main.js","cartFormat":1,"sealed":true}', /without its source/],
+        ['{"code":"main.js","sealed":1}', /without its source/],
         ['{"code":"main.js","cartFormat":2}', /newer dithrkit/],
         ['{"code":"main.js","cartFormat":-1}', /newer dithrkit/],
         ['{"code":"main.js","cartFormat":"1"}', /newer dithrkit/],

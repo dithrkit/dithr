@@ -1,6 +1,6 @@
 /**
  * \file            cart_zip.c
- * \brief           Reading a cart file: a zip archive of uncompressed entries
+ * \brief           Reading a cart file: a zip archive
  *
  * The reader trusts nothing in the file. It finds the end record, walks the
  * central directory, and checks every entry and its local header before the
@@ -11,6 +11,7 @@
 #include "cart_zip.h"
 
 #include "console.h"
+#include "inflate.h"
 
 #define ZIP_EOCD_SIG     0x06054B50u
 #define ZIP_EOCD64_LOC   0x07064B50u
@@ -25,15 +26,20 @@
 #define ZIP_HOST_UNIX       3u
 #define ZIP_UNIX_TYPE_MASK  0xF000u
 #define ZIP_UNIX_SYMLINK    0xA000u
+// How an entry is kept: as it is, or compressed
+#define ZIP_METHOD_STORE   0u
+#define ZIP_METHOD_DEFLATE 8u
 
 typedef struct prv_entry {
     const char *name; // without a folder's trailing '/'
     uint32_t    data_off;
-    uint32_t    size;
+    uint32_t    packed; // bytes in the file
+    uint32_t    size;   // bytes unpacked
     uint32_t    crc;
     uint32_t    start; // local header, for the overlap check
     uint32_t    end;   // just past the data
     bool        is_dir;
+    bool        deflated;
 } prv_entry_t;
 
 struct dtr_cart_zip {
@@ -239,11 +245,11 @@ static bool prv_read_entry(const uint8_t *data,
         prv_why(why, why_size, "Zip64 entries are not supported", shown);
         return false;
     }
-    if (method != 0) {
-        prv_why(why, why_size, "Compressed entry (export the cart again)", shown);
+    if (method != ZIP_METHOD_STORE && method != ZIP_METHOD_DEFLATE) {
+        prv_why(why, why_size, "Unknown compression (export the cart again)", shown);
         return false;
     }
-    if (csize != usize || disk != 0) {
+    if ((method == ZIP_METHOD_STORE && csize != usize) || disk != 0) {
         prv_why(why, why_size, "Damaged entry", shown);
         return false;
     }
@@ -260,9 +266,9 @@ static bool prv_read_entry(const uint8_t *data,
     }
     lhdr     = data + local;
     data_off = (uint64_t)local + ZIP_LOCAL_SIZE + prv_u16(lhdr + 26) + prv_u16(lhdr + 28);
-    if (prv_u32(lhdr) != ZIP_LOCAL_SIG || prv_u16(lhdr + 8) != 0 ||
+    if (prv_u32(lhdr) != ZIP_LOCAL_SIG || prv_u16(lhdr + 8) != method ||
         (prv_u16(lhdr + 6) & ZIP_FLAGS_ENCRYPTED) != 0 || prv_u16(lhdr + 26) != nlen ||
-        data_off + usize > cd_off || SDL_memcmp(lhdr + ZIP_LOCAL_SIZE, name, (size_t)nlen) != 0) {
+        data_off + csize > cd_off || SDL_memcmp(lhdr + ZIP_LOCAL_SIZE, name, (size_t)nlen) != 0) {
         prv_why(why, why_size, "Damaged entry", shown);
         return false;
     }
@@ -270,7 +276,7 @@ static bool prv_read_entry(const uint8_t *data,
     entry->is_dir = name[nlen - 1] == '/';
     if (entry->is_dir) {
         --nlen;
-        if (usize != 0) {
+        if (usize != 0 || csize != 0) {
             prv_why(why, why_size, "Damaged entry", shown);
             return false;
         }
@@ -279,10 +285,12 @@ static bool prv_read_entry(const uint8_t *data,
     name_out[nlen]  = '\0';
     entry->name     = name_out;
     entry->data_off = (uint32_t)data_off;
+    entry->packed   = csize;
     entry->size     = usize;
+    entry->deflated = method == ZIP_METHOD_DEFLATE;
     entry->crc      = crc;
     entry->start    = local;
-    entry->end      = (uint32_t)(data_off + usize);
+    entry->end      = (uint32_t)(data_off + csize);
     return true;
 }
 
@@ -595,6 +603,7 @@ void *dtr_cart_zip_load(const dtr_cart_zip_t *zip, const char *name, size_t *siz
 {
     const prv_entry_t *entry;
     uint8_t           *out;
+    bool               good;
 
     if (size != NULL) {
         *size = 0;
@@ -606,15 +615,22 @@ void *dtr_cart_zip_load(const dtr_cart_zip_t *zip, const char *name, size_t *siz
     if (entry == NULL || entry->is_dir) {
         return NULL;
     }
-    if (prv_crc32(zip->data + entry->data_off, entry->size) != entry->crc) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Damaged entry in the cart file: %s", name);
-        return NULL;
-    }
+    // The size it says it has was checked against the limits when the file was opened
     out = (uint8_t *)SDL_malloc((size_t)entry->size + 1);
     if (out == NULL) {
         return NULL;
     }
-    SDL_memcpy(out, zip->data + entry->data_off, entry->size);
+    good = true;
+    if (entry->deflated) {
+        good = dtr_inflate(zip->data + entry->data_off, entry->packed, out, entry->size);
+    } else {
+        SDL_memcpy(out, zip->data + entry->data_off, entry->size);
+    }
+    if (!good || prv_crc32(out, entry->size) != entry->crc) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Damaged entry in the cart file: %s", name);
+        SDL_free(out);
+        return NULL;
+    }
     out[entry->size] = 0;
     if (size != NULL) {
         *size = entry->size;

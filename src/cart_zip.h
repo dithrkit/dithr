@@ -1,9 +1,9 @@
 /**
  * \file            cart_zip.h
- * \brief           Reading a cart file: a zip archive of uncompressed entries
+ * \brief           Reading a cart file: a zip archive, its entries stored or deflated
  *
  * The whole archive is checked when it is opened, before any entry is read.
- * It is refused if it has compressed or encrypted entries, entries that
+ * It is refused if it has encrypted entries or ones compressed another way, entries that
  * overlap or lie outside the file, duplicate names, unsafe names, symbolic
  * links, Zip64 records, or more than the limits allow.
  */
@@ -28,8 +28,8 @@ typedef struct dtr_cart_zip dtr_cart_zip_t;
  * \brief           What an archive may hold
  */
 typedef struct dtr_cart_zip_limits {
-    uint32_t max_file;    /**< Bytes in one entry */
-    uint32_t max_total;   /**< Bytes in all entries together */
+    uint32_t max_file;    /**< Bytes in one entry, unpacked */
+    uint32_t max_total;   /**< Bytes in all entries together, unpacked */
     uint32_t max_entries; /**< Entries, folders included */
 } dtr_cart_zip_limits_t;
 
@@ -71,7 +71,7 @@ void dtr_cart_zip_close(dtr_cart_zip_t *zip);
 bool dtr_cart_zip_name_ok(const char *name, size_t len);
 
 /**
- * \brief           Read one file entry whole, checking its CRC-32
+ * \brief           Read one file entry whole, unpacking it and checking its CRC-32
  *
  * Like SDL_LoadFile, the data has a zero byte after it and is freed with
  * SDL_free.

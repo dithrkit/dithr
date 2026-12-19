@@ -214,15 +214,14 @@ test("a created project keeps its package.json through export and unpack, withou
     const project = path.join(work, "game");
     fs.writeFileSync(path.join(project, "package-lock.json"), SWAP_LOCK);
     const original = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf-8"));
-    assert.equal(dithrkit(project, "export", "--cart").status, 0);
+    assert.equal(dithrkit(project, "export", "--cart", "--source").status, 0);
     const out = path.join(work, "out");
-    const result = dithrkit(work, "unpack", path.join(project, "build", "game.dithr"), out);
+    const result = dithrkit(work, "unpack", path.join(project, "build", "game-source.dithr"), out);
     assert.equal(result.status, 0, result.stderr);
     const unpacked = fs.readFileSync(path.join(out, "package.json"), "utf-8");
     assert.deepEqual(JSON.parse(unpacked), { ...original, gypfile: false });
     assert.ok(!fs.existsSync(path.join(out, "package-lock.json")));
     assert.ok(fs.existsSync(path.join(out, "src", "main.ts")));
-    assert.ok(result.stdout.includes("package-lock.json left out"));
     assert.ok(!result.stdout.includes("package.json: left out"));
 });
 

@@ -12,7 +12,8 @@ const test = require("node:test");
 
 const { hasBinary } = require("../lib/binary.js");
 const { buildSync, detectBuild } = require("../lib/build-helper.js");
-const { cartFileList, writeCartFile } = require("../lib/cart-writer.js");
+const { readCartFile } = require("../lib/cart-reader.js");
+const { cartFileList } = require("../lib/cart-writer.js");
 const { exportedCartJson, isRuntimeFile, runtimeFiles } = require("../lib/cart-files.js");
 const { findTsc } = require("../lib/dev-messages.js");
 const { rawZip } = require("./raw-zip.js");
@@ -296,15 +297,17 @@ test("a file beside cart.json that cart.json does not name is not exported", (t)
     for (const stray of ["credentials.json", "notes.txt", "extra.png", "save.hex", ".DS_Store"]) {
         assert.ok(!result.stdout.includes(stray), stray);
     }
-    const cart = fs.readFileSync(path.join(project, "build", "strays.dithr")).toString("latin1");
-    assert.doesNotMatch(cart, /hunter2/);
-    assert.deepEqual(cartFileList(project, { sealed: true }), [
+    assert.deepEqual(cartFileList(project), [
         "assets/music/song.json",
         "cart.json",
         "dist/main.js",
         "palette.hex",
     ]);
-    assert.ok(writeCartFile(project, { sealed: true }).length > 0);
+    const cart = readCartFile(fs.readFileSync(path.join(project, "build", "strays.dithr")));
+    assert.deepEqual(
+        cart.map((entry) => entry.name),
+        cartFileList(project),
+    );
 });
 
 test("the exported cart.json drops buildCommand as well as editor", (t) => {

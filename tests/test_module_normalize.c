@@ -217,6 +217,40 @@ static void test_is_module_after_block_comment(void)
     DTR_PASS();
 }
 
+// As esbuild writes it with --minify: on one line, with no spaces
+static void test_is_module_minified(void)
+{
+    static const char *const inside[] = {
+        "function a(){}export{a as _draw};",
+        "var a=1;export{a};",
+        "var a=1;export*from\"x\";",
+        "var a=1;import*as b from'x';",
+    };
+    static const char *const starts[] = {
+        "import{a}from\"x\";a()",
+        "import\"x\";",
+        "export{a};",
+    };
+    static const char *const scripts[] = {
+        "var a=1;import(\"x\")",
+        "var a={};exported={b:1};",
+        "var a={};a.export={};",
+        "var a=1;export",
+    };
+
+    for (size_t idx = 0; idx < sizeof(inside) / sizeof(inside[0]); ++idx) {
+        DTR_ASSERT(prv_may_be_module(inside[idx], strlen(inside[idx])));
+    }
+    for (size_t idx = 0; idx < sizeof(starts) / sizeof(starts[0]); ++idx) {
+        DTR_ASSERT(prv_code_is_module(starts[idx], strlen(starts[idx])));
+    }
+    for (size_t idx = 0; idx < sizeof(scripts) / sizeof(scripts[0]); ++idx) {
+        DTR_ASSERT(!prv_code_is_module(scripts[idx], strlen(scripts[idx])));
+        DTR_ASSERT(!prv_may_be_module(scripts[idx], strlen(scripts[idx])));
+    }
+    DTR_PASS();
+}
+
 static void test_is_not_module_importmap(void)
 {
     // "importmap" starts with "import" but no space after 7 chars
@@ -277,6 +311,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_is_not_module_empty);
     DTR_RUN_TEST(test_is_module_after_line_comment);
     DTR_RUN_TEST(test_is_module_after_block_comment);
+    DTR_RUN_TEST(test_is_module_minified);
     DTR_RUN_TEST(test_is_not_module_importmap);
 
     DTR_RUN_TEST(test_normalize_collapses_inner_dot_dot);

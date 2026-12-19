@@ -1,6 +1,6 @@
 # Exports and limits: design and order of work
 
-Status: **in progress.** Agreed in December 2026. It changes two decisions of
+Status: **done.** Agreed in December 2026. It changes two decisions of
 [milestone 3](milestone-3-design.md): a cart file's entries are compressed, and
 an export leaves the source out unless it is asked for.
 

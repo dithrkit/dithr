@@ -1032,8 +1032,13 @@ A cart run from a cart file (`.dithr`) has `cart->archive` set
 (`dtr_cart_fs_entry_name`), and writes are refused (`dtr_cart_fs_is_archive`).
 `cart_zip.c` reads the whole file into memory and checks every entry, its local
 header and the caps before the cart runs, so a check made at open still holds
-when an entry is read later. Module bytecode isn't cached for cart files (the
-cache is keyed by a path and time on disk), and cart files aren't watched.
+when an entry is read later. An entry is unpacked when it is read, by the
+project's own decompressor (`inflate.c`), into exactly the size that was checked:
+data that unpacks to more or less is refused. It accepts and refuses what zlib
+does, as the SDK reads carts with zlib, and a test compares the two.
+
+Module bytecode isn't cached for cart files (the cache is keyed by a path and
+time on disk), and cart files aren't watched.
 
 `cart.json` itself is opened by path, or read from the cart file, before there
 is a cart to read from.
@@ -1086,7 +1091,8 @@ src/
 ├── ui_text.c/h         Keyboard editing of one line of text
 ├── cart.c/h            Cart loading and persistence
 ├── cart_fs.c/h         Reading a cart's files: the path rule and size limit
-├── cart_zip.c/h        Reading a cart file (.dithr): a zip of stored entries
+├── cart_zip.c/h        Reading a cart file (.dithr): a zip archive
+├── inflate.c/h         Decompressing its entries (deflate)
 ├── cart_import.c/h     Sprite sheet image loading (PNG)
 ├── map_json.c/h        Reading and writing map.json, its tiles outside the JS heap
 ├── synth_json.c/h      sfx.json and music.json loaders

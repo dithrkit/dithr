@@ -72,7 +72,10 @@ if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
 }
 // As the engine reads it: any true-ish value seals the cart
 if (cart.sealed) {
-    stop(`Cannot unpack ${cartFile}: it is sealed. Its author left out the source; it only plays.`);
+    stop(
+        `Cannot unpack ${cartFile}: it was exported without its source, so it only plays. ` +
+            "Its author can share one that unpacks with `dithrkit export --cart --source`.",
+    );
 }
 const format = cart.cartFormat ?? 0;
 if (!Number.isInteger(format) || format < 0 || format > CART_FORMAT) {

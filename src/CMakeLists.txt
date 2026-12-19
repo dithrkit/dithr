@@ -19,6 +19,7 @@ set(DITHR_CORE_SOURCES
     cart_fs.c
     cart_import.c
     cart_zip.c
+    inflate.c
     map_json.c
     json_read.c
     synth_json.c

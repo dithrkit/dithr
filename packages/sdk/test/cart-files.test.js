@@ -180,7 +180,10 @@ test("exportedCartJson leaves out the editor section and adds cartFormat", (t) =
         code: "main.js",
         web: { toolbar: false },
         cartFormat: CART_FORMAT,
+        sealed: true,
     });
+    // With its source, the cart can be unpacked and edited
+    assert.equal(JSON.parse(exportedCartJson(dir, { source: true })).sealed, undefined);
     assert.equal(CART_FORMAT, 1);
     assert.ok(exported.endsWith("\n"));
 });

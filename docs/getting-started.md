@@ -294,14 +294,19 @@ npx dithrkit export --cart
 ```
 
 Writes the whole cart as one file, `build/<title>.dithr`, which anyone with
-dithr can run with `dithr game.dithr`. It holds your source too, so others can
-learn from it. To share it without the source, add `--sealed`: the code is
-minified and the editor won't open it. See
+dithr can run with `dithr game.dithr`. It is compressed, and doesn't hold your
+source: the code in it is minified and the editor won't open it. See
 [Cart files](cart-format.md#cart-files-dithr).
 
-To work on someone's open cart file, make a project from it with
-`npx dithrkit unpack game.dithr`, then read its `package.json` before running
-`npm install`.
+To share the project itself, so others can learn from it, add `--source`:
+
+```bash
+npx dithrkit export --cart --source
+```
+
+This writes `build/<title>-source.dithr`. To work on one, make a project from it
+with `npx dithrkit unpack game-source.dithr`, then read its `package.json` before
+running `npm install`.
 
 ### Web (browser)
 
@@ -364,7 +369,7 @@ first time and cached.
 | `npx dithrkit run`    | Build and run natively                                                |
 | `npx dithrkit dev`    | Open the editor; play with hot reload on save                         |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
-| `npx dithrkit unpack` | Make a project folder from a `.dithr` cart file                       |
+| `npx dithrkit unpack` | Make a project folder from a cart with its source                     |
 | `npx dithrkit serve`  | Serve an existing web export in the browser                           |
 | `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
 

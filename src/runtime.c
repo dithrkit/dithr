@@ -449,11 +449,26 @@ static JSModuleDef *prv_module_loader(JSContext *ctx, const char *module_name, v
 }
 
 /**
+ * \brief           Whether a statement that only a module can have starts here
+ *
+ * That is `import` or `export` with what can follow it: a space, or with no
+ * space, as minified code has it, `{`, `*` or a quote. `import(` is a call,
+ * which any script can make.
+ */
+static bool prv_is_module_statement(const char *ptr, const char *end)
+{
+    if (end - ptr < 7 || (memcmp(ptr, "import", 6) != 0 && memcmp(ptr, "export", 6) != 0)) {
+        return false;
+    }
+    return ptr[6] == ' ' || ptr[6] == '{' || ptr[6] == '*' || ptr[6] == '"' || ptr[6] == '\'';
+}
+
+/**
  * \brief           Check whether JS source contains top-level import/export.
  *
- * A simple heuristic: scan for "import " or "export " at the start of a
- * line (ignoring leading whitespace).  Not a full parser, but reliable
- * for well-formed source.
+ * A simple heuristic: look for them at the start of a line (ignoring leading
+ * whitespace). Not a full parser, but reliable for well-formed source, apart
+ * from minified code: see prv_may_be_module.
  */
 static bool prv_code_is_module(const char *code, size_t len)
 {
@@ -495,11 +510,7 @@ static bool prv_code_is_module(const char *code, size_t len)
                 }
                 continue;
             }
-            // Check for "import " or "export "
-            if (cur == 'i' && (ptr + 7) <= end && memcmp(ptr, "import ", 7) == 0) {
-                return true;
-            }
-            if (cur == 'e' && (ptr + 7) <= end && memcmp(ptr, "export ", 7) == 0) {
+            if (prv_is_module_statement(ptr, end)) {
                 return true;
             }
             at_line_start = false;
@@ -509,6 +520,25 @@ static bool prv_code_is_module(const char *code, size_t len)
             at_line_start = true;
         }
         ++ptr;
+    }
+    return false;
+}
+
+/**
+ * \brief           Check for import/export in the middle of a line, after a `;` or a `}`
+ *
+ * Minified code is all on one line. But a string or a comment can hold the same
+ * text, so this is only a reason to try: whether the code compiles as a script
+ * decides.
+ */
+static bool prv_may_be_module(const char *code, size_t len)
+{
+    const char *end = code + len;
+
+    for (const char *ptr = code; ptr < end; ++ptr) {
+        if ((*ptr == ';' || *ptr == '}') && prv_is_module_statement(ptr + 1, end)) {
+            return true;
+        }
     }
     return false;
 }
@@ -714,6 +744,16 @@ static bool prv_runtime_eval(dtr_runtime_t *rt, const char *code, size_t len, co
     bool    was_active;
 
     is_module = prv_code_is_module(code, len);
+    if (!is_module && prv_may_be_module(code, len)) {
+        // A script can't have those statements, so one that has them doesn't compile
+        result =
+            JS_Eval(rt->ctx, code, len, filename, JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
+        if (JS_IsException(result)) {
+            JS_FreeValue(rt->ctx, JS_GetException(rt->ctx));
+            is_module = true;
+        }
+        JS_FreeValue(rt->ctx, result);
+    }
 
     if (is_module) {
         JSModuleDef *mod;

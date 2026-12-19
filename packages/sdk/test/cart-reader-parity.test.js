@@ -16,6 +16,7 @@ const test = require("node:test");
 
 const { readCartFile } = require("../lib/cart-reader.js");
 const { writeZip } = require("../lib/cart-writer.js");
+const { deflated, rawZip } = require("./raw-zip.js");
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
 const FIXTURE = path.join(ROOT, "tests", "fixtures", "sdk-cart.dithr");
@@ -31,62 +32,102 @@ function findTool() {
             candidates.push(path.join(build, preset, "tests", "Release", exe));
         }
     }
-    return candidates.find((file) => file && fs.existsSync(file));
+    const built = candidates.filter((file) => file && fs.existsSync(file));
+    if (built.includes(process.env.DTR_CART_ZIP_CHECK)) return process.env.DTR_CART_ZIP_CHECK;
+    // The one built last: another preset's may be from an older engine
+    return built.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }
 
-// The same writer as test/cart-reader.test.js
+/** Numbers from 0 up to `below`, the same ones every run */
+function randomFrom(seed) {
+    let state = seed;
+    return (below) => {
+        state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+        return Math.floor((state / 2 ** 32) * below);
+    };
+}
+
 /**
- * A zip of stored entries with knobs for the hostile archives a reader
- * refuses, as tests/test_zip_writer.h writes them for the engine's tests.
+ * Deflated entries: every way zlib packs data, then the same data damaged.
+ * The engine has its own decompressor (src/inflate.c), which must agree with
+ * zlib on which are good. The sizes and CRCs are right, so a damaged entry
+ * is refused for its data, and one whose damage changes nothing is accepted.
  */
-function rawZip(entries) {
-    const locals = [];
-    const offsets = [];
-    let offset = 0;
-    for (const entry of entries) {
-        const name = Buffer.isBuffer(entry.name) ? entry.name : Buffer.from(entry.name, "utf-8");
-        const data = entry.data ?? Buffer.alloc(0);
-        const local = Buffer.alloc(30);
-        local.writeUInt32LE(0x04034b50, 0);
-        local.writeUInt16LE(10, 4);
-        local.writeUInt16LE(entry.flags ?? 0, 6);
-        local.writeUInt16LE(entry.method ?? 0, 8);
-        local.writeUInt32LE(zlib.crc32(data), 14);
-        local.writeUInt32LE(data.length, 18);
-        local.writeUInt32LE(data.length, 22);
-        local.writeUInt16LE(name.length, 26);
-        offsets.push(offset);
-        locals.push(local, name, data);
-        offset += 30 + name.length + data.length;
+function addDeflated(add) {
+    const random = randomFrom(1);
+    const { Z_FIXED, Z_HUFFMAN_ONLY, Z_RLE, Z_DEFAULT_STRATEGY } = zlib.constants;
+    const contents = {
+        empty: Buffer.alloc(0),
+        "one byte": Buffer.from("a"),
+        zeros: Buffer.alloc(70000),
+        json: Buffer.from(
+            JSON.stringify(Array.from({ length: 4000 }, () => random(4) * random(300))),
+        ),
+        noise: Buffer.from(Array.from({ length: 3000 }, () => random(256))),
+        // A few values often and the rest seldom, which gives them long codes
+        skewed: Buffer.from(
+            Array.from({ length: 60000 }, () => Math.clz32(random(2 ** 31)) * 7 + random(2)),
+        ),
+        // Copies from as far back as they can be
+        far: (() => {
+            const block = Buffer.from(Array.from({ length: 32768 }, () => random(256)));
+            return Buffer.concat([block, block]);
+        })(),
+    };
+    for (const [what, data] of Object.entries(contents)) {
+        for (const level of [0, 1, 9]) {
+            for (const strategy of [Z_DEFAULT_STRATEGY, Z_FIXED, Z_HUFFMAN_ONLY, Z_RLE]) {
+                const name = `deflated ${what}, level ${level}, strategy ${strategy}`;
+                const entry = deflated("a", data, { level, strategy });
+                add(name, rawZip([entry]));
+                if (data.length > 20000 && level !== 9) continue;
+                for (let run = 0; run < 12; run++) {
+                    const packed = Buffer.from(entry.packed);
+                    // Most damage near the start, where the codes are described
+                    const at = random(run % 2 ? packed.length : Math.min(40, packed.length));
+                    packed[at] ^= 1 << random(8);
+                    add(`${name}, bit flipped at ${at} (${run})`, rawZip([{ ...entry, packed }]));
+                }
+                const cut = random(entry.packed.length);
+                add(
+                    `${name}, cut at ${cut}`,
+                    rawZip([{ ...entry, packed: entry.packed.subarray(0, cut) }]),
+                );
+                add(
+                    `${name}, with a byte more`,
+                    rawZip([{ ...entry, packed: Buffer.concat([entry.packed, Buffer.alloc(1)]) }]),
+                );
+                if (data.length > 0) {
+                    add(`${name}, size one less`, rawZip([{ ...entry, usize: data.length - 1 }]));
+                }
+                add(`${name}, size one more`, rawZip([{ ...entry, usize: data.length + 1 }]));
+            }
+        }
     }
-    const centrals = [];
-    entries.forEach((entry, idx) => {
-        const name = Buffer.isBuffer(entry.name) ? entry.name : Buffer.from(entry.name, "utf-8");
-        const data = entry.data ?? Buffer.alloc(0);
-        const central = Buffer.alloc(46);
-        central.writeUInt32LE(0x02014b50, 0);
-        central.writeUInt16LE(entry.madeBy ?? 0, 4);
-        central.writeUInt16LE(10, 6);
-        central.writeUInt16LE(entry.flags ?? 0, 8);
-        central.writeUInt16LE(entry.method ?? 0, 10);
-        central.writeUInt32LE((zlib.crc32(data) ^ (entry.badCrc ? 1 : 0)) >>> 0, 16);
-        central.writeUInt32LE(entry.csize ?? data.length, 20);
-        central.writeUInt32LE(entry.usize ?? data.length, 24);
-        central.writeUInt16LE(name.length, 28);
-        central.writeUInt16LE(entry.disk ?? 0, 34);
-        central.writeUInt32LE(entry.attrs ?? 0, 38);
-        const local = entry.localOf !== undefined ? offsets[entry.localOf] : offsets[idx];
-        central.writeUInt32LE(entry.local ?? local, 42);
-        centrals.push(central, name);
-    });
-    const directory = Buffer.concat(centrals);
-    const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50, 0);
-    end.writeUInt16LE(entries.length, 8);
-    end.writeUInt16LE(entries.length, 10);
-    end.writeUInt32LE(directory.length, 12);
-    end.writeUInt32LE(offset, 16);
-    return Buffer.concat([...locals, directory, end]);
+    // Any bytes at all: what they unpack to is found by zlib, so the good ones are accepted
+    for (let run = 0; run < 2000; run++) {
+        const packed = Buffer.from(Array.from({ length: 1 + random(60) }, () => random(256)));
+        packed[0] = (packed[0] & ~7) | 1 | (random(3) << 1);
+        let data = Buffer.from("x");
+        try {
+            const got = zlib.inflateRawSync(packed, { info: true });
+            data = got.buffer;
+            add(
+                `noise ${run}, up to its end`,
+                rawZip([
+                    {
+                        name: "a",
+                        data,
+                        packed: packed.subarray(0, got.engine.bytesWritten),
+                        method: 8,
+                    },
+                ]),
+            );
+        } catch {
+            // zlib refuses it, and so should both readers
+        }
+        add(`noise ${run}`, rawZip([{ name: "a", data, packed, method: 8 }]));
+    }
 }
 
 const text = (name, contents) => ({ name, data: Buffer.from(contents) });
@@ -115,6 +156,12 @@ function samples() {
     add("comment", commented);
     add("at the entry limit", rawZip(Array.from({ length: 4096 }, (_, i) => text(`f${i}`, ""))));
     add("file at its limit", rawZip([{ name: "big", data: Buffer.alloc(32 * 1024 * 1024) }]));
+
+    const picture = Buffer.concat([Buffer.alloc(100, 1), good]);
+    picture.writeUInt32LE(100 + good.readUInt32LE(good.length - 6), picture.length - 6);
+    picture.writeUInt32LE(100, 100 + good.readUInt32LE(good.length - 6) + 42);
+    add("something in front", picture);
+    addDeflated(add);
 
     // Refused
     add("not a zip", Buffer.from("not a zip"));
@@ -177,7 +224,9 @@ function samples() {
         "flag 1": { ...text("a", "x"), flags: 0x1 },
         "flag 0x40": { ...text("a", "x"), flags: 0x40 },
         "flag 0x2000": { ...text("a", "x"), flags: 0x2000 },
-        deflated: { ...text("a", "x"), method: 8 },
+        "not deflated": { ...text("a", "x"), method: 8 },
+        "unknown method": { ...text("a", "x"), method: 12 },
+        "folder with packed data": { name: "d/", packed: Buffer.from([3, 0]), method: 8 },
         "usize 4G": { ...text("a", "x"), usize: 0xffffffff },
         "csize 4G": { ...text("a", "x"), csize: 0xffffffff },
         "local 4G": { ...text("a", "x"), local: 0xffffffff },
@@ -248,16 +297,19 @@ test("the SDK's cart reader and the engine's accept and refuse the same archives
             fs.writeFileSync(file, buf);
             files.push([name, file]);
         }
-        const run = spawnSync(
-            tool,
-            files.map(([, file]) => file),
-            { encoding: "utf8" },
-        );
-        assert.equal(run.status, 0, run.stderr);
         const engine = new Map();
-        for (const line of run.stdout.split("\n")) {
-            const [file, verdict] = line.split("\t");
-            if (verdict) engine.set(file, verdict);
+        // A few hundred at a time: a command line has a longest length on Windows
+        for (let from = 0; from < files.length; from += 200) {
+            const run = spawnSync(
+                tool,
+                files.slice(from, from + 200).map(([, file]) => file),
+                { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+            );
+            assert.equal(run.status, 0, run.stderr);
+            for (const line of run.stdout.split("\n")) {
+                const [file, verdict] = line.split("\t");
+                if (verdict) engine.set(file, verdict);
+            }
         }
         // Where the two differ on purpose: the SDK extracts entries to disk, so it refuses
         // names that are not UTF-8; the engine reads entries by their bytes

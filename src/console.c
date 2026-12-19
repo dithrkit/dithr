@@ -720,7 +720,8 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
 #if DEV_BUILD
     if (options != NULL && options->editor_dir != NULL && con->cart->sealed) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "Cannot open %s in the editor: it is sealed, so it only plays",
+                     "Cannot open %s in the editor: it was exported without its source, so it "
+                     "only plays",
                      cart_path);
         prv_console_cleanup(con);
         return NULL;

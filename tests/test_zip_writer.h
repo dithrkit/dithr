@@ -1,6 +1,6 @@
 /**
  * \file            test_zip_writer.h
- * \brief           A small zip writer for tests: stored entries, with knobs
+ * \brief           A small zip writer for tests, with knobs
  *                  for writing the hostile archives a cart file reader refuses
  */
 
@@ -16,6 +16,8 @@ typedef struct tzip_entry {
     const char *name;
     const void *data;
     uint32_t    size;
+    const void *packed;   // what the file holds for data, or NULL for data itself
+    uint32_t    psize;    // size of packed
     uint16_t    method;   // 0, stored, unless a test wants another
     uint16_t    flags;    // general purpose flags, in both headers
     uint16_t    made_by;  // "version made by"; 3 << 8 for Unix
@@ -70,6 +72,12 @@ static inline void tzip_put_u16(uint8_t *out, size_t at, uint32_t val)
     tzip_u16(out, &at, val);
 }
 
+// Bytes an entry takes in the file
+static inline uint32_t tzip_packed(const tzip_entry_t *ent)
+{
+    return ent->packed != NULL ? ent->psize : ent->size;
+}
+
 /**
  * \brief           Write a local header and its name, as an entry starts
  */
@@ -84,7 +92,7 @@ static inline void tzip_local(uint8_t *out, size_t *pos, const tzip_entry_t *ent
     tzip_u16(out, pos, 0);
     tzip_u16(out, pos, 0);
     tzip_u32(out, pos, crc);
-    tzip_u32(out, pos, ent->size);
+    tzip_u32(out, pos, tzip_packed(ent));
     tzip_u32(out, pos, ent->size);
     tzip_u16(out, pos, (uint32_t)nlen);
     tzip_u16(out, pos, 0);
@@ -105,7 +113,7 @@ tzip_build(const tzip_entry_t *ents, int32_t count, uint8_t *out, size_t cap, tz
 
     need = 22;
     for (int32_t idx = 0; idx < count; ++idx) {
-        need += 30 + 46 + (2 * strlen(ents[idx].name)) + ents[idx].size;
+        need += 30 + 46 + (2 * strlen(ents[idx].name)) + tzip_packed(&ents[idx]);
     }
     if (count > 16 || need > cap) {
         return 0;
@@ -118,10 +126,12 @@ tzip_build(const tzip_entry_t *ents, int32_t count, uint8_t *out, size_t cap, tz
         layout->local_off[idx] = pos;
         tzip_local(out, &pos, &ents[idx], crcs[idx]);
         layout->data_off[idx] = pos;
-        if (ents[idx].size > 0) {
-            memcpy(out + pos, ents[idx].data, ents[idx].size);
+        if (tzip_packed(&ents[idx]) > 0) {
+            memcpy(out + pos,
+                   ents[idx].packed != NULL ? ents[idx].packed : ents[idx].data,
+                   tzip_packed(&ents[idx]));
         }
-        pos += ents[idx].size;
+        pos += tzip_packed(&ents[idx]);
     }
 
     layout->cd_off = pos;
@@ -141,7 +151,7 @@ tzip_build(const tzip_entry_t *ents, int32_t count, uint8_t *out, size_t cap, tz
         tzip_u16(out, &pos, 0);
         tzip_u16(out, &pos, 0);
         tzip_u32(out, &pos, crcs[idx]);
-        tzip_u32(out, &pos, ents[idx].size);
+        tzip_u32(out, &pos, tzip_packed(&ents[idx]));
         tzip_u32(out, &pos, ents[idx].size);
         tzip_u16(out, &pos, (uint32_t)nlen);
         tzip_u16(out, &pos, 0);
