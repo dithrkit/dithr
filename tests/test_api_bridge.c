@@ -1641,7 +1641,7 @@ static void prv_load_patterns(test_ctx_t *tc, const int8_t (*spec)[2], int32_t c
         patterns[idx].sfx[0] = spec[idx][0];
         patterns[idx].flags  = (uint8_t)spec[idx][1];
     }
-    dtr_synth_api_load_music(tc->con.synth, patterns);
+    dtr_synth_api_load_music(tc->con.synth, patterns, NULL);
 }
 
 static void test_synth_load_sfx_bank(void)
@@ -1655,14 +1655,14 @@ static void test_synth_load_sfx_bank(void)
     DTR_ASSERT(defs != NULL);
     defs[5].notes[0].pitch = 40;
     defs[5].speed          = 12;
-    dtr_synth_api_load_sfx(tc->con.synth, defs);
+    dtr_synth_api_load_sfx(tc->con.synth, defs, NULL);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).notes[0].pitch"), 40);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).speed"), 12);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.count()"), 6);
 
     // A new bank replaces the whole old one
     SDL_memset(defs, 0, sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
-    dtr_synth_api_load_sfx(tc->con.synth, defs);
+    dtr_synth_api_load_sfx(tc->con.synth, defs, NULL);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).notes[0].pitch"), 0);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.count()"), 0);
     DTR_FREE(defs);
@@ -3107,6 +3107,108 @@ static void test_sfx_mus_without_device(void)
     DTR_PASS();
 }
 
+// sfx.play and mus.play take the names the files give, read into the store by the loaders
+static void test_sfx_mus_names(void)
+{
+    static const int8_t SONG[][2] = {{1, 0}, {2, 0}, {1, 0}};
+    dtr_synth_name_t    names[DTR_SYNTH_MAX_SFX];
+    dtr_synth_store_t  *other;
+    dtr_synth_store_t  *store;
+    test_ctx_t         *tc;
+
+    tc    = prv_setup();
+    store = tc->con.synth;
+    SDL_zeroa(names);
+    SDL_strlcpy(names[2].text, "jump", sizeof(names[2].text));
+    SDL_strlcpy(names[5].text, "jump", sizeof(names[5].text));
+    SDL_strlcpy(names[7].text, "jump 2", sizeof(names[7].text));
+    SDL_memset(names[9].text, 'x', sizeof(names[9].text) - 1);
+
+    // The whole name, as it is written, and the first that has it
+    dtr_synth_api_set_names(store, names, false);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "jump", false), 2);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "jump 2", false), 7);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "jum", false), -1);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "Jump", false), -1);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "", false), -1);
+    // One longer than a slot keeps finds its own
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "globalThis.long = 'x'.repeat(80), 0"), 0);
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+    {
+        char long_name[81];
+
+        SDL_memset(long_name, 'x', 80);
+        long_name[80] = '\0';
+        DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, long_name, false), 9);
+        long_name[62] = '\0';
+        DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, long_name, false), -1);
+    }
+
+    // The patterns have names of their own
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "jump", true), -1);
+    SDL_zeroa(names);
+    SDL_strlcpy(names[1].text, "theme", sizeof(names[1].text));
+    dtr_synth_api_set_names(store, names, true);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "theme", true), 1);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "theme", false), -1);
+
+    // They go with the sounds, and with the music, into another program
+    other = dtr_synth_store_create();
+    DTR_ASSERT(other != NULL);
+    dtr_synth_api_copy(other, store, true, false);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(other, "jump", false), 2);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(other, "theme", true), -1);
+    dtr_synth_api_copy(other, store, false, true);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(other, "theme", true), 1);
+    dtr_synth_store_destroy(other);
+
+    // With nothing to hear it on, or no such name, nothing plays and nothing throws
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('jump')"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('no such sound')"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(long)"), -1);
+    DTR_ASSERT(!prv_eval_bool(tc, "mus.play('no such song')"));
+
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(2, [{pitch: 52, waveform: 1, volume: 7}], 32)"));
+    prv_load_patterns(tc, SONG, 3);
+    dtr_synth_api_set_names(store, names, true);
+
+    // synth.set changes the notes of a sound, not what it is called
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('jump')"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('jump', 3)"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('jump', 4)"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('theme')"), -1);
+    // Text is a name, also when it looks like a number
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('2')"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play('')"), -1);
+
+    DTR_ASSERT(prv_eval_bool(tc, "mus.play('theme') && mus.current() === 1"));
+    // New names alone leave the music as it plays
+    dtr_synth_api_set_names(store, NULL, true);
+    DTR_ASSERT(prv_eval_bool(tc, "mus.current() === 1"));
+    // A song that is not there stops what plays, as one with a bad number does
+    DTR_ASSERT(prv_eval_bool(tc, "!mus.play('theme') && !mus.playing()"));
+
+    // A new bank comes with its own names, or with none
+    prv_load_patterns(tc, SONG, 3);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(store, "theme", true), -1);
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sfx_mus_play_synth(void)
 {
     static const int8_t SONG[][2] = {{2, DTR_MUS_FLAG_LOOP_BACK}};
@@ -3381,6 +3483,7 @@ int main(void)
     // Registration — 1 test
     DTR_RUN_TEST(test_register_all_namespaces);
     DTR_RUN_TEST(test_sfx_mus_without_device);
+    DTR_RUN_TEST(test_sfx_mus_names);
     DTR_RUN_TEST(test_sfx_mus_play_synth);
     DTR_RUN_TEST(test_sfx_skips_silent_music_channel);
     DTR_RUN_TEST(test_mus_mute_keeps_time);

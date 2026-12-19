@@ -172,7 +172,10 @@ you save.
 
 ![The SFX tab: the sounds, the notes of one, and the brush](editor/sfx.png)
 
-A cart has 64 sounds of 32 notes. `sfx.play(0)` plays sound 0.
+A cart has 64 sounds of 32 notes. `sfx.play(0)` plays sound 0, and with a name
+given in SOUND, `sfx.play("jump")` plays the one called `jump`. When two have the
+same name, the one with the lowest number plays, and the other is marked in
+SOUNDS.
 
 - **Draw the notes** with the mouse: higher is a higher pitch. **BRUSH** sets
   their wave, volume and effect. The right button clears a note, and Alt+click
@@ -188,7 +191,8 @@ A cart has 64 sounds of 32 notes. `sfx.play(0)` plays sound 0.
 
 Music is made of the sounds you have: a pattern plays up to four of them at the
 same time, one on each channel, and a song is patterns one after another.
-`mus.play(0)` plays from pattern 0.
+`mus.play(0)` plays from pattern 0, and `mus.play("theme")` from the one that
+PATTERN names `theme`.
 
 - **Choose a sound in SOUNDS**, then click a cell of SONG or a lane to put it
   in. The right button takes it out.

@@ -28,7 +28,7 @@ import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 /** The longest name a pattern can be given here, in characters. */
 export const MUS_NAME_MAX = 12;
 
-/** The patterns' names, which only the editor uses. */
+/** The patterns' names, which a cart can play them by: sound_names.ts gives them to the engine. */
 export const musNames: string[] = new Array(NUM_PATTERNS).fill('');
 
 /** The patterns: empty ones until music.json is read. */
@@ -207,7 +207,7 @@ export function loadMusFromDisk(replace = false): boolean {
             ch: Array.from({ length: NUM_CHANNELS }, (_, channel) => cleanSlot(ch[channel])),
             flags: known ? entry.f : END_NEXT,
         };
-        if (typeof entry.nm === 'string' && entry.nm) musNames[entry.i] = entry.nm;
+        musNames[entry.i] = typeof entry.nm === 'string' ? entry.nm : '';
     }
     return true;
 }

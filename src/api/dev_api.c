@@ -324,6 +324,56 @@ js_dev_play_pattern(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
                           con->synth, con->audio, dtr_api_opt_int(ctx, argc, argv, 0, -1)));
 }
 
+_Static_assert(DTR_SYNTH_MAX_SFX == DTR_SYNTH_MAX_PATTERNS, "dev.setNames: one list does for both");
+
+/**
+ * dev.setNames(kind, names) — what the editor calls its sounds ('sfx') or its
+ * music patterns ('music'). The game that plays gets them as well, at once: a
+ * push of the music would stop what plays
+ */
+static JSValue js_dev_set_names(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_synth_name_t names[DTR_SYNTH_MAX_SFX];
+    dtr_console_t   *con;
+    dtr_console_t   *game;
+    const char      *kind;
+    bool             music;
+    bool             known;
+
+    (void)this_val;
+    kind = (argc >= 2) ? JS_ToCString(ctx, argv[0]) : NULL;
+    if (kind == NULL) {
+        return JS_ThrowTypeError(ctx, "dev.setNames: expected 'sfx' or 'music', and the names");
+    }
+    music = SDL_strcmp(kind, "music") == 0;
+    known = music || SDL_strcmp(kind, "sfx") == 0;
+    JS_FreeCString(ctx, kind);
+    if (!known || !JS_IsArray(argv[1])) {
+        return JS_ThrowTypeError(ctx, "dev.setNames: expected 'sfx' or 'music', and the names");
+    }
+
+    SDL_zeroa(names);
+    for (uint32_t idx = 0; idx < countof(names); ++idx) {
+        JSValue     val;
+        const char *text;
+
+        val  = JS_GetPropertyUint32(ctx, argv[1], idx);
+        text = JS_IsString(val) ? JS_ToCString(ctx, val) : NULL;
+        if (text != NULL) {
+            SDL_strlcpy(names[idx].text, text, sizeof(names[idx].text));
+            JS_FreeCString(ctx, text);
+        }
+        JS_FreeValue(ctx, val);
+    }
+    con = dtr_api_get_console(ctx);
+    dtr_synth_api_set_names(con->synth, names, music);
+    game = dtr_host_game(con->host);
+    if (game != NULL) {
+        dtr_synth_api_set_names(game->synth, names, music);
+    }
+    return JS_UNDEFINED;
+}
+
 // dev.musicTime() — seconds into the pattern that the editor's music plays, or -1
 static JSValue
 js_dev_music_time(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1244,6 +1294,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
     JS_CFUNC_DEF("playSfx", 2, js_dev_play_sfx),
     JS_CFUNC_DEF("playPattern", 1, js_dev_play_pattern),
+    JS_CFUNC_DEF("setNames", 2, js_dev_set_names),
     JS_CFUNC_DEF("musicTime", 0, js_dev_music_time),
     JS_CFUNC_DEF("fileChanges", 1, js_dev_file_changes),
     JS_CFUNC_DEF("listFolder", 1, js_dev_list_folder),

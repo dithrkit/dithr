@@ -18,15 +18,17 @@ static int32_t prv_channel_arg(JSContext *ctx, int argc, JSValueConst *argv, int
     return dtr_api_opt_int(ctx, argc, argv, idx, -1);
 }
 
-// sfx.play(n, channel?) → channel used, or -1
+// sfx.play(n | name, channel?) → channel used, or -1
 static JSValue js_sfx_play(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    int32_t idx;
+
     (void)this_val;
-    return JS_NewInt32(ctx,
-                       dtr_synth_sfx_play(SYNTH(ctx),
-                                          AUD(ctx),
-                                          dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                                          prv_channel_arg(ctx, argc, argv, 1)));
+    if (!dtr_synth_api_slot_arg(ctx, argc, argv, false, &idx)) {
+        return JS_EXCEPTION;
+    }
+    return JS_NewInt32(
+        ctx, dtr_synth_sfx_play(SYNTH(ctx), AUD(ctx), idx, prv_channel_arg(ctx, argc, argv, 1)));
 }
 
 // sfx.stop(channel?)

@@ -9,12 +9,16 @@
 #define AUD(ctx)   (dtr_api_get_console(ctx)->audio)
 #define SYNTH(ctx) (dtr_api_get_console(ctx)->synth)
 
-// mus.play(n) → bool
+// mus.play(n | name) → bool
 static JSValue js_mus_play(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    int32_t idx;
+
     (void)this_val;
-    return JS_NewBool(
-        ctx, dtr_synth_music_play(SYNTH(ctx), AUD(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0)));
+    if (!dtr_synth_api_slot_arg(ctx, argc, argv, true, &idx)) {
+        return JS_EXCEPTION;
+    }
+    return JS_NewBool(ctx, dtr_synth_music_play(SYNTH(ctx), AUD(ctx), idx));
 }
 
 // mus.stop()

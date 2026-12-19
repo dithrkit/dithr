@@ -2005,11 +2005,12 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
  */
 static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
 {
-    const char *path = src;
-    char       *json;
-    size_t      len;
-    void       *out;
-    bool        loaded;
+    const char       *path = src;
+    char             *json;
+    size_t            len;
+    void             *out;
+    dtr_synth_name_t *names;
+    bool              loaded;
 
     if (src[0] == '\0') {
         return;
@@ -2022,23 +2023,27 @@ static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
 
     loaded = false;
     if (music) {
-        out = DTR_MALLOC(sizeof(dtr_synth_pattern_t) * DTR_SYNTH_MAX_PATTERNS);
-        if (out != NULL &&
-            dtr_synth_json_parse_music(con->runtime->ctx, json, len, (dtr_synth_pattern_t *)out)) {
-            dtr_synth_api_load_music(con->synth, (const dtr_synth_pattern_t *)out);
+        out   = DTR_MALLOC(sizeof(dtr_synth_pattern_t) * DTR_SYNTH_MAX_PATTERNS);
+        names = DTR_MALLOC(sizeof(dtr_synth_name_t) * DTR_SYNTH_MAX_PATTERNS);
+        if (out != NULL && names != NULL &&
+            dtr_synth_json_parse_music(
+                con->runtime->ctx, json, len, (dtr_synth_pattern_t *)out, names)) {
+            dtr_synth_api_load_music(con->synth, (const dtr_synth_pattern_t *)out, names);
             loaded = true;
         }
     } else {
-        out = DTR_MALLOC(sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
-        if (out != NULL &&
-            dtr_synth_json_parse_sfx(con->runtime->ctx, json, len, (dtr_synth_sfx_t *)out)) {
-            dtr_synth_api_load_sfx(con->synth, (const dtr_synth_sfx_t *)out);
+        out   = DTR_MALLOC(sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
+        names = DTR_MALLOC(sizeof(dtr_synth_name_t) * DTR_SYNTH_MAX_SFX);
+        if (out != NULL && names != NULL &&
+            dtr_synth_json_parse_sfx(con->runtime->ctx, json, len, (dtr_synth_sfx_t *)out, names)) {
+            dtr_synth_api_load_sfx(con->synth, (const dtr_synth_sfx_t *)out, names);
             loaded = true;
         }
     }
     if (!loaded) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected %s", path);
     }
+    DTR_FREE(names);
     DTR_FREE(out);
     SDL_free(json);
 }

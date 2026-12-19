@@ -8,7 +8,7 @@
 // knows nothing of chosen text or of the clipboard: those are added here.
 
 import { ControlOpts, appeared, blocked, control, focus, setFocus } from './core.js';
-import { charW, cutText, edge, fill, print, textMid } from './text.js';
+import { charW, cutText, edge, fill, print, textMid, textW } from './text.js';
 import { theme } from './theme.js';
 
 /** What a text field takes. */
@@ -17,6 +17,8 @@ export interface FieldOpts extends ControlOpts {
     hint?: string;
     /** Its text is not allowed: its edge says so. */
     invalid?: boolean;
+    /** Its text is allowed, but something about it is wrong: said at its right end, as briefly. */
+    warn?: string;
     /** The longest its text may get, in characters. */
     max?: number;
     /** The only characters that may be typed. */
@@ -156,7 +158,8 @@ export function textField(
 ): FieldResult {
     const res = control(id, rect, opts);
     const adv = charW();
-    const cols = Math.max(1, Math.floor((rect.w - 2 * PAD) / adv));
+    const warnW = opts.warn ? textW(opts.warn) + PAD : 0;
+    const cols = Math.max(1, Math.floor((rect.w - 2 * PAD - warnW) / adv));
     const given = text;
     const midY = textMid(rect.y, rect.h);
     const left = rect.x + PAD;
@@ -217,7 +220,14 @@ export function textField(
 
     const typed = editId === id;
     fill(rect, opts.disabled ? theme.raised : theme.back);
-    if (!opts.disabled) edge(rect, opts.invalid ? theme.error : typed ? theme.focus : theme.edge);
+    const calm = typed ? theme.focus : theme.edge;
+    if (!opts.disabled) {
+        edge(rect, opts.invalid ? theme.error : opts.warn ? theme.warning : calm);
+    }
+    if (opts.warn) {
+        const at = rect.x + rect.w - textW(opts.warn) - PAD;
+        print(opts.warn, at, midY, opts.disabled ? theme.textOff : theme.warning);
+    }
     if (typed) {
         const from = Math.min(caret, anchor);
         const upto = Math.max(caret, anchor);
