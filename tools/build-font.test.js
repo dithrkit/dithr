@@ -34,6 +34,7 @@ test("reads a glyph that fills the cell", () => {
     const font = parseBdf(bdf(glyph(65, "4 5 0 -2", ["60", "90", "F0", "90", "00"])), "a.bdf");
     assert.equal(font.w, 4);
     assert.equal(font.h, 5);
+    assert.equal(font.ascent, 3);
     assert.deepEqual(font.glyphs.get(65), { advance: 5, rows: [0x6, 0x9, 0xf, 0x9, 0x0] });
 });
 

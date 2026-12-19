@@ -159,6 +159,7 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->clip_w       = gfx->width;
     gfx->clip_h       = gfx->height;
     gfx->font_size    = DTR_FONT_SIZE_XS;
+    gfx->font_style   = 0;
 
     // Identity palettes
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
@@ -1857,52 +1858,62 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
 
 /** A size of the built-in font */
 typedef struct prv_face {
-    const uint16_t *rows; /**< h rows per glyph, from DTR_FONT_FIRST; bit (w - 1) is the left */
-    int32_t         w;    /**< Cell width */
-    int32_t         h;    /**< Cell height, and the line height */
-    int32_t         gap;  /**< Pixels the text adds after each cell */
+    const uint16_t *rows;   /**< h rows per glyph, from DTR_FONT_FIRST; bit (w - 1) is the left */
+    int32_t         w;      /**< Cell width */
+    int32_t         h;      /**< Cell height, and the line height */
+    int32_t         gap;    /**< Pixels the text adds after each cell */
+    int32_t         ascent; /**< Rows above the baseline */
 } prv_face_t;
+
+/** The face of the built-in font whose constants in font.h start with a prefix */
+#define PRV_FACE(prefix)                                                                           \
+    {&prefix##_DATA[0][0], prefix##_W, prefix##_H, prefix##_GAP, prefix##_ASCENT}
 
 /** The built-in font at a size */
 static prv_face_t prv_builtin_face(dtr_font_size_t size)
 {
-    prv_face_t face;
+    static const prv_face_t faces[DTR_FONT_SIZE_COUNT] = {
+        PRV_FACE(DTR_FONT),    // xs
+        PRV_FACE(DTR_FONT_SM), // sm
+        PRV_FACE(DTR_FONT_MD), // md
+        PRV_FACE(DTR_FONT_LG), // lg
+        PRV_FACE(DTR_FONT_XL), // xl
+    };
 
-    switch (size) {
-        case DTR_FONT_SIZE_SM:
-            face.rows = &DTR_FONT_SM_DATA[0][0];
-            face.w    = DTR_FONT_SM_W;
-            face.h    = DTR_FONT_SM_H;
-            face.gap  = 0;
-            break;
-        case DTR_FONT_SIZE_MD:
-            face.rows = &DTR_FONT_MD_DATA[0][0];
-            face.w    = DTR_FONT_MD_W;
-            face.h    = DTR_FONT_MD_H;
-            face.gap  = 0;
-            break;
-        case DTR_FONT_SIZE_LG:
-            face.rows = &DTR_FONT_LG_DATA[0][0];
-            face.w    = DTR_FONT_LG_W;
-            face.h    = DTR_FONT_LG_H;
-            face.gap  = 0;
-            break;
-        case DTR_FONT_SIZE_XL:
-            face.rows = &DTR_FONT_XL_DATA[0][0];
-            face.w    = DTR_FONT_XL_W;
-            face.h    = DTR_FONT_XL_H;
-            face.gap  = 0;
-            break;
-        case DTR_FONT_SIZE_XS:
-        case DTR_FONT_SIZE_COUNT:
-        default:
-            face.rows = &DTR_FONT_DATA[0][0];
-            face.w    = DTR_FONT_W;
-            face.h    = DTR_FONT_H;
-            face.gap  = 1;
-            break;
+    return faces[size];
+}
+
+/**
+ * \brief           Make a glyph bold, italic or both
+ *
+ * Bold adds the pixel at the right of each one, but not where it would close a gap of one
+ * pixel: strokes that near would run into each other. Italic moves the rows a pixel to the
+ * right for every 4 above the baseline, and the whole glyph back by half of that, so it
+ * stays in the middle of its cell. What leaves the cell is cut off.
+ * \param[out]      out: The rows of the styled glyph, face->h of them
+ */
+static void
+prv_style_glyph(const prv_face_t *face, const uint16_t *glyph, uint8_t style, uint16_t *out)
+{
+    const int32_t base = face->ascent - 1;
+
+    for (int32_t row = 0; row < face->h; ++row) {
+        // A column to spare at the right: italic may bring a bold pixel there back into the cell
+        uint32_t bits = (uint32_t)glyph[row] << 1;
+
+        if ((style & DTR_FONT_STYLE_BOLD) != 0) {
+            bits |= (bits >> 1) & ~(bits << 1);
+        }
+        if ((style & DTR_FONT_STYLE_ITALIC) != 0) {
+            const int32_t rise = base - row;
+            // Rounded down, above the baseline and below it
+            const int32_t shift = ((rise >= 0 ? rise : rise - 3) / 4) - (base / 8);
+
+            bits = shift >= 0 ? bits >> shift : bits << -shift;
+        }
+        // Bits past the left of the cell are left in: they are not drawn
+        out[row] = (uint16_t)(bits >> 1);
     }
-    return face;
 }
 
 /**
@@ -2098,6 +2109,9 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
     int32_t        gap;
     prv_face_t     face;
     prv_text_ctx_t txt;
+    uint16_t       styled[DTR_FONT_MAX_H];
+    // A copy, as a store to the framebuffer could change the field for all the compiler knows
+    const uint8_t style = gfx->font_style;
 
     if (scale < 1) {
         scale = 1;
@@ -2156,6 +2170,10 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
                 const uint16_t *glyph;
 
                 glyph = &face.rows[(ptrdiff_t)(chr - DTR_FONT_FIRST) * face.h];
+                if (style != 0) {
+                    prv_style_glyph(&face, glyph, style, styled);
+                    glyph = styled;
+                }
                 if (scale == 1) {
                     prv_draw_glyph(gfx, &txt, &face, glyph, scr_x0, scr_y0);
                 } else {
@@ -2397,6 +2415,7 @@ void dtr_gfx_font_reset(dtr_graphics_t *gfx)
 void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size)
 {
     gfx->custom_font.active = false;
+    gfx->font_style         = 0;
     gfx->font_size =
         (size >= DTR_FONT_SIZE_XS && size < DTR_FONT_SIZE_COUNT) ? size : DTR_FONT_SIZE_XS;
 }
@@ -2411,6 +2430,28 @@ bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size)
     for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
         if (strcmp(name, names[i]) == 0) {
             *size = (dtr_font_size_t)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style)
+{
+    gfx->font_style = style & (DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
+}
+
+bool dtr_gfx_font_style_from_name(const char *name, uint8_t *style)
+{
+    // Each at the number of its flags
+    static const char *const names[] = {"regular", "bold", "italic", "bold italic"};
+
+    if (name == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+        if (strcmp(name, names[i]) == 0) {
+            *style = (uint8_t)i;
             return true;
         }
     }

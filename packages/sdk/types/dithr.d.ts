@@ -134,10 +134,11 @@ interface DithrGfx {
      * Use the built-in font at a size. xs (the default) has 4×6 glyphs, a
      * 5-pixel letter advance and 6-pixel lines; sm, md, lg and xl advance 6,
      * 8, 9 and 10 pixels per letter, with 9, 13, 15 and 20-pixel lines.
-     * Throws a RangeError for any other size. The second argument is kept
-     * for font families: passing it throws a TypeError for now.
+     * `family` is "default", the only one for now. `style` is "regular"
+     * unless given; a letter takes the same room in every style. Throws a
+     * RangeError for any other size, family or style.
      */
-    font(size: DithrFontSize, family?: undefined): void;
+    font(size: DithrFontSize, family?: DithrFontFamily, style?: DithrFontStyle): void;
     /**
      * Use a custom monospaced font drawn on the sprite sheet, in place of the
      * built-in one until `font(size)` or `font()`. With no arguments, go back
@@ -844,6 +845,14 @@ interface DithrUiGroup {
 /** A size of the built-in font, for `gfx.font`. */
 // prettier-ignore
 type DithrFontSize = "xs" | "sm" | "md" | "lg" | "xl";
+
+/** A family of the built-in font, for `gfx.font`. */
+// prettier-ignore
+type DithrFontFamily = "default";
+
+/** A style of the built-in font, for `gfx.font`. */
+// prettier-ignore
+type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
 
 /** Direction a `ui.layout` node lays its children out in. */
 // prettier-ignore

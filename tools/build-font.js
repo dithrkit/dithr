@@ -46,7 +46,8 @@ function numbers(words, count, where) {
 /**
  * Read a BDF font into its cell and its glyphs.
  *
- * The cell is the font's bounding box: `w` by `h` pixels. `glyphs` maps a
+ * The cell is the font's bounding box: `w` by `h` pixels, `ascent` of its rows
+ * above the baseline. `glyphs` maps a
  * character code to { advance, rows }, with one number a row of the cell, whose
  * bit (w - 1) is the leftmost pixel. A glyph may have a smaller box than the
  * font's, as font editors write them, and is put where it goes in the cell.
@@ -102,7 +103,7 @@ function parseBdf(text, name) {
     if (!box) {
         throw new Error(`${name}: no FONTBOUNDINGBOX`);
     }
-    return { w: box.w, h: box.h, glyphs };
+    return { w: box.w, h: box.h, ascent: box.h + box.y, glyphs };
 }
 
 /** The rows of the font's cell for a glyph's own box and bitmap. */
@@ -172,14 +173,10 @@ function glyphLines(font, code) {
 /** One size: its cell, and its table. */
 function faceSource(face, font) {
     const name = `DTR_FONT_${face.macro}`;
-    // xs comes first, and has the characters that every size covers
-    const pad = face.macro ? "" : "    ";
+    const gap = font.glyphs.get(FIRST).advance - font.w;
     let out = `// ${face.size}: ${face.about}\n`;
-    out += `#define ${name}W ${pad}${font.w}\n#define ${name}H ${pad}${font.h}\n`;
-    if (!face.macro) {
-        out += `#define DTR_FONT_FIRST ${FIRST}\n#define DTR_FONT_LAST  ${LAST}\n`;
-        out += "#define DTR_FONT_COUNT (DTR_FONT_LAST - DTR_FONT_FIRST + 1)\n";
-    }
+    out += `#define ${name}W      ${font.w}\n#define ${name}H      ${font.h}\n`;
+    out += `#define ${name}GAP    ${gap}\n#define ${name}ASCENT ${font.ascent}\n`;
     out += "\n// clang-format off\n";
     out += `static const uint16_t ${name}DATA[DTR_FONT_COUNT][${name}H] = {\n`;
     for (let code = FIRST; code <= LAST; code++) {
@@ -199,7 +196,8 @@ function headerSource(fonts) {
  *
  * Each size covers ASCII 32 (' ') through 126 ('~'), 95 glyphs, one row of
  * bits per glyph row: bit (W - 1) is the leftmost pixel and bit 0 the
- * rightmost.
+ * rightmost. GAP is how many pixels the text adds after each glyph, and
+ * ASCENT how many rows are above the baseline.
  *
  * xs is dithr's own 4x6 font: its glyphs are 4 pixels wide and 6 tall, and
  * the text adds a 1-pixel gap after each. sm, md, lg and xl come from the
@@ -216,6 +214,13 @@ function headerSource(fonts) {
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
+
+// The characters that every size covers
+#define DTR_FONT_FIRST ${FIRST}
+#define DTR_FONT_LAST  ${LAST}
+#define DTR_FONT_COUNT (DTR_FONT_LAST - DTR_FONT_FIRST + 1)
+// The rows of the tallest size
+#define DTR_FONT_MAX_H ${Math.max(...fonts.map((font) => font.h))}
 
 ${FACES.map((face, i) => faceSource(face, fonts[i])).join("")}#ifdef __cplusplus
 }

@@ -20,6 +20,10 @@
   built on the `touch` API, in `examples/lamplighter/src/touchstick.ts`, and
   can be copied into other games.
 
+- `gfx.font(size, family, style)` draws the built-in font in `"bold"`,
+  `"italic"` or `"bold italic"`. Letters keep their width, so text takes the
+  same room in every style. `family` is `"default"`, the only one for now.
+
 ### Changed
 
 - **The editor is redesigned.** Every tab has a new layout on a larger screen,
