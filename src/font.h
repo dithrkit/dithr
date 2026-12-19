@@ -5,7 +5,7 @@
  * Written by tools/build-font.js from the BDF files in src/fonts: change those,
  * not this file.
  *
- * The family is mavee, dithr's own. Each size covers ASCII 32 (' ') through
+ * The family is mavee mono, dithr's own. Each size covers ASCII 32 (' ') through
  * 126 ('~') and the corgi at 127, one row of bits per glyph row: bit (W - 1) is
  * the leftmost pixel and bit 0 the rightmost. GAP is how many pixels the text
  * adds after each glyph: the cells from sm up already hold the gap between

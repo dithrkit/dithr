@@ -35,11 +35,35 @@ const ONE_LINE_ROWS = 13;
  * on a pixel to the left.
  */
 const FACES = [
-    { size: "xs", file: "mavee-xs.bdf", macro: "" },
-    { size: "sm", file: "mavee-sm.bdf", bold: "mavee-sm-bold.bdf", macro: "SM_", slant: [4, 9] },
-    { size: "md", file: "mavee-md.bdf", bold: "mavee-md-bold.bdf", macro: "MD_", slant: [4, 8] },
-    { size: "lg", file: "mavee-lg.bdf", bold: "mavee-lg-bold.bdf", macro: "LG_", slant: [5, 10] },
-    { size: "xl", file: "mavee-xl.bdf", bold: "mavee-xl-bold.bdf", macro: "XL_", slant: [6, 12] },
+    { size: "xs", file: "mavee-mono-xs.bdf", macro: "" },
+    {
+        size: "sm",
+        file: "mavee-mono-sm.bdf",
+        bold: "mavee-mono-sm-bold.bdf",
+        macro: "SM_",
+        slant: [4, 9],
+    },
+    {
+        size: "md",
+        file: "mavee-mono-md.bdf",
+        bold: "mavee-mono-md-bold.bdf",
+        macro: "MD_",
+        slant: [4, 8],
+    },
+    {
+        size: "lg",
+        file: "mavee-mono-lg.bdf",
+        bold: "mavee-mono-lg-bold.bdf",
+        macro: "LG_",
+        slant: [5, 10],
+    },
+    {
+        size: "xl",
+        file: "mavee-mono-xl.bdf",
+        bold: "mavee-mono-xl-bold.bdf",
+        macro: "XL_",
+        slant: [6, 12],
+    },
 ];
 
 /** The whole numbers after a BDF keyword: `count` of them, or an error. */
@@ -245,7 +269,7 @@ function headerSource(fonts) {
  * Written by tools/build-font.js from the BDF files in src/fonts: change those,
  * not this file.
  *
- * The family is mavee, dithr's own. Each size covers ASCII 32 (' ') through
+ * The family is mavee mono, dithr's own. Each size covers ASCII 32 (' ') through
  * 126 ('~') and the corgi at 127, one row of bits per glyph row: bit (W - 1) is
  * the leftmost pixel and bit 0 the rightmost. GAP is how many pixels the text
  * adds after each glyph: the cells from sm up already hold the gap between
