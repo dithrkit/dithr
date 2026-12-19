@@ -74,6 +74,29 @@ static inline void dtr_api_drop_exception(JSContext *ctx)
 }
 
 /**
+ * \brief           Whether the caller gave an argument
+ *
+ * As in JavaScript itself, one passed as undefined counts as left out.
+ */
+static inline bool dtr_api_has_arg(int argc, JSValueConst *argv, int idx)
+{
+    return idx < argc && !JS_IsUndefined(argv[idx]);
+}
+
+/**
+ * \brief           How many arguments the caller gave, without undefined ones at the end
+ *
+ * For a binding that does something else with fewer arguments.
+ */
+static inline int dtr_api_arg_count(int argc, JSValueConst *argv)
+{
+    while (argc > 0 && JS_IsUndefined(argv[argc - 1])) {
+        --argc;
+    }
+    return argc;
+}
+
+/**
  * \brief           Read an optional int32 argument, returning dflt if absent
  *                  or not convertible
  */
@@ -82,7 +105,7 @@ dtr_api_opt_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t d
 {
     int32_t val;
 
-    if (idx >= argc) {
+    if (!dtr_api_has_arg(argc, argv, idx)) {
         return dflt;
     }
     if (JS_ToInt32(ctx, &val, argv[idx]) != 0) {
@@ -101,7 +124,7 @@ static inline bool
 dtr_api_arg_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt, int32_t *out)
 {
     *out = dflt;
-    if (idx >= argc) {
+    if (!dtr_api_has_arg(argc, argv, idx)) {
         return true;
     }
     return JS_ToInt32(ctx, out, argv[idx]) == 0;
@@ -124,7 +147,7 @@ dtr_api_opt_float(JSContext *ctx, int argc, JSValueConst *argv, int idx, double 
 {
     double val;
 
-    if (idx >= argc) {
+    if (!dtr_api_has_arg(argc, argv, idx)) {
         return dflt;
     }
     if (JS_ToFloat64(ctx, &val, argv[idx]) != 0) {
