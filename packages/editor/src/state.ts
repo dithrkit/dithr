@@ -121,6 +121,8 @@ export const st = {
     sideTab: 0,
     /** That column is folded away. Kept with the editor's settings. */
     sideShut: false,
+    /** The API HELP column at its right is folded away. Kept with the editor's settings. */
+    apiShut: false,
     /** MAPS and LAYERS are folded away. Kept with the editor's settings. */
     mapSideShut: false,
     mapPickScrollX: 0, // the sheet's first column and row in the map tab

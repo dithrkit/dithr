@@ -367,6 +367,7 @@ function prefsJson(): string {
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
         filesOpen: st.filesOpen,
         sideShut: st.sideShut,
+        apiShut: st.apiShut,
         swatch: st.sprSwatch,
         animShut: st.animShut,
         mapSideShut: st.mapSideShut,
@@ -434,6 +435,7 @@ export function loadPrefs(): void {
                 .sort();
         }
         if (typeof prefs.sideShut === 'boolean') st.sideShut = prefs.sideShut;
+        if (typeof prefs.apiShut === 'boolean') st.apiShut = prefs.apiShut;
         if ([0, 1, 2, 3].includes(prefs.swatch)) st.sprSwatch = prefs.swatch;
         if (typeof prefs.animShut === 'boolean') st.animShut = prefs.animShut;
         if (typeof prefs.mapSideShut === 'boolean') st.mapSideShut = prefs.mapSideShut;
