@@ -40,6 +40,7 @@ import {
     keepUnsavedCode,
 } from './buffer.js';
 import { closeAskOpen, drawCloseAsk } from './close_ask.js';
+import { typedText } from './complete_list.js';
 import { scrollCode, updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame, settleGame } from './game.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
@@ -117,6 +118,7 @@ function onTextInput(ch: string) {
     st.dirty = true;
     ensureVisible();
     resetBlink();
+    typedText(ch);
 }
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────

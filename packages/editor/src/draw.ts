@@ -5,7 +5,6 @@ import { drawStatus } from './hint.js';
 import { questionOpen } from './settings_screen.js';
 import {
     CW,
-    CH,
     CODE_CW,
     CODE_CH,
     CODE_FONT,
@@ -34,7 +33,6 @@ import {
     MODCOL,
     ADDCOL,
     FILETABBG,
-    SEPC,
     textMid,
 } from './config.js';
 import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
@@ -42,6 +40,7 @@ import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
 import { codeMarks, drawCaretMark, markColor, tipOfMarks } from './code_marks.js';
+import { completing, drawList } from './complete_list.js';
 import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
@@ -140,7 +139,7 @@ export function drawEditor() {
 
     // The problems in the code, with no tips under the list of names to complete
     const marks = codeMarks();
-    const tips = !st.acActive;
+    const tips = !completing();
 
     // ── Text area, in the code's own font ──
     gfx.font(CODE_FONT);
@@ -421,29 +420,8 @@ export function drawEditor() {
     drawCaretMark(footer, gutterPx + (pos.length + 2) * CW);
     drawStatus(footer);
 
-    // ── Autocomplete popup ──
-    if (st.acActive && st.acItems.length > 0) {
-        let maxW = 0;
-        for (let i = 0; i < st.acItems.length; i++) {
-            const w = st.acItems[i].length * CW;
-            if (w > maxW) maxW = w;
-        }
-        const popW = maxW + CW * 2;
-        const popH = st.acItems.length * CH;
-        let px = st.acX;
-        let py = st.acY;
-        if (px + popW > textRight + 1) px = textRight + 1 - popW;
-        if (py + popH > footY) py = st.acY - LINE_H - popH;
-        gfx.rectfill(px, py, px + popW - 1, py + popH - 1, GUTBG);
-        gfx.rect(px, py, px + popW - 1, py + popH - 1, SEPC);
-        for (let i = 0; i < st.acItems.length; i++) {
-            const iy = py + i * CH;
-            if (i === st.acIdx) {
-                gfx.rectfill(px + 1, iy, px + popW - 2, iy + CH - 1, SELBG);
-            }
-            gfx.print(st.acItems[i], px + CW, iy, i === st.acIdx ? FG : FOOTFG);
-        }
-    }
+    // Over the code, under the line it is for
+    drawList();
 }
 
 // ─── Selection drawing ───────────────────────────────────────────────────────

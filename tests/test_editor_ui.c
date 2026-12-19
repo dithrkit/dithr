@@ -13974,26 +13974,249 @@ static void test_rename_and_duplicate_keys(void)
     DTR_PASS();
 }
 
+// The list of names under the caret: how many, the first of them, and the one chosen
+#define COMPLETION                                                                                 \
+    "(() => { const c = completion(); return [c.names.length, c.names[0], c.names[c.at]].join();"  \
+    " })()"
+
 // Ctrl+Space lists the names that go on from what is typed, until one is taken or the caret moves
 static void test_code_completion(void)
 {
     dtr_console_t *con = prv_open();
 
-    (void)prv_js(con, "st.cy = 2; st.cx = 0; 0");
+    (void)prv_js(con, "st.buf.push('repaint();'); st.cy = 2; st.cx = 0; 0");
     prv_type(con, "sc");
     prv_ctrl(con, SDL_SCANCODE_SPACE);
     prv_frames(con, 10);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.acItems.join('+')].join()"), "true,score");
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "score");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.buf[2], st.cx].join()"), "false,score,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2], st.cx].join()"), "-1,score,5");
 
-    prv_type(con, " res");
+    // Typing on makes the list shorter, and closes it when no name is left
+    prv_type(con, " re");
     prv_ctrl(con, SDL_SCANCODE_SPACE);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.acItems.join('+')].join()"), "true,resetScore");
-    prv_type(con, "t");
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "repaint,resetScore");
+    prv_type(con, "s");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.acActive, st.buf[2]].join()"), "false,score rest");
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "resetScore");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.length"), "2");
+    prv_type(con, "st");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2]].join()"), "-1,score rest");
+
+    // The caret going through the name closes it too, and so does another thing with the keys
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "0");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "-1");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "0");
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "-1");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A dot after a part of the API lists what it has, with the arguments of each
+static void test_complete_the_api(void)
+{
+    dtr_console_t *con = prv_open();
+    int            all;
+    int            pos_x;
+    int            pos_y;
+
+    (void)prv_js(con, "st.cy = 2; st.cx = 0; 0");
+    prv_type(con, "gfx");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.slice(0, 3).join()"), "cls,pset,pget");
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().calls.join()"), "gfx.cls(col?)");
+    all = atoi(prv_js(con, "completion().names.length"));
+    DTR_ASSERT(all > 40);
+
+    // More than show: the one before the first is the last, and the list scrolls to it
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT(atoi(prv_js(con, "completion().at")), all - 1);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_frames(con, 1);
+    prv_type(con, "SP");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, COMPLETION), "4,spr,spr");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, COMPLETION), "4,spr,sprBatch");
+    // The name takes the case it has
+    prv_tap(con, SDL_SCANCODE_TAB);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2], st.cx].join()"),
+                      "-1,gfx.sprBatch,12");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[2]"), "gfx.SP");
+
+    // A press on a name takes it, and is not the code's
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    pos_x = atoi(prv_js(con, "completionAt().rows.x + 8"));
+    pos_y = atoi(prv_js(con, "completionAt().rows.y + uikit.size.line * 2 + 4"));
+    prv_click(con, pos_x, pos_y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2], st.cy].join()"), "-1,gfx.sprRot,2");
+
+    // All of the name is there: Enter is a new line
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, COMPLETION), "1,sprRot,sprRot");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2], st.cy].join()"), "-1,gfx.sprRot,3");
+
+    // Not in a comment, nor in text, nor after a name that the file has for a thing of its own
+    prv_type(con, "// the map");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "-1");
+    (void)prv_js(con, "st.buf[3] = \"'map'\"; st.cx = 4; 0");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[3]].join()"), "-1,'map.'");
+    (void)prv_js(con, "st.buf[3] = 'for (const key of keys) key'; st.cx = st.buf[3].length; 0");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "-1");
+    // ... until it is asked for
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT(atoi(prv_js(con, "completion().names.length")) > 40);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "-1");
+
+    // On the last line that shows the list is over the line
+    (void)prv_js(con,
+                 "st.buf = Array(200).fill(''); st.cy = 199; st.cx = 0; st.oy = st.targetOy = 190;"
+                 "st.invalidateCaches(); 0");
+    prv_frames(con, 2);
+    prv_type(con, "gfx");
+    prv_type(con, ".");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const { box, rows } = completionAt();"
+                             " const { edit } = codeShell();"
+                             " return [box.y >= edit.y, box.y + box.h <= edit.y + edit.h,"
+                             " rows.y + rows.h <= box.y + box.h].join(); })()"),
+                      "true,true,true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What is typed in full stays as it is, and the list keeps out of the way of other keys
+static void test_complete_keeps_out(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // S comes after SPACE in the API
+    (void)prv_js(con, "st.cy = 2; st.cx = 0; 0");
+    prv_type(con, "key");
+    prv_type(con, ".");
+    prv_type(con, "S");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names[completion().at]"), "S");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[2], st.cy].join()"), "key.S,3");
+
+    // A name of the file's own that is there already, and one that is only begun
+    (void)prv_js(con, "st.buf.push('lamp(); lamps();'); 0");
+    prv_type(con, "lam");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "lamp,lamps");
+    prv_type(con, "mp");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, COMPLETION), "2,lamp,lamp");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[3], st.cy].join()"), "lamp,4");
+
+    // Ctrl+Tab goes to the other file, and Shift+Tab takes an indent away
+    (void)prv_js(con, "fileio.writeText('src/two.ts', 'two\\n'); openFile('src/two.ts'); 0");
+    prv_type(con, "gfx");
+    prv_type(con, ".");
+    prv_ctrl(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fname === 'src/two.ts', completion().at, st.buf[4]].join()"),
+                      "false,-1,");
+    prv_ctrl(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "gfx.two");
+    (void)prv_js(con, "st.buf[0] = '  map'; st.cx = 5; 0");
+    prv_type(con, ".");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_TAB);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], completion().at].join()"), "map.,-1");
+
+    // Another tab was shown: the list does not come back with the code
+    prv_type(con, "x");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "0");
+    (void)prv_js(con, "st.activeTab = config.TAB_SPRITES; 0");
+    prv_frames(con, 3);
+    (void)prv_js(con, "st.activeTab = config.TAB_CODE; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "-1");
+
+    // A name taken is not left selected, so that the next character goes after it
+    (void)prv_js(con,
+                 "st.buf = ['lam', 'lampGlow']; st.cy = 0; st.cx = 3; st.anchor = { x: 0, y: 0 };"
+                 "st.invalidateCaches(); 0");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_type(con, ";");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "lampGlow;");
+
+    // The code in a template is code
+    (void)prv_js(con, "st.buf = ['a = `${map}`']; st.cx = 10; st.invalidateCaches(); 0");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().at"), "0");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The names of the project's other files are listed with the file each is in
+static void test_complete_other_files(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con,
+                 "fileio.writeText('src/glow.ts', 'export const lampGlow = 3; // lampComment\\n');"
+                 "fileio.writeText('lint.config.js', 'lampRule();'); filesPane.filesChanged();"
+                 "st.cy = 2; st.cx = 0; 0");
+    prv_frames(con, 1);
+    prv_type(con, "lamp");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join() + '|' + completion().notes.join()"),
+                      "lampGlow|glow.ts");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+
+    // A file that is written again is read again
+    (void)prv_js(con, "fileio.writeText('src/glow.ts', 'export const lampLight = 3;\\n'); 0");
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "lampLight");
 
     prv_close(con);
     DTR_PASS();
@@ -15097,6 +15320,9 @@ int main(void)
     DTR_RUN_TEST(test_set_label);
     DTR_RUN_TEST(test_second_play_keys);
     DTR_RUN_TEST(test_code_completion);
+    DTR_RUN_TEST(test_complete_the_api);
+    DTR_RUN_TEST(test_complete_keeps_out);
+    DTR_RUN_TEST(test_complete_other_files);
     DTR_RUN_TEST(test_cart_json_edit);
     DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_play_edit_and_stop);

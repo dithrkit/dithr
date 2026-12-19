@@ -156,7 +156,9 @@ When adding or changing a function in a namespace (or a new namespace):
    need a declaration in `src/api/api_common.h`, a call in `api_register.c`,
    the source in the core source list, and an entry in `api-parity.test.js`.
 2. Add C tests (`tests/test_api_bridge*.c` or a module test).
-3. Update `packages/sdk/types/dithr.d.ts`.
+3. Update `packages/sdk/types/dithr.d.ts`, then run
+   `node packages/sdk/scripts/build-api-list.js`, which writes what the editor
+   completes (`packages/editor/src/api_list.ts`). An SDK test checks it.
 4. Update `docs/api-reference.md`.
 5. Add a `CHANGELOG.md` entry under `## Unreleased`; mark breaking changes with
    `**Breaking:**`.
