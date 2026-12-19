@@ -146,15 +146,31 @@ function isPlainCode(text: string): boolean {
     );
 }
 
+/** The problem of a start map that is not one of the maps, if it is not. */
+function lostStart(text: string): DevMessage[] {
+    const { maps, startMap } = projectFilesFrom(text);
+
+    if (startMap === '' || maps.includes(startMap)) return [];
+    return [
+        {
+            source: 'dev',
+            level: 'warning',
+            text: `startMap, ${startMap}, is not in maps: the game starts on the first map`,
+            file: 'cart.json',
+            ...placeIn(text, ['startMap']),
+        },
+    ];
+}
+
 function look(): DevMessage[] {
     const text = readText('cart.json');
     if (text === undefined) return [];
     const folders = new Map<string, string[]>();
 
-    return cartFilesIn(text)
+    const absent = cartFilesIn(text)
         .filter((file) => file.named && !isThere(file.path, folders))
         .filter((file) => file.at !== null || !isPlainCode(text))
-        .map((file) => {
+        .map((file): DevMessage => {
             const { line, col } = placeIn(text, file.at ?? ['code']);
             const what = file.what[0].toUpperCase() + file.what.slice(1);
             return {
@@ -166,6 +182,7 @@ function look(): DevMessage[] {
                 col,
             };
         });
+    return [...absent, ...lostStart(text)];
 }
 
 /** A problem for each file that cart.json names and the project does not have. */

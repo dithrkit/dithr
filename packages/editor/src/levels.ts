@@ -6,10 +6,10 @@
 // know which file that level is saved to: a level is only ever written to its
 // own file, and a new level gets a new one.
 
-import { fileThere, readText } from './fileio.js';
+import { fileThere, normalPath, readText } from './fileio.js';
 import { files } from './project.js';
-import { setMaps } from './json_edit.js';
-import { rewriteFile } from './save.js';
+import { setMaps, setStartMap } from './json_edit.js';
+import { checkFiles, rewriteFile } from './save.js';
 import { isUnloaded } from './unloaded.js';
 
 /** The most map files a cart can list, if the engine does not say (its max_maps limit). */
@@ -28,7 +28,7 @@ const ENGINE_NAME_BYTES = 63;
  * A level's name as the engine holds it. The engine copies the name's UTF-8
  * bytes into a field that takes 63, cutting wherever that falls, even inside a
  * multi-byte character; the half character it leaves reads back as one U+FFFD
- * per byte. Levels are found by the name map.currentLevel() gives, so the
+ * per byte. Levels are found by the name map.current() gives, so the
  * files are listed by it too.
  */
 export function engineLevelName(name: string): string {
@@ -51,11 +51,15 @@ export function engineLevelName(name: string): string {
 /** Level name to the project file it is saved to. */
 const levelFiles = new Map<string, string>();
 
+/** The level's name that each listed file gives, where one was loaded from it. */
+let fileNames: (string | undefined)[] = [];
+
 let indexed = false;
 
 /** Forget what is known of the level files, as when cart.json is read again. */
 export function resetLevelFiles(): void {
     levelFiles.clear();
+    fileNames = [];
     indexed = false;
 }
 
@@ -75,13 +79,16 @@ function indexLevels(): void {
         if (given === null) return;
         // First file wins, as map.load picks the first level of a name
         const key = engineLevelName(given) || `map_${idx}`;
+        fileNames[idx] = key;
         if (!levelFiles.has(key)) levelFiles.set(key, path);
     });
     // One deleted, or broken, since it was loaded: its level is still that file's, not a new one's.
     // Asked last: cart.json may list others now, and a level that a file holds is that file's
     for (const idx of gone) {
-        const level = map.levels()[idx];
-        if (level && !levelFiles.has(level)) levelFiles.set(level, files.maps[idx]);
+        const level = map.list()[idx];
+        if (!level || levelFiles.has(level)) continue;
+        levelFiles.set(level, files.maps[idx]);
+        fileNames[idx] = level;
     }
 }
 
@@ -109,7 +116,7 @@ export function setLevelFile(name: string, path: string): void {
 
 /** The file of the level on screen; null with none. */
 export function currentLevelFile(): string | null {
-    const name = map.currentLevel();
+    const name = map.current();
     return name ? levelFile(name) : null;
 }
 
@@ -120,7 +127,7 @@ export function currentLevelFile(): string | null {
  */
 export function takenNames(): string[] {
     indexLevels();
-    const levels = map.levels();
+    const levels = map.list();
     const waiting = files.maps.flatMap((path, idx) =>
         levels[idx] === undefined && fileThere(path) ? [`map_${idx}`] : [],
     );
@@ -173,7 +180,7 @@ function addLevelFile(name: string): string | null {
     const path = freshPath(name);
     // A level is in the slot its file is listed at. A default map.json that did not load has
     // none, as cart.json does not list it: the new one is the first
-    const first = map.levels().length === 0 && listsNone();
+    const first = map.list().length === 0 && listsNone();
     return listLevelFile(name, path, first ? [path, ...files.maps] : [...files.maps, path]);
 }
 
@@ -197,13 +204,73 @@ export function releaseLevelFile(name: string, was: MapList): void {
     levelFiles.delete(name);
 }
 
-/** Take a deleted level's file out of cart.json; false, with nothing changed, if that fails. */
+/** The file of the level on screen, as cart.json lists it; null when it lists none for it. */
+function listedFile(): string | null {
+    indexLevels();
+    const own = levelFiles.get(map.current());
+    if (own === undefined) return null;
+    return files.maps.find((path) => normalPath(path) === normalPath(own)) ?? null;
+}
+
+/** The file of the map the game starts on: the first, unless cart.json gives another. */
+function startFile(): string {
+    return files.maps.includes(files.startMap) ? files.startMap : files.maps[0];
+}
+
+/**
+ * Where the map the game starts on is among the engine's; -1 when it is not.
+ * They are in the order of cart.json until it is edited: they are not loaded
+ * again then, so a slot is trusted only if it has the name its file gives.
+ */
+export function startRow(): number {
+    indexLevels();
+    const levels = map.list();
+    const at = files.maps.indexOf(startFile());
+    const name = fileNames[at];
+    if (levels[at] === undefined || levels[at] === name) return at;
+    return name ? levels.indexOf(name) : -1;
+}
+
+/** Whether the game starts on the level on screen, and whether that is the first map. */
+export function startOfShown(): { on: boolean; first: boolean } {
+    const path = listedFile();
+    return { on: path === startFile(), first: path === files.maps[0] };
+}
+
+/**
+ * Make the level on screen the one the game starts on, or with `on` false the
+ * first map. Says what stopped it, with nothing changed, or ''.
+ */
+export function setStart(on: boolean): string {
+    // Where the files are listed may have changed on disk
+    checkFiles(true);
+    const own = listedFile();
+    if (own === null) return 'cart.json does not list it';
+    // The first is where a game starts when nothing is said
+    const path = on && own !== files.maps[0] ? own : '';
+    if (!rewriteFile('cart.json', (text) => setStartMap(text, path))) {
+        return 'cart.json could not be written';
+    }
+    files.startMap = path;
+    return '';
+}
+
+/**
+ * Take a deleted level's file out of cart.json, and as the map the game starts
+ * on; false, with nothing changed, if that fails.
+ */
 export function dropLevelFile(path: string): boolean {
     const list = files.maps.filter((listed) => listed !== path);
     if (list.length === files.maps.length || list.length === 0) return false;
-    if (!rewriteFile('cart.json', (text) => setMaps(text, list))) return false;
+    const start = files.startMap === path ? '' : files.startMap;
+    const edit = (text: string): string | null => {
+        const now = setMaps(text, list);
+        return now !== null && start !== files.startMap ? setStartMap(now, start) : now;
+    };
+    if (!rewriteFile('cart.json', edit)) return false;
     files.maps = list;
     [files.map] = list;
+    files.startMap = start;
     resetLevelFiles();
     return true;
 }

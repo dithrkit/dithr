@@ -333,8 +333,10 @@ interface DithrMap {
     width(slot?: number): number;
     height(slot?: number): number;
     layers(slot?: number): string[];
-    levels(): string[];
-    currentLevel(): string;
+    /** The names of the cart's maps. Each is at the index that is its `slot`. */
+    list(): string[];
+    /** The name of the map in use. It is the one `startMap` gives, or the first, until `load`. */
+    current(): string;
     load(name: string): boolean;
     objects(name?: string, slot?: number): DithrMapObject[];
     object(name: string, slot?: number): DithrMapObject | undefined;

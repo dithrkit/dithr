@@ -1746,14 +1746,14 @@ static void test_host_watch_project(void)
                         "sys.writeFile('map.json', JSON.stringify({width: 3, height: 2, "
                         "layers: [{name: 'a', type: 'tilelayer', data: [0, 0, 0, 0, 0, 0]}]}))"));
     DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.width() === 3"));
-    DTR_ASSERT(prv_true(main_con, "map.create(5, 5), map.levels().length === 2"));
+    DTR_ASSERT(prv_true(main_con, "map.create(5, 5), map.list().length === 2"));
     DTR_ASSERT(prv_true(main_con, "sys.writeFile('map.json', '{bad')"));
     DTR_ASSERT(prv_true(main_con, "!dev.loadMap('map.json') && !dev.loadMap('../x.json')"));
     DTR_ASSERT(prv_true(main_con,
                         "sys.writeFile('map.json', JSON.stringify({width: 4, height: 1, "
                         "layers: [{name: 'b', type: 'tilelayer', data: [0, 0, 0, 0]}]}))"));
-    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.levels().length === 2"));
-    DTR_ASSERT(prv_true(main_con, "map.load(map.levels()[0]) && map.width() === 4"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.list().length === 2"));
+    DTR_ASSERT(prv_true(main_con, "map.load(map.list()[0]) && map.width() === 4"));
 
     // A slot of the cart's maps is replaced in place
     DTR_ASSERT(prv_true(main_con,
@@ -1761,29 +1761,29 @@ static void test_host_watch_project(void)
                         "height: 1, layers: [{name: 'c', type: 'tilelayer', "
                         "data: [0, 0, 0, 0, 0, 0]}]}))"));
     DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 1)"));
-    DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.levels()[1] === 'two'"));
+    DTR_ASSERT(prv_true(main_con, "map.list().length === 2 && map.list()[1] === 'two'"));
     DTR_ASSERT(prv_true(main_con, "map.load('two') && map.width() === 6"));
     DTR_ASSERT(prv_true(main_con,
                         "!dev.loadMap('map2.json', sys.limit('max_maps')) && "
                         "!dev.loadMap('map2.json', -1)"));
     // One after those it has is added, the slots between having no map
-    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 3) && map.levels().length === 4"));
-    DTR_ASSERT(prv_true(main_con, "map.levels()[2] === undefined && map.levels()[3] === 'two'"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 3) && map.list().length === 4"));
+    DTR_ASSERT(prv_true(main_con, "map.list()[2] === undefined && map.list()[3] === 'two'"));
     DTR_ASSERT(prv_true(main_con, "dev.removeMap(3) && dev.removeMap(2)"));
-    DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.currentLevel() === 'two'"));
+    DTR_ASSERT(prv_true(main_con, "map.list().length === 2 && map.current() === 'two'"));
 
     // dev.removeMap takes one out: the later ones move down, and the one in use stays in use
-    DTR_ASSERT(prv_true(main_con, "map.create(7, 1, 'three') && map.levels().length === 3"));
+    DTR_ASSERT(prv_true(main_con, "map.create(7, 1, 'three') && map.list().length === 3"));
     DTR_ASSERT(prv_true(main_con, "!dev.removeMap(3) && !dev.removeMap(-1) && !dev.removeMap()"));
     DTR_ASSERT(prv_true(main_con, "map.load('three') && dev.removeMap(1)"));
-    DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.levels()[1] === 'three'"));
-    DTR_ASSERT(prv_true(main_con, "map.currentLevel() === 'three' && map.width() === 7"));
+    DTR_ASSERT(prv_true(main_con, "map.list().length === 2 && map.list()[1] === 'three'"));
+    DTR_ASSERT(prv_true(main_con, "map.current() === 'three' && map.width() === 7"));
     DTR_ASSERT(prv_true(main_con, "!map.load('two')"));
     // The one in use removed: the one before it is, when it was the last
     DTR_ASSERT(prv_true(main_con, "dev.removeMap(1) && map.width() === 4"));
     // ... and the one after it when there is one
-    DTR_ASSERT(prv_true(main_con, "map.create(8, 1, 'four') && map.load(map.levels()[0])"));
-    DTR_ASSERT(prv_true(main_con, "dev.removeMap(0) && map.currentLevel() === 'four'"));
+    DTR_ASSERT(prv_true(main_con, "map.create(8, 1, 'four') && map.load(map.list()[0])"));
+    DTR_ASSERT(prv_true(main_con, "dev.removeMap(0) && map.current() === 'four'"));
     // The only map stays
     DTR_ASSERT(prv_true(main_con, "!dev.removeMap(0) && map.width() === 8"));
 

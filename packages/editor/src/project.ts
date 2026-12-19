@@ -15,6 +15,8 @@ export interface ProjectFiles {
     music: string;
     /** Every map file cart.json lists, in order; the first is `map`. */
     maps: string[];
+    /** The one of them that cart.json has the game start on, or '' when it does not say. */
+    startMap: string;
 }
 
 // Used when cart.json names no file of that kind
@@ -26,6 +28,7 @@ const DEFAULT_FILES: ProjectFiles = {
     sfx: 'sfx.json',
     music: 'music.json',
     maps: ['map.json'],
+    startMap: '',
 };
 
 /** The project's files; read from cart.json by loadProjectFiles(). */
@@ -57,6 +60,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
         flags: stringOr(cart?.sprites?.flags, DEFAULT_FILES.flags),
         map: stringOr(Array.isArray(cart?.maps) ? cart.maps[0] : undefined, DEFAULT_FILES.map),
         maps: listed.length > 0 ? listed : [...DEFAULT_FILES.maps],
+        startMap: stringOr(cart?.startMap, ''),
         sfx: stringOr(cart?.audio?.sfx, DEFAULT_FILES.sfx),
         music: stringOr(cart?.audio?.music, DEFAULT_FILES.music),
     };

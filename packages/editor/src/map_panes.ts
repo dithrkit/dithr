@@ -7,6 +7,7 @@ import { SIDE_SHUT_W } from './config.js';
 import { MOD_NAME, tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
+import { startRow } from './levels.js';
 import { mapRoom, mapsLoaded, shownSlot } from './map_files.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { layerRoom } from './map_layers.js';
@@ -52,9 +53,29 @@ const RING = [
     [1, 4, 3],
 ];
 
+/** The flag of the map the game starts on. */
+const FLAG = [
+    [0, 0, 5],
+    [0, 1, 6],
+    [0, 2, 5],
+    [0, 3, 1],
+    [0, 4, 1],
+    [0, 5, 1],
+    [0, 6, 1],
+];
+const FLAG_W = 6;
+
 /** Draw a row of a list: its text, and `note` dim at its right. `left` is where the text starts. */
-function drawRow(rect: DithrRect, text: string, note: string, chosen: boolean, off = false): void {
-    const noteW = kit.textW(note);
+function drawRow(
+    rect: DithrRect,
+    text: string,
+    note: string,
+    chosen: boolean,
+    off = false,
+    flag = false,
+): void {
+    const flagW = flag ? FLAG_W + kit.size.pad : 0;
+    const noteW = kit.textW(note) + flagW;
     const right = rect.x + rect.w - kit.size.gap;
     const col = chosen ? kit.theme.onText : off ? kit.theme.textOff : kit.theme.text;
 
@@ -63,7 +84,11 @@ function drawRow(rect: DithrRect, text: string, note: string, chosen: boolean, o
         text,
         { col },
     );
-    kit.label({ x: right - noteW, y: rect.y, w: noteW, h: rect.h }, note, {
+    if (flag) {
+        const top = rect.y + ((rect.h - FLAG.length) >> 1);
+        kit.drawRuns(FLAG, right - noteW, top, chosen ? kit.theme.onText : kit.theme.good);
+    }
+    kit.label({ x: right - noteW + flagW, y: rect.y, w: noteW - flagW, h: rect.h }, note, {
         kind: 'dim',
         col: chosen ? kit.theme.onText : undefined,
     });
@@ -86,8 +111,10 @@ export type MapsAsk = number | 'new' | 'settings' | 'rename' | 'duplicate' | 'de
 
 /** Draw MAPS: the project's maps and their sizes. */
 export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null {
-    const levels = map.levels();
+    const levels = map.list();
     const shown = shownSlot();
+    const start = startRow();
+    const rows = Math.max(levels.length, files.maps.length);
     const full = !mapRoom();
     let asked: MapsAsk | null = null;
 
@@ -109,18 +136,27 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
     const list = kit.list(
         'mapList',
         listRect(pane.body),
-        Math.max(levels.length, files.maps.length),
+        rows,
         shown,
         (row, at, state) => {
+            // With one map there is nothing to tell apart
+            const starts = rows > 1 && row === start;
             if (levels[row] === undefined) {
                 // A file cart.json lists that is not a map: PROBLEMS and the log say why
-                drawRow(at, '(not loaded)', '', state.chosen, true);
+                drawRow(at, '(not loaded)', '', state.chosen, true, starts);
                 return;
             }
             if (state.chosen) {
                 kit.drawRuns(ARROW, at.x + 4, at.y + ((at.h - 5) >> 1), kit.theme.onText);
             }
-            drawRow(at, levels[row], `${map.width(row)}x${map.height(row)}`, state.chosen);
+            drawRow(
+                at,
+                levels[row],
+                `${map.width(row)}x${map.height(row)}`,
+                state.chosen,
+                false,
+                starts,
+            );
         },
         { disabled },
     );
@@ -143,8 +179,8 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
         {
             name: 'Settings of the map',
             key: `${MOD_NAME}+Shift+R`,
-            does: 'Name and size of the map',
-            tip: 'Its name and its size',
+            does: 'Name, size and start of the map',
+            tip: 'Its name, its size, and whether the game starts on it',
             disabled,
         },
     );
@@ -194,7 +230,7 @@ export function drawLayersPane(
     const at = st.mapLayer;
     let asked: LayersAsk | null = null;
 
-    const pane = kit.pane('mapLayers', rect, `LAYERS · ${map.currentLevel()}`, {
+    const pane = kit.pane('mapLayers', rect, `LAYERS · ${map.current()}`, {
         disabled,
         menu: [
             { label: 'Rename…', key: 'F2', does: 'Rename the layer' },
