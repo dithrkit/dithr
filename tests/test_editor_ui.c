@@ -6850,7 +6850,7 @@ static void test_map_rooms_shown(void)
     prv_drag(con, mini[0] + mini[2] / 2, mini[1] + 8, mini[0] + mini[2] / 2 + 5, mini[1] + 8);
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "(() => { const mid = st.mapCamX + (areas.mapView.w / 24 >> 1); "
-                             "return mid > 30 && mid < 37; })()"),
+                             "return mid >= 32 && mid <= 34; })()"),
                       "true");
 
     // Shift+G hides them, and is not the grid's key; the rooms are still named
@@ -6993,6 +6993,16 @@ static void test_map_rooms_grow(void)
     prv_close(con);
     con = prv_open_written();
     DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");
+    prv_close(con);
+
+    // ... also from a map.json that cart.json does not list
+    prv_write_project("{\"code\": \"dist/main.js\"}");
+    prv_save("map.json",
+             "{\"name\":\"m\",\"width\":4,\"height\":4,\"tileW\":8,\"tileH\":8,\"roomW\":2,"
+             "\"roomH\":3,\"layers\":[{\"name\":\"a\",\"type\":\"tilelayer\"}]}");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), dev.roomSize().w, dev.roomSize().h].join()"),
+                      "m,2,3");
     prv_close(con);
     DTR_PASS();
 }
