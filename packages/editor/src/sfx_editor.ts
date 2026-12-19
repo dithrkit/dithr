@@ -95,6 +95,7 @@ import {
 import { showTab } from './shell.js';
 import { drawSounds } from './sounds_list.js';
 import { tellClash } from './sound_names.js';
+import { shortText } from './music_view.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
 import { ICONS } from './icons.js';
@@ -742,9 +743,8 @@ function buttonsText(): string {
 /** The status bar: the sound, the cursor and its note, what the buttons do. */
 function drawFooter(footer: DithrRect, data: SfxData): void {
     const textY = textMid(footer.y, footer.h);
-    const name = sfxNames[st.sfxSel];
     const chosen = selectedNotes();
-    const parts = [sfxNumber(st.sfxSel) + (name ? ` ${kit.cutText(name, 12 * CW)}` : '')];
+    const parts = [shortText(st.sfxSel, sfxNames[st.sfxSel])];
     parts.push(targetText());
     if (!chosen) parts.push(noteText(data.notes[st.sfxNote], waves, effects));
     const text = parts.join(' · ');

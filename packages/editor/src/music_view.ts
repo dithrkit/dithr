@@ -25,7 +25,7 @@ import type { MusBoard } from './music_layout.js';
 import { patterns } from './music_data.js';
 import { patternSeconds } from './music_play.js';
 import { hasSound, laneNotes, rulerStep, soundSeconds } from './music_song.js';
-import { getSfx, sfxNames, sfxNumber } from './sfx_data.js';
+import { SOUND_NAME_SHOWN, getSfx, sfxNames, sfxNumber } from './sfx_data.js';
 import { MAX_PITCH, MIN_PITCH, hasLoop, isHeard, playLength } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
@@ -55,6 +55,11 @@ function secondsText(seconds: number): string {
 /** A sound by its number and its name. */
 export function soundText(idx: number): string {
     return `${sfxNumber(idx)} ${sfxNames[idx]}`.trim();
+}
+
+/** The number and the name of a sound or a pattern for the status bar, with a long name cut. */
+export function shortText(idx: number, name: string): string {
+    return `${sfxNumber(idx)} ${kit.cutText(name, kit.textW('0'.repeat(SOUND_NAME_SHOWN)))}`.trim();
 }
 
 /** When a sound is over, or goes round for the first time, in seconds. */

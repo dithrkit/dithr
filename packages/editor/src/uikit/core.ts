@@ -62,6 +62,9 @@ interface TipSource {
 /** Frames the pointer rests on a control before its tip shows: half a second at 60 a second. */
 export const TIP_FRAMES = 30;
 
+/** What the id of a tip of text begins with, and then where it is. */
+const TEXT_TIP = 'tip@';
+
 /** The control under the pointer this frame. */
 let hot: TipSource | null = null;
 /** The control that has the keys, as it was asked about this frame. */
@@ -315,7 +318,9 @@ export function control(
         return nothing(rect);
     }
     const res = ui.press(id, rect);
-    if (res.hover) hot = source;
+    // One with no tip, as a list, leaves the tip of text on it: a name cut in a row
+    const bare = !source.title && !source.body && hot?.id.startsWith(TEXT_TIP);
+    if (res.hover && !bare) hot = source;
     if (id === focusId) keyed = source;
     if (opts.disabled) {
         return { ...res, held: false, pressed: false, released: false, clicked: false, clicks: 0 };
@@ -330,7 +335,7 @@ export function control(
  */
 export function tipOver(rect: DithrRect, text: string, body = ''): void {
     if (hot !== null || !pointerIn(rect)) return;
-    hot = { id: `tip@${rect.x},${rect.y}`, rect, title: text, body };
+    hot = { id: `${TEXT_TIP}${rect.x},${rect.y}`, rect, title: text, body };
 }
 
 /** The id of the control that has the keys, or null. */

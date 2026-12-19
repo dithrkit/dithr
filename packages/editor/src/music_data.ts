@@ -25,9 +25,6 @@ import { st } from './state.js';
 import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
-/** The longest name a pattern can be given here, in characters. */
-export const MUS_NAME_MAX = 12;
-
 /** The patterns' names, which a cart can play them by: sound_names.ts gives them to the engine. */
 export const musNames: string[] = new Array(NUM_PATTERNS).fill('');
 

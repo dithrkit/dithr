@@ -51,8 +51,8 @@ import {
     soloOn,
     typeSound,
 } from './music_song.js';
-import { drawLanes, soundText } from './music_view.js';
-import { chooseSfx, settleSfx, sfxNumber } from './sfx_data.js';
+import { drawLanes, shortText, soundText } from './music_view.js';
+import { chooseSfx, settleSfx, sfxNames, sfxNumber } from './sfx_data.js';
 import { NUM_SFX } from './sfx_notes.js';
 import { toggleSound } from './sfx_play.js';
 import { showTab } from './shell.js';
@@ -448,15 +448,15 @@ function drawFooter(footer: DithrRect): void {
     const textY = textMid(footer.y, footer.h);
     const sound = cellSound();
     const text = [
-        patternText(st.musSel),
+        shortText(st.musSel, musNames[st.musSel]),
         `CH${st.musCol}`,
-        sound < 0 ? 'no sound' : soundText(sound),
+        sound < 0 ? 'no sound' : shortText(sound, sfxNames[sound]),
     ].join(' · ');
 
     fillRect(footer, FOOTBG);
     kit.print(text, footer.x + CW, textY, FG);
     kit.print(
-        `Left puts ${soundText(st.sfxSel)} · Right clears`,
+        `Left puts ${shortText(st.sfxSel, sfxNames[st.sfxSel])} · Right clears`,
         footer.x + kit.textW(text) + 3 * CW,
         textY,
         FOOTFG,

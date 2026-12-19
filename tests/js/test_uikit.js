@@ -794,6 +794,23 @@ var R = ui.rect(10, 10, 60, 14);
     }
     assertEq(drawn[0][1], "2 oil ref");
     assertEq(kit.tipShown().lines.join("/"), "2 oil refill station");
+    // ... also in the row of a list, which has no tip of its own, but not under a control that has
+    ["", "Pick one"].forEach(function (name) {
+        point(0, 0);
+        frame(function () {});
+        for (idx = 0; idx <= kit.TIP_FRAMES; idx++) {
+            frame(function () {
+                kit.label(box, "2 oil refill station");
+                kit.control("over", box, { name: name });
+            });
+            point(12, 205);
+        }
+        frame(function () {
+            kit.label(box, "2 oil refill station");
+            kit.control("over", box, { name: name });
+        });
+        assertEq(kit.tipShown().lines.join("/"), name || "2 oil refill station");
+    });
     // ... but text that fits has none
     for (idx = 0; idx <= kit.TIP_FRAMES; idx++) {
         frame(function () {

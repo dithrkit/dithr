@@ -958,8 +958,7 @@ static void test_sfx_rename(void)
     prv_type(con, "abc");
     DTR_ASSERT_EQ_STR(prv_js(con, name), "abc");
     DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.hasNotes(0)"), "false");
-    // Twelve characters at most
-    prv_type(con, "defghijklmn");
+    prv_type(con, "defghijkl");
     DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijkl");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijk");
@@ -1043,6 +1042,42 @@ static void test_name_clash(void)
     DTR_PASS();
 }
 
+// A sound and a pattern have names of 31 characters at most, cut where they do not fit: the
+// whole of one is then its tip
+static void test_long_sound_names(void)
+{
+    const char    *whole = "abcdefghijklmnopqrstuvwxyz01234";
+    const char    *tip   = "uikit.tipShown()?.lines.join('|')";
+    dtr_console_t *con   = prv_open();
+    int            list[4];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_type(con, "abcdefghijklmnopqrstuvwxyz0123456789");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.sfxNames[0]"), whole);
+    prv_area(con, "sfxList", list);
+    prv_move(con, list[0] + 50, list[1] + 5);
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, tip), whole);
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_type(con, "abcdefghijklmnopqrstuvwxyz0123456789");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[0]"), whole);
+    prv_area(con, "musSong", list);
+    prv_move(con, list[0] + 50, list[1] + 5);
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, tip), whole);
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_prompt_caret(void)
 {
     dtr_console_t *con = prv_open();
@@ -1089,7 +1124,7 @@ static void test_music_rename(void)
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 5; 0");
     prv_tap(con, SDL_SCANCODE_F2);
     // The keys are the name's: Space plays nothing, and digits are no sound
-    prv_type(con, "tune 1!xyzabc");
+    prv_type(con, "tune 1!xyzab");
     prv_tap(con, SDL_SCANCODE_SPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[0], mus.current(), st.musPatterns[0].ch[0]].join()"),
                       "tune 1!xyzab,-1,5");
@@ -13460,6 +13495,7 @@ int main(void)
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
     DTR_RUN_TEST(test_name_clash);
+    DTR_RUN_TEST(test_long_sound_names);
     DTR_RUN_TEST(test_prompt_caret);
     DTR_RUN_TEST(test_music_rename);
     DTR_RUN_TEST(test_map_resize);

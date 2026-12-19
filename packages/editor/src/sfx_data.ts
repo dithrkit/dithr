@@ -25,8 +25,11 @@ import { st } from './state.js';
 import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
-/** The longest name a sound can be given here, in characters. */
-export const SFX_NAME_MAX = 12;
+/** The longest name a sound or a pattern can be given here, in characters, as for a layer or a flag. */
+export const SOUND_NAME_MAX = 31;
+
+/** How many characters of one show where there is little room: the rest is cut. */
+export const SOUND_NAME_SHOWN = 12;
 
 /** The sounds' names, which a cart can play them by: sound_names.ts gives them to the engine. */
 export const sfxNames: string[] = new Array(NUM_SFX).fill('');
