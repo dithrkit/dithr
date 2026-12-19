@@ -47,8 +47,3 @@ You may, without asking:
 
 Please don't use them as the logo or the design of another product, or in a way that
 suggests dithr made or endorses something it did not.
-
-## Earlier versions
-
-Copies of these files that were published under the MIT License before this page was
-added stay under it.
