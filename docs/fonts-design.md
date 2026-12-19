@@ -1,6 +1,6 @@
 # Fonts in a cart: design and order of work
 
-Status: **proposed.** Nothing here is built. It is step 4 of "Fonts" in
+Status: **agreed** in December 2026, and being built. It is step 4 of "Fonts" in
 [the editor redesign](editor-redesign-design.md#fonts).
 
 Today a game has dithr's own fonts, or a grid of equal cells on the sprite
@@ -49,17 +49,17 @@ in git.
 }
 ```
 
-| Field      | Needed | What it is                                                                                                                                                                  |
-| ---------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`     | Yes    | What `gfx.font` calls it                                                                                                                                                    |
-| `height`   | Yes    | Rows in each letter, 1 to 32. It is the line height too                                                                                                                     |
-| `baseline` | No     | The row that letters stand on, counted from the top. Letters of `mavee` that fill in for missing ones are lined up by it. The default leaves a sixth of the height below it |
-| `gap`      | No     | Empty pixels after each letter, 0 to 16. The default is 1                                                                                                                   |
-| `width`    | No     | Makes the font **mono**: every letter has this width, 1 to 32                                                                                                               |
-| `letters`  | Yes    | The regular letters, by character                                                                                                                                           |
-| `bold`     | No     | The bold letters, drawn by hand, in the same form                                                                                                                           |
-| `italic`   | No     | Slants the letters: rows above `right` move a pixel right, rows from `left` on, left                                                                                        |
-| `lines`    | No     | Where the editor draws its guides. The engine does nothing with them                                                                                                        |
+| Field      | Needed | What it is                                                                                                                                      |
+| ---------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | Yes    | What `gfx.font` calls it                                                                                                                        |
+| `height`   | Yes    | Rows in each letter, 1 to 32. It is the line height too                                                                                         |
+| `baseline` | No     | The row that letters stand on, counted from the top. The box for a missing letter ends there. The default leaves a sixth of the height below it |
+| `gap`      | No     | Empty pixels after each letter, 0 to 16. The default is 1                                                                                       |
+| `width`    | No     | Makes the font **mono**: every letter has this width, 1 to 32                                                                                   |
+| `letters`  | Yes    | The regular letters, by character                                                                                                               |
+| `bold`     | No     | The bold letters, drawn by hand, in the same form                                                                                               |
+| `italic`   | No     | Slants the letters: rows above `right` move a pixel right, rows from `left` on, left                                                            |
+| `lines`    | No     | Where the editor draws its guides. The engine does nothing with them                                                                            |
 
 - **A letter's `rows`** have one hex number for each row, from the top, with two
   digits for every 8 pixels of width. The first bit is the leftmost pixel. These
@@ -99,20 +99,15 @@ of `ui` use the font that is set, so they need no new arguments.
   as with dithr's own fonts.
 - **Names that are taken:** `xs`, `sm`, `md`, `lg`, `xl`, `mavee` and
   `mavee mono`. A font with one of them is not loaded.
-- **A letter that is not drawn** is the first of these that there is:
-    1. In bold, the regular letter.
-    2. For a small letter, its capital: many pixel fonts have only those.
-    3. The letter of `mavee`, in the largest size that fits the font's height, on
-       the same baseline. In a mono font it is `mavee mono`, in the largest size
-       that fits the width too. A font lower than `sm` gets `xs`.
-    4. A space, in a font too small for `xs`.
-
-    So text can always be read, and it shows which letters are still to be drawn.
-    The letters are filled in when the font is loaded, so drawing text is no slower
-    for it. A font without a space gets the one of `mavee` in the same way.
-
+- **A letter that is not drawn** shows as a box with an X in it, so that it can't
+  be missed. The box goes from the top down to the baseline. It is half as wide as
+  the font is high, or as wide as every letter in a mono font. It is the same in
+  bold, if the font has bold letters but not that one.
+- **A small letter that is not drawn** uses its capital, as many pixel fonts have
+  only those. It shows the box if that is missing too.
+- **A font without a space** gets an empty one, a third as wide as the font is high.
 - **The corgi stays in dithr's own fonts.** Character 127 is not one of the 95, so
-  a font can't have it, a copy of `mavee` leaves it out, and it is never filled in.
+  a font can't have it, and a copy of `mavee` leaves it out.
 - **After a code or asset reload** the font that is set stays set. If it is gone,
   text goes back to `xs`.
 
