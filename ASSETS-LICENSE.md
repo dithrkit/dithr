@@ -1,11 +1,6 @@
 # License for dithr's art
 
-dithr's code is under the [MIT License](LICENSE), and so is everything in this
-repository that this page does not name: the fonts, the templates and the
-examples' code included. The items below are not under the MIT License.
-
-The games you make with dithr are yours. Nothing here applies to your own code, art
-or sound.
+This page covers only the art and sound named below.
 
 ## The examples' art and sound
 
@@ -27,8 +22,7 @@ the page it is on are good places. For example:
 > Art and sound from Lamplighter by Jake Larson (https://github.com/dithrkit/dithr),
 > CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: new colours.
 
-The palettes (`palette.hex`) are not covered: use their colours as you like. The
-examples' code is under the MIT License.
+The palettes (`palette.hex`) are not covered: use their colours as you like.
 
 ## The logo and the cartridge
 
@@ -39,7 +33,7 @@ Copyright (c) 2026 Jake Larson. All rights reserved, except as below. This cover
 - the design of the cartridge that `dithrkit export --png` draws, as drawn by
   `packages/sdk/lib/cartridge.js` and shown in `docs/cartridge.png`
 
-The code in those files is under the MIT License.
+It covers how they look, not the code that draws them.
 
 You may, without asking:
 

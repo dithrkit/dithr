@@ -9,7 +9,7 @@ const FONTS = require("./cartridge-font.json");
 // small and each pixel is then made SCALE wide, so that it stays sharp where a page
 // shows it larger.
 //
-// The code is under the MIT License. The cartridge's design is not: see
+// The cartridge's design has its own license:
 // https://github.com/dithrkit/dithr/blob/main/ASSETS-LICENSE.md
 const WIDTH = 340;
 const HEIGHT = 300;

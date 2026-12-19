@@ -291,8 +291,7 @@ ctest --output-on-failure
 
 ## License
 
-dithr's code, fonts and templates are under the [MIT License](LICENSE). The examples' art
-and sound are under CC BY 4.0: use them for anything, with credit. dithr's logo and
-cartridge design have their own terms: see
+This project is licensed under the terms of the [MIT License](LICENSE), except the
+examples' art and sound, and dithr's logo and cartridge design: see
 [ASSETS-LICENSE.md](https://github.com/dithrkit/dithr/blob/main/ASSETS-LICENSE.md).
 The games you make with dithr are yours.
