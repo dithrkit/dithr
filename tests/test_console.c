@@ -2623,7 +2623,7 @@ static void SDLCALL prv_watch_log(void           *userdata,
     (void)userdata;
     (void)category;
     (void)prio;
-    if (SDL_strstr(msg, "Rejected") != NULL && SDL_strstr(msg, "over 16777216 bytes") != NULL) {
+    if (SDL_strstr(msg, "Rejected") != NULL && SDL_strstr(msg, "over 33554432 bytes") != NULL) {
         s_saw_size_refusal = true;
     }
 }

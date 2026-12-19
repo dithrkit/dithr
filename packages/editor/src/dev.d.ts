@@ -118,6 +118,25 @@ declare const dev: {
      */
     removeMap(slot: number): boolean;
     /**
+     * Save the map in a slot (the one in use) to a project file, under another
+     * name if one is given. As sys.writeFile does with the JSON of
+     * map.data(slot), for a map of any size: that of a large one does not fit in
+     * the editor's memory. Throws for a path that is not allowed.
+     */
+    saveMap(path: string, slot?: number, name?: string): boolean;
+    /**
+     * The name a map file gives its map: '' if it gives none, null if the file
+     * is not JSON, undefined if it cannot be read.
+     */
+    mapName(path: string): string | null | undefined;
+    /** The tiles of a tile layer of the map in use, in rows of w; null for another layer. */
+    layerTiles(layer: number): { w: number; tiles: Int32Array } | null;
+    /**
+     * Give a tile layer of the map in use the tiles of a list with rows of w:
+     * those that do not fit are left out, and the rest of the layer is empty.
+     */
+    setLayerTiles(layer: number, tiles: Int32Array, w: number): boolean;
+    /**
      * Put a layer of the map in use at another place in its stack, `to` being
      * its index once it is moved. False if there is no such layer or place.
      */

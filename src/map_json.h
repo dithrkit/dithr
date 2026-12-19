@@ -19,8 +19,8 @@
 extern "C" {
 #endif // __cplusplus
 
-/** Largest map width or height, in cells (the same limit as map.create) */
-#define DTR_MAP_JSON_MAX_DIM 4096
+/** Largest tile width or height a file may give, in pixels */
+#define DTR_MAP_JSON_MAX_TILE 4096
 
 /**
  * \brief           Parse a map.json document into a new level
@@ -46,6 +46,30 @@ bool dtr_map_json_parse(JSContext        *ctx,
                         int32_t           tile_w,
                         int32_t           tile_h,
                         dtr_map_level_t **out_level);
+
+/**
+ * \brief           Read the name a map.json document gives its map
+ * \param[out]      name: The name, cut to fit; empty if it gives none
+ * \return          false if the document is not valid JSON
+ */
+bool dtr_map_json_name(JSContext *ctx, const char *json, size_t len, char *name, size_t size);
+
+/**
+ * \brief           Put a level's tiles into its map.json document
+ *
+ * The tiles are written outside the JavaScript heap, where a large map has
+ * no room. The result is what JSON.stringify gives for the whole object.
+ *
+ * \param[in]       doc: The document as JSON.stringify writes it, with the
+ *                  layer's index as each tile layer's \c data
+ *                  (dtr_map_level_to_js without tiles)
+ * \param[in]       len: Length of \p doc in bytes
+ * \param[in]       level: The level the document is of
+ * \param[out]      out_len: Length of the text
+ * \return          The text, to free with DTR_FREE, or NULL
+ */
+char *
+dtr_map_json_write(const char *doc, size_t len, const dtr_map_level_t *level, size_t *out_len);
 
 #ifdef __cplusplus
 }
