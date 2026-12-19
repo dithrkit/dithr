@@ -62,6 +62,7 @@ endfunction()
 
 dtr_add_fuzz_target(fuzz_cart_import fuzz_cart_import.c)
 dtr_add_fuzz_target(fuzz_cart_zip    fuzz_cart_zip.c)
+dtr_add_fuzz_target(fuzz_inflate     fuzz_inflate.c)
 dtr_add_fuzz_target(fuzz_import_png  fuzz_import_png.c)
 dtr_add_fuzz_target(fuzz_cart_paths  fuzz_cart_paths.c)
 dtr_add_fuzz_target(fuzz_console_open fuzz_console_open.c)

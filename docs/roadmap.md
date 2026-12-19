@@ -244,25 +244,28 @@ new project's `.gitignore`.
 ### The cart file
 
 - A cart is a single archive with the extension `.dithr`, for example
-  `game.dithr`. It holds the manifest, ready-to-run JavaScript, the TypeScript
-  source and all assets.
+  `game.dithr`. It holds the manifest, ready-to-run JavaScript and all
+  assets, and the TypeScript source if its author includes it.
 - The player runtimes, native and WebAssembly, open the archive directly.
 - Because the archive carries ready-to-run JavaScript, playing a cart never
   needs Node. This also keeps a standalone app possible later.
 - The layout leaves room for a PNG cartridge wrapper later.
 
-### Open and sealed carts
+### Carts with and without source
 
-- **Open, the default.** The cart includes its TypeScript source, so others can
+- **Without source, the default.** The cart has the minified JavaScript and the
+  assets, and a manifest flag makes the editor refuse to open it.
+- **With `--source`.** The cart includes its TypeScript source, so others can
   open it in the editor and learn from it.
-- **Sealed, with `--sealed`.** The source is left out, the JavaScript is
-  minified, and a manifest flag makes the editor refuse to open the cart.
 
-Sealing is deterrence, not protection. The runtime has to read the code and
-assets to run them, so a determined person can extract them. Encryption was
-rejected because the key would have to ship inside the runtime. QuickJS bytecode
-was rejected because QuickJS does not validate bytecode, so a public player
-could not safely accept it.
+It was the other way round until December 2026, with `--sealed` to leave the
+source out: see `docs/export-and-limits-design.md`.
+
+Leaving the source out is deterrence, not protection. The runtime has to read
+the code and assets to run them, so a determined person can extract them.
+Encryption was rejected because the key would have to ship inside the runtime.
+QuickJS bytecode was rejected because QuickJS does not validate bytecode, so a
+public player could not safely accept it.
 
 ### Exports
 
@@ -360,7 +363,23 @@ out.
   text-format cartridge's sprites, flags, map, sounds and music. Only the test
   version 0.12.0-rc.1 had it. It was removed while dithr's own formats are still
   changing, and would need reworking before 1.0.
-- **PNG cartridge images.** A cart stored inside a picture of its label.
+- **PNG cartridge images.** A cart stored inside a picture of its label, as
+  Pico-8 does, written by something like `dithrkit export --png`.
+    - **How:** the cart file's bytes follow the picture's. A PNG is read from its
+      start and a zip from its end, so one file is both. Tried 2026-12-18: the
+      player ran such a file as it was.
+    - **Name:** `game.dithr.png`, so that other programs show the picture. The
+      player only takes names that end in `.dithr`, and has to learn this one.
+    - **Label art:** a `label` picture named in `cart.json`, perhaps with a button
+      in the editor that takes it from the running game. The export draws it in a
+      cartridge frame with the title and the author.
+    - **The catch:** many sites and chat programs compress pictures again, which
+      drops the cart and keeps the picture. The player should say that the
+      picture has no cart in it. Pico-8 keeps the data in the pixels, which
+      survives a re-saved PNG but not a JPEG, and fits 32 KB; a dithr cart can be
+      far larger.
+    - **Web exports** keep the plain cart file, so that players don't download the
+      label with the game.
 - **A standalone app** that needs no Node. It requires stripping TypeScript
   types and bundling inside the engine.
 - **A hosted cart gallery.** It needs a backend and moderation.

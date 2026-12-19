@@ -96,8 +96,8 @@ function esbuildCommand(esbuildBin, esbuildArgs, platform = process.platform) {
 
 /**
  * The one esbuild call every command makes for a cart: `dithrkit build`,
- * `dev`, `run` and `export` bundle the code the same way. A sealed export
- * also minifies it.
+ * `dev`, `run` and `export` bundle the code the same way. An export
+ * without its source also minifies it.
  *
  * @param {{ srcEntry: string, outFile: string }} info  From detectBuild
  * @param {{ minify?: boolean, metafile?: string }} [options]  `metafile` is

@@ -91,8 +91,8 @@ function assertFile(file) {
     }
 }
 
-// Exports carry the project's source and package files (an open cart), but
-// never its tooling config, dot files or installed packages
+// Exports carry what the game needs to run, and never the project's source,
+// package files, tooling config, dot files or installed packages
 function assertExportsExcludeToolingFiles(projectDir) {
     const { readCartFile } = require(
         path.join(projectDir, "node_modules", "@dithrkit", "sdk", "lib", "cart-reader.js"),
@@ -107,14 +107,15 @@ function assertExportsExcludeToolingFiles(projectDir) {
         const names = readCartFile(fs.readFileSync(path.join(projectDir, dir, cartFiles[0]))).map(
             (entry) => entry.name,
         );
-        for (const name of ["cart.json", "src/main.ts"]) {
+        for (const name of ["cart.json", "dist/main.js"]) {
             if (!names.includes(name)) throw new Error(`${dir} cart file lacks ${name}`);
         }
         for (const name of names) {
             if (
                 name.startsWith(".") ||
                 name.startsWith("node_modules/") ||
-                name === "eslint.config.js"
+                name.startsWith("src/") ||
+                ["eslint.config.js", "package.json", "tsconfig.json"].includes(name)
             ) {
                 throw new Error(`${dir} cart file includes ${name}`);
             }
