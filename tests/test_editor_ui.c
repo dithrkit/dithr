@@ -5905,6 +5905,13 @@ static void test_first_map_and_its_file(void)
     prv_save_small_map("a.json", "map_1", 5);
     (void)prv_js(con, "changes.push('a.json'); 0");
     DTR_ASSERT(prv_until(con, "st.msg.includes('another map is named map_1')"));
+    // ... and not once cart.json is read again either
+    prv_save(
+        "cart.json",
+        "{\"code\": \"dist/main.js\", \"maps\": [\"a.json\", \"map_1.json\"], \"title\": \"x\"}");
+    (void)prv_js(con, "changes.push('cart.json'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "currentLevelFile()"), "map_1.json");
     (void)prv_js(con, "map.set(1, 1, 8); st.mapDirty = true; 0");
     DTR_ASSERT(prv_until(con, "!st.mapDirty"));
     DTR_ASSERT(strstr(prv_file("a.json"), "[5,5,5") != NULL);
