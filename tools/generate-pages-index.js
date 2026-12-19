@@ -8,7 +8,7 @@
  * Usage:  node tools/generate-pages-index.js <siteDir>
  *
  * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr.
- * Writes index.html, dithr-web.js, and the logo and the tab icon beside them.
+ * Writes index.html, dithr-web.js, and the logo and the icons beside them.
  */
 
 "use strict";
@@ -16,7 +16,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readCartFile } = require("../packages/sdk/lib/cart-reader.js");
-const { iconSvg, logoSvg } = require("../packages/sdk/lib/logo.js");
+const { iconPng, iconSvg, logoSvg } = require("../packages/sdk/lib/logo.js");
 const { webConfigScript } = require("../packages/sdk/lib/web-config.js");
 const { escapeHtml, renderShell } = require("../packages/sdk/lib/web-shell.js");
 
@@ -54,16 +54,19 @@ function listCarts(siteDir) {
     return carts.sort((a, b) => a.title.localeCompare(b.title) || a.url.localeCompare(b.url));
 }
 
-/** The player page as dithr's own site has it: with a tab icon, and the logo over the heading. */
+/** The player page as dithr's own site has it: with its icons, and the logo over the heading. */
 function withLogo(html, heading) {
-    const icon = '<link rel="icon" type="image/svg+xml" href="icon.svg" />';
+    // The second is for an iPhone's home screen, which takes no SVG
+    const icons =
+        '<link rel="icon" type="image/svg+xml" href="icon.svg" />\n        ' +
+        '<link rel="apple-touch-icon" href="icon-180.png" />';
     const logo =
         '<img src="logo.svg" alt="dithr" width="270" height="90" ' +
         'style="display: block; margin-bottom: 1rem" />';
     const page = html
-        .replace("</title>", () => `</title>\n        ${icon}`)
+        .replace("</title>", () => `</title>\n        ${icons}`)
         .replace(/<h1>[^<]*<\/h1>/, () => `<h1>${logo}${escapeHtml(heading)}</h1>`);
-    if (!page.includes(icon) || !page.includes(logo)) {
+    if (!page.includes(icons) || !page.includes(logo)) {
         throw new Error("The player page has no title or no heading to put the logo in.");
     }
     return page;
@@ -95,6 +98,7 @@ function generateSelector(siteDir, { title = "dithr", heading = title } = {}) {
     fs.writeFileSync(path.join(siteDir, "index.html"), withLogo(html, heading));
     fs.writeFileSync(path.join(siteDir, "logo.svg"), logoSvg({ dark: true }));
     fs.writeFileSync(path.join(siteDir, "icon.svg"), iconSvg());
+    fs.writeFileSync(path.join(siteDir, "icon-180.png"), iconPng(180, 8));
     fs.copyFileSync(path.join(TEMPLATES, "dithr-web.js"), path.join(siteDir, "dithr-web.js"));
     return carts.length;
 }

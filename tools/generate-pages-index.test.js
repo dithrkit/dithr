@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const { writeZip } = require("../packages/sdk/lib/cart-writer.js");
+const { decodePng } = require("../packages/sdk/lib/png.js");
 const { generateSelector, listCarts } = require("./generate-pages-index.js");
 
 const script = path.join(__dirname, "generate-pages-index.js");
@@ -53,9 +54,12 @@ test("the selector lists every cart file by the title in its cart.json", (t) => 
     assert.match(html, /<title>Examples<\/title>/);
     assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
     assert.ok(fs.existsSync(path.join(dir, "dithr-web.js")));
-    // Under dithr's logo, and with its icon in the tab
+    // Under dithr's logo, and with its icon in the tab and on a phone's home screen
     assert.match(html, /<h1><img src="logo\.svg" alt="dithr"[^>]*>Examples<\/h1>/);
     assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="icon\.svg" \/>/);
+    assert.match(html, /<link rel="apple-touch-icon" href="icon-180\.png" \/>/);
+    const { width, height } = decodePng(fs.readFileSync(path.join(dir, "icon-180.png")));
+    assert.deepEqual([width, height], [180, 180]);
     for (const name of ["logo.svg", "icon.svg"]) {
         assert.match(fs.readFileSync(path.join(dir, name), "utf-8"), /^<svg .*<\/svg>\n$/);
     }
