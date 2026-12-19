@@ -232,6 +232,36 @@ export function setPath(text: string, steps: Step[], path: string): string | nul
 }
 
 /**
+ * Set `sprites.flagNames`, the names of the sprites' flags in the order of
+ * their numbers, in the text of a cart.json, changing nothing else in it:
+ * after `flags` when it is new. With no name in the list it is taken out. Null
+ * when the text is not a JSON object, or its `sprites` is something else.
+ */
+export function setFlagNames(text: string, names: string[]): string | null {
+    const root = rootOf(text);
+    if (!root) return null;
+    const sprites = memberOf(root, 'sprites');
+    if (sprites && !sprites.object) return null;
+    const inside = sprites?.object;
+    const old = inside && memberOf(inside, 'flagNames');
+    let count = names.length;
+    while (count > 0 && names[count - 1] === '') count--;
+    if (count === 0) {
+        // One listed twice is taken out twice: the other would be read
+        return old ? setFlagNames(remove(text, inside, old), names) : text;
+    }
+    const list = `[${names
+        .slice(0, count)
+        .map((name) => JSON.stringify(name))
+        .join(', ')}]`;
+    if (old) return splice(text, old.valueStart, old.valueEnd, list);
+    const member = `"flagNames": ${list}`;
+    if (!inside) return append(text, root, `"sprites": { ${member} }`);
+    const flags = memberOf(inside, 'flags');
+    return flags ? addAfter(text, flags, member) : append(text, inside, member);
+}
+
+/**
  * Set editor.<key> to a number in the text of a cart.json, changing nothing
  * else in it. Null when the text is not a JSON object.
  */

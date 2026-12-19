@@ -905,7 +905,7 @@ static void test_host_play_push_and_stop(void)
     // Edits in the main program reach the game before its next frame
     DTR_ASSERT(dtr_gfx_create_sheet(main_con->graphics, 16, 16, 8, 8));
     dtr_gfx_sset(main_con->graphics, 3, 2, 1);
-    main_con->graphics->sheet.flags[1] = 0x81;
+    main_con->graphics->sheet.flags[1] = 0x8001;
     main_con->graphics->colors[1]      = 0x123456FFu;
     DTR_ASSERT_EQ_INT(prv_eval(main_con, "map.create(6, 4, 'level'), map.set(1, 1, 7), 0"), 0);
     DTR_ASSERT_EQ_INT(
@@ -916,7 +916,7 @@ static void test_host_play_push_and_stop(void)
     DTR_ASSERT_EQ_INT(host->pushes, 0);
     DTR_ASSERT_EQ_INT(game->graphics->sheet.width, 16);
     DTR_ASSERT_EQ_INT(dtr_gfx_sget(game->graphics, 3, 2), 1);
-    DTR_ASSERT_EQ_INT(game->graphics->sheet.flags[1], 0x81);
+    DTR_ASSERT_EQ_INT(game->graphics->sheet.flags[1], 0x8001);
     DTR_ASSERT_EQ_INT((int32_t)game->graphics->colors[1], 0x123456FF);
     DTR_ASSERT_EQ_INT(prv_eval(game, "map.width() * 10 + map.get(1, 1)"), 67);
     DTR_ASSERT_EQ_INT(prv_eval(game, "synth.get(5).speed"), 8);

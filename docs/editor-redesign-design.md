@@ -143,7 +143,7 @@ cart sounds, so they are better done before a release than after it.
     - Completion that knows the API, with its arguments, and the names in every
       file. Today it offers the words of the open file.
 - Sprites
-    - 16 flags, with names. Today there are 8, with none. _Cart._
+    - 16 flags, with names. _Cart. Built._
     - Onion skin, and the tiled view.
     - A palette that is loaded: say that its first colour is seen through, and
       offer to put one in before it.

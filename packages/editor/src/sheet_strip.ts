@@ -30,6 +30,7 @@ import {
     UI_BLACK,
     UI_LIGHT_GREY,
 } from './config.js';
+import { flagList } from './flags.js';
 import { clamp, modKey, status, tileH, tileW } from './helpers.js';
 import {
     beginContent,
@@ -56,6 +57,8 @@ export const SHEET_PANE_W = 256 + STRIP_BAR_W + 2 * size.inner;
 
 /** The hover box shows the sprite this many pixels a side, or as near below it as a whole zoom is. */
 const HOVER_PIC = 64;
+/** Characters in a line of its flags before it wraps. */
+const HOVER_CHARS = 24;
 /** Space inside the hover box's frame. */
 const HOVER_PAD = 3;
 
@@ -360,16 +363,6 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
     }
 }
 
-/** The flags of a sprite as the hover box names them: the bits set, or a dash. */
-export function flagNames(index: number): string {
-    const flags = gfx.fget(index);
-    const names: number[] = [];
-    for (let bit = 0; bit < 8; bit++) {
-        if ((flags >> bit) & 1) names.push(bit);
-    }
-    return names.length > 0 ? names.join(' ') : '-';
-}
-
 /**
  * Outline the sprite under the pointer and show it enlarged, with its number
  * and flags, in a box at the left of the SHEET pane (above the sprite, or
@@ -399,10 +392,10 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const th = tileH();
     const zoom = Math.max(1, Math.floor(HOVER_PIC / Math.max(tw, th)));
     const number = `#${cell.index}`;
-    const flags = `FLAGS:${flagNames(cell.index)}`;
-    const textW = Math.max(number.length, flags.length) * CW;
+    const flags = kit.wrapText(`Flags: ${flagList(gfx.fget(cell.index), 'none')}`, HOVER_CHARS);
+    const textW = Math.max(number.length, ...flags.map((line) => line.length)) * CW;
     const boxW = Math.max(tw * zoom, textW) + 2 * HOVER_PAD + 2;
-    const boxH = th * zoom + 2 * CH + 2 * HOVER_PAD + 3;
+    const boxH = th * zoom + (1 + flags.length) * CH + 2 * HOVER_PAD + 3;
     const screen = screenRect();
     const top = screen.y + TAB_H + 1;
     const beside = !st.sheetView;
@@ -435,7 +428,7 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const textX = box.x + HOVER_PAD + 1;
     const textY = pic.y + pic.h + 2;
     gfx.print(number, textX, textY, FG);
-    gfx.print(flags, textX, textY + CH, GUTFG);
+    flags.forEach((line, at) => gfx.print(line, textX, textY + (1 + at) * CH, GUTFG));
     stripHover = { index: cell.index, box, pic };
 }
 

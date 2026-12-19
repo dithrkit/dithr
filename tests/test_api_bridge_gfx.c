@@ -385,6 +385,14 @@ static void test_gfx_fget_fset(void)
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.fget(0, 0)"));
     prv_eval_void(tc, "gfx.fset(0, 0, true)");
     DTR_ASSERT(prv_eval_bool(tc, "gfx.fget(0, 0)"));
+    // All 16, one at a time and as a mask
+    prv_eval_void(tc, "gfx.fset(0, 15, 1)");
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.fget(0, 15) && !gfx.fget(0, 16)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(0)"), 0x8001);
+    prv_eval_void(tc, "gfx.fset(0, 0x1234)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(0)"), 0x1234);
+    prv_eval_void(tc, "gfx.fset(0, -1)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(0)"), 0xffff);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -689,12 +697,15 @@ static void test_gfx_sheet_and_flags_load_text(void)
     DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetW() === 16 && gfx.sheetH() === 24"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(15, 23)"), 7);
 
-    prv_eval_void(tc, "gfx.fset(3, 0xa5); globalThis.flags = gfx.flagsData(); gfx.fset(3, 0)");
+    prv_eval_void(tc, "gfx.fset(3, 0x12a5); globalThis.flags = gfx.flagsData(); gfx.fset(3, 0)");
+    // Four digits a sprite
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "flags.length"), CONSOLE_MAX_SPRITES * 4);
+    DTR_ASSERT(prv_eval_bool(tc, "flags.slice(8, 20) === '000012a50000'"));
     DTR_ASSERT(prv_eval_bool(tc, "gfx.flagsLoad(flags + '\\r\\n')"));
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0xa5);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0x12a5);
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad(flags.slice(2))"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad('00'.repeat(flags.length / 2 - 1) + 'zz')"));
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0xa5);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0x12a5);
     prv_teardown(tc);
     DTR_PASS();
 }

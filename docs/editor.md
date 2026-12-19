@@ -142,8 +142,9 @@ you save.
   which is see-through, so it erases. Alt+click picks a colour up from the
   canvas.
 - **SHEET** chooses the sprite. **SPRITE** sets how many tiles you draw on at
-  once, up to 4×4, turns it, and sets its flags, which your code reads with
-  `gfx.fget`.
+  once, up to 4×4, turns it, and sets its flags. A sprite has 16, each a yes or
+  a no that your code reads by its number, with `gfx.fget`. NAMES… names them,
+  so that a button says `0 solid`; the names are kept in `cart.json`.
 - **PALETTE** edits the cart's colours: EDIT opens a colour picker, and `+ NEW`
   adds a colour.
 - **ANIMATION** plays a run of sprites, to see how they look in motion. Your

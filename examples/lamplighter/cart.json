@@ -17,6 +17,7 @@
   "sprites": {
     "sheet": "sprites.hex",
     "flags": "flags.hex",
+    "flagNames": ["solid"],
     "tileW": 8,
     "tileH": 8
   },

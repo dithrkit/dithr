@@ -6,6 +6,7 @@
 // its undo history.
 
 import { st } from './state.js';
+import { FLAGS, flagLabel } from './flags.js';
 import { tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
@@ -26,9 +27,11 @@ const LABEL_W = 48;
 /** The most tiles a block of sprites is across, and down. */
 export const BLOCK_MAX = 4;
 
-/** The flags a sprite has, and how many of their buttons are in a row. */
-const FLAGS = 8;
+/** The buttons of the flags: how many are in a row, and the room between two. */
 const FLAG_COLS = 4;
+const FLAG_GAP = 3;
+/** What the hatch of a flag that some tiles have keeps at each side of its text. */
+const HATCH_W = 7;
 
 /** Every other pixel, the pattern of a thing that is half so. */
 const HATCH = 0xa5a5;
@@ -261,6 +264,8 @@ export interface SpriteAsk {
     turn?: 'flipH' | 'flipV' | 'rotate';
     /** A flag to set or clear on every sprite of the block. */
     flag?: { bit: number; on: boolean };
+    /** To name the flags. */
+    names?: boolean;
 }
 
 /** The sprites of the block chosen. */
@@ -288,7 +293,7 @@ export interface PartFlag {
 export function shownFlag(): PartFlag | null {
     const sprites = blockSprites();
     const having = (flag: number) => sprites.filter((index) => (gfx.fget(index) >> flag) & 1);
-    const under = /^sprFlag:(\d)$/.exec(kit.hovered() ?? '');
+    const under = /^sprFlag:(\d+)$/.exec(kit.hovered() ?? '');
 
     if (sprites.length < 2) return null;
     if (under) {
@@ -303,11 +308,11 @@ export function shownFlag(): PartFlag | null {
     return null;
 }
 
-/** The eight flags of the block: on, off, or on for some of its sprites; and the line about those. */
+/** The flags of the block, each with its name: on, off, or on for some of its sprites; and the line about those. */
 function drawFlags(rect: DithrRect, disabled: boolean): SpriteAsk['flag'] {
     const sprites = blockSprites();
     const high = kit.size.ctrl;
-    const gap = 3;
+    const gap = FLAG_GAP;
     const wide = Math.floor((rect.w - (FLAG_COLS - 1) * gap) / FLAG_COLS);
     let asked: SpriteAsk['flag'];
     let mixed = -1;
@@ -322,8 +327,10 @@ function drawFlags(rect: DithrRect, disabled: boolean): SpriteAsk['flag'] {
             w: wide,
             h: high,
         };
-        const res = kit.toggle(`sprFlag:${flag}`, box, `${flag}`, on === sprites.length, {
-            name: `Flag ${flag}`,
+        const label = flagLabel(flag);
+        const text = kit.cutText(label, wide - 2 * (some ? HATCH_W : 3));
+        const res = kit.toggle(`sprFlag:${flag}`, box, text, on === sprites.length, {
+            name: `Flag ${label}`,
             tip: some
                 ? `On ${on} of the ${sprites.length} tiles. Press to set it on all.`
                 : sprites.length > 1
@@ -332,8 +339,8 @@ function drawFlags(rect: DithrRect, disabled: boolean): SpriteAsk['flag'] {
             disabled,
         });
         if (some) {
-            // Half on: the hatch leaves room for the number
-            const half = Math.floor((wide - 3 * kit.charW()) / 2) - 1;
+            // Half on: the hatch is at the sides of the text
+            const half = Math.floor((wide - kit.textW(text)) / 2) - 1;
             gfx.fillp(HATCH);
             kit.fill({ x: box.x, y: box.y, w: half, h: high }, kit.theme.on);
             kit.fill({ x: box.x + wide - half, y: box.y, w: half, h: high }, kit.theme.on);
@@ -348,7 +355,7 @@ function drawFlags(rect: DithrRect, disabled: boolean): SpriteAsk['flag'] {
     }
     if (mixed < 0) return asked;
 
-    const top = rect.y + 2 * (high + gap) + 1;
+    const top = rect.y + (FLAGS / FLAG_COLS) * (high + gap) + 1;
     const label = 'MAKE SAME';
     const make = {
         x: rect.x + rect.w - kit.buttonW(label),
@@ -454,6 +461,13 @@ export function drawSpritePane(rect: DithrRect, disabled: boolean): SpriteAsk {
 
     top += high + gap;
     row = kit.formRow(paneRow(body, top), 'Flags', LABEL_W);
+    const names = kit.button(
+        'sprFlagNames',
+        { x: body.x, y: top + high + FLAG_GAP, w: kit.buttonW('NAMES…'), h: high },
+        'NAMES…',
+        { name: 'Name the flags', tip: 'What each of the 16 flags is for', disabled },
+    );
+    if (names.pressed) ask.names = true;
     ask.flag = drawFlags(row, disabled);
     return ask;
 }
