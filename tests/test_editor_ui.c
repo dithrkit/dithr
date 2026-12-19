@@ -724,17 +724,38 @@ static void test_names_no_file_that_does_not_load(void)
     static const char *const JSON =
         "{ \"code\": \"dist/main.js\", \"display\": { \"palette\": \"palette.hex\" }, "
         "\"sprites\": { \"sheetW\": 256 } }\n";
+    enum { SHEET_CHARS = 128 * 128 * 2 };
     dtr_console_t *con;
+    char          *sheet;
 
     prv_write_project(JSON);
     prv_save("music.json", "{not json");
     prv_save("flags.hex", "\n");
     con = prv_open_written();
-    // The editor's sheet is 128 wide, which is not what the cart would read
+    // All on one line, a sheet 128 wide is not what the cart would read
+    sheet = (char *)SDL_malloc(SHEET_CHARS + 1);
+    DTR_ASSERT_NOT_NULL(sheet);
+    SDL_memset(sheet, '0', SHEET_CHARS);
+    sheet[SHEET_CHARS] = '\0';
+    prv_save("sprites.hex", sheet);
+    SDL_free(sheet);
+    (void)prv_js(con, "st.sfxDirty = true; 0");
+    prv_autosaved(con);
+    DTR_ASSERT(prv_project_has("sfx.json"));
+    DTR_ASSERT(strstr(prv_file("cart.json"), "sprites.hex") == NULL);
+    prv_close(con);
+
+    // As the editor writes it, with a line for each row, it has its own size
+    prv_write_project(JSON);
+    con = prv_open_written();
     (void)prv_js(con, "gfx.sset(1, 2, 7); st.sprDirty = true; 0");
     prv_autosaved(con);
-    DTR_ASSERT(prv_project_has("sprites.hex"));
-    DTR_ASSERT_EQ_STR(prv_file("cart.json"), JSON);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"sprites.hex\"") != NULL);
+    prv_close(con);
+    con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sheetW(), gfx.sheetH(), gfx.sget(1, 2)].join()"),
+                      "128,128,7");
     prv_close(con);
     DTR_PASS();
 }
@@ -2468,14 +2489,20 @@ static void test_hex_files_ending_in_a_newline_load(void)
     DTR_ASSERT(prv_project_has("map.json"));
     DTR_ASSERT(prv_project_has("sfx.json"));
 
-    // An edit is saved, as the editor writes the file
+    // An edit is saved, as the editor writes the file: a line for each row of pixels
     (void)prv_js(con, "gfx.sset(1, 0, 7); st.sprDirty = true; 0");
     prv_frames(con, 1);
     SDL_Delay(600);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "false");
     DTR_ASSERT(strncmp(prv_file("sprites.hex"), "0f07", 4) == 0);
-    DTR_ASSERT_EQ_INT((int)prv_file_len("sprites.hex"), SHEET_CHARS);
+    DTR_ASSERT_EQ_INT((int)prv_file_len("sprites.hex"), SHEET_CHARS + 128);
+    DTR_ASSERT_EQ_INT(prv_file("sprites.hex")[256], '\n');
+    // ... and the flags, 16 to a line
+    (void)prv_js(con, "gfx.fset(16, 0xa5); st.flagsDirty = true; 0");
+    prv_autosaved(con);
+    DTR_ASSERT_EQ_INT((int)prv_file_len("flags.hex"), FLAG_CHARS + CONSOLE_MAX_SPRITES / 16);
+    DTR_ASSERT(strncmp(prv_file("flags.hex") + 32, "\na500", 5) == 0);
     prv_close(con);
     DTR_PASS();
 }
@@ -2736,6 +2763,9 @@ static void test_game_plays_by_name(void)
 
 static void test_saving_edge_cases(void)
 {
+    enum { ROWS_W = 64, ROWS_H = 32, LINE_CHARS = 128 * 128 * 2 };
+    static char       rows[(ROWS_W * 2 + 1) * ROWS_H + 1];
+    char             *line;
     static const char MAP[]   = "{\"width\": 3, \"height\": 2, \"layers\": [{\"name\": \"ground\", "
                                 "\"type\": \"tilelayer\", \"data\": [1, 0, 0, 0, 0, 2]}]}";
     static const char SFX[]   = "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]";
@@ -2795,6 +2825,38 @@ static void test_saving_edge_cases(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.flagsDirty"), "false");
     DTR_ASSERT(strncmp(prv_file("flags.hex"), "0005", 4) == 0);
+
+    // A sheet with a line for each row of pixels is loaded at the size they give it
+    for (int row = 0; row < ROWS_H; ++row) {
+        SDL_memset(&rows[row * (ROWS_W * 2 + 1)], '3', ROWS_W * 2);
+        rows[(row + 1) * (ROWS_W * 2 + 1) - 1] = '\n';
+    }
+    rows[sizeof(rows) - 1] = '\0';
+    prv_save("sprites.hex", rows);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[gfx.sheetW(), gfx.sheetH(), gfx.sget(63, 31)].join()"),
+                      "64,32,51");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.sprDirty"), "false");
+
+    // ... one with a row gone is not loaded, nor saved over
+    rows[sizeof(rows) - 1 - (ROWS_W * 2 + 1)] = '\0';
+    prv_save("sprites.hex", rows);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "Could not load sprites.hex: the editor will not save over it");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.sheetH()"), "32");
+
+    // ... and one all on one line is of the size cart.json gives, not of the sheet's before it
+    line = (char *)SDL_malloc(LINE_CHARS + 1);
+    DTR_ASSERT_NOT_NULL(line);
+    SDL_memset(line, '0', LINE_CHARS);
+    line[LINE_CHARS - 1] = '9';
+    line[LINE_CHARS]     = '\0';
+    prv_save("sprites.hex", line);
+    SDL_free(line);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[gfx.sheetW(), gfx.sheetH(), gfx.sget(127, 127)].join()"),
+                      "128,128,9");
 
     // A file that cannot be read is not taken as loaded
     prv_save("sfx.json", "{not json");

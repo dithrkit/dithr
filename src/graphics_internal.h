@@ -34,6 +34,33 @@ static inline bool dtr_gfx_hex_nibble(uint8_t chr, int *out)
     return false;
 }
 
+/** What a text of bytes in hex, two digits each, holds */
+typedef struct dtr_gfx_hex_shape {
+    size_t count; /**< Bytes in all */
+    size_t cols;  /**< Bytes on each line; the last may have fewer */
+    size_t rows;  /**< Lines */
+} dtr_gfx_hex_shape_t;
+
+/**
+ * \brief           Check a text of bytes in hex, on one line or on lines of one length
+ *
+ * Whitespace after the last byte is allowed: text editors end a file with a newline.
+ * \param[in]       hex: The text; need not be NUL-terminated
+ * \param[in]       len: Its length
+ * \param[out]      shape: What it holds
+ * \return          false if it has any other character, an empty line, half a byte, a
+ *                  line longer than the first or a shorter one before the last
+ */
+bool dtr_gfx_hex_measure(const char *hex, size_t len, dtr_gfx_hex_shape_t *shape);
+
+/**
+ * \brief           Read the bytes of a text that dtr_gfx_hex_measure has accepted
+ * \param[in]       hex: The text
+ * \param[out]      out: The bytes
+ * \param[in]       count: How many, at most what the text holds
+ */
+void dtr_gfx_hex_decode(const char *hex, uint8_t *out, size_t count);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

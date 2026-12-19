@@ -673,15 +673,21 @@ static void test_gfx_sheet_and_flags_load_text(void)
     DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetLoad(hex + ' \\t\\r\\n')"));
     DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetLoad(hex)"));
 
-    // Too short, too long, whitespace inside, and a character that is not hex
+    // Too short, too long, a line with nothing on it, rows of two lengths, and a character
+    // that is not hex
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex.slice(2))"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex + '00')"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad('\\n' + hex)"));
-    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex.slice(0, 64) + '\\n' + hex.slice(64))"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad(hex.slice(0, 48) + '\\n' + hex.slice(48))"));
     // The bad character is at the end: the pixels before it are not written either
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetLoad('01'.repeat(63) + '0g')"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(0, 0)"), 5);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(1, 0)"), 0);
+
+    // A line for each row of pixels gives the sheet's size; the tiles stay as they were
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetLoad(('00'.repeat(15) + '07\\n').repeat(24))"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetW() === 16 && gfx.sheetH() === 24"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(15, 23)"), 7);
 
     prv_eval_void(tc, "gfx.fset(3, 0xa5); globalThis.flags = gfx.flagsData(); gfx.fset(3, 0)");
     DTR_ASSERT(prv_eval_bool(tc, "gfx.flagsLoad(flags + '\\r\\n')"));

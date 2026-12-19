@@ -21,10 +21,10 @@
 
 // ASan inflates stack frames; give QuickJS more room.
 #if defined(__SANITIZE_ADDRESS__)
-#define TEST_STACK_KB 1024
+#define TEST_STACK_KB 2048
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer)
-#define TEST_STACK_KB 1024
+#define TEST_STACK_KB 2048
 #endif
 #endif
 #ifndef TEST_STACK_KB

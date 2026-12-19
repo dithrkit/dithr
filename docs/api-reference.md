@@ -277,13 +277,13 @@ gfx.sset(16, 8, 7); // set it to white
 
 ### Spritesheet & flag serialization
 
-| Function    | Parameters | Returns  | Description                                                                                                                                      |
-| ----------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data                                                                                                 |
-| `sheetLoad` | `hex`      | `bool`   | Decode a hex string into the spritesheet pixel buffer. Whitespace at the end is ignored; `false`, changing nothing, if it is not the whole sheet |
-| `flagsData` |            | `string` | Hex-encoded string of all sprite flags                                                                                                           |
-| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array, as `sheetLoad` does                                                                              |
-| `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory; `false` for a cart file)                                                         |
+| Function    | Parameters | Returns  | Description                                                                                                                                                                                                   |
+| ----------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data, with no line breaks                                                                                                                                         |
+| `sheetLoad` | `hex`      | `bool`   | Load the spritesheet from hex text: `sheetData`'s, for a sheet of the same size, or a `.hex` file's, whose lines give the size. Whitespace at the end is ignored; `false`, changing nothing, if it is neither |
+| `flagsData` |            | `string` | Hex-encoded string of all sprite flags, with no line breaks                                                                                                                                                   |
+| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array, as `sheetLoad` does                                                                                                                                           |
+| `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory; `false` for a cart file)                                                                                                                      |
 
 ```js
 // Round-trip the spritesheet through hex
