@@ -7,9 +7,17 @@
 import { UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { GAP, paneRow } from './pane_layout.js';
-import { NUM_SFX, SFX_NAME_MAX, sfxNames, sfxNumber } from './sfx_data.js';
+import { SFX_NAME_MAX, sfxNames, sfxNumber } from './sfx_data.js';
 import { PIANO_H } from './sfx_layout.js';
-import { NUM_NOTES, OCT_MAX, SPEED_MAX, commonField, hasLoop } from './sfx_notes.js';
+import {
+    NUM_NOTES,
+    NUM_SFX,
+    OCT_MAX,
+    SPEED_MAX,
+    commonField,
+    hasLoop,
+    noteNumber,
+} from './sfx_notes.js';
 import type { NoteField, SfxData } from './sfx_notes.js';
 import { hearIn } from './sfx_play.js';
 import { FX_MARKS, WAVE_COLORS, drawLength, selectedNotes } from './sfx_view.js';
@@ -128,7 +136,7 @@ export function drawSfxHead(rect: DithrRect, disabled: boolean): HeadAsk {
         return at;
     };
 
-    const number = kit.stepper('sfxIndex', place(kit.stepperW(2)), st.sfxSel, {
+    const number = kit.stepper('sfxIndex', place(kit.stepperW(3)), st.sfxSel, {
         min: 0,
         max: NUM_SFX - 1,
         name: 'Sound',
@@ -212,7 +220,7 @@ export function drawBrushPane(
     disabled: boolean,
 ): BrushAsk | null {
     const chosen = selectedNotes();
-    const title = chosen ? `NOTES ${sfxNumber(chosen.from)} to ${sfxNumber(chosen.to)}` : 'BRUSH';
+    const title = chosen ? `NOTES ${noteNumber(chosen.from)} to ${noteNumber(chosen.to)}` : 'BRUSH';
     const { body } = kit.pane('sfxBrush', rect, title);
     const line = kit.size.line;
     const value = (field: NoteField, brush: number) =>

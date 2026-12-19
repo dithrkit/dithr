@@ -2070,7 +2070,8 @@ bool dtr_synth_music_set(dtr_synth_store_t *store, int32_t idx, const dtr_synth_
         return false;
     }
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
-        if (pat->sfx[ci] < -1 || pat->sfx[ci] >= DTR_SYNTH_MAX_SFX) {
+        // No int8_t is past the last SFX: synth.h asserts it
+        if (pat->sfx[ci] < -1) {
             return false;
         }
     }

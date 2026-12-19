@@ -1,6 +1,6 @@
 // ─── Music Editor ────────────────────────────────────────────────────────────
 //
-// The song: 64 patterns, each with a sound for every one of the four
+// The song: 128 patterns, each with a sound for every one of the four
 // channels and what comes after it. This module has the keys, the presses on
 // SONG's cells and on the lanes, and does what the panes ask for. The panes
 // are music_panes.ts, the lanes music_view.ts, the patterns and their history
@@ -52,7 +52,8 @@ import {
     typeSound,
 } from './music_song.js';
 import { drawLanes, soundText } from './music_view.js';
-import { NUM_SFX, chooseSfx, settleSfx, sfxNumber } from './sfx_data.js';
+import { chooseSfx, settleSfx, sfxNumber } from './sfx_data.js';
+import { NUM_SFX } from './sfx_notes.js';
 import { toggleSound } from './sfx_play.js';
 import { showTab } from './shell.js';
 import { drawSounds } from './sounds_list.js';

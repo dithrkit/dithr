@@ -334,7 +334,7 @@ function sfxCards(): TourStep[] {
         {
             title: 'SOUNDS',
             rect: soundsPane,
-            text: 'The 64 sounds of the cart. Click one to work on it. The dots beside a name are its notes, the high ones higher, and a green note marks a sound that the music uses.',
+            text: 'The 128 sounds of the cart. Click one to work on it. The dots beside a name are its notes, the high ones higher, and a green note marks a sound that the music uses.',
             keys: [
                 ['F2', 'name the sound'],
                 [`${MOD}+D`, 'copy it to the next empty one'],
@@ -423,7 +423,7 @@ function musicCards(): TourStep[] {
             title: 'SONG',
             rect: either(songPane, songShut),
             text: foldable(
-                'The 64 patterns of the cart, one a row, with the sound on each of its four channels. They play from the top down. A green bracket is a loop.',
+                'The 128 patterns of the cart, one a row, with the sound on each of its four channels. They play from the top down. A green bracket is a loop.',
                 st.musSongShut,
             ),
             keys: [

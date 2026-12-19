@@ -9,6 +9,9 @@
 - **Flag names.** NAMES… in the Sprites tab names the flags, and the editor shows
   a flag with its name wherever it shows one. The names are kept in `cart.json`,
   as `sprites.flagNames`. Code uses the numbers.
+- **128 sounds and 128 music patterns**, up from 64 of each. Earlier versions skip an
+  `sfx.json` or a `music.json` that uses number 64 or above. The editor shows
+  their numbers with three digits.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,

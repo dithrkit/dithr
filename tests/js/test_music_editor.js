@@ -28,10 +28,10 @@ function assertEq(a, b, msg) {
     }
 }
 
-/** A song of 64 patterns: those given as [sounds, flags, name], the rest empty. */
+/** A song of 128 patterns: those given as [sounds, flags, name], the rest empty. */
 function makeSong(given) {
     var song = { patterns: [], names: [] };
-    for (var i = 0; i < 64; i++) {
+    for (var i = 0; i < 128; i++) {
         var item = given[i];
         var pattern = MusicSong.emptyPattern();
         if (item) {
@@ -58,8 +58,8 @@ function makeSound(speed, loopStart, loopEnd) {
         [[5], 2, "b"],
     ]);
     assert(MusicSong.insertPattern(song, 1), "there is room");
-    assertEq(song.patterns.length, 64);
-    assertEq(song.names.length, 64);
+    assertEq(song.patterns.length, 128);
+    assertEq(song.names.length, 128);
     assertEq(song.patterns[1].ch.join(), "-1,-1,-1,-1");
     assertEq(song.patterns[2].ch[0] + "," + song.patterns[2].flags + song.names[2], "5,2b");
     // Each is its own
@@ -67,17 +67,17 @@ function makeSound(speed, loopStart, loopEnd) {
     assertEq(song.patterns[3].ch[0], -1);
 
     MusicSong.removePattern(song, 0);
-    assertEq(song.patterns.length, 64);
+    assertEq(song.patterns.length, 128);
     assertEq(song.patterns[0].ch[0], 9);
     assertEq(song.names[1], "b");
-    assertEq(song.patterns[63].ch.join(), "-1,-1,-1,-1");
+    assertEq(song.patterns[127].ch.join(), "-1,-1,-1,-1");
 
     // What is in the last pattern is not pushed out, nor its name
-    song.patterns[63].flags = 3;
+    song.patterns[127].flags = 3;
     assert(!MusicSong.insertPattern(song, 0), "the last is in use");
     assertEq(song.patterns[0].ch[0], 9);
-    song.patterns[63].flags = 0;
-    song.names[63] = "end";
+    song.patterns[127].flags = 0;
+    song.names[127] = "end";
     assert(!MusicSong.insertPattern(song, 0), "the last has a name");
 })();
 
@@ -85,7 +85,7 @@ function makeSound(speed, loopStart, loopEnd) {
     var song = makeSong([[[1]], [[1]], null, null, [[2]]]);
     song.names[2] = "kept";
     assertEq(MusicSong.freePattern(song, 0), 3);
-    assertEq(MusicSong.freePattern(song, 63), 3, "from the top again");
+    assertEq(MusicSong.freePattern(song, 127), 3, "from the top again");
     song.patterns.forEach((pattern) => (pattern.ch[0] = 1));
     assertEq(MusicSong.freePattern(song, 0), -1);
 })();
@@ -95,9 +95,12 @@ function makeSound(speed, loopStart, loopEnd) {
 (function test_type_sound() {
     assertEq(MusicSong.typeSound(-1, 5), 5);
     assertEq(MusicSong.typeSound(1, 2), 12);
-    assertEq(MusicSong.typeSound(12, 3), 23);
-    assertEq(MusicSong.typeSound(6, 3), 63);
-    assertEq(MusicSong.typeSound(7, 8), 8, "there is no 78");
+    assertEq(MusicSong.typeSound(12, 7), 127);
+    assertEq(MusicSong.typeSound(12, 8), 28, "there is no 128");
+    assertEq(MusicSong.typeSound(6, 4), 64);
+    assertEq(MusicSong.typeSound(99, 9), 99, "nor a 999");
+    assertEq(MusicSong.typeSound(100, 7), 7, "zeros first give one digit");
+    assertEq(MusicSong.typeSound(120, 5), 5);
     assertEq(MusicSong.typeSound(0, 0), 0);
 })();
 
@@ -137,7 +140,7 @@ function makeSound(speed, loopStart, loopEnd) {
     assertEq(MusicSong.patternAfter(patterns, 0), 0, "round itself");
     patterns[0] = MusicSong.emptyPattern();
     assertEq(MusicSong.patternAfter(patterns, 2), -1, "the first is empty");
-    assertEq(MusicSong.patternAfter(makeSong(new Array(64).fill([[1]])).patterns, 63), -1);
+    assertEq(MusicSong.patternAfter(makeSong(new Array(128).fill([[1]])).patterns, 127), -1);
 })();
 
 (function test_song_runs() {
@@ -150,12 +153,12 @@ function makeSound(speed, loopStart, loopEnd) {
     assertEq(runs([[[1]], [[1], 1], [[1], 2], [[1], 3], null, [[4]]]), "0-2>1 3-3>-1 5-5>-1");
     // One that goes back to another run
     assertEq(runs([[[1], 1], null, [[2]], [[2], 2]]), "0-0>-1 2-3>0");
-    assertEq(runs(new Array(64).fill([[1]])), "0-63>-1");
+    assertEq(runs(new Array(128).fill([[1]])), "0-127>-1");
 })();
 
 (function test_song_rows() {
     var rows = MusicSong.songRows(makeSong([[[1]], null, [[2]], [[2], 2]]).patterns);
-    assertEq(rows.length, 66);
+    assertEq(rows.length, 130);
     assertEq(
         rows
             .slice(0, 6)
