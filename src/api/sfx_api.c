@@ -12,9 +12,6 @@
 // A channel argument: absent or undefined means -1 (any channel)
 static int32_t prv_channel_arg(JSContext *ctx, int argc, JSValueConst *argv, int idx)
 {
-    if (idx >= argc || JS_IsUndefined(argv[idx])) {
-        return -1;
-    }
     return dtr_api_opt_int(ctx, argc, argv, idx, -1);
 }
 

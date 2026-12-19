@@ -322,7 +322,7 @@ js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     (void)argc;
     (void)argv;
 #else
-    if (argc >= 1) {
+    if (dtr_api_has_arg(argc, argv, 0)) {
         fs = JS_ToBool(ctx, argv[0]);
         if (!dtr_host_set_fullscreen(con->host, con, fs) && prv_owns_window(con)) {
             SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
@@ -385,7 +385,7 @@ js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     (void)this_val;
     con = dtr_api_get_console(ctx);
 
-    if (argc == 0) {
+    if (dtr_api_arg_count(argc, argv) == 0) {
         JSValue size;
         int32_t width;
         int32_t height;
@@ -598,7 +598,7 @@ static JSValue js_sys_volume(JSContext *ctx, JSValueConst this_val, int argc, JS
     (void)this_val;
     con = dtr_api_get_console(ctx);
 
-    if (argc >= 1) {
+    if (dtr_api_has_arg(argc, argv, 0)) {
         float vol = (float)dtr_api_opt_float(ctx, argc, argv, 0, 1.0);
         dtr_audio_set_master_volume(con->audio, vol);
     }
@@ -731,7 +731,7 @@ js_sys_text_input(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     (void)this_val;
     con     = dtr_api_get_console(ctx);
-    enabled = (argc >= 1) ? JS_ToBool(ctx, argv[0]) : true;
+    enabled = dtr_api_has_arg(argc, argv, 0) ? JS_ToBool(ctx, argv[0]) : true;
 
     dtr_host_text_input(con->host, con, enabled);
     return JS_UNDEFINED;
@@ -1044,6 +1044,9 @@ js_sys_list_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     (void)this_val;
 
+    if (!dtr_api_has_arg(argc, argv, 0)) {
+        argc = 0;
+    }
     rel = "";
     if (argc >= 1) {
         rel = JS_ToCString(ctx, argv[0]);
@@ -1125,6 +1128,9 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
 
     (void)this_val;
 
+    if (!dtr_api_has_arg(argc, argv, 0)) {
+        argc = 0;
+    }
     rel = "";
     if (argc >= 1) {
         rel = JS_ToCString(ctx, argv[0]);
