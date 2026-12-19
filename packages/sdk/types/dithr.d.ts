@@ -14,13 +14,19 @@ interface DithrRect {
 }
 
 interface DithrMapObject {
+    /** The name it has on the MAP tab. */
     name: string;
+    /** What sort of thing it is, as you named it. */
     type: string;
+    /** Its left edge in pixels. */
     x: number;
+    /** Its top edge in pixels. */
     y: number;
     w: number;
     h: number;
+    /** The tile it is drawn with, or 0 for none. */
     gid: number;
+    /** What else is set on it, by name. */
     props: Record<string, unknown>;
 }
 
@@ -46,10 +52,13 @@ interface DithrMapData {
 }
 
 interface DithrSynthNote {
+    /** 1 to 96, where 1 is C-0 and 49 is C-4, or 0 for silence. */
     pitch: number;
     /** 0-7 are the built-in waves, and 8-15 the cart's own. */
     waveform: number;
+    /** 0 to 7. */
     volume: number;
+    /** 0 to 7, in the order of `synth.fxNames()`. */
     effect: number;
 }
 
@@ -73,17 +82,30 @@ interface DithrSynthSfx {
 }
 
 interface DithrTweenHandle {
+    /** Its number, which `tween.val` takes in place of the handle. */
     id: number;
+    /** A Promise for its end, rejected when it is cancelled. */
     done: Promise<void>;
 }
 
 interface DithrPerfResult {
+    /**
+     * How long the last frame was beside the time there is for one: 1 when the game keeps up, 2 when
+     * it takes twice as long. It counts the wait for the screen: for how busy the game is, add up
+     * the milliseconds.
+     */
     cpu: number;
+    /** The milliseconds in `_fixedUpdate`. */
     fixed_update_ms: number;
+    /** The milliseconds in `_update`. */
     update_ms: number;
+    /** The milliseconds in `_draw`. */
     draw_ms: number;
+    /** The frames in a second. */
     fps: number;
+    /** How many frames the game has run. */
     frame: number;
+    /** The milliseconds of each part timed with `perfBegin`, by its name. */
     markers: Record<string, number>;
 }
 
@@ -91,16 +113,35 @@ interface DithrPerfResult {
 // gfx — Drawing, Palette, Sprites
 // ---------------------------------------------------------------------------
 
+/**
+ * Drawing: shapes, text, sprites and the palette. Colours are places in the palette, and one that
+ * is left out is the drawing colour of `gfx.color`.
+ */
 interface DithrGfx {
     // Drawing primitives
+    /** Clear the whole screen to colour `col`, 0 unless given. */
     cls(col?: number): void;
+    /** Draw one pixel at x, y. */
     pset(x?: number, y?: number, col?: number): void;
+    /** The colour of the pixel at x, y. 0 outside the screen. */
     pget(x?: number, y?: number): number;
+    /** Draw a line from x0, y0 to x1, y1, both ends included. */
     line(x0?: number, y0?: number, x1?: number, y1?: number, col?: number): void;
+    /**
+     * Draw the outline of a rectangle between two opposite corners, both included: one at 0, 0 and
+     * 7, 7 is 8 pixels wide.
+     */
     rect(x0?: number, y0?: number, x1?: number, y1?: number, col?: number): void;
+    /**
+     * Draw a filled rectangle between two opposite corners, both included: one at 0, 0 and 7, 7 is
+     * 8 pixels wide.
+     */
     rectfill(x0?: number, y0?: number, x1?: number, y1?: number, col?: number): void;
+    /** Draw the outline of a circle around x, y with radius `r`, 4 unless given. */
     circ(x?: number, y?: number, r?: number, col?: number): void;
+    /** Draw a filled circle around x, y with radius `r`, 4 unless given. */
     circfill(x?: number, y?: number, r?: number, col?: number): void;
+    /** Draw the outline of a triangle between three points. */
     tri(
         x0?: number,
         y0?: number,
@@ -110,6 +151,7 @@ interface DithrGfx {
         y2?: number,
         col?: number,
     ): void;
+    /** Draw a filled triangle between three points. */
     trifill(
         x0?: number,
         y0?: number,
@@ -119,7 +161,15 @@ interface DithrGfx {
         y2?: number,
         col?: number,
     ): void;
+    /**
+     * Draw the outline of a shape with up to 64 corners: those after them are left out. `pts` has
+     * them in a row: `[x0, y0, x1, y1, ...]`. The last is joined to the first.
+     */
     poly(pts: number[], col?: number): void;
+    /**
+     * Draw a filled shape with up to 64 corners, given as in `poly`. It must be convex: one
+     * with a dent is filled wrong.
+     */
     polyfill(pts: number[], col?: number): void;
 
     // Text
@@ -173,6 +223,11 @@ interface DithrGfx {
     ): void;
 
     // Sprites
+    /**
+     * Draw sprite `idx` with its top-left corner at x, y. Sprites are counted from 0, along each
+     * row of the sheet. `w` and `h` draw a block of that many sprites, 1 by 1 unless given.
+     * `flip_x` mirrors it left to right, and `flip_y` upside down.
+     */
     spr(
         idx?: number,
         x?: number,
@@ -182,7 +237,16 @@ interface DithrGfx {
         flip_x?: boolean,
         flip_y?: boolean,
     ): void;
+    /**
+     * Draw many sprites in one call, which is faster than a `spr` for each. `data` has five numbers
+     * for a sprite: `idx, x, y, flip_x, flip_y`. `count` is how many sprites to draw, all of them
+     * unless given.
+     */
     sprBatch(data: Int32Array, count?: number): void;
+    /**
+     * Draw any part of the sprite sheet, stretched to a size. `sx, sy, sw, sh` is the part in
+     * pixels of the sheet, and `dx, dy, dw, dh` where it goes. Each size is 8 unless given.
+     */
     sspr(
         sx?: number,
         sy?: number,
@@ -205,7 +269,17 @@ interface DithrGfx {
         dh?: number,
         border?: number,
     ): void;
+    /**
+     * Draw sprite `idx` turned by `angle`, in radians, clockwise. `cx, cy` is the point of the
+     * sprite that it turns around, its centre unless given, and x, y is where that point goes.
+     */
     sprRot(idx?: number, x?: number, y?: number, angle?: number, cx?: number, cy?: number): void;
+    /**
+     * Draw sprite `idx` turned and scaled. `rot_x, rot_y` is where one pixel to the right in the
+     * sprite goes: 1, 0 draws it as it is, 2, 0 twice as large, and 0, 1 turned a quarter
+     * clockwise. `origin_x, origin_y` is the point of the sprite that goes to x, y, its top-left
+     * corner unless given.
+     */
     sprAffine(
         idx?: number,
         x?: number,
@@ -217,6 +291,12 @@ interface DithrGfx {
     ): void;
 
     // Indexed tilemap
+    /**
+     * Draw a grid of single-colour tiles. `tiles` has a number for each cell, row by row, and
+     * `colors` the colour of each number. `mapW` and `mapH` are the cells across and down, and a
+     * tile is 8 by 8 pixels unless `tileW` and `tileH` say so. For a map of sprites, use
+     * `map.draw`.
+     */
     tilemap(
         tiles: number[] | Uint8Array,
         mapW: number,
@@ -237,26 +317,66 @@ interface DithrGfx {
     fset(n: number, bit: number, val: number): void;
 
     // Spritesheet pixel access
+    /** The colour of a pixel of the sprite sheet. */
     sget(x?: number, y?: number): number;
+    /**
+     * Set the colour of a pixel of the sprite sheet, while the game runs. The file does not change.
+     */
     sset(x?: number, y?: number, col?: number): void;
+    /** The width of the sprite sheet in pixels. 0 without one. */
     sheetW(): number;
+    /** The height of the sprite sheet in pixels. 0 without one. */
     sheetH(): number;
+    /**
+     * Make an empty sprite sheet in place of the one there is: 128 by 128 pixels with sprites of 8
+     * by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 4096, or
+     * of 0 or less.
+     */
     sheetCreate(w?: number, h?: number, tileW?: number, tileH?: number): boolean;
 
     // Spritesheet & flag serialization
+    /** Every pixel of the sprite sheet as hex text, with no line breaks. */
     sheetData(): string;
+    /**
+     * Load the sprite sheet from hex text: that of `sheetData` for a sheet of the same size, or
+     * that of a .hex file, whose lines give the size. Returns false, changing nothing, for any
+     * other.
+     */
     sheetLoad(hex: string): boolean;
     /** Every sprite's flags as hex text, four digits a sprite. */
     flagsData(): string;
+    /**
+     * Set every sprite's flags from hex text, as `flagsData` gives it. Text with two digits a
+     * sprite sets flags 0 to 7 and clears the rest. Returns false, changing nothing, for any other.
+     */
     flagsLoad(hex: string): boolean;
+    /**
+     * Save the sprite sheet as a PNG file in the cart's folder. Returns false if it could not, as
+     * in a cart that is one file.
+     */
     exportPNG(path: string): boolean;
 
     // Raw framebuffer access
+    /**
+     * Set a pixel of the screen by its place, counted from 0 along each row: `y * sys.width() + x`.
+     * The camera, the clip and the colours that `pal` changes for drawing do not apply.
+     */
     poke(addr: number, col: number): void;
+    /** The colour of a pixel of the screen by its place, counted as in `poke`. */
     peek(addr: number): number;
 
     // Palette
+    /**
+     * Draw colour `dst` wherever colour `src` is drawn, from now on. With `screen` 1 it is the
+     * whole screen that shows so, what is drawn already included. With no arguments, every colour
+     * is itself again.
+     */
     pal(src?: number, dst?: number, screen?: number): void;
+    /**
+     * Choose whether a colour of a sprite is left out, so that what is behind shows through:
+     * `transparent` is true unless given. At the start that is colour 0 alone, and it is again with
+     * no arguments.
+     */
     palt(col?: number, transparent?: boolean): void;
     /**
      * Set the colour of palette slot `index` to `rgb`, written as 0xRRGGBB.
@@ -267,15 +387,38 @@ interface DithrGfx {
     palSet(index: number, rgb: number): void;
 
     // State
+    /**
+     * Move the view: what is drawn from now on is shifted by -x, -y, so that the place x, y is at
+     * the top-left of the screen. With no arguments, back to 0, 0.
+     */
     camera(x?: number, y?: number): void;
+    /**
+     * Draw only inside a rectangle of the screen from now on, which the camera does not move. With
+     * no arguments, on the whole screen again.
+     */
     clip(x?: number, y?: number, w?: number, h?: number): void;
+    /**
+     * Draw through a pattern of 4 by 4 pixels from now on. `pattern` has a bit for each, row by row
+     * from the lowest bit, and a pixel whose bit is 0 is not drawn. 0 is no pattern.
+     */
     fillp(pattern?: number): void;
+    /** Set the drawing colour: the one used where a colour is left out. With no argument, 7. */
     color(col?: number): void;
+    /** Set where `print` writes when it is given no place. */
     cursor(x?: number, y?: number): void;
 
     // Draw list (sprite batch)
+    /**
+     * Start a list of sprites to draw by layer. The `dl` functions put sprites in it, and `dlEnd`
+     * draws them. It has room for 1024: more are left out.
+     */
     dlBegin(): void;
+    /**
+     * Draw the list that `dlBegin` started, the lowest layer first. In a layer, what was put in
+     * first is drawn first.
+     */
     dlEnd(): void;
+    /** Put a sprite in the list, as `spr` draws it. */
     dlSpr(
         layer: number,
         idx: number,
@@ -286,6 +429,7 @@ interface DithrGfx {
         flip_x?: boolean,
         flip_y?: boolean,
     ): void;
+    /** Put a part of the sprite sheet in the list, as `sspr` draws it. */
     dlSspr(
         layer: number,
         sx: number,
@@ -310,6 +454,7 @@ interface DithrGfx {
         dh: number,
         border: number,
     ): void;
+    /** Put a turned sprite in the list, as `sprRot` draws it. */
     dlSprRot(
         layer: number,
         idx: number,
@@ -319,6 +464,7 @@ interface DithrGfx {
         cx?: number,
         cy?: number,
     ): void;
+    /** Put a turned and scaled sprite in the list, as `sprAffine` draws it. */
     dlSprAffine(
         layer: number,
         idx: number,
@@ -335,10 +481,32 @@ interface DithrGfx {
 // map — Tilemaps
 // ---------------------------------------------------------------------------
 
+/**
+ * The maps drawn on the MAP tab: their tiles, their layers and their objects. `slot` is the place
+ * of a map in `map.list()`, the one in use unless given.
+ */
 interface DithrMap {
+    /**
+     * The tile in a cell, counted in tiles from the top left. 0 is an empty cell, and 1 is sprite
+     * 0. `layer` is 0, the first, unless given. Outside the map, or on a layer of objects, it gives
+     * undefined.
+     */
     get(cx: number, cy: number, layer?: number, slot?: number): number;
+    /**
+     * Put a tile in a cell, while the game runs: 0 empties it, and 1 is sprite 0. `layer` is 0, the
+     * first, unless given.
+     */
     set(cx: number, cy: number, tile: number, layer?: number, slot?: number): void;
+    /**
+     * Whether the sprite in a cell of the first layer has flag `f`, 0 to 15. False for an empty
+     * cell and outside the map.
+     */
     flag(cx: number, cy: number, f: number, slot?: number): boolean;
+    /**
+     * Draw a part of a layer. `sx, sy` is its first cell, in tiles, and `dx, dy` where that goes,
+     * in pixels. `tw` and `th` are how many tiles across and down, the size of the map unless
+     * given, and `layer` is 0, the first, unless given.
+     */
     draw(
         sx: number,
         sy: number,
@@ -349,34 +517,75 @@ interface DithrMap {
         layer?: number,
         slot?: number,
     ): void;
+    /** The width of the map in tiles. */
     width(slot?: number): number;
+    /** The height of the map in tiles. */
     height(slot?: number): number;
+    /**
+     * The names of the map's layers, those of objects too. Each is at the index that is its
+     * `layer`.
+     */
     layers(slot?: number): string[];
     /** The names of the cart's maps. Each is at the index that is its `slot`. */
     list(): string[];
     /** The name of the map in use. It is the one `startMap` gives, or the first, until `load`. */
     current(): string;
+    /** Use the map with this name from now on. Returns false if none has it. */
     load(name: string): boolean;
+    /** Every object of the map, or only those with a name. */
     objects(name?: string, slot?: number): DithrMapObject[];
+    /** The first object with a name, or undefined. */
     object(name: string, slot?: number): DithrMapObject | undefined;
+    /** The objects that touch a rectangle, given in pixels. */
     objectsIn(x: number, y: number, w: number, h: number, slot?: number): DithrMapObject[];
+    /**
+     * The objects of a type, or with a property named `prop`. With `value`, only those whose
+     * property has that value.
+     */
     objectsWith(prop: string, value?: string, slot?: number): DithrMapObject[];
+    /**
+     * Make an empty map with one layer of tiles, and use it. A side is at most 1024 tiles. Returns
+     * false if it could not.
+     */
     create(w: number, h: number, name?: string): boolean;
+    /**
+     * Change the size of the map, in tiles, at its right and its foot. What still fits is kept. A
+     * side is at most 1024. Returns false if it could not.
+     */
     resize(w: number, h: number, slot?: number): boolean;
+    /** Add an empty layer of tiles on top. Returns its index, or -1 if it could not. */
     addLayer(name?: string, slot?: number): number;
+    /** Remove a layer. Returns false for the only one. */
     removeLayer(idx: number, slot?: number): boolean;
+    /** Give a layer another name. Returns false if there is no such layer. */
     renameLayer(idx: number, name: string, slot?: number): boolean;
+    /**
+     * What a layer has: `"tilelayer"` for tiles, `"objectgroup"` for objects, or `""` if there is
+     * no such layer.
+     */
     layerType(idx: number, slot?: number): string;
+    /** Add an empty layer of objects on top. Returns its index, or -1 if it could not. */
     addObjectLayer(name?: string, slot?: number): number;
+    /** Every object of one layer. */
     layerObjects(idx: number, slot?: number): DithrMapObject[];
+    /**
+     * Add an object to a layer of objects. Returns its index in the layer, or -1 if it could not.
+     * It does not check that the layer is one of objects.
+     */
     addObject(layerIdx: number, obj: Partial<DithrMapObject>, slot?: number): number;
+    /** Remove an object from a layer. Those after it move up one index. */
     removeObject(layerIdx: number, objIdx: number, slot?: number): boolean;
+    /**
+     * Change some fields of an object: its name, type, place, size or `gid`. Those left out stay as
+     * they are.
+     */
     setObject(
         layerIdx: number,
         objIdx: number,
         fields: Partial<DithrMapObject>,
         slot?: number,
     ): boolean;
+    /** All of the map, its tiles and its objects, to save it. Null if there is no such map. */
     data(slot?: number): DithrMapData | null;
 }
 
@@ -384,10 +593,18 @@ interface DithrMap {
 // key — Keyboard
 // ---------------------------------------------------------------------------
 
+/** The keyboard. Each function takes one of the keys below, such as `key.LEFT`. */
 interface DithrKey {
+    /** Whether a key is held down. */
     btn(keycode: number): boolean;
+    /** Whether a key was just pressed: true in one frame for a press. */
     btnp(keycode: number): boolean;
+    /**
+     * Whether a key was just pressed, or repeats while it is held: after 350 ms, then every 40 ms.
+     * For menus and typing.
+     */
     btnr(keycode: number): boolean;
+    /** The name of a key, to show to the player. */
     name(keycode: number): string;
 
     // Key constants
@@ -478,19 +695,34 @@ interface DithrKey {
 // mouse — Mouse
 // ---------------------------------------------------------------------------
 
+/** The mouse. Its place is in pixels of the game's screen. */
 interface DithrMouse {
+    /** Where the pointer is, from the left of the screen. */
     x(): number;
+    /** Where the pointer is, from the top of the screen. */
     y(): number;
+    /** How far the pointer moved to the right since the last frame. */
     dx(): number;
+    /** How far the pointer moved down since the last frame. */
     dy(): number;
+    /** How far the wheel turned in this frame: above 0 away from you, below 0 towards you. */
     wheel(): number;
+    /** Whether a button is held down, `mouse.LEFT` unless given. */
     btn(button?: number): boolean;
+    /**
+     * Whether a button was just pressed, `mouse.LEFT` unless given: true in one frame for a press.
+     */
     btnp(button?: number): boolean;
+    /** Show the system's pointer over the game. */
     show(): void;
+    /** Hide the system's pointer over the game, to draw one of your own. */
     hide(): void;
 
+    /** The left button. */
     readonly LEFT: number;
+    /** The middle button, or the wheel pressed. */
     readonly MIDDLE: number;
+    /** The right button. */
     readonly RIGHT: number;
 }
 
@@ -498,17 +730,31 @@ interface DithrMouse {
 // touch — Touch Input
 // ---------------------------------------------------------------------------
 
+/**
+ * Fingers on a touch screen, up to 10 at once. `index` is which of them, 0 unless given. A finger
+ * keeps its index until it lifts.
+ */
 interface DithrTouch {
+    /** How many fingers touch the screen. */
     count(): number;
+    /** Whether a finger touches the screen. */
     active(index?: number): boolean;
+    /** Whether a finger has just touched the screen: true in one frame. */
     pressed(index?: number): boolean;
+    /** Whether a finger has just lifted: true in one frame. */
     released(index?: number): boolean;
+    /** Where a finger is, in pixels from the left of the screen. */
     x(index?: number): number;
+    /** Where a finger is, in pixels from the top of the screen. */
     y(index?: number): number;
+    /** How far a finger moved to the right since the last frame, in pixels. */
     dx(index?: number): number;
+    /** How far a finger moved down since the last frame, in pixels. */
     dy(index?: number): number;
+    /** How hard a finger presses, 0 to 1. Not every screen can tell. */
     pressure(index?: number): number;
 
+    /** How many fingers are followed at once: 10. */
     readonly MAX_FINGERS: number;
 }
 
@@ -516,14 +762,29 @@ interface DithrTouch {
 // pad — Gamepads
 // ---------------------------------------------------------------------------
 
+/** Gamepads, up to 4. `index` is which of them, 0 unless given. */
 interface DithrPad {
+    /** Whether a button is held down, such as `pad.A`. */
     btn(button?: number, index?: number): boolean;
+    /** Whether a button was just pressed, such as `pad.A`: true in one frame for a press. */
     btnp(button?: number, index?: number): boolean;
+    /**
+     * How far a stick or a trigger is moved, such as `pad.LX`: -1 to 1, 0 at rest. Below 0 is left
+     * or up.
+     */
     axis(axis?: number, index?: number): number;
+    /** Whether there is a gamepad at this index. */
     connected(index?: number): boolean;
+    /** How many gamepads there are. */
     count(): number;
+    /** The name of the gamepad, as the system gives it. */
     name(index?: number): string;
+    /** How far a stick moves before it counts, 0.15 at the start. With `value` it is set first. */
     deadzone(value?: number, index?: number): number;
+    /**
+     * Shake the gamepad. `lo` and `hi` are how strong its slow and its fast motor turn, 0 to 65535,
+     * which is what they are unless given. `duration` is in milliseconds, 200 unless given.
+     */
     rumble(index?: number, lo?: number, hi?: number, duration?: number): void;
 
     // Button constants
@@ -543,11 +804,17 @@ interface DithrPad {
     readonly SELECT: number;
 
     // Axis constants
+    /** The left stick, from left (-1) to right (1). */
     readonly LX: number;
+    /** The left stick, from up (-1) to down (1). */
     readonly LY: number;
+    /** The right stick, from left (-1) to right (1). */
     readonly RX: number;
+    /** The right stick, from up (-1) to down (1). */
     readonly RY: number;
+    /** The left trigger, 0 to 1. */
     readonly TL: number;
+    /** The right trigger, 0 to 1. */
     readonly TR: number;
 }
 
@@ -556,22 +823,45 @@ interface DithrPad {
 // ---------------------------------------------------------------------------
 
 interface DithrInputBinding {
+    /** What it is: `input.KEY`, `input.PAD_BTN` and the others. */
     type: number;
+    /** Which one: `key.Z`, `pad.A` and so on. */
     code: number;
+    /**
+     * How far a stick or a trigger moves before the action is pressed, such as 0.5. Give one for
+     * `input.PAD_AXIS`: without it the action is never pressed.
+     */
     threshold?: number;
 }
 
+/**
+ * Actions with a name, such as `"jump"`, so that one check is for the keyboard, the gamepad and the
+ * rest. Set which keys do what in the `input` part of cart.json, or here with `input.map`.
+ */
 interface DithrInput {
+    /** Whether an action is held: any of the keys and buttons it is set to. */
     btn(action: string): boolean;
+    /** Whether an action was just pressed: true in one frame for a press. */
     btnp(action: string): boolean;
+    /**
+     * How far the stick or the trigger that an action is set to is moved, -1 to 1. 0 for an action
+     * with keys and buttons alone.
+     */
     axis(action: string): number;
+    /** Set the keys and the buttons of an action, in place of those it had. Up to 8. */
     map(action: string, bindings: DithrInputBinding[]): void;
+    /** Take the keys and the buttons from an action, or from every action with no argument. */
     clear(action?: string): void;
 
+    /** The type of a binding to a key: its `code` is one such as `key.Z`. */
     readonly KEY: number;
+    /** The type of a binding to a gamepad's button: its `code` is one such as `pad.A`. */
     readonly PAD_BTN: number;
+    /** The type of a binding to a stick or a trigger: its `code` is one such as `pad.LX`. */
     readonly PAD_AXIS: number;
+    /** The type of a binding to a mouse button: its `code` is one such as `mouse.LEFT`. */
     readonly MOUSE_BTN: number;
+    /** The type of a binding to a finger on the screen: its `code` is the finger's index. */
     readonly TOUCH: number;
 }
 
@@ -579,10 +869,24 @@ interface DithrInput {
 // evt — Event Bus
 // ---------------------------------------------------------------------------
 
+/** Messages between the parts of your game. The engine sends some too, such as `"sys:resize"`. */
 interface DithrEvt {
+    /**
+     * Call a function each time an event with this name is sent. Returns a number for `off`, or -1
+     * when there is no room: there are 128 at once.
+     */
     on(name: string, callback: (payload?: any) => void): number;
+    /**
+     * Call a function the next time an event with this name is sent, and not again. Returns what
+     * `on` does.
+     */
     once(name: string, callback: (payload?: any) => void): number;
+    /** Stop the calls that `on` or `once` set up, given the number it returned. */
     off(handle: number): void;
+    /**
+     * Send an event, with anything as its `payload`. The functions are called at the start of the
+     * next frame, not at once. An event sent from one of those functions comes in the same frame.
+     */
     emit(name: string, payload?: any): void;
 }
 
@@ -590,6 +894,7 @@ interface DithrEvt {
 // sfx — Sound Effects
 // ---------------------------------------------------------------------------
 
+/** The sounds made on the SFX tab. */
 interface DithrSfx {
     /**
      * Play a synth sound effect on `channel` (0-3): the one with the number
@@ -625,6 +930,7 @@ interface DithrMusPattern {
     flags: number;
 }
 
+/** The music made on the MUSIC tab: patterns that play one after the other. */
 interface DithrMus {
     /**
      * Play the cart's music from a pattern on, following each pattern's loop
@@ -636,6 +942,7 @@ interface DithrMus {
     play(pattern?: number | string): boolean;
     /** Stop the music, and the channels it was using. */
     stop(): void;
+    /** Whether music is playing. */
     playing(): boolean;
     /** The pattern playing, or -1. */
     current(): number;
@@ -662,54 +969,101 @@ interface DithrMus {
 // math — Maths Utilities
 // ---------------------------------------------------------------------------
 
+/** Maths for games. `Math` is there too. */
 interface DithrMath {
     // Random number generation
+    /** A random number from 0 up to `max`, which it never is. `max` is 1 unless given. */
     rnd(max?: number): number;
+    /** A random whole number from 0 to `max` - 1: `rndInt(6)` is 0 to 5. */
     rndInt(max?: number): number;
+    /** A random number from `lo` up to `hi`, which it never is. 0 and 1 unless given. */
     rndRange(lo?: number, hi?: number): number;
+    /**
+     * Start the random numbers from a place of your choice: the same seed gives the same numbers
+     * again.
+     */
     seed(s?: number): void;
 
     // Basic maths
+    /** The whole number at or below `x`: `flr(-1.5)` is -2. */
     flr(x: number): number;
+    /** The whole number at or above `x`. */
     ceil(x: number): number;
+    /** The nearest whole number. Halves go away from 0. */
     round(x: number): number;
+    /** `x` without what is after its point: `trunc(-1.5)` is -1. */
     trunc(x: number): number;
+    /** `x` without its minus sign. */
     abs(x: number): number;
+    /** -1 below 0, 1 above it, and 0 for 0. */
     sign(x: number): number;
+    /** The square root. */
     sqrt(x: number): number;
+    /** `base` to the power of `exp`. */
     pow(base: number, exp: number): number;
+    /** The smaller of two numbers. */
     min(a: number, b: number): number;
+    /** The larger of two numbers. */
     max(a: number, b: number): number;
+    /** The middle one of three numbers. */
     mid(a: number, b: number, c: number): number;
 
     // Trigonometry (turn-based: 0–1 = full rotation)
+    /**
+     * The sine of an angle in turns: 1 is all the way round. It is turned over, so that with y down
+     * the screen `cos` and `sin` go round counterclockwise: `sin(0.25)` is -1.
+     */
     sin(t: number): number;
+    /** The cosine of an angle in turns: 1 is all the way round. */
     cos(t: number): number;
+    /**
+     * The tangent of an angle in turns: 1 is all the way round. It is not turned over, as `sin` is.
+     */
     tan(t: number): number;
+    /** The angle that has this sine, in radians, as `Math.asin` gives it. */
     asin(x: number): number;
+    /** The angle that has this cosine, in radians, as `Math.acos` gives it. */
     acos(x: number): number;
+    /** The angle that has this tangent, in radians, as `Math.atan` gives it. */
     atan(x: number): number;
+    /** The direction of `dx, dy` in turns, 0 to 1, which `cos` and `sin` take. `dy` comes first. */
     atan2(dy: number, dx: number): number;
 
     // Interpolation
+    /** The number between `a` and `b` at `t`: `a` at 0, `b` at 1, and halfway at 0.5. */
     lerp(a: number, b: number, t: number): number;
+    /** Where `v` is between `a` and `b`: 0 at `a`, and 1 at `b`. */
     unlerp(a: number, b: number, v: number): number;
+    /** Take `v` from the range `a` to `b` to the same place in the range `c` to `d`. */
     remap(v: number, a: number, b: number, c: number, d: number): number;
+    /** `val`, or the nearest of `lo` and `hi` when it is not between them. */
     clamp(val: number, lo: number, hi: number): number;
+    /** 0 when `t` is below `a`, 1 when it is above `b`, and a smooth curve between them. */
     smoothstep(a: number, b: number, t: number): number;
+    /** Go from 0 to `len` and back, over and over, as `t` grows. */
     pingpong(t: number, len: number): number;
 
     // Distance and angle
+    /** How far one point is from another. */
     dist(x1: number, y1: number, x2: number, y2: number): number;
+    /** The direction from one point to another, in radians, which `gfx.sprRot` takes. */
     angle(x1: number, y1: number, x2: number, y2: number): number;
 
     // Perlin noise (Ken Perlin's improved noise, deterministic, returns ~-1..1)
+    /**
+     * Smooth random hills: places near each other have values near each other, about -1 to 1. The
+     * same place always has the same value. At whole numbers it is 0, so use steps such as 0.1.
+     */
     noise2d(x: number, y: number): number;
+    /** As `noise2d`, with a third number: let it grow with time, and the hills move. */
     noise3d(x: number, y: number, z: number): number;
 
     // Constants
+    /** Half a turn in radians, 3.14159. */
     readonly PI: number;
+    /** A whole turn in radians, 6.28319. */
     readonly TAU: number;
+    /** A very large number, 1e308, to start a search for the smallest from. */
     readonly HUGE: number;
 }
 
@@ -717,23 +1071,43 @@ interface DithrMath {
 // cart — Persistence and Metadata
 // ---------------------------------------------------------------------------
 
+/** What the game keeps for the next time it is played, and what cart.json says of it. */
 interface DithrCart {
     // Key-value persistence
+    /**
+     * Keep a text under a name, for the next time the game is played. A text has room for 255
+     * bytes, and there are 64 names.
+     */
     save(key: string, value: string): void;
+    /** The text kept under a name, or undefined. */
     load(key: string): string | undefined;
+    /** Whether something is kept under a name. */
     has(key: string): boolean;
+    /** Forget the text kept under a name. */
     delete(key: string): void;
 
     // Numeric data slots
+    /**
+     * Keep a number in one of 64 slots, 0 to 63, for the next time the game is played: a high
+     * score.
+     */
     dset(slot: number, value: number): void;
+    /** The number kept in a slot, 0 to 63. 0 for one that was never set. */
     dget(slot: number): number;
 
     // Metadata
+    /** The game's title, from cart.json. */
     title(): string;
+    /** The game's author, from cart.json. */
     author(): string;
+    /** The game's version, from cart.json. */
     version(): string;
 
     // Asset management
+    /**
+     * Read the sprites, the maps and the sounds from their files again, which stops the music and
+     * the sounds that play. The log says what could not be read; it returns true all the same.
+     */
     reloadAssets(): boolean;
 }
 
@@ -741,19 +1115,36 @@ interface DithrCart {
 // sys — System
 // ---------------------------------------------------------------------------
 
+/** The time, the window, the log, files and the rest of the system. */
 interface DithrSys {
     // Timing
+    /** How long the game has run, in seconds. */
     time(): number;
+    /** How long the last frame took, in seconds: the `dt` of `_update`. */
     delta(): number;
+    /** How many frames the game has run. */
     frame(): number;
+    /** How many frames there are in a second now. */
     fps(): number;
+    /** How many frames a second the game is meant to have. */
     targetFps(): number;
+    /**
+     * Set how many frames a second the game is meant to have, 1 to 240. cart.json sets it at the
+     * start, with `timing.fps`.
+     */
     setTargetFps(fps: number): void;
+    /** How long a step of `_fixedUpdate` is, in seconds. */
     fixedDelta(): number;
+    /** How many steps of `_fixedUpdate` there are in a second. */
     targetUps(): number;
+    /**
+     * Set how many steps of `_fixedUpdate` there are in a second, 15 to 240. cart.json sets it at
+     * the start, with `timing.ups`.
+     */
     setTargetUps(ups: number): void;
 
     // Audio
+    /** How loud everything is, 0 to 1. With `vol` it is set first. */
     volume(vol?: number): number;
 
     // Display
@@ -761,25 +1152,49 @@ interface DithrSys {
     width(): number;
     /** Framebuffer height; with display.scaleMode "expand" it follows the window (sys:resize). */
     height(): number;
+    /**
+     * The size of the window, which the player may have changed. The size of the game's screen is
+     * `width` and `height`.
+     */
     windowSize(): { width: number; height: number };
+    /** Change the size of the window. Returns false if it could not, as on the web. */
     windowSize(width: number, height: number): boolean;
 
     // Identity
+    /** The version of dithr. */
     version(): string;
+    /** What the game runs on: `"windows"`, `"macos"`, `"linux"`, `"web"` or `"unknown"`. */
     platform(): string;
 
     // Logging
+    /** Write a line in the log, which the editor shows in its CONSOLE. */
     log(msg: string): void;
+    /** Write a warning in the log. */
     warn(msg: string): void;
+    /** Write an error in the log. The game goes on. */
     error(msg: string): void;
 
     // Lifecycle
+    /**
+     * Pause the game: `_update`, `_fixedUpdate` and `_draw` are not called, and the pause screen
+     * shows. Functions given to `evt.on` still are. Music goes on.
+     */
     pause(): void;
+    /** Go on after a pause. */
     resume(): void;
+    /** End the game. */
     quit(): void;
+    /** Start the game from the beginning. */
     restart(): void;
+    /** Whether the game is paused. */
     paused(): boolean;
+    /**
+     * Whether the game has the whole screen. With `enabled` it is set first, but not on the web.
+     */
     fullscreen(enabled?: boolean): boolean;
+    /**
+     * Give the game the whole screen, or put it back in its window. On the web it does nothing.
+     */
     setFullscreen(enabled: boolean): void;
     /**
      * Whether the window waits for the display's refresh before showing a
@@ -791,6 +1206,10 @@ interface DithrSys {
     setVsync(enabled: boolean): void;
 
     // Text Input
+    /**
+     * Take typed text, or stop: true unless given. While it is on, each text typed is sent as the
+     * event `"text:input"`, and `ui.textField` works.
+     */
     textInput(enabled?: boolean): void;
     /**
      * The system clipboard in the frame the player presses V with Ctrl or
@@ -802,20 +1221,62 @@ interface DithrSys {
     clipboardSet(text: string): void;
 
     // File I/O (sandboxed to cart directory)
+    /**
+     * The text of a file in the cart's folder, or undefined if there is none. Throws a RangeError
+     * for a path outside the cart.
+     */
     readFile(path: string): string | undefined;
+    /**
+     * Write a text file in the cart's folder. Returns false if it could not, as in a cart that is
+     * one file. Throws a RangeError for a path outside the cart, and for a file that a game may not
+     * change, such as cart.json and what is in `src`. For what the player should find again, use
+     * `cart.save`.
+     */
     writeFile(path: string, content: string): boolean;
+    /**
+     * Delete a file in the cart's folder. Returns false if it could not. Throws a RangeError for
+     * the paths that `writeFile` does.
+     */
     deleteFile(path: string): boolean;
+    /**
+     * Everything in a folder of the cart, the top one unless given: its files, its folders and what
+     * is in those, as `"src"` and `"src/main.ts"`. Throws a RangeError for a path outside the cart.
+     */
     listFiles(dir?: string): string[];
+    /**
+     * The names of the folders in a folder of the cart, the top one unless given. Throws a
+     * RangeError for a path outside the cart.
+     */
     listDirs(dir?: string): string[];
 
     // Configuration
+    /**
+     * A setting of cart.json, by a path such as `"display.width"`, or all of them with no argument.
+     * It knows `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`,
+     * `timing.fps`, `sprites.tile_w`, `sprites.tile_h` and `audio.channels`.
+     */
     config(path?: string): unknown;
+    /**
+     * One of dithr's limits, such as `"max_sprites"`, `"max_maps"`, `"max_map_size"`,
+     * `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"` or `"palette_size"`.
+     */
     limit(key: string): number;
+    /**
+     * A number about the system: 1 is the `cpu` of `sys.perf()`, 7 the frames a second,
+     * 32 and 33 where the mouse is, 34 its buttons, 36 its wheel, and 90 the milliseconds since the
+     * start.
+     */
     stat(n: number): number | string | boolean;
 
     // Profiling
+    /** How long the last frame took, part by part, and the times of your own from `perfBegin`. */
     perf(): DithrPerfResult;
+    /** Start to time a part of your code under a name. There are 16 in a frame. */
     perfBegin(label: string): void;
+    /**
+     * Stop the time that `perfBegin` started. Returns the milliseconds, or undefined if there was
+     * none.
+     */
     perfEnd(label: string): number | undefined;
 
     // HUD
@@ -831,7 +1292,12 @@ interface DithrSys {
 // col — Collision Helpers
 // ---------------------------------------------------------------------------
 
+/** Whether two shapes touch. Each gives true or false. */
 interface DithrCol {
+    /**
+     * Whether two rectangles overlap, each with its top-left corner, its width and its height. Only
+     * whole pixels count: what is after the point is left off.
+     */
     rect(
         x1: number,
         y1: number,
@@ -842,9 +1308,16 @@ interface DithrCol {
         w2: number,
         h2: number,
     ): boolean;
+    /** Whether two circles overlap, each with its centre and its radius. */
     circ(x1: number, y1: number, r1: number, x2: number, y2: number, r2: number): boolean;
+    /**
+     * Whether the point px, py is in a rectangle. Only whole pixels count: what is after the point
+     * is left off.
+     */
     pointRect(px: number, py: number, rx: number, ry: number, rw: number, rh: number): boolean;
+    /** Whether the point px, py is in a circle with its centre at cx, cy. */
     pointCirc(px: number, py: number, cx: number, cy: number, r: number): boolean;
+    /** Whether a circle and a rectangle overlap. The circle comes first. */
     circRect(
         cx: number,
         cy: number,
@@ -1123,14 +1596,37 @@ interface DithrUiTextField {
     cancelled: boolean;
 }
 
+/**
+ * For menus and what is shown over the game. A rect is `{ x, y, w, h }`, and these make rects,
+ * split them, and tell what the mouse does to them.
+ */
 interface DithrUi {
+    /** Make a rect from its place and its size. */
     rect(x: number, y: number, w: number, h: number): DithrRect;
+    /** The rect with `n` pixels taken off each side. */
     inset(rect: DithrRect, n: number): DithrRect;
+    /**
+     * A rect of a size, placed on the screen: 0, 0 is the top left, 0.5, 0.5 the middle, and 1, 1
+     * the bottom right.
+     */
     anchor(ax: number, ay: number, w: number, h: number): DithrRect;
+    /**
+     * Split a rect into a left and a right part. `t` is the left one's share, 0.5 unless given, and
+     * `gap` the pixels between them.
+     */
     hsplit(rect: DithrRect, t?: number, gap?: number): [DithrRect, DithrRect];
+    /**
+     * Split a rect into a top and a bottom part. `t` is the top one's share, 0.5 unless given, and
+     * `gap` the pixels between them.
+     */
     vsplit(rect: DithrRect, t?: number, gap?: number): [DithrRect, DithrRect];
+    /**
+     * Split a rect into `n` columns of the same width, up to 64, with `gap` pixels between them.
+     */
     hstack(rect: DithrRect, n: number, gap?: number): DithrRect[];
+    /** Split a rect into `n` rows of the same height, up to 64, with `gap` pixels between them. */
     vstack(rect: DithrRect, n: number, gap?: number): DithrRect[];
+    /** A rect of a size, placed in another as `anchor` places one on the screen. */
     place(parent: DithrRect, ax: number, ay: number, w: number, h: number): DithrRect;
     /** Push a group rect onto the stack.  Returns true on success. */
     groupPush(rect: DithrRect, clip?: boolean): boolean;
@@ -1201,22 +1697,50 @@ interface DithrUi {
 interface DithrTweenStepConfig {
     from: number;
     to: number;
+    /** In seconds. */
     dur: number;
+    /** The name of the curve, `"linear"` unless given. */
     ease?: string;
 }
 
+/**
+ * Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each
+ * `_update`. There are 64 at once.
+ */
 interface DithrTween {
+    /**
+     * Go from one number to another in `dur` seconds. `ease` is the name of the curve, `"linear"`
+     * unless given, and `delay` the seconds before it starts. Read the number with `val`. `done` of
+     * what it returns is a Promise for its end.
+     */
     start(from: number, to: number, dur: number, ease?: string, delay?: number): DithrTweenHandle;
+    /** Move every tween on by `dt` seconds. Call it once in each `_update`. */
     tick(dt: number): void;
+    /**
+     * The number a tween is at now. `defaultVal`, 0 unless given, is for a tween that is no more.
+     */
     val(handle_or_id: DithrTweenHandle | number, defaultVal?: number): number;
+    /** Whether a tween has reached its end, or was cancelled. */
     done(handle_or_id: DithrTweenHandle | number): boolean;
+    /** Stop a tween. Its Promise is rejected. */
     cancel(handle_or_id: DithrTweenHandle | number): void;
+    /** Stop every tween. */
     cancelAll(): void;
+    /**
+     * Put `t`, 0 to 1, on a curve by its name: `"linear"`, `"easeIn"`, `"easeOut"`, `"easeInOut"`,
+     * `"easeOutBack"`, `"easeOutElastic"` or `"easeOutBounce"`. `easeIn`, `easeOut` and `easeInOut`
+     * can have `Quad` or `Cubic` after them, as `"easeInCubic"`. Any other name is `"linear"`.
+     */
     ease(t: number, name: string): number;
+    /** Run up to 8 tweens one after the other. Read the number with `seqVal`. */
     sequence(steps: DithrTweenStepConfig[]): DithrTweenHandle;
+    /** Run up to 8 tweens at the same time. */
     parallel(steps: DithrTweenStepConfig[]): DithrTweenHandle;
+    /** The number a sequence is at now. */
     seqVal(handle_or_id: DithrTweenHandle | number): number;
+    /** Whether a sequence has reached its end. */
     seqDone(handle_or_id: DithrTweenHandle | number): boolean;
+    /** Stop a sequence. */
     seqCancel(handle_or_id: DithrTweenHandle | number): void;
 }
 
@@ -1224,10 +1748,19 @@ interface DithrTween {
 // cam — Camera Helpers
 // ---------------------------------------------------------------------------
 
+/** The camera: which place of your world is at the top left of the screen. */
 interface DithrCam {
+    /** Put the place x, y at the top left of the screen, as `gfx.camera` does. */
     set(x: number, y: number): void;
+    /** Where the camera is. */
     get(): { x: number; y: number };
+    /** Put the camera back at 0, 0. */
     reset(): void;
+    /**
+     * Move the camera a part of the way to tx, ty. Call it in each `_update`. `speed` is that part,
+     * 0.1 unless given: 1 goes there at once. The camera moves by whole pixels, so at 0.1 it can
+     * stop up to 9 pixels short.
+     */
     follow(tx: number, ty: number, speed?: number): void;
 }
 
@@ -1235,8 +1768,18 @@ interface DithrCam {
 // synth — Procedural Sound Synthesis
 // ---------------------------------------------------------------------------
 
+/**
+ * Make and change sounds from code. `idx` is the number of a sound on the SFX tab, 0 to 127, and
+ * `channel` one of the four that `sfx` and `mus` use too.
+ */
 interface DithrSynth {
     // Definitions
+    /**
+     * Set a sound: up to 32 notes, and how long each is. `speed` is 1 to 32, 8 unless given, and a
+     * lower one is faster. `loopStart` and `loopEnd` are the first and the last note of its loop,
+     * and a `loopEnd` of 0 is none. The envelope is 0 to 255 for each of its four. Returns false if
+     * it could not.
+     */
     set(
         idx: number,
         notes: DithrSynthNote[],
@@ -1248,7 +1791,12 @@ interface DithrSynth {
         envSustain?: number,
         envRelease?: number,
     ): boolean;
+    /**
+     * A sound as it is set, or undefined for a number that is not 0 to 127. One that is not set has
+     * a speed of 0 and only silent notes.
+     */
     get(idx: number): DithrSynthSfx | undefined;
+    /** The number of the last sound that is set, and 1 more: how many places are used. */
     count(): number;
     /**
      * Set one of the cart's own waves, 8 to 15, which notes then use as their `waveform`: one
@@ -1259,7 +1807,15 @@ interface DithrSynth {
     getWave(idx: number): number[] | undefined;
 
     // Playback
+    /**
+     * Play a sound on a channel, 0 unless given. With a `sampleOffset` above 0, a sound that plays
+     * there already goes on instead of starting again. Use `sfx.play` unless you need that.
+     */
     play(idx: number, channel?: number, sampleOffset?: number): void;
+    /**
+     * Play one note. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to
+     * 7. Give the first four: with fewer it plays nothing.
+     */
     playNote(
         pitch: number,
         waveform: number,
@@ -1272,18 +1828,33 @@ interface DithrSynth {
         envSustain?: number,
         envRelease?: number,
     ): void;
+    /** Stop a channel, or all of them and the note of `playNote` with no argument. */
     stop(channel?: number): void;
+    /** Whether a channel is playing, 0 unless given. */
     playing(channel?: number): boolean;
+    /** Which note of its sound a channel is at, 0 to 31, or -1 when it is silent. */
     noteIdx(channel?: number): number;
 
     // Rendering
+    /**
+     * A sound as 16-bit numbers, 44100 a second, or undefined for one that is not set. One with a
+     * loop goes round for about a minute.
+     */
     render(idx: number): ArrayBuffer;
+    /**
+     * Write a sound as a WAV file in the cart's folder, as `render` gives it. Returns false if it
+     * could not, as in a cart that is one file.
+     */
     exportWav(idx: number, path: string): boolean;
 
     // Utilities
+    /** The name of a pitch, such as `"C-4"`. */
     noteName(pitch: number): string;
+    /** The frequency of a pitch, 0 to 96, in Hz. */
     pitchFreq(pitch: number): number;
+    /** The names of the 8 waves that dithr has. */
     waveNames(): string[];
+    /** The names of the 8 effects a note can have. */
     fxNames(): string[];
 }
 
@@ -1292,13 +1863,19 @@ interface DithrSynth {
 // ---------------------------------------------------------------------------
 
 interface DithrParticleSpawn {
+    /** Where it starts. */
     x?: number;
     y?: number;
+    /** How fast it moves, in pixels a second. */
     vx?: number;
     vy?: number;
+    /** How fast that changes, in pixels a second, each second. */
     ax?: number;
     ay?: number;
-    /** Per-second velocity decay, 0 (none) .. 1 (instant). */
+    /**
+     * How fast it slows down: 0 not at all, and at 1 it loses about two thirds of its speed in a
+     * second.
+     */
     drag?: number;
     /** Lifetime in seconds (default 1). */
     life?: number;
@@ -1306,7 +1883,7 @@ interface DithrParticleSpawn {
     color?: number;
     /** Optional palette index at death (interpolates from `color`). */
     color1?: number;
-    /** Render size in pixels (default 1). */
+    /** How big it is, in pixels (default 1): the side of a square, or the radius of a circle. */
     size?: number;
     /** Render kind: particles.PIXEL | RECT | CIRCLE. */
     kind?: number;
@@ -1314,13 +1891,21 @@ interface DithrParticleSpawn {
     count?: number;
     /** Cone half-angle (radians) around the (vx,vy) direction. */
     spread?: number;
+    /** The least and the most speed in a burst, when the most is above the least. */
     speedMin?: number;
     speedMax?: number;
 }
 
+/**
+ * Many small things that fly and fade: sparks, dust, rain. Call `update` and `draw` once in each
+ * frame. There is room for 1024.
+ */
 interface DithrParticles {
+    /** Draw each particle as a pixel, or as a square when its `size` is over 1. */
     readonly PIXEL: number;
+    /** Draw each particle as a filled square. */
     readonly RECT: number;
+    /** Draw each particle as a filled circle. */
     readonly CIRCLE: number;
 
     /** Spawn one or more particles; returns the count actually emitted. */
@@ -1329,7 +1914,9 @@ interface DithrParticles {
     update(dt?: number): void;
     /** Render every active particle via gfx primitives. */
     draw(): void;
+    /** Remove every particle. */
     clear(): void;
+    /** How many particles there are now. */
     count(): number;
 }
 
@@ -1361,9 +1948,30 @@ declare const particles: DithrParticles;
 // Global callbacks (implement these in your cart)
 // ---------------------------------------------------------------------------
 
+/**
+ * Called when the game starts. Set things up here. While you work on the game it is called again
+ * each time new code takes the place of the old, after `_restore`.
+ */
 declare function _init(): void;
+/**
+ * Called in every frame, before `_draw`. Move things here: `dt` is the seconds since the last
+ * frame.
+ */
 declare function _update(dt: number): void;
+/** Called in every frame, after `_update`. Draw here. */
 declare function _draw(): void;
+/**
+ * Called a set number of times a second, `timing.ups` in cart.json, however many frames there are.
+ * `dt` is always the same. For physics.
+ */
 declare function _fixedUpdate(dt: number): void;
+/**
+ * Called before new code takes the place of the old, while you work on the game. What it returns is
+ * given to `_restore`, as JSON: numbers, texts, lists and plain objects.
+ */
 declare function _save(): unknown;
+/**
+ * Called once the new code is there, with what `_save` returned, so that the game goes on where it
+ * was. `_init` is called after it: do not let that set the same things again.
+ */
 declare function _restore(state: unknown): void;

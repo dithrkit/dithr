@@ -15,6 +15,7 @@ import {
     FILES_W,
     SEARCH_W,
     SIDE_SHUT_W,
+    API_W,
     PANE_GAP,
     MIN_TAB_H,
     LINE_H,
@@ -155,20 +156,28 @@ export function tabBar(): DithrRect {
 /**
  * The code tab: the `files` pane at the left, and beside it the open-file
  * tabs, then the editing area (`edit`) split into the line-number `gutter`
- * and the `text` area. The `minimap` and `scrollbar` lie over the right edge
+ * and the `text` area, and at the right the `api` column. The `minimap` and `scrollbar` lie over the right edge
  * of the text area.
  */
 export function codeShell(): Shell {
     // The left column is as wide as the pane it shows, or a strip when folded away
     const wide = st.sideShut ? SIDE_SHUT_W : st.sideTab === 1 ? SEARCH_W : FILES_W;
 
-    return tabLayout(`code:${wide}`, () => ({
+    const apiW = st.apiShut ? SIDE_SHUT_W : API_W;
+
+    return tabLayout(`code:${wide}:${apiW}`, () => ({
         dir: 'row',
-        children: [{ id: 'files', w: wide }, { w: PANE_GAP }, codeColumn()],
+        children: [
+            { id: 'files', w: wide },
+            { w: PANE_GAP },
+            codeColumn(),
+            { w: PANE_GAP },
+            { id: 'api', w: apiW },
+        ],
     }));
 }
 
-/** The code tab without its files pane. */
+/** The code tab without the columns at its sides. */
 function codeColumn(): DithrUiNode {
     return {
         dir: 'col',

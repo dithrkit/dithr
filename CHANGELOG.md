@@ -56,6 +56,11 @@
   the words of the open file. The list gets shorter as you type, and a click takes
   a name too. As you type a call, its arguments are shown over the line, with the one
   you are at lit.
+- **API HELP** in the code tab: a column at the right that explains the function the
+  caret is on, with the type of each argument and the fields of the objects it takes.
+  It has a search, lists the functions that go together, and folds away.
+- Every function in the SDK's types has a description, so other editors show one too:
+  about 250 functions and values had none.
 
 ### Changed
 
