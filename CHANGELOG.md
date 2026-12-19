@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+### Migrating from 0.11
+
+0.12 redesigns the editor. Most games run unchanged; these are the changes that
+can need a hand. Each is described in full below.
+
+- **Sounds with a loop** play the notes before the loop once. They used to skip
+  them. Remove the notes before a loop to keep the old sound.
+- **Sounds by name.** `sfx.play("3")` and `mus.play("3")` look for a sound or a
+  pattern called `3`. Pass the number: `sfx.play(3)`.
+- **Text at `sm` to `xl`** is drawn in a new font, with the same spacing.
+- **`sprites.hex` and `flags.hex`** are saved with line breaks, which earlier
+  versions can't read. Update everyone who works on a project together.
+- **The window waits for the display** before showing a frame (vsync). Set
+  `display.vsync` to `false` in `cart.json` to turn that off.
+- **The editor's keys.** Some do something else now: see the table under
+  "The editor is redesigned".
+- **Auto-tile** is gone from the Map tab for now. The tiles it painted stay.
+- **On the web**, a game in `integer` mode, the default, is shown larger on
+  touch screens and on many high-density ones.
 
 ### Added
 
@@ -12,7 +32,7 @@
   grows to fill, up to twice the cart's size on each side. A 320×180 cart is
   422×195 on a phone held sideways and 195×422 upright. Games read
   `sys.width()` and `sys.height()`, and `sys:resize` fires when the size
-  changes. It works natively, on the web and in the editor's game panel.
+  changes. It works natively, on the web and on the editor's GAME tab.
 
 - The `lamplighter` example plays on touch screens: dragging anywhere,
   the black bars around the game included, walks with a floating on-screen
@@ -38,6 +58,21 @@
   plays. **Breaking:** text used to be read as a number, so a game that passes
   `"3"` for sound 3 has to pass `3`.
 
+- `dithrkit export --desktop --target <key>` exports a desktop build for
+  another operating system. Keys are `win32-x64`, `linux-x64`, `linux-arm64`
+  and `darwin` (a universal build, also spelled `darwin-arm64` or
+  `darwin-x64`); repeat `--target` or give a comma list. It writes one archive
+  per target in `build/desktop/`: `<name>-<target>.zip` for Windows and
+  `<name>-<target>.tar.gz` for the rest, so the player keeps its executable
+  bit. The player comes from the installed `@dithrkit/<target>` package when
+  it is the SDK's version, or else is downloaded from the npm registry at that
+  version (`npm_config_registry` is honoured), checked against the registry's
+  sha512 integrity hash before use, and kept in your own user cache folder
+  (`DITHRKIT_CACHE_DIR` moves it). A cached copy is checked against the
+  recorded integrity for corruption; the folder is trusted as yours, and
+  one that is a link or writable by others is not used. With no
+  `--target`, the export is the folder for this system, as before.
+
 ### Changed
 
 - `sprites.hex` has a line for each row of pixels, and `flags.hex` has 16
@@ -58,7 +93,7 @@
 - **The editor is redesigned.** Every tab has a new layout on a larger screen,
   and the game has a tab of its own. Your project's files keep their formats,
   apart from the line breaks in `.hex` files above.
-  [The Editor](docs/editor.md) is a new guide to it, with a picture of each tab.
+  [The Editor](https://github.com/dithrkit/dithr/blob/main/docs/editor.md) is a new guide to it, with a picture of each tab.
     - The game and the console leave the right-hand column. The game plays on
       the GAME tab, and the console is in a panel at the foot of any tab, beside
       a list of problems that `F8` goes through.
@@ -83,23 +118,24 @@
 
     These keys and clicks do something else now:
 
-    | Tab     | Was                                        | Is now                                                                |
-    | ------- | ------------------------------------------ | --------------------------------------------------------------------- |
-    | Game    | `Esc`: stop the game                       | Takes the keyboard back; the game goes on. `Shift+F5` stops it        |
-    | Game    | `F5`, with the keyboard: load the code     | Plays from the start. Saving the code loads it, as before             |
-    | Game    | `F6`, with the keyboard: load the assets   | Pauses. Edits to assets reach the game by themselves                  |
-    | Code    | `Ctrl+F`, `Ctrl+H`: a prompt for this file | The SEARCH pane, for every file                                       |
-    | Code    | `Ctrl+O`: a list over the code             | The FILES tree takes the keys                                         |
-    | Sprites | `-` and `=`: the colour before and after   | Zoom. The colours are on `,` and `.`                                  |
-    | Sprites | Right click: pick a colour up              | Draws in the right button's colour. `Alt`+click picks up              |
-    | Map     | Right click: pick a tile up                | Paints the right button's tile, or erases. `Alt`+click picks up       |
-    | Map     | `W`, `A`, `S`, `D`: move the view          | `S` selects. The arrow keys, the wheel and `Space`+drag move the view |
-    | Map     | `Ctrl+L`: the list of maps                 | MAPS, at the left                                                     |
-    | Map     | `Shift`+click: place an object             | Drag draws one; `Shift`+click copies the one chosen                   |
-    | SFX     | `1` to `8`: volumes 0 to 7                 | `0` to `7`, the volume itself                                         |
-    | SFX     | `Backspace`: clear the note                | Takes it out, and the notes after it move along. `Delete` clears      |
-    | Music   | `N`: name the pattern                      | `F2`                                                                  |
-    | Music   | `Ctrl+Shift+Delete`: take the row out      | Clears the pattern, after asking                                      |
+    | Tab     | Was                                        | Is now                                                                                          |
+    | ------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+    | Game    | `Esc`: stop the game                       | Takes the keyboard back; the game goes on. `Shift+F5` stops it                                  |
+    | Game    | `F5`, with the keyboard: load the code     | Plays from the start. Saving the code loads it, as before                                       |
+    | Game    | `F6`, with the keyboard: load the assets   | Pauses. Edits to assets reach the game by themselves                                            |
+    | Code    | `Ctrl+F`, `Ctrl+H`: a prompt for this file | The SEARCH pane, for every file                                                                 |
+    | Code    | `Ctrl+O`: a list over the code             | The FILES tree takes the keys                                                                   |
+    | Sprites | `-` and `=`: the colour before and after   | Zoom. The colours are on `,` and `.`                                                            |
+    | Sprites | Right click: pick a colour up              | Draws in the right button's colour. `Alt`+click picks up                                        |
+    | Map     | Right click: pick a tile up                | Paints the right button's tile, or erases. `Alt`+click picks up                                 |
+    | Map     | `W`, `A`, `S`, `D`: move the view          | `S` selects. The arrow keys, the wheel and `Space`+drag move the view                           |
+    | Map     | `Ctrl+L`: the list of maps                 | MAPS, at the left                                                                               |
+    | Map     | `Shift`+click: place an object             | Drag draws one; `Shift`+click copies the one chosen                                             |
+    | SFX     | `1` to `8`: volumes 0 to 7                 | `0` to `7`, the volume itself                                                                   |
+    | SFX     | `[` and `]`: the note down or up an octave | The octave the piano keys write in. `Shift+Up` and `Shift+Down` on the octave row move the note |
+    | SFX     | `Backspace`: clear the note                | Takes it out, and the notes after it move along. `Delete` clears                                |
+    | Music   | `N`: name the pattern                      | `F2`                                                                                            |
+    | Music   | `Ctrl+Shift+Delete`: take the row out      | Clears the pattern, after asking                                                                |
 
     In detail:
 
@@ -137,7 +173,7 @@
       when it is shown again. In its own window it plays on. A game that starts
       or goes on on its tab has the keyboard, and `Esc` takes it back without
       stopping the game. While the game has the keyboard, `F5`, `Shift+F5`,
-      `F6` and `Ctrl+1` to `Ctrl+6` are still the editor's; in its own window
+      `F6`, `F7` while it is paused, and `Ctrl+1` to `Ctrl+6` are still the editor's; in its own window
       `Esc` and `Ctrl+1` to `Ctrl+6` are the game's.
     - **The GAME tab says what the game is doing.** Its bar gains RESTART
       and the game's frames a second. With no game playing the tab says so,
@@ -149,7 +185,7 @@
       of the game, with a link to the place its stack names and RESTART. The
       tab's label carries a red mark in both cases.
     - **The code tab has a FILES pane** at its left: the project's folders
-      and files as a tree, always there, in place of the list that `Ctrl+O`
+      and files as a tree, in place of the list that `Ctrl+O`
       put over the code. A press on a file opens it, a press on a folder
       shuts or opens it, and a file with edits that are not saved carries a
       dot. A folder is shut until it is opened, by a press or because the
@@ -255,8 +291,8 @@
       CODE, any open file.
     - **The sprite tab is panes**: PALETTE at the left, then a column of
       tool buttons, the CANVAS, SHEET over SPRITE at the right, ANIMATION
-      and PREVIEW along the foot. The
-      left panel and the sheet strip are gone from it.
+      and PREVIEW along the foot. They take
+      the place of the left panel.
         - PALETTE has three sizes of swatch, S, M and L. Until one is picked
           the palette's size chooses. Colour 0, which sprites are seen
           through at, has checks on its swatch. Removing a colour is in the
@@ -295,8 +331,8 @@
           `.dithr/editor.json`.
     - **The map tab is panes** too: MAPS over LAYERS at the left, then the
       tool buttons, the map, and SHEET over TILE at the right. The zoom and
-      the minimap lie over the map's right corners. The layer list and the sheet
-      strip with its divider are gone.
+      the minimap lie over the map's right corners. They take the place of
+      the right panel, which had the tile picker over the layer list.
         - MAPS lists the project's maps with their sizes: a press shows one.
           `+ NEW` asks for a name and a size; the three dots rename the map
           shown, duplicate it or delete it with its file, after asking.
@@ -318,9 +354,9 @@
           a drag over the sheet, its flags, and the tiles and stamps painted
           with lately, up to twelve, to choose again. EDIT IN SPRITES shows it
           in the sprite tab.
-        - OBJECT takes TILE's place on an object layer: the name, type, place
-          and size of the object chosen, which could not be edited, and
-          DELETE. With the object tool a drag from an empty place draws a new
+        - OBJECT takes TILE's place on an object layer: the name and type of
+          the object chosen, which could not be edited, its place and size, which
+          could only be dragged, and DELETE. With the object tool a drag from an empty place draws a new
           object, and Shift+click puts a copy of the one chosen at the
           pointer, with its properties.
         - `S` selects, as in the sprite tab; `V` still does. WASD no longer
@@ -360,8 +396,9 @@
           `Ctrl+Shift+Up` and `Down` move them by a half tone.
         - Enter puts a rest in at the cursor and Backspace takes a note out,
           and the notes after it move along. Delete clears it.
-        - `Shift+Space` plays from the cursor. IN PATTERN plays the first music
-          pattern that has the sound, and SOUND lists those patterns: a press
+        - `Shift+Space` plays from the cursor. IN PATTERN plays the music from a
+          pattern that has the sound: the one chosen on the Music tab, or else the
+          first. SOUND lists those patterns: a press
           shows one in the music tab. Keep playing starts the sound again when
           it ends, and Hear the notes can be switched off.
         - A sound's name is typed in SOUND, up to 12 characters, or after a double-click in
@@ -415,10 +452,11 @@
       everyone on the project. The foot lists the file each of those is kept
       in. With UI scale on AUTO the page says what it comes to. The arrow
       keys work as they did, and the cross, `Esc` or `Ctrl+,` closes it.
-    - **Each function key has a second key**, and both always work: `Ctrl+R`
-      plays and `Ctrl+.` stops (`F5`, `Shift+F5`), `Ctrl+?` is `F1`, and
-      `Alt+Down` and `Alt+Up` go to the next problem and the one before (`F8`,
-      `Shift+F8`). Tips name both. On a Mac, Ctrl is Cmd.
+    - **`F5`, `Shift+F5`, `F1`, `F8` and `Shift+F8` have a second key**: `Ctrl+R`
+      plays and `Ctrl+.` stops, `Ctrl+?` opens the help, and `Alt+Down` and
+      `Alt+Up` go to the next problem and the one before. Tips name both. While
+      the game has the keyboard, `Ctrl+R` and `Ctrl+.` are the game's. On a Mac,
+      Ctrl is Cmd.
     - **`F2` or a double-click renames** on every tab that has something with a
       name. `F2` in the code renames the file shown, or what is lit in FILES,
       and a double-click on a row of FILES renames it. `Ctrl+D` duplicates the
@@ -441,7 +479,7 @@
 - The editor's sprite and map tabs choose sprites and tiles from the **sheet
   as it is**, in a SHEET pane (as above), in place of the small panels at the
   side. A sprite of several tiles stays in one piece, at the largest
-  whole-number zoom that fits every column of the sheet.
+  whole-number zoom that fits every column of the sheet, up to 32 pixels a tile.
     - Ctrl+wheel over the sheet zooms it, from 1x to 8x. The wheel scrolls it,
       sideways with Shift or a trackpad when the sheet is wider than the pane.
       The zoom is kept in `.dithr/editor.json`, and is the same in the two tabs.
@@ -449,8 +487,8 @@
       tile picked up from the map.
     - The sprite under the pointer is outlined, and shows enlarged in a box
       with its number and flags, left of the pane.
-    - Tab opens the sheet view: the sheet alone, filling the tab, at a zoom
-      that shows the whole sheet when one does. Choosing a sprite, a tile or
+    - Tab opens the sheet view: the sheet alone, filling the tab, at the
+      largest zoom that shows the whole sheet, or the one chosen if that is larger. Choosing a sprite, a tile or
       a stamp there closes it, and so do Tab and Esc.
     - A stamp, Shift+drag in the map tab, is a rectangle of the sheet.
 - The editor's status bar has a **hint line** at its right end: it says what
@@ -476,16 +514,15 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
 
 - The web player hides its toolbar in fullscreen, so the game gets the
   screen's whole height, and shows a small, faint ✕ button in the top right
-  corner to leave fullscreen. A phone held sideways now shows a 16:9 game
-  edge to edge from top to bottom (about 693×390 CSS pixels instead of
-  615×346).
+  corner to leave fullscreen. There, a phone held sideways now shows a 16:9 game
+  edge to edge from top to bottom, at about 693×390 CSS pixels.
 - On the web, `display.scaleMode: "integer"` also counts whole steps in device
   pixels, and takes them when they give a larger image than whole CSS pixels.
   A 2x screen with room for 2.6x now shows the game at 2.5x (800×450) rather
   than 2x, still crisp.
 - On a touch screen, integer mode on the web fills the available space like
-  letterbox. A phone held sideways shows the game about 615×346 CSS pixels
-  instead of 320×180, and in portrait it spans the screen's width.
+  letterbox. With the toolbar showing, a phone held sideways shows the game
+  at about 615×346 CSS pixels instead of 320×180, and in portrait it spans the screen's width.
 
 - **Breaking:** a sound with a loop plays the notes before the loop once, then
   goes round the loop, as in PICO-8. It used to start at the loop, so those
@@ -493,11 +530,19 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   To keep the old sound of one whose loop starts later, remove the notes before
   the loop, so that it starts at note 0.
 
-### Removed
-
-- **Breaking:** `dithrkit import-p8`, which made a project from a PICO-8
-  cartridge. Projects it made are ordinary ones and work as before. It may come
-  back, reworked, before 1.0.
+- `_fixedUpdate` runs the nearest whole number of steps a frame, carrying
+  the rest, instead of every whole step that has built up. When `ups`
+  equals `fps`, the cart now gets one step a frame where frames are uneven,
+  where it used to get 0, 2, 0, 2. 60 fps on a 144 Hz display is such a
+  case: frames there last two or three refreshes. Moving objects no longer
+  stutter there.
+- On the desktop the window now waits for the display's refresh before
+  showing a frame (vsync), as on the web, so a 60 fps cart on a 60 Hz display
+  no longer doubles or drops a frame every few seconds. The game still runs
+  at `timing.fps`, up to the display's refresh rate. `display.vsync: false` in cart.json turns it off, and
+  `sys.vsync()` and `sys.setVsync()` read and change it at run time, so a
+  game can offer it as an option. When the driver does not wait, or the
+  window is hidden, a timer paces frames as before.
 
 ### Fixed
 
@@ -525,49 +570,6 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   rule that SDL's own inline sizes cannot override, and the buffer matches
   the canvas on every screen.
 
-## 0.12.0
-
-### Added
-
-- `dithrkit export --desktop --target <key>` exports a desktop build for
-  another operating system. Keys are `win32-x64`, `linux-x64`, `linux-arm64`
-  and `darwin` (a universal build, also spelled `darwin-arm64` or
-  `darwin-x64`); repeat `--target` or give a comma list. It writes one archive
-  per target in `build/desktop/`: `<name>-<target>.zip` for Windows and
-  `<name>-<target>.tar.gz` for the rest, so the player keeps its executable
-  bit. The player comes from the installed `@dithrkit/<target>` package when
-  it is the SDK's version, or else is downloaded from the npm registry at that
-  version (`npm_config_registry` is honoured), checked against the registry's
-  sha512 integrity hash before use, and kept in your own user cache folder
-  (`DITHRKIT_CACHE_DIR` moves it). A cached copy is checked against the
-  recorded integrity for corruption; the folder is trusted as yours, and
-  one that is a link or writable by others is not used. With no
-  `--target`, the export is the folder for this system, as before.
-- **`dithrkit import-p8 game.p8 [name]`** makes a new project from a PICO-8
-  text cartridge: its 16 colours, sprites, sprite flags, map (with the sheet's
-  shared lower half), sound effects and music. The Lua code is saved as
-  `src/pico8.lua.txt` to port by hand. It warns about what does not convert,
-  such as custom instruments, filter settings and sound effect speeds above
-  32, and refuses `.p8.png` pictures.
-
-### Changed
-
-- `_fixedUpdate` runs the nearest whole number of steps a frame, carrying
-  the rest, instead of every whole step that has built up. When `ups`
-  equals `fps`, the cart now gets one step a frame where frames are uneven,
-  where it used to get 0, 2, 0, 2. 60 fps on a 144 Hz display is such a
-  case: frames there last two or three refreshes. Moving objects no longer
-  stutter there.
-- On the desktop the window now waits for the display's refresh before
-  showing a frame (vsync), as on the web, so a 60 fps cart on a 60 Hz display
-  no longer doubles or drops a frame every few seconds. The game still runs
-  at `timing.fps`, up to the display's refresh rate. `display.vsync: false` in cart.json turns it off, and
-  `sys.vsync()` and `sys.setVsync()` read and change it at run time, so a
-  game can offer it as an option. When the driver does not wait, or the
-  window is hidden, a timer paces frames as before.
-
-### Fixed
-
 - Music moves on to the next pattern on the sample the last one ends, counted
   by the audio, on all four channels at once. It used to move on at the first
   frame after the end, which left a gap of up to a frame at every pattern
@@ -577,8 +579,8 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   `touch.released` and `key.btnr` repeats now work as `key.btnp` and
   `input.btnp` already did. A press on a frame that runs no fixed step is
   seen on the next one, and a frame that runs two steps reports it once.
-- In the map editor, a Shift+drag over the tile picker makes a stamp of the
-  tiles shown in the rectangle. The stamp was cut from the sheet's own columns
+- In the map editor, a stamp is made of the tiles dragged over with Shift, now in
+  the SHEET pane. The tile picker of 0.11 cut it from the sheet's own columns
   instead, so unless the sheet had as many columns as the picker (13 at 8 by 8,
   where a sheet is usually 16 wide) it painted other tiles than the ones
   dragged over, and the highlight showed the wrong cells.
@@ -596,8 +598,8 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
 - Frame times reached the cart with the jitter of the frame-rate limiter, so
   at 60 fps `sys.delta()` varied between about 16.2 and 17.1 ms and
   `sys.drawFps` flickered between 59 and 60. A frame time within 2 ms of a
-  whole number of frames at the target rate is now handed out as exactly
-  that, and the difference is carried to the next frame, so `sys.time()`
+  whole number of the display's refreshes (with vsync off, of frames at the
+  target rate) is now handed out as exactly that, and the difference is carried to the next frame, so `sys.time()`
   still follows the clock. `_fixedUpdate` at the same rate as the frames now
   runs once per frame instead of 0 or 2 times on a late or early one.
 - `sys.drawFps` rounds the frame rate instead of truncating it.
@@ -609,15 +611,8 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
 
 ### Performance
 
-- The editor's map view at zoom 2 to 4 looks up where a tile is on the sheet
-  once for the sprite and not for every tile drawn, and skips the cells past
-  the map's edge without asking for them. On lamplighter, a frame of the
-  editor at 800×450 takes 349 µs at zoom 2 (389 µs before), 306 µs at zoom 3
-  (329 µs) and 286 µs at zoom 4 (298 µs). The frame is the same pixel for
-  pixel.
-- The sprite editor's canvas fills a run of one colour, repeated by the rows
-  below it, with one `gfx.rectfill` and not one per sprite pixel. A frame of
-  the sprite tab on lamplighter takes 189 µs (204 µs before), drawn the same.
+- The editor draws the map, when it is zoomed in, and the sprite canvas with
+  fewer calls.
 
 ## 0.11.0
 

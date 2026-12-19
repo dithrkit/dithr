@@ -418,7 +418,7 @@ numbers, not colours, so it needs no matching:
   other character, rejects the file. So does a number of lines that is not a
   whole number of tiles, as when a merge loses one, unless it is
   `sprites.sheetH`.
-- A sheet all on one line, as the editor saved it up to 0.12, loads too. Its size
+- A sheet all on one line, as the editor saved it up to 0.11, loads too. Its size
   is `sprites.sheetW` × `sprites.sheetH` (128×128 by default), so it holds
   exactly `sheetW × sheetH × 2` digits. The editor writes it with a line for
   each row the next time it saves the sheet. Earlier versions of dithr can't read
