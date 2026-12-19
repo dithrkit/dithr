@@ -198,7 +198,9 @@ names the file. See [Cart files](cart-format.md#cart-files-dithr).
 a cartridge, with the title and the author on it, and the same cart file
 after it. Other programs show the picture, and `dithr game.dithr.png` runs the
 game. The title and the author are drawn in dithr's own font, which leaves out
-characters it doesn't have.
+characters it doesn't have. For art of your own in place of the sunset, name a PNG
+of 320×180 pixels as `label` in `cart.json`: see
+[Label art](cart-format.md#label-art).
 
 ![A cartridge picture: a black game card with a drawn sunset across it, and under it the title Lamplighter and the author](cartridge.png)
 

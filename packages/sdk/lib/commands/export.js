@@ -6,7 +6,7 @@ const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
-const { drawCartridge } = require("../cartridge.js");
+const { drawCartridge, readLabel } = require("../cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
 const { getRuntimeBinary, resolveTargets, targetTable } = require("../runtime-source.js");
 const { copyFileSafe, prepareOutDir, writeFileSafe } = require("../safe-path.js");
@@ -213,8 +213,9 @@ function run(runtimes) {
 function exportCart(cart, out, { png = false } = {}) {
     let data;
     try {
-        const picture = png ? drawCartridge(cart) : undefined;
-        data = writeCartFile(path.dirname(cartJson), { source, picture });
+        const dir = path.dirname(cartJson);
+        const picture = png ? drawCartridge(cart, readLabel(dir, cart)) : undefined;
+        data = writeCartFile(dir, { source, picture });
     } catch (error) {
         console.error(error.message);
         if (/entry point|Runtime path/.test(error.message)) {
