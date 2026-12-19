@@ -12,7 +12,7 @@
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs,
-// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
+// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -52,6 +52,11 @@ import * as filesPane from "../../packages/editor/src/files_pane.js";
 import { codeShell } from "../../packages/editor/src/layout.js";
 import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
+import * as fontData from "../../packages/editor/src/font_data.js";
+import * as fontLayout from "../../packages/editor/src/font_layout.js";
+import * as fontPanes from "../../packages/editor/src/font_panes.js";
+import * as fontView from "../../packages/editor/src/font_view.js";
+import * as fonts from "../../packages/editor/src/fonts.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
 import * as labelArt from "../../packages/editor/src/label_art.js";
@@ -152,6 +157,11 @@ Object.assign(globalThis, {
     sfxLayout,
     sfxView,
     uikit,
+    fontData,
+    fontLayout,
+    fontPanes,
+    fontView,
+    fonts,
     fileio,
     fileOps,
     tabAsk,

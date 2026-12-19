@@ -1,7 +1,7 @@
 # The editor
 
 `npx dithrkit dev` (or `npm start`) opens your project in the editor: code,
-sprites, maps, sound effects and music, with the game playing in the same
+fonts, sprites, maps, sound effects and music, with the game playing in the same
 window. This page says what is where. On a Mac, Ctrl is Cmd.
 
 Press **F1**, or HELP, for a tour of the tab you are on.
@@ -10,6 +10,7 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 - [Playing the game](#playing-the-game)
 - [Saving](#saving)
 - [Code](#code)
+- [Fonts](#fonts)
 - [Sprites](#sprites)
 - [Map](#map)
 - [Sound effects](#sound-effects)
@@ -21,7 +22,7 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 ## The window
 
-- **The top bar** has six tabs (Ctrl+1 to Ctrl+6), UNDO, REDO, SAVE, SAVE ALL,
+- **The top bar** has seven tabs (Ctrl+1 to Ctrl+7), UNDO, REDO, SAVE, SAVE ALL,
   HELP and SETTINGS. A dot on a tab says that something in it is not saved.
 - **The status bar** says where you are and what a click does there. At its
   right end are the counts of errors and warnings, and PANEL.
@@ -63,8 +64,8 @@ has the keyboard: Esc takes it back, and the game goes on. Click the game to giv
 it the keyboard again. Shift+F5 stops the game.
 
 The game pauses when you go to another tab, and goes on when you come back.
-Edits to sprites, maps, sounds,
-music and colours reach it at once, and saved code reloads it, keeping its
+Edits to fonts, sprites, maps,
+sounds, music and colours reach it at once, and saved code reloads it, keeping its
 state if it has [`_save` and `_restore`](api-reference.md). What the game
 itself changes, such as a tile it breaks, is gone when it stops: your project
 is never changed by playing.
@@ -76,7 +77,7 @@ is. **STEP** (F7) then runs one frame at a time, to look at an animation or a
 jump. Hold a key of the game while you step, and the frame sees it: click the
 game first, so that it has the keyboard. The status bar counts the frames.
 
-While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+6 still
+While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+7 still
 work, and so do F7 while it is paused and F11, which fills the screen. All other
 keys are the game's.
 
@@ -97,7 +98,7 @@ SHOW CONSOLE opens the panel on all of it.
 
 ## Saving
 
-Sprites, maps, sounds, music and colours are saved on their own, half a second
+Fonts, sprites, maps, sounds, music and colours are saved on their own, half a second
 after you stop. Code is saved with Ctrl+S, which rebuilds it, and whenever you
 play.
 
@@ -139,6 +140,32 @@ the small picture of the file at the right. Rest the pointer on the word or on
 the number to read the message; the status bar says it while you are on the
 line. The marks move with the code as you edit, and are looked at again when
 you save.
+
+## Fonts
+
+![The Font tab: the fonts, a letter on the canvas, all the letters, and text to try](editor/font.png)
+
+A cart can have up to 16 fonts of its own, beside dithr's. Your code uses one by
+its name, with `gfx.font("talk")`. `+ NEW` in FONTS makes one, with no letters yet.
+
+- **Draw the letters** on CANVAS: the left button draws, the right one erases. The
+  letter stands between the two beside it in the text of TRY IT. LETTERS shows all
+  95, with the ones that are still to draw in grey. The arrow keys go from one to
+  the next.
+- **Drag the green edge** to set how wide the letter is. With **MONO** in FONT every
+  letter has the same width, so that columns of numbers line up. Back on VARIABLE,
+  each has its own width again.
+- **The lines** show how tall capitals and small letters are, and the baseline they
+  stand on. Drag one by its name. A letter that is missing in a game shows as a box
+  with an X, which stands on the baseline too.
+- **Bold** has letters of its own. They start as the regular ones, a pixel thicker.
+  **Italic** is your regular letters, leaning: there is nothing more to draw.
+- **COPY FROM…** in LETTER starts a letter from another one, as an m from an n.
+- **TRY IT** shows any text in the font, as a game draws it. **COPY THE CODE** gives
+  you the lines that draw it.
+
+A font has one size. Draw another for a title, or use the `scale` of `gfx.print`.
+Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 
 ## Sprites
 

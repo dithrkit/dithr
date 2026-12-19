@@ -194,7 +194,8 @@ static void prv_fill_missing(dtr_cart_font_t   *font,
                              const prv_drawn_t *drawn)
 {
     int32_t space = mono != 0 ? mono : SDL_max(font->height / 3, 1);
-    int32_t box   = mono != 0 ? mono : SDL_max(font->height / 2, 1);
+    // Two thirds of the height, rounded up: room for the X to be read as one
+    int32_t box = mono != 0 ? mono : ((font->height * 2) + 2) / 3;
 
     for (int32_t idx = 0; idx < DTR_CART_FONT_COUNT; ++idx) {
         int32_t chr     = DTR_CART_FONT_FIRST + idx;

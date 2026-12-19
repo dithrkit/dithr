@@ -381,7 +381,7 @@ static void prv_give_map(dtr_console_t *con)
 static void prv_map_tab(dtr_console_t *con)
 {
     prv_give_map(con);
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     (void)prv_js(con, "st.mapZoom = 1; 0");
 }
 
@@ -614,7 +614,8 @@ static void prv_autosaved(dtr_console_t *con)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
         prv_js(con,
-               "[st.palDirty, st.sprDirty, st.flagsDirty, st.mapDirty, st.sfxDirty, st.musDirty]"
+               "[st.palDirty, st.fontDirty, st.sprDirty, st.flagsDirty, st.mapDirty, st.sfxDirty, "
+               "st.musDirty]"
                ".some(Boolean)"),
         "false");
 }
@@ -667,7 +668,7 @@ static void test_names_files_in_cart_json(void)
     prv_save("sfx.json", "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]");
     con = prv_open_written();
     prv_frames(con, 5);
-    (void)prv_js(con, "st.activeTab = 3; 0");
+    (void)prv_js(con, "st.activeTab = 4; 0");
     prv_frames(con, 5);
     dtr_console_event(con, &(SDL_Event){.type = SDL_EVENT_QUIT});
     prv_close(con);
@@ -700,7 +701,7 @@ static void test_names_files_in_cart_json(void)
     // ... one saved by hand, at once
     (void)prv_js(con,
                  "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; "
-                 "st.activeTab = 3; 0");
+                 "st.activeTab = 4; 0");
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 1);
@@ -881,7 +882,7 @@ static void test_opens_the_flagship_example(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "mus.get(0).sfx.join()"), "8,9,-1,-1");
 
     // Every tab draws it
-    for (tab = 0; tab < 5; ++tab) {
+    for (tab = 0; tab < 6; ++tab) {
         prv_ctrl(con, (SDL_Scancode)(SDL_SCANCODE_1 + tab));
         prv_frames(con, 2);
     }
@@ -914,23 +915,23 @@ static void test_tabs_switch_by_key_and_click(void)
     int            tab[4];
 
     prv_map_tab(con);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
-    prv_ctrl(con, SDL_SCANCODE_5);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "4");
-
-    // The GAME tab is the sixth
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "3");
     prv_ctrl(con, SDL_SCANCODE_6);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
 
-    prv_area(con, "tab:1", tab);
+    // The GAME tab is the sixth
+    prv_ctrl(con, SDL_SCANCODE_7);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
+
+    prv_area(con, "tab:2", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "1");
-    prv_area(con, "tab:3", tab);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
+    prv_area(con, "tab:4", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "3");
-    prv_area(con, "tab:5", tab);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "4");
+    prv_area(con, "tab:6", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
 
     // The top bar is 20 pixels tall and the tabs fill it
     DTR_ASSERT_EQ_STR(prv_js(con, "[areas['tab:0'].x, areas['tab:0'].y, areas['tab:0'].h].join()"),
@@ -949,7 +950,7 @@ static void test_sfx_rename(void)
     dtr_console_t *con  = prv_open();
     const char    *name = "sfxData.sfxNames[st.sfxSel]";
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1003,7 +1004,7 @@ static void test_name_clash(void)
     (void)prv_js(con,
                  "sfxData.sfxNames[2] = 'hop'; sfxData.sfxNames[7] = 'hop'; st.sfxSel = 4;"
                  "musNames[1] = 'cave'; st.musSel = 3; 0");
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
     prv_tap(con, SDL_SCANCODE_F2);
@@ -1026,7 +1027,7 @@ static void test_name_clash(void)
     DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
     DTR_ASSERT_EQ_STR(prv_js(con, "String(soundNames.nameClash('music', 2))"), "null");
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1051,7 +1052,7 @@ static void test_song_repeats_a_name(void)
     int            before;
 
     (void)prv_js(con, "musNames[1] = 'cave'; musNames[2] = 'cove'; st.musSel = 5; 0");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     before = prv_count_colour(con, warn);
     (void)prv_js(con, "musNames[2] = 'cave'; 0");
@@ -1064,7 +1065,7 @@ static void test_song_repeats_a_name(void)
 
     (void)prv_js(con,
                  "sfxData.sfxNames[2] = 'cave'; sfxData.sfxNames[7] = 'cove'; st.sfxSel = 4; 0");
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     before = prv_count_colour(con, warn);
     (void)prv_js(con, "sfxData.sfxNames[7] = 'cave'; 0");
@@ -1084,7 +1085,7 @@ static void test_long_sound_names(void)
     dtr_console_t *con   = prv_open();
     int            list[4];
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1096,7 +1097,7 @@ static void test_long_sound_names(void)
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, tip), whole);
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1152,7 +1153,7 @@ static void test_music_rename(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 5; 0");
     prv_tap(con, SDL_SCANCODE_F2);
@@ -1298,7 +1299,7 @@ static void test_sprite_goto(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_tap(con, SDL_SCANCODE_N);
     DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "");
     prv_type(con, "1x7");
@@ -1786,7 +1787,7 @@ static void test_code_font_size(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[config.CW, config.CH].join()"), "6,10");
 
     // On the SFX tab Ctrl+- is the code font's too, not the sound's speed as - is
-    (void)prv_js(con, "st.activeTab = 3; globalThis.speed = synth.get(0).speed; 0");
+    (void)prv_js(con, "st.activeTab = 4; globalThis.speed = synth.get(0).speed; 0");
     prv_frames(con, 1);
     prv_ctrl(con, SDL_SCANCODE_MINUS);
     DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, synth.get(0).speed === speed].join()"),
@@ -1925,7 +1926,7 @@ static void test_sprite_palette_and_canvas(void)
     int            pos_x;
     int            pos_y;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     prv_area(con, "sprCanvas", canvas);
 
@@ -1968,7 +1969,7 @@ static void test_sprite_content_layer(void)
     int                   pos_y;
     int                   swatch;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "gfx.sset(0, 0, 5), st.sprSel = 0, st.sprCol = 1, 0");
     prv_frames(con, 1);
     prv_area(con, "sprCanvas", canvas);
@@ -2061,7 +2062,7 @@ static void test_settings_screen(void)
 
     // While it is open, nothing is typed into the code and the tabs stay
     prv_type(con, "zz");
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[0], st.activeTab].join()"), "// score keeper,0");
 
     // Up and Down choose a setting, within the list
@@ -2160,7 +2161,7 @@ static void test_settings_screen(void)
     prv_tap(con, SDL_SCANCODE_F1);
 
     // Opened over the sprite canvas, which hides the pointer, it shows it again
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_area(con, "sprCanvas", rect);
     prv_move(con, rect[0] + (rect[2] / 2), rect[1] + (rect[3] / 2));
     prv_frames(con, 2);
@@ -2181,7 +2182,7 @@ static void test_help_covers_the_content(void)
 
     // Help over the sprite tab: no window onto the sprites below. The top bar
     // and the status bar stay
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     body[0] = 0;
     body[1] = SDL_atoi(prv_js(con, "config.TAB_H"));
@@ -2304,7 +2305,7 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_NOT_NULL(game);
     DTR_ASSERT_EQ_INT(host->focus, host->game);
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing() && dev.gameFocused()"), "true");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
 
     // A step needs a paused game; dev.gameStats counts the frames
     DTR_ASSERT_EQ_STR(prv_js(editor,
@@ -2322,11 +2323,11 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_EQ_STR(prv_js(game, "map.get(2, 2)"), "3");
 
     // A click on another tab gives the editor the keys back; the game stands still, not shown
-    prv_host_click(host, "tab:1");
+    prv_host_click(host, "tab:2");
     DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, dev.playing(), dev.pause()].join()"),
-                      "1,true,true");
+                      "2,true,true");
     DTR_ASSERT(host->programs[host->game].view.rect.w == 0.0f);
 
     // A click on the sprite canvas paints; the game sees it
@@ -2373,7 +2374,7 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_NULL(dtr_host_game(host));
 
     // The GAME tab's bar: the scale, then PLAY, which is STOP while the game plays
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.gameScale].join()"), "5,0");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.gameScale].join()"), "6,0");
     prv_host_click(host, "gameScale:2");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.gameScale"), "2");
     prv_host_click(host, "gamePlay");
@@ -2408,7 +2409,7 @@ static void test_play_edit_and_stop(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     prv_host_frames(host, 2);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "6,false");
     DTR_ASSERT_EQ_INT(host->focus, host->game);
     DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
 
@@ -2566,7 +2567,7 @@ static void test_hex_files_ending_in_a_newline_load(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(0, 0) + ',' + gfx.fget(0)"), "15,5");
 
     // Undo and redo with nothing to undo leave the sheet as saved
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     prv_ctrl(con, SDL_SCANCODE_Z);
     prv_ctrl(con, SDL_SCANCODE_Y);
@@ -2693,10 +2694,11 @@ static void test_saving(void)
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
 
     // The editor's settings go in .dithr: the game panel's scale too
-    (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 3; 0");
+    (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 4; 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
-                      "{\"tab\":3,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
+                      "{\"tab\":\"SFX\",\"fontTry\":\"The moths fly to the brightest "
+                      "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
                       "\"sideShut\":false,\"swatch\":0,\"animShut\":false,\"mapSideShut\":false,"
@@ -2778,7 +2780,7 @@ static void test_saving(void)
     DTR_ASSERT_NOT_NULL(host);
     prv_host_frames(host, 1);
     // (the game played, so its tab was the one showing: the tab kept is the one before it)
-    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,3");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,4");
     dtr_host_destroy(host);
     DTR_PASS();
 }
@@ -2807,7 +2809,7 @@ static void test_game_plays_by_name(void)
                       "3,true,2");
 
     // One typed while the game plays: the music goes on
-    (void)prv_js(editor, "st.activeTab = 3; st.sfxSel = 4; st.musSel = 2; 0");
+    (void)prv_js(editor, "st.activeTab = 4; st.sfxSel = 4; st.musSel = 2; 0");
     prv_host_frames(host, 1);
     (void)prv_js(editor, "sfxData.nameSfx('leap'); musNames[2] = 'deep'; 0");
     prv_host_frames(host, 2);
@@ -3068,7 +3070,7 @@ static void test_music_through_engine(void)
 
     // Space plays the pattern with mus.play; M mutes the channel in the engine
     dtr_host_set_focus(host, DTR_HOST_MAIN);
-    (void)prv_js(editor, "st.activeTab = 4; st.musSel = 0; st.musCol = 0; 0");
+    (void)prv_js(editor, "st.activeTab = 5; st.musSel = 0; st.musCol = 0; 0");
     prv_host_frames(host, 1);
     if (editor->audio != NULL) {
         prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE, 0);
@@ -3117,7 +3119,7 @@ static void test_palette_editing(void)
     int            hover_x;
     int            hover_y;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.sprCol = 3, 0");
     prv_frames(con, 1);
     // The project's palette.hex, which cart.json does not name, was read
@@ -3274,7 +3276,7 @@ static void test_colour_picker(void)
     const char    *shown = "shownColour().hex";
     int            area[4];
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.sprCol = 4; globalThis.was = dev.palette()[4]; 0");
     prv_frames(con, 1);
     // The pointer is hidden over the canvas, and back for the pop-up
@@ -3557,7 +3559,7 @@ static void test_fonts_reload(void)
     prv_host_watch(host);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
-                      "Could not load fonts/talk.json: fix it to use the font");
+                      "Could not load fonts/talk.json: the editor will not save over it");
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
     // ... also when the code tab has the file open
     (void)prv_js(editor, "openFile('fonts/talk.json'); 0");
@@ -3565,7 +3567,7 @@ static void test_fonts_reload(void)
     prv_host_watch(host);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.buf.join('').includes('77'), st.msg].join()"),
-                      "true,Could not load fonts/talk.json: fix it to use the font");
+                      "true,Could not load fonts/talk.json: the editor will not save over it");
     // ... nor does it lose them to a cart.json with an error in it
     SDL_Delay(20);
     prv_save("cart.json", "{");
@@ -3594,8 +3596,13 @@ static void test_fonts_reload(void)
     prv_host_watch(host);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.font('talk'), gfx.textHeight('A')"), "13");
-    // ... and it can be made in the FILES pane, as no tab makes fonts
-    DTR_ASSERT_EQ_STR(prv_js(editor, "(fileOps.askNewFile(''), fileOps.renameTo('big.json'))"), "");
+    // ... and it is made in the FONT tab, not in the FILES pane
+    DTR_ASSERT_EQ_STR(prv_js(editor, "(fileOps.askNewFile(''), fileOps.renameTo('big.json'))"),
+                      "big.json is a font: its tab makes it");
+    (void)prv_js(editor, "fileOps.cancelFileOp(); 0");
+    prv_save_font("big.json", "big", 30);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
 
     // Saved in the editor's own code tab
     (void)prv_js(editor,
@@ -3681,14 +3688,14 @@ static void test_dividers(void)
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.activeTab, areas.dividerSide, areas.dividerGame, st.sideW].join()"),
-        "1,,,");
+        "2,,,");
     DTR_ASSERT_EQ_STR(prv_js(con, "areas.sprPal.x < 16 && areas['sprFlag:3'].x > sys.width() - 80"),
                       "true");
 
     // The sheet is in a pane at the right, in the sprite tab and in the map tab: the strip
     // along the foot of the map tab has gone, with its divider
     prv_give_map(con);
-    (void)prv_js(con, "st.activeTab = 2; 0");
+    (void)prv_js(con, "st.activeTab = 3; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[areas.dividerStrip, st.stripH, areas.mapTiles.x === areas.sprGrid.x].join()"),
@@ -3771,7 +3778,7 @@ static void test_screen_follows_window(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
     prv_host_frames(host, 3);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
     DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 5.0f, 0.001f);
 
     // Automatic again: whole editor pixels while 2x fits
@@ -4056,7 +4063,7 @@ static void test_game_states(void)
     prv_host_frames(host, 3);
 
     // Nothing plays: the tab says so. RESTART is for a game that plays
-    (void)prv_js(editor, "st.activeTab = 5; 0");
+    (void)prv_js(editor, "st.activeTab = 6; 0");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[game.gameState(), dev.gameStats()].join()"), "stopped,");
     prv_host_click(host, "gameRestart");
@@ -4075,7 +4082,7 @@ static void test_game_states(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState(), st.activeTab].join()"),
-                      "false,notStarted,5");
+                      "false,notStarted,6");
     // Its button opens the panel on the problems
     prv_host_click(host, "gameStateButton");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "true,0");
@@ -4086,7 +4093,7 @@ static void test_game_states(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
                       "0,src/main.ts,3,2");
     // Once the build is whole there is nothing left to say
-    (void)prv_js(editor, "st.activeTab = 5; consoleEntries().length = 0; 0");
+    (void)prv_js(editor, "st.activeTab = 6; consoleEntries().length = 0; 0");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "stopped");
 
@@ -4114,7 +4121,7 @@ static void test_game_states(void)
     prv_host_run(host, 1, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
                       "0,dist/main.js,3,31");
-    prv_host_click_past_error(host, "tab:5");
+    prv_host_click_past_error(host, "tab:6");
     prv_host_run(host, 1, true);
     // SHOW CONSOLE opens the panel there, where the whole error is; it is then of no more use
     (void)prv_js(editor, "st.panelOpen = false; st.panelPage = 0; 0");
@@ -4131,13 +4138,13 @@ static void test_game_states(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "playing");
     // ... and so does the bar's, while a game plays
-    prv_host_click(host, "tab:5");
+    prv_host_click(host, "tab:6");
     prv_host_click(host, "gameRestart");
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "3");
 
     // Stopped by hand, it is only stopped
-    prv_host_click(host, "tab:5");
+    prv_host_click(host, "tab:6");
     prv_host_click(host, "gamePlay");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState()].join()"), "false,stopped");
@@ -4197,7 +4204,7 @@ static void test_play_saves_the_code(void)
     prv_edit_code(editor, "// one");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,6,false");
     DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// one\n", 7) == 0);
     (void)prv_js(editor, "game.stop(); 0");
     prv_host_frames(host, 2);
@@ -4209,7 +4216,7 @@ static void test_play_saves_the_code(void)
     prv_edit_code(editor, "// two");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 5);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "building,false,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "building,false,6,false");
     DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// two\n", 7) == 0);
     // ... whose errors may come a frame after its first message
     prv_build_ends(host);
@@ -4218,7 +4225,7 @@ static void test_play_saves_the_code(void)
     dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_BUILD, DTR_DEV_ERROR, "Expected ;");
     dtr_host_message(host, &msg);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "notStarted,false,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "notStarted,false,6,false");
 
     // Put right, it is not told by the errors of the build before
     prv_edit_code(editor, "// three");
@@ -4227,7 +4234,7 @@ static void test_play_saves_the_code(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
     prv_build_ends(host);
     prv_host_frames(host, 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,6,false");
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
 
     // A game that is playing plays on until the new one is built
@@ -4251,7 +4258,7 @@ static void test_play_saves_the_code(void)
     prv_host_click(host, "gamePlay");
     prv_build_ends(host);
     prv_host_frames(host, 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,6,false");
 
     // Code saved by hand a moment ago is waited for too
     (void)prv_js(editor, "st.activeTab = 0; 0");
@@ -4275,7 +4282,7 @@ static void test_play_saves_the_code(void)
     prv_edit_code(editor, "// seven");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,5,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,6,false");
     (void)prv_js(editor, "game.stop(); 0");
     prv_host_frames(host, 2);
 
@@ -4311,24 +4318,24 @@ static void test_game_pop_out(void)
     prv_host_frames(host, 3);
 
     // POP OUT, on the GAME tab, before playing: the game then plays in its own window
-    prv_host_ctrl(host, SDL_SCANCODE_6, false);
+    prv_host_ctrl(host, SDL_SCANCODE_7, false);
     prv_host_frames(host, 1);
     prv_host_click(host, "gamePopOut");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.popOut(), st.msg].join()"),
                       "true,The game will play in its own window");
     // ...and F5 on another tab leaves that tab showing
-    prv_host_ctrl(host, SDL_SCANCODE_3, false);
+    prv_host_ctrl(host, SDL_SCANCODE_4, false);
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     prog = &host->programs[host->game];
     DTR_ASSERT_NOT_NULL(prog->window);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "2");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "3");
 
     // A game that starts while a wave is drawn has it, and loses it when it is not kept
     dtr_host_set_focus(host, DTR_HOST_MAIN);
-    prv_host_ctrl(host, SDL_SCANCODE_4, false);
+    prv_host_ctrl(host, SDL_SCANCODE_5, false);
     prv_host_frames(host, 2);
     prv_host_click(host, "sfxWave:9");
     prv_host_frames(host, 2);
@@ -4340,7 +4347,7 @@ static void test_game_pop_out(void)
     prv_host_click(host, "waveEdit:cancel");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "synth.getWave(9)[0]"), "0");
-    prv_host_ctrl(host, SDL_SCANCODE_3, false);
+    prv_host_ctrl(host, SDL_SCANCODE_4, false);
     prv_host_frames(host, 2);
     prog = &host->programs[host->game];
 
@@ -4361,7 +4368,7 @@ static void test_game_pop_out(void)
     DTR_ASSERT_NULL(prog->window);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut()"), "false");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
     DTR_ASSERT(prog->view.panel.w > 0.0f && prog->view.panel.y >= 20.0f);
     DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == host->renderer);
     // ...and where its window was is kept in .dithr with the choice
@@ -4741,11 +4748,11 @@ static void test_problems(void)
     // The panel does not open by itself. A press on the counts opens it on PROBLEMS,
     // from any tab and whichever page it showed last
     DTR_ASSERT_EQ_STR(prv_js(con, "st.panelOpen"), "false");
-    (void)prv_js(con, "st.activeTab = 1; st.panelPage = 1; 0");
+    (void)prv_js(con, "st.activeTab = 2; st.panelPage = 1; 0");
     prv_frames(con, 2);
     prv_click_button(con, "problemCounts");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage, st.activeTab].join()"), "true,0,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage, st.activeTab].join()"), "true,0,2");
 
     // A press on a row shows the code tab with the file at the line and column
     prv_area(con, "problems", list);
@@ -4770,7 +4777,7 @@ static void test_problems(void)
     DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/darkness.ts,1,6,1");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "2 of 4: No inputs");
     // ... from any tab; a file has one name, however a message spells it
-    (void)prv_js(con, "st.activeTab = 2; 0");
+    (void)prv_js(con, "st.activeTab = 3; 0");
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_F8);
     DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
@@ -4825,7 +4832,7 @@ static void test_problems(void)
     prv_click_button(con, "panelPage:1");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.panelPage"), "1");
-    (void)prv_js(con, "st.activeTab = 3; 0");
+    (void)prv_js(con, "st.activeTab = 4; 0");
     prv_frames(con, 2);
     prv_click_button(con, "consoleLink:5");
     prv_frames(con, 1);
@@ -5054,7 +5061,7 @@ static void test_sprite_undo_escape_and_float(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     // An undone edit is an edit to save
     (void)prv_js(con, "gfx.sset(0, 0, 0); 0");
     prv_js(con, "st.sprDirty = false; 0");
@@ -5258,7 +5265,7 @@ static void test_sprite_float_undo(void)
     int            dst[2];
     const char *pixels = "[gfx.sget(1, 1), gfx.sget(2, 1), gfx.sget(5, 5), gfx.sget(6, 5)].join()";
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     (void)prv_js(con, "gfx.sset(1, 1, 5); gfx.sset(2, 1, 6); st.sprDirty = false; 0");
     prv_tap(con, SDL_SCANCODE_S);
@@ -5331,7 +5338,7 @@ static void test_reload_clears_undo(void)
     prv_host_frames(host, 2);
 
     // Sprites: a pixel drawn, saved, then the file changed by another program
-    prv_ctrl(editor, SDL_SCANCODE_2);
+    prv_ctrl(editor, SDL_SCANCODE_3);
     prv_frames(editor, 1);
     prv_sprite_pixel_pos(editor, 3, 3, pos);
     prv_click(editor, pos[0], pos[1]);
@@ -5371,7 +5378,7 @@ static void test_reload_clears_undo(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "map.get(2, 1, 0) + ',' + st.mapDirty"), "7,false");
 
     // Sounds: an edit saved, the file changed
-    prv_ctrl(editor, SDL_SCANCODE_4);
+    prv_ctrl(editor, SDL_SCANCODE_5);
     prv_frames(editor, 1);
     prv_tap(editor, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxUndoStack.length"), "1");
@@ -5384,7 +5391,7 @@ static void test_reload_clears_undo(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(0).notes[0].pitch"), "40");
 
     // Music: the same
-    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_ctrl(editor, SDL_SCANCODE_6);
     prv_frames(editor, 1);
     prv_tap(editor, SDL_SCANCODE_EQUALS);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.musUndoStack.length"), "1");
@@ -5621,7 +5628,7 @@ static void test_sfx_n_is_a_note(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_tap(con, SDL_SCANCODE_N);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
     // A, in octave 2 until another is chosen
@@ -6684,7 +6691,7 @@ static void test_empty_states(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "'search:nomatch' in areas"), "false");
 
     // A sound with no notes, until it has one
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "Sound 000 is empty");
     prv_tap(con, SDL_SCANCODE_Z);
@@ -6692,7 +6699,7 @@ static void test_empty_states(void)
     DTR_ASSERT_EQ_STR(prv_js(con, said), "");
 
     // A song with no sounds; a click on a lane, where the line is, puts one there
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "No pattern plays a sound yet");
     // It is said once: the lanes say that they are empty only when another is not
@@ -6718,7 +6725,7 @@ static void test_project_without_a_map(void)
     dtr_console_t *con  = prv_open();
     const char    *said = "uikit.emptyShown().join('|')";
 
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), st.mapDirty].join()"), "0,false");
     DTR_ASSERT_EQ_STR(prv_js(con, said), "This project has no map");
@@ -6751,7 +6758,7 @@ static void test_project_without_a_map(void)
     prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
     prv_save("a.json", "<<<<<<< mine");
     con = prv_open_written();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "a.json could not be loaded");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
@@ -6768,7 +6775,7 @@ static void test_project_without_a_map(void)
     DTR_ASSERT_EQ_STR(prv_file("a.json"), "<<<<<<< mine");
     prv_close(con);
     con = prv_open_written();
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.get(1, 1), files.maps.length].join()"),
                       "64,7,2");
@@ -6779,7 +6786,7 @@ static void test_project_without_a_map(void)
 /** Make a map from the Map tab's button, with the name it is offered. */
 static void prv_first_map(dtr_console_t *con)
 {
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 3);
     prv_click_button(con, "mapNone");
     prv_frames(con, 2);
@@ -6904,7 +6911,7 @@ static void test_failed_save_with_no_edits(void)
     dtr_console_t *con = prv_open();
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 5);
@@ -6953,7 +6960,7 @@ static void test_failed_save_stays(void)
                       "Could not save notes/a.txt: its folder is not there");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.msg].join()"), "true,");
     // It is on every tab, and stays while it is so
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     prv_click_button(con, "saveAgain");
     prv_frames(con, 2);
@@ -6968,7 +6975,7 @@ static void test_failed_save_stays(void)
 
     // An asset is tried again by itself
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
-    (void)prv_js(con, "st.activeTab = 3; 0");
+    (void)prv_js(con, "st.activeTab = 4; 0");
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     DTR_ASSERT(prv_until(con, "failedText() !== ''"));
@@ -7350,7 +7357,7 @@ static void test_map_panes_and_room(void)
     // EDIT IN SPRITES goes there with the tile
     prv_click_button(con, "mapEditTile");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "1,14");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "2,14");
     prv_close(con);
     DTR_PASS();
 }
@@ -7413,7 +7420,7 @@ static void test_png_sheet_follows_the_tile_size(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "map.get(3, 2, 0)"), "10");
 
     // The sprite editor: a pixel lands in tile 9, which is at column 2, row 1 of the sheet
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.sprSel = 9; st.sprCol = 7; 0");
     prv_frames(con, 1);
     prv_area(con, "sprCanvas", canvas);
@@ -7628,7 +7635,7 @@ static void test_sprite_flags_follow_the_tile_size(void)
         int            pick_x;
         int            pick_y;
 
-        prv_ctrl(con, SDL_SCANCODE_2);
+        prv_ctrl(con, SDL_SCANCODE_3);
         prv_frames(con, 1);
         // The sheet has the sheet's columns
         prv_strip_cell(con, "sprGrid", CHOSEN, &pick_x, &pick_y);
@@ -7662,7 +7669,7 @@ static void test_sprite_pixels_follow_the_tile_size(void)
         int            hover_y;
         char           want[64];
 
-        prv_ctrl(con, SDL_SCANCODE_2);
+        prv_ctrl(con, SDL_SCANCODE_3);
         (void)prv_js(con, "st.sprSel = 5; st.sprCol = 7; 0");
         prv_frames(con, 1);
         prv_area(con, "sprCanvas", canvas);
@@ -7727,7 +7734,7 @@ static void test_sprite_strip_picks_scrolls_and_zooms(void)
         {31, 30}, // the sheet's last column is in the block of the one before
     };
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     prv_area(con, "sprGrid", grid);
     fg = SDL_atoi(prv_js(con, "config.FG"));
@@ -7822,10 +7829,10 @@ static void test_sheet_strip_hover(void)
 
     prv_give_map(con);
     (void)prv_js(con, "gfx.sset(21 % 16 * 8 + 4, 8 + 4, 6); gfx.fset(21, 5); 0");
-    for (tab = 1; tab <= 2; ++tab) {
-        const char *area = tab == 1 ? "sprGrid" : "mapTiles";
+    for (tab = 2; tab <= 3; ++tab) {
+        const char *area = tab == 2 ? "sprGrid" : "mapTiles";
 
-        prv_ctrl(con, tab == 1 ? SDL_SCANCODE_2 : SDL_SCANCODE_3);
+        prv_ctrl(con, tab == 2 ? SDL_SCANCODE_3 : SDL_SCANCODE_4);
         prv_frames(con, 2);
         DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.stripHover)"), "null");
         prv_strip_cell(con, area, 21, &pos_x, &pos_y);
@@ -7876,7 +7883,7 @@ static void test_sheet_strip_hover(void)
     }
 
     // A prompt has the tab: no box over it
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     prv_strip_cell(con, "sprGrid", 3, &pos_x, &pos_y);
     prv_move(con, pos_x, pos_y);
@@ -7901,7 +7908,7 @@ static void test_sheet_view(void)
     int            pos_y;
     int            cell_y;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     // The pane shows the whole sheet, here at zoom 1
     (void)prv_js(con, "st.stripZoom = 1; 0");
@@ -8010,7 +8017,7 @@ static void test_sheet_view(void)
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "true");
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sheetView"), "false");
     prv_close(con);
@@ -8024,7 +8031,7 @@ static void test_tool_buttons(void)
     int            btn[4];
     int            canvas[4];
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
 
     // A tool: the buttons are a rail beside the canvas, and a press on one paints nothing
@@ -8252,7 +8259,7 @@ static void test_map_opens_with_larger_tiles(void)
     prv_give_map(con);
     // 8-pixel tiles open at 3x, 24 pixels; Home goes back there
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_MINUS);
     prv_frames(con, 1);
@@ -8298,7 +8305,7 @@ static void test_hint_line(void)
     int            pos_y;
     int            grey;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     (void)prv_js(con, "st.msg = ''; 0");
     grey = SDL_atoi(prv_js(con, "config.GUTFG"));
@@ -8346,7 +8353,7 @@ static void test_hint_line(void)
 
     // The map tab: the view, the layer list, the strip
     prv_give_map(con);
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 2);
     prv_area(con, "mapView", area);
     prv_move(con, area[0] + area[2] / 2, area[1] + 10);
@@ -8400,7 +8407,7 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
 
     // The sprite tab: a pixel painted
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     (void)prv_js(con, "st.sprCol = 6; 0");
     prv_area(con, "sprCanvas", area);
@@ -8468,16 +8475,16 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
     prv_click(con, code[0] + 2, code[1] + 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "3");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
 
     // The GAME tab has nothing to undo or to save
-    prv_click_button(con, "tab:5");
+    prv_click_button(con, "tab:6");
     prv_frames(con, 1);
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
     prv_close(con);
     DTR_PASS();
@@ -8487,7 +8494,7 @@ static void test_top_bar_buttons(void)
 static void test_sheet_smaller_than_a_tile(void)
 {
     dtr_console_t *con = prv_open_tiled(64, 64, 32, 32);
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetW() + 'x' + gfx.sheetH()"), "32x32");
     (void)prv_js(con, "st.sprCol = 7; 0");
@@ -8502,7 +8509,7 @@ static void test_sheet_smaller_than_a_tile(void)
     // The map tab has no tiles to pick, and keeps running
     prv_map_tab(con);
     prv_frames(con, 2);
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
     prv_close(con);
     DTR_PASS();
@@ -10097,7 +10104,7 @@ static void test_music_rows_and_names(void)
     const char    *both = "[3, 4].map((at) => musNames[at] + st.musPatterns[at].ch[0]).join()";
     dtr_console_t *con  = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     (void)prv_js(con, "st.musPatterns[3].ch[0] = 7; musNames[3] = 'verse'; st.musSel = 2; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
@@ -10357,7 +10364,7 @@ static void test_sprite_canvas_pixels(void)
     int            canvas[4];
 
     con = prv_open_lamplighter();
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.sprSel = 3; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
@@ -10487,7 +10494,7 @@ static void test_perf_report(void)
         prv_frames(con, 10);
         lamp_map_ms[zoom - 2] = prv_ms_per_frame(con, 300);
     }
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 10);
     sprite_ms = prv_ms_per_frame(con, 300);
 
@@ -10511,7 +10518,7 @@ static void test_steppers(void)
     const char    *speed = "synth.get(st.sfxSel).speed";
 
     // The SFX tab: the sound chosen
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "0");
     prv_click_button(con, "sfxIndex:plus");
@@ -10545,7 +10552,7 @@ static void test_steppers(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
 
     // The music tab: the pattern chosen, and Play and Stop
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_click_button(con, "musIndex:plus");
     prv_frames(con, 1);
@@ -10576,7 +10583,7 @@ static void test_sprite_palette_pane(void)
     int         cell[4];
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
 
     // Until a size is picked a small palette has large swatches, and a large one small
@@ -10659,7 +10666,7 @@ static void test_sprite_pane(void)
     int            pos_x;
     int            pos_y;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
 
     // The number: a sprite along, or with Shift a row of the sheet down
@@ -10833,7 +10840,7 @@ static void test_sprite_animation(void)
     int                         canvas_h;
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
 
     // With one frame, PLAY takes the sprite chosen and the three after it
@@ -10903,7 +10910,7 @@ static void test_sprite_animation(void)
     DTR_ASSERT_NOT_NULL(con);
     con->running = true;
     prv_frames(con, 3);
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.animShut"), "true");
     prv_click_button(con, "sprPreview:fold");
@@ -11052,7 +11059,7 @@ static void test_map_two_buttons(void)
     prv_click_button(con, "mapStampW:plus");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, String(mapTiles.brushOf(false))].join()"),
-                      "2,null");
+                      "3,null");
 
     // The recent ones are chosen for the button that presses them
     prv_area(con, "mapRecent", list);
@@ -11343,7 +11350,7 @@ static void test_sfx_board(void)
     const char    *note = "Object.values(synth.get(0).notes[4]).join()";
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
 
     // BRUSH says what a press draws: its wave, its volume, its effect
@@ -11474,7 +11481,7 @@ static void test_sfx_keys(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
 
     // Letters write on every row, in the octave of KEYS, and go on
@@ -11579,7 +11586,7 @@ static void test_sfx_sounds(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            link[4];
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     prv_click_row(con, "sfxList", 2);
@@ -11644,7 +11651,7 @@ static void test_sfx_sounds(void)
     prv_area(con, "sfxUsedBy", link);
     prv_click(con, link[0] + 4, link[1] + 4);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "4,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,5");
     prv_close(con);
     DTR_PASS();
 }
@@ -11709,7 +11716,7 @@ static void test_sfx_draw_wave(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
 
     // A press on an empty one opens it, and leaves the brush alone
@@ -11843,7 +11850,7 @@ static void test_sfx_wave_reloaded(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     (void)prv_js(con,
                  "globalThis.flat = (high) => ({ steps: new Array(64).fill(high), name: 'n' + high "
@@ -11890,7 +11897,7 @@ static void test_sfx_own_waves(void)
     int            pos[2];
     int            box[4];
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     (void)prv_js(con,
                  "globalThis.ramp = Array.from({ length: 64 }, (_, at) => at * 2); "
@@ -11997,7 +12004,7 @@ static void test_sfx_envelope(void)
     int            sustain;
     int            release;
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(areas.sfxEnv)"), "undefined");
@@ -12152,7 +12159,7 @@ static void test_sfx_steps(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
 
     // A name typed, and the speed pressed with no Enter between them
@@ -12218,7 +12225,7 @@ static void test_sfx_keep_playing(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     prv_ctrl(con, SDL_SCANCODE_DOWN);
@@ -12238,20 +12245,20 @@ static void test_sfx_keep_playing(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, synth.playing(0)].join()"), "true,true");
 
     // Not on another tab, nor on coming back
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     (void)prv_js(con, "synth.stop(0); 0");
     DTR_ASSERT(prv_until(con, "!synth.playing(0)"));
     prv_frames(con, 2);
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, sfxPlays].join()"), "false,1");
 
     // Music takes its place, and is left alone
     prv_tap(con, SDL_SCANCODE_SPACE);
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_tap(con, SDL_SCANCODE_SPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,0");
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     DTR_ASSERT(prv_until(con, "!synth.playing(0)"));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,0");
@@ -12275,7 +12282,7 @@ static void test_sfx_small(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     (void)prv_js(con, "st.panelOpen = true; st.panelH = 9999; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con,
@@ -12343,7 +12350,7 @@ static void test_music_cells(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_click_row(con, "musSoundList", 7);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "7");
@@ -12438,7 +12445,7 @@ static void test_music_cells_stay(void)
     int            pos[2];
     int            end[2];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     (void)prv_js(con,
                  "st.sfxSel = 7; for (const at of [0, 2, 4, 6, 7, 8]) st.musPatterns[at].ch[2] = "
@@ -12478,7 +12485,7 @@ static void test_music_keys(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_DOWN);
@@ -12555,12 +12562,12 @@ static void test_music_keys(void)
     (void)prv_js(con, "st.musPatterns[9].ch[1] = 21; 0");
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "3,21");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,21");
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_click_button(con, "musEditSound");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "3,21");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,21");
     prv_close(con);
     DTR_PASS();
 }
@@ -12576,7 +12583,7 @@ static void test_music_playing(void)
                  "waveform: 0, volume: 5, effect: 0 })), speed, 0, 0]; synth.set(0, ...mn(1)); "
                  "synth.set(1, ...mn(32)); for (const at of [0, 1, 2]) st.musPatterns[at].ch[0] "
                  "= 0; st.musPatterns[2].flags = 2; st.musPatterns[5].ch[0] = 1; 0");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_SPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, st.musRound].join()"), "true,false");
@@ -12625,13 +12632,13 @@ static void test_music_playing(void)
     // The pattern chosen already, chosen again while another plays, is not followed away from
     (void)prv_js(con, "st.musSel = 5; st.musFollow = true; 0");
     prv_tap(con, SDL_SCANCODE_SPACE);
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     (void)prv_js(con, "st.musPatterns[7].ch[1] = st.sfxSel = 3; st.musSel = 7; 0");
     prv_frames(con, 2);
     prv_click_button(con, "sfxUsedBy");
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel, mus.current(), st.musFollow].join()"),
-                      "4,7,5,false");
+                      "5,7,5,false");
     prv_tap(con, SDL_SCANCODE_SPACE);
 
     // A sound is heard alone, from SOUNDS or from the cell; the music stops it, and it the music
@@ -12656,7 +12663,7 @@ static void test_music_small(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_click_button(con, "musSongPane:fold");
     prv_frames(con, 2);
@@ -12691,7 +12698,7 @@ static void test_sprite_two_colours(void)
     int            pos_x;
     int            pos_y;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
     mid[0] = canvas[0] + canvas[2] / 2 + 5;
@@ -12746,11 +12753,11 @@ static void test_sprite_two_colours(void)
     (void)prv_js(con, "globalThis.before = gfx.sheetData(); 0");
     prv_button(con, SDL_BUTTON_LEFT, true);
     prv_frames(con, 1);
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 1);
     prv_button(con, SDL_BUTTON_LEFT, false);
     prv_frames(con, 1);
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetData() === before"), "true");
     prv_button(con, SDL_BUTTON_LEFT, true);
@@ -12880,7 +12887,7 @@ static void test_sprite_flag_names(void)
 
     prv_write_project(CART);
     con = prv_open_written();
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     // A name is one line, and what is not text is none
     DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagList(0x8007, '-')"), "0 solid, 1, 2 oil rig, 15");
@@ -12947,7 +12954,7 @@ static void test_sprite_flag_names(void)
     (void)prv_js(con, "st.activeTab = 0; 0");
     prv_frames(con, 1);
     prv_type(con, " ");
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     prv_click_button(con, "sprFlagNames");
     prv_frames(con, 3);
@@ -13014,7 +13021,7 @@ static void test_sprite_flag_tiles(void)
     int            canvas[4];
     int            pink;
 
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
@@ -13206,9 +13213,9 @@ static void test_uikit_controls(void)
     // The editor is back when the screen is put away
     (void)prv_js(con, "kitScene.on = false; 0");
     prv_frames(con, 2);
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
     prv_close(con);
     DTR_PASS();
 }
@@ -13427,7 +13434,7 @@ static void test_help_lists_the_keys(void)
     // place is known once it has been asked about, which it is not under the list
     prv_map_tab(con);
     prv_frames(con, 2);
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_1);
 
@@ -13445,7 +13452,7 @@ static void test_help_lists_the_keys(void)
     // A key is on a tab's list once, and every box has lines
     prv_tap(con, SDL_SCANCODE_F1);
     prv_tap(con, SDL_SCANCODE_K);
-    for (int tab = 0; tab < 6; ++tab) {
+    for (int tab = 0; tab < 7; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
         prv_click_button(con, code);
         prv_frames(con, 1);
@@ -13462,7 +13469,7 @@ static void test_help_lists_the_keys(void)
                           "EVERY TAB: Stop the game");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "F1 \xC2\xB7 Ctrl+?"),
                           "EVERY TAB: What each part of this tab does");
-        DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 6"), "EVERY TAB: Go to a tab");
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 7"), "EVERY TAB: Go to a tab");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1"), "none");
     }
     // On the GAME tab, the last shown, the keys of the game
@@ -13479,25 +13486,25 @@ static void test_help_lists_the_keys(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "1:CODE: Rename the file, or what is lit in FILES");
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Space"), "WRITING: Complete a name");
-    prv_click_button(con, "tab:1");
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "B"), "2:SPRITES: Pen");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "M"), "2:SPRITES: The next block size");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Space"), "2:SPRITES: Play the animation, or stop it");
     prv_click_button(con, "tab:2");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "3:MAP: Rename the layer");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+O"), "3:MAP: A new object layer");
-    // A key of a control that is not on screen is listed all the same
-    prv_click_button(con, "tab:4");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "B"), "3:SPRITES: Pen");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "M"), "3:SPRITES: The next block size");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Space"), "3:SPRITES: Play the animation, or stop it");
+    prv_click_button(con, "tab:3");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "5:MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "4:MAP: Rename the layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+O"), "4:MAP: A new object layer");
+    // A key of a control that is not on screen is listed all the same
+    prv_click_button(con, "tab:5");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "6:MUSIC: The cell's sound on the SFX tab");
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 1; 0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "5:MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "6:MUSIC: The cell's sound on the SFX tab");
 
     // With room for all of it the list stays; under the open panel it scrolls
-    prv_click_button(con, "tab:3");
+    prv_click_button(con, "tab:4");
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_DOWN);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "0");
@@ -13517,7 +13524,7 @@ static void test_help_lists_the_keys(void)
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[uikit.scrollPos('helpKeys'), uikit.scrollPos('sfxList')].join()"), "36,0");
     // Another tab's list starts at its top
-    prv_click_button(con, "tab:2");
+    prv_click_button(con, "tab:3");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "0");
     (void)prv_js(con, "st.panelOpen = false; 0");
@@ -13526,18 +13533,18 @@ static void test_help_lists_the_keys(void)
     // The keys of a pane that is folded away work, and are listed
     (void)prv_js(con, "st.mapSideShut = true; 0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "3:MAP: Rename the layer");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+R"), "3:MAP: Name and size of the map");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "4:MAP: Rename the layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+R"), "4:MAP: Name and size of the map");
     (void)prv_js(con, "st.mapSideShut = false; 0");
     // A channel that is silent does not give M a second line
     (void)prv_js(con, "st.musMute[1] = true; 0");
-    prv_click_button(con, "tab:4");
+    prv_click_button(con, "tab:5");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "help.helpShown().flatMap((box) => box.lines)"
                              ".filter(([keys]) => keys === 'M').length"),
                       "1");
-    prv_click_button(con, "tab:2");
+    prv_click_button(con, "tab:3");
     prv_frames(con, 1);
 
     // A menu under the list does not open, and one that was open is shut
@@ -13556,7 +13563,7 @@ static void test_help_lists_the_keys(void)
 
     // The Esc that shuts the list is not for the name being typed, which has no tip under it
     prv_tap(con, SDL_SCANCODE_F1);
-    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_ctrl(con, SDL_SCANCODE_5);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_type(con, "jump");
@@ -13628,6 +13635,7 @@ static void test_help_tour(void)
 {
     static const char *const titles[] = {
         "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL",
+        "FONTS",
         "PALETTE,TOOLS,CANVAS,SHEET,SPRITE,ANIMATION,PREVIEW",
         "MAPS,LAYERS,TOOLS,MAP VIEW,MINIMAP,SHEET,TILE",
         "SOUNDS,KEYS,TOOLS,NOTES,PITCHES,VOLUMES,BRUSH,SOUND",
@@ -13647,7 +13655,7 @@ static void test_help_tour(void)
     prv_ctrl(con, SDL_SCANCODE_J);
     // Every tab's cards, each on the screen and clear of the numbers of the other parts
     prv_tap(con, SDL_SCANCODE_F1);
-    for (int tab = 0; tab < 6; ++tab) {
+    for (int tab = 0; tab < 7; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
         prv_click_button(con, code);
         prv_frames(con, 1);
@@ -13661,7 +13669,7 @@ static void test_help_tour(void)
     DTR_ASSERT_EQ_STR(prv_tour(con), "1/3 THE BAR");
 
     // Each tab stays where it was. The buttons step too, and DONE ends it: the next starts anew
-    prv_click_button(con, "tab:1");
+    prv_click_button(con, "tab:2");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_tour(con), "7/7 PREVIEW");
     prv_click_button(con, "tour:back");
@@ -13750,9 +13758,10 @@ static void test_help_tour(void)
 
     // With the panel over most of the tab, the cards of the parts that have no room are left out
     (void)prv_js(con, "st.panelH = 999; 0");
-    for (int tab = 0; tab < 6; ++tab) {
+    for (int tab = 0; tab < 7; ++tab) {
         static const char *const left[] = {
             "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL",
+            "FONTS",
             "PALETTE,TOOLS,CANVAS,SHEET,ANIMATION,PREVIEW",
             "LAYERS,TOOLS,MAP VIEW,SHEET",
             "SOUNDS,TOOLS,NOTES,BRUSH",
@@ -13771,14 +13780,14 @@ static void test_help_tour(void)
 
     // A column folded away has its cards on the strip that is left
     (void)prv_js(con, "st.mapSideShut = true; st.musSongShut = true; st.sideShut = true; 0");
-    prv_click_button(con, "tab:2");
+    prv_click_button(con, "tab:3");
     prv_frames(con, 2);
     for (int step = 0; step < 8; ++step)
         prv_tap(con, SDL_SCANCODE_LEFT);
     DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 MAPS");
     DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps.slice(0, 2).map((one) => one.rect.w).join()"),
                       "14,14");
-    prv_click_button(con, "tab:4");
+    prv_click_button(con, "tab:5");
     prv_frames(con, 1);
     for (int step = 0; step < 8; ++step)
         prv_tap(con, SDL_SCANCODE_LEFT);
@@ -13790,7 +13799,7 @@ static void test_help_tour(void)
 
     // On an object layer, the card is of OBJECT
     prv_tap(con, SDL_SCANCODE_F1);
-    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 1);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
     prv_tap(con, SDL_SCANCODE_F1);
@@ -13831,7 +13840,7 @@ static void test_help_tour(void)
     prv_tap(con, SDL_SCANCODE_F1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapHoverX, st.mapHoverY].join()"), "-1,-1");
     prv_tap(con, SDL_SCANCODE_F1);
-    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_ctrl(con, SDL_SCANCODE_3);
     prv_area(con, "sprCanvas", rect);
     prv_move(con, rect[0] + (rect[2] / 2), rect[1] + (rect[3] / 2));
     prv_frames(con, 2);
@@ -13846,7 +13855,7 @@ static void test_help_tour(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "seen.add(st.sprAnimFrame).size"), "2");
     (void)prv_js(con, "st.sprAnimPlay = false; 0");
 
-    prv_click_button(con, "tab:2");
+    prv_click_button(con, "tab:3");
     prv_frames(con, 1);
 
     // A question over the tour has the arrow keys and the presses
@@ -14051,7 +14060,7 @@ static void test_set_label(void)
     prv_host_frames(host, 3);
 
     // No game, no picture
-    prv_host_ctrl(host, SDL_SCANCODE_6, false);
+    prv_host_ctrl(host, SDL_SCANCODE_7, false);
     prv_host_frames(host, 1);
     prv_host_click(host, "gameLabel");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.savePicture('label.png'), dev.saveError()].join()"),
@@ -14244,7 +14253,7 @@ static void test_pause_and_step(void)
 
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
     DTR_ASSERT(prv_game_frames(host) > 0);
 
     // While it plays F7 is the game's
@@ -14255,14 +14264,14 @@ static void test_pause_and_step(void)
     prv_host_tap(host, SDL_SCANCODE_ESCAPE);
     ran = prv_game_frames(host);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,false");
     DTR_ASSERT(prv_game_frames(host) > ran);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "esc"), "0");
     dtr_host_set_focus(host, host->game);
 
     // F6 pauses it from the game too, which keeps the keyboard; F7 is then a frame each time
     prv_host_tap(host, SDL_SCANCODE_F6);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,true");
     ran = prv_game_frames(host);
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
@@ -14275,10 +14284,10 @@ static void test_pause_and_step(void)
     // STEP does the same, and RESUME lets it go on with the keyboard
     prv_host_click(host, "gameStep");
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,false");
     prv_host_click(host, "gamePause");
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
     DTR_ASSERT(prv_game_frames(host) > ran + 3);
 
     // The keys of the tabs are the editor's, and neither the game nor the code gets the number.
@@ -14291,9 +14300,9 @@ static void test_pause_and_step(void)
     ran = prv_game_frames(host);
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
-    prv_host_ctrl(host, SDL_SCANCODE_6, false);
+    prv_host_ctrl(host, SDL_SCANCODE_7, false);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
     DTR_ASSERT(prv_game_frames(host) > ran);
     // Without Ctrl the number is the game's
     prv_host_tap(host, SDL_SCANCODE_1);
@@ -14301,22 +14310,22 @@ static void test_pause_and_step(void)
 
     // Paused by hand it is still paused on coming back
     prv_host_click(host, "gamePause");
-    prv_host_click(host, "tab:2");
-    prv_host_click(host, "tab:5");
+    prv_host_click(host, "tab:3");
+    prv_host_click(host, "tab:6");
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,false");
     // F6 on another tab shows the game and lets it go on
-    prv_host_ctrl(host, SDL_SCANCODE_2, false);
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_tap(host, SDL_SCANCODE_F6);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
     // ... and F7 shows it a frame on, paused
-    prv_host_ctrl(host, SDL_SCANCODE_2, false);
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_frames(host, 1);
     ran = prv_game_frames(host);
     prv_host_tap(host, SDL_SCANCODE_F7);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,5,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,false");
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 1);
 
     // Under the help it stands still, and goes on once that is shut
@@ -14330,10 +14339,10 @@ static void test_pause_and_step(void)
     prv_host_frames(host, 2);
     DTR_ASSERT(prv_game_frames(host) > ran);
     // ... with the keyboard, which is no longer taken back once it goes on
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
     prv_host_tap(host, SDL_SCANCODE_ESCAPE);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,false");
 
     // F5 runs no more of the game that was paused: not a frame, and so nothing it would save
     prv_host_tap(host, SDL_SCANCODE_F6);
@@ -14349,7 +14358,7 @@ static void test_pause_and_step(void)
     dtr_host_set_focus(host, host->game);
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,5,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "0");
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, 0);
     prv_host_tap(host, SDL_SCANCODE_F5);
@@ -14359,7 +14368,7 @@ static void test_pause_and_step(void)
     // In its own window it plays on whatever the tab, and Ctrl+1 is the game's. So is Esc, which
     // brings up the cart's own pause screen as it does in the player
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(true)"), "true");
-    prv_host_ctrl(host, SDL_SCANCODE_2, false);
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 1);
     ran = prv_game_frames(host);
@@ -14372,14 +14381,14 @@ static void test_pause_and_step(void)
     DTR_ASSERT(!dtr_host_game(host)->paused);
     prv_host_ctrl(host, SDL_SCANCODE_1, false);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "1");
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,1,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,2,false,true");
     // F6 pauses it there too, and leaves the tab; going on it is not given the keyboard
     prv_host_tap(host, SDL_SCANCODE_F6);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,1,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,2,true,true");
     dtr_host_set_focus(host, DTR_HOST_MAIN);
     prv_host_tap(host, SDL_SCANCODE_F6);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,1,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,2,false,false");
 
     dtr_host_destroy(host);
     (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
@@ -14404,7 +14413,7 @@ static void test_second_play_keys(void)
     prv_host_frames(host, 3);
 
     prv_give_map(editor);
-    prv_host_ctrl(host, SDL_SCANCODE_3, false);
+    prv_host_ctrl(host, SDL_SCANCODE_4, false);
     prv_host_ctrl(host, SDL_SCANCODE_R, true);
     prv_host_frames(host, 1);
     DTR_ASSERT_NULL(dtr_host_game(host));
@@ -14422,7 +14431,7 @@ static void test_second_play_keys(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_INT(host->focus, host->game);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
 
     // On another tab, where the editor has the keys. The keys do nothing else there
     prv_host_click(host, "tab:0");
@@ -14435,6 +14444,606 @@ static void test_second_play_keys(void)
                       "0,// score keeper,false");
 
     dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// The FONT tab
+// ------------------------------------------------------------------
+
+// A cart with no font, and one with two
+#define FONTLESS "{\n  \"code\": \"dist/main.js\"\n}\n"
+#define FONTED                                                                                     \
+    "{\n  \"code\": \"dist/main.js\",\n  \"fonts\": [\"fonts/talk.json\", \"big.json\"]\n}\n"
+// A font 4 high with an i, an n and a capital N
+#define TALK_JSON                                                                                  \
+    "{\"name\": \"talk\", \"height\": 4, \"baseline\": 3, \"letters\": {"                          \
+    "\"i\": {\"width\": 1, \"rows\": \"80 80 80 00\"}, "                                           \
+    "\"n\": {\"width\": 3, \"rows\": \"00 c0 a0 00\"}, "                                           \
+    "\"N\": {\"width\": 4, \"rows\": \"90 d0 b0 00\"}}}\n"
+#define BIG_JSON                                                                                   \
+    "{\"name\": \"big\", \"height\": 6, \"letters\": {\"A\": {\"width\": 2, "                      \
+    "\"rows\": \"c0 c0 c0 c0 c0 c0\"}}}\n"
+
+// The letter shown as the font has it: its width, and its rows in hex
+#define LETTER_NOW                                                                                 \
+    "((l) => l ? l.width + ':' + l.rows.map((row) => (row >>> 24).toString(16)).join(' ') : "      \
+    "'none')(fonts.lettersOf(fontData.chosenFont(), st.fontStyle).get(st.fontChar))"
+#define FONT_NOW(field) "String(fontData.chosenFont()." field ")"
+#define FONT_LIST                                                                                  \
+    "fontData.fontList().map((one) => (one.font ? one.font.name : '-') + (one.live ? '' : '!'))"   \
+    ".join()"
+
+// Show the FONT tab of a cart with `talk` and `big`
+static dtr_console_t *prv_open_fonts(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project(FONTED);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/fonts"));
+    prv_save("fonts/talk.json", TALK_JSON);
+    prv_save("big.json", BIG_JSON);
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    return con;
+}
+
+static void prv_close_fonts(dtr_console_t *con)
+{
+    prv_close(con);
+    prv_remove_project_dir("fonts");
+    prv_remove_project_dir("big.json");
+}
+
+// The middle of a pixel of the letter shown, on the canvas
+static void prv_font_pos(dtr_console_t *con, int col, int row, int pos[2])
+{
+    char code[512];
+
+    snprintf(code,
+             sizeof(code),
+             "(() => { const f = fontData.chosenFont(); const b = fontView.fontBoard("
+             "fontLayout.canvasRect(fontLayout.fontShell(true).canvasPane), "
+             "fonts.shownWidth(f, st.fontStyle, st.fontChar), f.height); "
+             "return [b.x + %d * b.zoom + (b.zoom >> 1), b.y + %d * b.zoom + (b.zoom >> 1)]"
+             ".join(' '); })()",
+             col,
+             row);
+    DTR_ASSERT_EQ_INT(sscanf(prv_js(con, code), "%d %d", &pos[0], &pos[1]), 2);
+}
+
+// Press a button on one pixel of the letter, and let go on another
+static void prv_font_drag(dtr_console_t *con, int button, const int from[2], const int to[2])
+{
+    int start[2];
+    int end[2];
+
+    prv_font_pos(con, from[0], from[1], start);
+    prv_font_pos(con, to[0], to[1], end);
+    prv_move(con, start[0], start[1]);
+    prv_frames(con, 1);
+    prv_button(con, button, true);
+    prv_frames(con, 1);
+    prv_move(con, end[0], end[1]);
+    prv_frames(con, 1);
+    prv_button(con, button, false);
+    prv_frames(con, 2);
+}
+
+// Drag the green edge of the letter by some pixels of it
+static void prv_font_edge(dtr_console_t *con, int cols, int by)
+{
+    int from[2];
+    int next[2];
+    int zoom;
+
+    prv_font_pos(con, cols, 1, from);
+    prv_font_pos(con, cols + 1, 1, next);
+    zoom = next[0] - from[0];
+    // Its edge is half a pixel before the middle of the first one outside it
+    from[0] -= zoom / 2;
+    prv_drag(con, from[0] + 1, from[1], from[0] + 1 + by * zoom, from[1]);
+}
+
+// A cart's first font, from nothing: named, drawn, saved, and what the game has of it
+static void test_font_new(void)
+{
+    dtr_console_t *con = prv_open_project(FONTLESS);
+    char          *text;
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "");
+    // The keys of a letter do nothing with none to draw
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // A name of dithr's own is refused, and said
+    prv_press(con, "fontNone");
+    prv_type(con, "mavee");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().error"), "mavee is a name of dithr's own");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('talk')"), "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontPath, st.fontChar, st.fontDirty].join()"),
+                      "fonts/talk.json,A,false");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"fonts\": [\"fonts/talk.json\"]") != NULL);
+
+    // The left button draws, the right one erases, and each press is one step back
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "none");
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){0, 1}, (int[]){0, 7});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 80 80 80 80 80 80 80 0 0");
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){0, 4}, (int[]){4, 4});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 80 80 80 f8 80 80 80 0 0");
+    prv_font_drag(con, SDL_BUTTON_RIGHT, (int[]){0, 1}, (int[]){0, 2});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 0 0 80 f8 80 80 80 0 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 80 80 80 80 80 80 80 0 0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 80 80 80 f8 80 80 80 0 0");
+    // One erased to the last pixel is not a letter any more
+    (void)prv_js(con, "st.fontChar = 'b'; 0");
+    prv_frames(con, 1);
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){1, 1}, (int[]){1, 1});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 40 0 0 0 0 0 0 0 0");
+    prv_font_drag(con, SDL_BUTTON_RIGHT, (int[]){1, 1}, (int[]){1, 1});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "none");
+    // Escape gives up what a press draws
+    {
+        int pos[2];
+
+        prv_font_pos(con, 2, 2, pos);
+        prv_move(con, pos[0], pos[1]);
+        prv_button(con, SDL_BUTTON_LEFT, true);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 0 20 0 0 0 0 0 0 0");
+        prv_tap(con, SDL_SCANCODE_ESCAPE);
+        prv_frames(con, 1);
+        prv_button(con, SDL_BUTTON_LEFT, false);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "none");
+    }
+
+    // The editor draws with the font as it is drawn: the engine has each change
+    (void)prv_js(con, "st.fontChar = 'A'; 0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "gfx.font('talk'); [gfx.textWidth('A'), gfx.textHeight('A')].join()"), "5,10");
+    // It is saved by itself, and by Ctrl+S
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontDirty"), "true");
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_file("fonts/talk.json"), "\"00 80 80 80 f8 80 80 80 00 00\"") != NULL);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, st.fontDirty].join()"), "Font talk saved,false");
+    text = SDL_strdup(prv_file("fonts/talk.json"));
+    DTR_ASSERT_NOT_NULL(text);
+    // The step taken back was the last one on b
+    DTR_ASSERT(strstr(text, "\"b\"") != NULL);
+
+    // The editor keeps the text to try with the project, and reads its own file back as it wrote it
+    (void)prv_js(con, "st.fontTry = 'Moo'; st.fontTryScale = 3; 0");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_frames(con, 2);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fontTry, st.fontTryScale].join()"), "1,Moo,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.saveFontToDisk()"), "true");
+    DTR_ASSERT_EQ_STR(prv_file("fonts/talk.json"), text);
+    SDL_free(text);
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// What is done to one letter: its width, its tools, its keys and the buttons of LETTER
+static void test_font_letter(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+    int            rect[4];
+
+    (void)prv_js(con, "st.fontChar = 'n'; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "3:0 c0 a0 0");
+
+    // The edge sets its width. What is cut off is back when it goes back before the button is up
+    prv_font_edge(con, 3, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "4:0 c0 a0 0");
+    prv_font_edge(con, 4, -2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "2:0 c0 80 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "3:0 c0 a0 0");
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "5:0 c0 a0 0");
+    prv_press(con, "fontLetter:fit");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "3:0 c0 a0 0");
+    prv_set_stepper(con, "fontWidth:value", "6");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "6:0 c0 a0 0");
+
+    // Moved, flipped, cleared, copied and pasted
+    prv_press(con, "fontLetter:moveRight");
+    prv_press(con, "fontLetter:moveUp");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "6:60 50 0 0");
+    prv_press(con, "fontLetter:moveUp");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "It is at the edge");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_H);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "6:0 18 28 0");
+    prv_press(con, "fontLetter:flipY");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "6:0 28 18 0");
+    prv_ctrl(con, SDL_SCANCODE_C);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "none");
+    prv_ctrl(con, SDL_SCANCODE_C);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Nothing is drawn to copy");
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "6:0 28 18 0");
+
+    // The arrows go to the next letter, and N to one that is typed
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "m");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "y");
+    // ... whose own letter does not go into the field
+    prv_type(con, "n");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().name"), "");
+    prv_type(con, "i");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontChar, tabAsk.tabAskOpen()].join()"), "i,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "1:80 80 80 0");
+    // So does a press in LETTERS: the second of its third row
+    prv_area(con, "fontGrid", rect);
+    prv_click(con, rect[0] + rect[2] / 12 + 3, rect[1] + rect[3] / 4 + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "9");
+    // COPY FROM starts it from another, and says when that is not drawn
+    prv_press(con, "fontLetter:copy");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('z')"), "z is not drawn");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('i')"), "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "1:80 80 80 0");
+
+    // The tools: a rectangle, filled, and a line; mirrored; and the fill
+    (void)prv_js(con, "st.fontChar = 'o'; 0");
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_frames(con, 2);
+    // (the width set for one that is not drawn is kept until it is, so this is its second pixel)
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){0, 0}, (int[]){0, 0});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "4:40 0 0 0");
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){0, 0}, (int[]){3, 3});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "4:f0 90 90 f0");
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){1, 1}, (int[]){1, 1});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "4:f0 f0 f0 f0");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_tap(con, SDL_SCANCODE_B);
+    prv_press(con, "fontTools:mirrorX");
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){0, 0}, (int[]){0, 2});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "4:60 60 60 0");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// What goes for the whole font: mono, its numbers, bold, italic, and the code to paste
+static void test_font_whole(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+
+    (void)prv_js(con, "st.fontChar = 'i'; 0");
+    prv_frames(con, 2);
+    // MONO is as wide as the widest, and no letter loses its own width
+    prv_press(con, "fontWidths:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("mono")), "4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.font('talk'); gfx.textWidth('i')"), "4");
+    prv_font_edge(con, 4, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("mono")), "5");
+    prv_press(con, "fontWidths:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "1:80 80 80 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.font('talk'); gfx.textWidth('i')"), "1");
+
+    // A lower font that is made higher again in one go is as it was
+    prv_press(con, "font:height:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("height")), "3");
+    prv_press(con, "font:height:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "1:80 80 80 0");
+    prv_press(con, "font:gap:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("gap")), "2");
+    prv_press(con, "font:baseline:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("baseline")), "2");
+
+    // Bold starts from the regular ones, a pixel thicker; what is drawn then is bold's alone
+    prv_press(con, "fontStyle:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("bold")), "null");
+    prv_press(con, "fontMake");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "2:c0 c0 c0 0");
+    prv_font_drag(con, SDL_BUTTON_RIGHT, (int[]){1, 0}, (int[]){1, 0});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "2:80 c0 c0 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontStyle = 0, " LETTER_NOW), "1:80 80 80 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.font('talk', 'bold'); gfx.textWidth('i')"), "2");
+    (void)prv_js(con, "st.fontStyle = 1; 0");
+    prv_frames(con, 2);
+    prv_press(con, "fontLetter:regular");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "2:c0 c0 c0 0");
+    // Put off and on again, what was drawn is back
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_press(con, "fontBold:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_NOW("bold") ", st.fontStyle].join()"), "null,0");
+    prv_press(con, "fontBold:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[...fontData.chosenFont().bold.keys()].join()"), "n,N");
+
+    // Italic is the regular letters: nothing is drawn in it
+    prv_press(con, "fontItalic:1");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontStyle, " FONT_NOW("italic !== null") "].join()"),
+                      "2,true");
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){0, 3}, (int[]){0, 3});
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "1:80 80 80 0");
+
+    // The code to paste has the style shown
+    (void)prv_js(con, "st.fontTry = 'Hi \"you\"'; 0");
+    prv_press(con, "fontCopyCode");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sys.clipboardGet()"),
+                      "gfx.font(\"talk\", \"italic\");\ngfx.print(\"Hi \\\"you\\\"\", 8, 8);\n");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// FONTS: one is shown, named, copied and deleted, each with its file and its line in cart.json
+static void test_font_list(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"),
+                      "talk,big,fonts/talk.json");
+    // Another is shown once the edits of this one are saved
+    (void)prv_js(con, "st.fontChar = 'i'; 0");
+    prv_tap(con, SDL_SCANCODE_RIGHTBRACKET);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontDirty"), "true");
+    prv_click_row(con, "fontList", 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontPath, st.fontDirty].join()"), "big.json,false");
+    DTR_ASSERT(strstr(prv_file("fonts/talk.json"), "\"width\": 2") != NULL);
+    // Undo goes back to the font that was changed
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontPath, st.msg, " LETTER_NOW "].join()"),
+                      "fonts/talk.json,Undo in talk,1:80 80 80 0");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontPath"), "big.json");
+
+    // F2 names it. The font has the name as it is typed, but not once it is one that is taken
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 2);
+    prv_type(con, "talk");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.nameWrong('talk')"), "There is a font talk");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,tal");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,big");
+    // ... nor when the tab is left with it
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 2);
+    prv_type(con, "talk");
+    prv_frames(con, 1);
+    prv_click_button(con, "tab:0");
+    prv_frames(con, 1);
+    prv_click_button(con, "tab:1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,big");
+    // One that is kept is one step, and its file keeps its name
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 2);
+    prv_type(con, "huge");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,huge");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"), "talk,big,big.json");
+
+    // A copy has a name and a file of its own, and is shown
+    prv_ctrl(con, SDL_SCANCODE_D);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"),
+                      "talk,big,big copy,fonts/big_copy.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).fonts.join()"),
+                      "fonts/talk.json,big.json,fonts/big_copy.json");
+    // Deleted, its file and its line go, and the one before it shows
+    prv_press(con, "fontFonts:more");
+    prv_press(con, "fontFonts:more:menu:3");
+    prv_press(con, "tabSure:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,big,big copy");
+    prv_press(con, "fontFonts:more");
+    prv_press(con, "fontFonts:more:menu:3");
+    prv_press(con, "tabSure:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"), "talk,big,big.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.fileExists('fonts/big_copy.json')"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).fonts.join()"),
+                      "fonts/talk.json,big.json");
+    DTR_ASSERT_EQ_INT(con->graphics->font_count, 2);
+    // With the last gone, cart.json has no list
+    (void)prv_js(con, "fontData.deleteFont(); fontData.deleteFont(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"), ",");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "fonts") == NULL);
+    // As many as a cart has, and no more
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { for (let at = 0; at < fontData.fontsMax(); at++) "
+                             "fontData.makeFont('f' + at); return fontData.makeFont('more'); })()"),
+                      "A cart has at most 16 fonts");
+    prv_frames(con, 2);
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// Files that are no font, are not there, or have the name of another
+static void test_font_files(void)
+{
+    static const char    *BAD     = "{\"name\": \"talk\", \"height\": 99, \"letters\": {}}\n";
+    dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_console_t *con;
+    dtr_host_t    *host;
+
+    // One with an error in it is said, with what it is, and not saved over
+    prv_write_project(FONTED);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/fonts"));
+    prv_save("fonts/talk.json", BAD);
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "-!,-!");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.chosenEntry().wrong"),
+                      "\"height\" is not a whole number from 1 to 32");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_file("fonts/talk.json"), BAD);
+    prv_press(con, "fontBad");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab + st.openFiles[st.fileIdx].path"),
+                      "0fonts/talk.json");
+    // One that is not there can be made
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    prv_click_row(con, "fontList", 1);
+    prv_press(con, "fontGone");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "-!,big");
+    DTR_ASSERT(strstr(prv_file("big.json"), "\"name\": \"big\"") != NULL);
+    prv_close(con);
+
+    // Two of one name: the second is not the engine's until it has another
+    prv_save("fonts/talk.json", TALK_JSON);
+    prv_save("big.json", TALK_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    con = dtr_host_main(host);
+    prv_host_frames(host, 3);
+    prv_host_click(host, "tab:1");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,talk!");
+    // Either of them can give the name up
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, name: 'say' })); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "say,talk");
+    prv_host_ctrl(host, SDL_SCANCODE_Z, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk!,talk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.chooseFont('big.json')"), "true");
+    prv_host_frames(host, 2);
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, name: 'big' })); 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,big");
+
+    // Changed by another program with edits here: the person is asked, and L loads the file
+    SDL_Delay(20);
+    prv_save("big.json", BIG_JSON);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "true");
+    prv_host_frames(host, 1);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.fontDirty, " FONT_NOW("height") "].join()"),
+                      "false,false,6");
+    // Its steps back were to another font
+    prv_host_ctrl(host, SDL_SCANCODE_Z, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_NOW("height")), "6");
+
+    // Renamed in FILES with edits, they go along
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, gap: 5 })); 0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "(fileOps.askRename('big.json', false), fileOps.renameTo('huge.json'))"), "");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontPath, " FONT_NOW("gap") "].join()"), "huge.json,5");
+    // The code tab has the file open: it has the new text too, or asks about edits of its own
+    (void)prv_js(con, "openFile('huge.json'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.saveFontToDisk()"), "true");
+    DTR_ASSERT(strstr(prv_file("huge.json"), "\"gap\": 5") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf.join('').includes('\"gap\": 5'), st.dirty].join()"),
+                      "true,false");
+    (void)prv_js(con, "st.buf[0] = '{ '; st.dirty = true; 0");
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, gap: 6 })); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fontData.saveFontToDisk(true), conflictOpen()].join()"),
+                      "true,true");
+    prv_host_frames(host, 1);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.buf[0], " FONT_NOW("gap") "].join()"),
+                      "false,{,6");
+
+    // With an error in it now, there is nothing to undo, and another can be shown
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, gap: 7 })); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.saveFontToDisk()"), "true");
+    SDL_Delay(20);
+    prv_save("huge.json", BAD);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    (void)prv_js(con, "fontData.undoFont(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontDirty, st.msg].join()"), "false,Nothing to undo");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.chooseFont('fonts/talk.json')"), "true");
+    DTR_ASSERT_EQ_STR(prv_file("huge.json"), BAD);
+    SDL_Delay(20);
+    prv_save("huge.json", BIG_JSON);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,big");
+
+    // Dropped from cart.json while its file changed too: the person is asked about the edits
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, gap: 8 })); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.chooseFont('huge.json')"), "true");
+    (void)prv_js(con, "fontData.editFont((font) => ({ ...font, gap: 9 })); 0");
+    SDL_Delay(20);
+    prv_save("huge.json", BAD);
+    SDL_Delay(20);
+    prv_save("cart.json",
+             "{\n  \"code\": \"dist/main.js\",\n  \"fonts\": [\"fonts/talk.json\"]\n}\n");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "true");
+    DTR_ASSERT_EQ_STR(prv_file("huge.json"), BAD);
+    prv_host_frames(host, 1);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 2);
+    // Then it is gone from the list, its file stays, and the first shows, with its steps back
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"), "talk,fonts/talk.json");
+    DTR_ASSERT_EQ_STR(prv_file("huge.json"), BAD);
+    (void)prv_js(con, "fontData.undoFont(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " FONT_NOW("gap") "].join()"), "Undo,1");
+    dtr_host_destroy(host);
+    prv_remove_project_dir("fonts");
+    prv_remove_project_dir("big.json");
+    prv_remove_project_dir("huge.json");
+    DTR_PASS();
+}
+
+// The text of TRY IT is drawn in the font, and the tour has a card for each part
+static void test_font_shown(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+
+    // Both buttons of a small window still have their panes
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour_walk(con),
+                      "FONTS,FONT,TOOLS,CANVAS,LETTERS,LETTER,TRY IT,IN YOUR GAME");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    prv_close_fonts(con);
     DTR_PASS();
 }
 
@@ -14602,6 +15211,12 @@ int main(void)
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_fonts_reload);
+    DTR_RUN_TEST(test_font_new);
+    DTR_RUN_TEST(test_font_letter);
+    DTR_RUN_TEST(test_font_whole);
+    DTR_RUN_TEST(test_font_list);
+    DTR_RUN_TEST(test_font_files);
+    DTR_RUN_TEST(test_font_shown);
     DTR_RUN_TEST(test_cart_json_path);
     DTR_RUN_TEST(test_search_pane);
     DTR_RUN_TEST(test_non_ascii_text);

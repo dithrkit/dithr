@@ -284,17 +284,31 @@ export function setEditorNumber(text: string, key: string, value: number): strin
     return append(text, editor.object, `${JSON.stringify(key)}: ${number}`);
 }
 
+/** Set a member of a cart.json to a list of paths. */
+function setList(text: string, key: string, paths: string[]): string | null {
+    const root = rootOf(text);
+    if (!root) return null;
+    const list = JSON.stringify(paths);
+    const old = memberOf(root, key);
+    if (!old) return append(text, root, `${JSON.stringify(key)}: ${list}`);
+    return splice(text, old.valueStart, old.valueEnd, list);
+}
+
 /**
  * Set `maps` to a list of paths in the text of a cart.json, changing nothing
  * else in it. Null when the text is not a JSON object.
  */
 export function setMaps(text: string, paths: string[]): string | null {
+    return setList(text, 'maps', paths);
+}
+
+/** Set `fonts`, as setMaps does. With no path it is taken out. */
+export function setFonts(text: string, paths: string[]): string | null {
+    if (paths.length > 0) return setList(text, 'fonts', paths);
     const root = rootOf(text);
-    if (!root) return null;
-    const list = JSON.stringify(paths);
-    const maps = memberOf(root, 'maps');
-    if (!maps) return append(text, root, `"maps": ${list}`);
-    return splice(text, maps.valueStart, maps.valueEnd, list);
+    const old = root && memberOf(root, 'fonts');
+    // One listed twice is taken out twice: the other would be read
+    return old ? setFonts(remove(text, root, old), paths) : root && text;
 }
 
 /**

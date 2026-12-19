@@ -1960,7 +1960,7 @@ static int32_t prv_gamepad_target(const dtr_host_t *host)
  * \brief           Whether the editor gets a key while the game has the keyboard
  *
  * F5, with Shift or without, and F6 play, stop and pause the game, and F7 steps it while it is
- * paused. With the game on its tab, Ctrl (or Cmd) with 1 to 6 goes to a tab.
+ * paused. With the game on its tab, Ctrl (or Cmd) with 1 to 7 goes to a tab.
  */
 static bool prv_editor_key(const dtr_host_t *host, SDL_Scancode scancode)
 {
@@ -1977,7 +1977,7 @@ static bool prv_editor_key(const dtr_host_t *host, SDL_Scancode scancode)
         return host->game_paused;
     }
     // With Alt, Ctrl is AltGr, which types
-    return scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_6 &&
+    return scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_7 &&
            host->programs[host->game].window == NULL &&
            (down[DTR_KEY_LCTRL] || down[DTR_KEY_RCTRL] || down[DTR_KEY_LGUI] ||
             down[DTR_KEY_RGUI]) &&

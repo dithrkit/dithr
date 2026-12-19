@@ -6,12 +6,7 @@ import {
     MAP_ZOOM_MAX,
     SCROLL_MARGIN,
     BRACKET_PAIRS,
-    TAB_CODE,
-    TAB_SPRITES,
-    TAB_MAP,
-    TAB_SFX,
-    TAB_MUSIC,
-    TAB_GAME,
+    TAB_NAMES,
     CODE_CW,
     LINE_H,
 } from './config.js';
@@ -30,34 +25,13 @@ export function clamp(v: number, lo: number, hi: number) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-/** Check mod+1/2/3 tab switching. Returns true if a switch happened. */
+/** Show a tab by its number with Ctrl. Returns true if a switch happened. */
 export function handleTabSwitch() {
     if (!modKey()) return false;
-    if (key.btnp(key.NUM1)) {
-        st.activeTab = TAB_CODE;
-        return true;
-    }
-    if (key.btnp(key.NUM2)) {
-        st.activeTab = TAB_SPRITES;
-        return true;
-    }
-    if (key.btnp(key.NUM3)) {
-        st.activeTab = TAB_MAP;
-        return true;
-    }
-    if (key.btnp(key.NUM4)) {
-        st.activeTab = TAB_SFX;
-        return true;
-    }
-    if (key.btnp(key.NUM5)) {
-        st.activeTab = TAB_MUSIC;
-        return true;
-    }
-    if (key.btnp(key.NUM6)) {
-        st.activeTab = TAB_GAME;
-        return true;
-    }
-    return false;
+    const tab = TAB_NAMES.findIndex((_, at) => key.btnp(key.NUM1 + at));
+    if (tab < 0) return false;
+    st.activeTab = tab;
+    return true;
 }
 
 /**
@@ -384,20 +358,4 @@ export function tileW(): number {
 export function tileH(): number {
     const v = sys.config('sprites.tile_h');
     return typeof v === 'number' && v > 0 ? v : 8;
-}
-
-/**
- * A name cut to what fits in `most` bytes of UTF-8, as the engine keeps it,
- * between two characters.
- */
-export function fitName(text: string, most: number): string {
-    let used = 0;
-    let out = '';
-    for (const ch of text) {
-        const code = ch.codePointAt(0) ?? 0;
-        used += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-        if (used > most) break;
-        out += ch;
-    }
-    return out;
 }

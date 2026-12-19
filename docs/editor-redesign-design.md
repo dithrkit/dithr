@@ -136,8 +136,8 @@ cart sounds, so they are better done before a release than after it.
       and a greatest width, so that a wide window gives room to more than the
       canvas, the map or the text. Below 960×500 nothing changes: the screen is
       scaled down, and nothing folds.
-- Fonts: a FONT tab. The fonts of dithr's own, `mavee mono` and the
-  variable-width `mavee`, are built. The steps are in "Fonts" below. _Cart._
+- Fonts: starting one from a copy of dithr's own. Those, `mavee mono` and the
+  variable-width `mavee`, and the FONT tab are built. The steps are in "Fonts" below. _Cart._
 - Code
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
@@ -200,8 +200,8 @@ In this order, each step a pull request or more:
    wide, with no width to give up. Bold has widths of its own, as its strokes
    are thicker and would touch in the regular ones.
 4. **Fonts in a cart, and a FONT tab.** The fonts are built, as files that
-   `cart.json` lists. The tab comes next: an author makes a font there, or changes
-   a copy of a built-in one. The plan is in [Fonts in a cart](fonts-design.md).
+   `cart.json` lists, and so is the tab, where an author makes them. Starting from
+   a copy of a built-in one comes next. The plan is in [Fonts in a cart](fonts-design.md).
 
 Every size has the 95 printable ASCII characters. TrueType stays out: see
 "Deferred" in [the roadmap](roadmap.md).

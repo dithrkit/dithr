@@ -5,8 +5,10 @@
 // how to read it, then the few keys that matter there: the list of them all is
 // help.ts. What changes in a tab is to be changed here too.
 
-import { TAB_CODE, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import { TAB_CODE, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
 import type { TourStep } from './editui/tour.js';
+import { chosenFont } from './font_data.js';
+import { fontShell } from './font_layout.js';
 import { gameShell } from './game.js';
 import { IS_MAC, MOD_NAME } from './helpers.js';
 import { bodyRect, codeShell, panelRect, statusEnd } from './layout.js';
@@ -94,6 +96,84 @@ function codeCards(): TourStep[] {
                 ['Shift+F8', 'the one before'],
             ],
         ),
+    ];
+}
+
+function fontCards(): TourStep[] {
+    const { fontsPane, fontPane, canvasPane, lettersPane, letterPane, tryPane, gamePane } =
+        fontShell(chosenFont() !== null);
+    const none = { x: 0, y: 0, w: 0, h: 0 };
+    return [
+        {
+            title: 'FONTS',
+            rect: fontsPane,
+            text: 'The fonts of the cart, each a file of its own. + NEW makes one with no letters yet. The three dots rename, copy and delete the one chosen. A font has one size: make another for a title.',
+            keys: [
+                ['F2', 'name the font'],
+                [`${MOD}+Up and Down`, 'the font before, and after'],
+            ],
+        },
+        {
+            title: 'FONT',
+            rect: fontPane ?? none,
+            text: 'What goes for every letter. With VARIABLE an i is narrower than an m. With MONO they are all as wide, so that columns line up. Gap is the space after a letter. DRAWN gives the font bold letters of their own to draw, and SLANT an italic made from the regular ones.',
+            keys: [],
+        },
+        {
+            title: 'TOOLS',
+            rect: canvasPane ? railUsed() : none,
+            badge: 'below',
+            text: 'The tools are at the top. Under the line are filled shapes and a mirror each way. An orange mark says that one of these is on.',
+            keys: [
+                ['B E F', 'pen, eraser, fill'],
+                ['R L O', 'rectangle, line, circle'],
+                ['G', 'filled shapes'],
+            ],
+        },
+        {
+            title: 'CANVAS',
+            rect: canvasPane ?? none,
+            text: 'The letter, between the two beside it in the text of TRY IT. Drag the green edge to set its width. The lines show how tall capitals and small letters are and where they stand: drag one by its name. REGULAR, BOLD and ITALIC choose what is shown, here and in the panes around it.',
+            keys: [
+                ['Left button', 'draw'],
+                ['Right button', 'erase'],
+                ['Shift+arrows', 'move the letter'],
+                ['[ and ]', 'narrower, and wider'],
+                ['Tab', 'the next style'],
+            ],
+        },
+        {
+            title: 'LETTERS',
+            rect: lettersPane ?? none,
+            text: 'The 95 characters that a font has. The grey ones are not drawn yet: a game shows a box with an X for them, or the capital of a small letter.',
+            keys: [
+                ['Arrows', 'the next letter, that way'],
+                ['N', 'go to a letter by typing it'],
+            ],
+        },
+        {
+            title: 'LETTER',
+            rect: letterPane ?? none,
+            text: 'What is done to the whole letter. FIT makes it as wide as what is drawn. COPY FROM starts it from another: an m from an n.',
+            keys: [
+                ['Shift+H', 'flip left to right'],
+                ['Shift+V', 'flip top to bottom'],
+                [`${MOD}+C, ${MOD}+V`, 'copy the letter, and paste it'],
+                ['Delete', 'clear it'],
+            ],
+        },
+        {
+            title: 'TRY IT',
+            rect: tryPane ?? none,
+            text: 'Text in the font, as a game draws it. Type your own in the field, and see it larger with 2X and 3X.',
+            keys: [],
+        },
+        {
+            title: 'IN YOUR GAME',
+            rect: gamePane ?? none,
+            text: 'The code that draws with the font. COPY THE CODE puts it on the clipboard, to paste on the CODE tab.',
+            keys: [],
+        },
     ];
 }
 
@@ -516,14 +596,16 @@ export function tourCards(tab: number): TourStep[] {
     const cards =
         tab === TAB_CODE
             ? codeCards()
-            : tab === TAB_SPRITES
-              ? spriteCards()
-              : tab === TAB_MAP
-                ? mapCards()
-                : tab === TAB_SFX
-                  ? sfxCards()
-                  : tab === TAB_MUSIC
-                    ? musicCards()
-                    : gameCards();
+            : tab === TAB_FONT
+              ? fontCards()
+              : tab === TAB_SPRITES
+                ? spriteCards()
+                : tab === TAB_MAP
+                  ? mapCards()
+                  : tab === TAB_SFX
+                    ? sfxCards()
+                    : tab === TAB_MUSIC
+                      ? musicCards()
+                      : gameCards();
     return cards.filter(({ rect }) => rect.w > 0 && rect.h > 0);
 }

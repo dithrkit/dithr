@@ -1,6 +1,6 @@
 // ─── The shell: the top bar ──────────────────────────────────────────────────
 //
-// The bar across the top of every tab: the six tabs, UNDO and REDO and SAVE
+// The bar across the top of every tab: the seven tabs, UNDO and REDO and SAVE
 // for the tab shown, SAVE ALL, and at the right HELP and SETTINGS. The other
 // parts of the shell are the panel and its button on the status bar
 // (panel.ts). The bar is made of the kit's controls, so it is drawn, and
@@ -24,7 +24,8 @@ const BAR_GAP = 2;
 /** Whether each tab holds something not saved. */
 function unsaved(): boolean[] {
     const code = st.dirty || st.openFiles.some((file, at) => at !== st.fileIdx && file.dirty);
-    return [code, st.sprDirty || st.flagsDirty, st.mapDirty, st.sfxDirty, st.musDirty, false];
+    const sprites = st.sprDirty || st.flagsDirty;
+    return [code, st.fontDirty, sprites, st.mapDirty, st.sfxDirty, st.musDirty, false];
 }
 
 /** The mark the GAME tab's label carries, and its tip: the game plays, is paused, or failed. */

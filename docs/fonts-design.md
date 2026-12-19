@@ -1,6 +1,7 @@
 # Fonts in a cart: design and order of work
 
-Status: **agreed** in December 2026, and being built. It is step 4 of "Fonts" in
+Status: **agreed** in December 2026, and being built: steps 1 and 2 of
+[the order of work](#6-order-of-work) are done. It is step 4 of "Fonts" in
 [the editor redesign](editor-redesign-design.md#fonts).
 
 Today a game has dithr's own fonts, or a grid of equal cells on the sprite
@@ -101,8 +102,8 @@ of `ui` use the font that is set, so they need no new arguments.
 - **Names that are taken:** `xs`, `sm`, `md`, `lg`, `xl`, `mavee` and
   `mavee mono`. A font with one of them is not loaded.
 - **A letter that is not drawn** shows as a box with an X in it, so that it can't
-  be missed. The box goes from the top down to the baseline. It is half as wide as
-  the font is high, or as wide as every letter in a mono font. It is the same in
+  be missed. The box goes from the top down to the baseline. It is two thirds as
+  wide as the font is high, or as wide as every letter in a mono font. It is the same in
   bold, if the font has bold letters but not that one.
 - **A small letter that is not drawn** uses its capital, as many pixel fonts have
   only those. It shows the box if that is missing too.
@@ -142,8 +143,8 @@ title that fills a 180-pixel screen can use `scale`, or be a sprite.
   A cart's font gets its own path. The text benchmark in `tests/perf` is run
   before and after, as a change nearby has made `xs` slower before.
 - The file's reader gets a fuzz target, as the others have.
-- `dev.loadFonts` loads the project's fonts again when a file of theirs changes,
-  and `dev.push("font")` copies them into a running game. A file with an error in
+- `dev.loadFonts` loads the project's fonts, `dev.setFont` takes one as it is being
+  drawn, and `dev.push("font")` copies them into a running game. A file with an error in
   it leaves the font as it was before, so a mistake does not stop the game.
 
 ## 6. Order of work

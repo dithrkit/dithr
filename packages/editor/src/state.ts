@@ -6,6 +6,8 @@
 import { STATUS_END_W, TAB_CODE } from './config.js';
 import type { Brush } from './map_tiles.js';
 import type { Pattern, Song } from './music_song.js';
+import type { FontStep, LetterClip } from './font_data.js';
+import type { Style } from './fonts.js';
 import type { SfxStep } from './sfx_data.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
 
@@ -149,6 +151,21 @@ export const st = {
         h: number;
     } | null, // the drag of an object: where it was taken, or where its sizing began and from what size
     mapSpacePan: false, // spacebar+drag panning active
+
+    // font editor state
+    fontPath: '', // the file of the font chosen, as cart.json lists it ('' = none)
+    fontChar: 'A', // the letter chosen
+    fontStyle: 0 as Style, // what is shown of it: 0=regular, 1=bold, 2=italic
+    fontTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rectangle, 4=line, 5=circle
+    fontFilled: false, // shapes are filled
+    fontMirrorX: false, // what is drawn is mirrored left to right
+    fontMirrorY: false, // ... and top to bottom
+    fontTry: 'The moths fly to the brightest light!', // the text to try the font on
+    fontTryScale: 2, // ... and how large it is shown (1-3)
+    fontDirty: false, // the font chosen has unsaved changes
+    fontClip: null as LetterClip | null, // a letter copied
+    fontUndoStack: [] as FontStep[], // the fonts as they were before each change
+    fontRedoStack: [] as FontStep[], // ... and before each was taken back
 
     // sfx editor state
     sfxSel: 0, // the sound chosen (0-127)

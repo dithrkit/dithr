@@ -4,7 +4,8 @@
 // map at once; it is one step of the history once the mouse and the keys are
 // done with it (settleObject).
 
-import { fitName, status, tileH, tileW } from './helpers.js';
+import { fitName } from './fit_name.js';
+import { status, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
 import { mapCommit, mapHist, objectSpec } from './map_history.js';
 import { mapShell } from './map_layout.js';

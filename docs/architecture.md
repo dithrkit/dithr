@@ -358,6 +358,7 @@ reference.
 | `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                                       |
 | `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
 | `dev.loadFonts(paths)`               | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
+| `dev.setFont(path, text)`            | Give the font of one of those files another text, as it is edited; false if it has an error                   |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
 | `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
 | `dev.mapName(path)`                  | The name in a map file, without loading the map                                                               |
@@ -444,7 +445,7 @@ the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
 The editor's screen is its shell around the tab shown
 (`packages/editor/src/`):
 
-- **The top bar** (`shell.ts`, 20 pixels): the six tabs, UNDO, REDO and SAVE
+- **The top bar** (`shell.ts`, 20 pixels): the seven tabs, UNDO, REDO and SAVE
   for the tab shown, SAVE ALL, and at the right HELP and SETTINGS. It is made
   of the control kit's controls, which are pressed where they are drawn; a
   button's command is taken by the tab's next update (`commands.ts`).
@@ -759,7 +760,7 @@ dropped.
   watcher hot-reloads it when `dithrkit dev` rebuilds the code.
 - **Keys.** While the game has the keyboard the host still gives the editor F5,
   Shift+F5, F6, F7 while the game is paused, and, with the game on its tab,
-  Ctrl+1 to Ctrl+6 (`prv_editor_key`). Esc takes the keyboard from a game on
+  Ctrl+1 to Ctrl+7 (`prv_editor_key`). Esc takes the keyboard from a game on
   its tab, which goes on; in its own window Esc is the game's. A game that
   starts or goes on on its tab has the keyboard.
 - **Stopping.** Shift+F5, Ctrl+. in the editor or the Stop button destroys the game program. Only its copies changed, so nothing

@@ -19,6 +19,7 @@ import type { Shell } from './layout.js';
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { drawRail } from './rail.js';
+import { plotCircle, plotLine, plotRect } from './raster.js';
 import { ICONS } from './icons.js';
 import {
     closeSheetView,
@@ -336,95 +337,7 @@ function ditherCheck(px: number, py: number) {
     return DITHER_LUT[st.sprDither][py & 3][px & 3];
 }
 
-// ─── Geometry helpers ────────────────────────────────────────────────────────
-
-// Bresenham line: calls plot(x,y) for each pixel
-function bresenhamLine(
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    plot: (x: number, y: number) => void,
-) {
-    const dx = Math.abs(x1 - x0);
-    const dy = Math.abs(y1 - y0);
-    const sx = x0 < x1 ? 1 : -1;
-    const sy = y0 < y1 ? 1 : -1;
-    let err = dx - dy;
-    while (true) {
-        plot(x0, y0);
-        if (x0 === x1 && y0 === y1) break;
-        const e2 = 2 * err;
-        if (e2 > -dy) {
-            err -= dy;
-            x0 += sx;
-        }
-        if (e2 < dx) {
-            err += dx;
-            y0 += sy;
-        }
-    }
-}
-
-// Midpoint circle: calls plot(x,y) for each pixel on the outline
-function midpointCircle(cx: number, cy: number, r: number, plot: (x: number, y: number) => void) {
-    if (r <= 0) {
-        plot(cx, cy);
-        return;
-    }
-    let x = r;
-    let y = 0;
-    let d = 1 - r;
-    while (x >= y) {
-        plot(cx + x, cy + y);
-        plot(cx - x, cy + y);
-        plot(cx + x, cy - y);
-        plot(cx - x, cy - y);
-        plot(cx + y, cy + x);
-        plot(cx - y, cy + x);
-        plot(cx + y, cy - x);
-        plot(cx - y, cy - x);
-        y++;
-        if (d <= 0) {
-            d += 2 * y + 1;
-        } else {
-            x--;
-            d += 2 * (y - x) + 1;
-        }
-    }
-}
-
-// Filled midpoint circle
-function midpointCircleFill(
-    cx: number,
-    cy: number,
-    r: number,
-    plot: (x: number, y: number) => void,
-) {
-    if (r <= 0) {
-        plot(cx, cy);
-        return;
-    }
-    let x = r;
-    let y = 0;
-    let d = 1 - r;
-    function hline(x0: number, x1: number, yy: number) {
-        for (let i = x0; i <= x1; i++) plot(i, yy);
-    }
-    while (x >= y) {
-        hline(cx - x, cx + x, cy + y);
-        hline(cx - x, cx + x, cy - y);
-        hline(cx - y, cx + y, cy + x);
-        hline(cx - y, cx + y, cy - x);
-        y++;
-        if (d <= 0) {
-            d += 2 * y + 1;
-        } else {
-            x--;
-            d += 2 * (y - x) + 1;
-        }
-    }
-}
+// ─── The canvas's size ──────────────────────────────────────────────────────
 
 // Get the effective canvas dimensions in pixels (multi-tile aware)
 function canvasTileSize() {
@@ -648,7 +561,7 @@ function handlePenEraser(mBtn: boolean, symSet: (x: number, y: number, col: numb
             st.sprLastPenX >= 0 &&
             (st.sprLastPenX !== st.sprHoverX || st.sprLastPenY !== st.sprHoverY)
         ) {
-            bresenhamLine(st.sprLastPenX, st.sprLastPenY, st.sprHoverX, st.sprHoverY, (px, py) => {
+            plotLine(st.sprLastPenX, st.sprLastPenY, st.sprHoverX, st.sprHoverY, (px, py) => {
                 symSet(px, py, newCol);
             });
         } else {
@@ -711,9 +624,8 @@ function handleRect(
                 st.sprRectAnchor.y,
                 st.sprHoverX,
                 st.sprHoverY,
-                ink,
                 st.sprFilled,
-                symSet,
+                (px, py) => symSet(px, py, ink),
             );
             sprCommit();
         } else {
@@ -736,7 +648,7 @@ function handleLine(
     }
     if (!mBtn && st.sprLineAnchor) {
         if (st.sprHoverX >= 0) {
-            bresenhamLine(
+            plotLine(
                 st.sprLineAnchor.x,
                 st.sprLineAnchor.y,
                 st.sprHoverX,
@@ -771,8 +683,7 @@ function handleCircle(
             const cdx = st.sprHoverX - st.sprCircAnchor.x;
             const cdy = st.sprHoverY - st.sprCircAnchor.y;
             const r = Math.round(Math.sqrt(cdx * cdx + cdy * cdy));
-            const circFn = st.sprFilled ? midpointCircleFill : midpointCircle;
-            circFn(st.sprCircAnchor.x, st.sprCircAnchor.y, r, (px, py) => {
+            plotCircle(st.sprCircAnchor.x, st.sprCircAnchor.y, r, st.sprFilled, (px, py) => {
                 if (px >= 0 && px < cw && py >= 0 && py < ch) {
                     symSet(px, py, ink);
                 }
@@ -1312,28 +1223,6 @@ function floodFill(
         if (px < tileW - 1) stack.push(px + 1 + py * tileW);
         if (py > 0) stack.push(px + (py - 1) * tileW);
         if (py < tileH - 1) stack.push(px + (py + 1) * tileW);
-    }
-}
-
-// ── Rectangle outline helper ──
-function plotRect(
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    col: number,
-    filled: boolean,
-    plotFn: (x: number, y: number, col: number) => void,
-) {
-    const rx0 = Math.min(x0, x1);
-    const ry0 = Math.min(y0, y1);
-    const rx1 = Math.max(x0, x1);
-    const ry1 = Math.max(y0, y1);
-    for (let py = ry0; py <= ry1; py++) {
-        for (let px = rx0; px <= rx1; px++) {
-            if (!filled && px !== rx0 && px !== rx1 && py !== ry0 && py !== ry1) continue;
-            plotFn(px, py, col);
-        }
     }
 }
 

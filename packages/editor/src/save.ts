@@ -12,11 +12,11 @@
 
 import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
-import { CartFile, cartBroken, cartFilesChanged, cartFilesIn } from './cart_files.js';
+import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
-import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_MUSIC } from './config.js';
+import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_GAME, TAB_NAMES } from './config.js';
 import { status } from './helpers.js';
 import { lastEditOf, pushAsset } from './live.js';
 import { lineEnding, loadFileState, saveOpenFile, storeFileState, textHash } from './buffer.js';
@@ -30,6 +30,15 @@ import {
 } from './sprite_editor.js';
 import { currentLevelFile, engineLevelName, resetLevelFiles, setLevelFile } from './levels.js';
 import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
+import {
+    fontClash,
+    isFontFile,
+    listFonts,
+    reloadFont,
+    saveFontToDisk,
+    settleFont,
+} from './font_data.js';
+import { TRY_MAX } from './font_panes.js';
 import { clearSfxHistory, loadSfxFromDisk, saveSfxToDisk } from './sfx_data.js';
 import { clearSongHistory, loadMusFromDisk, saveMusToDisk } from './music_data.js';
 import { GAME_SCALES } from './game.js';
@@ -45,19 +54,22 @@ export const AUTOSAVE_DELAY = 0.5;
 /** The editor's settings for this project; .dithr/ is never shared. */
 export const PREFS_FILE = '.dithr/editor.json';
 
-/** The assets the editor saves, one file each. */
-type SaveKind = 'palette' | 'sheet' | 'flags' | 'map' | 'sfx' | 'music';
+/** The assets the editor saves, one file each: of the maps and the fonts, the one shown. */
+type SaveKind = 'palette' | 'font' | 'sheet' | 'flags' | 'map' | 'sfx' | 'music';
 
-const KINDS: SaveKind[] = ['palette', 'sheet', 'flags', 'map', 'sfx', 'music'];
+const KINDS: SaveKind[] = ['palette', 'font', 'sheet', 'flags', 'map', 'sfx', 'music'];
 
+/** The file of an asset; '' when no font is chosen. */
 function fileOf(kind: SaveKind): string {
-    return files[kind];
+    return kind === 'font' ? st.fontPath : files[kind];
 }
 
 function isDirty(kind: SaveKind): boolean {
     switch (kind) {
         case 'palette':
             return st.palDirty;
+        case 'font':
+            return st.fontDirty;
         case 'sheet':
             return st.sprDirty;
         case 'flags':
@@ -73,6 +85,7 @@ function isDirty(kind: SaveKind): boolean {
 
 function setClean(kind: SaveKind): void {
     if (kind === 'palette') st.palDirty = false;
+    else if (kind === 'font') st.fontDirty = false;
     else if (kind === 'sheet') st.sprDirty = false;
     else if (kind === 'flags') st.flagsDirty = false;
     else if (kind === 'map') st.mapDirty = false;
@@ -85,6 +98,7 @@ function saveKind(kind: SaveKind, quiet: boolean, path?: string): boolean {
     if (kind === 'map') return saveMapToDisk(quiet, path);
     path ??= fileOf(kind);
     if (kind === 'palette') return savePaletteToDisk(quiet, path);
+    if (kind === 'font') return saveFontToDisk(quiet, path);
     if (kind === 'sheet') return saveSheetToDisk(quiet, path);
     if (kind === 'flags') return saveFlagsToDisk(quiet, path);
     if (kind === 'sfx') return saveSfxToDisk(quiet, path);
@@ -104,6 +118,7 @@ function inSaveOrder(kinds: SaveKind[]): SaveKind[] {
 /** When autosave first saw each asset with unsaved edits, for edits not pushed. */
 const dirtySince: Record<SaveKind, number | null> = {
     palette: null,
+    font: null,
     sheet: null,
     flags: null,
     map: null,
@@ -132,12 +147,13 @@ function waiting(kind: SaveKind): boolean {
 
 /**
  * Whether the editor's unsaved edits of an asset are to the file at a path. The
- * map editor holds one level, so edits to it are to that level's file only.
+ * map editor holds one level, so edits to it are to that level's file only; and
+ * of the fonts only the one shown has any.
  */
 function holdsEdits(kind: SaveKind, path: string): boolean {
     if (!isDirty(kind)) return false;
-    if (kind !== 'map') return true;
-    const own = currentLevelFile();
+    if (kind !== 'map' && kind !== 'font') return true;
+    const own = kind === 'map' ? currentLevelFile() : st.fontPath;
     return own !== null && isFileAt(own, path);
 }
 
@@ -300,13 +316,15 @@ export function saveAssets(quitting = false, missing = false): boolean {
     // A selection being moved is put down first, or it would be saved lifted
     settleSprites();
     settleMap();
+    settleFont();
     checkFiles(true);
     for (const kind of inSaveOrder(KINDS)) {
         if (!isDirty(kind)) {
-            // A cart may have no palette.hex: one is not made for it, nor a map file
-            // before there is a map
+            // A cart may have no palette.hex: one is not made for it, nor a font, nor a map
+            // file before there is a map
             const wanted =
                 kind !== 'palette' &&
+                kind !== 'font' &&
                 (kind !== 'map' || map.width() > 0) &&
                 !wasDeleted(ownFile(kind));
             if (missing && wanted && !fileExists(ownFile(kind)) && !saveKind(kind, true)) {
@@ -329,12 +347,17 @@ export function saveAssets(quitting = false, missing = false): boolean {
 
 // ─── The editor's settings ───────────────────────────────────────────────────
 
+/** The tabs by the numbers they had in the settings. */
+const OLD_TABS: Record<number, string> = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC'];
+
 let prefsSaved = '';
 
 function prefsJson(): string {
     return JSON.stringify({
         // The tab to open on next time; the game's shows nothing until it plays
-        tab: st.editTab,
+        tab: TAB_NAMES[st.editTab],
+        fontTry: st.fontTry,
+        fontTryScale: st.fontTryScale,
         gameScale: st.gameScale,
         panel: st.panelOpen,
         panelPage: st.panelPage,
@@ -360,10 +383,14 @@ export function loadPrefs(): void {
     if (!raw) return;
     try {
         const prefs = JSON.parse(raw);
-        if (Number.isInteger(prefs.tab) && prefs.tab >= 0 && prefs.tab <= TAB_MUSIC) {
-            st.activeTab = prefs.tab;
-            st.editTab = prefs.tab;
+        // Kept as a number before there was a FONT tab
+        const tab = TAB_NAMES.indexOf(OLD_TABS[prefs.tab] ?? prefs.tab);
+        if (tab >= 0 && tab !== TAB_GAME) {
+            st.activeTab = tab;
+            st.editTab = tab;
         }
+        if (typeof prefs.fontTry === 'string') st.fontTry = prefs.fontTry.slice(0, TRY_MAX);
+        if ([1, 2, 3].includes(prefs.fontTryScale)) st.fontTryScale = prefs.fontTryScale;
         if (GAME_SCALES.includes(prefs.gameScale)) st.gameScale = prefs.gameScale;
         if (typeof prefs.panel === 'boolean') st.panelOpen = prefs.panel;
         if (prefs.panelPage === 0 || prefs.panelPage === 1) st.panelPage = prefs.panelPage;
@@ -438,9 +465,10 @@ export function savePrefs(): void {
 
 // ─── Files changed on disk ───────────────────────────────────────────────────
 
-/** The asset a project file holds, if it is one: any of the project's map files is a level. */
+/** The asset a project file holds, if it is one: any of its maps is, and any of its fonts. */
 function assetOf(path: string): SaveKind | null {
     if (files.maps.some((mapPath) => isFileAt(mapPath, path))) return 'map';
+    if (isFontFile(path)) return 'font';
     return KINDS.find((kind) => isFileAt(fileOf(kind), path)) ?? null;
 }
 
@@ -460,6 +488,8 @@ function loadKind(kind: SaveKind, text: string, path: string): boolean {
     switch (kind) {
         case 'palette':
             return loadPaletteText(text);
+        case 'font':
+            return reloadFont(path, text);
         case 'sheet':
             // The engine reads it as it did at the start: a PNG, or a .hex file, which is of the
             // size cart.json gives when it is all on one line, whatever size the sheet is now
@@ -516,6 +546,7 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if (text === undefined) {
         // Nothing is left to save over
         clearUnloaded(path);
+        if (kind === 'font') reloadFont(path, undefined);
         status(`${path} was removed`);
         return false;
     }
@@ -533,9 +564,11 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     else if (kind === 'map' && normalPath(currentLevelFile() ?? '') === path) clearMapHistory();
     else if (kind === 'sfx') clearSfxHistory();
     else if (kind === 'music') clearSongHistory();
-    if (kind !== 'music') pushAsset(kind);
-    // The edits of a level other than the one reloaded are still to be saved
-    if (kind !== 'map' || holdsEdits(kind, path) || !isDirty(kind)) setClean(kind);
+    // (syncMusic pushes the music, and a font is pushed as it is read)
+    if (kind !== 'music' && kind !== 'font') pushAsset(kind);
+    // The edits of a level or a font other than the one reloaded are still to be saved
+    if ((kind !== 'map' && kind !== 'font') || holdsEdits(kind, path) || !isDirty(kind))
+        setClean(kind);
     st.invalidateCaches();
     status(`Loaded ${path} again: it changed on disk`);
     // A PNG sheet is quantised to the palette: load it again with the new colours,
@@ -544,45 +577,14 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
         pushAsset('sheet');
     }
     if (kind === 'sheet') checkSheetColors();
+    const clash = kind === 'font' ? fontClash(path) : '';
+    if (clash)
+        status(`The game does not get ${path}: ${clash[0].toLowerCase()}${clash.slice(1)}`, 8);
     return true;
 }
 
-/** The fonts' files as cart.json listed them when they were last loaded. */
-let fontsLoaded = '';
-
-/**
- * Load the project's fonts again when a project file at path has changed, if
- * it is one of them or cart.json, which lists them. A file with an error in it
- * leaves the font as it was, and a game that is playing keeps one whose file is
- * removed.
- */
-function reloadFonts(path: string): void {
-    const isFont = files.fonts.some((font) => isFileAt(font, path));
-    const isCart = normalPath(path) === 'cart.json';
-    const listed = JSON.stringify(files.fonts);
-
-    if (!isFont && !isCart) return;
-    if (cartBroken() || readText('cart.json') === undefined) {
-        // The fonts are not known until it is there and right, and are loaded then
-        fontsLoaded = '';
-        return;
-    }
-    if (!isFont && listed === fontsLoaded) return;
-    fontsLoaded = listed;
-    const failed = dev.loadFonts(files.fonts);
-    if (isFont && !fileExists(path)) {
-        status(`${path} was removed`);
-        return;
-    }
-    pushAsset('font');
-    // One that is not there is in PROBLEMS; others are not what has changed
-    const wrong = failed.filter((font) => (isFont ? isFileAt(font, path) : fileExists(font)));
-    if (wrong.length > 0) status(`Could not load ${wrong.join(', ')}: fix it to use the font`, 8);
-    else if (isFont) status(`Loaded ${path} again: it changed on disk`);
-}
-
-/** Load open code file idx again, as it is on disk. */
-function reloadCode(idx: number): void {
+/** Load open code file idx again, as it is on disk. `quiet` says nothing of it. */
+function reloadCode(idx: number, quiet = false): void {
     const path = st.openFiles[idx].path;
     const text = readText(path);
     if (text === undefined) {
@@ -604,7 +606,19 @@ function reloadCode(idx: number): void {
     f.cy = Math.min(f.cy, buf.length - 1);
     f.cx = Math.min(f.cx, buf[f.cy].length);
     if (idx === st.fileIdx) loadFileState(idx);
-    status(`Loaded ${path} again: it changed on disk`);
+    if (!quiet) status(`Loaded ${path} again: it changed on disk`);
+}
+
+/**
+ * The project file at a path has other text now: the code tab takes it in if it
+ * has the file open, or the person is asked about the edits made to it there.
+ */
+export function codeFollows(path: string, quiet = false): void {
+    const idx = openFileIndex(path);
+
+    if (idx < 0) return;
+    if (!codeDirty(idx)) reloadCode(idx, quiet);
+    else if (!hasConflict(path)) conflicts.push(normalPath(path));
 }
 
 /** Take in a project file changed on disk. */
@@ -618,15 +632,13 @@ function onFileChanged(path: string): void {
     }
     if (conflicts.includes(path)) return;
     const kind = assetOf(path);
-    if (kind) {
-        if (holdsEdits(kind, path)) conflicts.push(path);
-        else reloadAsset(kind, path);
+    if (kind && holdsEdits(kind, path)) {
+        conflicts.push(path);
         return;
     }
-    const idx = openFileIndex(path);
-    if (idx < 0) return;
-    if (codeDirty(idx)) conflicts.push(path);
-    else reloadCode(idx);
+    codeFollows(path);
+    // After the code tab has it: what is said of an asset is said last
+    if (kind) reloadAsset(kind, path);
 }
 
 /** Take in project files changed on disk. */
@@ -638,9 +650,9 @@ function onFilesChanged(paths: string[]): void {
     }
     for (const path of paths) {
         onFileChanged(path);
-        // After the code tab has it too: what is said of a font is said last
-        reloadFonts(path);
     }
+    // Once the fonts' files are taken in: one that is not listed any more may have changed too
+    if (paths.some((path) => normalPath(path) === 'cart.json')) listFonts();
 }
 
 /**
@@ -652,7 +664,7 @@ function onFilesChanged(paths: string[]): void {
 export function codeSaved(path: string): void {
     const kind = assetOf(path);
     if (!kind) {
-        if (typeof dev !== 'undefined') reloadFonts(path);
+        if (typeof dev !== 'undefined' && normalPath(path) === 'cart.json') listFonts();
         return;
     }
     if (!holdsEdits(kind, path)) reloadAsset(kind, path);
@@ -667,15 +679,16 @@ export function codeSaved(path: string): void {
 export function whenDeleted(path: string): () => void {
     const kind = assetOf(path);
     const edited = kind !== null && holdsEdits(kind, path);
-    const named = [...files.maps, ...KINDS.map(fileOf)].filter((own) => isFileAt(own, path));
-    const isFont = files.fonts.some((font) => isFileAt(font, path));
+    const named = [...files.maps, ...files.fonts, ...KINDS.map(fileOf)].filter((own) =>
+        isFileAt(own, path),
+    );
 
     return () => {
         clearUnloaded(path);
         for (const own of named) deleted.add(normalPath(own));
         if (kind && edited) setClean(kind);
         // The next game played does not have it, nor does an export
-        if (isFont) dev.loadFonts(files.fonts);
+        if (kind === 'font') reloadFont(path, undefined);
     };
 }
 
@@ -714,7 +727,7 @@ function answer(load: boolean): void {
     const path = conflicts.shift();
     if (path === undefined) return;
     const kind = assetOf(path);
-    const idx = kind ? -1 : openFileIndex(path);
+    const idx = openFileIndex(path);
     const offered = keptOffers.get(normalPath(path));
     if (offered !== undefined) {
         keptOffers.delete(normalPath(path));
@@ -737,15 +750,18 @@ function answer(load: boolean): void {
     if (load) {
         // An asset that could not be loaded keeps the editor's version, which is not
         // saved over the file while it does not load
+        if (idx >= 0) reloadCode(idx);
         if (kind) reloadAsset(kind, path);
-        else if (idx >= 0) reloadCode(idx);
+        // cart.json may have dropped the font meanwhile
+        if (kind === 'font') listFonts();
         return;
     }
     // The editor's version: an asset is written now, code at the next Ctrl+S.
     // Asked for by name, it is written even over a file that had not loaded
-    if (kind) {
+    if (kind && holdsEdits(kind, path)) {
         clearUnloaded(path);
         saveKind(kind, false);
+        if (kind === 'font') listFonts();
     } else status(`Kept your edits to ${path}: Ctrl+S writes them`);
 }
 

@@ -31,6 +31,7 @@ import { HIDDEN, MAX_DEPTH, pickRow, projectFiles, projectFolders } from './file
 import { status } from './helpers.js';
 import { setPath, setStartMap } from './json_edit.js';
 import { resetLevelFiles } from './levels.js';
+import { moveFonts } from './font_data.js';
 import { files, loadProjectFiles } from './project.js';
 import {
     assetDirty,
@@ -249,6 +250,9 @@ export function askDelete(path: string, isDir = false): void {
     if (own.some((file) => file.what === 'a map')) {
         parts.push('The MAP tab takes a map out of the cart.');
     }
+    if (own.some((file) => file.what === 'a font')) {
+        parts.push('The FONT tab takes a font out of the cart.');
+    }
     if (cartBroken()) parts.push('cart.json has an error in it: the cart may use this.');
     if (inside.length > 0) parts.push('It cannot be brought back.');
     if (edited > 0 && !isDir) parts.push('Its edits that are not saved go with it.');
@@ -439,8 +443,11 @@ function relocate(path: string, isDir: boolean, to: string): string {
             status(`cart.json could not be written, and ${path} is now ${to}`, 8);
             return 'cart.json could not be written';
         }
+        // The list has the same fonts as before, some of them by another path
+        const fontsWas = files.fonts;
         loadProjectFiles();
         resetLevelFiles();
+        moveFonts((font) => files.fonts[fontsWas.indexOf(font)] ?? font);
     }
     // The kept edits go with their files: all by way of other names, as one may have the
     // name that another is to get
@@ -520,11 +527,8 @@ function confirmName(ask: NameOp): string {
         status(`Made the folder ${path}`);
         return '';
     }
-    // The tabs make these, with something in them. No tab makes a font yet
-    const own = ['web', 'fonts'];
-    const asset = cartFilesAt(path, false).find(
-        (file) => file.at !== null && !own.includes(String(file.at[0])),
-    );
+    // The tabs make these, with something in them
+    const asset = cartFilesAt(path, false).find((file) => file.at !== null && file.at[0] !== 'web');
     if (asset) return `${name} is ${asset.what}: its tab makes it`;
     const owner = keptOwner(path, keptCopies());
     if (owner) return keptError(owner);

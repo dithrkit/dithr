@@ -5,6 +5,7 @@ import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import {
     TAB_CODE,
+    TAB_FONT,
     TAB_SPRITES,
     TAB_MAP,
     TAB_SFX,
@@ -70,6 +71,8 @@ import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { showLoaded } from './map_files.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
+import { listFonts } from './font_data.js';
+import { drawFontEditor, leaveFonts, updateFontEditor } from './font_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
 import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
 import { followSfx } from './sfx_play.js';
@@ -211,6 +214,7 @@ function initEditor(): void {
         }
         const flags = readText(files.flags);
         if (flags?.trim() && !gfx.flagsLoad(flags)) notLoaded(files.flags);
+        listFonts();
         loadSfxFromDisk();
         loadMusFromDisk();
         if (map.width() === 0) {
@@ -274,6 +278,10 @@ export function _save() {
         mapGhostLayers: st.mapGhostLayers,
         mapLayerVis: st.mapLayerVis,
         mapMinimap: st.mapMinimap,
+        fontPath: st.fontPath,
+        fontChar: st.fontChar,
+        fontStyle: st.fontStyle,
+        fontTool: st.fontTool,
         sfxSel: st.sfxSel,
         sfxNote: st.sfxNote,
         sfxField: st.sfxField,
@@ -364,6 +372,10 @@ export function _restore(s: any): void {
     st.mapGhostLayers = s.mapGhostLayers || false;
     st.mapLayerVis = s.mapLayerVis || [];
     st.mapMinimap = s.mapMinimap !== undefined ? s.mapMinimap : true;
+    st.fontPath = s.fontPath || '';
+    st.fontChar = s.fontChar || 'A';
+    st.fontStyle = s.fontStyle || 0;
+    st.fontTool = s.fontTool || 0;
     st.sfxSel = s.sfxSel || 0;
     st.sfxNote = s.sfxNote || 0;
     st.sfxField = s.sfxField || 0;
@@ -414,6 +426,7 @@ function updateEditor(dt: number): void {
     if (st.activeTab !== shownTab) {
         if (shownTab === TAB_SPRITES) leaveSprites();
         else if (shownTab === TAB_MAP) settleMap();
+        else if (shownTab === TAB_FONT) leaveFonts();
         closeSheetView();
         // The tree of files is read again when its tab is shown
         if (st.activeTab === TAB_CODE) filesChanged();
@@ -490,7 +503,7 @@ function updateEditor(dt: number): void {
     // The next problem and the one before, from every tab (F8, Shift+F8)
     if (updateProblemKeys()) return;
 
-    // Tab switching (Ctrl+1 to 6) — handled once here for all tabs
+    // Tab switching (Ctrl+1 to 7) — handled once here for all tabs
     if (handleTabSwitch()) {
         mouse.show(); // restore cursor when leaving sprite editor
         return;
@@ -528,6 +541,10 @@ function updateEditor(dt: number): void {
         return; // block all input while help is shown
     }
 
+    if (st.activeTab === TAB_FONT) {
+        updateFontEditor();
+        return;
+    }
     if (st.activeTab === TAB_SPRITES) {
         updateSpriteEditor(dt);
         return;
@@ -580,6 +597,8 @@ function drawTabScreen(): void {
     kit.cover(st.helpOverlay || escTaken);
     if (st.activeTab === TAB_GAME) {
         drawGameTab(covered);
+    } else if (st.activeTab === TAB_FONT) {
+        drawFontEditor(off);
     } else if (st.activeTab === TAB_SPRITES) {
         drawSpriteEditor(off);
     } else if (st.activeTab === TAB_MAP) {

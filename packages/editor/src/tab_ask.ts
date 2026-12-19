@@ -117,15 +117,39 @@ export function dropTabAsk(): void {
     if (open && !('draw' in open) && !('form' in open && open.form.numeric)) endAsk();
 }
 
-/** Ask for a name; `run` does it and says what stopped it, or ''. */
+/**
+ * Ask for a name, as the button `go` says; `run` does it and says what stopped
+ * it, or ''.
+ */
 export function askName(
     title: string,
     name: string,
     max: number,
     run: (name: string) => string,
+    go = 'RENAME',
 ): void {
+    openAsk({ form: { title, go, name, max, note: '', error: '', start: true, run } });
+}
+
+/**
+ * Ask for one character; `run` takes it and says what stopped it, or ''. Enter
+ * with none typed closes the pop-up.
+ */
+export function askChar(title: string, go: string, run: (char: string) => string): void {
+    const take = (char: string): string => (char === '' ? '' : run(char));
+
     openAsk({
-        form: { title, go: 'RENAME', name, max, note: '', error: '', start: true, run },
+        form: {
+            title,
+            go,
+            label: 'Letter',
+            name: '',
+            max: 1,
+            note: 'Type it, then Enter',
+            error: '',
+            start: true,
+            run: take,
+        },
     });
 }
 
@@ -307,8 +331,11 @@ function drawForm(form: FormAsk): void {
                 invalid: form.error !== '',
                 keepKeys: true,
             });
-            if (field.changed) form.error = '';
-            form.name = field.text;
+            // The key that opened the pop-up may have typed its letter in the same frame
+            if (!form.start) {
+                if (field.changed) form.error = '';
+                form.name = field.text;
+            }
             if (field.cancelled) quit = true;
             if (form.size) {
                 const { size, rooms } = form;
