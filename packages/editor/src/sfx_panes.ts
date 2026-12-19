@@ -9,10 +9,10 @@ import { MOD_NAME } from './helpers.js';
 import { GAP, paneRow } from './pane_layout.js';
 import { NUM_SFX, SFX_NAME_MAX, sfxNames, sfxNumber } from './sfx_data.js';
 import { PIANO_H } from './sfx_layout.js';
-import { NUM_NOTES, OCT_MAX, SPEED_MAX, commonField, hasLoop, playLength } from './sfx_notes.js';
+import { NUM_NOTES, OCT_MAX, SPEED_MAX, commonField, hasLoop } from './sfx_notes.js';
 import type { NoteField, SfxData } from './sfx_notes.js';
 import { hearIn } from './sfx_play.js';
-import { FX_MARKS, LOOP_MARK, WAVE_COLORS, selectedNotes } from './sfx_view.js';
+import { FX_MARKS, WAVE_COLORS, drawLength, selectedNotes } from './sfx_view.js';
 import { MUSIC_MARK } from './sounds_list.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
@@ -358,23 +358,15 @@ export function drawSoundPane(
     });
     if (speed.changed) ask.speed = speed.value;
     const loops = hasLoop(data);
-    let lengthX = speedAt.x + kit.stepperW(2) + kit.size.group;
-    if (loops) {
-        kit.drawRuns(LOOP_MARK, lengthX, speedAt.y + 3, kit.theme.textDim);
-        lengthX += 10;
-    }
-    kit.label(
-        { x: lengthX, y: speedAt.y, w: body.x + body.w - lengthX, h: high },
-        `${playLength(data).toFixed(1)} s`,
-        { kind: 'dim' },
-    );
+    const lengthX = speedAt.x + kit.stepperW(2) + kit.size.group;
+    drawLength({ x: lengthX, y: speedAt.y, w: body.x + body.w - lengthX, h: high }, data);
 
     const loopAt = row('Loop');
     const onOff = kit.choice('sfxLoop', loopAt, ['ON', 'OFF'], loops ? 0 : 1, {
         name: 'Loop',
         key: `${MOD_NAME}+L`,
         does: 'The loop starts at the cursor',
-        tip: 'Go round and round a part of the sound',
+        tip: 'Go round and round a part of the sound. What is before it plays once',
         disabled,
     });
     if (onOff.changed) {
