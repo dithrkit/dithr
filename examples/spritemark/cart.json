@@ -2,7 +2,7 @@
   "title": "Spritemark",
   "author": "dithr",
   "version": "1.0.0",
-  "description": "Bunnymark-style sprite benchmark using Kenney 1-bit platformer characters",
+  "description": "Bunnymark-style sprite benchmark",
   "display": {
     "palette": "palette.hex",
     "width": 320,

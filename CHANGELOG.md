@@ -29,6 +29,7 @@
 
 ### Changed
 
+- The `spritemark` example draws dithr's own sprites in place of Kenney's.
 - **Breaking:** `flags.hex` has four digits for each sprite, up from two, and so
   does `gfx.flagsData`. A file with two still loads, as flags 0 to 7, and the
   editor writes it with four the next time it saves the flags. Earlier versions
