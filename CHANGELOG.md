@@ -59,6 +59,9 @@
   low 8, so a mask over 255 now sets flags it used not to.
 - `synth.set` takes a `waveform` up to 15 for a cart's own waves. It used to read a
   number over 7 as 7.
+- SONG in the Music tab no longer marks patterns that repeat a name in yellow, as a
+  song often has several called `chorus`. PATTERN still says which of them
+  `mus.play` plays.
 
 ### Fixed
 

@@ -1042,6 +1042,39 @@ static void test_name_clash(void)
     DTR_PASS();
 }
 
+// A song has its chorus more than once: SONG does not warn of a name it has again, and
+// PATTERN says it of the pattern that is chosen. SOUNDS does warn, as two sounds are meant apart
+static void test_song_repeats_a_name(void)
+{
+    dtr_console_t *con  = prv_open();
+    int            warn = 13; // warning in the editor's uikit/theme.ts (UI_YELLOW)
+    int            before;
+
+    (void)prv_js(con, "musNames[1] = 'cave'; musNames[2] = 'cove'; st.musSel = 5; 0");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    before = prv_count_colour(con, warn);
+    (void)prv_js(con, "musNames[2] = 'cave'; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "soundNames.nameClash('music', 2).hidden"), "true");
+    DTR_ASSERT_EQ_INT(prv_count_colour(con, warn), before);
+    (void)prv_js(con, "st.musSel = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_count_colour(con, warn) > before);
+
+    (void)prv_js(con,
+                 "sfxData.sfxNames[2] = 'cave'; sfxData.sfxNames[7] = 'cove'; st.sfxSel = 4; 0");
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    before = prv_count_colour(con, warn);
+    (void)prv_js(con, "sfxData.sfxNames[7] = 'cave'; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_count_colour(con, warn) > before);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A sound and a pattern have names of 31 characters at most, cut where they do not fit: the
 // whole of one is then its tip
 static void test_long_sound_names(void)
@@ -14390,6 +14423,7 @@ int main(void)
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
     DTR_RUN_TEST(test_name_clash);
+    DTR_RUN_TEST(test_song_repeats_a_name);
     DTR_RUN_TEST(test_long_sound_names);
     DTR_RUN_TEST(test_prompt_caret);
     DTR_RUN_TEST(test_music_rename);

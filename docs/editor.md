@@ -219,7 +219,8 @@ SOUNDS.
 Music is made of the sounds you have: a pattern plays up to four of them at the
 same time, one on each channel, and a song is patterns one after another. A cart has 128 patterns.
 `mus.play(0)` plays from pattern 0, and `mus.play("theme")` from the one that
-PATTERN names `theme`.
+PATTERN names `theme`. When several have the same name, as the choruses of a song
+may, it plays from the one with the lowest number.
 
 - **Choose a sound in SOUNDS**, then click a cell of SONG or a lane to put it
   in. The right button takes it out.

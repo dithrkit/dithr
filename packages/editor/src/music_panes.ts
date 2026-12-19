@@ -75,7 +75,8 @@ function drawPatternRow(row: number, at: DithrRect, chosen: boolean, grid: SongG
         col: numberCol,
     });
     kit.label({ x: nameX, y: at.y, w: grid.cells.x - nameX - 2, h: at.h }, musNames[row], {
-        col: chosen ? onText : nameClash('music', row)?.hidden ? kit.theme.warning : undefined,
+        // A name more than once is no warning here, as a song has its chorus again: PATTERN tells
+        col: chosen ? onText : undefined,
     });
     pattern.ch.forEach((sound, channel) => {
         const cell = { x: grid.cells.x + channel * CELL_W, y: at.y, w: CELL_W, h: at.h };
