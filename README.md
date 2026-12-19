@@ -291,8 +291,8 @@ ctest --output-on-failure
 
 ## License
 
-dithr's code, fonts, templates and other examples are under the [MIT License](LICENSE).
-Lamplighter's art, map, sounds and music, and dithr's logo and cartridge design, have
-their own terms: see
+dithr's code, fonts and templates are under the [MIT License](LICENSE). The examples' art
+and sound are under CC BY 4.0: use them for anything, with credit. dithr's logo and
+cartridge design have their own terms: see
 [ASSETS-LICENSE.md](https://github.com/dithrkit/dithr/blob/main/ASSETS-LICENSE.md).
 The games you make with dithr are yours.
