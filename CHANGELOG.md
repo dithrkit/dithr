@@ -9,6 +9,11 @@
 - **Flag names.** NAMES… in the Sprites tab names the flags, and the editor shows
   a flag with its name wherever it shows one. The names are kept in `cart.json`,
   as `sprites.flagNames`. Code uses the numbers.
+- **Carts as pictures.** `dithrkit export --png` writes `<title>.dithr.png`: a
+  picture of a cartridge with the title and the author on its label, and the whole
+  game inside. The player runs it and `dithrkit unpack` opens it, like any cart
+  file. Share it as a file: many sites and chat programs save pictures again, which
+  removes the game, and the player then says so.
 
 ### Changed
 

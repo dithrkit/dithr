@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const { writeZip } = require("../lib/cart-writer.js");
+const { drawCartridge } = require("../lib/cartridge.js");
 const { version: SDK_VERSION } = require("../package.json");
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
@@ -126,6 +127,41 @@ test("unpack writes into a named folder that is new or empty", (t) => {
     result = run(work, "unpack", "game.dithr", "game.dithr");
     assert.equal(result.status, 1);
     assert.match(result.stderr, /is not empty/);
+});
+
+test("unpack opens a cart in a picture, and says when a picture has none", (t) => {
+    const project = makeCart(t, PROJECT);
+    let result = run(project, "export", "--png", "--source");
+    assert.equal(result.status, 0, result.stderr);
+    const made = path.join(project, "build", "round-trip-source.dithr.png");
+
+    const work = tempDir(t, "dithr-unpack-png-");
+    result = run(work, "unpack", made);
+    assert.equal(result.status, 0, result.stderr);
+    const unpacked = path.join(work, "round-trip-source", "src", "main.ts");
+    assert.equal(fs.readFileSync(unpacked, "utf-8"), PROJECT["src/main.ts"]);
+
+    // As a browser names a second download, and as a person may name it
+    for (const [name, folder] of [
+        ["again.dithr (1).png", "again"],
+        ["my-game-1.5.png", "my-game-1.5"],
+    ]) {
+        fs.copyFileSync(made, path.join(work, name));
+        result = run(work, "unpack", name);
+        assert.equal(result.status, 0, result.stderr);
+        assert.ok(fs.existsSync(path.join(work, folder, "cart.json")), folder);
+    }
+    result = run(work, "dev", "my-game-1.5.png");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /dithrkit unpack my-game-1\.5\.png/);
+
+    // As a site leaves it that saves pictures again: the picture, and no cart
+    const bare = path.join(work, "bare.png");
+    fs.writeFileSync(bare, drawCartridge({ title: "Round Trip" }));
+    result = run(work, "unpack", bare);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /The picture has no cart in it/);
+    assert.ok(!fs.existsSync(path.join(work, "bare")));
 });
 
 test("unpack refuses carts without their source, newer formats and broken files, writing nothing", (t) => {

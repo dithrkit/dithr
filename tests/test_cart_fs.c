@@ -219,6 +219,23 @@ static void test_png_from_memory(void)
 
 #define TEST_FIND "test_cart_fs_find/"
 
+static void test_is_cart_file(void)
+{
+    DTR_ASSERT(dtr_cart_fs_is_cart_file("game.dithr"));
+    DTR_ASSERT(dtr_cart_fs_is_cart_file("carts/My Game.DITHR"));
+    // A picture with the cart in it, also one renamed by a browser or a person
+    DTR_ASSERT(dtr_cart_fs_is_cart_file("game.dithr.png"));
+    DTR_ASSERT(dtr_cart_fs_is_cart_file("game.dithr (1).PNG"));
+    DTR_ASSERT(dtr_cart_fs_is_cart_file("game.png"));
+
+    DTR_ASSERT(!dtr_cart_fs_is_cart_file("cart.json"));
+    DTR_ASSERT(!dtr_cart_fs_is_cart_file("game.dithr.zip"));
+    DTR_ASSERT(!dtr_cart_fs_is_cart_file(".dithr"));
+    DTR_ASSERT(!dtr_cart_fs_is_cart_file(""));
+    DTR_ASSERT(!dtr_cart_fs_is_cart_file(NULL));
+    DTR_PASS();
+}
+
 static void test_find_cart_file(void)
 {
     char *found;
@@ -487,6 +504,7 @@ int main(void)
     DTR_RUN_TEST(test_load_code_folder);
     DTR_RUN_TEST(test_load_size_limit);
     DTR_RUN_TEST(test_png_from_memory);
+    DTR_RUN_TEST(test_is_cart_file);
     DTR_RUN_TEST(test_find_cart_file);
     DTR_RUN_TEST(test_absolute);
     DTR_RUN_TEST(test_write_ok);

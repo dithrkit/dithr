@@ -485,6 +485,10 @@ A cart file is the whole cart in one file, for sharing and running:
   cart file and names its largest files. The player doesn't check this.
 - **Something can come before the zip**, as a zip is read from its end. The
   offsets in it count from the start of the file.
+- **A cart can be in a picture.** `dithrkit export --png` writes
+  `game.dithr.png`: a PNG, which is read from its start, with the zip after it.
+  The player treats any file whose name ends in `.png` as a cart file, as
+  downloads get renamed, and says so when the picture has no cart in it.
 - **Names match exactly**, as on Linux and the web: `Sheet.png` doesn't name
   `sheet.png`.
 - **`cartFormat`** in its `cart.json` is the format version, a whole number. A

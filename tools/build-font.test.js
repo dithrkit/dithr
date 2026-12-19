@@ -5,7 +5,9 @@ const fs = require("node:fs");
 const test = require("node:test");
 
 const {
+    CARTRIDGE,
     HEADER,
+    buildCartridgeFont,
     buildHeader,
     checkBold,
     checkFixed,
@@ -37,6 +39,11 @@ function glyph(code, bbx, rows, advance = 5) {
 test("src/font.h is what the BDF files give", () => {
     const header = fs.readFileSync(HEADER, "utf8").replace(/\r\n/g, "\n");
     assert.ok(header === buildHeader(), "run node tools/build-font.js");
+});
+
+test("the SDK's cartridge fonts are what the BDF files give", () => {
+    const json = fs.readFileSync(CARTRIDGE, "utf8").replace(/\r\n/g, "\n");
+    assert.ok(json === buildCartridgeFont(), "run node tools/build-font.js");
 });
 
 test("reads a glyph that fills the cell", () => {

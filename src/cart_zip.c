@@ -399,6 +399,8 @@ dtr_cart_zip_t *dtr_cart_zip_open_mem(const void                  *data,
                                       char                        *why,
                                       size_t                       why_size)
 {
+    // What a PNG picture starts with
+    static const uint8_t  png[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
     const uint8_t        *bytes = (const uint8_t *)data;
     dtr_cart_zip_limits_t lim;
     dtr_cart_zip_t       *zip;
@@ -421,6 +423,13 @@ dtr_cart_zip_t *dtr_cart_zip_open_mem(const void                  *data,
     }
     eocd = prv_find_eocd(bytes, len);
     if (eocd < 0) {
+        if (len >= sizeof(png) && SDL_memcmp(bytes, png, sizeof(png)) == 0) {
+            prv_why(why,
+                    why_size,
+                    "The picture has no cart in it. Many sites and chat programs remove it "
+                    "when they save a picture again: get the original file",
+                    NULL);
+        }
         return NULL;
     }
     if (eocd >= 20 && prv_u32(bytes + eocd - 20) == ZIP_EOCD64_LOC) {

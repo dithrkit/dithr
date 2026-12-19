@@ -16,6 +16,7 @@ const test = require("node:test");
 
 const { readCartFile } = require("../lib/cart-reader.js");
 const { writeZip } = require("../lib/cart-writer.js");
+const { drawCartridge } = require("../lib/cartridge.js");
 const { deflated, rawZip } = require("./raw-zip.js");
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -161,10 +162,14 @@ function samples() {
     picture.writeUInt32LE(100 + good.readUInt32LE(good.length - 6), picture.length - 6);
     picture.writeUInt32LE(100, 100 + good.readUInt32LE(good.length - 6) + 42);
     add("something in front", picture);
+    const hello = [{ name: "a.txt", data: Buffer.from("hello") }];
+    add("after a cartridge picture", writeZip(hello, drawCartridge({ title: "Hello" })));
+    add("the SDK's picture", fs.readFileSync(`${FIXTURE}.png`));
     addDeflated(add);
 
     // Refused
     add("not a zip", Buffer.from("not a zip"));
+    add("a picture without a cart", drawCartridge({ title: "Hello" }));
     add("empty file", Buffer.alloc(0));
     add("truncated", good.subarray(0, good.length - 1));
     add(

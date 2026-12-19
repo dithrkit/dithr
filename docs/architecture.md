@@ -1027,7 +1027,7 @@ size limit, with no second copy to drift:
 - The data is zero-terminated and freed with `SDL_free`, as `SDL_LoadFile`'s
   is. Images are decoded from memory (`dtr_import_png_mem`).
 
-A cart run from a cart file (`.dithr`) has `cart->archive` set
+A cart run from a cart file (`.dithr`, or a `.png` with the cart after it) has `cart->archive` set
 (`cart_zip.h`): `dtr_cart_fs_load` then reads the entry the path names
 (`dtr_cart_fs_entry_name`), and writes are refused (`dtr_cart_fs_is_archive`).
 `cart_zip.c` reads the whole file into memory and checks every entry, its local
