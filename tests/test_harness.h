@@ -136,9 +136,19 @@
 // Test runner helpers — optional counter / summary
 // ------------------------------------------------------------------
 
-/** Declare a test counter (call once at the top of main). */
+/**
+ * A long suite can be built as several programs, each of which runs every
+ * DTR_TEST_PARTS-th test, from the DTR_TEST_PART-th on (counted from 1).
+ */
+#ifndef DTR_TEST_PARTS
+#define DTR_TEST_PARTS 1
+#define DTR_TEST_PART  1
+#endif
+
+/** Declare the test counters (call once at the top of main). */
 #define DTR_TEST_BEGIN(suite_name)                                                                 \
     int _dtr_test_count = 0;                                                                       \
+    int _dtr_test_seen  = 0;                                                                       \
     dtr_test_suppress_crash_dialog_();                                                             \
     printf("=== %s ===\n", (suite_name))
 
@@ -151,11 +161,13 @@ static inline void dtr_test_suppress_crash_dialog_(void)
 #endif
 }
 
-/** Run a single test function and bump the counter. */
+/** Run a single test function and bump the counter, if it is in this part. */
 #define DTR_RUN_TEST(fn)                                                                           \
     do {                                                                                           \
-        ++_dtr_test_count;                                                                         \
-        fn();                                                                                      \
+        if (_dtr_test_seen++ % DTR_TEST_PARTS == DTR_TEST_PART - 1) {                              \
+            ++_dtr_test_count;                                                                     \
+            fn();                                                                                  \
+        }                                                                                          \
     } while (0)
 
 /** Print a summary line and return 0 (tests abort on failure, so reaching       */
