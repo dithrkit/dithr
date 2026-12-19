@@ -149,6 +149,19 @@ Type the bracket of a call to the API, or a comma in one, and its arguments are
 shown over the line, with the one you are at lit. Esc puts them away. Ctrl+Space
 shows them for a call that is there already, where there is no name to list.
 
+![API HELP beside the code: what gfx.print does, its arguments, and the functions that go with it](editor/api-help.png)
+
+**API HELP**, at the right, explains dithr's functions. Put the caret on one, or
+between its brackets, and it says what the function does, what type each argument
+has, and what the fields of an object are. The argument you are at is lit. While a
+list of names is open it explains the one chosen there. Under the description are
+the functions that go with it, and every part of the API: click one to read about
+it. The search field looks through names and descriptions. The arrow at the top
+hides the column, and gives the code its room.
+
+Other editors show the same descriptions: they are in the types that come with the
+SDK.
+
 ![An error in the code, with its message](editor-redesign/code-errors.png)
 
 What the last build or type check found wrong has a wavy line under it, red for
