@@ -374,6 +374,7 @@ at runtime.
 | `tools/stage-cart.js`           | `node tools/stage-cart.js <cart-dir> <out>`    | Copy only a cart's runtime files into a staging folder (used by the WASM build)                                       |
 | `tools/changelog-notes.js`      | `node tools/changelog-notes.js <tag>`          | Print the `CHANGELOG.md` section of a release tag, for the release notes                                              |
 | `tools/build-font.js`           | `node tools/build-font.js [--check]`           | Write `src/font.h` and the SDK's cartridge fonts from the BDF files in `src/fonts`, or check them                     |
+| `tools/build-logo.js`           | `node tools/build-logo.js`                     | Write the logo's pictures in `docs/` from `packages/sdk/lib/logo.js`                                                  |
 | `tools/embed-page.js`           | (a module)                                     | The `/__embed` preview page the two WASM dev servers share                                                            |
 
 ### VS Code tasks

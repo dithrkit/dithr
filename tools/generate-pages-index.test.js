@@ -53,6 +53,12 @@ test("the selector lists every cart file by the title in its cart.json", (t) => 
     assert.match(html, /<title>Examples<\/title>/);
     assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
     assert.ok(fs.existsSync(path.join(dir, "dithr-web.js")));
+    // Under dithr's logo, and with its icon in the tab
+    assert.match(html, /<h1><img src="logo\.svg" alt="dithr"[^>]*>Examples<\/h1>/);
+    assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="icon\.svg" \/>/);
+    for (const name of ["logo.svg", "icon.svg"]) {
+        assert.match(fs.readFileSync(path.join(dir, name), "utf-8"), /^<svg .*<\/svg>\n$/);
+    }
 });
 
 test("the selector refuses a site it can't make a working page from", (t) => {

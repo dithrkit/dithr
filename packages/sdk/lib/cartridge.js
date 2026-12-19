@@ -1,5 +1,6 @@
 "use strict";
 
+const { LOGO } = require("./logo.js");
 const { encodePng } = require("./png.js");
 const FONTS = require("./cartridge-font.json");
 
@@ -100,10 +101,6 @@ function fitCount(font, text, width) {
     return text.length;
 }
 
-function textWidth(font, text) {
-    return [...text].reduce((sum, char) => sum + glyph(font, char).advance, 0);
-}
-
 /** The text, cut short with "..." when it is wider than `width`. */
 function fitText(font, text, width) {
     if (fitCount(font, text, width) === text.length) return text;
@@ -124,16 +121,19 @@ function drawText(canvas, font, text, x, y, colour) {
     }
 }
 
-/** The card itself: its edges, the lines round the art, its marks, and its contacts. */
+/** The card itself: its edges, the lines round the art, its lights, the logo, and its contacts. */
 function drawBody(canvas) {
     canvas.box(0, 0, WIDTH, HEIGHT, EDGE, 9);
     canvas.box(2, 2, WIDTH - 4, HEIGHT - 4, BODY, 8);
     canvas.box(ART.x, ART.y - 2, ART.w, ART.h + 4, LINE);
     LIGHTS.forEach((colour, i) => canvas.box(TEXT_X + i * 10, 17, 7, 9, colour));
 
-    const mark = "dithr";
-    const markX = WIDTH - TEXT_X - textWidth(FONTS.medium, mark);
-    drawText(canvas, FONTS.medium, mark, markX, 14, INK_SOFT);
+    const logoX = WIDTH - TEXT_X - LOGO[0].length;
+    LOGO.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+            if (row[x] === "#") canvas.set(logoX + x, 12 + y, LINE);
+        }
+    });
 
     canvas.box(ART.x, 270, ART.w, 24, SLOT);
     for (let x = 16; x < WIDTH - 16; x += 13) canvas.box(x, 272, 9, 22, CONTACT);

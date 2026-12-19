@@ -1,4 +1,9 @@
-# dithr (Game Toolkit)
+<h1>
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg" />
+        <img src="docs/logo-light.svg" alt="dithr" width="270" height="90" />
+    </picture>
+</h1>
 
 | Platform | Compiler / Toolchain   | Build                                                                                                                                                                                 | Notes                                      |
 | -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
