@@ -56,6 +56,7 @@ import { NUM_SFX, chooseSfx, settleSfx, sfxNumber } from './sfx_data.js';
 import { toggleSound } from './sfx_play.js';
 import { showTab } from './shell.js';
 import { drawSounds } from './sounds_list.js';
+import { tellClash } from './sound_names.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
 import * as kit from './uikit/index.js';
@@ -234,7 +235,10 @@ function doLane({ channel, what }: LaneAsk): void {
 
 /** Do what PATTERN asks. A name being typed is one step back. */
 function doPattern({ name, end, picked }: PatternAsk): void {
-    if (name !== undefined) strokeSong((song) => (song.names[st.musSel] = name));
+    if (name !== undefined) {
+        strokeSong((song) => (song.names[st.musSel] = name));
+        tellClash('music', st.musSel);
+    }
     if (end !== undefined) setEnd(end);
     if (picked === 'insert') insertHere();
     if (picked === 'duplicate') duplicate();

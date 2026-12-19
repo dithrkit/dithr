@@ -29,7 +29,8 @@
 - `sfx.play` and `mus.play` take a name, as well as a number:
   `sfx.play("jump")` plays the sound called `jump` on the editor's SFX tab, and
   `mus.play("theme")` plays from the pattern called `theme`. A name that nothing
-  has plays nothing and logs a warning. A new name reaches the game while it
+  has plays nothing and logs a warning. When two sounds have the same name, the
+  one with the lowest number plays, and the editor marks them. A new name reaches the game while it
   plays. **Breaking:** text used to be read as a number, so a game that passes
   `"3"` for sound 3 has to pass `3`.
 

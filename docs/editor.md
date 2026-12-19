@@ -173,7 +173,9 @@ you save.
 ![The SFX tab: the sounds, the notes of one, and the brush](editor/sfx.png)
 
 A cart has 64 sounds of 32 notes. `sfx.play(0)` plays sound 0, and with a name
-given in SOUND, `sfx.play("jump")` plays the one called `jump`.
+given in SOUND, `sfx.play("jump")` plays the one called `jump`. When two have the
+same name, the one with the lowest number plays, and the other is marked in
+SOUNDS.
 
 - **Draw the notes** with the mouse: higher is a higher pitch. **BRUSH** sets
   their wave, volume and effect. The right button clears a note, and Alt+click

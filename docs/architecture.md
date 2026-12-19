@@ -630,7 +630,8 @@ The editor's screen is its shell around the tab shown
   player; one pattern goes round and round through `dev.playPattern`,
   and `dev.musicTime` says how far the playhead is. `sound_names.ts` gives the
   engine the names of the sounds and the patterns, which `sfx.play` and
-  `mus.play` take; a name typed is known to the game at once.
+  `mus.play` take; a name typed is known to the game at once, and one that two
+  share is marked.
 
 Whatever lies over the editor is one of the kit's. While `questionOpen()` is
 true (`settings_screen.ts`) no tab is updated, and the pop-up takes its presses

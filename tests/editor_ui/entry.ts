@@ -37,6 +37,7 @@ import * as musLayout from "../../packages/editor/src/music_layout.js";
 import * as musSong from "../../packages/editor/src/music_song.js";
 import { files } from "../../packages/editor/src/project.js";
 import * as sfxData from "../../packages/editor/src/sfx_data.js";
+import * as soundNames from "../../packages/editor/src/sound_names.js";
 import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
 import * as sfxView from "../../packages/editor/src/sfx_view.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
@@ -131,6 +132,7 @@ Object.assign(globalThis, {
     musLayout,
     musSong,
     sfxData,
+    soundNames,
     sfxLayout,
     sfxView,
     uikit,
