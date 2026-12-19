@@ -11,6 +11,9 @@ can need a hand. Each is described in full below.
   them. Remove the notes before a loop to keep the old sound.
 - **Sounds by name.** `sfx.play("3")` and `mus.play("3")` look for a sound or a
   pattern called `3`. Pass the number: `sfx.play(3)`.
+- **Map functions.** `map.levels()` is now `map.list()`, and
+  `map.currentLevel()` is now `map.current()`. Rename them in your code: a game
+  that calls an old one stops with an error.
 - **Text at `sm` to `xl`** is drawn in a new font, with the same spacing.
 - **`sprites.hex` and `flags.hex`** are saved with line breaks, which earlier
   versions can't read. Update everyone who works on a project together.
@@ -28,6 +31,11 @@ can need a hand. Each is described in full below.
   touch screens and on many high-density ones.
 
 ### Added
+
+- **The map a game starts on.** `startMap` in `cart.json` gives the file of one
+  of the cart's `maps`. Without it a game starts on the first, as before. In the
+  editor, show the map, open its SETTINGS and turn Start on. A flag in MAPS marks
+  it when there are more maps than one.
 
 - `display.scaleMode: "expand"`: the game's resolution follows the screen's
   shape, so it fills a phone held either way, a tablet or an ultrawide monitor
@@ -91,6 +99,10 @@ can need a hand. Each is described in full below.
   `dithrkit export --cart --source`, which writes `<title>-source.dithr` for
   `dithrkit unpack`. `--sealed` is accepted and does nothing, as the default does
   what it did. A cart no longer carries `package-lock.json`.
+
+- **Breaking:** `map.levels()` is now `map.list()`, and `map.currentLevel()` is
+  now `map.current()`. They give the same names as before, and the old functions
+  are gone.
 
 - **Breaking: a map is at most 1024×1024 tiles, with at most 6 layers**, down
   from 4096×4096 and 8. A map near the old limits could be drawn in the editor

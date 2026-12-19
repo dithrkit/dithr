@@ -150,8 +150,9 @@ cart sounds, so they are better done before a release than after it.
 - Map
     - Rooms: a map's room size, the guides, the rooms on the minimap, and making
       a map larger by a room. _Cart._
-    - The map that the game starts on. _Cart._
-    - `map.levels()` and `map.currentLevel()` are named after maps. _Cart._
+    - The map that the game starts on. _Cart. Built._
+    - `map.levels()` and `map.currentLevel()` are named after maps: they are
+      `map.list()` and `map.current()`. _Cart. Built._
     - Flags shown on the map.
     - An object's properties, with the types and names the cart uses offered.
 - SFX and Music

@@ -239,35 +239,35 @@ static void test_map_layers(void)
 }
 
 // ==================================================================
-// map.levels
+// map.list
 // ==================================================================
 
-static void test_map_levels(void)
+static void test_map_list(void)
 {
     test_ctx_t *tc;
 
     tc = prv_setup_with_map();
     prv_register(tc, dtr_map_api_register);
 
-    DTR_ASSERT(prv_eval_i32(tc, "map.levels().length") == 1);
-    DTR_ASSERT(prv_eval_bool(tc, "map.levels()[0] === 'testmap'"));
+    DTR_ASSERT(prv_eval_i32(tc, "map.list().length") == 1);
+    DTR_ASSERT(prv_eval_bool(tc, "map.list()[0] === 'testmap'"));
 
     prv_teardown(tc);
     DTR_PASS();
 }
 
 // ==================================================================
-// map.currentLevel
+// map.current
 // ==================================================================
 
-static void test_map_current_level(void)
+static void test_map_current(void)
 {
     test_ctx_t *tc;
 
     tc = prv_setup_with_map();
     prv_register(tc, dtr_map_api_register);
 
-    DTR_ASSERT(prv_eval_bool(tc, "map.currentLevel() === 'testmap'"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.current() === 'testmap'"));
 
     prv_teardown(tc);
     DTR_PASS();
@@ -309,7 +309,7 @@ static void test_map_create(void)
     DTR_ASSERT(prv_eval_bool(tc, "map.create(8, 6, 'newmap')"));
     DTR_ASSERT(prv_eval_i32(tc, "map.width()") == 8);
     DTR_ASSERT(prv_eval_i32(tc, "map.height()") == 6);
-    DTR_ASSERT(prv_eval_bool(tc, "map.currentLevel() === 'newmap'"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.current() === 'newmap'"));
 
     // All tiles should start at 0
     DTR_ASSERT(prv_eval_i32(tc, "map.get(0, 0)") == 0);
@@ -1038,7 +1038,7 @@ static void test_map_no_map_fallback(void)
     DTR_ASSERT(prv_eval_i32(tc, "map.width()") == 0);
     DTR_ASSERT(prv_eval_i32(tc, "map.height()") == 0);
     DTR_ASSERT(prv_eval_i32(tc, "map.layers().length") == 0);
-    DTR_ASSERT(prv_eval_bool(tc, "map.currentLevel() === ''"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.current() === ''"));
     DTR_ASSERT(prv_eval_bool(tc, "map.data() === null"));
 
     prv_teardown(tc);
@@ -1063,11 +1063,11 @@ int main(void)
     // map.layers — 1 test
     DTR_RUN_TEST(test_map_layers);
 
-    // map.levels — 1 test
-    DTR_RUN_TEST(test_map_levels);
+    // map.list — 1 test
+    DTR_RUN_TEST(test_map_list);
 
-    // map.currentLevel — 1 test
-    DTR_RUN_TEST(test_map_current_level);
+    // map.current — 1 test
+    DTR_RUN_TEST(test_map_current);
 
     // map.load — 1 test
     DTR_RUN_TEST(test_map_load);

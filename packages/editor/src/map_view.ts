@@ -229,7 +229,7 @@ let miniKey = '';
 function minimapRuns(mmW: number, mmH: number, mw: number, mh: number): number[][] {
     const layer = miniLayer();
     const sheet = `${lastEditOf('sheet')}:${gfx.sheetW()}x${gfx.sheetH()}`;
-    const key = `${sheet}:${lastEditOf('map')}:${map.currentLevel()}:${layer}:${mmW}x${mmH}:${mw}x${mh}`;
+    const key = `${sheet}:${lastEditOf('map')}:${map.current()}:${layer}:${mmW}x${mmH}:${mw}x${mh}`;
     if (key === miniKey) return miniRuns;
     miniKey = key;
     if (sheet !== inkKey) {

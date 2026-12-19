@@ -1151,8 +1151,7 @@ static void test_map_resize(void)
     prv_type(con, "bad");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapTool, st.mapCamX].join() + " MAP_FORM), "1,0bad,128,60,");
     prv_click_button(con, "tabAsk:cancel");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.currentLevel()].join()"),
-                      "false,default");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), map.current()].join()"), "false,default");
 
     prv_close(con);
     DTR_PASS();
@@ -2794,8 +2793,8 @@ static void test_saving_edge_cases(void)
     prv_host_watch(host);
     prv_save("map.json", MAP);
     prv_host_watch(host);
-    DTR_ASSERT_EQ_STR(
-        prv_js(editor, "map.levels().length + ',' + map.width() + ',' + map.get(0, 0)"), "1,3,1");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.list().length + ',' + map.width() + ',' + map.get(0, 0)"),
+                      "1,3,1");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(game, "map.width() + ',' + map.get(2, 1)"), "3,2");
 
@@ -4741,7 +4740,7 @@ static void test_levels_have_their_own_files(void)
         prv_frames(con, 3);
     }
     prv_map_tab(con);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.list().join()"), "alpha");
 
     // + NEW, with the name and the size it offers
     prv_frames(con, 2);
@@ -4751,7 +4750,7 @@ static void test_levels_have_their_own_files(void)
     prv_type(con, "level_1");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().join()"), "alpha,level_1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.list().join()"), "alpha,level_1");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "false");
     DTR_ASSERT_EQ_STR(prv_file("a.json"), LEVEL_A);
     DTR_ASSERT(strstr(prv_file("level_1.json"), "\"level_1\"") != NULL);
@@ -4761,7 +4760,7 @@ static void test_levels_have_their_own_files(void)
     (void)prv_js(con, "map.set(1, 1, 9, 0); st.mapDirty = true; 0");
     prv_area(con, "mapList", list);
     prv_click(con, list[0] + 30, list[1] + 5);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel() + ',' + st.mapDirty"), "alpha,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current() + ',' + st.mapDirty"), "alpha,false");
     DTR_ASSERT(strstr(prv_file("level_1.json"), "9") != NULL);
     DTR_ASSERT_EQ_STR(prv_file("a.json"), LEVEL_A);
 
@@ -5386,7 +5385,7 @@ static void test_long_level_name_keeps_its_file(void)
     }
     name[70] = '\0';
     con      = prv_open_level(name, 20, 12);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel().length"), "63");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current().length"), "63");
     DTR_ASSERT_EQ_STR(prv_js(con, "currentLevelFile()"), "a.json");
     prv_close(con);
 
@@ -5396,7 +5395,7 @@ static void test_long_level_name_keeps_its_file(void)
     }
     name[80] = '\0';
     con      = prv_open_level(name, 20, 12);
-    DTR_ASSERT_EQ_STR(prv_js(con, "engineLevelName('\\u00e9'.repeat(40)) === map.currentLevel()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "engineLevelName('\\u00e9'.repeat(40)) === map.current()"),
                       "true");
     DTR_ASSERT_EQ_STR(prv_js(con, "currentLevelFile()"), "a.json");
     DTR_ASSERT_EQ_STR(prv_js(con, "files.maps.length"), "1");
@@ -5613,7 +5612,7 @@ static void test_level_file_changes_on_disk(void)
     DTR_ASSERT_NOT_NULL(host);
     editor = dtr_host_main(host);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "map.levels().join()"), "alpha,beta");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.list().join()"), "alpha,beta");
 
     // The second level, renamed and made bigger by another program
     prv_save("b.json",
@@ -5621,7 +5620,7 @@ static void test_level_file_changes_on_disk(void)
              "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\","
              "\"data\":[2,2,2,2]}]}");
     prv_host_watch(host);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "map.levels().join()"), "alpha,gamma");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "map.list().join()"), "alpha,gamma");
     DTR_ASSERT_EQ_STR(prv_js(editor, "map.load('gamma') + ',' + map.width()"), "true,4");
     // The editor saves it to the file it came from, under the new name
     DTR_ASSERT_EQ_STR(prv_js(editor, "currentLevelFile()"), "b.json");
@@ -5834,7 +5833,7 @@ static void prv_click_row(dtr_console_t *con, const char *area, int row)
 }
 
 // The map shown, and the project's maps
-#define MAPS_NOW "[map.currentLevel(), map.levels().join('/')].join()"
+#define MAPS_NOW "[map.current(), map.list().join('/')].join()"
 
 // MAPS: a press shows a map; its menu and buttons make, copy, name and delete one
 static void test_maps_pane(void)
@@ -5855,7 +5854,7 @@ static void test_maps_pane(void)
     // An edit is written before the other map shows
     (void)prv_js(con, "map.set(0, 1, 6, 0); st.mapDirty = true; 0");
     prv_click_row(con, "mapList", 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), st.mapDirty].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.width(), st.mapDirty].join()"),
                       "beta,5,false");
     DTR_ASSERT(strstr(prv_file("a.json"), "[1,2,3,6,0,4]") != NULL);
 
@@ -5893,7 +5892,7 @@ static void test_maps_pane(void)
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "map_3,63,65,");
     prv_click_button(con, "tabAsk:go");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), map.height()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.width(), map.height()].join()"),
                       "map_3,63,65");
 
     // Delete asks first, and takes the file and its line in cart.json
@@ -5914,8 +5913,267 @@ static void test_maps_pane(void)
     // ... but never the last one
     (void)prv_js(con, "mapFiles.deleteMap(); mapFiles.deleteMap(); mapFiles.deleteMap(); 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().length"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.list().length"), "1");
     DTR_ASSERT(strstr(prv_file("cart.json"), prv_js(con, "currentLevelFile()")) != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A map of two tiles by one with a name, for a file
+#define NAMED_MAP(name)                                                                            \
+    "{\"name\":\"" name "\",\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"                     \
+    "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[5,0]}]}"
+
+// MAP SETTINGS has the map that the game starts on, which cart.json keeps by its file
+static void test_start_map(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char    *form = "String(tabAsk.shownForm()?.starts)";
+    dtr_host_t    *host;
+    dtr_console_t *con;
+
+    prv_write_project("{\n  \"code\": \"dist/main.js\",\n"
+                      "  \"maps\": [\"a.json\", \"b.json\", \"c.json\"],\n"
+                      "  \"title\": \"T\"\n}\n");
+    prv_save("a.json", NAMED_MAP("one"));
+    prv_save("b.json", NAMED_MAP("two"));
+    prv_save("c.json", NAMED_MAP("three"));
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+
+    // The first map is where a game starts when nothing is said: that cannot be turned off
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "true");
+    prv_click_button(con, "tabAsk:start:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "true");
+    prv_click_button(con, "tabAsk:cancel");
+
+    // Another is turned on, and nothing is written before APPLY
+    prv_click_row(con, "mapList", 1);
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "false");
+    prv_click_button(con, "tabAsk:start:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, form), "true");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "startMap") == NULL);
+    prv_click_button(con, "tabAsk:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{\n  \"code\": \"dist/main.js\",\n"
+                      "  \"maps\": [\"a.json\", \"b.json\", \"c.json\"],\n"
+                      "  \"startMap\": \"b.json\",\n"
+                      "  \"title\": \"T\"\n}\n");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[startOfShown().on, st.msg].join()"),
+                      "true,The game starts on two");
+    // APPLY with nothing changed writes nothing
+    (void)prv_js(con, "mapFiles.startOn(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "The game starts on two");
+
+    // It goes by the map's file: another name for the map changes nothing, for the file it does
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.renameMap('cave')"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"startMap\": \"b.json\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('b.json'), fileOps.renameTo('d.json'))"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "[\"a.json\", \"d.json\", \"c.json\"]") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"startMap\": \"d.json\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "startOfShown().on"), "true");
+    // ... and the file of another map leaves it alone
+    DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('c.json'), fileOps.renameTo('e.json'))"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"startMap\": \"d.json\"") != NULL);
+    prv_close(con);
+
+    // The game starts there, and so does the editor
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    con = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "cave");
+    (void)prv_js(con, "mapFiles.showMap(2); dev.play(); 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "[map.current(), map.list().join('/')].join()"),
+                      "cave,one/cave/three");
+    dtr_host_destroy(host);
+
+    // Deleted, another map leaves it alone; deleted itself, the game starts on the first again
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "mapFiles.showMap(0); mapFiles.deleteMap(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), startOfShown().on].join()"), "cave,true");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"startMap\": \"d.json\"") != NULL);
+    (void)prv_js(con, "mapFiles.showMap(1); mapFiles.startOn(true); 0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"startMap\": \"e.json\"") != NULL);
+    (void)prv_js(con, "mapFiles.deleteMap(); 0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "startMap") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Deleted three: the game starts on cave now");
+    prv_close(con);
+
+    // OFF on one that is not the first: the game starts on the first again
+    prv_write_project("{\"maps\": [\"a.json\", \"b.json\"], \"startMap\": \"b.json\"}");
+    prv_save("a.json", NAMED_MAP("one"));
+    prv_save("b.json", NAMED_MAP("two"));
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "two");
+    prv_click_button(con, "mapSettings");
+    prv_frames(con, 2);
+    prv_click_button(con, "tabAsk:start:1");
+    prv_click_button(con, "tabAsk:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{\"maps\": [\"a.json\", \"b.json\"]}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "The game starts on one");
+    // A cart.json with edits that are not saved is not written, and the pop-up says so
+    (void)prv_js(con, "openFile('cart.json'); st.activeTab = 0; 0");
+    prv_frames(con, 1);
+    prv_type(con, " ");
+    prv_map_tab(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "cart.json could not be written");
+    DTR_ASSERT_EQ_STR(prv_js(con, "startOfShown().on"), "false");
+    prv_close(con);
+
+    // One that is not in maps is a problem
+    prv_write_project("{\"maps\": [\"a.json\"],\n\"startMap\": \"z.json\"}");
+    prv_save("a.json", NAMED_MAP("one"));
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "problems.problems().filter(p => p.level === 'warning')"
+                             ".map(p => [p.line, p.col, p.text].join(':')).join('|')"),
+                      "2:13:startMap, z.json, is not in maps: the game starts on the first map");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The map's layer 0 in a file of the project
+#define TILES_IN(path) "JSON.parse(fileio.readText('" path "')).layers[0].data.join()"
+
+// A start map that cannot be shown, or shares its name, puts no map in another's file
+static void test_start_map_keeps_files(void)
+{
+    dtr_console_t *con;
+
+    // Its file is not a map: the first is shown, and edited in its own file
+    prv_write_project("{\"maps\": [\"a.json\", \"b.json\"], \"startMap\": \"b.json\"}");
+    prv_save("a.json", NAMED_MAP("one"));
+    prv_save("b.json", "not a map");
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.list().length, startRow()].join()"),
+                      "one,1,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "Could not load b.json: the editor will not save over it");
+    (void)prv_js(con, "map.set(1, 0, 9); st.mapDirty = true; saveMapToDisk(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.renameMap('uno')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, TILES_IN("a.json")), "5,9");
+    DTR_ASSERT_EQ_STR(prv_file("b.json"), "not a map");
+    DTR_ASSERT_EQ_STR(prv_js(con, "files.maps.join()"), "a.json,b.json");
+    prv_close(con);
+
+    // It has the name of another: the first of the two is shown, as its file is the one found
+    prv_write_project("{\"maps\": [\"a.json\", \"b.json\", \"c.json\"],"
+                      " \"startMap\": \"c.json\"}");
+    prv_save("a.json", NAMED_MAP("one"));
+    prv_save("b.json", NAMED_MAP("same"));
+    prv_save("c.json",
+             "{\"name\":\"same\",\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"
+             "\"layers\":[{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[6,0]}]}");
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(0, 0), currentLevelFile(), startRow()].join()"),
+                      "5,b.json,2");
+    (void)prv_js(con, "map.set(1, 0, 9); st.mapDirty = true; saveMapToDisk(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, TILES_IN("b.json")), "5,9");
+    DTR_ASSERT_EQ_STR(prv_js(con, TILES_IN("c.json")), "6,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The start map is told by its file when cart.json lists the maps in another order than they
+// were loaded in
+static void test_start_map_after_cart_edit(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project("{\"maps\": [\"a.json\", \"b.json\", \"c.json\"]}");
+    prv_save("a.json", NAMED_MAP("one"));
+    prv_save("b.json", NAMED_MAP("two"));
+    prv_save("c.json", NAMED_MAP("three"));
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    (void)prv_js(con, "mapFiles.showMap(2); 0");
+
+    // One fewer is listed
+    prv_save("cart.json", "{\"maps\": [\"b.json\", \"c.json\"]}");
+    (void)prv_js(con, "openFile('cart.json'); loadProjectFiles(); resetLevelFiles(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[startRow(), startOfShown().on].join()"), "1,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{\"maps\": [\"b.json\", \"c.json\"],\"startMap\": \"c.json\"}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[startRow(), startOfShown().on, st.msg].join()"),
+                      "2,true,The game starts on three");
+    // Back to the first, nothing is said of it
+    (void)prv_js(con, "map.load('two'); mapFiles.startOn(true); 0");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{\"maps\": [\"b.json\", \"c.json\"]}");
+    // The one that is not listed cannot be it
+    (void)prv_js(con, "map.load('one'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "cart.json does not list it");
+
+    // Another order: the first listed is what the game starts on, with no startMap
+    prv_save("cart.json", "{\"maps\": [\"c.json\", \"a.json\", \"b.json\"]}");
+    (void)prv_js(con, "loadProjectFiles(); resetLevelFiles(); map.load('three'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(startOfShown()) + startRow()"),
+                      "{\"on\":true,\"first\":true}2");
+    (void)prv_js(con, "map.load('two'); mapFiles.startOn(true); 0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"startMap\": \"b.json\"") != NULL);
+    prv_close(con);
+
+    // Its file is renamed when cart.json has it in other letters, where the disk takes that
+    prv_write_project("{\"maps\": [\"a.json\", \"B.json\"], \"startMap\": \"B.json\"}");
+    prv_save("a.json", NAMED_MAP("one"));
+    prv_save("b.json", NAMED_MAP("two"));
+    if (prv_project_has("B.json")) {
+        con = prv_open_written();
+        DTR_ASSERT_EQ_STR(prv_js(con, "(fileOps.askRename('b.json'), fileOps.renameTo('d.json'))"),
+                          "");
+        DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                          "{\"maps\": [\"a.json\", \"d.json\"], \"startMap\": \"d.json\"}");
+        prv_close(con);
+    }
+    DTR_PASS();
+}
+
+// setStartMap changes nothing else in a cart.json
+static void test_cart_json_start_map(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // New, it is after maps; with no maps, at the end
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setStartMap('{\"maps\": [], \"b\": 1}', 'x')"),
+                      "{\"maps\": [],\"startMap\": \"x\", \"b\": 1}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setStartMap('{\"b\": 1}', 'x')"),
+                      "{\"b\": 1,\"startMap\": \"x\"}");
+    // Taken out of the start, the middle and the end, and as the only one
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setStartMap('{ \"startMap\": \"x\", \"b\": 1 }', '')"),
+                      "{ \"b\": 1 }");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "jsonEdit.setStartMap('{\"a\": 1, \"startMap\": \"x\", \"b\": 1}', '')"),
+        "{\"a\": 1, \"b\": 1}");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "jsonEdit.setStartMap('{\\n  \"a\": 1,\\n  \"startMap\": \"x\"\\n}', '')"),
+        "{\n  \"a\": 1\n}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setStartMap('{ \"startMap\": \"x\" }', '')"), "{}");
+    // Of two, both; and with none, nothing
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "jsonEdit.setStartMap('{\"startMap\": 1, \"b\": 2, \"startMap\": \"x\"}', '')"),
+        "{\"b\": 2}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setStartMap('{ \"b\": 2 }', '')"), "{ \"b\": 2 }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(jsonEdit.setStartMap('[1]', 'x'))"), "null");
     prv_close(con);
     DTR_PASS();
 }
@@ -5980,10 +6238,10 @@ static void test_map_delete_keeps_files(void)
     prv_frames(con, 2);
     (void)prv_js(con, "mapFiles.deleteMap(); 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.get(0, 0, 0)].join()"), "same,6");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.get(0, 0, 0)].join()"), "same,6");
     (void)prv_js(con, "mapFiles.deleteMap(); 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel()"), "same");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "same");
     DTR_ASSERT_EQ_STR(prv_file("map_1.json"), SAME_2);
     DTR_ASSERT_EQ_STR(prv_file("b.json"), "not a map");
     prv_close(con);
@@ -6211,7 +6469,7 @@ static void test_project_without_a_map(void)
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().length"), "0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.list().length"), "0");
     prv_tap(con, SDL_SCANCODE_F1);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_tour(con), "1/1 MAP");
@@ -6223,7 +6481,7 @@ static void test_project_without_a_map(void)
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "map_0,64,64,");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 3);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), map.height()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.width(), map.height()].join()"),
                       "map_0,64,64");
     DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).maps.join()"),
                       "map.json");
@@ -6304,7 +6562,7 @@ static dtr_console_t *prv_open_watched(void)
 // A map is in the slot its file is listed at, and no map is saved over another's file
 static void test_first_map_and_its_file(void)
 {
-    const char    *slots = "[map.levels().map(String).join('|'), files.maps.join('|')].join()";
+    const char    *slots = "[map.list().map(String).join('|'), files.maps.join('|')].join()";
     dtr_console_t *con;
 
     // The file listed is not there: the new map is that file's, in its slot
@@ -6326,10 +6584,10 @@ static void test_first_map_and_its_file(void)
     prv_save("a.json", "<<<<<<< mine");
     con = prv_open_watched();
     prv_first_map(con);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel()"), "map_1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "map_1");
     prv_save_small_map("a.json", NULL, 5);
     (void)prv_js(con, "changes.push('a.json'); 0");
-    DTR_ASSERT(prv_until(con, "map.levels()[0] === 'map_0'"));
+    DTR_ASSERT(prv_until(con, "map.list()[0] === 'map_0'"));
     (void)prv_js(con, "map.set(1, 1, 7); st.mapDirty = true; 0");
     DTR_ASSERT(prv_until(con, "!st.mapDirty"));
     DTR_ASSERT(strstr(prv_file("a.json"), "[5,5,5") != NULL);
@@ -6361,9 +6619,9 @@ static void test_first_map_and_its_file(void)
     DTR_ASSERT_EQ_STR(prv_js(con, slots), "map_1,map_1.json|map.json");
     prv_save_small_map("map.json", "old", 5);
     (void)prv_js(con, "changes.push('map.json'); 0");
-    DTR_ASSERT(prv_until(con, "map.levels().length === 2"));
+    DTR_ASSERT(prv_until(con, "map.list().length === 2"));
     DTR_ASSERT_EQ_STR(prv_js(con, slots), "map_1|old,map_1.json|map.json");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width()].join()"), "map_1,64");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.width()].join()"), "map_1,64");
     prv_close(con);
 
     // With no map shown, one that is mended is loaded, and cart.json is left as it is
@@ -6374,7 +6632,7 @@ static void test_first_map_and_its_file(void)
     prv_frames(con, 2);
     prv_save_small_map("b.json", "cave", 5);
     (void)prv_js(con, "changes.push('b.json'); 0");
-    DTR_ASSERT(prv_until(con, "map.levels()[1] === 'cave'"));
+    DTR_ASSERT(prv_until(con, "map.list()[1] === 'cave'"));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).maps.join()"),
                       "a.json,b.json");
@@ -7773,7 +8031,7 @@ static void test_failed_level_is_not_listed(void)
     prv_frames(con, 1);
     // The pop-up stays and says why
     DTR_ASSERT(strstr(prv_js(con, MAP_FORM), "too large") != NULL);
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel()"), "alpha");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "alpha");
     DTR_ASSERT(strstr(prv_file("cart.json"), "map_1") == NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "files.maps.join()"), "a.json");
     prv_close(con);
@@ -8958,7 +9216,7 @@ static void test_files_edge_cases(void)
     prv_frames(con, 2);
     prv_click_button(con, "fileDelete:1");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "(mapFiles.showMap(1), map.currentLevel())"), "two");
+    DTR_ASSERT_EQ_STR(prv_js(con, "(mapFiles.showMap(1), map.current())"), "two");
     DTR_ASSERT(!prv_project_has("lv"));
     // ... an edit makes it again, and the folder it is in; and so for the sheet
     (void)prv_js(con, "map.set(1, 1, 7, 0); st.mapDirty = true; 0");
@@ -8977,7 +9235,7 @@ static void test_files_edge_cases(void)
     prv_frames(con, 1);
     prv_type(con, " ");
     prv_ctrl(con, SDL_SCANCODE_S);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), files.maps[1], currentLevelFile()].join()"),
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), files.maps[1], currentLevelFile()].join()"),
                       "two,m.json,lv/b.json");
 
     // The row dragged is the file it was when the press went down, whatever comes above it
@@ -12779,6 +13037,10 @@ int main(void)
     DTR_RUN_TEST(test_map_hover_tile);
     DTR_RUN_TEST(test_levels_have_their_own_files);
     DTR_RUN_TEST(test_maps_pane);
+    DTR_RUN_TEST(test_start_map);
+    DTR_RUN_TEST(test_start_map_keeps_files);
+    DTR_RUN_TEST(test_start_map_after_cart_edit);
+    DTR_RUN_TEST(test_cart_json_start_map);
     DTR_RUN_TEST(test_map_delete_keeps_files);
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);

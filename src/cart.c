@@ -173,6 +173,41 @@ static bool prv_json_bool(JSContext *ctx, JSValue obj, const char *key, bool dfl
 // Parse cart.json
 // ------------------------------------------------------------------
 
+/*
+ * The slot of the map the cart starts on: the one whose file startMap gives, as maps lists it,
+ * or the first
+ */
+static int32_t prv_start_slot(const dtr_cart_t *cart, JSContext *ctx, JSValueConst root)
+{
+    JSValue     val;
+    const char *path;
+    int32_t     slot;
+
+    slot = -1;
+    val  = JS_GetPropertyStr(ctx, root, "startMap");
+    path = JS_IsString(val) ? JS_ToCString(ctx, val) : NULL;
+    JS_FreeValue(ctx, val);
+    if (path == NULL) {
+        return 0;
+    }
+    if (path[0] == '\0') {
+        slot = 0;
+    }
+    for (int32_t idx = 0; idx < cart->map_count && slot < 0; ++idx) {
+        if (SDL_strcmp(cart->map_paths[idx], path) == 0) {
+            slot = idx;
+        }
+    }
+    if (slot < 0) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "startMap: %s is not in maps, so the cart starts on the first map",
+                    path);
+        slot = 0;
+    }
+    JS_FreeCString(ctx, path);
+    return slot;
+}
+
 bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t len)
 {
     JSValue root;
@@ -374,6 +409,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
             }
         }
         JS_FreeValue(ctx, maps_val);
+        cart->current_map = prv_start_slot(cart, ctx, root);
     }
 
     // --- input.default_mappings ---
