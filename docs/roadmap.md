@@ -206,8 +206,8 @@ originals. This one rule gives both behaviours people expect:
       10×20 (`xl`). The roadmap's draft sizes were 5×7, 7×11, 8×15 and 10×19.
     - The existing form of `gfx.font()` that reads a custom font from the sprite
       sheet stays.
-    - A second argument is the font family, of which there is one so far, and a
-      third the style: see "Fonts" in `docs/editor-redesign-design.md`.
+    - A second argument is the font family, `mavee mono` or the variable-width
+      `mavee`, and a third the style: see "Fonts" in `docs/editor-redesign-design.md`.
 - **Performance.** The cost of the larger editor screen buffer is measured.
 
 #### Editor settings
