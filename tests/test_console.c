@@ -3033,7 +3033,8 @@ static void test_console_loads_synth_data(void)
                                 "\"music\":\"test_console_synth_music.json\"}}";
     const char    *music      = "[{\"i\":2,\"ch\":[3,-1,-1,-1],\"f\":3,\"nm\":\"theme\"}]";
     const char    *expr = "synth.get(3).notes[31].pitch === 40 && synth.get(3).speed === 6 && "
-                          "synth.count() === 4";
+                          "synth.count() === 4 && synth.getWave(9)[63] === -5 && "
+                          "synth.getWave(8)[63] === 0";
     char           sfx[1024];
     size_t         len;
     dtr_console_t *con;
@@ -3043,7 +3044,11 @@ static void test_console_loads_synth_data(void)
     for (int32_t ni = 0; ni < 32; ++ni) {
         len += (size_t)SDL_snprintf(sfx + len, sizeof(sfx) - len, "%s[40,0,7,0]", ni ? "," : "");
     }
-    SDL_strlcat(sfx, "],\"nm\":\"jump\"}]", sizeof(sfx));
+    SDL_strlcat(sfx, "],\"nm\":\"jump\"},{\"w\":9,\"v\":[", sizeof(sfx));
+    for (int32_t si = 0; si < DTR_WAVE_STEPS; ++si) {
+        SDL_strlcat(sfx, si > 0 ? ",-5" : "-5", sizeof(sfx));
+    }
+    SDL_strlcat(sfx, "]}]", sizeof(sfx));
     DTR_ASSERT(SDL_SaveFile(cart_path, cart, SDL_strlen(cart)));
     DTR_ASSERT(SDL_SaveFile(sfx_path, sfx, SDL_strlen(sfx)));
     DTR_ASSERT(SDL_SaveFile(music_path, music, SDL_strlen(music)));

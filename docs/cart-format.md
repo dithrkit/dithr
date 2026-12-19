@@ -438,12 +438,15 @@ and again when the files change during development. Slots a file leaves out
 are empty.
 
 - `sfx.json` is an array of `{ "i", "n", "s", "ls", "le", "env", "nm" }`: the slot (0–127),
-  32 notes as `[pitch 0–96, waveform 0–7, volume 0–7, effect 0–7]`, the speed
+  32 notes as `[pitch 0–96, waveform 0–15, volume 0–7, effect 0–7]`, the speed
   (1–32, default 8; larger values are
   read as 32), and the loop start and end notes (0–31, default 0; an end of 0
   is no loop). The notes before the loop play once, those after it never.
   `env` is the envelope that shapes every note, `[attack, decay, sustain,
 release]` as `synth.set` takes it (0–255 each); left out, there is none.
+  An entry `{ "w", "v", "nm" }` in the same array is one of the cart's own
+  waves: its number (8–15), and one turn of it as 64 steps from -127 to 127. A
+  note uses it by its number. Its `nm` is for the editor alone.
 - `music.json` is an array of `{ "i", "ch", "f", "nm" }`: the pattern (0–127), the
   sound effect each of the 4 channels plays (0–127, or -1 for none), and what
   happens when the pattern ends (`f`): 0 or absent goes on to the next

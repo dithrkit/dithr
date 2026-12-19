@@ -16,9 +16,10 @@
 // libFuzzer entry point
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-    dtr_synth_sfx_t sfx;
-    int16_t        *pcm;
-    size_t          pcm_len = 0;
+    dtr_synth_sfx_t   sfx;
+    dtr_synth_waves_t waves;
+    int16_t          *pcm;
+    size_t            pcm_len = 0;
 
     // Skip very large inputs
     if (size > 256) {
@@ -57,7 +58,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
     }
 
-    pcm = dtr_synth_render(&sfx, &pcm_len);
+    // The same bytes are the cart's own waves
+    memset(&waves, 0, sizeof(waves));
+    memcpy(&waves, data, size);
+
+    pcm = dtr_synth_render(&sfx, &waves, &pcm_len);
     if (pcm != NULL) {
         DTR_FREE(pcm);
     }

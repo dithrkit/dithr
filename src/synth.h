@@ -36,6 +36,13 @@ extern "C" {
 #define DTR_WAVE_PHASER   7 /**< Detuned dual triangle */
 #define DTR_WAVE_COUNT    8
 
+/** A cart's own waves: numbers 8 to 15, each one turn of the wave in 64 steps */
+#define DTR_WAVE_OWN       DTR_WAVE_COUNT /**< The number of the first */
+#define DTR_WAVE_OWN_COUNT 8
+#define DTR_WAVE_TOTAL     (DTR_WAVE_OWN + DTR_WAVE_OWN_COUNT)
+#define DTR_WAVE_STEPS     64
+#define DTR_WAVE_STEP_MAX  127 /**< A step goes from -127 to 127, the peak of a triangle */
+
 /** Effect types */
 #define DTR_FX_NONE     0
 #define DTR_FX_SLIDE    1 /**< Pitch glides toward next note */
@@ -56,7 +63,7 @@ extern "C" {
  */
 typedef struct dtr_synth_note {
     uint8_t pitch;    /**< 0 = rest, 1-96 = C-0..B-7 */
-    uint8_t waveform; /**< DTR_WAVE_* (0-7) */
+    uint8_t waveform; /**< DTR_WAVE_* (0-7), or one of the cart's own (8-15) */
     uint8_t volume;   /**< 0-7 */
     uint8_t effect;   /**< DTR_FX_* (0-7) */
 } dtr_synth_note_t;
@@ -79,6 +86,13 @@ typedef struct dtr_synth_sfx {
     uint8_t env_sustain; /**< Sustain level (0=silent,  255=full vol)  */
     uint8_t env_release; /**< Release time  (0=instant, 255=full note) */
 } dtr_synth_sfx_t;
+
+/**
+ * \brief           A cart's own waves; one that is all 0 is empty, and silent
+ */
+typedef struct dtr_synth_waves {
+    int8_t steps[DTR_WAVE_OWN_COUNT][DTR_WAVE_STEPS];
+} dtr_synth_waves_t;
 
 // ------------------------------------------------------------------
 // Music patterns
@@ -138,11 +152,13 @@ float dtr_synth_envelope(const dtr_synth_sfx_t *sfx, int32_t pos, int32_t spn);
  * \brief           Render a synth SFX to 16-bit signed PCM audio: all its notes, or for one
  *                  with a loop what is before it and then as many rounds as fit in 60 seconds
  * \param[in]       sfx: Synth SFX definition
+ * \param[in]       waves: The cart's own waves, or NULL: notes that use them are then silent
  * \param[out]      out_len: Number of samples written (mono)
  * \return          Heap-allocated int16_t buffer (caller must DTR_FREE),
  *                  or NULL on failure
  */
-int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len);
+int16_t *
+dtr_synth_render(const dtr_synth_sfx_t *sfx, const dtr_synth_waves_t *waves, size_t *out_len);
 
 /**
  * \brief           Get note name string for a pitch value
@@ -174,6 +190,21 @@ float dtr_synth_waveform(uint8_t wave, float phase);
  * \return          Sample value (amplitude varies per waveform)
  */
 float dtr_synth_waveform_bl(uint8_t wave, float phase, float dtp);
+
+/**
+ * \brief           Give a sample of one of the cart's own waves, in a line from step to step
+ *
+ * When a sample passes more than one step, as in a high note, it is the
+ * average of those it passes, which keeps most of the harmonics too high for
+ * the sample rate out.
+ *
+ * \param[in]       waves: The cart's own waves, or NULL
+ * \param[in]       wave: 8-15; another number is silent
+ * \param[in]       phase: 0.0 .. 1.0
+ * \param[in]       dtp: Phase increment per sample (freq / sample_rate)
+ * \return          -0.5 .. 0.5
+ */
+float dtr_synth_own_wave(const dtr_synth_waves_t *waves, uint8_t wave, float phase, float dtp);
 
 // ------------------------------------------------------------------
 // Inline helpers (shared by synth.c and synth_api.c)

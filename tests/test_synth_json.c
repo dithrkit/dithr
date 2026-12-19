@@ -18,6 +18,7 @@ static JSRuntime          *s_rt;
 static JSContext          *s_ctx;
 static dtr_synth_sfx_t     s_defs[DTR_SYNTH_MAX_SFX];
 static dtr_synth_pattern_t s_patterns[DTR_SYNTH_MAX_PATTERNS];
+static dtr_synth_waves_t   s_waves;
 static dtr_synth_name_t    s_names[DTR_SYNTH_MAX_SFX];
 
 static void prv_setup(void)
@@ -36,7 +37,7 @@ static void prv_teardown(void)
 
 static bool prv_sfx(const char *json)
 {
-    return dtr_synth_json_parse_sfx(s_ctx, json, strlen(json), s_defs, s_names);
+    return dtr_synth_json_parse_sfx(s_ctx, json, strlen(json), s_defs, &s_waves, s_names);
 }
 
 static bool prv_music(const char *json)
@@ -137,11 +138,57 @@ static void test_sfx_envelope(void)
     DTR_PASS();
 }
 
+/** Build a file with one wave whose number is \p wave: \p count steps, \p step and then \p rest. */
+static const char *prv_wave_file(const char *wave, int count, const char *step, const char *rest)
+{
+    static char s_json[2048];
+    size_t      len;
+
+    len = (size_t)snprintf(
+        s_json, sizeof(s_json), "[{\"w\":%s,\"nm\":\"bell\",\"v\":[%s", wave, step);
+    for (int idx = 1; idx < count; ++idx) {
+        len += (size_t)snprintf(s_json + len, sizeof(s_json) - len, ",%s", rest);
+    }
+    (void)snprintf(s_json + len, sizeof(s_json) - len, "]}]");
+    return s_json;
+}
+
+// A cart's own waves are in the same list as its sounds
+static void test_sfx_waves(void)
+{
+    char json[2048];
+
+    prv_setup();
+    DTR_ASSERT(prv_sfx(prv_wave_file("15", 64, "-127", "127")));
+    DTR_ASSERT_EQ_INT(s_waves.steps[7][0], -127);
+    DTR_ASSERT_EQ_INT(s_waves.steps[7][63], 127);
+    DTR_ASSERT_EQ_INT(s_waves.steps[0][0], 0);
+    DTR_ASSERT_EQ_STR(s_names[15].text, ""); // its name is no sound's
+
+    // A file with none has none, and a note can use one the file leaves out
+    prv_sfx_entry(json, sizeof(json), 0, "[1,15,7,0]", "");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT_EQ_INT(s_defs[0].notes[0].waveform, 15);
+    DTR_ASSERT_EQ_INT(s_waves.steps[7][0], 0);
+
+    DTR_ASSERT(!prv_sfx(prv_wave_file("7", 64, "0", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("16", 64, "0", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("null", 64, "0", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("8", 63, "0", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("8", 65, "0", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("8", 64, "128", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("8", 64, "-128", "0")));
+    DTR_ASSERT(!prv_sfx(prv_wave_file("8", 64, "0.5", "0")));
+    DTR_ASSERT(!prv_sfx("[{\"w\":8}]"));
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_sfx_reject(void)
 {
     static const char *const BAD_NOTES[] = {
         "[97,0,7,0]",
-        "[1,8,7,0]",
+        "[1,16,7,0]",
         "[1,0,8,0]",
         "[1,0,7,8]",
         "[-1,0,7,0]",
@@ -298,11 +345,12 @@ static void test_ignores_prototype(void)
 static void test_null_arguments(void)
 {
     prv_setup();
-    DTR_ASSERT(!dtr_synth_json_parse_sfx(s_ctx, "[]", 2, NULL, s_names));
-    DTR_ASSERT(!dtr_synth_json_parse_sfx(s_ctx, "[]", 2, s_defs, NULL));
+    DTR_ASSERT(!dtr_synth_json_parse_sfx(s_ctx, "[]", 2, NULL, &s_waves, s_names));
+    DTR_ASSERT(!dtr_synth_json_parse_sfx(s_ctx, "[]", 2, s_defs, NULL, s_names));
+    DTR_ASSERT(!dtr_synth_json_parse_sfx(s_ctx, "[]", 2, s_defs, &s_waves, NULL));
     DTR_ASSERT(!dtr_synth_json_parse_music(s_ctx, "[]", 2, NULL, s_names));
     DTR_ASSERT(!dtr_synth_json_parse_music(s_ctx, "[]", 2, s_patterns, NULL));
-    DTR_ASSERT(!dtr_synth_json_parse_sfx(NULL, "[]", 2, s_defs, s_names));
+    DTR_ASSERT(!dtr_synth_json_parse_sfx(NULL, "[]", 2, s_defs, &s_waves, s_names));
     DTR_ASSERT(!dtr_synth_json_parse_music(s_ctx, NULL, 0, s_patterns, s_names));
     prv_teardown();
     DTR_PASS();
@@ -345,7 +393,7 @@ static void test_editor_files(void)
     prv_setup();
     json = prv_read_file(DTR_SOURCE_DIR "/tests/editor_ui/project/sfx.json", &len);
     DTR_ASSERT_NOT_NULL(json);
-    DTR_ASSERT(dtr_synth_json_parse_sfx(s_ctx, json, len, s_defs, s_names));
+    DTR_ASSERT(dtr_synth_json_parse_sfx(s_ctx, json, len, s_defs, &s_waves, s_names));
     DTR_ASSERT_EQ_INT(s_defs[0].notes[0].pitch, 41);
     DTR_ASSERT_EQ_INT(s_defs[0].speed, 16);
     free(json);
@@ -375,6 +423,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_sfx_defaults);
     DTR_RUN_TEST(test_sfx_speed_clamped);
     DTR_RUN_TEST(test_sfx_envelope);
+    DTR_RUN_TEST(test_sfx_waves);
     DTR_RUN_TEST(test_sfx_reject);
     DTR_RUN_TEST(test_music);
     DTR_RUN_TEST(test_music_reject);

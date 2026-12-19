@@ -4293,6 +4293,24 @@ static void test_game_pop_out(void)
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "2");
 
+    // A game that starts while a wave is drawn has it, and loses it when it is not kept
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_host_ctrl(host, SDL_SCANCODE_4, false);
+    prv_host_frames(host, 2);
+    prv_host_click(host, "sfxWave:9");
+    prv_host_frames(host, 2);
+    prv_host_click(host, "waveEdit:shape:3");
+    prv_host_frames(host, 2);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "synth.getWave(9)[0]"), "64");
+    prv_host_click(host, "waveEdit:cancel");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "synth.getWave(9)[0]"), "0");
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
+    prv_host_frames(host, 2);
+    prog = &host->programs[host->game];
+
     // The scale chosen applies in the window
     (void)prv_js(editor, "st.gameScale = 2; 0");
     prv_host_frames(host, 2);
@@ -11581,6 +11599,324 @@ static void prv_env_drag(dtr_console_t *con, const int from[2], const int to[2])
     prv_frames(con, 2);
 }
 
+/** A place on the board of the pop-up that draws a wave: a step, and its height in percent */
+static void prv_wave_pos(dtr_console_t *con, int step, int percent, int pos[2])
+{
+    int box[4];
+
+    prv_area(con, "waveEdit:board", box);
+    pos[0] = box[0] + step * 4 + 1;
+    pos[1] = box[1] + (box[3] - 1) / 2 - (box[3] - 1) / 2 * percent / 100;
+}
+
+/** Draw on that board, from one step and height to another */
+static void prv_wave_drag(dtr_console_t *con, const int from[2], const int to[2])
+{
+    int start[2];
+    int end[2];
+
+    prv_wave_pos(con, from[0], from[1], start);
+    prv_wave_pos(con, to[0], to[1], end);
+    prv_drag(con, start[0], start[1], end[0], end[1]);
+    prv_frames(con, 2);
+}
+
+/** Press a button and let what it opens or does be drawn */
+static void prv_press(dtr_console_t *con, const char *name)
+{
+    prv_click_button(con, name);
+    prv_frames(con, 2);
+}
+
+#define WAVE_OPEN "String(shownWave() && shownWave().number)"
+// The wave at 0, 16, 32 and 48 of its 64 steps
+#define WAVE_AT(wave)   "[0, 16, 32, 48].map((at) => synth.getWave(" #wave ")[at]).join()"
+#define WAVE_KEPT(wave) "[0, 16, 32, 48].map((at) => sfxData.getWave(" #wave ").steps[at]).join()"
+
+// A wave of the cart's own: drawn in its pop-up, heard as it is drawn, kept or not
+static void test_sfx_draw_wave(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            pos[2];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+
+    // A press on an empty one opens it, and leaves the brush alone
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "null");
+    prv_press(con, "sfxWave:9");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "9");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxWave"), "0");
+
+    // A drag leaves no step out: from the top left to the bottom right
+    prv_wave_drag(con, (int[]){0, 100}, (int[]){63, -100});
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "((w) => [w[0], w[63], w.every((v, at) => at === 0 || v < w[at - 1]), "
+                             "Math.abs(w[32]) < 5].join())(synth.getWave(9))"),
+                      "127,-127,true,true");
+    // The tab has it only once it is kept
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_KEPT(9)), "0,0,0,0");
+    // A drag out of the board goes on at its edge
+    prv_wave_pos(con, 8, 0, pos);
+    prv_drag(con, pos[0], pos[1], pos[0], pos[1] - 100);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.getWave(9)[8]"), "127");
+    prv_wave_pos(con, 60, 0, pos);
+    prv_drag(con, pos[0], pos[1], pos[0] + 60, pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownWave().steps.length, synth.getWave(9)[63]].join()"),
+                      "64,0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.getWave(9)[63]"), "-127");
+    // Each is one step back
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT(strcmp(prv_js(con, "synth.getWave(9)[8]"), "127") != 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.getWave(9)[0]"), "127");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.getWave(9).some((v) => v !== 0)"), "false");
+    // With no more to take back, what was done on the tab stays
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "9");
+
+    // From a shape, made smooth, cleared
+    prv_press(con, "waveEdit:shape:3");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "64,64,-63,-63");
+    prv_press(con, "waveEdit:change:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "32,64,-31,-63");
+    prv_press(con, "waveEdit:change:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "0,0,0,0");
+    // What changes nothing is no step back
+    prv_press(con, "waveEdit:change:1");
+    prv_wave_pos(con, 8, 0, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "32,64,-31,-63");
+
+    // Cancel and Esc put back what was there
+    prv_press(con, "waveEdit:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "0,0,0,0");
+    prv_press(con, "sfxWave:9");
+    prv_press(con, "waveEdit:shape:3");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "0,0,0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxDirty, st.sfxUndoStack.length].join()"), "false,0");
+
+    // Named, and kept with Enter: the keys of the pop-up are the name's while it is typed
+    (void)prv_js(con,
+                 "globalThis.heard = []; globalThis.playWas = synth.playNote; "
+                 "synth.playNote = (...args) => { heard.push(args[1]); }; 0");
+    prv_press(con, "sfxWave:9");
+    prv_press(con, "waveEdit:shape:3");
+    prv_press(con, "waveEdit:name");
+    prv_type(con, "my");
+    prv_key(con, SDL_SCANCODE_SPACE, true);
+    prv_text(con, " ");
+    prv_frames(con, 1);
+    prv_key(con, SDL_SCANCODE_SPACE, false);
+    prv_type(con, "hum");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownWave().name + heard.length"), "my hum0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_KEPT(9)), "64,64,-63,-63");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sfxData.getWave(9).name, st.sfxDirty].join()"), "my hum,true");
+
+    // One step back on the tab, and forth
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9) " + sfxData.getWave(9).name"), "0,0,0,0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9) " + sfxData.getWave(9).name"), "64,64,-63,-63my hum");
+    // OK with nothing changed is no step
+    prv_press(con, "sfxWave:9:pen");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "9");
+    prv_press(con, "waveEdit:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxUndoStack.length"), "1");
+
+    // Space plays it, and the pop-up stays
+    prv_press(con, "sfxWave:9:pen");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_press(con, "waveEdit:play");
+    DTR_ASSERT_EQ_STR(prv_js(con, "heard.join()"), "9,9");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "9");
+    (void)prv_js(con, "synth.playNote = playWas; 0");
+    // Enter held closes it, and does nothing to the notes behind it
+    prv_key(con, SDL_SCANCODE_RETURN, true);
+    for (int32_t idx = 0; idx < 12; ++idx) {
+        prv_frames(con, 1);
+        SDL_Delay(60); // keys repeat by the clock
+    }
+    prv_key(con, SDL_SCANCODE_RETURN, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownWave(), st.sfxNote, st.sfxUndoStack.length].join()"),
+                      ",0,1");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+#define WAVE_SHOWN "[0, 16, 32, 48].map((at) => shownWave().steps[at]).join()"
+
+// The sounds are loaded again while a wave is drawn
+static void test_sfx_wave_reloaded(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "globalThis.flat = (high) => ({ steps: new Array(64).fill(high), name: 'n' + high "
+                 "}); globalThis.other = (high) => { fileio.writeText(files.sfx, "
+                 "JSON.stringify([{ w: 9, v: flat(high).steps, nm: 'n' + high }])); "
+                 "sfxData.loadSfxFromDisk(true); }; other(5); 0");
+    prv_frames(con, 1);
+
+    // Nothing was drawn: the wave that came is shown, and OK leaves it
+    prv_press(con, "sfxWave:9:pen");
+    (void)prv_js(con, "other(7); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_SHOWN " + shownWave().name"), "7,7,7,7n7");
+    prv_press(con, "waveEdit:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_KEPT(9)), "7,7,7,7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxDirty, st.sfxUndoStack.length].join()"), "false,0");
+
+    // Something was: it stays, and is heard, and Cancel gives the one that came
+    prv_press(con, "sfxWave:9:pen");
+    prv_press(con, "waveEdit:shape:3");
+    (void)prv_js(con, "other(9); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_SHOWN), "64,64,-63,-63");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "64,64,-63,-63");
+    prv_press(con, "waveEdit:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(9)), "9,9,9,9");
+
+    // The brush leaves a wave that is empty after it
+    prv_press(con, "sfxWave:9");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxWave"), "9");
+    (void)prv_js(con, "other(0); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxWave"), "0");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The waves of the cart's own as the brush, on the notes, and in the file
+static void test_sfx_own_waves(void)
+{
+    dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
+    const char    *note = "synth.get(0).notes[0].waveform";
+    int            pos[2];
+    int            box[4];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "globalThis.ramp = Array.from({ length: 64 }, (_, at) => at * 2); "
+                 "for (const at of [8, 11]) sfxData.changeWave(at, { steps: ramp, name: '' }); 0");
+    prv_frames(con, 1);
+
+    // One that has something in it is chosen for the brush, as the engine's are
+    prv_press(con, "sfxWave:11");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxWave, shownWave()].join()"), "11,");
+    prv_sfx_pos(con, "pitches", 0, 60, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "11");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.soundsWith(11).join()"), "0");
+    // A rest has a wave too, which does not count
+    (void)prv_js(con,
+                 "{ const s = synth.get(0); s.notes[9].waveform = 8; synth.set(0, s.notes, 8); } "
+                 "0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[synth.get(0).notes[9].waveform, sfxData.soundsWith(8)].join()"),
+                      "8,");
+    // The steps back go over sounds and waves, in the order they were made
+    (void)prv_js(con, "sfxData.changeWave(11, { steps: ramp, name: 'mid' }); 0");
+    prv_sfx_pos(con, "pitches", 1, 60, pos);
+    prv_click(con, pos[0], pos[1]);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES " + sfxData.getWave(11).name"), "60mid");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES " + sfxData.getWave(11).name"), "60");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES), "");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_PITCHES " + sfxData.getWave(11).name"), "60,60mid");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    // A double click opens it
+    prv_area(con, "sfxWave:11", box);
+    prv_move(con, box[0] + 30, box[1] + box[3] / 2);
+    prv_press_nth(con, 1);
+    prv_press_nth(con, 2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_OPEN), "11");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+
+    // W goes through those that are drawn, and from the last to the first
+    (void)prv_js(con, "st.sfxField = 2; st.sfxNote = 0; st.sfxWave = 7; 0");
+    (void)prv_js(con,
+                 "{ const s = synth.get(0); s.notes[0].waveform = 7; synth.set(0, s.notes, 8); } "
+                 "0");
+    prv_tap(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "8");
+    prv_tap(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "11");
+    prv_tap(con, SDL_SCANCODE_W);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "0");
+    // So do the digits: 9 is empty
+    prv_tap(con, SDL_SCANCODE_8);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "8");
+    prv_tap(con, SDL_SCANCODE_9);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "8");
+    // And Shift with the arrows, which stop at the ends
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "11");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "11");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_DOWN);
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, note), "7");
+    (void)prv_js(con,
+                 "{ const s = synth.get(0); s.notes[0].waveform = 11; synth.set(0, s.notes, 8); } "
+                 "0");
+
+    // The file has the waves with something in them, beside the sounds
+    (void)prv_js(con, "sfxData.changeWave(11, { steps: ramp, name: 'ramp' }); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.saveSfxToDisk()"), "true");
+    (void)prv_js(con, "globalThis.saved = fileio.readText(files.sfx); 0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "JSON.parse(saved).filter((e) => 'w' in e).map((e) => e.w + (e.nm ?? '')).join()"),
+        "8,11ramp");
+    (void)prv_js(con,
+                 "sfxData.changeWave(11, { steps: ramp.map(() => 0), name: '' }); "
+                 "sfxData.changeWave(12, { steps: ramp, name: 'gone' }); "
+                 "sfxData.loadSfxFromDisk(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(11) " + sfxData.getWave(11).name"), "0,32,64,96ramp");
+    DTR_ASSERT_EQ_STR(prv_js(con, WAVE_AT(12) " + sfxData.getWave(12).name"), "0,0,0,0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "sfxData.saveSfxToDisk() && fileio.readText(files.sfx) === saved"), "true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The envelope in SOUND: put on and off, its numbers and its handles, saved and read back
 static void test_sfx_envelope(void)
 {
@@ -14168,6 +14504,9 @@ int main(void)
     DTR_RUN_TEST(test_sfx_board);
     DTR_RUN_TEST(test_sfx_keys);
     DTR_RUN_TEST(test_sfx_sounds);
+    DTR_RUN_TEST(test_sfx_draw_wave);
+    DTR_RUN_TEST(test_sfx_wave_reloaded);
+    DTR_RUN_TEST(test_sfx_own_waves);
     DTR_RUN_TEST(test_sfx_envelope);
     DTR_RUN_TEST(test_sfx_steps);
     DTR_RUN_TEST(test_sfx_keep_playing);

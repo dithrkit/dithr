@@ -294,6 +294,41 @@ float dtr_synth_waveform_bl(uint8_t wave, float phase, float dtp)
     return prv_waveform_bl_ns(wave, phase, dtp, &pub_noise_state);
 }
 
+float dtr_synth_own_wave(const dtr_synth_waves_t *waves, uint8_t wave, float phase, float dtp)
+{
+    const int8_t *steps;
+    float         passed;
+    float         sum;
+    int32_t       taps;
+
+    if (waves == NULL || wave < DTR_WAVE_OWN || wave >= DTR_WAVE_TOTAL) {
+        return 0.0f;
+    }
+    steps  = waves->steps[wave - DTR_WAVE_OWN];
+    passed = dtp * (float)DTR_WAVE_STEPS;
+    taps   = passed > 1.0f ? (int32_t)SDL_ceilf(passed) : 1;
+    if (taps > DTR_WAVE_STEPS) {
+        taps = DTR_WAVE_STEPS;
+    }
+
+    sum = 0.0f;
+    for (int32_t tap = 0; tap < taps; ++tap) {
+        float   place;
+        float   frac;
+        int32_t from;
+        float   low;
+        float   high;
+
+        place = (phase - dtp * (float)tap / (float)taps) * (float)DTR_WAVE_STEPS;
+        frac  = place - SDL_floorf(place);
+        from  = (int32_t)SDL_floorf(place) & (DTR_WAVE_STEPS - 1);
+        low   = (float)steps[from];
+        high  = (float)steps[(from + 1) & (DTR_WAVE_STEPS - 1)];
+        sum += low + (high - low) * frac;
+    }
+    return sum / (float)taps * 0.5f / (float)DTR_WAVE_STEP_MAX;
+}
+
 // ------------------------------------------------------------------
 // PCM rendering
 // ------------------------------------------------------------------
@@ -347,7 +382,8 @@ float dtr_synth_envelope(const dtr_synth_sfx_t *sfx, int32_t pos, int32_t spn)
     return sus;
 }
 
-int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
+int16_t *
+dtr_synth_render(const dtr_synth_sfx_t *sfx, const dtr_synth_waves_t *waves, size_t *out_len)
 {
     int32_t  spn;        // samples per note
     int32_t  total;      // total samples
@@ -530,8 +566,13 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
 
                 // Generate waveform sample (band-limited)
                 cur_phase = phase;
-                sample    = prv_waveform_bl_ns(
-                    wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE, &noise_state);
+                if (wave >= DTR_WAVE_OWN) {
+                    sample = dtr_synth_own_wave(
+                        waves, wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE);
+                } else {
+                    sample = prv_waveform_bl_ns(
+                        wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE, &noise_state);
+                }
 
                 // Apply volume and clamp
                 sample *= sample_vol;

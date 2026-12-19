@@ -7,8 +7,15 @@
 import { UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { GAP, paneRow } from './pane_layout.js';
-import { SOUND_NAME_MAX, SOUND_NAME_SHOWN, sfxNames, sfxNumber } from './sfx_data.js';
-import { PIANO_H } from './sfx_layout.js';
+import {
+    SOUND_NAME_MAX,
+    SOUND_NAME_SHOWN,
+    getWave,
+    sfxNames,
+    sfxNumber,
+    waveReady,
+} from './sfx_data.js';
+import { FX_ROWS, PIANO_H, WAVE_ROWS } from './sfx_layout.js';
 import {
     NUM_NOTES,
     NUM_SFX,
@@ -22,11 +29,12 @@ import type { NoteField, SfxData } from './sfx_notes.js';
 import { drawEnvelope } from './sfx_env.js';
 import type { EnvAsk } from './sfx_env.js';
 import { hearIn } from './sfx_play.js';
-import { FX_MARKS, WAVE_COLORS, drawLength, selectedNotes } from './sfx_view.js';
+import { FX_MARKS, drawLength, selectedNotes, waveColor } from './sfx_view.js';
 import { nameClash } from './sound_names.js';
 import { MUSIC_MARK } from './sounds_list.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
+import { OWN_FIRST, wavePicture } from './waves.js';
 import * as kit from './uikit/index.js';
 
 // ─── KEYS ────────────────────────────────────────────────────────────────────
@@ -180,13 +188,22 @@ export function drawSfxHead(rect: DithrRect, disabled: boolean): HeadAsk {
 
 // ─── BRUSH ───────────────────────────────────────────────────────────────────
 
-/** A value chosen in BRUSH. */
-export interface BrushAsk {
-    field: NoteField;
-    value: number;
-}
+/** What a press on BRUSH asks for: a value for the brush, or one of the cart's own waves to draw. */
+export type BrushAsk = { field: NoteField; value: number } | { draw: number };
 
-/** A picture of each wave, one round of it: the height of each pixel across, 0 to 6 from the top. */
+/** The pen on the row of a wave of the cart's own, and the width it is pressed in. */
+const PEN_W = 13;
+const PEN_MARK: kit.Icon = [
+    [5, 0, 2],
+    [4, 1, 4],
+    [3, 2, 4],
+    [2, 3, 4],
+    [1, 4, 4],
+    [0, 5, 4],
+    [0, 6, 3],
+];
+
+/** A picture of each of the engine's waves, one round of it: the height of each pixel across, 0 to 6 from the top. */
 const WAVE_SHAPES = [
     [3, 2, 1, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3],
     [6, 5, 4, 4, 3, 2, 2, 1, 0, 0, 2, 4, 6],
@@ -200,12 +217,12 @@ const WAVE_SHAPES = [
 
 /** Draw a wave's picture, 13 wide and 7 high. */
 function drawWave(wave: number, x: number, y: number): void {
-    const shape = WAVE_SHAPES[wave];
+    const shape = WAVE_SHAPES[wave] ?? wavePicture(getWave(wave).steps, 13, 6);
     let last = shape[0];
 
     shape.forEach((high, at) => {
         // From where the line was to where it goes, with no gap
-        gfx.line(x + at, y + last, x + at, y + high, WAVE_COLORS[wave]);
+        gfx.line(x + at, y + last, x + at, y + high, waveColor(wave));
         last = high;
     });
 }
@@ -235,10 +252,11 @@ export function drawBrushPane(
         chosen ? 'what is selected' : 'what a click draws',
         { kind: 'dim', align: 'right' },
     );
-    /** Two columns of four names, each with its picture: as much of them as there is room for. */
+    /** Two columns of names, each with its picture: as much of them as there is room for. */
     const names = (
         id: string,
         field: NoteField,
+        rows: number,
         list: string[],
         now: number,
         picture: (at: number, x: number, y: number) => void,
@@ -246,28 +264,52 @@ export function drawBrushPane(
         const wide = (body.w - GAP) >> 1;
         list.forEach((name, at) => {
             const box = {
-                x: body.x + (at >> 2) * (wide + GAP),
-                y: top + (at & 3) * line,
+                x: body.x + Math.floor(at / rows) * (wide + GAP),
+                y: top + (at % rows) * line,
                 w: wide,
                 h: line,
             };
             if (box.y + box.h > rect.y + rect.h) return;
+            const own = field === 'waveform' && at >= OWN_FIRST;
+            const empty = own && !waveReady(at);
+            // The pen of a wave of one's own is asked first: it lies on the row
+            const pen = { x: box.x + wide - PEN_W, y: box.y, w: PEN_W, h: line };
+            const drawn =
+                own && !empty
+                    ? kit.control(`${id}:${at}:pen`, pen, {
+                          name: `Draw wave ${at}`,
+                          tip: 'Or double-click its name',
+                          disabled,
+                      })
+                    : null;
             const res = kit.control(`${id}:${at}`, box, {
-                name,
-                tip: field === 'waveform' ? 'W: the next wave' : 'E: the next effect',
+                name: empty ? `Draw wave ${at}` : name,
+                tip: empty
+                    ? 'A wave of your own, drawn by hand'
+                    : field === 'waveform'
+                      ? 'W: the next wave'
+                      : 'E: the next effect',
                 disabled,
             });
+            const hover = res.hover || drawn?.hover === true;
             if (at === now) kit.fill(box, kit.theme.on);
-            else if (res.hover) kit.fill(box, kit.theme.hover);
-            picture(at, box.x + 3, box.y + 2);
+            else if (hover) kit.fill(box, kit.theme.hover);
+            if (!empty) picture(at, box.x + 3, box.y + 2);
+            const withPen = drawn !== null && (hover || at === now);
             kit.label(
-                { x: box.x + 20, y: box.y, w: box.w - 20, h: box.h },
+                { x: box.x + 20, y: box.y, w: box.w - 20 - (withPen ? PEN_W : 0), h: box.h },
                 `${at} ${name}`,
-                at === now ? { col: kit.theme.onText } : {},
+                at === now ? { col: kit.theme.onText } : empty ? { col: kit.theme.textOff } : {},
             );
-            if (res.pressed) ask = { field, value: at };
+            if (withPen) {
+                const col = drawn.hover ? UI_WHITE : at === now ? kit.theme.onText : UI_LIGHT_GREY;
+                kit.drawRuns(PEN_MARK, pen.x + 3, pen.y + 2, col);
+            }
+            if (drawn?.pressed || (res.pressed && (empty || (own && res.clicks === 2)))) {
+                ask = { draw: at };
+            } else if (res.pressed) ask = { field, value: at };
         });
-        top += 4 * line + kit.size.inner;
+        top += rows * line + kit.size.inner;
     };
     const heading = (text: string) => {
         if (top + line <= rect.y + rect.h) kit.heading({ ...body, y: top, h: line }, text);
@@ -275,7 +317,11 @@ export function drawBrushPane(
     };
 
     heading('Wave');
-    names('sfxWave', 'waveform', waves, value('waveform', st.sfxWave), drawWave);
+    if (top <= rect.y + rect.h) {
+        const own = { x: body.x + ((body.w + GAP) >> 1), y: top - line, w: 60, h: line };
+        kit.heading(own, 'Yours');
+    }
+    names('sfxWave', 'waveform', WAVE_ROWS, waves, value('waveform', st.sfxWave), drawWave);
     heading('Volume');
     if (top + kit.size.ctrl <= rect.y + rect.h) {
         const levels = ['0', '1', '2', '3', '4', '5', '6', '7'];
@@ -290,7 +336,7 @@ export function drawBrushPane(
     }
     top += kit.size.ctrl + kit.size.inner;
     heading('Effect');
-    names('sfxEffect', 'effect', effects, value('effect', st.sfxFx), (at, x, y) => {
+    names('sfxEffect', 'effect', FX_ROWS, effects, value('effect', st.sfxFx), (at, x, y) => {
         kit.drawRuns(FX_MARKS[at], x + 4, y + 2, UI_PINK);
     });
     return ask;
@@ -412,7 +458,7 @@ export function drawSoundPane(
     // The last row is kept for the patterns, so that nothing moves from sound to sound
     Object.assign(ask, drawEnvelope(body, top, body.y + body.h - high, LABEL_W, data, disabled));
 
-    if (patterns.length > 0) {
+    if (patterns.length > 0 && top <= body.y + body.h - high) {
         const at = paneRow(body, body.y + body.h - high);
         const numbers = patterns.map(sfxNumber);
         const last = numbers.pop();

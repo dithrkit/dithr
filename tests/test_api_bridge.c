@@ -1646,8 +1646,9 @@ static void prv_load_patterns(test_ctx_t *tc, const int8_t (*spec)[2], int32_t c
 
 static void test_synth_load_sfx_bank(void)
 {
-    test_ctx_t      *tc;
-    dtr_synth_sfx_t *defs;
+    static const dtr_synth_waves_t NO_WAVES = {0};
+    test_ctx_t                    *tc;
+    dtr_synth_sfx_t               *defs;
 
     tc = prv_setup();
     prv_register(tc, dtr_synth_api_register);
@@ -1655,14 +1656,14 @@ static void test_synth_load_sfx_bank(void)
     DTR_ASSERT(defs != NULL);
     defs[5].notes[0].pitch = 40;
     defs[5].speed          = 12;
-    dtr_synth_api_load_sfx(tc->con.synth, defs, NULL);
+    dtr_synth_api_load_sfx(tc->con.synth, defs, &NO_WAVES, NULL);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).notes[0].pitch"), 40);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).speed"), 12);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.count()"), 6);
 
     // A new bank replaces the whole old one
     SDL_memset(defs, 0, sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
-    dtr_synth_api_load_sfx(tc->con.synth, defs, NULL);
+    dtr_synth_api_load_sfx(tc->con.synth, defs, &NO_WAVES, NULL);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(5).notes[0].pitch"), 0);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.count()"), 0);
     DTR_FREE(defs);
@@ -2297,6 +2298,117 @@ static void test_synth_env_played(void)
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE);
     DTR_ASSERT(prv_peak(s_pcm, NOTE / 10) < LOUD / 5);
     DTR_ASSERT(prv_peak(s_pcm + NOTE * 8 / 10, NOTE / 10) > LOUD);
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// A cart's own waves: set, read back, refused, and heard
+static void test_synth_own_waves(void)
+{
+    enum { NOTE = 32 * (DTR_SYNTH_SAMPLE_RATE / 128), SMOOTH = 300, LOUD = 10000 };
+    static int16_t s_pcm[NOTE];
+    test_ctx_t    *tc;
+    int16_t        last;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    prv_register(tc, dtr_synth_api_register);
+
+    prv_eval_void(tc,
+                  "globalThis.tri = (high) => Array.from({ length: 64 }, (_, at) => "
+                  "Math.round(high * (1 - Math.abs(at / 16 - 2))))");
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(8).length === 64"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(8).every((step) => step === 0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(15, tri(127))"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(15).join() === tri(127).join()"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(14).every((step) => step === 0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(9, tri(1000))"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(9)[32] === 127 && synth.getWave(9)[0] === -127"));
+
+    // Steps are rounded and kept in range, however far out they are; what is no number is 0
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "synth.setWave(10, [2.6, -2.6, 3e9, -Infinity, NaN, 'x']"
+                             ".concat(new Array(58).fill(0)))"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(10).slice(0, 7).join() === '3,-3,127,-127,0,0,0'"));
+
+    // The built-in ones cannot be changed, and there is no 16
+    DTR_ASSERT(prv_eval_bool(tc, "!synth.setWave(7, tri(9)) && !synth.setWave(16, tri(9))"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(7) === undefined"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(16) === undefined"));
+    DTR_ASSERT(prv_eval_bool(tc, "!synth.setWave(8, [1, 2]) && !synth.setWave(8, 5)"));
+    DTR_ASSERT(prv_eval_bool(tc, "!synth.setWave(8)"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(() => { try { synth.setWave(8, tri(9).fill(Symbol())); return false;"
+                             " } catch { return true; } })()"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(8).every((step) => step === 0)"));
+
+    // A note takes 0 to 15
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "synth.set(0, [{ pitch: 13, waveform: 15, volume: 7 }, "
+                             "{ pitch: 13, waveform: 99, volume: 7 }], 32)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).notes[0].waveform"), 15);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).notes[1].waveform"), 15);
+
+    // The console's copy for the game takes them along
+    {
+        dtr_synth_store_t *game;
+
+        game = dtr_synth_store_create();
+        dtr_synth_api_copy(game, tc->con.synth, true, false);
+        dtr_synth_store_destroy(tc->con.synth);
+        tc->con.synth = game;
+        DTR_ASSERT(prv_eval_bool(tc, "synth.getWave(15).join() === tri(127).join()"));
+    }
+
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    SDL_PauseAudioDevice(tc->con.audio->synth_device); // the test reads the voices itself
+    prv_eval_void(tc, "synth.play(0, 0)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE * 3 / 8);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE * 3 / 8) > LOUD);
+    last = s_pcm[(NOTE * 3 / 8) - 1];
+    // Drawn upside down as it plays: no click. Emptied, it is silent
+    DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(15, tri(-127))"));
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 8);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 8, last) < SMOOTH);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE / 8) > LOUD / 2);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(15, new Array(64).fill(0))"));
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 8);
+    DTR_ASSERT_EQ_INT(prv_peak(s_pcm + NOTE / 16, NOTE / 16), 0);
+
+    // The same for waves that come with a whole bank, as the editor gives them to a game
+    {
+        dtr_synth_store_t *bank;
+
+        bank = dtr_synth_store_create();
+        DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(15, tri(-127))"));
+        dtr_synth_api_copy(bank, tc->con.synth, true, false);
+        DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(15, tri(127))"));
+        prv_eval_void(tc, "synth.play(0, 0)");
+        dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE * 3 / 8);
+        last = s_pcm[(NOTE * 3 / 8) - 1];
+        dtr_synth_api_copy(tc->con.synth, bank, true, false);
+        dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 8);
+        DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 8, last) < SMOOTH);
+        DTR_ASSERT(prv_peak(s_pcm, NOTE / 8) > LOUD / 2);
+        dtr_synth_store_destroy(bank);
+    }
+
+    // ... and playNote and render have them
+    DTR_ASSERT(prv_eval_bool(tc, "synth.setWave(15, tri(127))"));
+    prv_eval_void(tc, "synth.playNote(49, 15, 7, 0, 32)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 2);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE / 2) > LOUD);
+    DTR_ASSERT(prv_eval_bool(
+        tc, "Math.max(...new Int16Array(synth.render(0)).subarray(0, 9000)) > 10000"));
 
     prv_release_synth(tc);
     dtr_audio_destroy(tc->con.audio);
@@ -3553,6 +3665,7 @@ int main(void)
     DTR_RUN_TEST(test_synth_music_plays_voices);
     DTR_RUN_TEST(test_synth_env_set_get);
     DTR_RUN_TEST(test_synth_env_played);
+    DTR_RUN_TEST(test_synth_own_waves);
     DTR_RUN_TEST(test_synth_env_zero_default);
 
     // Sys API — 7 tests

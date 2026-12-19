@@ -197,6 +197,10 @@ SOUNDS.
 - **Draw the notes** with the mouse: higher is a higher pitch. **BRUSH** sets
   their wave, volume and effect. The right button clears a note, and Alt+click
   picks one up.
+- **Draw waves of your own.** Click an empty one under Yours in BRUSH: draw one
+  turn of it with the mouse, or start from a shape and change that. Waves 8 to 15
+  are yours, and every sound of the cart can use them. Point at one and click its
+  pen to change it: all the sounds that use it change along.
 - **Or play them** on KEYS, the piano, whose white keys are Z to M.
 - **Drag along the row marked Loop** to make a part repeat. What is before it
   plays once, and what is after it never does.
@@ -205,6 +209,8 @@ SOUNDS.
   end (release). Drag the handles of the line, or type the numbers, which are in
   percent of the note and of its volume. OFF and ON let you compare.
 - Space plays the sound. **IN PATTERN** plays it in the music that uses it.
+
+![Drawing a wave: its 64 steps, the shapes to start from, and the sound that uses it](editor/wave.png)
 
 ## Music
 

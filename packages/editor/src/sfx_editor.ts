@@ -21,6 +21,7 @@ import {
     editSfx,
     freeSfx,
     getSfx,
+    getWave,
     hasNotes,
     nameSfx,
     patternsWith,
@@ -34,6 +35,7 @@ import {
     strokeSfx,
     switchEnv,
     undoSfx,
+    waveReady,
 } from './sfx_data.js';
 import {
     NUM_ROWS,
@@ -102,7 +104,12 @@ import { shortText } from './music_view.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
 import { ICONS } from './icons.js';
+import { askWave } from './wave_editor.js';
+import { OWN_COUNT, OWN_FIRST } from './waves.js';
 import * as kit from './uikit/index.js';
+
+/** The engine's waves and the cart's own. */
+const NUM_WAVES = OWN_FIRST + OWN_COUNT;
 
 /** The tools, in the order of their numbers. They have no keys: the letters are the piano. */
 const SFX_TOOLS: Omit<RailButton, 'on' | 'key'>[] = [
@@ -142,9 +149,39 @@ function pressRail(id: string): void {
     else st.sfxTool = SFX_TOOLS.findIndex((tool) => tool.id === id);
 }
 
-/** The engine's names of the waves and of the effects. */
+/** The names of the waves, the cart's own after the engine's, and of the effects. */
 let waves: string[] = [];
 let effects: string[] = [];
+
+/** The engine's names of its waves and effects, asked for once. */
+let engineWaves: string[] = [];
+
+/** Bring the names of the waves up to date: for BRUSH, or to say in words what a note is. */
+function nameWaves(): void {
+    if (engineWaves.length === 0) {
+        engineWaves = synth.waveNames();
+        effects = synth.fxNames();
+    }
+    waves = [...engineWaves];
+    for (let wave = OWN_FIRST; wave < NUM_WAVES; wave++) {
+        waves.push(getWave(wave).name || (waveReady(wave) ? 'no name' : 'empty'));
+    }
+}
+
+/** The brush leaves a wave that is empty now: its notes would not be heard. */
+function checkBrush(): void {
+    if (!waveReady(st.sfxWave)) st.sfxWave = 0;
+}
+
+/** A wave's name in a line of text, where `no name` would not say which it is. */
+function waveText(wave: number): string {
+    return wave >= OWN_FIRST && !getWave(wave).name ? `wave ${wave}` : waves[wave];
+}
+
+/** The waves a note can have, as W and the arrows go through them: an empty one is left out. */
+function readyWaves(): number[] {
+    return Array.from({ length: NUM_WAVES }, (_, wave) => wave).filter(waveReady);
+}
 
 /**
  * Whether the keys are a control's: a name or a number is typed into a pane,
@@ -236,7 +273,7 @@ function setBrushField(field: NoteField, value: number): void {
  * of the brush, and of the note at the cursor too when `atCursor` says so.
  */
 function setValue(field: NoteField, value: number, atCursor: boolean): void {
-    const names = { waveform: waves[value], volume: `volume ${value}`, effect: effects[value] };
+    const names = { waveform: waveText(value), volume: `volume ${value}`, effect: effects[value] };
     const chosen = selectedNotes();
 
     if (!chosen) setBrushField(field, value);
@@ -268,9 +305,14 @@ function nudge(by: number): void {
         return;
     }
     const field: NoteField = row === ROW_WAVE ? 'waveform' : row === ROW_VOL ? 'volume' : 'effect';
+    const ready = field === 'waveform' ? readyWaves() : [0, 1, 2, 3, 4, 5, 6, 7];
     editSfx((data) => {
         for (const note of data.notes.slice(from, to + 1)) {
-            if (note.pitch > 0) note[field] = clamp(note[field] + by, 0, 7);
+            if (note.pitch === 0) continue;
+            // From one that is empty now, to the nearest on that side
+            const next = by > 0 ? ready.find((at) => at > note[field]) : undefined;
+            const last = by < 0 ? ready.filter((at) => at < note[field]).pop() : undefined;
+            note[field] = next ?? last ?? note[field];
         }
     });
 }
@@ -295,7 +337,8 @@ function nextValue(field: 'waveform' | 'effect'): void {
     const brush = field === 'waveform' ? st.sfxWave : st.sfxFx;
     const now = (chosen || onRow) && note.pitch > 0 ? note[field] : brush;
 
-    setValue(field, (now + 1) % 8, onRow);
+    const next = field === 'waveform' ? readyWaves().find((at) => at > now) : (now + 1) % 8;
+    setValue(field, next ?? 0, onRow);
 }
 
 /** Type a digit at the cursor: its row's value, or on the row of notes their volume. */
@@ -304,9 +347,13 @@ function typeDigit(digit: number): void {
         if (digit <= OCT_MAX) setOctave(digit);
         return;
     }
+    if (st.sfxField === ROW_WAVE) {
+        if (waveReady(digit)) setValue('waveform', digit, true);
+        else status(`Wave ${digit} is empty: draw it in BRUSH`);
+        return;
+    }
     if (digit > 7) return;
-    if (st.sfxField === ROW_WAVE) setValue('waveform', digit, true);
-    else if (st.sfxField === ROW_FX) setValue('effect', digit, true);
+    if (st.sfxField === ROW_FX) setValue('effect', digit, true);
     else setValue('volume', digit, true);
 }
 
@@ -488,7 +535,8 @@ function cutKeys(): boolean {
     } else if (key.btnr(key.BACKSPACE)) {
         editSfx((data) => removeNotes(data, from, to));
         moveCursor(from);
-    } else if (key.btnr(key.ENTER)) {
+    } else if (key.btnp(key.ENTER)) {
+        // Not again while it is held: the press may have answered a question
         const at = st.sfxNote;
         editSfx((data) => insertRest(data, at));
         moveCursor(at + 1);
@@ -533,7 +581,7 @@ function plainKeys(shift: boolean): void {
     if (cutKeys() || shift) return;
     if (key.btnp(key.W)) nextValue('waveform');
     if (key.btnp(key.E)) nextValue('effect');
-    for (let digit = 0; digit <= 7; digit++) {
+    for (let digit = 0; digit <= 9; digit++) {
         if (key.btnp(key.NUM0 + digit)) typeDigit(digit);
     }
     const codes = key as unknown as Record<string, number>;
@@ -663,7 +711,7 @@ function pickUp(board: SfxBoard): void {
     st.sfxVol = note.volume;
     st.sfxFx = note.effect;
     st.sfxOct = clamp(octaveOf(note.pitch), 0, OCT_MAX);
-    status(`Picked up ${noteText(note, waves, effects)}`);
+    status(`Picked up ${noteText(note, waveText(note.waveform), effects)}`);
 }
 
 /** The presses on the board. */
@@ -757,7 +805,8 @@ function drawFooter(footer: DithrRect, data: SfxData): void {
     const chosen = selectedNotes();
     const parts = [shortText(st.sfxSel, sfxNames[st.sfxSel])];
     parts.push(targetText());
-    if (!chosen) parts.push(noteText(data.notes[st.sfxNote], waves, effects));
+    const note = data.notes[st.sfxNote];
+    if (!chosen) parts.push(noteText(note, waveText(note.waveform), effects));
     const text = parts.join(' · ');
 
     fillRect(footer, FOOTBG);
@@ -776,10 +825,8 @@ export function drawSfxEditor(covered: boolean): void {
     const { soundsPane, keysPane, brushPane, soundPane, board } = shell;
     const data = getSfx(st.sfxSel);
 
-    if (waves.length === 0) {
-        waves = synth.waveNames();
-        effects = synth.fxNames();
-    }
+    nameWaves();
+    checkBrush();
     drawBoard(board, data, heardNote());
     if (!hasNotes(st.sfxSel)) {
         const { pitches } = sfxBoard(board);
@@ -806,7 +853,10 @@ export function drawSfxEditor(covered: boolean): void {
     if (rail !== null) pressRail(rail);
     // Of the sound shown: before another is chosen
     doSound(sound);
-    if (brush) setValue(brush.field, brush.value, false);
+    if (brush) {
+        if ('draw' in brush) askWave(brush.draw);
+        else setValue(brush.field, brush.value, false);
+    }
     if (keys.octave !== undefined) st.sfxOct = keys.octave;
     if (keys.note !== undefined) writeNote(keys.note);
     if (head.play) togglePlay();

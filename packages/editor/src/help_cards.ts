@@ -396,7 +396,7 @@ function sfxCards(): TourStep[] {
         {
             title: 'BRUSH',
             rect: brushPane,
-            text: 'What a click draws: a wave, a volume and an effect. While notes are selected this pane shows those, and a click here changes them.',
+            text: 'What a click draws: a wave, a volume and an effect. While notes are selected this pane shows those, and a click here changes them. Under Yours are eight waves you draw yourself: click an empty one to draw it, and later its pen to change it.',
             keys: [
                 ['W', 'the next wave'],
                 ['E', 'the next effect'],
