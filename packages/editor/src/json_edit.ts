@@ -298,6 +298,19 @@ export function setMaps(text: string, paths: string[]): string | null {
 }
 
 /**
+ * Set `label`, the picture on the project's cartridge, in the text of a cart.json,
+ * changing nothing else in it. Null when the text is not a JSON object.
+ */
+export function setLabel(text: string, path: string): string | null {
+    const root = rootOf(text);
+    if (!root) return null;
+    const old = memberOf(root, 'label');
+    const value = JSON.stringify(path);
+    if (old) return splice(text, old.valueStart, old.valueEnd, value);
+    return append(text, root, `"label": ${value}`);
+}
+
+/**
  * Set `startMap`, the file of the map the game starts on, in the text of a
  * cart.json, changing nothing else in it: after `maps` when it is new. With ''
  * it is taken out. Null when the text is not a JSON object.

@@ -269,6 +269,15 @@ void dtr_console_set_held(dtr_console_t *con, bool held);
 void dtr_console_held_frame(dtr_console_t *con);
 
 /**
+ * \brief           Draw the cart once more without running it: for a picture of it at another size
+ *
+ * Its event handlers hear of what was emitted (sys:resize) and _draw is called. No
+ * time passes: _update, _fixedUpdate, input, music and the frame count are left alone.
+ * \return          false when the cart's code threw, now or before
+ */
+bool dtr_console_redraw(dtr_console_t *con);
+
+/**
  * \brief           Make the next dtr_console_iterate last exactly one frame of the target
  *                  rate, however long ago the last was: a step of a held console
  *

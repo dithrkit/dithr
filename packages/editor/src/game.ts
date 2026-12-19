@@ -1,8 +1,8 @@
 // ─── The GAME tab ────────────────────────────────────────────────────────────
 //
 // The game has a tab of its own: a bar with Play or Stop, Pause, Step, Restart,
-// the game's scale, its frames a second and the game's own window, and under it
-// the room the host draws the game in. The game is a separate program; the
+// the game's scale, its frames a second, the cartridge's art (label_art.ts) and the
+// game's own window, and under it the room the host draws the game in. The game is a separate program; the
 // editor only reserves its room and frames the rectangle the host reports back.
 // POP OUT moves the game into a window of its own, which the host keeps for
 // every game after until DOCK, or closing that window, brings it back.
@@ -31,6 +31,7 @@ import { fileExists, normalPath } from './fileio.js';
 import { MOD_NAME, modKey, status } from './helpers.js';
 import { tourOpen } from './help_tour.js';
 import { drawStatus } from './hint.js';
+import { labelAsked, takeLabel } from './label_art.js';
 import { fillRect, tabLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { consoleShown, showConsole, showProblems } from './panel.js';
@@ -241,7 +242,7 @@ export function stepGame(): void {
  */
 export function settleGame(): void {
     if (dev.playing() && !changing) {
-        dev.pause(paused || !(onScreen || dev.popOut()));
+        dev.pause(paused || labelAsked() || !(onScreen || dev.popOut()));
         if (onScreen && !wasOnScreen && !paused) dev.gameFocused(true);
     }
     wasOnScreen = onScreen;
@@ -557,11 +558,18 @@ export function drawGameTab(covered: boolean): void {
         // The rest of this frame shows where the game is now
         out = dev.popOut();
     }
+    const labelW = kit.buttonW('SET LABEL');
+    const labelRect = { x: popRect.x - kit.size.gap - labelW, y: top, w: labelW, h: kit.size.ctrl };
+    const label = kit.button('gameLabel', labelRect, 'SET LABEL', {
+        tip: 'Put this picture on the cartridge. PAUSE first to choose the frame',
+        disabled: off || (state !== 'playing' && !still),
+    });
+    if (label.pressed) takeLabel();
     // The game's frames a second, once it has counted a second of them
     const fps =
         state === 'playing' && stats && stats.fps > 0 ? `${Math.round(stats.fps)} fps` : '- fps';
     const fpsRect = {
-        x: popRect.x - kit.size.group - kit.textW(fps),
+        x: labelRect.x - kit.size.group - kit.textW(fps),
         y: top,
         w: kit.textW(fps),
         h: kit.size.ctrl,

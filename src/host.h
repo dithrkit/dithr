@@ -261,6 +261,20 @@ bool dtr_host_game_paused(const dtr_host_t *host);
 bool dtr_host_step_game(dtr_host_t *host);
 
 /**
+ * \brief           The picture the game shows, without the engine's screens laid over it
+ *
+ * An expanding game whose screen has grown draws once more at the size its cart
+ * gives, for the picture alone (dtr_console_redraw). It does not run on, and the
+ * screen then has its size, its picture and its colours back.
+ *
+ * \param[out]      width: Its width in pixels
+ * \param[out]      height: Its height in pixels
+ * \return          0xAARRGGBB pixels in rows, for DTR_FREE; NULL when no game is
+ *                  playing, its code threw, or out of memory (SDL_GetError)
+ */
+uint32_t *dtr_host_game_picture(dtr_host_t *host, int32_t *width, int32_t *height);
+
+/**
  * \brief           The game program, or NULL when none is playing
  */
 dtr_console_t *dtr_host_game(const dtr_host_t *host);

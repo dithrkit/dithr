@@ -84,6 +84,13 @@ keys are the game's.
 a window of its own, which can go on a second screen. There it plays on while
 you work on other tabs, and Esc goes to the game.
 
+**SET LABEL** puts the picture the game shows on the
+[cartridge](cart-format.md#label-art) that `dithrkit export --png` makes. PAUSE
+and STEP first, to choose the frame. The picture is saved as the file `cart.json`
+names as its `label`, or as `label.png`, which `cart.json` then names. The editor
+asks before it replaces one. A game in [expand mode](cart-format.md#expand-mode)
+draws once more for the picture, at its own size, as it is wider or taller on the tab.
+
 If the code does not build, F5 plays nothing, and the tab shows the first error
 with a link to its line. If the game's code throws, it shows that error, and
 SHOW CONSOLE opens the panel on all of it.
