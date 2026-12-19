@@ -23,7 +23,7 @@
 - `gfx.font(size, family, style)` draws the built-in font in `"bold"`,
   `"italic"` or `"bold italic"`, at `sm` and larger. Letters keep their width,
   so text takes the same room in every style. `xs` is too small for bold or
-  italic, and asking for one throws a `RangeError`. `family` is `"mavee"`, the
+  italic, and asking for one throws a `RangeError`. `family` is `"mavee mono"`, the
   only one for now.
 
 - `sfx.play` and `mus.play` take a name, as well as a number:
@@ -46,7 +46,7 @@
   such a cart with no sprites or flags. `gfx.sheetLoad` and `gfx.flagsLoad`
   read it.
 
-- The built-in font is dithr's own, `mavee`, at every size. Text at `sm`, `md`,
+- The built-in font is dithr's own, `mavee mono`, at every size. Text at `sm`, `md`,
   `lg` and `xl` looks different, and takes the same room as before. These sizes
   were letters from the X11 misc-fixed fonts. `xs`, the default for games, is
   unchanged.
