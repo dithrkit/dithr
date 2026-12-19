@@ -20,9 +20,9 @@ extern "C" {
 // Constants
 // ------------------------------------------------------------------
 
-#define DTR_SYNTH_NOTES       32 /**< Notes per SFX pattern */
-#define DTR_SYNTH_MAX_SFX     64 /**< Max synth SFX slots */
-#define DTR_SYNTH_MAX_SPEED   32 /**< Slowest SFX speed (a larger one is clamped to it) */
+#define DTR_SYNTH_NOTES       32  /**< Notes per SFX pattern */
+#define DTR_SYNTH_MAX_SFX     128 /**< Max synth SFX slots */
+#define DTR_SYNTH_MAX_SPEED   32  /**< Slowest SFX speed (a larger one is clamped to it) */
 #define DTR_SYNTH_SAMPLE_RATE 44100
 
 /** Waveform types */
@@ -83,9 +83,9 @@ typedef struct dtr_synth_sfx {
 // Music patterns
 // ------------------------------------------------------------------
 
-#define DTR_SYNTH_CHANNELS     4  /**< Voices a music pattern drives */
-#define DTR_SYNTH_MAX_PATTERNS 64 /**< Music pattern slots */
-#define DTR_SYNTH_NAME_SIZE    64 /**< Bytes kept of a name, with its NUL */
+#define DTR_SYNTH_CHANNELS     4   /**< Voices a music pattern drives */
+#define DTR_SYNTH_MAX_PATTERNS 128 /**< Music pattern slots */
+#define DTR_SYNTH_NAME_SIZE    64  /**< Bytes kept of a name, with its NUL */
 
 /** What the music player does after a pattern ends */
 #define DTR_MUS_FLAG_NONE       0 /**< Go on to the next pattern */
@@ -101,6 +101,9 @@ typedef struct dtr_synth_pattern {
     int8_t  sfx[DTR_SYNTH_CHANNELS]; /**< SFX index per channel, -1 = silent */
     uint8_t flags;                   /**< DTR_MUS_FLAG_* */
 } dtr_synth_pattern_t;
+
+_Static_assert(DTR_SYNTH_MAX_SFX == INT8_MAX + 1,
+               "a pattern's int8_t holds every SFX, and no more");
 
 /**
  * \brief           The name of an SFX or a music pattern, empty for none. A longer

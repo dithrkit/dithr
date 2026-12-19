@@ -30,9 +30,17 @@ export interface SfxData {
     loopEnd: number;
 }
 
+/** How many sounds a project has. */
+export const NUM_SFX = 128;
+
 export const NUM_NOTES = 32;
 export const SPEED_MAX = 32;
 export const SPEED_DEFAULT = 16;
+
+/** A note's number, as the SFX tab shows it over its column. */
+export function noteNumber(note: number): string {
+    return `${note}`.padStart(2, '0');
+}
 
 /** The octaves the tab writes in, 0 to 5, and the engine's number of octave 0. */
 export const OCT_MAX = 5;

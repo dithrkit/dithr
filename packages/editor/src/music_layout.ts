@@ -18,7 +18,7 @@ import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
 /** The widths of the two side columns. */
-const SONG_W = 194;
+const SONG_W = 224;
 const RIGHT_W = 188;
 
 /** The bar over the board: the pattern's number and name, and the buttons that play it. */
@@ -85,7 +85,7 @@ export function musShell(): Shell {
 }
 
 /** The width of a channel's cell in SONG, and of the loops' brackets after them. */
-export const CELL_W = 18;
+export const CELL_W = 24;
 const BRACKET_W = 10;
 
 /** Where things are in SONG. */
@@ -120,7 +120,7 @@ export function songGrid(pane: DithrRect): SongGrid {
 }
 
 /** The head of a lane: its channel, its sound, and the buttons. */
-const LANE_HEAD_W = 136;
+const LANE_HEAD_W = 144;
 const RULER_H = 16;
 const LANE_GAP = 4;
 

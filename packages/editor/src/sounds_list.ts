@@ -5,8 +5,8 @@
 // the same on both tabs.
 
 import { UI_GREEN } from './config.js';
-import { NUM_SFX, hasNotes, sfxNames, sfxNumber, sfxPitches } from './sfx_data.js';
-import { NUM_NOTES } from './sfx_notes.js';
+import { hasNotes, sfxNames, sfxNumber, sfxPitches } from './sfx_data.js';
+import { NUM_NOTES, NUM_SFX } from './sfx_notes.js';
 import { heardSound } from './sfx_play.js';
 import { nameClash } from './sound_names.js';
 import { st } from './state.js';
@@ -100,7 +100,7 @@ export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): Sound
             const quiet = state.chosen ? kit.theme.onText : kit.theme.textDim;
             const numberCol = full || sfxNames[row] ? quiet : kit.theme.textOff;
             const shapeX = at.x + at.w - SHAPE_W - 2;
-            const nameX = at.x + numberAt + kit.textW('00 ');
+            const nameX = at.x + numberAt + kit.textW('000 ');
             const hidden = nameClash('sfx', row)?.hidden;
 
             if (opts.hear && full) {
@@ -121,7 +121,7 @@ export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): Sound
                 { col: state.chosen ? kit.theme.onText : numberCol },
             );
             kit.label(
-                { x: nameX, y: at.y, w: shapeX - 9 - nameX, h: at.h },
+                { x: nameX, y: at.y, w: shapeX - 8 - nameX, h: at.h },
                 sfxNames[row],
                 // One that a cart does not get by its name, as another has it too
                 { col: state.chosen ? kit.theme.onText : hidden ? kit.theme.warning : undefined },

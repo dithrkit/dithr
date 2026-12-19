@@ -1012,8 +1012,8 @@ static void test_name_clash(void)
     prv_type(con, "ho");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg.includes('sfx.play')"), "false");
     prv_type(con, "p");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "sfx.play(\"hop\") plays 02, not this one");
-    DTR_ASSERT_EQ_STR(prv_js(con, clash), "2,true,sfx.play(\"hop\") plays 02, not this one");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "sfx.play(\"hop\") plays 002, not this one");
+    DTR_ASSERT_EQ_STR(prv_js(con, clash), "2,true,sfx.play(\"hop\") plays 002, not this one");
     // It may be on the way to another name: nothing is wrong any more
     prv_type(con, "s");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg + '|' + soundNames.nameClash('sfx', 4)"), "|null");
@@ -1022,7 +1022,7 @@ static void test_name_clash(void)
 
     // The one that plays says so of the next, and a sound with no name clashes with none
     (void)prv_js(con, "st.sfxSel = 2; 0");
-    DTR_ASSERT_EQ_STR(prv_js(con, clash), "7,false,sfx.play(\"hop\") plays this, not 07");
+    DTR_ASSERT_EQ_STR(prv_js(con, clash), "7,false,sfx.play(\"hop\") plays this, not 007");
     (void)prv_js(con, "st.sfxSel = 0; 0");
     DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
     DTR_ASSERT_EQ_STR(prv_js(con, "String(soundNames.nameClash('music', 2))"), "null");
@@ -1037,7 +1037,7 @@ static void test_name_clash(void)
         prv_tap(con, SDL_SCANCODE_BACKSPACE);
     }
     prv_type(con, "cave");
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "mus.play(\"cave\") plays 01, not this one");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "mus.play(\"cave\") plays 001, not this one");
 
     prv_close(con);
     DTR_PASS();
@@ -2960,7 +2960,7 @@ static void test_saving_edge_cases(void)
 
 static void test_music_through_engine(void)
 {
-    static const char MUSIC[]           = "[{\"i\": 0, \"ch\": [5, 99, 1.5], \"f\": 7},"
+    static const char MUSIC[]           = "[{\"i\": 0, \"ch\": [5, 199, 1.5], \"f\": 7},"
                                           " {\"i\": \"x\", \"ch\": [2]}, {\"i\": 1, \"ch\": \"no\"}]";
     const dtr_console_options_t options = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
@@ -6458,7 +6458,7 @@ static void test_empty_states(void)
     // A sound with no notes, until it has one
     prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, said), "Sound 00 is empty");
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "Sound 000 is empty");
     prv_tap(con, SDL_SCANCODE_Z);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "");
@@ -9828,9 +9828,9 @@ static void test_music_rows_and_names(void)
     DTR_ASSERT_EQ_STR(prv_js(con, both), "-1,verse7");
 
     // Nothing is pushed off the end
-    (void)prv_js(con, "st.musPatterns[63].ch[0] = 1; 0");
+    (void)prv_js(con, "st.musPatterns[127].ch[0] = 1; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[4], st.musPatterns[63].ch[0]].join()"), "verse,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[4], st.musPatterns[127].ch[0]].join()"), "verse,1");
     DTR_ASSERT(strstr(prv_js(con, "st.msg"), "No room") != NULL);
 
     // Clearing asks first, moves nothing, and shows the pattern again when taken back
@@ -9841,7 +9841,7 @@ static void test_music_rows_and_names(void)
     prv_click_button(con, "tabSure:1");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
-        prv_js(con, "JSON.stringify([musNames[4], st.musPatterns[4], st.musPatterns[63].ch[0]])"),
+        prv_js(con, "JSON.stringify([musNames[4], st.musPatterns[4], st.musPatterns[127].ch[0]])"),
         "[\"\",{\"ch\":[-1,-1,-1,-1],\"flags\":0},1]");
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_ctrl(con, SDL_SCANCODE_Z);
@@ -10265,7 +10265,7 @@ static void test_steppers(void)
     prv_click_button(con, "musIndex:minus");
     prv_frames(con, 1);
     prv_click_button(con, "musPlay");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, st.msg].join()"), "false,Pattern 00 is empty");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, st.msg].join()"), "false,Pattern 000 is empty");
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 2; 0");
     prv_click_button(con, "musPlay");
     prv_frames(con, 1);
@@ -11304,7 +11304,7 @@ static void test_sfx_sounds(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, sfxData.hasNotes(2)].join()"), "2,false");
     prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxSel, sfxData.hasNotes(0), st.msg].join()"),
-                      "0,false,Undo in sound 00");
+                      "0,false,Undo in sound 000");
     prv_ctrl(con, SDL_SCANCODE_Y);
     prv_ctrl(con, SDL_SCANCODE_Y);
     DTR_ASSERT_EQ_STR(prv_js(con,
@@ -11523,7 +11523,7 @@ static void prv_mus_cell(dtr_console_t *con, int pattern, int channel, int pos[2
              "globalThis.mg = musLayout.songGrid(musLayout.musShell().songPane); "
              "globalThis.mr = musSong.songRows(st.musPatterns).findIndex((row) => "
              "row.at === %d && !row.run); "
-             "(%d < 0 ? mg.list.x + 6 : mg.cells.x + %d * 18 + 9) + ',' + "
+             "(%d < 0 ? mg.list.x + 6 : mg.cells.x + %d * 24 + 12) + ',' + "
              "(mg.list.y + mr * 12 + 6 - uikit.scrollPos('musSong'))",
              pattern,
              channel,
@@ -11705,6 +11705,27 @@ static void test_music_keys(void)
     prv_tap(con, SDL_SCANCODE_MINUS);
     prv_tap(con, SDL_SCANCODE_MINUS);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "11");
+    // Three digits, up to the last sound, which has none after it
+    (void)prv_js(con, "st.musPatterns[1].ch[1] = -1; 0");
+    prv_tap(con, SDL_SCANCODE_1);
+    prv_tap(con, SDL_SCANCODE_2);
+    prv_tap(con, SDL_SCANCODE_7);
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "127");
+    // A number typed over another starts anew, and not after the one that is there
+    (void)prv_js(con, "st.musPatterns[1].ch[1] = 1; 0");
+    prv_tap(con, SDL_SCANCODE_1);
+    prv_tap(con, SDL_SCANCODE_2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "12");
+    // ... also in a cell that was left and come back to
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "5");
+    // ... and after a pause
+    SDL_Delay(1600);
+    prv_tap(con, SDL_SCANCODE_7);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "7");
     prv_tap(con, SDL_SCANCODE_DELETE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "-1");
     // An empty cell has nothing below it
@@ -11779,10 +11800,10 @@ static void test_music_playing(void)
 
     // Another pattern chosen: the choice stays there
     prv_tap(con, SDL_SCANCODE_END);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musFollow, st.musSel].join()"), "false,63");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musFollow, st.musSel].join()"), "false,127");
     DTR_ASSERT(prv_until(con, "mus.current() === 1"));
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "63");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "127");
     prv_click_button(con, "musFollow:0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel < 3"), "true");

@@ -151,7 +151,7 @@ static void test_sfx_reject(void)
         prv_sfx_entry(json, sizeof(json), 0, "[1,0,7,0]", BAD_EXTRA[idx]);
         DTR_ASSERT(!prv_sfx(json));
     }
-    prv_sfx_entry(json, sizeof(json), 64, "[1,0,7,0]", "");
+    prv_sfx_entry(json, sizeof(json), 128, "[1,0,7,0]", "");
     DTR_ASSERT(!prv_sfx(json));
     prv_sfx_entry(json, sizeof(json), -1, "[1,0,7,0]", "");
     DTR_ASSERT(!prv_sfx(json));
@@ -167,16 +167,16 @@ static void test_music(void)
 {
     prv_setup();
     DTR_ASSERT(prv_music("[{\"i\":0,\"ch\":[0,-1,-1,-1],\"f\":1},"
-                         "{\"i\":3,\"ch\":[1,2,63,-1],\"nm\":\"chorus\"}]"));
+                         "{\"i\":3,\"ch\":[1,2,127,-1],\"nm\":\"chorus\"}]"));
     DTR_ASSERT_EQ_INT(s_patterns[0].sfx[0], 0);
     DTR_ASSERT_EQ_INT(s_patterns[0].sfx[1], -1);
     DTR_ASSERT_EQ_INT(s_patterns[0].flags, DTR_MUS_FLAG_LOOP_START);
-    DTR_ASSERT_EQ_INT(s_patterns[3].sfx[2], 63);
+    DTR_ASSERT_EQ_INT(s_patterns[3].sfx[2], 127);
     DTR_ASSERT_EQ_INT(s_patterns[3].flags, DTR_MUS_FLAG_NONE);
 
     // Patterns the file leaves out are silent
     DTR_ASSERT_EQ_INT(s_patterns[1].sfx[0], -1);
-    DTR_ASSERT_EQ_INT(s_patterns[63].sfx[3], -1);
+    DTR_ASSERT_EQ_INT(s_patterns[127].sfx[3], -1);
     DTR_ASSERT_EQ_STR(s_names[3].text, "chorus");
     DTR_ASSERT_EQ_STR(s_names[0].text, "");
     prv_teardown();
@@ -227,10 +227,10 @@ static void test_music_reject(void)
     DTR_ASSERT(!prv_music("{}"));
     DTR_ASSERT(!prv_music("[null]"));
     DTR_ASSERT(!prv_music("[{\"ch\":[0,0,0,0]}]"));
-    DTR_ASSERT(!prv_music("[{\"i\":64,\"ch\":[0,0,0,0]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":128,\"ch\":[0,0,0,0]}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0]}]"));
-    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,64]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,128]}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,-2]}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,0],\"f\":4}]"));
     prv_teardown();

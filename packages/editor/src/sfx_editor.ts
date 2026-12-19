@@ -17,7 +17,6 @@ import type { Shell } from './layout.js';
 import { drawRail } from './rail.js';
 import type { RailButton } from './rail.js';
 import {
-    NUM_SFX,
     chooseSfx,
     editSfx,
     freeSfx,
@@ -52,6 +51,7 @@ import {
     MIN_PITCH,
     NUM_NOTES,
     OCT_MAX,
+    NUM_SFX,
     SPEED_MAX,
     clearLoop,
     clearNote,
@@ -64,6 +64,7 @@ import {
     loopFrom,
     loopTo,
     makePitch,
+    noteNumber,
     noteOf,
     octaveOf,
     removeNotes,
@@ -181,7 +182,9 @@ function target(): { from: number; to: number } {
 /** `note 04`, or `notes 04 to 09`. */
 function targetText(): string {
     const { from, to } = target();
-    return from === to ? `note ${sfxNumber(from)}` : `notes ${sfxNumber(from)} to ${sfxNumber(to)}`;
+    return from === to
+        ? `note ${noteNumber(from)}`
+        : `notes ${noteNumber(from)} to ${noteNumber(to)}`;
 }
 
 /** Move the cursor; with `select` the notes it passes are selected. */
@@ -329,7 +332,7 @@ function paste(): void {
             });
         });
         status(
-            `Pasted ${clip.length} note${clip.length === 1 ? '' : 's'} at ${sfxNumber(st.sfxNote)}`,
+            `Pasted ${clip.length} note${clip.length === 1 ? '' : 's'} at ${noteNumber(st.sfxNote)}`,
         );
     } else if (whole) {
         editSfx((data) => Object.assign(data, cloneSfx(whole)));
@@ -385,7 +388,7 @@ function tellLoop(): void {
     const data = getSfx(st.sfxSel);
     const { loopStart, loopEnd } = data;
     status(
-        hasLoop(data) ? `Loop from ${sfxNumber(loopStart)} to ${sfxNumber(loopEnd)}` : 'No loop',
+        hasLoop(data) ? `Loop from ${noteNumber(loopStart)} to ${noteNumber(loopEnd)}` : 'No loop',
     );
 }
 

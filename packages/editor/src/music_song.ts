@@ -4,10 +4,10 @@
 // the notes of a pattern lie in time, with nothing of the editor's:
 // tests/js/test_music_editor.js runs it alone.
 
-import { NUM_NOTES, hasLoop } from './sfx_notes.js';
+import { NUM_NOTES, NUM_SFX, hasLoop } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 
-export const NUM_PATTERNS = 64;
+export const NUM_PATTERNS = 128;
 export const NUM_CHANNELS = 4;
 
 /** What a pattern does when it ends, as the engine's flags have it. */
@@ -78,10 +78,14 @@ export function freePattern(song: Song, at: number): number {
     return -1;
 }
 
-/** The sound a digit makes of one: typed one after the other, 1 and 2 are 12. */
+/**
+ * The sound a digit makes of one: typed one after the other, 1, 2 and 3 are
+ * 123. With no such sound the first digits go: 4 after 12 gives 124, then 5 gives 45.
+ */
 export function typeSound(now: number, digit: number): number {
-    const next = (Math.max(now, 0) % 10) * 10 + digit;
-    return next < 64 ? next : digit;
+    const next = Math.max(now, 0) * 10 + digit;
+    if (next % 1000 < NUM_SFX) return next % 1000;
+    return next % 100;
 }
 
 /** The channels muted once `channel` is heard alone; or none, when it is already. */

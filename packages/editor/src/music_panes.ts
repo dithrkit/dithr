@@ -25,7 +25,7 @@ import type { SongRow, SongRun } from './music_song.js';
 import { CHANNEL_COLORS, soundText, speedText } from './music_view.js';
 import { paneRow } from './pane_layout.js';
 import { getSfx, sfxNumber } from './sfx_data.js';
-import { hasLoop } from './sfx_notes.js';
+import { hasLoop, noteNumber } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
 import { FOLD_ICON, UNFOLD_ICON } from './side.js';
@@ -68,10 +68,12 @@ function drawPatternRow(row: number, at: DithrRect, chosen: boolean, grid: SongG
     const playing = st.musPlaying && st.musPlayRow === row;
     const full = hasSound(pattern) || musNames[row] !== '';
     const { onText, textDim, textOff } = kit.theme;
-    const nameX = at.x + 20;
+    const nameX = at.x + 2 + kit.textW('000 ');
     const numberCol = playing ? UI_GREEN : chosen ? onText : full ? textDim : textOff;
 
-    kit.label({ x: at.x + 2, y: at.y, w: 18, h: at.h }, sfxNumber(row), { col: numberCol });
+    kit.label({ x: at.x + 2, y: at.y, w: nameX - at.x - 2, h: at.h }, sfxNumber(row), {
+        col: numberCol,
+    });
     kit.label({ x: nameX, y: at.y, w: grid.cells.x - nameX - 2, h: at.h }, musNames[row], {
         col: chosen ? onText : nameClash('music', row)?.hidden ? kit.theme.warning : undefined,
     });
@@ -80,7 +82,7 @@ function drawPatternRow(row: number, at: DithrRect, chosen: boolean, grid: SongG
         const here = chosen && channel === st.musCol;
         const muted = st.musMute[channel];
         if (here) kit.fill({ ...cell, w: CELL_W - 2 }, kit.theme.held);
-        const text = sound < 0 ? '··' : sfxNumber(sound);
+        const text = sound < 0 ? '···' : sfxNumber(sound);
         const col = sound < 0 || muted ? (chosen ? textDim : textOff) : CHANNEL_COLORS[channel];
         kit.label(cell, text, { col: here ? onText : col, align: 'center' });
     });
@@ -130,7 +132,7 @@ export function drawSongPane(rect: DithrRect, disabled: boolean): SongAsk {
     const used = patterns().filter(hasSound).length;
     const note = { x: rect.x + 34, y: rect.y, w: rect.w - 56, h: kit.size.title };
     kit.label(note, `${used} of ${NUM_PATTERNS}`, { kind: 'dim', align: 'right' });
-    kit.label({ ...grid.heads, x: grid.heads.x + 2 }, '#  Name', { kind: 'dim' });
+    kit.label({ ...grid.heads, x: grid.heads.x + 2 }, '#   Name', { kind: 'dim' });
     CHANNEL_COLORS.forEach((col, channel) => {
         const at = { ...grid.heads, x: grid.cells.x + channel * CELL_W, w: CELL_W };
         kit.label(at, `${channel}`, {
@@ -198,7 +200,7 @@ export function drawMusHead(rect: DithrRect, disabled: boolean): MusHeadAsk {
         return at;
     };
 
-    const number = kit.stepper('musIndex', place(kit.stepperW(2)), st.musSel, {
+    const number = kit.stepper('musIndex', place(kit.stepperW(3)), st.musSel, {
         min: 0,
         max: NUM_PATTERNS - 1,
         name: 'Pattern',
@@ -265,7 +267,7 @@ function drawSoundLines(head: DithrRect, top: number, data: SfxData): void {
     kit.label({ ...head, y: top, h: line }, speedText(data), { kind: 'dim' });
     if (!hasLoop(data) || top + 2 * line > head.y + head.h) return;
     kit.drawRuns(LOOP_MARK, head.x, top + line + 2, UI_GREEN);
-    const text = `loops ${sfxNumber(data.loopStart)} to ${sfxNumber(data.loopEnd)}`;
+    const text = `loops ${noteNumber(data.loopStart)} to ${noteNumber(data.loopEnd)}`;
     kit.label({ x: head.x + 10, y: top + line, w: head.w - 10, h: line }, text, { col: UI_GREEN });
 }
 

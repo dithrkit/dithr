@@ -18,7 +18,7 @@ import { NUM_NOTES } from './sfx_notes.js';
 import * as kit from './uikit/index.js';
 
 /** The widths of the two side columns. */
-const SIDE_W = 150;
+const SIDE_W = 156;
 const RIGHT_W = 212;
 
 /** The buttons of the rail, as many as SFX_TOOLS and railSwitches() of sfx_editor.ts have. */
@@ -112,7 +112,7 @@ export const NUM_ROWS = 5;
 export const ROW_H = 12;
 
 /** Left of the notes: the rows' labels and the octaves'. */
-const LABEL_W = 40;
+const LABEL_W = 38;
 
 /** Between the values, the pitches and the volumes. */
 const PART_GAP = 6;
