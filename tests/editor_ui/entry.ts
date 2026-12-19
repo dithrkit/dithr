@@ -15,13 +15,15 @@
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
-// `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts).
+// `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
+// and `callHint` the arguments of the call the caret is in (call_hint.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `startOfShown` and `startRow` the map the game starts on, `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history. `tourShown` is the help's tour as it was last drawn, `failedText` what the status bar says of a save that failed. `uikit` is the editor's control kit and
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
 
+import { callHint } from "../../packages/editor/src/call_hint.js";
 import { completion, completionAt } from "../../packages/editor/src/complete_list.js";
 import { codeMarks } from "../../packages/editor/src/code_marks.js";
 import { UNDO_MAX_SLOTS, openFile, textHash } from "../../packages/editor/src/buffer.js";
@@ -127,6 +129,7 @@ Object.assign(globalThis, {
     filesPane,
     searchPane,
     codeMarks,
+    callHint,
     completion,
     completionAt,
     codeShell,

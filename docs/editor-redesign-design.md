@@ -142,7 +142,7 @@ cart sounds, so they are better done before a release than after it.
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
       file. _Built._
-    - A hint with the arguments of the call you are in, as you type them.
+    - A hint with the arguments of the call you are in, as you type them. _Built._
 - Sprites
     - 16 flags, with names. _Cart. Built._
     - Onion skin, and the tiled view.
