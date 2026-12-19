@@ -339,6 +339,23 @@ static void test_console_fonts(void)
     prv_save_font("test_console_fonts/big.json", "big", 20, ",\"bold\":{}");
     (void)dtr_console_reload_assets(con);
     DTR_ASSERT_EQ_INT(dtr_gfx_text_height(con->graphics, "A"), 20);
+    // One with an error in it leaves the font as it was, and the others are read
+    DTR_ASSERT(SDL_SaveFile("test_console_fonts/big.json", "{", 1));
+    prv_save_font("test_console_fonts/talk.json", "talk", 8, "");
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(con->graphics, "A"), 20);
+    DTR_ASSERT_EQ_INT(dtr_gfx_find_font(con->graphics, "talk")->height, 8);
+    // ... but not beside another that has its name by now
+    prv_save_font("test_console_fonts/talk.json", "big", 8, "");
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT_EQ_INT(dtr_gfx_find_font(con->graphics, "big")->height, 8);
+    DTR_ASSERT_EQ_INT(dtr_gfx_find_font(con->graphics, "talk")->height, 12);
+    DTR_ASSERT_EQ_INT(con->graphics->font_count, 2);
+    prv_save_font("test_console_fonts/talk.json", "talk", 9, "");
+    prv_save_font("test_console_fonts/big.json", "big", 20, ",\"bold\":{}");
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(dtr_gfx_cart_font(
+        con->graphics, dtr_gfx_find_font(con->graphics, "big"), DTR_FONT_STYLE_BOLD));
 
 #if DEV_BUILD
     // New code: the font stays set, though the code loads the fonts anew as it starts

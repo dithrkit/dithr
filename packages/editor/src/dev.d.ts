@@ -105,8 +105,8 @@ declare const dev: {
     loadSheet(path?: string): boolean;
     /**
      * Replace the project's fonts with those in the files at paths. Returns
-     * the paths of the ones that could not be loaded: the project does not
-     * have those fonts.
+     * the paths of the ones that could not be loaded. One with an error in it
+     * leaves the font as it was; one that is not there leaves none.
      */
     loadFonts(paths: readonly string[]): string[];
     /**

@@ -574,7 +574,13 @@ DTR_GFX_TEST(test_font_replace, 32, 16)
     DTR_ASSERT(dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "one"), 0));
     DTR_ASSERT(dtr_gfx_set_fonts(gfx, fonts, 1));
     DTR_ASSERT_NULL(gfx->cart_font);
+    // A font on the sprite sheet used in place of one that goes stays in use
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "two"), 0));
+    dtr_gfx_font(gfx, 0, 0, 8, 7, ' ', 95);
     DTR_ASSERT(dtr_gfx_set_fonts(gfx, NULL, 5));
+    DTR_ASSERT_NULL(gfx->cart_font);
+    DTR_ASSERT(gfx->custom_font.active);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A"), 7);
     DTR_ASSERT_EQ_INT(gfx->font_count, 0);
     DTR_ASSERT_NULL(gfx->fonts);
     DTR_PASS();

@@ -354,7 +354,9 @@ bool dtr_console_reload_sheet(dtr_console_t *con, const char *path);
 
 /**
  * \brief           Read the fonts again from the files that the cart's font_paths name
- * \param[out]      loaded: Whether each of the files was loaded, or NULL
+ *
+ * A file that is there but cannot be loaded leaves the font that it gave before.
+ * \param[out]      loaded: Whether each of the files was loaded, all false at first; or NULL
  */
 void dtr_console_reload_fonts(dtr_console_t *con, bool *loaded);
 

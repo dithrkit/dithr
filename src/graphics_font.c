@@ -58,6 +58,7 @@ bool dtr_gfx_cart_font(dtr_graphics_t *gfx, const dtr_cart_font_t *font, uint8_t
 static void prv_keep_font(dtr_graphics_t *gfx, const dtr_cart_font_t *fonts, int32_t count)
 {
     const dtr_cart_font_t *font;
+    dtr_custom_font_t      custom;
 
     if (gfx == NULL || gfx->cart_font == NULL) {
         return;
@@ -66,7 +67,10 @@ static void prv_keep_font(dtr_graphics_t *gfx, const dtr_cart_font_t *fonts, int
     if (font != NULL && prv_font_has_style(font, gfx->font_style)) {
         gfx->cart_font = font;
     } else {
+        // A font on the sprite sheet that is used in place of it stays
+        custom = gfx->custom_font;
         dtr_gfx_font_reset(gfx);
+        gfx->custom_font = custom;
     }
 }
 

@@ -143,8 +143,8 @@ title that fills a 180-pixel screen can use `scale`, or be a sprite.
   before and after, as a change nearby has made `xs` slower before.
 - The file's reader gets a fuzz target, as the others have.
 - `dev.loadFonts` loads the project's fonts again when a file of theirs changes,
-  and `dev.push("font")` copies them into a running game. While a file can't be
-  loaded, the game keeps the fonts it has.
+  and `dev.push("font")` copies them into a running game. A file with an error in
+  it leaves the font as it was before, so a mistake does not stop the game.
 
 ## 6. Order of work
 

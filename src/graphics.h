@@ -83,6 +83,8 @@ typedef enum dtr_font_family {
 #define DTR_CART_FONT_COUNT 95
 // The room for a cart font's name, with its terminator
 #define DTR_CART_FONT_NAME 32
+// The room for the path of its file
+#define DTR_CART_FONT_FILE 512
 
 /**
  * \brief           One of the cart's own fonts (font_json.h reads them)
@@ -93,6 +95,7 @@ typedef enum dtr_font_family {
  */
 typedef struct dtr_cart_font {
     char     name[DTR_CART_FONT_NAME]; /**< What gfx.font calls it */
+    char     file[DTR_CART_FONT_FILE]; /**< The file it was read from, or empty */
     bool     has_bold;                 /**< Whether the second tables are drawn */
     bool     has_italic;               /**< Whether it can be slanted */
     int32_t  height;                   /**< Rows of each letter, and the line height */

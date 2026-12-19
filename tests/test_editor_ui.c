@@ -3489,11 +3489,24 @@ static void test_fonts_reload(void)
     prv_host_watch(host);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
-                      "Could not load fonts/talk.json: the game's fonts stay as they are");
+                      "Could not load fonts/talk.json: fix it to use the font");
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
+    // ... also when the code tab has the file open
+    (void)prv_js(editor, "openFile('fonts/talk.json'); 0");
+    prv_save_font("fonts/talk.json", "talk", 77);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.buf.join('').includes('77'), st.msg].join()"),
+                      "true,Could not load fonts/talk.json: fix it to use the font");
     // ... nor does it lose them to a cart.json with an error in it
     SDL_Delay(20);
     prv_save("cart.json", "{");
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
+
+    // ... or that is gone for a moment, as while another program writes it
+    prv_remove_project_dir("cart.json");
     prv_host_watch(host);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
@@ -3506,6 +3519,15 @@ static void test_fonts_reload(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "10");
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.font('big'), gfx.textHeight('A')"), "30");
+
+    // One that is missing does not hold back the others
+    prv_remove_project_dir("big.json");
+    prv_save_font("fonts/talk.json", "talk", 13);
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(game, "gfx.font('talk'), gfx.textHeight('A')"), "13");
+    // ... and it can be made in the FILES pane, as no tab makes fonts
+    DTR_ASSERT_EQ_STR(prv_js(editor, "(fileOps.askNewFile(''), fileOps.renameTo('big.json'))"), "");
 
     // Saved in the editor's own code tab
     (void)prv_js(editor,
@@ -3535,6 +3557,19 @@ static void test_fonts_reload(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "problems.problems().map(p => p.text).join()"),
                       "A font, fonts/say.json, is not there: the game does not have that font");
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "14");
+
+    // Deleted in the FILES pane, the next game does not have it either
+    prv_save_font("big.json", "big", 21);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "gfx.font('big'), gfx.font(), 1"), "1");
+    prv_host_click(host, "tab:0");
+    prv_host_frames(host, 2);
+    (void)prv_js(editor, "fileOps.askDelete('big.json', false); 0");
+    prv_host_frames(host, 2);
+    prv_host_click(host, "fileDelete:1");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "fileio.fileExists('big.json')"), "false");
+    DTR_ASSERT_EQ_INT(editor->graphics->font_count, 0);
 
     dtr_host_destroy(host);
     prv_remove_project_dir("dist/main.js");

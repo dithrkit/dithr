@@ -387,7 +387,8 @@ out for a map with no rooms. A wrong size is ignored with a log message.
 - **A missing letter** shows as a box with an X in it. A small letter uses its
   capital first. A missing space is empty, a third as wide as the font is high.
 - A file that breaks a rule is skipped, with a log message that says which. So is
-  one with the name of a font before it in the list.
+  one with the name of a font before it in the list. If that happens while the
+  game runs, it keeps the font that the file had before.
 
 ### Palette
 

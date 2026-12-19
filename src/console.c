@@ -2146,11 +2146,35 @@ static bool prv_load_sheet(dtr_console_t *con)
                               cart->sprites.tile_h);
 }
 
+/** Whether one of the first \p count fonts has the name of the one after them */
+static bool prv_font_name_used(const dtr_cart_font_t *fonts, int32_t count)
+{
+    for (int32_t idx = 0; idx < count; ++idx) {
+        if (SDL_strcmp(fonts[idx].name, fonts[count].name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Take over the font that a file gave before, now that it cannot be loaded; false without one */
+static bool prv_keep_old_font(const dtr_graphics_t *gfx, const char *path, dtr_cart_font_t *font)
+{
+    for (int32_t idx = 0; idx < gfx->font_count; ++idx) {
+        if (SDL_strcmp(gfx->fonts[idx].file, path) == 0) {
+            *font = gfx->fonts[idx];
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * \brief           Load the fonts that cart.json lists, in place of those there are
  *
- * A file that cannot be read or parsed, or whose name another font has, is
- * skipped with a log message.
+ * A file that is not there, or cannot be parsed, or whose name another font
+ * has, is skipped with a log message. One that cannot be parsed leaves the
+ * font that it gave before, so that a mistake in it does not stop the game.
  * \param[out]      loaded: Whether each of the files was loaded, or NULL
  */
 static void prv_load_fonts(dtr_console_t *con, bool *loaded)
@@ -2172,9 +2196,6 @@ static void prv_load_fonts(dtr_console_t *con, bool *loaded)
         size_t      len;
         bool        valid;
 
-        if (loaded != NULL) {
-            loaded[idx] = false;
-        }
         json = (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, path, &len);
         if (json == NULL) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read font: %s", path);
@@ -2182,19 +2203,20 @@ static void prv_load_fonts(dtr_console_t *con, bool *loaded)
         }
         valid = dtr_font_json_parse(con->runtime->ctx, json, len, path, &fonts[count]);
         SDL_free(json);
-        for (int32_t other = 0; other < count && valid; ++other) {
-            if (SDL_strcmp(fonts[other].name, fonts[count].name) == 0) {
-                SDL_Log("%s: another font is named '%s' too", path, fonts[count].name);
-                valid = false;
-            }
-        }
-        if (valid) {
-            ++count;
-        } else {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected font: %s", path);
+        SDL_strlcpy(fonts[count].file, path, sizeof(fonts[count].file));
+        if (valid && prv_font_name_used(fonts, count)) {
+            SDL_Log("%s: another font is named '%s' too", path, fonts[count].name);
+            valid = false;
         }
         if (loaded != NULL) {
             loaded[idx] = valid;
+        }
+        if (!valid) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected font: %s", path);
+        }
+        if (valid || (prv_keep_old_font(con->graphics, path, &fonts[count]) &&
+                      !prv_font_name_used(fonts, count))) {
+            ++count;
         }
     }
     if (!dtr_gfx_set_fonts(con->graphics, fonts, count)) {
