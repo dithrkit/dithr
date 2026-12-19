@@ -107,7 +107,7 @@ static bool prv_for_each_entry(JSContext   *ctx,
 /** Read one `[pitch, waveform, volume, effect]` note. */
 static bool prv_parse_note(JSContext *ctx, JSValueConst notes, uint32_t idx, dtr_synth_note_t *note)
 {
-    static const int32_t MAX[4] = {96, DTR_WAVE_COUNT - 1, 7, DTR_FX_COUNT - 1};
+    static const int32_t MAX[4] = {96, DTR_WAVE_TOTAL - 1, 7, DTR_FX_COUNT - 1};
     JSValue              src;
     int64_t              len;
     int32_t              field[4];
@@ -131,8 +131,9 @@ static bool prv_parse_note(JSContext *ctx, JSValueConst notes, uint32_t idx, dtr
 
 /** Where the entries of sfx.json go */
 typedef struct prv_sfx_out {
-    dtr_synth_sfx_t  *defs;
-    dtr_synth_name_t *names;
+    dtr_synth_sfx_t   *defs;
+    dtr_synth_waves_t *waves;
+    dtr_synth_name_t  *names;
 } prv_sfx_out_t;
 
 /** Read the optional envelope: `[attack, decay, sustain, release]`, each 0 to 255. */
@@ -163,6 +164,31 @@ static bool prv_parse_envelope(JSContext *ctx, JSValueConst entry, dtr_synth_sfx
     return valid;
 }
 
+/** Read one of the cart's own waves: `{ w, v }`, its number and its steps. */
+static bool prv_parse_wave(JSContext *ctx, JSValueConst entry, dtr_synth_waves_t *waves)
+{
+    JSValue steps;
+    int32_t wave;
+    bool    valid;
+
+    if (!prv_req_range(ctx, entry, "w", DTR_WAVE_OWN, DTR_WAVE_TOTAL - 1, &wave)) {
+        return false;
+    }
+    steps = prv_get_array(ctx, entry, "v", DTR_WAVE_STEPS);
+    valid = !JS_IsUndefined(steps);
+    for (uint32_t idx = 0; idx < DTR_WAVE_STEPS && valid; ++idx) {
+        int32_t val;
+
+        valid = dtr_json_index_int(ctx, steps, idx, &val) && val >= -DTR_WAVE_STEP_MAX &&
+                val <= DTR_WAVE_STEP_MAX;
+        if (valid) {
+            waves->steps[wave - DTR_WAVE_OWN][idx] = (int8_t)val;
+        }
+    }
+    JS_FreeValue(ctx, steps);
+    return valid;
+}
+
 static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
 {
     prv_sfx_out_t  *bank;
@@ -174,7 +200,14 @@ static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
     int32_t         loop_end;
     bool            valid;
 
-    bank = (prv_sfx_out_t *)out;
+    bank  = (prv_sfx_out_t *)out;
+    notes = dtr_json_get_own(ctx, entry, "w");
+    valid = JS_IsUndefined(notes);
+    JS_FreeValue(ctx, notes);
+    if (!valid) {
+        return prv_parse_wave(ctx, entry, bank->waves);
+    }
+
     SDL_zero(def);
     speed      = 8; // synth.set's default
     loop_start = 0;
@@ -209,21 +242,24 @@ static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
     return true;
 }
 
-bool dtr_synth_json_parse_sfx(JSContext        *ctx,
-                              const char       *json,
-                              size_t            len,
-                              dtr_synth_sfx_t  *defs,
-                              dtr_synth_name_t *names)
+bool dtr_synth_json_parse_sfx(JSContext         *ctx,
+                              const char        *json,
+                              size_t             len,
+                              dtr_synth_sfx_t   *defs,
+                              dtr_synth_waves_t *waves,
+                              dtr_synth_name_t  *names)
 {
     prv_sfx_out_t out;
     JSValue       root;
     bool          valid;
 
-    if (defs == NULL || names == NULL) {
+    if (defs == NULL || waves == NULL || names == NULL) {
         return false;
     }
     out.defs  = defs;
+    out.waves = waves;
     out.names = names;
+    SDL_memset(waves, 0, sizeof(*waves));
     SDL_memset(defs, 0, sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
     SDL_memset(names, 0, sizeof(dtr_synth_name_t) * DTR_SYNTH_MAX_SFX);
     if (!dtr_json_parse(ctx, json, len, "sfx.json", &root)) {

@@ -2004,6 +2004,7 @@ static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
     size_t            len;
     void             *out;
     dtr_synth_name_t *names;
+    dtr_synth_waves_t waves;
     bool              loaded;
 
     if (src[0] == '\0') {
@@ -2029,8 +2030,9 @@ static void prv_load_synth_file(dtr_console_t *con, const char *src, bool music)
         out   = DTR_MALLOC(sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
         names = DTR_MALLOC(sizeof(dtr_synth_name_t) * DTR_SYNTH_MAX_SFX);
         if (out != NULL && names != NULL &&
-            dtr_synth_json_parse_sfx(con->runtime->ctx, json, len, (dtr_synth_sfx_t *)out, names)) {
-            dtr_synth_api_load_sfx(con->synth, (const dtr_synth_sfx_t *)out, names);
+            dtr_synth_json_parse_sfx(
+                con->runtime->ctx, json, len, (dtr_synth_sfx_t *)out, &waves, names)) {
+            dtr_synth_api_load_sfx(con->synth, (const dtr_synth_sfx_t *)out, &waves, names);
             loaded = true;
         }
     }

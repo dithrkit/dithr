@@ -12,7 +12,7 @@
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs,
-// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
+// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -55,6 +55,7 @@ import * as game from "../../packages/editor/src/game.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
 import * as tabAsk from "../../packages/editor/src/tab_ask.js";
+import { shownWave } from "../../packages/editor/src/wave_editor.js";
 import { shownFlagNames } from "../../packages/editor/src/flag_names.js";
 import * as flags from "../../packages/editor/src/flags.js";
 import { shownColour } from "../../packages/editor/src/color_picker.js";
@@ -155,6 +156,7 @@ Object.assign(globalThis, {
     shownColour,
     shownRemoval,
     shownFlagNames,
+    shownWave,
     flags,
     flagText,
     mapFiles,

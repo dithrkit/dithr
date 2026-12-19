@@ -1799,25 +1799,42 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Utilities
 
-| Function    | Parameters | Returns    | Description                          |
-| ----------- | ---------- | ---------- | ------------------------------------ |
-| `noteName`  | `pitch`    | `string`   | Human-readable name, e.g. `"C-4"`    |
-| `pitchFreq` | `pitch`    | `number`   | Frequency in Hz for pitch index 0–96 |
-| `waveNames` |            | `string[]` | Waveform names (indices 0–7)         |
-| `fxNames`   |            | `string[]` | Effect names (indices 0–7)           |
+| Function    | Parameters | Returns    | Description                                   |
+| ----------- | ---------- | ---------- | --------------------------------------------- |
+| `noteName`  | `pitch`    | `string`   | Human-readable name, e.g. `"C-4"`             |
+| `pitchFreq` | `pitch`    | `number`   | Frequency in Hz for pitch index 0–96          |
+| `waveNames` |            | `string[]` | Names of the built-in waveforms (indices 0–7) |
+| `fxNames`   |            | `string[]` | Effect names (indices 0–7)                    |
 
-### Waveforms (0–7)
+### Waveforms (0–15)
 
-| Index | Name     |
-| ----- | -------- |
-| 0     | triangle |
-| 1     | tiltsaw  |
-| 2     | saw      |
-| 3     | square   |
-| 4     | pulse    |
-| 5     | organ    |
-| 6     | noise    |
-| 7     | phaser   |
+| Index | Name                                                                               |
+| ----- | ---------------------------------------------------------------------------------- |
+| 0     | triangle                                                                           |
+| 1     | tiltsaw                                                                            |
+| 2     | saw                                                                                |
+| 3     | square                                                                             |
+| 4     | pulse                                                                              |
+| 5     | organ                                                                              |
+| 6     | noise                                                                              |
+| 7     | phaser                                                                             |
+| 8–15  | the cart's own: drawn in the editor, or set with `setWave`. An empty one is silent |
+
+The cart's own waves come from `sfx.json`, and code can change them:
+
+| Function  | Parameters   | Returns                   | Description                                                                                                                                                                                                                                                              |
+| --------- | ------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `setWave` | `idx, steps` | `bool`                    | Set wave `idx` (8–15). `steps` is one turn of it: an array of 64 whole numbers from −127 to 127, where 127 is as loud as the peak of the triangle. Others are rounded and kept in that range. `false`, and nothing changed, for another `idx` or another number of steps |
+| `getWave` | `idx`        | `number[]` or `undefined` | The 64 steps of wave `idx` (8–15), all 0 for an empty one                                                                                                                                                                                                                |
+
+```js
+// A sine wave, played as wave 8
+const steps = Array.from({ length: 64 }, (_, at) =>
+    Math.round(127 * Math.sin((at / 64) * 2 * Math.PI)),
+);
+synth.setWave(8, steps);
+synth.playNote(57, 8);
+```
 
 ### Effects (0–7)
 

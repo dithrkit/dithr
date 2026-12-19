@@ -9,7 +9,7 @@
 export interface SfxNote {
     /** 0 for a rest, or 1 to 96, a semitone each. */
     pitch: number;
-    /** 0 to 7. */
+    /** 0 to 7, or one of the cart's own, 8 to 15. */
     waveform: number;
     /** 0 to 7. */
     volume: number;

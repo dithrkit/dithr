@@ -47,6 +47,7 @@ interface DithrMapData {
 
 interface DithrSynthNote {
     pitch: number;
+    /** 0-7 are the built-in waves, and 8-15 the cart's own. */
     waveform: number;
     volume: number;
     effect: number;
@@ -1242,6 +1243,13 @@ interface DithrSynth {
     ): boolean;
     get(idx: number): DithrSynthSfx | undefined;
     count(): number;
+    /**
+     * Set one of the cart's own waves, 8 to 15, which notes then use as their `waveform`: one
+     * turn of the wave in 64 steps from -127 to 127.
+     */
+    setWave(idx: number, steps: readonly number[]): boolean;
+    /** The 64 steps of one of the cart's own waves, 8 to 15. */
+    getWave(idx: number): number[] | undefined;
 
     // Playback
     play(idx: number, channel?: number, sampleOffset?: number): void;

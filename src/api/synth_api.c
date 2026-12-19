@@ -29,16 +29,17 @@
  * the next sample naturally uses the new parameters — zero clicks.
  */
 typedef struct dtr_synth_voice {
-    SDL_AudioStream       *stream;    // bound to the synth device while it exists
-    const dtr_synth_sfx_t *def;       // live pointer into store->defs[]
-    float                  phase;     // oscillator phase accumulator 0..1
-    int32_t                note_idx;  // current note index in pattern
-    int32_t                note_pos;  // sample position within current note
-    int32_t                total_pos; // total sample position since start
-    bool                   playing;
-    bool                   fade_out;
-    int32_t                fade_rem;
-    uint32_t               noise_state; // per-voice noise PRNG
+    SDL_AudioStream         *stream;    // bound to the synth device while it exists
+    const dtr_synth_sfx_t   *def;       // live pointer into store->defs[]
+    const dtr_synth_waves_t *waves;     // the store's own waves
+    float                    phase;     // oscillator phase accumulator 0..1
+    int32_t                  note_idx;  // current note index in pattern
+    int32_t                  note_pos;  // sample position within current note
+    int32_t                  total_pos; // total sample position since start
+    bool                     playing;
+    bool                     fade_out;
+    int32_t                  fade_rem;
+    uint32_t                 noise_state; // per-voice noise PRNG
     // Parameter crossfade — smooths edits during playback
     uint8_t latch_pitch; // latched pitch for current note
     uint8_t latch_wave;  // latched waveform for current note
@@ -98,6 +99,7 @@ typedef struct dtr_synth_note_voice {
 
 struct dtr_synth_store {
     dtr_synth_sfx_t        defs[DTR_SYNTH_MAX_SFX];
+    dtr_synth_waves_t      waves;
     dtr_synth_voice_t      play[4]; // 4 pattern playback voices
     dtr_synth_note_voice_t note;    // single-note preview (pre-rendered)
     int32_t                count;
@@ -129,6 +131,9 @@ dtr_synth_store_t *dtr_synth_store_create(void)
     }
     for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
         SDL_memset(store->patterns[idx].sfx, -1, sizeof(store->patterns[idx].sfx));
+    }
+    for (int32_t idx = 0; idx < (int32_t)countof(store->play); ++idx) {
+        store->play[idx].waves = &store->waves;
     }
     store->mus_pattern = -1;
     return store;
@@ -363,6 +368,9 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         // Generate waveform (band-limited to reduce aliasing)
         if (note->waveform == DTR_WAVE_NOISE) {
             sample = dtr_synth_noise(&v->noise_state);
+        } else if (note->waveform >= DTR_WAVE_OWN) {
+            sample = dtr_synth_own_wave(
+                v->waves, note->waveform, v->phase, cur_freq / (float)DTR_SYNTH_SAMPLE_RATE);
         } else {
             sample = dtr_synth_waveform_bl(
                 note->waveform, v->phase, cur_freq / (float)DTR_SYNTH_SAMPLE_RATE);
@@ -704,6 +712,29 @@ static void prv_unlock_voices(dtr_synth_store_t *store)
     }
 }
 
+/*
+ * Change the cart's own waves; the voices are locked. A note that plays one whose steps change
+ * goes over to the new shape from the level it is at, so that it does not click
+ */
+static void prv_put_waves(dtr_synth_store_t *store, const dtr_synth_waves_t *waves)
+{
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        dtr_synth_voice_t *voice;
+        int32_t            own;
+
+        voice = &store->play[ci];
+        own   = voice->latch_wave - DTR_WAVE_OWN;
+        if (voice->playing && own >= 0 && own < DTR_WAVE_OWN_COUNT &&
+            SDL_memcmp(store->waves.steps[own], waves->steps[own], sizeof(waves->steps[own])) !=
+                0) {
+            voice->xfade_base = voice->last_out;
+            voice->xfade_len  = PARAM_XFADE;
+            voice->xfade_rem  = PARAM_XFADE;
+        }
+    }
+    store->waves = *waves;
+}
+
 static void prv_ensure_voice(dtr_synth_voice_t *v, dtr_audio_t *aud)
 {
     SDL_AudioSpec spec;
@@ -952,8 +983,8 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
             JS_ToInt32(ctx, &v, val);
             if (v < 0)
                 v = 0;
-            if (v > 7)
-                v = 7;
+            if (v >= DTR_WAVE_TOTAL)
+                v = DTR_WAVE_TOTAL - 1;
             note->waveform = (uint8_t)v;
         }
         JS_FreeValue(ctx, val);
@@ -1080,6 +1111,88 @@ static JSValue js_synth_get(JSContext *ctx, JSValueConst this_val, int argc, JSV
 }
 
 // ------------------------------------------------------------------
+// synth.setWave(idx, steps) → bool
+//
+// One of the cart's own waves, 8 to 15: 64 steps from -127 to 127. They are
+// rounded and kept in that range, and what is no number is 0.
+// ------------------------------------------------------------------
+
+static JSValue
+js_synth_set_wave(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_synth_store_t *store;
+    dtr_synth_waves_t  waves;
+    int8_t             steps[DTR_WAVE_STEPS];
+    int32_t            idx;
+    int64_t            len;
+
+    (void)this_val;
+    store = prv_store(ctx);
+    idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    if (argc < 2 || idx < DTR_WAVE_OWN || idx >= DTR_WAVE_TOTAL) {
+        return JS_FALSE;
+    }
+    if (!JS_IsObject(argv[1])) {
+        return JS_FALSE;
+    }
+    if (JS_GetLength(ctx, argv[1], &len) < 0) {
+        return JS_EXCEPTION;
+    }
+    if (len != DTR_WAVE_STEPS) {
+        return JS_FALSE;
+    }
+    for (uint32_t si = 0; si < DTR_WAVE_STEPS; ++si) {
+        JSValue val;
+        double  step;
+        int     err;
+
+        val = JS_GetPropertyUint32(ctx, argv[1], si);
+        err = JS_ToFloat64(ctx, &step, val);
+        JS_FreeValue(ctx, val);
+        if (err != 0) {
+            return JS_EXCEPTION;
+        }
+        if (SDL_isnan(step)) {
+            step = 0.0;
+        }
+        step      = SDL_clamp(step, (double)-DTR_WAVE_STEP_MAX, (double)DTR_WAVE_STEP_MAX);
+        steps[si] = (int8_t)SDL_lround(step);
+    }
+
+    waves = store->waves;
+    SDL_memcpy(waves.steps[idx - DTR_WAVE_OWN], steps, sizeof(steps));
+    prv_lock_voices(store);
+    prv_put_waves(store, &waves);
+    prv_unlock_voices(store);
+    return JS_TRUE;
+}
+
+// ------------------------------------------------------------------
+// synth.getWave(idx) → its 64 steps, or undefined
+// ------------------------------------------------------------------
+
+static JSValue
+js_synth_get_wave(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_synth_store_t *store;
+    int32_t                  idx;
+    JSValue                  arr;
+
+    (void)this_val;
+    store = prv_store(ctx);
+    idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    if (idx < DTR_WAVE_OWN || idx >= DTR_WAVE_TOTAL) {
+        return JS_UNDEFINED;
+    }
+    arr = JS_NewArray(ctx);
+    for (uint32_t si = 0; si < DTR_WAVE_STEPS; ++si) {
+        JS_SetPropertyUint32(
+            ctx, arr, si, JS_NewInt32(ctx, store->waves.steps[idx - DTR_WAVE_OWN][si]));
+    }
+    return arr;
+}
+
+// ------------------------------------------------------------------
 // synth.play(idx, channel?)
 //
 // Starts real-time synthesis playback of the given SFX definition.
@@ -1177,7 +1290,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     tmp.loop_end          = 0;
     prv_read_envelope(ctx, argc, argv, 6, &tmp);
 
-    pcm = dtr_synth_render(&tmp, &pcm_len);
+    pcm = dtr_synth_render(&tmp, &store->waves, &pcm_len);
     if (pcm == NULL) {
         return JS_UNDEFINED;
     }
@@ -1436,7 +1549,7 @@ static JSValue js_synth_render(JSContext *ctx, JSValueConst this_val, int argc, 
         return JS_UNDEFINED;
     }
 
-    pcm = dtr_synth_render(&store->defs[idx], &pcm_len);
+    pcm = dtr_synth_render(&store->defs[idx], &store->waves, &pcm_len);
     if (pcm == NULL) {
         return JS_UNDEFINED;
     }
@@ -1491,7 +1604,7 @@ js_synth_export_wav(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     }
     JS_FreeCString(ctx, rel);
 
-    pcm = dtr_synth_render(&store->defs[idx], &pcm_len);
+    pcm = dtr_synth_render(&store->defs[idx], &store->waves, &pcm_len);
     if (pcm == NULL) {
         return JS_FALSE;
     }
@@ -1612,11 +1725,12 @@ js_synth_pitch_freq(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 // Loading sound banks
 // ------------------------------------------------------------------
 
-void dtr_synth_api_load_sfx(dtr_synth_store_t      *store,
-                            const dtr_synth_sfx_t  *defs,
-                            const dtr_synth_name_t *names)
+void dtr_synth_api_load_sfx(dtr_synth_store_t       *store,
+                            const dtr_synth_sfx_t   *defs,
+                            const dtr_synth_waves_t *waves,
+                            const dtr_synth_name_t  *names)
 {
-    if (store == NULL || defs == NULL) {
+    if (store == NULL || defs == NULL || waves == NULL) {
         return;
     }
 
@@ -1627,6 +1741,7 @@ void dtr_synth_api_load_sfx(dtr_synth_store_t      *store,
         }
     }
     SDL_memcpy(store->defs, defs, sizeof(store->defs));
+    prv_put_waves(store, waves);
     for (int32_t vi = 0; vi < DTR_SYNTH_CHANNELS; ++vi) {
         if (store->play[vi].stream != NULL) {
             SDL_UnlockAudioStream(store->play[vi].stream);
@@ -1662,7 +1777,7 @@ void dtr_synth_api_copy(dtr_synth_store_t *dst, const dtr_synth_store_t *src, bo
         return;
     }
     if (sfx) {
-        dtr_synth_api_load_sfx(dst, src->defs, src->sfx_names);
+        dtr_synth_api_load_sfx(dst, src->defs, &src->waves, src->sfx_names);
     }
     if (music) {
         dtr_synth_api_load_music(dst, src->patterns, src->mus_names);
@@ -2406,6 +2521,8 @@ bool dtr_synth_sfx_playing(dtr_synth_store_t *store, int32_t channel)
 static const JSCFunctionListEntry js_synth_funcs[] = {
     JS_CFUNC_DEF("set", 9, js_synth_set),
     JS_CFUNC_DEF("get", 1, js_synth_get),
+    JS_CFUNC_DEF("setWave", 2, js_synth_set_wave),
+    JS_CFUNC_DEF("getWave", 1, js_synth_get_wave),
     JS_CFUNC_DEF("play", 3, js_synth_play),
     JS_CFUNC_DEF("playNote", 6, js_synth_play_note),
     JS_CFUNC_DEF("stop", 1, js_synth_stop),

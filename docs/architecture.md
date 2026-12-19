@@ -619,8 +619,11 @@ The editor's screen is its shell around the tab shown
   panes and gives back what a press asks for; `sfx_editor.ts` has the tools,
   the keys, and does what the panes ask. What is done to notes and loops is
   `sfx_notes.ts`, which knows nothing of the editor and is tested by
-  `tests/js/test_sfx_editor.js`. `sfx_data.ts` has the names, loading and
-  saving, and one undo history for all the sounds: a drag is a stroke
+  `tests/js/test_sfx_editor.js`; what a wave of the cart's own is made of is
+  `waves.ts`, with `tests/js/test_waves.js`, and `wave_editor.ts` is the pop-up
+  that draws one. While it is open the engine has the wave as it is drawn, and
+  `sfx_data.ts` the one that is kept. `sfx_data.ts` has the names, loading and
+  saving, and one undo history for all the sounds and waves: a drag is a stroke
   (`strokeSfx`), which is one step once it ends (`settleSfx`) and leaves
   nothing when Esc gives it up (`revertSfx`). `sfx_play.ts` plays a sound from any
   note, through `dev.playSfx`, or in the music pattern that uses it.
