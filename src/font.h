@@ -2,6 +2,9 @@
  * \file            font.h
  * \brief           Built-in bitmap fonts for gfx.print, in five sizes
  *
+ * Written by tools/build-font.js from the BDF files in src/fonts: change those,
+ * not this file.
+ *
  * Each size covers ASCII 32 (' ') through 126 ('~'), 95 glyphs, one row of
  * bits per glyph row: bit (W - 1) is the leftmost pixel and bit 0 the
  * rightmost.

@@ -373,6 +373,7 @@ at runtime.
 | `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>` | Generate the Pages cartridge selector for the player and `carts/*.dithr` in `<siteDir>` (used by CI)                  |
 | `tools/stage-cart.js`           | `node tools/stage-cart.js <cart-dir> <out>`    | Copy only a cart's runtime files into a staging folder (used by the WASM build)                                       |
 | `tools/changelog-notes.js`      | `node tools/changelog-notes.js <tag>`          | Print the `CHANGELOG.md` section of a release tag, for the release notes                                              |
+| `tools/build-font.js`           | `node tools/build-font.js [--check]`           | Write `src/font.h` from the BDF files in `src/fonts`, or check that it is up to date                                  |
 | `tools/embed-page.js`           | (a module)                                     | The `/__embed` preview page the two WASM dev servers share                                                            |
 
 ### VS Code tasks
