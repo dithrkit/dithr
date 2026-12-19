@@ -3,26 +3,27 @@
 const { encodePng } = require("./png.js");
 const FONTS = require("./cartridge-font.json");
 
-// The picture a cart is shared in: a cartridge with a label, and the title and the
-// author under it. It is drawn small and each pixel is then made SCALE wide, so that
-// it stays sharp where a page shows it larger.
-const WIDTH = 360;
-const HEIGHT = 312;
+// The picture a cart is shared in: a slim black game card, with the label's art across
+// it, the title and the author under that, and its contacts along the foot. It is drawn
+// small and each pixel is then made SCALE wide, so that it stays sharp where a page
+// shows it larger.
+const WIDTH = 340;
+const HEIGHT = 300;
 const SCALE = 2;
 
 // Where the label's art goes: the size of a screen, as a game has by default
-const ART = { x: 20, y: 34, w: 320, h: 180 };
-const STICKER = { x: 14, y: 28, w: 332, h: 250 };
-const TEXT_WIDTH = STICKER.w - 24;
+const ART = { x: 10, y: 40, w: 320, h: 180 };
+const TEXT_X = 14;
+const TEXT_WIDTH = WIDTH - 2 * TEXT_X;
 
-const BODY = 0x4a5068ff;
-const BODY_LIGHT = 0x6c7391ff;
-const BODY_DARK = 0x32364aff;
-const EDGE = 0x1d1f2eff;
-const PAPER = 0xf4efe3ff;
-const PAPER_EDGE = 0xcfc7b4ff;
-const INK = 0x23202eff;
-const INK_SOFT = 0x6f6879ff;
+const BODY = 0x14151dff;
+const EDGE = 0x2c2f3eff;
+const SLOT = 0x0a0a10ff;
+const CONTACT = 0xd9a441ff;
+const LINE = 0xf4efe3ff;
+const INK = 0xffffffff;
+const INK_SOFT = 0x8b90a8ff;
+const LIGHTS = [0xff5d73ff, 0xffb347ff, 0x5fd38dff, 0x4aa8ffff];
 
 // The skies of a cart without art, top to bottom; its title picks one
 const SKIES = [
@@ -99,6 +100,10 @@ function fitCount(font, text, width) {
     return text.length;
 }
 
+function textWidth(font, text) {
+    return [...text].reduce((sum, char) => sum + glyph(font, char).advance, 0);
+}
+
 /** The text, cut short with "..." when it is wider than `width`. */
 function fitText(font, text, width) {
     if (fitCount(font, text, width) === text.length) return text;
@@ -119,23 +124,19 @@ function drawText(canvas, font, text, x, y, colour) {
     }
 }
 
-/** The plastic: its grips, its edges, and the arrow that says which way it goes in. */
+/** The card itself: its edges, the lines round the art, its marks, and its contacts. */
 function drawBody(canvas) {
-    canvas.box(0, 0, WIDTH, HEIGHT - 12, EDGE, 8);
-    canvas.box(20, HEIGHT - 20, WIDTH - 40, 20, EDGE, 2);
-    canvas.box(2, 2, WIDTH - 4, HEIGHT - 16, BODY_LIGHT, 7);
-    canvas.box(4, 4, WIDTH - 6, HEIGHT - 18, BODY_DARK, 6);
-    canvas.box(4, 4, WIDTH - 8, HEIGHT - 20, BODY, 6);
-    canvas.box(22, HEIGHT - 14, WIDTH - 44, 12, BODY_DARK, 1);
-    for (let y = 9; y < 22; y += 5) {
-        canvas.box(90, y, WIDTH - 180, 1, BODY_LIGHT);
-        canvas.box(90, y + 1, WIDTH - 180, 2, BODY_DARK);
-    }
-    for (let row = 0; row < 6; row++) {
-        canvas.box(WIDTH / 2 - 6 + row, HEIGHT - 30 + row, 12 - row * 2, 1, BODY_DARK);
-    }
-    // The contacts
-    for (let x = 38; x < WIDTH - 38; x += 12) canvas.box(x, HEIGHT - 10, 8, 8, 0xd9a441ff);
+    canvas.box(0, 0, WIDTH, HEIGHT, EDGE, 9);
+    canvas.box(2, 2, WIDTH - 4, HEIGHT - 4, BODY, 8);
+    canvas.box(ART.x, ART.y - 2, ART.w, ART.h + 4, LINE);
+    LIGHTS.forEach((colour, i) => canvas.box(TEXT_X + i * 10, 17, 7, 9, colour));
+
+    const mark = "dithr";
+    const markX = WIDTH - TEXT_X - textWidth(FONTS.medium, mark);
+    drawText(canvas, FONTS.medium, mark, markX, 14, INK_SOFT);
+
+    canvas.box(ART.x, 270, ART.w, 24, SLOT);
+    for (let x = 16; x < WIDTH - 16; x += 13) canvas.box(x, 272, 9, 22, CONTACT);
 }
 
 /** Art for a cart that brings none: a low sun over the sea, in colours its title picks. */
@@ -164,24 +165,18 @@ function drawPlainArt(canvas, title) {
     }
 }
 
-/** The sticker, with the title and the author at its foot. */
-function drawSticker(canvas, title, author) {
-    const { x, y, w, h } = STICKER;
-    canvas.box(x - 1, y - 1, w + 2, h + 2, BODY_DARK, 4);
-    canvas.box(x, y, w, h, PAPER_EDGE, 4);
-    canvas.box(x, y, w, h - 2, PAPER, 4);
-
+/** The title, smaller when it is long, and the author. */
+function drawNames(canvas, title, author) {
     const name = drawable(title);
     const large = fitCount(FONTS.large, name, TEXT_WIDTH) === name.length;
     const font = large ? FONTS.large : FONTS.medium;
-    const shown = fitText(font, name, TEXT_WIDTH);
-    const by = fitText(FONTS.small, drawable(author), TEXT_WIDTH);
-    const gap = 4;
-    const height = font.h + (by ? gap + FONTS.small.h : 0);
-    const foot = ART.y + ART.h;
-    const top = foot + Math.round((y + h - foot - height) / 2);
-    drawText(canvas, font, shown, x + 12, top, INK);
-    drawText(canvas, FONTS.small, by, x + 12, top + font.h + gap, INK_SOFT);
+    const by = drawable(author);
+    const foot = 248; // of the title, whichever font it is in
+    drawText(canvas, font, fitText(font, name, TEXT_WIDTH), TEXT_X, foot - font.h, INK);
+    if (by) {
+        const shown = fitText(FONTS.small, `by ${by}`, TEXT_WIDTH);
+        drawText(canvas, FONTS.small, shown, TEXT_X, foot + 2, INK_SOFT);
+    }
 }
 
 /**
@@ -193,7 +188,7 @@ function drawSticker(canvas, title, author) {
 function drawCartridge(cart) {
     const canvas = new Canvas(WIDTH, HEIGHT);
     drawBody(canvas);
-    drawSticker(canvas, cart.title, cart.author);
+    drawNames(canvas, cart.title, cart.author);
     drawPlainArt(canvas, typeof cart.title === "string" ? cart.title : "");
     const picture = canvas.scaled(SCALE);
     return encodePng(picture.width, picture.height, picture.pixels);

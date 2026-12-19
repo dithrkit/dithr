@@ -50,7 +50,7 @@ test("encodePng writes over 256 colours as they are", () => {
 test("a cartridge is one picture whatever the cart's title and author are", () => {
     const size = (png) => [png.readUInt32BE(16), png.readUInt32BE(20)];
     const plain = drawCartridge({ title: "Game", author: "Somebody" });
-    assert.deepEqual(size(plain), [720, 624]);
+    assert.deepEqual(size(plain), [680, 600]);
     assert.deepEqual(drawCartridge({ title: "Game", author: "Somebody" }), plain);
     assert.notDeepEqual(drawCartridge({ title: "Other", author: "Somebody" }), plain);
     const odd = [
@@ -62,7 +62,7 @@ test("a cartridge is one picture whatever the cart's title and author are", () =
     ];
     for (const cart of odd) {
         const png = drawCartridge(cart);
-        assert.deepEqual(size(png), [720, 624]);
+        assert.deepEqual(size(png), [680, 600]);
         assert.equal(chunks(png).at(-1).type, "IEND");
     }
 });

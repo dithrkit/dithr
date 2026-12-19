@@ -195,12 +195,12 @@ player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
 
 **The cart as a picture** (`--png`) is written as `my-game.dithr.png`: a picture of
-a cartridge, with the title and the author on its label, and the same cart file
+a cartridge, with the title and the author on it, and the same cart file
 after it. Other programs show the picture, and `dithr game.dithr.png` runs the
 game. The title and the author are drawn in dithr's own font, which leaves out
 characters it doesn't have.
 
-![A cartridge picture: a label with a drawn sunset, and under it the title Lamplighter and the author](cartridge.png)
+![A cartridge picture: a black game card with a drawn sunset across it, and under it the title Lamplighter and the author](cartridge.png)
 
 Share it as a file, or as a download. Many sites and chat programs save the
 pictures they are given again, which keeps the picture and removes the cart. The
