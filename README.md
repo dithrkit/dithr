@@ -1,4 +1,9 @@
-# dithr (Game Toolkit)
+<h1>
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg" />
+        <img src="docs/logo-light.svg" alt="dithr" width="270" height="90" />
+    </picture>
+</h1>
 
 | Platform | Compiler / Toolchain   | Build                                                                                                                                                                                 | Notes                                      |
 | -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -124,11 +129,13 @@ Package your game for distribution:
 
 ```bash
 npx dithrkit export --cart      # one cart file: run it with `dithr game.dithr`
+npx dithrkit export --png       # the same, in a picture of a cartridge
 npx dithrkit export --web       # browser-ready build
 npx dithrkit export --desktop   # standalone executable (--target win32-x64,linux-x64,darwin for other systems)
 ```
 
-Export builds the code first. With no target it writes all three.
+Export builds the code first. With no target it writes the cart file, web and
+desktop exports.
 
 Web exports include a responsive pixel-art shell, user-controlled fullscreen
 button, and Dithr attribution. The canvas follows `display.scaleMode`
@@ -147,15 +154,15 @@ This creates `web/shell.html` and configures it in `cart.json`.
 
 ### CLI reference
 
-| Command               | Description                                                           |
-| --------------------- | --------------------------------------------------------------------- |
-| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)         |
-| `npx dithrkit run`    | Build and run natively                                                |
-| `npx dithrkit dev`    | Open the editor; play beside it with hot reload                       |
-| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
-| `npx dithrkit serve`  | Serve an existing web export in the browser                           |
-| `npx dithrkit unpack` | Make a project folder from a cart with its source                     |
-| `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
+| Command               | Description                                                                       |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)                     |
+| `npx dithrkit run`    | Build and run natively                                                            |
+| `npx dithrkit dev`    | Open the editor; play beside it with hot reload                                   |
+| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                              |
+| `npx dithrkit serve`  | Serve an existing web export in the browser                                       |
+| `npx dithrkit unpack` | Make a project folder from a cart with its source                                 |
+| `npx dithrkit export` | Export a cart file (`--cart`, or `--png`), web (`--web`) or desktop (`--desktop`) |
 
 ## Building from Source
 
@@ -207,8 +214,8 @@ These flags are accepted by the native `dithr` binary directly:
 | `--headless`   | —     | Run without a display                      |
 | `--frames N`   | —     | Exit after N frames; requires `--headless` |
 
-Any final positional argument is the path to a `cart.json` file or a `game.dithr`
-cart file. With no argument, the player runs the one `.dithr` file beside the
+Any final positional argument is the path to a `cart.json` file or a cart file
+(`game.dithr` or `game.dithr.png`). With no argument, the player runs the one `.dithr` file beside the
 executable if there is one, and otherwise `cart.json` in the current directory.
 
 ## Documentation

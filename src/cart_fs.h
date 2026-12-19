@@ -172,6 +172,15 @@ dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *re
 bool dtr_cart_fs_absolute(const char *path, char *out, size_t out_size);
 
 /**
+ * \brief           Whether a path names a cart file rather than a cart.json: a .dithr,
+ *                  or a .png, a picture of the cart with the cart after it
+ *
+ * Any .png counts, not only .dithr.png: browsers and people rename downloads.
+ * Case is ignored, and a name that is only the extension doesn't count. Pure.
+ */
+bool dtr_cart_fs_is_cart_file(const char *path);
+
+/**
  * \brief           The one cart file in a folder, as a desktop export ships it
  *
  * Looks for files named `*.dithr`, in any case, directly in \p dir. Several

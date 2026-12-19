@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const { readCartFile } = require("../lib/cart-reader.js");
+const { drawCartridge } = require("../lib/cartridge.js");
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
 
@@ -54,6 +55,34 @@ test("export --cart builds the code first and writes build/<title>.dithr", (t) =
     assert.equal(json.cartFormat, 1);
     assert.equal(json.sealed, true);
     assert.equal(json.editor, undefined);
+});
+
+test("export --png writes a picture with the same cart in it", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Space Game!","author":"Me","code":"dist/main.js"}\n',
+        "src/main.ts": "const answer: number = 42;\n(globalThis as any).answer = answer;\n",
+    });
+
+    let result = runExport(dir, "--cart", "--png");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Cartridge picture created: build[/\\]space-game\.dithr\.png/);
+    assert.deepEqual(readCart(dir, "space-game.dithr.png"), readCart(dir, "space-game.dithr"));
+
+    // The picture is whole, and nothing is between it and the cart
+    const file = fs.readFileSync(path.join(dir, "build", "space-game.dithr.png"));
+    const picture = drawCartridge({ title: "Space Game!", author: "Me" });
+    assert.ok(file.subarray(0, picture.length).equals(picture));
+    assert.equal(file.toString("latin1", picture.length, picture.length + 4), "PK\x03\x04");
+
+    result = runExport(dir, "--png", "--source", "--out", "shared");
+    assert.equal(result.status, 0, result.stderr);
+    const shared = fs.readFileSync(path.join(dir, "shared", "space-game-source.dithr.png"));
+    assert.ok(readCartFile(shared).some((entry) => entry.name === "src/main.ts"));
+
+    // Not among what export writes when no target is named
+    fs.rmSync(path.join(dir, "build"), { recursive: true });
+    runExport(dir);
+    assert.ok(!fs.existsSync(path.join(dir, "build", "space-game.dithr.png")));
 });
 
 test("export stops when the build fails, and writes nothing", (t) => {
@@ -140,7 +169,7 @@ test("export minifies the code; --source keeps it readable and puts the source i
     assert.equal(JSON.parse(cart["cart.json"]).sealed, undefined);
 });
 
-test("--source is for --cart alone, and --sealed does nothing now", (t) => {
+test("--source is for --cart and --png alone, and --sealed does nothing now", (t) => {
     const dir = makeTsCart(t, {
         "cart.json": '{"title":"Plain","code":"main.js"}\n',
         "main.js": "// plain JavaScript: nothing to build\n",
@@ -148,7 +177,7 @@ test("--source is for --cart alone, and --sealed does nothing now", (t) => {
     for (const args of [[], ["--web"], ["--desktop"], ["--cart", "--web"]]) {
         const result = runExport(dir, ...args, "--source");
         assert.equal(result.status, 1);
-        assert.match(result.stderr, /--source needs --cart alone/);
+        assert.match(result.stderr, /--source needs --cart or --png alone/);
     }
     let result = runExport(dir, "--cart", "--source", "--sealed");
     assert.equal(result.status, 1);

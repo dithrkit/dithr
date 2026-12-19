@@ -156,13 +156,14 @@ function checkEntries(entries) {
  * and entries are written in the order given.
  *
  * @param {{ name: string, data: Buffer }[]} entries
+ * @param {Buffer} [front]  What the file starts with, before the zip
  * @returns {Buffer}
  */
-function writeZip(entries) {
+function writeZip(entries, front = Buffer.alloc(0)) {
     checkEntries(entries);
     const locals = [];
     const centrals = [];
-    let offset = 0;
+    let offset = front.length; // a zip's offsets count from the start of the file
 
     for (const { name, data } of entries) {
         const nameBytes = Buffer.from(name, "utf-8");
@@ -222,15 +223,17 @@ function writeZip(entries) {
     end.writeUInt32LE(directory.length, 12);
     end.writeUInt32LE(offset, 16);
     end.writeUInt16LE(0, 20);
-    return Buffer.concat([...locals, directory, end]);
+    return Buffer.concat([front, ...locals, directory, end]);
 }
 
 /**
  * Make a cart project's cart file: its exported cart.json and runtime files,
- * and when asked for, its source and package files.
+ * and when asked for, its source and package files. With a picture, the file is
+ * that picture with the cart after it: a PNG is read from its start, and a zip
+ * from its end.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ source?: boolean }} [options]
+ * @param {{ source?: boolean, picture?: Buffer }} [options]
  * @returns {Buffer}
  */
 function writeCartFile(cartDir, options = {}) {
@@ -242,15 +245,16 @@ function writeCartFile(cartDir, options = {}) {
                 ? Buffer.from(exportedCartJson(root, options), "utf-8")
                 : fs.readFileSync(path.join(root, ...name.split("/"))),
     }));
-    const file = writeZip(entries);
-    if (file.length > MAX_PACKED_BYTES) {
+    const file = writeZip(entries, options.picture);
+    const size = file.length - (options.picture?.length ?? 0);
+    if (size > MAX_PACKED_BYTES) {
         const mib = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
         const largest = [...entries]
             .sort((a, b) => b.data.length - a.data.length)
             .slice(0, 3)
             .map(({ name, data }) => `${name} (${mib(data.length)})`);
         throw new Error(
-            `The cart file would take ${mib(file.length)}; the most is 16 MiB. ` +
+            `The cart file would take ${mib(size)}; the most is 16 MiB. ` +
                 `Its largest files, unpacked: ${largest.join(", ")}.`,
         );
     }
@@ -260,13 +264,14 @@ function writeCartFile(cartDir, options = {}) {
 /**
  * A file name for a cart file from the cart's title: "My Game!" gives
  * "my-game.dithr"; a title with no letters or digits gives "cart.dithr". With
- * source it is "my-game-source.dithr", so neither export replaces the other.
+ * source it is "my-game-source.dithr", so neither export replaces the other. A
+ * cart in a picture has ".png" after that, so that other programs show it.
  *
  * @param {unknown} title
- * @param {{ source?: boolean }} [options]
+ * @param {{ source?: boolean, png?: boolean }} [options]
  * @returns {string}
  */
-function cartFileName(title, { source = false } = {}) {
+function cartFileName(title, { source = false, png = false } = {}) {
     const slug = String(typeof title === "string" ? title : "")
         .normalize("NFKD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -275,7 +280,7 @@ function cartFileName(title, { source = false } = {}) {
         .replace(/^-+|-+$/g, "")
         .slice(0, 64)
         .replace(/-+$/, "");
-    return `${slug || "cart"}${source ? "-source" : ""}.dithr`;
+    return `${slug || "cart"}${source ? "-source" : ""}.dithr${png ? ".png" : ""}`;
 }
 
 module.exports = {

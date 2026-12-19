@@ -140,8 +140,9 @@ link, and answers 500 for a file it cannot read.
 Build the cart's code, then export the cart for distribution.
 
 ```bash
-dithrkit export                    # all three: cart file, web, and desktop
+dithrkit export                    # the cart file, web, and desktop
 dithrkit export --cart             # one cart file: build/<title>.dithr
+dithrkit export --png              # a picture with the cart in it: build/<title>.dithr.png
 dithrkit export --cart --source    # with the source, to share the project
 dithrkit export --web              # browser-ready build
 dithrkit export --web --out dist   # custom output directory
@@ -154,10 +155,11 @@ dithrkit export --desktop --target win32-x64,linux-x64   # for other systems
 | Option               | Description                                                                       |
 | -------------------- | --------------------------------------------------------------------------------- |
 | `--cart`             | Export as one cart file (`.dithr`)                                                |
+| `--png`              | Export as a picture of a cartridge with the cart in it (`.dithr.png`)             |
 | `--web`              | Export for web (WASM)                                                             |
 | `--desktop`          | Export as standalone desktop executable                                           |
 | `--target <key>`     | With `--desktop`, export for another system (see below); repeat or comma-separate |
-| `--source`           | With `--cart` alone, put the source in, so others can open the project            |
+| `--source`           | With `--cart` or `--png`, put the source in, to share the project                 |
 | `--out, -o`          | Output folder, with one target (default: `build`, `build/web`, `build/desktop`)   |
 | `--web-shell <path>` | Override the cart's web shell for this export                                     |
 | `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart                 |
@@ -176,7 +178,7 @@ pointed to is left alone. `--init-shell` does the same for `web/shell.html` and
 `dithrkit dev` and `dithrkit build` make, rather than trusting what an earlier
 build left in `dist/`. A failed build stops the export. Type errors don't, as in
 `dithrkit dev`: run `npm run typecheck` to see them. With no target, export
-writes all three: the cart file, the web export, and the desktop export for the
+writes three: the cart file, the web export, and the desktop export for the
 system it runs on.
 
 **The cart file** (`--cart`) is named from the cart's title (`My Game!` gives
@@ -191,6 +193,18 @@ whose path passes through a linked folder is left out too), and the
 exported `cart.json` has no `editor` section or `buildCommand`. Export refuses a cart the
 player would refuse, such as two files whose names differ only in case, and
 names the file. See [Cart files](cart-format.md#cart-files-dithr).
+
+**The cart as a picture** (`--png`) is written as `my-game.dithr.png`: a picture of
+a cartridge, with the title and the author on it, and the same cart file
+after it. Other programs show the picture, and `dithr game.dithr.png` runs the
+game. The title and the author are drawn in dithr's own font, which leaves out
+characters it doesn't have.
+
+![A cartridge picture: a black game card with a drawn sunset across it, and under it the title Lamplighter and the author](cartridge.png)
+
+Share it as a file, or as a download. Many sites and chat programs save the
+pictures they are given again, which keeps the picture and removes the cart. The
+player and `unpack` say so when they open such a picture.
 
 **The desktop export** (`--desktop`) writes the `dithr` player for the system
 export runs on, and beside it the cart file, in `build/desktop/`. Started with
@@ -246,7 +260,7 @@ file, and the minified code and the assets are in it.
 `tsconfig.json` and `package.json`, and leaves the code readable. It writes
 `<title>-source.dithr`, a name of its own so that it isn't published in place of
 the game, and [`dithrkit unpack`](#dithrkit-unpack) makes a folder of it again.
-`--source` works with `--cart` alone. `--sealed`, which used to leave the source
+`--source` works with `--cart` and `--png` only. `--sealed`, which used to leave the source
 out, is accepted and does nothing.
 
 **The web export** (`--web`) writes a player page, `index.html`, with
@@ -290,6 +304,7 @@ Make a project folder from a cart file that has its source, one made with
 ```bash
 dithrkit unpack game-source.dithr          # into ./game-source/
 dithrkit unpack game-source.dithr my-copy  # into ./my-copy/
+dithrkit unpack game-source.dithr.png      # a cart in a picture: ./game-source/
 ```
 
 The folder must be new or empty (an empty folder, even `.`, is filled in

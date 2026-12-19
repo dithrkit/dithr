@@ -158,6 +158,7 @@ endif()
 # --- Console lifecycle tests (require SDL display subsystem) ---
 if (NOT EMSCRIPTEN)
     dtr_add_test(test_console test_console.c)
+    target_compile_definitions(test_console PRIVATE DTR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     dtr_add_test(test_limits test_limits.c)
     dtr_add_test(test_host test_host.c)
     dtr_add_test(test_dev_msg test_dev_msg.c)

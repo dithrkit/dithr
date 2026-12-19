@@ -12,7 +12,7 @@ const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-re
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
-    console.log("Usage: dithrkit unpack <game.dithr> [folder]");
+    console.log("Usage: dithrkit unpack <game.dithr or game.dithr.png> [folder]");
     console.log("");
     console.log("Make a project folder from an open cart file, to open in the editor.");
     console.log("The folder must be new or empty (default: the file's name, here).");
@@ -33,7 +33,9 @@ if (unknown) {
 if (positional.length < 1 || positional.length > 2) usage();
 
 const cartFile = path.resolve(positional[0]);
-const outDir = path.resolve(positional[1] ?? path.basename(cartFile, path.extname(cartFile)));
+// "game" for game.dithr and for game.dithr.png, the cart in a picture
+const ownName = path.basename(cartFile, path.extname(cartFile));
+const outDir = path.resolve(positional[1] ?? ownName.replace(/(?<=.)\.dithr[^.]*$/i, ""));
 
 function stop(message) {
     console.error(message);

@@ -8,7 +8,7 @@
  * Usage:  node tools/generate-pages-index.js <siteDir>
  *
  * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr.
- * Writes index.html and dithr-web.js beside them.
+ * Writes index.html, dithr-web.js, and the logo and the tab icon beside them.
  */
 
 "use strict";
@@ -16,8 +16,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readCartFile } = require("../packages/sdk/lib/cart-reader.js");
+const { iconSvg, logoSvg } = require("../packages/sdk/lib/logo.js");
 const { webConfigScript } = require("../packages/sdk/lib/web-config.js");
-const { renderShell } = require("../packages/sdk/lib/web-shell.js");
+const { escapeHtml, renderShell } = require("../packages/sdk/lib/web-shell.js");
 
 const TEMPLATES = path.resolve(__dirname, "..", "packages", "sdk", "templates");
 
@@ -53,14 +54,30 @@ function listCarts(siteDir) {
     return carts.sort((a, b) => a.title.localeCompare(b.title) || a.url.localeCompare(b.url));
 }
 
+/** The player page as dithr's own site has it: with a tab icon, and the logo over the heading. */
+function withLogo(html, heading) {
+    const icon = '<link rel="icon" type="image/svg+xml" href="icon.svg" />';
+    const logo =
+        '<img src="logo.svg" alt="dithr" width="270" height="90" ' +
+        'style="display: block; margin-bottom: 1rem" />';
+    const page = html
+        .replace("</title>", () => `</title>\n        ${icon}`)
+        .replace(/<h1>[^<]*<\/h1>/, () => `<h1>${logo}${escapeHtml(heading)}</h1>`);
+    if (!page.includes(icon) || !page.includes(logo)) {
+        throw new Error("The player page has no title or no heading to put the logo in.");
+    }
+    return page;
+}
+
 /**
- * Write the selector page and its helper into <siteDir>.
+ * Write the selector page, its helper and its pictures into <siteDir>.
  *
  * @param {string} siteDir
- * @param {{ title?: string }} [options]
+ * @param {{ title?: string, heading?: string }} [options]  The tab's title, and the text
+ *     under the logo
  * @returns {number} How many carts it lists
  */
-function generateSelector(siteDir, { title = "dithr" } = {}) {
+function generateSelector(siteDir, { title = "dithr", heading = title } = {}) {
     for (const file of ["dithr.js", "dithr.wasm"]) {
         if (!fs.existsSync(path.join(siteDir, file))) {
             throw new Error(`${siteDir} has no ${file}: copy the cart-free player there first.`);
@@ -75,7 +92,9 @@ function generateSelector(siteDir, { title = "dithr" } = {}) {
         '<script async src="dithr.js"></script>',
     ].join("\n");
     const html = renderShell(path.join(TEMPLATES, "shell.html"), title, scripts);
-    fs.writeFileSync(path.join(siteDir, "index.html"), html);
+    fs.writeFileSync(path.join(siteDir, "index.html"), withLogo(html, heading));
+    fs.writeFileSync(path.join(siteDir, "logo.svg"), logoSvg({ dark: true }));
+    fs.writeFileSync(path.join(siteDir, "icon.svg"), iconSvg());
     fs.copyFileSync(path.join(TEMPLATES, "dithr-web.js"), path.join(siteDir, "dithr-web.js"));
     return carts.length;
 }
@@ -87,7 +106,10 @@ if (require.main === module) {
         process.exit(1);
     }
     try {
-        const count = generateSelector(siteDir, { title: "dithr — Example carts" });
+        const count = generateSelector(siteDir, {
+            title: "dithr — Example carts",
+            heading: "Example carts",
+        });
         console.log(`Generated the selector with ${count} carts`);
     } catch (error) {
         console.error(error.message);
