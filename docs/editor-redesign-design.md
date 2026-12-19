@@ -136,8 +136,8 @@ cart sounds, so they are better done before a release than after it.
       and a greatest width, so that a wide window gives room to more than the
       canvas, the map or the text. Below 960×500 nothing changes: the screen is
       scaled down, and nothing folds.
-- Fonts: a font family of dithr's own, in place of the X11 one. The steps are
-  in "Fonts" below. _Cart._
+- Fonts: variable width for games, then a FONT tab. The font family of dithr's
+  own, `mavee`, is built. The steps are in "Fonts" below. _Cart._
 - Code
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
@@ -170,57 +170,55 @@ drawn empty.
 
 ### Fonts
 
-`xs` is dithr's own font. `sm`, `md`, `lg` and `xl` are letters from the X11
-misc-fixed fonts. They are public domain and compiled into the engine from
-`src/font.h`, so no system font is used and text is the same on every platform.
-They are replaced to give dithr a look of its own, not for their licence.
+The built-in font is `mavee`, drawn for dithr. It is compiled into the engine
+from `src/font.h`, so no system font is used and text is the same on every
+platform. It took the place of letters from the X11 misc-fixed fonts in `sm` to
+`xl`. Those were in the public domain: the change was for a look of dithr's own.
 
 In this order, each step a pull request or more:
 
 1. **The groundwork.** Each font gets a source file in BDF, a plain-text format
    for bitmap fonts that font editors open, and a script in `tools/` writes
    `src/font.h` from them. The source has a width for every glyph from the
-   start, for step 4. `gfx.font(size, family, style)` takes a family, the
-   argument that is reserved today, and a style: bold, italic or both. Styles
-   are made from the plain letters: bold draws each twice, a pixel apart, and
-   italic slants the rows. _Built._
-2. **The new family, `mavee`, in `sm`, `md` and `lg`**, offered as a code font
-   in the settings. Its cells are those of today, 6×9, 8×13 and 9×15, and its
-   capitals are as tall as today's, so no layout changes. The look is the chunky
-   letter of the 8-bit home computers, drawn from scratch and not traced from
-   their fonts:
-    - Upright strokes are two pixels wide and level ones are one. In `sm` every
-      stroke is one pixel wide, as two would fill in the letters.
-    - Small letters are tall beside the capitals: 5 rows to 6 in `sm`, 7 to 9 in
-      `md` and 8 to 10 in `lg`.
-    - Corners are square with a pixel cut off. `0` has a slash, `I` has bars and
-      `l` has a tail, so that no two are mistaken for each other.
-3. **The switch.** `xl` (10×20) is drawn too, the new family becomes the
-   default, and the X11 letters go. They stay until then, so that every size
-   works throughout. Text in a cart that uses these sizes looks different but
-   takes the same room.
-4. **Variable width, for games.** `gfx.print`, `gfx.textWidth` and the wrapping
+   start, for step 3. `gfx.font(size, family, style)` takes a family and a
+   style: bold, italic or both. _Built._
+2. **The family, `mavee`, in every size**, as the default. Its cells are those
+   of the letters it replaces, 6×9, 8×13, 9×15 and 10×20, so no layout changes.
+   `xs` (4×6) was dithr's own already and joins the family as it is. _Built,_ in
+   one step: the plan was to offer it first as a code font in the settings.
+3. **Variable width, for games.** `gfx.print`, `gfx.textWidth` and the wrapping
    of text use each glyph's width. The code editor stays fixed-width, as it
    counts columns, and so does the editor's interface.
-5. **Later: a FONT tab**, with fonts as cart files. An author makes a font
+4. **Later: a FONT tab**, with fonts as cart files. An author makes a font
    there, or changes a copy of a built-in one. Until then the built-in fonts
    are all there is besides a font on the sprite sheet, and they cannot be
-   edited. Bold and italic are drawn by hand if the ones made from the plain
-   letters are not good enough.
+   edited.
 
-Every font has the 95 ASCII characters it has today. TrueType stays out: see
+Every size has the 95 printable ASCII characters. TrueType stays out: see
 "Deferred" in [the roadmap](roadmap.md).
 
-The look was chosen from pictures of 24 letters in each size. They showed that
-bold made from the plain letters is weak in `mavee`: it adds little to strokes
-that are heavy already, fills in the `0`, and makes the letters of `sm` touch.
-So bold is the first style to draw by hand.
+The look comes from the chunky letters of the 8-bit home computers, drawn from
+scratch and not traced from their fonts:
 
-`sm` is lighter than the other two on purpose, as the interface and most code
-are read in it. Its bold has the same proportions with upright strokes two
-pixels wide, which is the weight of `md` and `lg`. It was drawn for the same 24
-letters; its `M` and `0` need more work, as the `M` closes up and the `0` loses
-its slash.
+- Small letters are tall beside the capitals: 5 rows to 6 in `sm`, 7 to 9 in
+  `md` and 8 to 10 in `lg`.
+- Corners are square with a pixel cut off. `0` has a slash, `I` has bars and
+  `l` has a tail, so that no two are mistaken for each other.
+- **Regular** has strokes one pixel wide in `sm`, `md` and `lg`, and two in
+  `xl`.
+- **Bold** is drawn by hand for each size and carries the chunky look, with
+  heavier upright strokes.
+- **Italic** is the same letters with the rows slanted: those at the top move a
+  pixel to the right and those at the bottom a pixel to the left. Where the
+  slant starts is set for each size, and `tools/build-font.js` refuses a letter
+  that would lose a pixel to it.
+- `xs` has no bold or italic. Its letters are three pixels wide, so neither can
+  be read, and asking for one is an error.
+
+The first plan made `md` and `lg` chunky in regular, and made bold from the
+plain letters by drawing each twice, a pixel apart. Pictures of the result
+could not be read at the smaller sizes: the strokes were heavy already, so the
+second pass filled the letters in. So regular became lighter, and bold drawn.
 
 The family is named after Mavee, Jake's corgi, who had stubby legs and was a
 little chunky too.
@@ -573,7 +571,7 @@ Settled with those three, when the owner approved that change:
 
 Agreed later on 2026-12-18:
 
-7. **dithr draws its own fonts**, in `sm`, `md` and `lg` first, with a family
+7. **dithr draws its own fonts**, in every size from `xs` to `xl`, with a family
    and a style in the API, and with room left for variable width. Editing
    fonts waits for a FONT tab of its own; it is not added to Sprites.
 

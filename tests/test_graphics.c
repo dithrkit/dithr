@@ -1636,7 +1636,7 @@ DTR_GFX_TEST(test_gfx_print_scaled_custom_font, 32, 32)
     DTR_PASS();
 }
 
-/** Each built-in size: its cells, the gap after each and its glyph rows */
+/** Each built-in size: its cells, the gap after each, its glyph rows and how italic moves them */
 typedef struct test_face {
     const char     *name;
     dtr_font_size_t size;
@@ -1644,39 +1644,28 @@ typedef struct test_face {
     int32_t         cell_h;
     int32_t         gap;
     const uint16_t *rows;
-    int32_t         ascent;
+    const uint16_t *bold;
+    int32_t         upright;
+    int32_t         back;
 } test_face_t;
 
+#define TEST_FACE(name, size, prefix)                                                              \
+    {name,                                                                                         \
+     size,                                                                                         \
+     prefix##_W,                                                                                   \
+     prefix##_H,                                                                                   \
+     0,                                                                                            \
+     &prefix##_DATA[0][0],                                                                         \
+     &prefix##_BOLD[0][0],                                                                         \
+     prefix##_UPRIGHT,                                                                             \
+     prefix##_BACK}
+
 static const test_face_t TEST_FACES[DTR_FONT_SIZE_COUNT] = {
-    {"xs", DTR_FONT_SIZE_XS, DTR_FONT_W, DTR_FONT_H, 1, &DTR_FONT_DATA[0][0], DTR_FONT_ASCENT},
-    {"sm",
-     DTR_FONT_SIZE_SM,
-     DTR_FONT_SM_W,
-     DTR_FONT_SM_H,
-     0,
-     &DTR_FONT_SM_DATA[0][0],
-     DTR_FONT_SM_ASCENT},
-    {"md",
-     DTR_FONT_SIZE_MD,
-     DTR_FONT_MD_W,
-     DTR_FONT_MD_H,
-     0,
-     &DTR_FONT_MD_DATA[0][0],
-     DTR_FONT_MD_ASCENT},
-    {"lg",
-     DTR_FONT_SIZE_LG,
-     DTR_FONT_LG_W,
-     DTR_FONT_LG_H,
-     0,
-     &DTR_FONT_LG_DATA[0][0],
-     DTR_FONT_LG_ASCENT},
-    {"xl",
-     DTR_FONT_SIZE_XL,
-     DTR_FONT_XL_W,
-     DTR_FONT_XL_H,
-     0,
-     &DTR_FONT_XL_DATA[0][0],
-     DTR_FONT_XL_ASCENT},
+    {"xs", DTR_FONT_SIZE_XS, DTR_FONT_W, DTR_FONT_H, 1, &DTR_FONT_DATA[0][0], NULL, 0, 0},
+    TEST_FACE("sm", DTR_FONT_SIZE_SM, DTR_FONT_SM),
+    TEST_FACE("md", DTR_FONT_SIZE_MD, DTR_FONT_MD),
+    TEST_FACE("lg", DTR_FONT_SIZE_LG, DTR_FONT_LG),
+    TEST_FACE("xl", DTR_FONT_SIZE_XL, DTR_FONT_XL),
 };
 
 /** Whether the face's glyph for chr has the pixel at x, y of its cell */
@@ -1687,18 +1676,23 @@ static bool prv_face_pixel(const test_face_t *face, char chr, int32_t x, int32_t
     return (row & (1U << (face->cell_w - 1 - x))) != 0;
 }
 
-/** The same, in bold if asked, which may be a pixel past the right of the cell */
-static bool prv_bold_pixel(const test_face_t *face, char chr, int32_t x, int32_t y, bool bold)
+/** The same for the face in a style, at any x: false outside the cell */
+static bool prv_styled_pixel(const test_face_t *face, char chr, int32_t x, int32_t y, uint8_t style)
 {
-    bool left  = x > 0 && x <= face->cell_w && prv_face_pixel(face, chr, x - 1, y);
-    bool right = x >= -1 && x < face->cell_w - 1 && prv_face_pixel(face, chr, x + 1, y);
+    test_face_t styled = *face;
 
-    bool own = x >= 0 && x < face->cell_w && prv_face_pixel(face, chr, x, y);
-
-    return own || (bold && left && !right);
+    if ((style & DTR_FONT_STYLE_BOLD) != 0) {
+        styled.rows = face->bold;
+    }
+    if ((style & DTR_FONT_STYLE_ITALIC) != 0 && chr != DTR_FONT_CORGI) {
+        x -= y < face->upright ? 1 : 0;
+        x += y >= face->back ? 1 : 0;
+    }
+    return x >= 0 && x < face->cell_w && y >= 0 && y < face->cell_h &&
+           prv_face_pixel(&styled, chr, x, y);
 }
 
-// Bold and italic are made from the plain letters, and stay in their cells
+// Bold is drawn apart, and italic is either one slanted within its cells
 DTR_GFX_TEST(test_gfx_font_styles, 64, 48)
 {
     static const char *const NAMES[] = {"regular", "bold", "italic", "bold italic"};
@@ -1716,72 +1710,63 @@ DTR_GFX_TEST(test_gfx_font_styles, 64, 48)
     DTR_ASSERT(!dtr_gfx_font_style_from_name(NULL, &style));
     DTR_ASSERT_EQ_INT(gfx->font_style, 0);
 
-    for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
-        const test_face_t *face    = &TEST_FACES[i];
-        int32_t            advance = face->cell_w + face->gap;
-        int32_t            base    = face->ascent - 1;
+    // xs has no room for a style, and stays plain
+    DTR_ASSERT(!dtr_gfx_font_has_styles(DTR_FONT_SIZE_XS));
+    DTR_ASSERT(!dtr_gfx_font_has_styles(DTR_FONT_SIZE_COUNT));
+    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_XS);
+    dtr_gfx_font_style(gfx, DTR_FONT_STYLE_BOLD);
+    DTR_ASSERT_EQ_INT(gfx->font_style, 0);
 
+    for (int32_t i = DTR_FONT_SIZE_SM; i < DTR_FONT_SIZE_COUNT; ++i) {
+        const test_face_t *face = &TEST_FACES[i];
+
+        DTR_ASSERT(dtr_gfx_font_has_styles(face->size));
         for (style = 1; style < 4; ++style) {
-            bool bold   = (style & DTR_FONT_STYLE_BOLD) != 0;
-            bool italic = (style & DTR_FONT_STYLE_ITALIC) != 0;
-
             dtr_gfx_font_size(gfx, face->size);
             dtr_gfx_font_style(gfx, style);
-            DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "A&"), (advance * 2) - face->gap);
+            DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "A&"), face->cell_w * 2);
             for (int32_t chr = DTR_FONT_FIRST; chr <= DTR_FONT_LAST; ++chr) {
-                char text[] = {(char)chr, '\0'};
+                char    text[] = {(char)chr, '\0'};
+                int32_t drawn  = 0;
+                int32_t plain  = 0;
 
                 dtr_gfx_cls(gfx, 0);
-                DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, text, 5, 4, 7), advance);
+                DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, text, 5, 4, 7), face->cell_w);
                 for (int32_t y = 0; y < 48; ++y) {
                     for (int32_t x = 0; x < 64; ++x) {
-                        int32_t gx   = x - 5;
-                        int32_t gy   = y - 4;
-                        bool    want = false;
+                        bool want = prv_styled_pixel(face, (char)chr, x - 5, y - 4, style);
 
-                        if (gx >= 0 && gx < face->cell_w && gy >= 0 && gy < face->cell_h) {
-                            int32_t shift = 0;
-
-                            if (italic) {
-                                int32_t rise = base - gy;
-
-                                shift = rise >= 0 ? rise / 4 : -((3 - rise) / 4);
-                                shift -= base / 8;
-                            }
-                            want = prv_bold_pixel(face, (char)chr, gx - shift, gy, bold);
-                        }
                         DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], want ? 7 : 0);
+                        drawn += want ? 1 : 0;
+                        plain += prv_styled_pixel(
+                                     face, (char)chr, x - 5, y - 4, style & DTR_FONT_STYLE_BOLD) ?
+                                     1 :
+                                     0;
                     }
                 }
+                // The slant loses no pixel
+                DTR_ASSERT_EQ_INT(drawn, plain);
             }
         }
     }
 
-    // Seen for what they are: the stem of an "l" in sm, and its foot
+    // Seen for what they are: the top of the "I" in sm, and its stem
     {
-        static const uint8_t BOLD[][6]   = {{0, 7, 7, 7, 0, 0}, {0, 0, 7, 7, 0, 0}};
-        static const uint8_t ITALIC[][6] = {{0, 0, 7, 7, 0, 0}, {0, 0, 0, 7, 0, 0}};
+        static const uint8_t BOLD[][6]   = {{7, 7, 7, 7, 0, 0}, {0, 7, 7, 0, 0, 0}};
+        static const uint8_t ITALIC[][6] = {{0, 0, 7, 7, 7, 0}, {0, 0, 7, 0, 0, 0}};
 
         dtr_gfx_font_size(gfx, DTR_FONT_SIZE_SM);
         dtr_gfx_font_style(gfx, DTR_FONT_STYLE_BOLD);
         dtr_gfx_cls(gfx, 0);
-        dtr_gfx_print(gfx, "l", 0, 0, 7);
+        dtr_gfx_print(gfx, "I", 0, 0, 7);
         DTR_ASSERT(memcmp(&gfx->framebuffer[64], BOLD[0], 6) == 0);
-        DTR_ASSERT(memcmp(&gfx->framebuffer[64 * 2], BOLD[1], 6) == 0);
+        DTR_ASSERT(memcmp(&gfx->framebuffer[64 * 5], BOLD[1], 6) == 0);
         dtr_gfx_font_style(gfx, DTR_FONT_STYLE_ITALIC);
         dtr_gfx_cls(gfx, 0);
-        dtr_gfx_print(gfx, "l", 0, 0, 7);
+        dtr_gfx_print(gfx, "I", 0, 0, 7);
         DTR_ASSERT(memcmp(&gfx->framebuffer[64], ITALIC[0], 6) == 0);
-        DTR_ASSERT(memcmp(&gfx->framebuffer[64 * 2], ITALIC[1], 6) == 0);
+        DTR_ASSERT(memcmp(&gfx->framebuffer[64 * 5], ITALIC[1], 6) == 0);
     }
-
-    // The foot of "&" in xl, whose bold pixel past the cell the slant brings back
-    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_XL);
-    dtr_gfx_font_style(gfx, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
-    dtr_gfx_cls(gfx, 0);
-    dtr_gfx_print(gfx, "&", 0, 0, 7);
-    DTR_ASSERT_EQ_INT(gfx->framebuffer[(64 * 15) + 9], 7);
-    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_SM);
 
     // At a scale, each pixel of the styled letter is a block; wrapped text is styled too
     {
@@ -1801,6 +1786,58 @@ DTR_GFX_TEST(test_gfx_font_styles, 64, 48)
         dtr_gfx_cls(gfx, 0);
         dtr_gfx_print_wrapped(gfx, "Hg", 0, 0, 64, 7);
         DTR_ASSERT(memcmp(one, gfx->framebuffer, sizeof(one)) == 0);
+    }
+
+    // Within a clip, through a fill pattern and with the camera moved, the pixels that are
+    // drawn are those of the whole text
+    {
+        uint8_t whole[64 * 48];
+        int32_t shown = 0;
+
+        dtr_gfx_font_size(gfx, DTR_FONT_SIZE_LG);
+        dtr_gfx_font_style(gfx, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_print(gfx, "Wag", 10, 10, 7);
+        memcpy(whole, gfx->framebuffer, sizeof(whole));
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_camera(gfx, 3, 2);
+        dtr_gfx_clip(gfx, 13, 12, 17, 9);
+        dtr_gfx_fillp(gfx, 0x5A5A);
+        dtr_gfx_print(gfx, "Wag", 13, 12, 7);
+        dtr_gfx_fillp(gfx, 0);
+        dtr_gfx_camera(gfx, 0, 0);
+        dtr_gfx_clip_reset(gfx);
+        for (int32_t y = 0; y < 48; ++y) {
+            for (int32_t x = 0; x < 64; ++x) {
+                bool inside = x >= 13 && x < 30 && y >= 12 && y < 21;
+                bool lit    = (0x5A5A & (1 << (((y & 3) * 4) + (x & 3)))) != 0;
+                int  want   = inside && lit ? whole[(y * 64) + x] : 0;
+
+                DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], want);
+                shown += want != 0 ? 1 : 0;
+            }
+        }
+        DTR_ASSERT(shown > 0);
+    }
+
+    // A font from the sprite sheet has no styles: it is drawn as it is on the sheet
+    {
+        uint8_t sheet_data[2 * 2] = {5, 0, 0, 5};
+
+        gfx->sheet.pixels = sheet_data;
+        gfx->sheet.width  = 2;
+        gfx->sheet.height = 2;
+        dtr_gfx_font(gfx, 0, 0, 2, 2, '!', 1);
+        DTR_ASSERT_EQ_INT(gfx->font_style, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_print(gfx, "!", 0, 0, 7);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 7);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[1], 0);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[64], 0);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[65], 7);
+        gfx->sheet.pixels = NULL;
+        gfx->sheet.width  = 0;
+        gfx->sheet.height = 0;
     }
 
     // A size alone is plain, and so is a reset; other bits are no style

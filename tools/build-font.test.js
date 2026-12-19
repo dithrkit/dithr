@@ -4,7 +4,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const test = require("node:test");
 
-const { HEADER, buildHeader, checkFont, parseBdf } = require("./build-font.js");
+const {
+    HEADER,
+    buildHeader,
+    checkBold,
+    checkFont,
+    checkSlant,
+    parseBdf,
+} = require("./build-font.js");
 
 /** A font of 4x5 cells with two rows below the baseline, and the glyphs given. */
 function bdf(...glyphs) {
@@ -34,7 +41,6 @@ test("reads a glyph that fills the cell", () => {
     const font = parseBdf(bdf(glyph(65, "4 5 0 -2", ["60", "90", "F0", "90", "00"])), "a.bdf");
     assert.equal(font.w, 4);
     assert.equal(font.h, 5);
-    assert.equal(font.ascent, 3);
     assert.deepEqual(font.glyphs.get(65), { advance: 5, rows: [0x6, 0x9, 0xf, 0x9, 0x0] });
 });
 
@@ -84,5 +90,35 @@ test("needs every character, each as wide as the others", () => {
     assert.throws(
         () => checkFont(parseBdf(bdf(...wide), "a.bdf"), "a.bdf"),
         /'A' \(65\) advances 6, and the space 5/,
+    );
+});
+
+test("the corgi may be left out", () => {
+    const all = Array.from({ length: 96 }, (_, i) => glyph(32 + i, "4 1 0 0", ["F0"]));
+    checkFont(parseBdf(bdf(...all), "a.bdf"), "a.bdf");
+    checkFont(parseBdf(bdf(...all.slice(0, 95)), "a.bdf"), "a.bdf");
+});
+
+test("a bold font has the room of its regular one", () => {
+    const font = parseBdf(bdf(glyph(32, "4 1 0 0", ["00"])), "a.bdf");
+    const wide = parseBdf(bdf(glyph(32, "4 1 0 0", ["00"], 6)), "b.bdf");
+    checkBold(font, font, "b.bdf");
+    assert.throws(() => checkBold(wide, font, "b.bdf"), /b\.bdf: its cell or its advance/);
+});
+
+test("italic keeps every pixel in the cell, and leaves the corgi alone", () => {
+    const slant = [1, 4];
+    const ok = (...glyphs) => checkSlant(parseBdf(bdf(...glyphs), "a.bdf"), slant, "a.bdf");
+
+    // The first row moves to the right, the last to the left, and those between stay
+    ok(glyph(65, "4 5 0 -2", ["E0", "F0", "F0", "F0", "70"]));
+    ok(glyph(127, "4 5 0 -2", ["F0", "F0", "F0", "F0", "F0"]));
+    assert.throws(
+        () => ok(glyph(65, "4 5 0 -2", ["10", "00", "00", "00", "00"])),
+        /'A' \(65\) does not fit its cell in italic/,
+    );
+    assert.throws(
+        () => ok(glyph(66, "4 5 0 -2", ["00", "00", "00", "00", "80"])),
+        /'B' \(66\) does not fit its cell in italic/,
     );
 });

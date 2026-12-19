@@ -62,9 +62,9 @@ typedef enum dtr_font_size {
 } dtr_font_size_t;
 
 /**
- * \brief           The styles of the built-in font, made from its plain letters; they combine
+ * \brief           The styles of the built-in font from sm up; they combine
  */
-#define DTR_FONT_STYLE_BOLD   1 /**< Strokes a pixel wider */
+#define DTR_FONT_STYLE_BOLD   1 /**< Strokes about twice as wide */
 #define DTR_FONT_STYLE_ITALIC 2 /**< Letters slanted to the right */
 
 // ------------------------------------------------------------------------
@@ -442,10 +442,15 @@ void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size);
 bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size);
 
 /**
+ * \brief           Whether a size of the built-in font has styles: all but xs, which has no room
+ * \param[in]       size: The size
+ */
+bool dtr_gfx_font_has_styles(dtr_font_size_t size);
+
+/**
  * \brief           Draw the built-in font in a style, until a size is set
  *
- * A letter takes the same room in every style. What of it would be outside its cell is
- * left out.
+ * A letter takes the same room in every style. A size with no styles stays plain.
  * \param[in]       style: DTR_FONT_STYLE_* flags; 0 is plain
  */
 void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style);

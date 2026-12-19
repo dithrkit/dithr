@@ -871,7 +871,7 @@ static void test_console_runs_editor_on_project(void)
                       13);
     // The FPS widget keeps to xs, and leaves the interface's size as it was
     DTR_ASSERT_EQ_INT(
-        prv_con_eval_i32(con, "gfx.cls(0), gfx.font('xl', 'default', 'italic'), sys.drawFps(), 0"),
+        prv_con_eval_i32(con, "gfx.cls(0), gfx.font('xl', 'mavee', 'italic'), sys.drawFps(), 0"),
         0);
     {
         int32_t label = 0;

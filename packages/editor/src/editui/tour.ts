@@ -231,10 +231,11 @@ function cardButton(
     return { rect, pressed: res.pressed };
 }
 
-/** Text in bold: the font has none, so it is drawn twice. */
+/** Text in bold, in the size the interface is drawn in. */
 function printBold(text: string, x: number, y: number, col: number): void {
+    gfx.font('sm', 'mavee', 'bold');
     kit.print(text, x, y, col);
-    kit.print(text, x + 1, y, col);
+    gfx.font('sm');
 }
 
 /** The card's text and keys, wrapped, and its size. */
