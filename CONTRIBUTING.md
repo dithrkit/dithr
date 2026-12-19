@@ -51,7 +51,8 @@ The engine exposes JS namespaces (e.g. `gfx`, `sfx`, `col`). To add one:
     dtr_my_api_register(ctx, global);
     ```
 4. Add the source file to the `dithr_core` source list in `src/CMakeLists.txt`.
-5. Add TypeScript declarations to `packages/sdk/types/dithr.d.ts`.
+5. Add TypeScript declarations to `packages/sdk/types/dithr.d.ts`, then run
+   `node packages/sdk/scripts/build-api-list.js` so that the editor completes them.
 6. Add the namespace and its interface to `namespaceTypes` in
    `packages/sdk/test/api-parity.test.js`, so every function stays declared
    and documented.

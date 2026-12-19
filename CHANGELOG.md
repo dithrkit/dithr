@@ -50,6 +50,11 @@
   regular letters, and any text to try it on. The game that plays shows each change
   at once. See [Fonts](docs/editor.md#fonts).
 - `sys.limit` knows `"max_fonts"` and `"max_font_size"`.
+- **The code tab knows dithr's API.** Type `gfx.`, or a dot after any other part of
+  it, and a list shows what it has, with the arguments of each function. Ctrl+Space
+  lists the names of every file of the project, each with its file, where it listed
+  the words of the open file. The list gets shorter as you type, and a click takes
+  a name too.
 
 ### Changed
 
