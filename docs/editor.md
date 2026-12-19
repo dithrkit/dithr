@@ -193,6 +193,10 @@ SOUNDS.
 - **Or play them** on KEYS, the piano, whose white keys are Z to M.
 - **Drag along the row marked Loop** to make a part repeat. What is before it
   plays once, and what is after it never does.
+- **Envelope**, in SOUND, shapes every note of the sound: how fast it swells
+  (attack), falls (decay) to the level it keeps (sustain), and dies out at its
+  end (release). Drag the handles of the line, or type the numbers, which are in
+  percent of the note and of its volume. OFF and ON let you compare.
 - Space plays the sound. **IN PATTERN** plays it in the music that uses it.
 
 ## Music

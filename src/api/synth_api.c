@@ -45,11 +45,16 @@ typedef struct dtr_synth_voice {
     uint8_t latch_fx;    // latched effect for current note
     uint8_t prev_key;    // previous note pitch (for slide)
     float   smooth_vol;  // smoothed volume (0..1), ramped
-    float   prev_vol;    // previous note volume (for slide)
-    float   last_out;    // previous output sample (S16 scale)
-    float   xfade_base;  // output at start of crossfade
-    int32_t xfade_rem;   // remaining crossfade samples
-    int32_t xfade_len;   // initial crossfade length
+    // Envelope: an edit while a note plays goes over to the new level, without a step
+    uint32_t latch_env;  // the envelope's four numbers, as last played
+    int32_t  latch_spn;  // samples per note, as last played
+    float    env_last;   // level of the last sample
+    float    env_off;    // what is left of the step from the old level to the new one
+    float    prev_vol;   // previous note volume (for slide)
+    float    last_out;   // previous output sample (S16 scale)
+    float    xfade_base; // output at start of crossfade
+    int32_t  xfade_rem;  // remaining crossfade samples
+    int32_t  xfade_len;  // initial crossfade length
     // Muted music channel (mus.mute): it plays on silently, to stay in time
     bool  muted;
     float mute_gain; // 1 = heard, 0 = silent; ramps to the muted state
@@ -145,6 +150,30 @@ static dtr_synth_store_t *prv_store(JSContext *ctx)
 #define FADE_IN_SAMPLES  64     // fade-in at playback start
 #define VOL_SMOOTH_COEFF 0.005f // exponential smoothing (~4.5ms tau)
 
+/** The envelope's level for the voice's next sample. */
+static float prv_voice_envelope(dtr_synth_voice_t *v, int32_t spn)
+{
+    const dtr_synth_sfx_t *sfx;
+    uint32_t               env;
+    float                  level;
+
+    sfx   = v->def;
+    env   = ((uint32_t)sfx->env_attack << 24) | ((uint32_t)sfx->env_decay << 16) |
+            ((uint32_t)sfx->env_sustain << 8) | (uint32_t)sfx->env_release;
+    level = dtr_synth_envelope(sfx, v->note_pos, spn);
+    if (v->note_pos == 0) {
+        v->env_off = 0.0f;
+    } else if (env != v->latch_env || spn != v->latch_spn) {
+        v->env_off = v->env_last - level;
+    }
+    v->latch_env = env;
+    v->latch_spn = spn;
+    level += v->env_off;
+    v->env_off -= v->env_off * VOL_SMOOTH_COEFF;
+    v->env_last = level;
+    return level;
+}
+
 /**
  * Generate one sample from the voice's current state, then advance.
  */
@@ -159,6 +188,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
     float                   frac;
     float                   cur_freq;
     float                   sample_vol;
+    float                   env;
     float                   sample;
     float                   output;
 
@@ -193,10 +223,12 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
             v->xfade_len  = NOTE_XFADE;
             v->xfade_rem  = NOTE_XFADE;
         } else if (v->total_pos > 0 && note->pitch > 0 &&
-                   (note->effect == DTR_FX_FADE_IN || note->effect == DTR_FX_FADE_OUT ||
-                    v->latch_fx == DTR_FX_FADE_IN || v->latch_fx == DTR_FX_FADE_OUT)) {
+                   (dtr_synth_has_envelope(sfx) || note->effect == DTR_FX_FADE_IN ||
+                    note->effect == DTR_FX_FADE_OUT || v->latch_fx == DTR_FX_FADE_IN ||
+                    v->latch_fx == DTR_FX_FADE_OUT)) {
             /*
-             * Always crossfade at fade-effect boundaries.
+             * Always crossfade at fade-effect boundaries, and
+             * between the notes of an SFX with an envelope.
              * Fade curves create volume discontinuities at note
              * edges (e.g. fade-out ends at ~0 then next note
              * jumps to full volume).
@@ -254,6 +286,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
     base_freq = dtr_synth_pitch_freq(note->pitch);
     vol       = v->smooth_vol;
     frac      = (float)v->note_pos / (float)spn;
+    env       = prv_voice_envelope(v, spn);
 
     if (note->pitch == 0 || vol <= 0.0f) {
         sample   = 0.0f;
@@ -321,40 +354,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
                 break;
         }
 
-        /*
-         * ADSR envelope — applied per-note when at least one
-         * timing field is non-zero (backward compatible).
-         */
-        if ((sfx->env_attack | sfx->env_decay | sfx->env_release) != 0) {
-            int32_t atk;
-            int32_t dec;
-            int32_t rel;
-            float   sus;
-            float   env;
-
-            atk = (int32_t)sfx->env_attack * spn / 255;
-            dec = (int32_t)sfx->env_decay * spn / 255;
-            rel = (int32_t)sfx->env_release * spn / 255;
-            sus = (float)sfx->env_sustain / 255.0f;
-
-            if (v->note_pos < atk) {
-                env = (float)v->note_pos / (float)atk;
-            } else if (v->note_pos < atk + dec) {
-                float df;
-
-                df  = (float)(v->note_pos - atk) / (float)dec;
-                env = 1.0f - df * (1.0f - sus);
-            } else if (rel > 0 && v->note_pos >= spn - rel) {
-                float rf;
-
-                rf  = (float)(v->note_pos - (spn - rel)) / (float)rel;
-                env = sus * (1.0f - rf);
-            } else {
-                env = sus;
-            }
-
-            sample_vol *= env;
-        }
+        sample_vol *= env;
 
         // Advance phase
         v->phase += cur_freq / (float)DTR_SYNTH_SAMPLE_RATE;
@@ -779,6 +779,7 @@ static void prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bo
     v->xfade_rem   = 0;
     v->muted       = muted;
     v->mute_gain   = muted ? 0.0f : 1.0f;
+    v->env_off     = 0.0f;
 }
 
 /** Start \p def on a voice, muted (at once, for music) or not */
@@ -862,8 +863,24 @@ static void prv_note_voice_stop(dtr_synth_note_voice_t *nv)
     SDL_UnlockAudioStream(nv->stream);
 }
 
+/** Read an envelope's four numbers, 0–255 each, from the optional arguments at \p first. */
+static void
+prv_read_envelope(JSContext *ctx, int argc, JSValueConst *argv, int first, dtr_synth_sfx_t *sfx)
+{
+    uint8_t *const out[4] = {
+        &sfx->env_attack, &sfx->env_decay, &sfx->env_sustain, &sfx->env_release};
+
+    for (int idx = 0; idx < 4; ++idx) {
+        int32_t val;
+
+        val       = dtr_api_opt_int(ctx, argc, argv, first + idx, 0);
+        *out[idx] = (uint8_t)SDL_clamp(val, 0, 255);
+    }
+}
+
 // ------------------------------------------------------------------
-// synth.set(idx, notesArray, speed, loopStart, loopEnd)
+// synth.set(idx, notesArray, speed, loopStart, loopEnd, envAttack, envDecay, envSustain,
+// envRelease)
 //
 // notesArray: [{pitch, waveform, volume, effect}, ...]  (32 entries)
 // ------------------------------------------------------------------
@@ -995,34 +1012,7 @@ static JSValue js_synth_set(JSContext *ctx, JSValueConst this_val, int argc, JSV
         tmp.loop_end   = (uint8_t)le;
     }
 
-    // ADSR envelope (optional positional args 5–8)
-    {
-        int32_t ea = dtr_api_opt_int(ctx, argc, argv, 5, 0);
-        int32_t ed = dtr_api_opt_int(ctx, argc, argv, 6, 0);
-        int32_t es = dtr_api_opt_int(ctx, argc, argv, 7, 0);
-        int32_t er = dtr_api_opt_int(ctx, argc, argv, 8, 0);
-
-        if (ea < 0)
-            ea = 0;
-        if (ea > 255)
-            ea = 255;
-        if (ed < 0)
-            ed = 0;
-        if (ed > 255)
-            ed = 255;
-        if (es < 0)
-            es = 0;
-        if (es > 255)
-            es = 255;
-        if (er < 0)
-            er = 0;
-        if (er > 255)
-            er = 255;
-        tmp.env_attack  = (uint8_t)ea;
-        tmp.env_decay   = (uint8_t)ed;
-        tmp.env_sustain = (uint8_t)es;
-        tmp.env_release = (uint8_t)er;
-    }
+    prv_read_envelope(ctx, argc, argv, 5, &tmp);
 
     /*
      * Copy into the live def atomically under the audio stream lock.
@@ -1147,7 +1137,8 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
 }
 
 // ------------------------------------------------------------------
-// synth.playNote(pitch, waveform, volume, effect, speed, channel?)
+// synth.playNote(pitch, waveform, volume, effect, speed, channel?, envAttack?, envDecay?,
+//                envSustain?, envRelease?)
 //
 // Renders and plays a single note for preview.
 // ------------------------------------------------------------------
@@ -1184,6 +1175,7 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     tmp.speed             = (uint8_t)dtr_api_opt_int(ctx, argc, argv, 4, 8);
     tmp.loop_start        = 0;
     tmp.loop_end          = 0;
+    prv_read_envelope(ctx, argc, argv, 6, &tmp);
 
     pcm = dtr_synth_render(&tmp, &pcm_len);
     if (pcm == NULL) {
@@ -2202,6 +2194,28 @@ void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t channel, int32_t sam
             SDL_UnlockAudioStream(voice->stream);
         }
     }
+}
+
+void dtr_synth_voice_read(dtr_synth_store_t *store, int32_t channel, int16_t *out, int32_t samples)
+{
+    SDL_AudioStream *stream;
+
+    if (store == NULL || channel < 0 || channel > DTR_SYNTH_CHANNELS) {
+        return;
+    }
+    stream = channel < DTR_SYNTH_CHANNELS ? store->play[channel].stream : store->note.stream;
+    SDL_LockAudioStream(stream);
+    for (int32_t idx = 0; idx < samples; ++idx) {
+        out[idx] = 0;
+        if (channel < DTR_SYNTH_CHANNELS) {
+            if (store->play[channel].playing) {
+                out[idx] = prv_voice_out(&store->play[channel]);
+            }
+        } else if (store->note.playing && store->note.pos < store->note.buf_len) {
+            out[idx] = store->note.buf[store->note.pos++];
+        }
+    }
+    SDL_UnlockAudioStream(stream);
 }
 
 void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double dt)

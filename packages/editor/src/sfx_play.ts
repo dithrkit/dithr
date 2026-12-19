@@ -7,7 +7,7 @@
 import { status } from './helpers.js';
 import { startMusic, stopMusic } from './music_play.js';
 import { patternsWith } from './sfx_data.js';
-import type { SfxNote } from './sfx_notes.js';
+import type { SfxData } from './sfx_notes.js';
 import { st } from './state.js';
 
 /** The sound that plays alone, while st.sfxPlaying. */
@@ -85,8 +85,21 @@ export function heardNote(): number {
     return channel < 0 ? -1 : synth.noteIdx(channel);
 }
 
-/** Let one note be heard, as it is written, unless something plays or the switch is off. */
-export function hearNote(note: SfxNote, speed: number): void {
+/** Let one note of a sound be heard, as it is written, unless something plays or the switch is off. */
+export function hearNote(data: SfxData, at: number): void {
+    const note = data.notes[at];
+    const { envAttack, envDecay, envSustain, envRelease } = data;
     if (!st.sfxHear || note.pitch === 0 || st.sfxPlaying || mus.current() >= 0) return;
-    synth.playNote(note.pitch, note.waveform, note.volume, note.effect, speed, 0);
+    synth.playNote(
+        note.pitch,
+        note.waveform,
+        note.volume,
+        note.effect,
+        data.speed,
+        0,
+        envAttack,
+        envDecay,
+        envSustain,
+        envRelease,
+    );
 }

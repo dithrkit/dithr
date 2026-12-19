@@ -114,6 +114,29 @@ static void test_sfx_defaults(void)
     DTR_PASS();
 }
 
+// The envelope is optional, and a file says none by leaving it out
+static void test_sfx_envelope(void)
+{
+    char json[2048];
+
+    prv_setup();
+    prv_sfx_entry(json, sizeof(json), 3, "[1,0,7,0]", ",\"env\":[26,64,153,255]");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT_EQ_INT(s_defs[3].env_attack, 26);
+    DTR_ASSERT_EQ_INT(s_defs[3].env_decay, 64);
+    DTR_ASSERT_EQ_INT(s_defs[3].env_sustain, 153);
+    DTR_ASSERT_EQ_INT(s_defs[3].env_release, 255);
+
+    prv_sfx_entry(json, sizeof(json), 3, "[1,0,7,0]", "");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT(!dtr_synth_has_envelope(&s_defs[3]));
+    prv_sfx_entry(json, sizeof(json), 3, "[1,0,7,0]", ",\"env\":null");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT(!dtr_synth_has_envelope(&s_defs[3]));
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_sfx_reject(void)
 {
     static const char *const BAD_NOTES[] = {
@@ -134,6 +157,12 @@ static void test_sfx_reject(void)
         ",\"ls\":32",
         ",\"le\":-1",
         ",\"s\":\"8\"",
+        ",\"env\":[1,2,3]",
+        ",\"env\":[1,2,3,4,5]",
+        ",\"env\":[1,2,3,256]",
+        ",\"env\":[-1,2,3,4]",
+        ",\"env\":[1,\"2\",3,4]",
+        ",\"env\":7",
     };
     char json[2048];
 
@@ -345,6 +374,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_sfx_entry);
     DTR_RUN_TEST(test_sfx_defaults);
     DTR_RUN_TEST(test_sfx_speed_clamped);
+    DTR_RUN_TEST(test_sfx_envelope);
     DTR_RUN_TEST(test_sfx_reject);
     DTR_RUN_TEST(test_music);
     DTR_RUN_TEST(test_music_reject);
