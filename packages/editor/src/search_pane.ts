@@ -139,6 +139,9 @@ let held: string | null = null;
 /** Whether ALL asked its question in this frame, which is drawn after the pane. */
 let asking = false;
 
+/** With nothing found: the switch that keeps the matches out, or null when neither does by itself. */
+let culprit: 'matchCase' | 'word' | null = null;
+
 /** The arrow that opens the replace field, and the one that shuts it. */
 const MORE_ICON: kit.Icon = [
     [4, 3, 2],
@@ -201,6 +204,24 @@ function linesOf(path: string): readonly string[] | null {
     return lines;
 }
 
+/** Whether a query has a match in any file. */
+function finds(re: RegExp, paths: string[]): boolean {
+    return paths.some((path) => {
+        const lines = linesOf(path);
+        return lines !== null && searchLines(lines, re, 1).count > 0;
+    });
+}
+
+/** The switch that has matches when it is off, of those that are on, or null. */
+function findCulprit(paths: string[]): typeof culprit {
+    for (const flag of ['matchCase', 'word'] as const) {
+        if (!query[flag]) continue;
+        const re = compile({ ...query, [flag]: false });
+        if (re !== null && typeof re !== 'string' && finds(re, paths)) return flag;
+    }
+    return null;
+}
+
 /** Search now. */
 function run(): void {
     const re = compile(query);
@@ -212,6 +233,7 @@ function run(): void {
     total = 0;
     cut = false;
     error = '';
+    culprit = null;
     rowsStale = true;
     if (re === null) return;
     if (typeof re === 'string') {
@@ -241,6 +263,7 @@ function run(): void {
         total += res.count;
         if (res.cut) cut = true;
     }
+    if (total === 0) culprit = findCulprit(paths);
 }
 
 /**
@@ -643,7 +666,8 @@ function countLine(): { text: string; bad: boolean } {
     if (!query.text) return { text: '', bad: false };
     if (error) return { text: error, bad: true };
     if (queryKey() !== ranQuery) return { text: '', bad: false };
-    if (total === 0) return { text: 'No results', bad: true };
+    // The list's place says so
+    if (total === 0) return { text: '', bad: false };
     const files = `${results.length} file${results.length === 1 ? '' : 's'}`;
     if (cut) return { text: `First ${total} matches, in ${files}`, bad: false };
     return { text: `${total} match${total === 1 ? '' : 'es'} in ${files}`, bad: false };
@@ -812,6 +836,8 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
         });
     } else if (results.length > 0) {
         drawResults(listBox, disabled);
+    } else if (error === '' && queryKey() === ranQuery) {
+        drawNoMatch(listBox, disabled);
     }
     if (asking) {
         // The question opened in this frame: the field waits for its answer
@@ -820,6 +846,37 @@ export function drawSearchPane(rect: DithrRect, disabled: boolean): void {
         kit.setFocus(held, true);
         held = null;
     }
+}
+
+/** Draw what the list's place says when nothing was found, with the switch to turn off if it is why. */
+function drawNoMatch(box: DithrRect, disabled: boolean): void {
+    const on = [
+        query.matchCase ? 'match case' : '',
+        query.word ? 'whole word' : '',
+        query.regex ? 'regular expression' : '',
+    ].filter(Boolean);
+    const list = on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0];
+    const text = kit.cutText(
+        query.text,
+        box.w - 2 * kit.size.inner - kit.textW('No matches for ""'),
+    );
+    const off = culprit;
+    const none = kit.emptyState('search:nomatch', box, `No matches for "${text}"`, {
+        detail: list
+            ? `${list[0].toUpperCase()}${list.slice(1)} ${on.length > 1 ? 'are' : 'is'} on.`
+            : '',
+        button:
+            off === null
+                ? undefined
+                : off === 'word'
+                  ? 'TURN WHOLE WORD OFF'
+                  : 'TURN MATCH CASE OFF',
+        tip: 'There are matches then',
+        disabled,
+    });
+    if (off === null || !none.pressed) return;
+    query[off] = false;
+    kit.setFocus(SEARCH_FIELD, true);
 }
 
 /** Draw the list of matches, and take its presses. */

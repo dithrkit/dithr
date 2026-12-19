@@ -381,6 +381,7 @@ reference.
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use              |
 | `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                     |
 | `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                   |
+| `dev.saveError()`                    | Why the last write of a file failed, asked right after it did                                       |
 
 ### The editor's screen follows the window
 

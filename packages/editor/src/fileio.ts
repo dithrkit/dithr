@@ -58,18 +58,37 @@ export function makeFoldersFor(path: string): boolean {
     return made;
 }
 
-/** Write a project file; false if it could not be written or the path is not allowed. */
-export function writeText(path: string, text: string): boolean {
-    const write = (): boolean => {
+/** Why the last write that failed did. */
+let whyNot = '';
+
+/** Why the last write that failed did, in a few words. */
+export function writeError(): string {
+    return whyNot;
+}
+
+/**
+ * Write a project file with `write`, which says whether it could, making the
+ * folders it is to be in if need be. False if it could not be written.
+ */
+export function writeWith(path: string, write: () => boolean): boolean {
+    const tried = (): boolean => {
         try {
-            return sys.writeFile(path, text);
+            if (write()) return true;
         } catch {
+            whyNot = 'that path is not allowed';
             return false;
         }
+        whyNot = typeof dev === 'undefined' ? '' : dev.saveError();
+        return false;
     };
 
     countWrite(path);
-    return write() || (makeFoldersFor(path) && write());
+    return tried() || (makeFoldersFor(path) && tried());
+}
+
+/** Write a project file; false if it could not be written or the path is not allowed. */
+export function writeText(path: string, text: string): boolean {
+    return writeWith(path, () => sys.writeFile(path, text));
 }
 
 /** Remove a project file; false if there was none or the path is not allowed. */

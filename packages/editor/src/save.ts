@@ -19,7 +19,8 @@ import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_MUSIC } from './config.js';
 import { status } from './helpers.js';
 import { lastEditOf, pushAsset } from './live.js';
-import { lineEnding, loadFileState, storeFileState, textHash } from './buffer.js';
+import { lineEnding, loadFileState, saveOpenFile, storeFileState, textHash } from './buffer.js';
+import { failedPaths, settleFailed, takeAgain } from './save_fail.js';
 import {
     clearSpriteHistory,
     saveFlagsToDisk,
@@ -188,6 +189,26 @@ export function autosave(): void {
     }
     if (saved) nameFiles();
     savePrefs();
+}
+
+// ─── Saves that failed ───────────────────────────────────────────────────────
+
+/** Forget the failed saves there is nothing left of, and do what TRY AGAIN asked. Every frame. */
+export function watchFailed(): void {
+    const again = takeAgain();
+
+    settleFailed((path) => {
+        const idx = openFileIndex(path);
+        return (idx >= 0 && codeDirty(idx)) || assetDirty(path);
+    });
+    if (!again) return;
+    const paths = failedPaths();
+    for (const path of paths) {
+        const idx = openFileIndex(path);
+        if (idx >= 0 && codeDirty(idx)) saveOpenFile(idx);
+    }
+    if (paths.some(assetDirty)) saveAssets();
+    if (paths.length > 0 && failedPaths().length === 0) status(`Saved ${paths.join(', ')}`);
 }
 
 // ─── The files cart.json does not name ───────────────────────────────────────

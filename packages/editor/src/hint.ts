@@ -3,11 +3,15 @@
 // The right end of a tab's status bar says what the pointer can do where it
 // is: which click chooses, which key or wheel does more. A tab's update names
 // the hint of the area under the pointer; the status bar shows it, unless a
-// status message is up, which is news and comes first.
+// status message is up, which is news and comes first. A file that could not be
+// saved is said there too, with TRY AGAIN, for as long as that is so.
 
 import { st } from './state.js';
 import { CW, FOOTBG, FOOTFG, GUTFG, textMid } from './config.js';
 import { inRect } from './layout.js';
+import { askAgain, failedText } from './save_fail.js';
+import { questionOpen } from './settings_screen.js';
+import * as kit from './uikit/index.js';
 
 /** The hint named this frame, or '' when the pointer is on nothing that has one. */
 let text = '';
@@ -48,6 +52,10 @@ export function hintOver(area: DithrRect, what: string): void {
  * the two do not fit.
  */
 export function drawStatus(footer: DithrRect, color = FOOTFG): void {
+    if (!st.msg && failedText()) {
+        drawFailed(footer);
+        return;
+    }
     const shown = st.msg || text;
     if (!shown) return;
     const width = gfx.textWidth(shown);
@@ -60,4 +68,28 @@ export function drawStatus(footer: DithrRect, color = FOOTFG): void {
         FOOTBG,
     );
     gfx.print(shown, left, textMid(footer.y, footer.h), st.msg ? color : GUTFG);
+}
+
+/** Draw what could not be saved, and why, with TRY AGAIN after it. */
+function drawFailed(footer: DithrRect): void {
+    const wide = kit.buttonW('TRY AGAIN');
+    const text = kit.cutText(failedText(), footer.w - wide - 4 * CW);
+    const box = {
+        x: footer.x + footer.w - wide - CW,
+        y: footer.y + ((footer.h - kit.size.ctrl) >> 1),
+        w: wide,
+        h: kit.size.ctrl,
+    };
+    const left = box.x - kit.textW(text) - CW;
+
+    kit.fill(
+        { x: left - CW, y: footer.y, w: footer.x + footer.w - left + CW, h: footer.h },
+        FOOTBG,
+    );
+    kit.print(text, left, textMid(footer.y, footer.h), kit.theme.error);
+    const again = kit.button('saveAgain', box, 'TRY AGAIN', {
+        tip: 'Save it again',
+        disabled: questionOpen(),
+    });
+    if (again.pressed) askAgain();
 }

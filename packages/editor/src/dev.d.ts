@@ -236,6 +236,8 @@ declare const dev: {
     settings(text: string): boolean;
     /** Where the personal settings file is, or undefined when there is nowhere to keep it. */
     settingsPath(): string | undefined;
+    /** Why the last write of a file failed, in a few words. Ask right after it did. */
+    saveError(): string;
     /** Console panel messages since the last call, oldest first. */
     messages(): DevMessage[];
 };

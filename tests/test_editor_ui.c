@@ -177,6 +177,8 @@ static dtr_console_t *prv_open(void)
 }
 
 static const char *prv_file(const char *rel);
+static bool        prv_until(dtr_console_t *con, const char *code);
+static const char *prv_tour(dtr_console_t *con);
 static void        prv_save(const char *rel, const char *text);
 
 static void prv_close(dtr_console_t *con)
@@ -366,12 +368,19 @@ static void prv_ctrl(dtr_console_t *con, SDL_Scancode code)
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_UNKNOWN, code);
 }
 
+// Give the project a map if it has none: its tab shows only a button that makes one then
+static void prv_give_map(dtr_console_t *con)
+{
+    (void)prv_js(con, "if (map.width() === 0) map.create(64, 64, 'default'); 0");
+}
+
 /*
  * Open the map tab with the view at zoom 1, which the map tests' places are
  * worked out for; test_map_opens_with_larger_tiles covers the zoom it opens at.
  */
 static void prv_map_tab(dtr_console_t *con)
 {
+    prv_give_map(con);
     prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.mapZoom = 1; 0");
 }
@@ -3252,6 +3261,7 @@ static void test_dividers(void)
 
     // The sheet is in a pane at the right, in the sprite tab and in the map tab: the strip
     // along the foot of the map tab has gone, with its divider
+    prv_give_map(con);
     (void)prv_js(con, "st.activeTab = 2; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
@@ -5667,6 +5677,212 @@ static void test_map_view_overlays(void)
     DTR_PASS();
 }
 
+// What each tab says when it has nothing to show, and the button that mends it
+static void test_empty_states(void)
+{
+    dtr_console_t *con  = prv_open();
+    const char    *said = "uikit.emptyShown().join('|')";
+    int            lanes[4];
+
+    // No file is open: nothing is typed, and the button gives the files the keys
+    prv_ctrl(con, SDL_SCANCODE_W);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "No file is open");
+    prv_type(con, "x");
+    prv_ctrl(con, SDL_SCANCODE_D);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf.length, st.buf[0], st.dirty].join()"), "1,,false");
+    prv_ctrl(con, SDL_SCANCODE_B);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sideShut"), "true");
+    prv_click_button(con, "codeNone");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideShut, filesPane.filesFocused()].join()"), "false,true");
+    (void)prv_js(con, "openFile('src/main.ts'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+
+    // Nothing is found: the switch that keeps the matches out can be turned off there
+    prv_ctrl(con, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    prv_type(con, "SCORE");
+    prv_click_button(con, "search:case");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "No matches for \"SCORE\"");
+    prv_click_button(con, "search:nomatch");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[searchPane.searchQuery().matchCase, searchPane.searchFound().matches > 0]"),
+        "false,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+    // ... and the same with whole words
+    prv_click_button(con, "search:word");
+    (void)prv_js(con, "searchPane.searchFor('scor'); 0");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "No matches for \"scor\"");
+    prv_click_button(con, "search:nomatch");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[searchPane.searchQuery().word, searchPane.searchFound().matches > 0]"),
+        "false,true");
+    // With no switch to blame there is no button
+    prv_click_button(con, "search:case");
+    (void)prv_js(con, "searchPane.searchFor('zebra'); delete areas['search:nomatch']; 0");
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "No matches for \"zebra\"");
+    DTR_ASSERT_EQ_STR(prv_js(con, "'search:nomatch' in areas"), "false");
+
+    // A sound with no notes, until it has one
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "Sound 00 is empty");
+    prv_tap(con, SDL_SCANCODE_Z);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+
+    // A song with no sounds; a click on a lane, where the line is, puts one there
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "No pattern plays a sound yet");
+    prv_area(con, "musLanes", lanes);
+    prv_click(con, lanes[0] + lanes[2] / 2, lanes[1] + 10);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A project with no map has none until it is asked for, and the first one has a file of its own
+static void test_project_without_a_map(void)
+{
+    dtr_console_t *con  = prv_open();
+    const char    *said = "uikit.emptyShown().join('|')";
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), st.mapDirty].join()"), "0,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "This project has no map");
+    // The keys of the tab do nothing, and the help has a card for it
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.levels().length"), "0");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "1/1 MAP");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+
+    prv_click_button(con, "mapNone");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "map_0,64,64,");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width(), map.height()].join()"),
+                      "map_0,64,64");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).maps.join()"),
+                      "map.json");
+    DTR_ASSERT(strstr(prv_file("map.json"), "\"name\":\"map_0\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+    prv_close(con);
+
+    // One whose map is there but is no map says that, and leaves the file as it is
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    prv_save("a.json", "<<<<<<< mine");
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "a.json could not be loaded");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_file("a.json"), "<<<<<<< mine");
+    // A new map goes in a file beside it, and is there when the project is opened again
+    prv_click_button(con, "mapNone");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 3);
+    (void)prv_js(con, "map.set(1, 1, 7); st.mapDirty = true; 0");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_file("a.json"), "<<<<<<< mine");
+    prv_close(con);
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.get(1, 1), files.maps.length].join()"),
+                      "64,7,2");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * A file that could not be saved stays on the status bar, with why, until it
+ * is saved: by TRY AGAIN, or by the autosave once it can be.
+ */
+static void test_failed_save_stays(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/notes"));
+    prv_save("notes/a.txt", "one\n");
+    con = prv_open_written();
+    (void)prv_js(con, "openFile('notes/a.txt'); 0");
+    prv_frames(con, 1);
+    prv_edit_code(con, "two");
+
+    // A file has the place of its folder
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/notes/a.txt"));
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/notes"));
+    prv_save("notes", "in the way");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "failedText()"),
+                      "Could not save notes/a.txt: its folder is not there");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.msg].join()"), "true,");
+    // It is on every tab, and stays while it is so
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    prv_click_button(con, "saveAgain");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, "failedText()"), "notes/a.txt") != NULL);
+    // Out of the way, it is saved
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/notes"));
+    prv_click_button(con, "saveAgain");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[failedText(), st.dirty, st.msg].join('|')"),
+                      "|false|Saved notes/a.txt");
+    DTR_ASSERT_EQ_STR(prv_file("notes/a.txt"), "two\n");
+
+    // An asset is tried again by itself
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
+    (void)prv_js(con, "st.activeTab = 3; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_Z);
+    DTR_ASSERT(prv_until(con, "failedText() !== ''"));
+    DTR_ASSERT(strstr(prv_js(con, "failedText()"), "Could not save sfx.json") != NULL);
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json"));
+    DTR_ASSERT(prv_until(con, "failedText() === '' && !st.sfxDirty"));
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":0") != NULL);
+
+    // Let go of, a file has nothing left to save
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/notes/a.txt"));
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/notes"));
+    prv_save("notes", "in the way");
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_edit_code(con, "three");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "failedText() !== ''"), "true");
+    (void)prv_js(con, "st.dirty = false; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "failedText()"), "");
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/notes");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The minimap hides while all of the map is in the view, and stays while it is dragged on
 static void test_map_minimap_hides(void)
 {
@@ -6252,6 +6468,7 @@ static void test_sheet_strip_hover(void)
     int            pos_y;
     int            tab;
 
+    prv_give_map(con);
     (void)prv_js(con, "gfx.sset(21 % 16 * 8 + 4, 8 + 4, 6); gfx.fset(21, 5); 0");
     for (tab = 1; tab <= 2; ++tab) {
         const char *area = tab == 1 ? "sprGrid" : "mapTiles";
@@ -6680,6 +6897,7 @@ static void test_map_opens_with_larger_tiles(void)
 {
     dtr_console_t *con = prv_open();
 
+    prv_give_map(con);
     // 8-pixel tiles open at 3x, 24 pixels; Home goes back there
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
     prv_ctrl(con, SDL_SCANCODE_3);
@@ -6775,6 +6993,7 @@ static void test_hint_line(void)
     prv_frames(con, 2);
 
     // The map tab: the view, the layer list, the strip
+    prv_give_map(con);
     prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     prv_area(con, "mapView", area);
@@ -11862,6 +12081,7 @@ static void test_second_play_keys(void)
     editor = dtr_host_main(host);
     prv_host_frames(host, 3);
 
+    prv_give_map(editor);
     prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_ctrl(host, SDL_SCANCODE_R, true);
     prv_host_frames(host, 1);
@@ -11965,6 +12185,9 @@ int main(void)
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_minimap_hides);
+    DTR_RUN_TEST(test_empty_states);
+    DTR_RUN_TEST(test_project_without_a_map);
+    DTR_RUN_TEST(test_failed_save_stays);
     DTR_RUN_TEST(test_map_panes_and_room);
     DTR_RUN_TEST(test_map_two_buttons);
     DTR_RUN_TEST(test_map_objects_pane);

@@ -7,6 +7,7 @@ import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { loadSharedSettings } from './settings.js';
 import { loadProjectFiles } from './project.js';
 import { resetLevelFiles } from './levels.js';
+import { saveEnded } from './save_fail.js';
 import { checkFiles, codeSaved, hasConflict, offerKept } from './save.js';
 
 export function selOrdered() {
@@ -246,10 +247,9 @@ export function saveOpenFile(idx: number): boolean {
         return false;
     }
     const out = f.buf.join(f.eol === '\r\n' ? '\r\n' : '\n');
-    if (!writeText(f.path, out)) {
-        status(`Write failed: ${f.path}`);
-        return false;
-    }
+    const ok = writeText(f.path, out);
+    saveEnded(f.path, ok);
+    if (!ok) return false;
     codeWritten(f.path);
     f.dirty = false;
     f.baseHash = textHash(out);

@@ -1163,6 +1163,22 @@ js_dev_settings_path(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_NewString(ctx, path);
 }
 
+// dev.saveError() — why the last write of a file failed; asked right after it did
+static JSValue
+js_dev_save_error(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *why = SDL_GetError();
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    // The reason comes last, after ": " (dtr_cart_fs_save_atomic)
+    for (const char *next = SDL_strstr(why, ": "); next != NULL; next = SDL_strstr(why, ": ")) {
+        why = next + 2;
+    }
+    return JS_NewString(ctx, why);
+}
+
 // ------------------------------------------------------------------
 // dev.messages() — new console panel messages
 // ------------------------------------------------------------------
@@ -1250,6 +1266,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),
     JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),
+    JS_CFUNC_DEF("saveError", 0, js_dev_save_error),
     JS_CFUNC_DEF("messages", 0, js_dev_messages),
 };
 

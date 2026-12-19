@@ -100,9 +100,34 @@ function caretAt(): string {
     return [st.fname, st.cy, st.cx, st.buf[st.cy]].join('\n');
 }
 
+/** The chords of the left column, with Mod held: its panes, and folding it. True when one was pressed. */
+function sideKeys(shift: boolean): boolean {
+    if (key.btnp(key.O) || (shift && key.btnp(key.E))) {
+        // The keys go to the tree of files
+        focusFiles();
+    } else if (key.btnp(key.B)) {
+        foldSide();
+    } else if (key.btnp(key.F)) {
+        // The SEARCH pane, with Shift or without. With Alt its replace
+        // field shows: on macOS, Cmd+H hides the window instead
+        openSearch(key.btn(key.LALT) || key.btn(key.RALT));
+    } else if (key.btnp(key.H)) {
+        openSearch(true);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 export function updateEdit() {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
+
+    // With no file open there is nothing to type in
+    if (st.openFiles.length === 0) {
+        if (ctrl) sideKeys(shift);
+        return;
+    }
 
     // ── Autocomplete popup handling ──
     if (st.acActive && caretAt() !== acAt) st.acActive = false;
@@ -167,11 +192,7 @@ export function updateEdit() {
             saveFile();
             return;
         }
-        if (key.btnp(key.O)) {
-            // The keys go to the tree of files
-            focusFiles();
-            return;
-        }
+        if (sideKeys(shift)) return;
         if (key.btnp(key.Z)) {
             if (shift) {
                 doRedo();
@@ -258,25 +279,6 @@ export function updateEdit() {
             }
             ensureVisible();
             resetBlink();
-            return;
-        }
-        if (shift && key.btnp(key.E)) {
-            // The FILES pane, with the keys
-            focusFiles();
-            return;
-        }
-        if (key.btnp(key.B)) {
-            foldSide();
-            return;
-        }
-        if (key.btnp(key.F)) {
-            // The SEARCH pane, with Shift or without. With Alt its replace
-            // field shows: on macOS, Cmd+H hides the window instead
-            openSearch(key.btn(key.LALT) || key.btn(key.RALT));
-            return;
-        }
-        if (key.btnp(key.H)) {
-            openSearch(true);
             return;
         }
         if (key.btnp(key.G)) {

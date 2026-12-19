@@ -87,6 +87,7 @@ function showFresh(): void {
 
 /** Write the map shown to its file before another is, if it has edits; false if that failed. */
 function putAway(): boolean {
+    if (map.width() === 0) return true;
     settleMap();
     // An edit on disk since the host last looked is asked about, not written over
     checkFiles(true);
@@ -105,6 +106,14 @@ export function showMap(slot: number): void {
     if (!name || name === map.currentLevel() || !putAway()) return;
     if (!map.load(name)) return;
     showFresh();
+}
+
+/** With no map shown, as when the first one's file is broken, show one that is loaded; false if none is. */
+export function showLoaded(): boolean {
+    const name = map.levels().find(Boolean);
+    if (!name || !map.load(name)) return false;
+    showFresh();
+    return true;
 }
 
 /** Whether a map file gives its map no name: the engine then names it by its slot. */

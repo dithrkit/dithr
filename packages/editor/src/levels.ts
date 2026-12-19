@@ -167,8 +167,17 @@ export function dropLevelFile(path: string): boolean {
     return true;
 }
 
-/** Whether a new level can be added: there is room, and cart.json can be written. */
+/**
+ * Give a new level a file, and list it in cart.json; null if that is not
+ * possible. The first level of a project takes the map file it has, or has by
+ * default, when that is not there: listed beside another, it would be missing.
+ */
 export function reserveLevelFile(name: string): string | null {
     indexLevels();
-    return addLevelFile(name);
+    if (levelFiles.size > 0 || readText(files.map) !== undefined) return addLevelFile(name);
+    const list = files.maps.includes(files.map) ? files.maps : [files.map, ...files.maps];
+    if (!rewriteFile('cart.json', (text) => setMaps(text, list))) return null;
+    files.maps = list;
+    levelFiles.set(name, files.map);
+    return files.map;
 }
