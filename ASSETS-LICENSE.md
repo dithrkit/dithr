@@ -49,8 +49,5 @@ You may, without asking:
 - pass on unchanged copies of the logo and the cartridge as part of dithr, or of a
   changed version of dithr that says it is one
 
-Please don't use them as the logo or the design of another product, or in a way that
-suggests dithr made or endorses something it did not.
-
-For anything else, such as merchandise with the logo on it, please ask first: open an
+Any other use, such as merchandise with the logo on it, needs permission first: open an
 issue at https://github.com/dithrkit/dithr/issues.
