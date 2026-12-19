@@ -858,7 +858,7 @@ static void test_console_runs_editor_on_project(void)
 #if DEV_BUILD
     const dtr_console_options_t options = {.editor_dir = "test_console_editor/bundle"};
     const dtr_console_options_t missing = {.editor_dir = "test_console_editor/none"};
-    const char *const           bundle  = "{\"display\":{\"width\":200,\"height\":100,"
+    const char *const           bundle  = "{\"display\":{\"width\":960,\"height\":500,"
                                           "\"pauseKey\":false},\"timing\":{\"fps\":50},"
                                           "\"code\":\"main.js\"}";
     const char *const           project = "{\"title\":\"Moon\",\"display\":{\"width\":64,"
@@ -881,10 +881,10 @@ static void test_console_runs_editor_on_project(void)
     con = dtr_console_create_ex("test_console_editor/project/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
     DTR_ASSERT(con->is_editor);
-    // The editor's code, screen and timing
+    // The editor's code, screen and timing: its screen may be larger than a game's
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__who"), 1);
-    DTR_ASSERT_EQ_INT(con->fb_width, 200);
-    DTR_ASSERT_EQ_INT(con->fb_height, 100);
+    DTR_ASSERT_EQ_INT(con->fb_width, 960);
+    DTR_ASSERT_EQ_INT(con->fb_height, 500);
     DTR_ASSERT_EQ_INT(con->target_fps, 50);
     DTR_ASSERT_EQ_STR(con->cart->display.window_title, "Moon - dithr editor");
     DTR_ASSERT_EQ_INT(con->cart->input.mapping_count, 0);
@@ -899,27 +899,27 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer() === 'ui' ? 1 : 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.cls(0), gfx.pset(3, 2, 12), gfx.pget(3, 2)"), 12);
     DTR_ASSERT_NOT_NULL(con->graphics->overlay);
-    DTR_ASSERT_EQ_INT(con->graphics->overlay->framebuffer[2 * 200 + 3], 12);
-    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 200 + 3], 0);
+    DTR_ASSERT_EQ_INT(con->graphics->overlay->framebuffer[2 * 960 + 3], 12);
+    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 960 + 3], 0);
     // ...until the editor draws the project's content, in its palette
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('content') === 'content' ? 1 : 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(3, 2, 1), gfx.pget(3, 2)"), 1);
-    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 200 + 3], 1);
-    DTR_ASSERT_EQ_INT(con->graphics->overlay->framebuffer[2 * 200 + 3], 12);
+    DTR_ASSERT_EQ_INT(con->graphics->framebuffer[2 * 960 + 3], 1);
+    DTR_ASSERT_EQ_INT(con->graphics->overlay->framebuffer[2 * 960 + 3], 12);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.layer('ui'), gfx.pget(3, 2)"), 12);
     // Colour 0 in the interface layer shows the content; others cover it
     dtr_gfx_flip(con->graphics);
-    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xFFA300FFu);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 960 + 3], (int32_t)0xFFA300FFu);
     DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[0], 0x000000FF);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.pset(3, 2, 0), 0"), 0);
     dtr_gfx_flip(con->graphics);
-    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xFF004DFFu);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 960 + 3], (int32_t)0xFF004DFFu);
     // The interface layer takes colours of the editor's own after its 16, which
     // leave the project's palette alone
     DTR_ASSERT_EQ_INT(
         prv_con_eval_i32(con, "dev.uiColors([0x102030, 0xabcdef]) && (gfx.pset(3, 2, 18), 1)"), 1);
     dtr_gfx_flip(con->graphics);
-    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 200 + 3], (int32_t)0xABCDEFFFu);
+    DTR_ASSERT_EQ_INT((int32_t)con->graphics->pixels[2 * 960 + 3], (int32_t)0xABCDEFFFu);
     DTR_ASSERT_EQ_INT(
         prv_con_eval_i32(con,
                          "[dev.uiColors(Array(239).fill(1)), dev.uiColors(Array(240).fill(1)), "
@@ -969,8 +969,8 @@ static void test_console_runs_editor_on_project(void)
 
         // White is only the label's: within its first 8 rows
         for (int32_t y = 0; y < 40; ++y) {
-            for (int32_t x = 0; x < 200; ++x) {
-                if (con->graphics->overlay->framebuffer[(y * 200) + x] == DTR_OVERLAY_WHITE) {
+            for (int32_t x = 0; x < 960; ++x) {
+                if (con->graphics->overlay->framebuffer[(y * 960) + x] == DTR_OVERLAY_WHITE) {
                     label += y < 8 ? 1 : 0;
                     below += y < 8 ? 0 : 1;
                 }
@@ -1132,7 +1132,7 @@ static void test_console_runs_editor_on_project(void)
     dtr_console_iterate(con);
     dtr_gfx_flip(con->graphics);
     white = 0;
-    for (int32_t idx = 0; idx < 200 * 100; ++idx) {
+    for (int32_t idx = 0; idx < 960 * 500; ++idx) {
         white += con->graphics->pixels[idx] == 0xFFF1E8FFu;
     }
     DTR_ASSERT(white > 0);

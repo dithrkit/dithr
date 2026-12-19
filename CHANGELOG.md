@@ -51,6 +51,12 @@
 ### Changed
 
 - The `spritemark` example draws dithr's own sprites in place of Kenney's.
+- **Breaking:** a game's screen is at most 640×480 pixels, or 480×640 for a game held
+  upright, down from 1920×1080. A cart with a larger `display.width` or
+  `display.height` plays at 320×180. The editor lists it in PROBLEMS, and
+  `dithrkit build`, `run` and `export` stop with an error. A game in `expand` mode
+  still grows to fill the window, up to twice its size on each side. A size
+  with one side out of range now has both sides replaced, where it kept the other.
 - **Breaking:** `flags.hex` has four digits for each sprite, up from two, and so
   does `gfx.flagsData`. A file with two still loads, as flags 0 to 7, and the
   editor writes it with four the next time it saves the flags. Earlier versions

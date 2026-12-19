@@ -150,6 +150,26 @@ test("export stops when the build fails, and writes nothing", (t) => {
     assert.ok(!fs.existsSync(path.join(dir, "build")));
 });
 
+test("build, run and export refuse a screen the player would not use", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json":
+            '{"title":"Big","code":"dist/main.js","display":{"width":1280,"height":720}}\n',
+        "src/main.ts": "export {};\n",
+    });
+
+    for (const args of [["build"], ["run"], ["run", "--no-build"], ["export"]]) {
+        const result = spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: "utf-8" });
+        assert.equal(result.status, 1, args.join(" "));
+        assert.equal(
+            result.stderr.trim(),
+            "display in cart.json asks for a 1280x720 screen. It can be 64x64 to 640x480, " +
+                "either way up: change display.width and display.height.",
+        );
+    }
+    assert.ok(!fs.existsSync(path.join(dir, "build")));
+    assert.ok(!fs.existsSync(path.join(dir, "dist")));
+});
+
 test("export --cart --out writes into that folder; --out needs one target", (t) => {
     const dir = makeTsCart(t, {
         "cart.json": '{"title":"Plain","code":"main.js"}\n',

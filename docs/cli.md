@@ -177,7 +177,9 @@ pointed to is left alone. `--init-shell` does the same for `web/shell.html` and
 **Export builds first.** It bundles `src/` with the same esbuild call
 `dithrkit dev` and `dithrkit build` make, rather than trusting what an earlier
 build left in `dist/`. A failed build stops the export. Type errors don't, as in
-`dithrkit dev`: run `npm run typecheck` to see them. With no target, export
+`dithrkit dev`: run `npm run typecheck` to see them. A
+[screen size](cart-format.md#scaling-and-window-size) the player would not use
+stops it too, as it does `build` and `run`. With no target, export
 writes three: the cart file, the web export, and the desktop export for the
 system it runs on.
 

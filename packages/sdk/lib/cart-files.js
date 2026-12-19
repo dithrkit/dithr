@@ -147,6 +147,43 @@ function labelFile(cartDir, cart) {
     return rel;
 }
 
+// The engine's limits (CONSOLE_FB_* in src/console_defs.h)
+const SCREEN = { width: 320, height: 180 };
+const MIN_SIDE = 64;
+const MAX_LONG = 640;
+const MAX_SHORT = 480;
+
+/** A side as the engine reads it: the default for a missing one or an object, with no fraction. */
+function sideOf(value, missing) {
+    try {
+        return Math.trunc(Number(value ?? missing)) || 0;
+    } catch {
+        return missing;
+    }
+}
+
+/**
+ * Check that the game gets the screen its cart.json asks for: the engine plays
+ * one that is too small or too large at 320x180.
+ *
+ * @param {unknown} cart  A cart.json
+ * @throws {Error} One line with the size and the sizes there are
+ */
+function checkScreen(cart) {
+    const display = cart?.display;
+    const width = sideOf(display?.width, SCREEN.width);
+    const height = sideOf(display?.height, SCREEN.height);
+    const long = Math.max(width, height);
+    const short = Math.min(width, height);
+
+    if (short >= MIN_SIDE && short <= MAX_SHORT && long <= MAX_LONG) return;
+    throw new Error(
+        `display in cart.json asks for a ${width}x${height} screen. It can be ` +
+            `${MIN_SIDE}x${MIN_SIDE} to ${MAX_LONG}x${MAX_SHORT}, either way up: ` +
+            "change display.width and display.height.",
+    );
+}
+
 /**
  * List the files a cart needs at runtime, relative to the cart directory.
  *
@@ -248,6 +285,7 @@ module.exports = {
     runtimeFiles,
     isRuntimeFile,
     labelFile,
+    checkScreen,
     readCartJson,
     exportedCartJson,
 };

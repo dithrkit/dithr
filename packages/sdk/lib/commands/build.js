@@ -13,6 +13,7 @@ const {
     makeMetafile,
     reportOutsideInputs,
 } = require("../build-helper.js");
+const { checkScreen, readCartJson } = require("../cart-files.js");
 const { childExitCode, onEsbuildBuild } = require("../child-process.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -42,6 +43,7 @@ if (!fs.existsSync(cartPath)) {
 
 let buildInfo;
 try {
+    checkScreen(readCartJson("."));
     buildInfo = detectBuild(".");
 } catch (error) {
     console.error(error.message);

@@ -8,6 +8,7 @@ const test = require("node:test");
 
 const {
     CART_FORMAT,
+    checkScreen,
     exportedCartJson,
     runtimeFiles,
     isRuntimeFile,
@@ -170,6 +171,64 @@ test("runtimeFiles does not take editor settings for file references", (t) => {
     );
 
     assert.deepEqual(runtimeFiles(dir), ["cart.json", "main.js"]);
+});
+
+test("checkScreen takes 64x64 to 640x480, either way up", () => {
+    const screen = (width, height) => () => checkScreen({ display: { width, height } });
+
+    for (const cart of [
+        {},
+        null,
+        { display: {} },
+        { display: { width: null } },
+        // No number at all, and nothing that makes one
+        { display: { width: { valueOf: 1, toString: 1 } } },
+    ]) {
+        assert.doesNotThrow(() => checkScreen(cart));
+    }
+    for (const [width, height] of [
+        [640, 480],
+        [480, 640],
+        [360, 640],
+        [64, 64],
+        [640.9, 480],
+        [undefined, 480],
+    ]) {
+        assert.doesNotThrow(screen(width, height), `${width}x${height}`);
+    }
+    for (const [width, height] of [
+        [641, 480],
+        [640, 481],
+        [481, 640],
+        [600, 600],
+        [63, 200],
+        [undefined, 641],
+        ["wide", 180],
+    ]) {
+        assert.throws(screen(width, height), /64x64 to 640x480, either way up/);
+    }
+    assert.throws(screen(1280, 720), /asks for a 1280x720 screen/);
+});
+
+test("checkScreen has the engine's limits, and so has the editor", () => {
+    const root = path.resolve(__dirname, "..", "..", "..");
+    const read = (...names) => fs.readFileSync(path.join(root, ...names), "utf-8");
+    const engine = read("src", "console_defs.h");
+    const defined = (name) => Number(engine.match(new RegExp(`#define ${name} +(\\d+)`))[1]);
+
+    for (const file of [
+        ["packages", "sdk", "lib", "cart-files.js"],
+        ["packages", "editor", "src", "cart_files.ts"],
+    ]) {
+        const text = read(...file);
+        const constant = (name) => Number(text.match(new RegExp(`const ${name} = (\\d+);`))[1]);
+        assert.equal(constant("MIN_SIDE"), defined("CONSOLE_FB_MIN_SIDE"));
+        assert.equal(constant("MAX_LONG"), defined("CONSOLE_FB_MAX_LONG"));
+        assert.equal(constant("MAX_SHORT"), defined("CONSOLE_FB_MAX_SHORT"));
+        const [, width, height] = text.match(/const SCREEN = \{ width: (\d+), height: (\d+) \};/);
+        assert.equal(Number(width), defined("CONSOLE_FB_WIDTH"));
+        assert.equal(Number(height), defined("CONSOLE_FB_HEIGHT"));
+    }
 });
 
 test("exportedCartJson leaves out the editor section and adds cartFormat", (t) => {

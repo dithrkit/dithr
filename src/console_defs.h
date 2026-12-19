@@ -26,12 +26,14 @@
 #ifndef CONSOLE_FB_HEIGHT
 #define CONSOLE_FB_HEIGHT 180
 #endif
-#ifndef CONSOLE_FB_MAX_WIDTH
-#define CONSOLE_FB_MAX_WIDTH 1920
-#endif
-#ifndef CONSOLE_FB_MAX_HEIGHT
-#define CONSOLE_FB_MAX_HEIGHT 1080
-#endif
+// A game's screen, either way up: the same for every player, so not build options.
+// packages/sdk/lib/cart-files.js and packages/editor/src/cart_files.ts check them too
+#define CONSOLE_FB_MIN_SIDE  64
+#define CONSOLE_FB_MAX_LONG  640
+#define CONSOLE_FB_MAX_SHORT 480
+// The editor's own screen
+#define CONSOLE_EDITOR_FB_MAX_LONG  1920
+#define CONSOLE_EDITOR_FB_MAX_SHORT 1080
 #ifndef CONSOLE_PALETTE_SIZE
 #define CONSOLE_PALETTE_SIZE 256
 #endif

@@ -234,8 +234,9 @@ may, it plays from the one with the lowest number.
 ![The panel, with two errors and a warning](editor/problems.png)
 
 **PROBLEMS** lists the errors and warnings of the last build, type errors, and
-files that `cart.json` names but the project does not have. Click one, or press
-F8, to go to it. Type errors do not stop the game from playing.
+files that `cart.json` names but the project does not have. It also lists a
+[screen size](cart-format.md#scaling-and-window-size) that a game can't have.
+Click one, or press F8, to go to it. Type errors do not stop the game from playing.
 
 **CONSOLE** shows those as they come, with what your game logs with `sys.log`
 and the errors it throws.

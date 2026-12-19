@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
+const { checkScreen } = require("../cart-files.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
 const { drawCartridge, readLabel } = require("../cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
@@ -153,6 +154,13 @@ if (initShell) {
     process.exit(0);
 } else if (force) {
     console.error("--force requires --init-shell.");
+    process.exit(1);
+}
+
+try {
+    checkScreen(cart);
+} catch (error) {
+    console.error(error.message);
     process.exit(1);
 }
 

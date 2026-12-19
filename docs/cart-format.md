@@ -160,28 +160,39 @@ my-game/
 Values outside these limits are cut to the nearest allowed value (or, where
 noted, reset to the default), with a log message for some.
 
-| Field                           | Allowed                                                         |
-| ------------------------------- | --------------------------------------------------------------- |
-| `display.width`, `height`       | 64 to 1920 wide, 64 to 1080 high; otherwise the default 320×180 |
-| `display.windowWidth`, `height` | 0 to 16384; 0 means 3× the framebuffer                          |
-| `timing.fps`                    | 15 to 60                                                        |
-| `timing.ups`                    | 15 to 240                                                       |
-| `sprites.tileW`, `tileH`        | 4 to 64; otherwise 8                                            |
-| `input.default_mappings`        | 16 actions, each with up to 8 bindings; the rest are ignored    |
-| `maps`                          | 32 maps                                                         |
-| `fonts`                         | 16 fonts; the rest are not loaded                               |
-| `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 255 bytes       |
-| `cart.dset` slots               | 64 numeric slots, numbered 0 to 63                              |
+| Field                           | Allowed                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| `display.width`, `height`       | 64×64 to 640×480, either way up; otherwise both are the default, 320×180 |
+| `display.windowWidth`, `height` | 0 to 16384; 0 means 3× the framebuffer                                   |
+| `timing.fps`                    | 15 to 60                                                                 |
+| `timing.ups`                    | 15 to 240                                                                |
+| `sprites.tileW`, `tileH`        | 4 to 64; otherwise 8                                                     |
+| `input.default_mappings`        | 16 actions, each with up to 8 bindings; the rest are ignored             |
+| `maps`                          | 32 maps                                                                  |
+| `fonts`                         | 16 fonts; the rest are not loaded                                        |
+| `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 255 bytes                |
+| `cart.dset` slots               | 64 numeric slots, numbered 0 to 63                                       |
 
-The build limits (`display.width`, `maps` and the JS limits above) are CMake
+The build limits (`maps` and the JS limits above) are CMake
 cache variables, so a custom build may differ. `sys.limit()` reports several of
 them.
 
 ### Scaling and window size
 
-`display.width` and `display.height` set the game's resolution. Any size is
-allowed (64 up to the build's maximum), and the framebuffer is scaled up or down
-to the available space using `display.scaleMode`:
+`display.width` and `display.height` set the game's resolution: any size from
+64×64 to 640×480, or to 480×640 for a game held upright. A larger one, or a smaller
+one, plays at 320×180 instead; the editor lists it in PROBLEMS, and `dithrkit build`,
+`run` and `export` stop with an error. Some sizes to start from:
+
+| Size    | Shape | Whole-number scales                             |
+| ------- | ----- | ----------------------------------------------- |
+| 320×180 | 16:9  | The default. 4× on 720p, 6× on 1080p, 12× on 4K |
+| 640×360 | 16:9  | 2× on 720p, 3× on 1080p, 6× on 4K               |
+| 320×240 | 4:3   | 4× on 1080p, with bars all round                |
+| 640×480 | 4:3   | 2× on 1080p, with bars all round                |
+
+The framebuffer is scaled up or down to the available space using
+`display.scaleMode`:
 
 | Mode          | Behaviour                                                                         |
 | ------------- | --------------------------------------------------------------------------------- |
