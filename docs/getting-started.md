@@ -299,7 +299,8 @@ source: the code in it is minified and the editor won't open it. See
 [Cart files](cart-format.md#cart-files-dithr).
 
 Use `--png` for a cart that is also a picture: `build/<title>.dithr.png` shows a
-cartridge with the game's title, and runs like any cart file. Share it as a file,
+cartridge with the game's title, and [art of your own](cart-format.md#label-art) if
+you like, and runs like any cart file. Share it as a file,
 since sites that save pictures again remove the game.
 
 To share the project itself, so others can learn from it, add `--source`:

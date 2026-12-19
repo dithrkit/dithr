@@ -7,8 +7,9 @@ const { findLink } = require("./safe-path.js");
 
 // cart.json keys whose values are not runtime file references. Carts made
 // before 0.10 may still carry a buildCommand, which nothing runs any more.
-// The editor section holds the editor's settings shared with the project.
-const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "editor", "web"]);
+// The editor section holds the editor's settings shared with the project, and label
+// is the art of the picture that export --png makes, which no player reads.
+const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "editor", "label", "web"]);
 
 /**
  * A name as a case-insensitive, normalizing file system sees it, so two
@@ -93,12 +94,65 @@ function addReferencedFiles(root, files, value) {
     }
 }
 
+function readCartJson(root) {
+    return JSON.parse(fs.readFileSync(path.join(root, "cart.json"), "utf-8"));
+}
+
+/** Whether a path in the cart is there with exactly that spelling, on every system */
+function spelledSo(root, relativePath) {
+    let dir = root;
+    for (const part of relativePath.split("/")) {
+        const names = fs.readdirSync(dir).map((name) => name.normalize("NFC"));
+        if (!names.includes(part.normalize("NFC"))) return false;
+        dir = path.join(dir, part);
+    }
+    return true;
+}
+
+/**
+ * The picture cart.json names as the label's art, as a path relative to the cart
+ * directory, or null when it names none. It has to be one that a cart with its
+ * source can hold, and that is found again once that cart is unpacked.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {{ label?: unknown }} cart  Its cart.json
+ * @returns {string | null}  A POSIX-style path
+ * @throws {Error} One line naming the label and what is wrong with it
+ */
+function labelFile(cartDir, cart) {
+    const { label } = cart;
+    if (label === undefined || label === null || label === "") return null;
+    if (typeof label !== "string" || !/[^/\\]\.png$/i.test(label) || label.includes("\0")) {
+        throw new Error("label in cart.json must be the name of a file ending in .png.");
+    }
+    const root = path.resolve(cartDir);
+    const rel = path.posix.normalize(label.replaceAll("\\", "/"));
+    const full = path.resolve(root, rel);
+    // cart.json may be a stranger's: stay in the project
+    if (/^(?:\/|[a-z]:)/i.test(rel) || !isWithin(root, full) || findLink(root, full) !== null) {
+        throw new Error(
+            "label in cart.json must be a path from cart.json to a file in the project, " +
+                `not reached through a link: ${label}`,
+        );
+    }
+    if (isExcluded(rel)) {
+        throw new Error(
+            "label in cart.json can't be a dot file, or in a dot folder, node_modules/ " +
+                `or build/, which a cart never holds: ${label}`,
+        );
+    }
+    if (!isRegularFile(full) || !spelledSo(root, rel)) {
+        throw new Error(`There is no label picture at ${label}.`);
+    }
+    return rel;
+}
+
 /**
  * List the files a cart needs at runtime, relative to the cart directory.
  *
  * Includes cart.json, the `code` entry point, everything under `assets/`
- * except dot files, and the files cart.json names (sprite sheets, sound data,
- * maps). Any other file beside cart.json, and source code, tooling config,
+ * except dot files and the label's art, and the files cart.json names (sprite
+ * sheets, sound data, maps). Any other file beside cart.json, and source code, tooling config,
  * dot files and dependencies, are left out.
  *
  * @param {string} cartDir  Directory containing cart.json
@@ -106,7 +160,7 @@ function addReferencedFiles(root, files, value) {
  */
 function runtimeFiles(cartDir) {
     const root = path.resolve(cartDir);
-    const cart = JSON.parse(fs.readFileSync(path.join(root, "cart.json"), "utf-8"));
+    const cart = readCartJson(root);
 
     if (typeof cart.code !== "string" || cart.code.length === 0) {
         throw new Error("cart.json must define a non-empty code entry point");
@@ -123,6 +177,10 @@ function runtimeFiles(cartDir) {
     const assetsDir = path.join(root, "assets");
     if (fs.existsSync(assetsDir) && fs.lstatSync(assetsDir).isDirectory()) {
         addTree(root, files, assetsDir);
+    }
+    // The label's art is the project's, not the game's, unless the game names it too
+    if (typeof cart.label === "string") {
+        files.delete(path.posix.normalize(cart.label.replaceAll("\\", "/")));
     }
 
     addReferencedFiles(root, files, cart);
@@ -174,8 +232,12 @@ function exportedCartJson(cartDir, { source = false } = {}) {
     // Nothing runs it any more; older carts may still carry one
     delete cart.buildCommand;
     cart.cartFormat = CART_FORMAT;
-    if (source) delete cart.sealed;
-    else cart.sealed = true;
+    if (source) {
+        delete cart.sealed;
+    } else {
+        cart.sealed = true;
+        delete cart.label; // its picture stays behind with the source
+    }
     return formatJson(cart);
 }
 
@@ -185,5 +247,7 @@ module.exports = {
     isExcluded,
     runtimeFiles,
     isRuntimeFile,
+    labelFile,
+    readCartJson,
     exportedCartJson,
 };
