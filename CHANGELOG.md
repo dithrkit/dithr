@@ -9,6 +9,11 @@
 - **Flag names.** NAMES… in the Sprites tab names the flags, and the editor shows
   a flag with its name wherever it shows one. The names are kept in `cart.json`,
   as `sprites.flagNames`. Code uses the numbers.
+- **128 sounds and 128 music patterns**, up from 64 of each. Earlier versions skip an
+  `sfx.json` or a `music.json` that uses number 64 or above, and their editor drops
+  those numbers when it saves the file: update everyone who works on a project
+  together. The editor shows the numbers with three digits, also in the names of
+  the WAV files it exports.
 - **Carts as pictures.** `dithrkit export --png` writes `<title>.dithr.png`: a
   picture of a cartridge with the title and the author on it, and the whole
   game inside. The player runs it and `dithrkit unpack` opens it, like any cart

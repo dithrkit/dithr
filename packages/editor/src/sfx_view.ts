@@ -37,6 +37,7 @@ import {
     isHeard,
     letterOf,
     makePitch,
+    noteNumber,
     octaveOf,
     playLength,
 } from './sfx_notes.js';
@@ -249,7 +250,7 @@ function drawLoop(board: SfxBoard, data: SfxData): void {
     fillRect({ ...bar, x: bar.x + bar.w - 2, w: 2 }, UI_GREEN);
     if (bar.w < 14) return;
     kit.drawRuns(LOOP_MARK, bar.x + 4, bar.y + 2, UI_WHITE);
-    const text = `${`${loopStart}`.padStart(2, '0')} to ${`${loopEnd}`.padStart(2, '0')}`;
+    const text = `${noteNumber(loopStart)} to ${noteNumber(loopEnd)}`;
     if (kit.textW(text) + 18 <= bar.w) {
         kit.label({ x: bar.x + 14, y: bar.y, w: bar.w - 16, h: bar.h }, text);
     }
@@ -273,7 +274,7 @@ function drawValues(board: SfxBoard, data: SfxData, playing: number): void {
 
         if (at === playing) fillRect(column, UI_DARK_BLUE);
         else if (chosen && at >= chosen.from && at <= chosen.to) fillRect(column, UI_RAISED);
-        const number = `${at}`.padStart(2, '0');
+        const number = noteNumber(at);
         kit.print(
             number,
             middle(number),

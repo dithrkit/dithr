@@ -11,14 +11,19 @@ import { readText, writeText } from './fileio.js';
 import { status } from './helpers.js';
 import { pushAsset } from './live.js';
 import { files } from './project.js';
-import { SPEED_DEFAULT, SPEED_MAX, cloneSfx, emptySfx, lastNote, sameSfx } from './sfx_notes.js';
+import {
+    NUM_SFX,
+    SPEED_DEFAULT,
+    SPEED_MAX,
+    cloneSfx,
+    emptySfx,
+    lastNote,
+    sameSfx,
+} from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { st } from './state.js';
 import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
-
-/** How many sounds a project has. */
-export const NUM_SFX = 64;
 
 /** The longest name a sound can be given here, in characters. */
 export const SFX_NAME_MAX = 12;
@@ -26,9 +31,9 @@ export const SFX_NAME_MAX = 12;
 /** The sounds' names, which a cart can play them by: sound_names.ts gives them to the engine. */
 export const sfxNames: string[] = new Array(NUM_SFX).fill('');
 
-/** A sound's number as the tab shows it. */
+/** The number of a sound or a pattern, as the editor shows it. */
 export function sfxNumber(idx: number): string {
-    return `${idx}`.padStart(2, '0');
+    return `${idx}`.padStart(3, '0');
 }
 
 /** The pitches of each sound, as its row in SOUNDS draws them; null for one to be read again. */

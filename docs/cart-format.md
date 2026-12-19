@@ -385,17 +385,17 @@ and `sys.drawFps`, are drawn in the editor's colours, not the cart's palette.
 
 `audio.sfx` and `audio.music` name the files the editor's sound and music
 editors save, `sfx.json` and `music.json`, relative to `cart.json`. They fill
-the synth's 64 sound effect slots and 64 music patterns when the cart starts,
+the synth's 128 sound effect slots and 128 music patterns when the cart starts,
 and again when the files change during development. Slots a file leaves out
 are empty.
 
-- `sfx.json` is an array of `{ "i", "n", "s", "ls", "le", "nm" }`: the slot (0–63),
+- `sfx.json` is an array of `{ "i", "n", "s", "ls", "le", "nm" }`: the slot (0–127),
   32 notes as `[pitch 0–96, waveform 0–7, volume 0–7, effect 0–7]`, the speed
   (1–32, default 8; larger values are
   read as 32), and the loop start and end notes (0–31, default 0; an end of 0
   is no loop). The notes before the loop play once, those after it never.
-- `music.json` is an array of `{ "i", "ch", "f", "nm" }`: the pattern (0–63), the
-  sound effect each of the 4 channels plays (0–63, or -1 for none), and what
+- `music.json` is an array of `{ "i", "ch", "f", "nm" }`: the pattern (0–127), the
+  sound effect each of the 4 channels plays (0–127, or -1 for none), and what
   happens when the pattern ends (`f`): 0 or absent goes on to the next
   pattern, 1 does the same and marks a loop start, 2 jumps back to the nearest
   loop start above (or pattern 0), and 3 stops.

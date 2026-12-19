@@ -20,7 +20,7 @@ import {
 } from './music_song.js';
 import type { Pattern, Song } from './music_song.js';
 import { files } from './project.js';
-import { NUM_SFX } from './sfx_data.js';
+import { NUM_SFX } from './sfx_notes.js';
 import { st } from './state.js';
 import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';

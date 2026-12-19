@@ -272,7 +272,7 @@ All sound comes from the synth. `audio.c` opens one SDL playback device
 - **Music** (`mus` namespace) — the music player below.
 - **Synth data and music** — `audio.sfx` and `audio.music` in `cart.json` load
   the editor's `sfx.json` and `music.json` (`synth_json.c`) into the synth's
-  64 SFX slots and 64 music patterns. The music player in `api/synth_api.c`
+  128 SFX slots and 128 music patterns. The music player in `api/synth_api.c`
   starts each pattern's SFX on the 4 pattern voices and advances patterns
   once per frame, from the console's frame time.
 
