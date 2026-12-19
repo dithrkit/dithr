@@ -8,8 +8,10 @@ const {
     HEADER,
     buildHeader,
     checkBold,
-    checkFont,
+    checkFixed,
+    checkGlyphs,
     checkSlant,
+    checkVariable,
     parseBdf,
 } = require("./build-font.js");
 
@@ -81,22 +83,24 @@ test("refuses a damaged font, and says where", () => {
 
 test("needs every character, each as wide as the others", () => {
     const all = Array.from({ length: 95 }, (_, i) => glyph(32 + i, "4 1 0 0", ["F0"]));
-    checkFont(parseBdf(bdf(...all), "a.bdf"), "a.bdf");
+    const check = (...glyphs) => {
+        const font = parseBdf(bdf(...glyphs), "a.bdf");
+        checkGlyphs(font, "a.bdf");
+        checkFixed(font, "a.bdf");
+    };
+    check(...all);
 
     const gone = all.filter((_, i) => i !== 33);
-    assert.throws(() => checkFont(parseBdf(bdf(...gone), "a.bdf"), "a.bdf"), /no glyph for 'A'/);
+    assert.throws(() => check(...gone), /no glyph for 'A'/);
 
     const wide = all.with(33, glyph(65, "4 1 0 0", ["F0"], 6));
-    assert.throws(
-        () => checkFont(parseBdf(bdf(...wide), "a.bdf"), "a.bdf"),
-        /'A' \(65\) advances 6, and the space 5/,
-    );
+    assert.throws(() => check(...wide), /'A' \(65\) advances 6, and the space 5/);
 });
 
 test("the corgi may be left out", () => {
     const all = Array.from({ length: 96 }, (_, i) => glyph(32 + i, "4 1 0 0", ["F0"]));
-    checkFont(parseBdf(bdf(...all), "a.bdf"), "a.bdf");
-    checkFont(parseBdf(bdf(...all.slice(0, 95)), "a.bdf"), "a.bdf");
+    checkGlyphs(parseBdf(bdf(...all), "a.bdf"), "a.bdf");
+    checkGlyphs(parseBdf(bdf(...all.slice(0, 95)), "a.bdf"), "a.bdf");
 });
 
 test("a bold font has the room of its regular one", () => {
@@ -121,4 +125,25 @@ test("italic keeps every pixel in the cell, and leaves the corgi alone", () => {
         () => ok(glyph(66, "4 5 0 -2", ["00", "00", "00", "00", "80"])),
         /'B' \(66\) does not fit its cell in italic/,
     );
+});
+
+test("a variable-width font leaves the gap after each glyph, and has digits of one width", () => {
+    const check = (...glyphs) => checkVariable(parseBdf(bdf(...glyphs), "a.bdf"), 1, "a.bdf");
+    const zero = glyph(48, "4 1 0 0", ["F0"], 5);
+
+    // "i" is one pixel wide, and the space has no pixels
+    check(zero, glyph(49, "2 1 1 0", ["C0"], 5), glyph(105, "1 1 0 0", ["80"], 2));
+    check(zero, glyph(32, "4 1 0 0", ["00"], 1));
+    assert.throws(
+        () => check(zero, glyph(65, "4 1 0 0", ["F0"], 4)),
+        /'A' \(65\) is 4 wide and advances 4: the gap is 1/,
+    );
+    assert.throws(() => check(zero, glyph(65, "4 1 0 0", ["F0"], 256)), /advances 256/);
+    assert.throws(
+        () => check(zero, glyph(49, "2 1 0 0", ["C0"], 3)),
+        /'1' \(49\) advances 3, and not as far as '0'/,
+    );
+
+    const wide = { w: 15, h: 1, glyphs: new Map() };
+    assert.throws(() => checkVariable(wide, 1, "a.bdf"), /its cell is over 14 pixels wide/);
 });

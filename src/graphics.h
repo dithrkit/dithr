@@ -62,6 +62,17 @@ typedef enum dtr_font_size {
 } dtr_font_size_t;
 
 /**
+ * \brief           The families of the built-in font
+ *
+ * mavee is not in the JS API yet: it has sm and md only, with no bold.
+ */
+typedef enum dtr_font_family {
+    DTR_FONT_FAMILY_MAVEE_MONO, /**< Every glyph has the same width; the default */
+    DTR_FONT_FAMILY_MAVEE,      /**< Each glyph has its own width, and the digits one */
+    DTR_FONT_FAMILY_COUNT,
+} dtr_font_family_t;
+
+/**
  * \brief           The styles of the built-in font from sm up; they combine
  */
 #define DTR_FONT_STYLE_BOLD   1 /**< Strokes about twice as wide */
@@ -236,8 +247,9 @@ struct dtr_graphics {
     // Custom font (loaded from sprite sheet region); while active, it is used
     // in place of the built-in font
     dtr_custom_font_t custom_font;
-    dtr_font_size_t   font_size;  /**< Size of the built-in font */
-    uint8_t           font_style; /**< DTR_FONT_STYLE_* of the built-in font; 0 is plain */
+    dtr_font_family_t font_family; /**< Family of the built-in font; it has font_size */
+    dtr_font_size_t   font_size;   /**< Size of the built-in font */
+    uint8_t           font_style;  /**< DTR_FONT_STYLE_* of the built-in font; 0 is plain */
 
     // Draw list (sprite batch)
     dtr_draw_list_t draw_list;
@@ -428,10 +440,17 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
 void dtr_gfx_font_reset(dtr_graphics_t *gfx);
 
 /**
- * \brief           Use the built-in font at a size, plain, in place of any custom font
+ * \brief           Use mavee mono at a size, plain, in place of any custom font
  * \param[in]       size: The size; one outside the enum is xs
  */
 void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size);
+
+/**
+ * \brief           Use a family of the built-in font at the size set, until a size is set
+ * \param[in]       family: The family
+ * \return          false if the family does not have the size: nothing changes then
+ */
+bool dtr_gfx_font_family(dtr_graphics_t *gfx, dtr_font_family_t family);
 
 /**
  * \brief           The size named "xs", "sm", "md", "lg" or "xl"

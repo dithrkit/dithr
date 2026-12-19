@@ -25,14 +25,18 @@ const CORGI = 127;
 /** The most bits a row has: the tables are uint16_t. */
 const MAX_W = 16;
 
+/** ... and in a variable-width font, as the engine slants a glyph with a column more at each side. */
+const MAX_VARIABLE_W = MAX_W - 2;
+
 /** Rows a glyph has before its values go on two lines. */
 const ONE_LINE_ROWS = 13;
 
 /**
- * The sizes, in the order of dtr_font_size_t. `macro` is the size's part of the
- * C names. A size with a bold file has styles; in italic its rows above the
- * first number of `slant` move a pixel to the right, and those from the second
- * on a pixel to the left.
+ * The sizes of mavee mono, in the order of dtr_font_size_t, then those of mavee
+ * that are drawn. `macro` is the size's part of the C names. A size with a
+ * `slant` has styles: in italic its rows above the first number move a pixel to
+ * the right, and those from the second on a pixel to the left. One with a `gap`
+ * has a width for each glyph, and at least that many pixels after it.
  */
 const FACES = [
     { size: "xs", file: "mavee-mono-xs.bdf", macro: "" },
@@ -64,6 +68,8 @@ const FACES = [
         macro: "XL_",
         slant: [6, 12],
     },
+    { size: "sm", file: "mavee-sm.bdf", macro: "VAR_SM_", slant: [4, 9], gap: 1 },
+    { size: "md", file: "mavee-md.bdf", macro: "VAR_MD_", slant: [4, 8], gap: 2 },
 ];
 
 /** The whole numbers after a BDF keyword: `count` of them, or an error. */
@@ -161,20 +167,48 @@ function placeGlyph(box, [w, h, x, y], bitmap, where) {
     return rows;
 }
 
-/** Check that a font has every character, each with the same advance, as the engine needs. */
-function checkFont(font, name) {
-    const advance = font.glyphs.get(FIRST)?.advance;
-    for (let code = FIRST; code <= LAST; code++) {
-        const glyph = font.glyphs.get(code);
-        if (!glyph && code === CORGI) continue;
-        if (!glyph) {
+/** Check that a font has every character: the corgi alone may be left out. */
+function checkGlyphs(font, name) {
+    for (let code = FIRST; code < CORGI; code++) {
+        if (!font.glyphs.has(code)) {
             throw new Error(`${name}: no glyph for '${String.fromCharCode(code)}' (${code})`);
         }
-        if (glyph.advance !== advance) {
+    }
+}
+
+/** Check that every glyph of a fixed-width font has the same advance. */
+function checkFixed(font, name) {
+    const advance = font.glyphs.get(FIRST).advance;
+    for (const [code, glyph] of font.glyphs) {
+        if (code >= FIRST && code <= LAST && glyph.advance !== advance) {
             throw new Error(
                 `${name}: '${String.fromCharCode(code)}' (${code}) advances ${glyph.advance}, ` +
-                    `and the space ${advance}: the built-in fonts are fixed-width`,
+                    `and the space ${advance}: the font is fixed-width`,
             );
+        }
+    }
+}
+
+/**
+ * Check that each glyph of a variable-width font leaves `gap` pixels before the
+ * next one, and that the digits have one width, so that a number does not move
+ * as it counts.
+ */
+function checkVariable(font, gap, name) {
+    if (font.w > MAX_VARIABLE_W) {
+        throw new Error(`${name}: its cell is over ${MAX_VARIABLE_W} pixels wide`);
+    }
+    for (const [code, { advance, rows }] of font.glyphs) {
+        if (code < FIRST || code > LAST) continue;
+        const where = `${name}: '${String.fromCharCode(code)}' (${code})`;
+        const bits = rows.reduce((all, row) => all | row, 0);
+        const width = bits === 0 ? 0 : font.w - Math.log2(bits & -bits);
+        if (advance < width + gap || advance > 255) {
+            throw new Error(`${where} is ${width} wide and advances ${advance}: the gap is ${gap}`);
+        }
+        const digit = code >= 48 && code <= 57;
+        if (digit && advance !== font.glyphs.get(48).advance) {
+            throw new Error(`${where} advances ${advance}, and not as far as '0'`);
         }
     }
 }
@@ -236,26 +270,45 @@ function tableSource(name, rows, font) {
     return `${out}};\n// clang-format on\n`;
 }
 
+/** The advances of a variable-width font. */
+function advanceSource(name, font) {
+    const space = font.glyphs.get(FIRST).advance;
+    let out = "\n// clang-format off\n";
+    out += `static const uint8_t ${name}[DTR_FONT_COUNT] = {\n`;
+    for (let code = FIRST; code <= LAST; code += 16) {
+        const line = Array.from(
+            { length: 16 },
+            (_, i) => font.glyphs.get(code + i)?.advance ?? space,
+        );
+        out += `    ${line.join(",")}, // ${String(code).padStart(3)}\n`;
+    }
+    return `${out}};\n// clang-format on\n`;
+}
+
 /** One size: its cell, and its tables. */
 function faceSource(face, { font, bold }) {
     const name = `DTR_FONT_${face.macro}`;
-    const gap = font.glyphs.get(FIRST).advance - font.w;
+    const gap = face.gap ?? font.glyphs.get(FIRST).advance - font.w;
     const values = [
         ["W", font.w],
         ["H", font.h],
         ["GAP", gap],
     ];
-    if (bold) {
+    if (face.slant) {
         values.push(["UPRIGHT", face.slant[0]], ["BACK", face.slant[1]]);
     }
     const wide = Math.max(...values.map(([key]) => key.length));
-    let out = `// ${face.size}${bold ? "" : ", which has no styles"}\n`;
+    const family = face.gap ? "mavee" : "mavee mono";
+    let out = `// ${family}, ${face.size}${face.slant ? "" : ", which has no styles"}\n`;
     for (const [key, value] of values) {
         out += `#define ${name}${key.padEnd(wide)} ${value}\n`;
     }
     out += tableSource(`${name}DATA`, `${name}H`, font);
     if (bold) {
         out += tableSource(`${name}BOLD`, `${name}H`, bold);
+    }
+    if (face.gap) {
+        out += advanceSource(`${name}ADVANCE`, font);
     }
     return `${out}\n`;
 }
@@ -269,15 +322,20 @@ function headerSource(fonts) {
  * Written by tools/build-font.js from the BDF files in src/fonts: change those,
  * not this file.
  *
- * The family is mavee mono, dithr's own. Each size covers ASCII 32 (' ') through
- * 126 ('~') and the corgi at 127, one row of bits per glyph row: bit (W - 1) is
- * the leftmost pixel and bit 0 the rightmost. GAP is how many pixels the text
- * adds after each glyph: the cells from sm up already hold the gap between
- * letters and the space between lines.
+ * The families are dithr's own: mavee mono, and mavee (VAR), which has a width
+ * for each glyph. Each size covers ASCII 32 (' ') through 126 ('~') and the corgi
+ * at 127, one row of bits per glyph row: bit (W - 1) is the leftmost pixel and
+ * bit 0 the rightmost.
+ *
+ * In mavee mono GAP is how many pixels the text adds after each glyph: the cells
+ * from sm up already hold the gap between letters and the space between lines. In
+ * mavee ADVANCE is how far each glyph moves the text, with the GAP pixels after
+ * it, and W is the widest glyph.
  *
  * DATA is the regular font and BOLD the bold one. Italic is either with its rows
  * above UPRIGHT a pixel to the right, and those from BACK on a pixel to the
- * left; no glyph reaches out of its cell by that. The corgi is never slanted.
+ * left. In mavee mono no glyph reaches out of its cell by that; in mavee one may,
+ * by a pixel at each side. The corgi is never slanted.
  */
 
 #ifndef DTR_FONT_H_INCLUDED
@@ -305,10 +363,10 @@ ${FACES.map((face, i) => faceSource(face, fonts[i])).join("")}#ifdef __cplusplus
 `;
 }
 
-/** Read and check a font of 95 characters, or 96 with the corgi. */
+/** Read a font of 95 characters, or 96 with the corgi. */
 function readFont(dir, file) {
     const font = parseBdf(fs.readFileSync(path.join(dir, file), "utf8"), file);
-    checkFont(font, file);
+    checkGlyphs(font, file);
     return font;
 }
 
@@ -316,9 +374,15 @@ function readFont(dir, file) {
 function buildHeader(dir = FONT_DIR) {
     const fonts = FACES.map((face) => {
         const font = readFont(dir, face.file);
+        if (face.gap) {
+            checkVariable(font, face.gap, face.file);
+            return { font };
+        }
+        checkFixed(font, face.file);
         if (!face.bold) return { font };
 
         const bold = readFont(dir, face.bold);
+        checkFixed(bold, face.bold);
         checkBold(bold, font, face.bold);
         checkSlant(font, face.slant, face.file);
         checkSlant(bold, face.slant, face.bold);
@@ -327,7 +391,17 @@ function buildHeader(dir = FONT_DIR) {
     return headerSource(fonts);
 }
 
-module.exports = { FACES, HEADER, buildHeader, checkBold, checkFont, checkSlant, parseBdf };
+module.exports = {
+    FACES,
+    HEADER,
+    buildHeader,
+    checkBold,
+    checkFixed,
+    checkGlyphs,
+    checkSlant,
+    checkVariable,
+    parseBdf,
+};
 
 if (require.main === module) {
     try {

@@ -193,6 +193,9 @@ In this order, each step a pull request or more:
    `gfx.font(size)` without a family stays `mavee mono`, so no game changes. The
    code editor stays fixed-width, as it counts columns, and so does the editor's
    interface. In a mock-up of `sm` and `md`, dialogue took a quarter less room.
+   _The engine's part is built,_ with first letters for `sm` and `md` in regular
+   and italic. `gfx.font` does not offer the family until every size from `sm` to
+   `xl` is drawn, with its bold.
 4. **Later: a FONT tab**, with fonts as cart files. An author makes a font
    there, or changes a copy of a built-in one. Until then the built-in fonts
    are all there is besides a font on the sprite sheet, and they cannot be
