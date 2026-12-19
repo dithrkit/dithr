@@ -362,6 +362,7 @@ reference.
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
 | `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                      |
 | `dev.playPattern(idx)`               | Play one of the editor's music patterns round and round                                             |
+| `dev.setNames(kind, names)`          | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`) |
 | `dev.musicTime()`                    | Seconds into the pattern that the editor's music plays                                              |
 | `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
 | `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
@@ -627,7 +628,10 @@ The editor's screen is its shell around the tab shown
   loading and saving, and an undo history of whole songs, with strokes as the
   sounds have. `music_play.ts` hands the patterns to the engine and follows its
   player; one pattern goes round and round through `dev.playPattern`,
-  and `dev.musicTime` says how far the playhead is.
+  and `dev.musicTime` says how far the playhead is. `sound_names.ts` gives the
+  engine the names of the sounds and the patterns, which `sfx.play` and
+  `mus.play` take; a name typed is known to the game at once, and one that two
+  share is marked.
 
 Whatever lies over the editor is one of the kit's. While `questionOpen()` is
 true (`settings_screen.ts`) no tab is updated, and the pop-up takes its presses

@@ -369,19 +369,20 @@ the synth's 64 sound effect slots and 64 music patterns when the cart starts,
 and again when the files change during development. Slots a file leaves out
 are empty.
 
-- `sfx.json` is an array of `{ "i", "n", "s", "ls", "le" }`: the slot (0–63),
+- `sfx.json` is an array of `{ "i", "n", "s", "ls", "le", "nm" }`: the slot (0–63),
   32 notes as `[pitch 0–96, waveform 0–7, volume 0–7, effect 0–7]`, the speed
   (1–32, default 8; larger values are
   read as 32), and the loop start and end notes (0–31, default 0; an end of 0
   is no loop). The notes before the loop play once, those after it never.
-- `music.json` is an array of `{ "i", "ch", "f" }`: the pattern (0–63), the
+- `music.json` is an array of `{ "i", "ch", "f", "nm" }`: the pattern (0–63), the
   sound effect each of the 4 channels plays (0–63, or -1 for none), and what
   happens when the pattern ends (`f`): 0 or absent goes on to the next
   pattern, 1 does the same and marks a loop start, 2 jumps back to the nearest
   loop start above (or pattern 0), and 3 stops.
 
-Other keys, such as the editor's `nm` names, are ignored. A file that breaks
-these rules is skipped with a log message.
+`nm` is the name that `sfx.play` or `mus.play` can call it by, up to 63 bytes.
+It can be left out. Other keys are ignored. A file that breaks these rules is
+skipped with a log message.
 
 ### Binding string format
 

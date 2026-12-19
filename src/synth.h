@@ -85,6 +85,7 @@ typedef struct dtr_synth_sfx {
 
 #define DTR_SYNTH_CHANNELS     4  /**< Voices a music pattern drives */
 #define DTR_SYNTH_MAX_PATTERNS 64 /**< Music pattern slots */
+#define DTR_SYNTH_NAME_SIZE    64 /**< Bytes kept of a name, with its NUL */
 
 /** What the music player does after a pattern ends */
 #define DTR_MUS_FLAG_NONE       0 /**< Go on to the next pattern */
@@ -100,6 +101,14 @@ typedef struct dtr_synth_pattern {
     int8_t  sfx[DTR_SYNTH_CHANNELS]; /**< SFX index per channel, -1 = silent */
     uint8_t flags;                   /**< DTR_MUS_FLAG_* */
 } dtr_synth_pattern_t;
+
+/**
+ * \brief           The name of an SFX or a music pattern, empty for none. A longer
+ *                  name is cut to the size
+ */
+typedef struct dtr_synth_name {
+    char text[DTR_SYNTH_NAME_SIZE];
+} dtr_synth_name_t;
 
 // ------------------------------------------------------------------
 // PCM rendering

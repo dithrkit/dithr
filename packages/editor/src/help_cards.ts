@@ -404,7 +404,7 @@ function sfxCards(): TourStep[] {
         {
             title: 'SOUND',
             rect: soundPane,
-            text: 'What belongs to the whole sound: its name, its speed and its loop. A lower speed plays faster. At the foot are the patterns of the music that use it.',
+            text: 'What belongs to the whole sound: its name, its speed and its loop. Your code plays a sound by its name: sfx.play("jump"). A lower speed plays faster. At the foot are the patterns of the music that use it.',
             keys: [
                 ['- and =', 'the speed down, and up'],
                 [`${MOD}+L`, 'the loop starts at the cursor'],
@@ -466,7 +466,7 @@ function musicCards(): TourStep[] {
         {
             title: 'PATTERN',
             rect: patternPane,
-            text: 'The pattern shown: its name, and what the music does when it ends. It can go on to the next, start a loop, go back to where the loop starts, or stop. A pattern lasts as long as its slowest sound.',
+            text: 'The pattern shown: its name, and what the music does when it ends. Your code plays from it by its name: mus.play("theme"). At its end the music can go on to the next, start a loop, go back to where the loop starts, or stop. A pattern lasts as long as its slowest sound.',
             keys: [
                 ['F', 'the next ending'],
                 ['F2', 'name the pattern'],

@@ -32,11 +32,12 @@ import {
 } from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import * as jsonEdit from "../../packages/editor/src/json_edit.js";
-import { musNames } from "../../packages/editor/src/music_data.js";
+import { musNames, saveMusToDisk } from "../../packages/editor/src/music_data.js";
 import * as musLayout from "../../packages/editor/src/music_layout.js";
 import * as musSong from "../../packages/editor/src/music_song.js";
 import { files } from "../../packages/editor/src/project.js";
 import * as sfxData from "../../packages/editor/src/sfx_data.js";
+import * as soundNames from "../../packages/editor/src/sound_names.js";
 import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
 import * as sfxView from "../../packages/editor/src/sfx_view.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
@@ -125,11 +126,13 @@ Object.assign(globalThis, {
     jsonEdit,
     settleSprites,
     musNames,
+    saveMusToDisk,
     files,
     loadSfxFromDisk: sfxData.loadSfxFromDisk,
     musLayout,
     musSong,
     sfxData,
+    soundNames,
     sfxLayout,
     sfxView,
     uikit,

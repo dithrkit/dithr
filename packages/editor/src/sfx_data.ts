@@ -23,7 +23,7 @@ export const NUM_SFX = 64;
 /** The longest name a sound can be given here, in characters. */
 export const SFX_NAME_MAX = 12;
 
-/** The sounds' names, which only the editor uses. */
+/** The sounds' names, which a cart can play them by: sound_names.ts gives them to the engine. */
 export const sfxNames: string[] = new Array(NUM_SFX).fill('');
 
 /** A sound's number as the tab shows it. */
@@ -282,8 +282,8 @@ export function loadSfxFromDisk(replace = false): boolean {
             notes.push({ pitch: src[0], waveform: src[1], volume: src[2], effect: src[3] });
         }
         synth.set(entry.i, notes, entry.s, entry.ls, entry.le);
-        // A name that is not text is no name
-        if (typeof entry.nm === 'string' && entry.nm) sfxNames[entry.i] = entry.nm;
+        // A name that is not text is no name, and the last entry of a slot counts, as in the engine
+        sfxNames[entry.i] = typeof entry.nm === 'string' ? entry.nm : '';
     }
     pitches.fill(null);
     return true;

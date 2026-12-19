@@ -13,6 +13,7 @@ import { NUM_NOTES, OCT_MAX, SPEED_MAX, commonField, hasLoop } from './sfx_notes
 import type { NoteField, SfxData } from './sfx_notes.js';
 import { hearIn } from './sfx_play.js';
 import { FX_MARKS, WAVE_COLORS, drawLength, selectedNotes } from './sfx_view.js';
+import { nameClash } from './sound_names.js';
 import { MUSIC_MARK } from './sounds_list.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
@@ -335,8 +336,11 @@ export function drawSoundPane(
         return at;
     };
 
+    const clash = nameClash('sfx', st.sfxSel);
     const name = kit.textField(NAME_FIELD, row('Name'), sfxNames[st.sfxSel], {
         max: SFX_NAME_MAX,
+        warn: clash ? `also ${sfxNumber(clash.other)}` : undefined,
+        tip: clash?.text,
         hint: 'no name',
         name: 'Name of the sound',
         key: 'F2',

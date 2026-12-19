@@ -15,6 +15,7 @@
 
 static dtr_synth_sfx_t     s_defs[DTR_SYNTH_MAX_SFX];
 static dtr_synth_pattern_t s_patterns[DTR_SYNTH_MAX_PATTERNS];
+static dtr_synth_name_t    s_names[DTR_SYNTH_MAX_SFX];
 
 // libFuzzer entry point
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -30,8 +31,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (runtime == NULL) {
         return 0;
     }
-    (void)dtr_synth_json_parse_sfx(runtime->ctx, (const char *)data, size, s_defs);
-    (void)dtr_synth_json_parse_music(runtime->ctx, (const char *)data, size, s_patterns);
+    (void)dtr_synth_json_parse_sfx(runtime->ctx, (const char *)data, size, s_defs, s_names);
+    (void)dtr_synth_json_parse_music(runtime->ctx, (const char *)data, size, s_patterns, s_names);
     dtr_runtime_destroy(runtime);
     return 0;
 }

@@ -569,12 +569,15 @@ interface DithrEvt {
 
 interface DithrSfx {
     /**
-     * Play synth sound effect `n` (0-63) on `channel` (0-3). The default, -1,
-     * picks a channel the music is not using, a silent one if it can. On a
-     * channel the music is using, the next pattern or `mus.stop()` cuts it off.
-     * @returns The channel used, or -1 if nothing was played.
+     * Play a synth sound effect on `channel` (0-3): the one with the number
+     * `sound` (0-63), or the one the editor's SFX tab gives that name. The
+     * default channel, -1, picks one the music is not using, a silent one if
+     * it can. On a channel the music is using, the next pattern or
+     * `mus.stop()` cuts it off.
+     * @returns The channel used, or -1 if nothing was played. A name no sound
+     *   has plays nothing, with a warning in the log.
      */
-    play(n?: number, channel?: number): number;
+    play(sound?: number | string, channel?: number): number;
     /** Stop `channel`; -1 (default) stops every channel the music is not using. */
     stop(channel?: number): void;
     /** Whether `channel` is playing; -1 (default) checks the channels the music is not using. */
@@ -601,11 +604,13 @@ interface DithrMusPattern {
 
 interface DithrMus {
     /**
-     * Play the cart's music from pattern `n` (0-63), following each pattern's
-     * loop and stop flags. Any music already playing stops first.
-     * @returns false if pattern `n` has no sound effects or there is no audio.
+     * Play the cart's music from a pattern on, following each pattern's loop
+     * and stop flags: the one with the number `pattern` (0-63), or the one the
+     * editor's Music tab gives that name. Any music already playing stops first.
+     * @returns false if the pattern has no sound effects or there is no audio,
+     *   or, with a warning in the log, if no pattern has the name.
      */
-    play(n?: number): boolean;
+    play(pattern?: number | string): boolean;
     /** Stop the music, and the channels it was using. */
     stop(): void;
     playing(): boolean;

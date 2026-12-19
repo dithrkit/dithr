@@ -2,12 +2,12 @@
  * \file            synth_json.h
  * \brief           Sound and music files in the format the editor saves
  *
- * sfx.json is an array of `{ i, n, s, ls, le }`: slot index, 32 notes as
- * `[pitch, waveform, volume, effect]`, speed, loop start and loop end.
- * music.json is an array of `{ i, ch, f }`: pattern index, the SFX index for
- * each of the 4 channels (-1 = silent) and a DTR_MUS_FLAG_* value. Other keys,
- * such as the editor's `nm` names, are ignored. Slots a file leaves out are
- * empty.
+ * sfx.json is an array of `{ i, n, s, ls, le, nm }`: slot index, 32 notes as
+ * `[pitch, waveform, volume, effect]`, speed, loop start, loop end and name.
+ * music.json is an array of `{ i, ch, f, nm }`: pattern index, the SFX index for
+ * each of the 4 channels (-1 = silent), a DTR_MUS_FLAG_* value and the name.
+ * Other keys are ignored, and so is a name that is not text. Slots a file leaves
+ * out are empty and have no name.
  */
 
 #ifndef DTR_SYNTH_JSON_H
@@ -32,9 +32,14 @@ extern "C" {
  * \param[in]       len: Length of \p json in bytes
  * \param[out]      defs: DTR_SYNTH_MAX_SFX slots, all overwritten; only
  *                  meaningful when the call succeeds
+ * \param[out]      names: The slots' names, as many and as \p defs
  * \return          true on success
  */
-bool dtr_synth_json_parse_sfx(JSContext *ctx, const char *json, size_t len, dtr_synth_sfx_t *defs);
+bool dtr_synth_json_parse_sfx(JSContext        *ctx,
+                              const char       *json,
+                              size_t            len,
+                              dtr_synth_sfx_t  *defs,
+                              dtr_synth_name_t *names);
 
 /**
  * \brief           Parse a music.json document
@@ -44,12 +49,14 @@ bool dtr_synth_json_parse_sfx(JSContext *ctx, const char *json, size_t len, dtr_
  *
  * \param[out]      patterns: DTR_SYNTH_MAX_PATTERNS slots, all overwritten;
  *                  only meaningful when the call succeeds
+ * \param[out]      names: The patterns' names, as many and as \p patterns
  * \return          true on success
  */
 bool dtr_synth_json_parse_music(JSContext           *ctx,
                                 const char          *json,
                                 size_t               len,
-                                dtr_synth_pattern_t *patterns);
+                                dtr_synth_pattern_t *patterns,
+                                dtr_synth_name_t    *names);
 
 #ifdef __cplusplus
 }

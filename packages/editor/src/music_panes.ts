@@ -29,6 +29,7 @@ import { hasLoop } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
 import { FOLD_ICON, UNFOLD_ICON } from './side.js';
+import { nameClash } from './sound_names.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
@@ -72,7 +73,7 @@ function drawPatternRow(row: number, at: DithrRect, chosen: boolean, grid: SongG
 
     kit.label({ x: at.x + 2, y: at.y, w: 18, h: at.h }, sfxNumber(row), { col: numberCol });
     kit.label({ x: nameX, y: at.y, w: grid.cells.x - nameX - 2, h: at.h }, musNames[row], {
-        col: chosen ? onText : undefined,
+        col: chosen ? onText : nameClash('music', row)?.hidden ? kit.theme.warning : undefined,
     });
     pattern.ch.forEach((sound, channel) => {
         const cell = { x: grid.cells.x + channel * CELL_W, y: at.y, w: CELL_W, h: at.h };
@@ -411,8 +412,11 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
     const { body } = pane;
     const line = kit.size.line;
     const nameAt = kit.formRow(paneRow(body, body.y), 'Name', LABEL_W);
+    const clash = nameClash('music', st.musSel);
     const name = kit.textField(MUS_NAME_FIELD, nameAt, musNames[st.musSel], {
         max: MUS_NAME_MAX,
+        warn: clash ? `also ${sfxNumber(clash.other)}` : undefined,
+        tip: clash?.text,
         hint: 'no name',
         name: 'Name of the pattern',
         key: 'F2',

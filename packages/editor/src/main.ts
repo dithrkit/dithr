@@ -75,6 +75,7 @@ import { followSfx } from './sfx_play.js';
 import { loadMusFromDisk } from './music_data.js';
 import { drawMusicEditor, updateMusicEditor, watchMusic } from './music_editor.js';
 import { syncMusic } from './music_play.js';
+import { syncNames } from './sound_names.js';
 
 import { markUnloaded, unloadedPaths } from './unloaded.js';
 
@@ -439,11 +440,12 @@ function updateEditor(dt: number): void {
     }
 
     // Play and Stop work from every tab, and the console lists every message.
-    // The engine's music player gets every pattern edit, whichever tab made it,
+    // The engine gets every pattern edit and every name, whichever tab made it,
     // and edits are saved a moment after they stop.
     takeMessages();
     syncPanel();
     syncMusic();
+    syncNames();
     followSfx(st.activeTab === TAB_SFX);
     checkFiles();
     autosave();

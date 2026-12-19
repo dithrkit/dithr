@@ -134,6 +134,12 @@ declare const dev: {
      * music stopped, if it has no sound or there is nothing to hear it on.
      */
     playPattern(idx: number): boolean;
+    /**
+     * What the editor calls its sounds or its music patterns, a name for each
+     * in order, '' for none. sfx.play and mus.play then know them, here and in
+     * the game that plays, which goes on with its music.
+     */
+    setNames(kind: 'sfx' | 'music', names: readonly string[]): void;
     /** Seconds into the pattern that the editor's music plays, as the audio counts it, or -1. */
     musicTime(): number;
     /**

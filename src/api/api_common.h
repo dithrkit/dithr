@@ -191,16 +191,47 @@ void dtr_synth_store_destroy(dtr_synth_store_t *store);
 
 /**
  * \brief           Replace the synth's SFX bank (DTR_SYNTH_MAX_SFX slots)
+ * \param[in]       names: The slots' names, or NULL for none
  */
-void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *defs);
+void dtr_synth_api_load_sfx(dtr_synth_store_t      *store,
+                            const dtr_synth_sfx_t  *defs,
+                            const dtr_synth_name_t *names);
 
 /**
  * \brief           Replace the music patterns (DTR_SYNTH_MAX_PATTERNS slots)
+ * \param[in]       names: The patterns' names, or NULL for none
  */
-void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_t *patterns);
+void dtr_synth_api_load_music(dtr_synth_store_t         *store,
+                              const dtr_synth_pattern_t *patterns,
+                              const dtr_synth_name_t    *names);
 
 /**
- * \brief           Copy the SFX bank and/or the music patterns from src to dst
+ * \brief           Replace the names of the SFX, or with \p music of the music
+ *                  patterns, and nothing else: what plays goes on
+ * \param[in]       names: A name for every slot, or NULL for none
+ */
+void dtr_synth_api_set_names(dtr_synth_store_t *store, const dtr_synth_name_t *names, bool music);
+
+/**
+ * \brief           Find an SFX, or with \p music a music pattern, by its name
+ * \return          The first slot with the name, or -1 if none has it
+ */
+int32_t dtr_synth_api_find(const dtr_synth_store_t *store, const char *name, bool music);
+
+/**
+ * \brief           Read the first argument of sfx.play, or with \p music of
+ *                  mus.play: a slot's number (0 if absent), or its name
+ *
+ * A name no slot has is warned of in the log.
+ *
+ * \param[out]      out: The slot, or -1 if no slot has the name
+ * \return          false with an exception pending: return JS_EXCEPTION
+ */
+bool dtr_synth_api_slot_arg(JSContext *ctx, int argc, JSValueConst *argv, bool music, int32_t *out);
+
+/**
+ * \brief           Copy the SFX bank and/or the music patterns, with their names,
+ *                  from src to dst
  */
 void dtr_synth_api_copy(dtr_synth_store_t *dst, const dtr_synth_store_t *src, bool sfx, bool music);
 

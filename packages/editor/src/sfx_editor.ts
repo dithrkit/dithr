@@ -93,6 +93,7 @@ import {
 } from './sfx_view.js';
 import { showTab } from './shell.js';
 import { drawSounds } from './sounds_list.js';
+import { tellClash } from './sound_names.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
 import { ICONS } from './icons.js';
@@ -411,6 +412,7 @@ function doSound(ask: SoundAsk): void {
     if (name !== undefined) {
         askOn('name');
         nameSfx(name);
+        tellClash('sfx', st.sfxSel);
     }
     if (speed !== undefined) {
         askOn('speed');

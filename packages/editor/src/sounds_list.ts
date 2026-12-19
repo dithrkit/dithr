@@ -8,6 +8,7 @@ import { UI_GREEN } from './config.js';
 import { NUM_SFX, hasNotes, sfxNames, sfxNumber, sfxPitches } from './sfx_data.js';
 import { NUM_NOTES } from './sfx_notes.js';
 import { heardSound } from './sfx_play.js';
+import { nameClash } from './sound_names.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -100,6 +101,7 @@ export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): Sound
             const numberCol = full || sfxNames[row] ? quiet : kit.theme.textOff;
             const shapeX = at.x + at.w - SHAPE_W - 2;
             const nameX = at.x + numberAt + kit.textW('00 ');
+            const hidden = nameClash('sfx', row)?.hidden;
 
             if (opts.hear && full) {
                 const box = { x: at.x, y: at.y, w: numberAt - 1, h: at.h };
@@ -121,7 +123,8 @@ export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): Sound
             kit.label(
                 { x: nameX, y: at.y, w: shapeX - 9 - nameX, h: at.h },
                 sfxNames[row],
-                state.chosen ? { col: kit.theme.onText } : {},
+                // One that a cart does not get by its name, as another has it too
+                { col: state.chosen ? kit.theme.onText : hidden ? kit.theme.warning : undefined },
             );
             if (inMusic.has(row)) kit.drawRuns(MUSIC_MARK, shapeX - 8, at.y + 2, UI_GREEN);
             if (!full) return;

@@ -960,6 +960,56 @@ static void test_sfx_rename(void)
     DTR_PASS();
 }
 
+// Two sounds with one name: which of them a cart plays is said while it is typed, and
+// shown for as long as it is so. The patterns' names are theirs
+static void test_name_clash(void)
+{
+    dtr_console_t *con   = prv_open();
+    const char    *clash = "(() => { const c = soundNames.nameClash('sfx', st.sfxSel);"
+                           " return c ? [c.other, c.hidden, c.text].join() : 'none'; })()";
+
+    (void)prv_js(con,
+                 "sfxData.sfxNames[2] = 'hop'; sfxData.sfxNames[7] = 'hop'; st.sfxSel = 4;"
+                 "musNames[1] = 'cave'; st.musSel = 3; 0");
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_type(con, "ho");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg.includes('sfx.play')"), "false");
+    prv_type(con, "p");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "sfx.play(\"hop\") plays 02, not this one");
+    DTR_ASSERT_EQ_STR(prv_js(con, clash), "2,true,sfx.play(\"hop\") plays 02, not this one");
+    // It may be on the way to another name: nothing is wrong any more
+    prv_type(con, "s");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg + '|' + soundNames.nameClash('sfx', 4)"), "|null");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+
+    // The one that plays says so of the next, and a sound with no name clashes with none
+    (void)prv_js(con, "st.sfxSel = 2; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, clash), "7,false,sfx.play(\"hop\") plays this, not 07");
+    (void)prv_js(con, "st.sfxSel = 0; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(soundNames.nameClash('music', 2))"), "null");
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_type(con, "hop");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(soundNames.nameClash('music', 3))"), "null");
+    for (int32_t idx = 0; idx < 3; ++idx) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    prv_type(con, "cave");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "mus.play(\"cave\") plays 01, not this one");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_prompt_caret(void)
 {
     dtr_console_t *con = prv_open();
@@ -2605,6 +2655,81 @@ static void test_saving(void)
     prv_host_frames(host, 1);
     // (the game played, so its tab was the one showing: the tab kept is the one before it)
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,3");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// What a sound and a pattern are called is known to the game that plays, at once
+static void test_game_plays_by_name(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+
+    prv_write_project(CART_JSON);
+    prv_save("sfx.json", "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 32, \"nm\": \"jump\"}]");
+    prv_save("music.json", "[{\"i\": 2, \"ch\": [4, -1, -1, -1], \"f\": 2, \"nm\": \"cave\"}]");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_EQ_STR(prv_js(game, "[sfx.play('jump', 3), mus.play('cave'), mus.current()].join()"),
+                      "3,true,2");
+
+    // One typed while the game plays: the music goes on
+    (void)prv_js(editor, "st.activeTab = 3; st.sfxSel = 4; st.musSel = 2; 0");
+    prv_host_frames(host, 1);
+    (void)prv_js(editor, "sfxData.nameSfx('leap'); musNames[2] = 'deep'; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(game, "[sfx.play('jump', 3), sfx.play('leap', 3)].join()"), "-1,3");
+    DTR_ASSERT_EQ_STR(prv_js(game, "[mus.current(), mus.play('cave'), mus.play('deep')].join()"),
+                      "2,false,true");
+    // ... and taken back
+    (void)prv_js(editor, "sfxData.undoSfx(); 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(game, "[sfx.play('jump', 3), sfx.play('leap', 3)].join()"), "3,-1");
+
+    // Files changed by another program: the names in them, and no others. Of two
+    // entries for one slot the last counts, its name too
+    (void)prv_js(editor, "sfxData.saveSfxToDisk(); saveMusToDisk(); 0");
+    prv_host_frames(host, 1);
+    (void)dtr_host_watch_files(host);
+    prv_save("sfx.json",
+             "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 32, \"nm\": \"hop\"}, "
+             "{\"i\": 5, \"n\": [[30, 0, 5, 0]], \"nm\": \"old\"}, "
+             "{\"i\": 5, \"n\": [[30, 0, 5, 0]]}]");
+    prv_save("music.json",
+             "[{\"i\": 2, \"ch\": [4, -1, -1, -1], \"f\": 2, \"nm\": \"old\"}, "
+             "{\"i\": 2, \"ch\": [4, -1, -1, -1], \"f\": 2}, "
+             "{\"i\": 3, \"ch\": [4, -1, -1, -1], \"f\": 2, \"nm\": \"deep\"}]");
+    prv_host_watch(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(game, "['hop', 'jump', 'old'].map((x) => sfx.play(x, 3)).join()"),
+                      "3,-1,-1");
+    DTR_ASSERT_EQ_STR(prv_js(game, "[mus.play('old'), mus.play('deep'), mus.current()].join()"),
+                      "false,true,3");
+    (void)prv_js(editor, "sfxData.nameSfx('jump'); 0");
+    prv_host_frames(host, 1);
+
+    // A game that starts has those that are not saved yet
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 2);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT_EQ_STR(prv_js(game, "[sfx.play('jump', 3), mus.play('deep')].join()"), "3,true");
+
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "['', 'sprites'].map((kind) => {"
+                             "  try { dev.setNames(kind, []); return 'set'; }"
+                             "  catch (err) { return err.name; }"
+                             "}).join()"),
+                      "TypeError,TypeError");
     dtr_host_destroy(host);
     DTR_PASS();
 }
@@ -12441,6 +12566,7 @@ int main(void)
     DTR_RUN_TEST(test_opens_the_flagship_example);
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
+    DTR_RUN_TEST(test_name_clash);
     DTR_RUN_TEST(test_prompt_caret);
     DTR_RUN_TEST(test_music_rename);
     DTR_RUN_TEST(test_map_resize);
@@ -12481,6 +12607,7 @@ int main(void)
     DTR_RUN_TEST(test_screen_follows_window);
     DTR_RUN_TEST(test_editor_settings);
     DTR_RUN_TEST(test_saving);
+    DTR_RUN_TEST(test_game_plays_by_name);
     DTR_RUN_TEST(test_saving_edge_cases);
     DTR_RUN_TEST(test_map_slow_drag_pans);
     DTR_RUN_TEST(test_map_hover_tile);

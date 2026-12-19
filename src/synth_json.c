@@ -64,6 +64,13 @@ static JSValue prv_get_array(JSContext *ctx, JSValueConst obj, const char *key, 
     return arr;
 }
 
+/** Read an entry's name: one that is not text is no name, as in the editor. */
+static void prv_parse_name(JSContext *ctx, JSValueConst entry, dtr_synth_name_t *name)
+{
+    name->text[0] = '\0';
+    (void)dtr_json_opt_str(ctx, entry, "nm", name->text, sizeof(name->text));
+}
+
 /** Call \p parse_entry for every element of the root array. */
 static bool prv_for_each_entry(JSContext   *ctx,
                                JSValueConst root,
@@ -122,18 +129,24 @@ static bool prv_parse_note(JSContext *ctx, JSValueConst notes, uint32_t idx, dtr
     return valid;
 }
 
+/** Where the entries of sfx.json go */
+typedef struct prv_sfx_out {
+    dtr_synth_sfx_t  *defs;
+    dtr_synth_name_t *names;
+} prv_sfx_out_t;
+
 static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
 {
-    dtr_synth_sfx_t *defs;
-    dtr_synth_sfx_t  def;
-    JSValue          notes;
-    int32_t          slot;
-    int32_t          speed;
-    int32_t          loop_start;
-    int32_t          loop_end;
-    bool             valid;
+    prv_sfx_out_t  *bank;
+    dtr_synth_sfx_t def;
+    JSValue         notes;
+    int32_t         slot;
+    int32_t         speed;
+    int32_t         loop_start;
+    int32_t         loop_end;
+    bool            valid;
 
-    defs = (dtr_synth_sfx_t *)out;
+    bank = (prv_sfx_out_t *)out;
     SDL_zero(def);
     speed      = 8; // synth.set's default
     loop_start = 0;
@@ -159,26 +172,35 @@ static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
     if (speed > DTR_SYNTH_MAX_SPEED) {
         speed = DTR_SYNTH_MAX_SPEED;
     }
-    def.speed      = (uint8_t)speed;
-    def.loop_start = (uint8_t)loop_start;
-    def.loop_end   = (uint8_t)loop_end;
-    defs[slot]     = def;
+    def.speed        = (uint8_t)speed;
+    def.loop_start   = (uint8_t)loop_start;
+    def.loop_end     = (uint8_t)loop_end;
+    bank->defs[slot] = def;
+    prv_parse_name(ctx, entry, &bank->names[slot]);
     return true;
 }
 
-bool dtr_synth_json_parse_sfx(JSContext *ctx, const char *json, size_t len, dtr_synth_sfx_t *defs)
+bool dtr_synth_json_parse_sfx(JSContext        *ctx,
+                              const char       *json,
+                              size_t            len,
+                              dtr_synth_sfx_t  *defs,
+                              dtr_synth_name_t *names)
 {
-    JSValue root;
-    bool    valid;
+    prv_sfx_out_t out;
+    JSValue       root;
+    bool          valid;
 
-    if (defs == NULL) {
+    if (defs == NULL || names == NULL) {
         return false;
     }
+    out.defs  = defs;
+    out.names = names;
     SDL_memset(defs, 0, sizeof(dtr_synth_sfx_t) * DTR_SYNTH_MAX_SFX);
+    SDL_memset(names, 0, sizeof(dtr_synth_name_t) * DTR_SYNTH_MAX_SFX);
     if (!dtr_json_parse(ctx, json, len, "sfx.json", &root)) {
         return false;
     }
-    valid = prv_for_each_entry(ctx, root, "sfx.json", prv_parse_sfx_entry, defs);
+    valid = prv_for_each_entry(ctx, root, "sfx.json", prv_parse_sfx_entry, &out);
     JS_FreeValue(ctx, root);
     return valid;
 }
@@ -187,17 +209,23 @@ bool dtr_synth_json_parse_sfx(JSContext *ctx, const char *json, size_t len, dtr_
 // music.json
 // ------------------------------------------------------------------
 
+/** Where the entries of music.json go */
+typedef struct prv_music_out {
+    dtr_synth_pattern_t *patterns;
+    dtr_synth_name_t    *names;
+} prv_music_out_t;
+
 static bool prv_parse_pattern_entry(JSContext *ctx, JSValueConst entry, void *out)
 {
-    dtr_synth_pattern_t *patterns;
-    dtr_synth_pattern_t  pat;
-    JSValue              channels;
-    int32_t              slot;
-    int32_t              flags;
-    bool                 valid;
+    prv_music_out_t    *song;
+    dtr_synth_pattern_t pat;
+    JSValue             channels;
+    int32_t             slot;
+    int32_t             flags;
+    bool                valid;
 
-    patterns = (dtr_synth_pattern_t *)out;
-    flags    = DTR_MUS_FLAG_NONE;
+    song  = (prv_music_out_t *)out;
+    flags = DTR_MUS_FLAG_NONE;
     if (!prv_req_range(ctx, entry, "i", 0, DTR_SYNTH_MAX_PATTERNS - 1, &slot) ||
         !prv_opt_range(ctx, entry, "f", 0, DTR_MUS_FLAG_COUNT - 1, &flags)) {
         return false;
@@ -218,22 +246,28 @@ static bool prv_parse_pattern_entry(JSContext *ctx, JSValueConst entry, void *ou
         return false;
     }
 
-    pat.flags      = (uint8_t)flags;
-    patterns[slot] = pat;
+    pat.flags            = (uint8_t)flags;
+    song->patterns[slot] = pat;
+    prv_parse_name(ctx, entry, &song->names[slot]);
     return true;
 }
 
 bool dtr_synth_json_parse_music(JSContext           *ctx,
                                 const char          *json,
                                 size_t               len,
-                                dtr_synth_pattern_t *patterns)
+                                dtr_synth_pattern_t *patterns,
+                                dtr_synth_name_t    *names)
 {
-    JSValue root;
-    bool    valid;
+    prv_music_out_t out;
+    JSValue         root;
+    bool            valid;
 
-    if (patterns == NULL) {
+    if (patterns == NULL || names == NULL) {
         return false;
     }
+    out.patterns = patterns;
+    out.names    = names;
+    SDL_memset(names, 0, sizeof(dtr_synth_name_t) * DTR_SYNTH_MAX_PATTERNS);
     for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
         for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
             patterns[idx].sfx[ci] = -1;
@@ -243,7 +277,7 @@ bool dtr_synth_json_parse_music(JSContext           *ctx,
     if (!dtr_json_parse(ctx, json, len, "music.json", &root)) {
         return false;
     }
-    valid = prv_for_each_entry(ctx, root, "music.json", prv_parse_pattern_entry, patterns);
+    valid = prv_for_each_entry(ctx, root, "music.json", prv_parse_pattern_entry, &out);
     JS_FreeValue(ctx, root);
     return valid;
 }
