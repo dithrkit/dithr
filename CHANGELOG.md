@@ -9,6 +9,11 @@
 - **Flag names.** NAMES… in the Sprites tab names the flags, and the editor shows
   a flag with its name wherever it shows one. The names are kept in `cart.json`,
   as `sprites.flagNames`. Code uses the numbers.
+- **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
+  each room ends, names the room you point at, and goes to a whole room from the
+  minimap. The map can be made a room larger at any side: at the left or the top,
+  its tiles and objects move along. The size is kept in the map's file as `roomW`
+  and `roomH`, and `map.data()` returns it.
 
 ### Changed
 
@@ -18,6 +23,11 @@
   skip a file with four: update everyone who works on a project together.
 - **Breaking:** `gfx.fset(n, mask)` keeps the low 16 bits of `mask`. It kept the
   low 8, so a mask over 255 now sets flags it used not to.
+
+### Fixed
+
+- A number typed into a pop-up of the editor, such as the width in NEW MAP, was
+  dropped when you clicked the pop-up's button without pressing Enter first.
 
 ### Removed
 

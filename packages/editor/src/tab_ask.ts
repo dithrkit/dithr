@@ -7,6 +7,7 @@
 // drops it.
 
 import { mapSizeMax } from './map_files.js';
+import { roomsIn } from './map_rooms.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -23,6 +24,8 @@ interface FormAsk {
     max: number;
     /** A map's size in tiles, when that is asked for too. */
     size?: { w: number; h: number };
+    /** The size of a map's rooms, when that is asked for with its own. */
+    rooms?: RoomsAsk;
     /**
      * Whether the game starts on the map, when that is asked for too. The first
      * map is where it starts when no other is: that cannot be turned off there.
@@ -34,7 +37,14 @@ interface FormAsk {
     error: string;
     /** The field that the keys go to as the pop-up opens, until it has them. */
     start: boolean;
-    run: (name: string, w: number, h: number, starts: boolean) => string;
+    run: (name: string, w: number, h: number, starts: boolean, rooms?: RoomsAsk) => string;
+}
+
+/** The rooms of a map: their size in tiles, 0 by 0 for none; and how far what is on the map moves. */
+interface RoomsAsk {
+    size: { w: number; h: number };
+    /** To the right and down, in tiles: the map is grown at its left or its top. */
+    shift: { x: number; y: number };
 }
 type TabAsk =
     | { form: FormAsk }
@@ -64,12 +74,18 @@ function endAsk(): void {
 
 /** The pop-up's width, and the label of its rows. */
 const POP_W = 290;
+const MAP_POP_W = 340;
 const LABEL_W = 48;
+
+/** Between the two numbers of a size. */
+const SIDE_GAP = 12;
 
 /** The fields, in the order Tab goes through them: the controls that have the keys. */
 const NAME_ID = 'tabAsk:name';
 const WIDE_ID = 'tabAsk:w';
 const TALL_ID = 'tabAsk:h';
+const ROOM_W_ID = 'tabAsk:roomW';
+const ROOM_H_ID = 'tabAsk:roomH';
 const START_ID = 'tabAsk:start';
 
 /** Whether the tab shown is asking something: the keys are the question's. */
@@ -85,10 +101,11 @@ export function shownForm(): {
     h: number;
     error: string;
     starts?: boolean;
+    rooms?: RoomsAsk;
 } | null {
     if (!open || !('form' in open)) return null;
-    const { name, size, error, starts } = open.form;
-    return { name, w: size?.w ?? 0, h: size?.h ?? 0, error, starts: starts?.on };
+    const { name, size, error, starts, rooms } = open.form;
+    return { name, w: size?.w ?? 0, h: size?.h ?? 0, error, starts: starts?.on, rooms };
 }
 
 /**
@@ -166,7 +183,7 @@ export function answerForm(name: string, w = 0, h = 0): string {
     const { form } = open;
     form.name = name;
     if (form.size) form.size = { w, h };
-    form.error = form.run(name, w, h, form.starts?.on === true);
+    form.error = form.run(name, w, h, form.starts?.on === true, form.rooms);
     if (form.error === '') {
         open = null;
         kit.setFocus(null);
@@ -176,9 +193,80 @@ export function answerForm(name: string, w = 0, h = 0): string {
 
 /** Give the keys to the next field, or the one before. */
 function nextField(form: FormAsk, step: number): void {
-    const ids = form.size ? [NAME_ID, `${WIDE_ID}:value`, `${TALL_ID}:value`] : [NAME_ID];
+    const ids = [NAME_ID];
+    if (form.size) ids.push(`${WIDE_ID}:value`, `${TALL_ID}:value`);
+    if (form.rooms) ids.push(`${ROOM_W_ID}:value`, `${ROOM_H_ID}:value`);
     const at = ids.indexOf(kit.focus() ?? '');
     kit.setFocus(ids[at < 0 ? 0 : (at + step + ids.length) % ids.length], true);
+}
+
+/** The row of a size in tiles, with room after it for a few words: where they go. */
+function sizeRow(
+    form: FormAsk,
+    rect: DithrRect,
+    ids: [string, string],
+    size: { w: number; h: number },
+    names: [string, string],
+    min: number,
+): DithrRect {
+    const wide = kit.stepperW(4);
+    const side = (at: number, value: number): number => {
+        const box = { ...rect, x: rect.x + at * (wide + SIDE_GAP), w: wide };
+        const limits = { min, max: mapSizeMax(), name: names[at] };
+        const next = kit.stepper(ids[at], box, value, limits);
+        if (next.changed) form.error = '';
+        return next.value;
+    };
+    size.w = side(0, size.w);
+    size.h = side(1, size.h);
+    kit.label({ ...rect, x: rect.x + wide, w: SIDE_GAP }, 'x', { kind: 'dim', align: 'center' });
+    const unitX = rect.x + 2 * wide + SIDE_GAP + kit.size.gap;
+    const unitW = kit.textW('tiles');
+    kit.label({ ...rect, x: unitX, w: unitW }, 'tiles', { kind: 'dim' });
+    const restX = unitX + unitW + kit.size.group;
+    return { ...rect, x: restX, w: rect.x + rect.w - restX };
+}
+
+/** The buttons that make a map a room larger, at one of its sides. */
+function growRow(form: FormAsk, rect: DithrRect): void {
+    const { size, rooms } = form;
+    if (!size || !rooms) return;
+    const room = rooms.size;
+    const most = mapSizeMax();
+    const none = room.w === 0 || room.h === 0;
+    const sides = [
+        {
+            id: 'left',
+            text: '+ LEFT',
+            side: 'w',
+            way: 'x',
+            at: 'at its left: what is on it moves right',
+        },
+        { id: 'right', text: '+ RIGHT', side: 'w', way: '', at: 'at its right' },
+        { id: 'up', text: '+ UP', side: 'h', way: 'y', at: 'at its top: what is on it moves down' },
+        { id: 'down', text: '+ DOWN', side: 'h', way: '', at: 'at its bottom' },
+    ] as const;
+    let left = rect.x;
+    for (const { id, text, side, way, at } of sides) {
+        const box = { ...rect, x: left, w: kit.buttonW(text) };
+        const res = kit.button(`tabAsk:grow:${id}`, box, text, {
+            tip: none ? 'Give it a room size first' : `A room more ${at}`,
+            disabled: none || size[side] + room[side] > most,
+        });
+        if (res.pressed) {
+            size[side] += room[side];
+            if (way) rooms.shift[way] += room[side];
+            form.error = '';
+        }
+        left += box.w + kit.size.gap;
+    }
+}
+
+/** What the line under a form's fields says: where what is on a map goes, or the form's own. */
+function noteOf(form: FormAsk): string {
+    const { x, y } = form.rooms?.shift ?? { x: 0, y: 0 };
+    const ways = [x > 0 ? `${x} right` : '', y > 0 ? `${y} down` : ''].filter(Boolean);
+    return ways.length > 0 ? `What is on it moves ${ways.join(' and ')}` : form.note;
 }
 
 /** Draw the pop-up with its fields, and take its answer. */
@@ -187,7 +275,7 @@ function drawForm(form: FormAsk): void {
     if (kit.appeared('tabAsk:form')) form.start = true;
     const high = kit.size.ctrl;
     const rowH = high + kit.size.gap;
-    const rows = 1 + (form.size ? 2 : 0) + (form.starts ? 1 : 0);
+    const rows = 1 + (form.size ? 1 : 0) + (form.rooms ? 2 : 0) + (form.starts ? 1 : 0);
     const inside = 2 + rows * rowH + (form.note ? kit.size.line + 2 : 0) + high + 4;
     const enter = !kit.overlayOpen() || form.start ? false : key.btnp(key.ENTER);
     let done = enter;
@@ -204,7 +292,7 @@ function drawForm(form: FormAsk): void {
     const res = kit.popup(
         'tabAsk',
         form.title,
-        POP_W,
+        form.size ? MAP_POP_W : POP_W,
         inside + kit.size.title + kit.size.inner + 1,
         (body) => {
             let top = body.y + 2;
@@ -223,23 +311,28 @@ function drawForm(form: FormAsk): void {
             form.name = field.text;
             if (field.cancelled) quit = true;
             if (form.size) {
-                const { size } = form;
-                const side = (id: string, text: string, value: number): number => {
-                    const rect = row(text);
-                    const box = { ...rect, w: kit.stepperW(4, 'tiles') };
-                    const next = kit.stepper(id, box, value, {
-                        min: 1,
-                        max: mapSizeMax(),
-                        unit: 'tiles',
-                        name: text,
-                    });
-                    if (next.changed) form.error = '';
-                    return next.value;
-                };
-                form.size = {
-                    w: side(WIDE_ID, 'Width', size.w),
-                    h: side(TALL_ID, 'Height', size.h),
-                };
+                const { size, rooms } = form;
+                const rest = sizeRow(
+                    form,
+                    row('Size'),
+                    [WIDE_ID, TALL_ID],
+                    size,
+                    ['Width', 'Height'],
+                    1,
+                );
+                if (rooms) {
+                    const room = rooms.size;
+                    const ids: [string, string] = [ROOM_W_ID, ROOM_H_ID];
+                    const names: [string, string] = ['Width of a room', 'Height of a room'];
+                    const hint = sizeRow(form, row('Room'), ids, room, names, 0);
+                    if (room.w > 0 && room.h > 0) {
+                        const fit = roomsIn(size, room);
+                        const text = fit ? `${fit.cols} x ${fit.rows} rooms` : 'not whole rooms';
+                        kit.label(rest, text, { kind: fit ? 'dim' : 'warning' });
+                    }
+                    kit.label(hint, '0 is no rooms', { kind: 'dim' });
+                    growRow(form, row('Grow'));
+                }
             }
             if (form.starts) {
                 const { starts } = form;
@@ -262,7 +355,7 @@ function drawForm(form: FormAsk): void {
                 );
             }
             if (form.note) {
-                kit.label({ ...body, y: top, h: kit.size.line }, form.note, { kind: 'dim' });
+                kit.label({ ...body, y: top, h: kit.size.line }, noteOf(form), { kind: 'dim' });
             }
             const foot = kit.popupFoot('tabAsk', body, form.go, { error: form.error });
             if (foot.quit) quit = true;

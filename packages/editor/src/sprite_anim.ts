@@ -131,7 +131,6 @@ function fitted(x: number, y: number, side: number, most: number): DithrRect {
 /** The steppers and the switches at the left of ANIMATION. */
 function drawControls(body: DithrRect, disabled: boolean): void {
     const sheet = blocks();
-    const frames = animFrames();
     const last = fitBlock(sheet.cols * sheet.rows - 1, sheet);
     const digits = Math.max(3, `${last}`.length);
     const wide = kit.stepperW(digits);
@@ -173,7 +172,8 @@ function drawControls(body: DithrRect, disabled: boolean): void {
         st.sprAnimTo,
         { min: st.sprAnimFrom, max: last },
         (value, steps) => {
-            // From the last frame there is, which an end typed inside a block is after
+            // From the last frame up to the end, which is after it when typed inside a block
+            const frames = frameList(st.sprAnimFrom, value, sheet);
             const at = frames.length - 1;
             if (steps > 0) return nextBlock(frames[at], sheet);
             return frames[Math.max(0, at - 1)] ?? value;

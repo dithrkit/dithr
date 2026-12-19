@@ -339,6 +339,11 @@ must be an object. A map has at most 6 layers, of both kinds together, and an
 object layer at most 512 objects. A file that breaks any of these rules is
 skipped with a log message, and its slot stays empty.
 
+A map can also have `roomW` and `roomH`, the size in tiles of one room (1–1024
+each). The editor sets them in MAP SETTINGS and shows where each room ends. The
+engine does nothing with them: your code reads them from `map.data()`. Leave both
+out for a map with no rooms. A wrong size is ignored with a log message.
+
 ### Palette
 
 `display.palette` names the cart's palette file, `palette.hex` by

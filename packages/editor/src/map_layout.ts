@@ -24,7 +24,7 @@ const SIDE_W = 150;
 
 /** The buttons of the rail, as many as MAP_TOOLS and railSwitches() of map_editor.ts have. */
 const RAIL_TOOLS = 6;
-const RAIL_SWITCHES = 3;
+const RAIL_SWITCHES = 4;
 
 /** The TILE pane's height: the tile, the size, the flags, the recent ones and the button. */
 const TILE_H = 132;

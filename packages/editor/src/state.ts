@@ -110,6 +110,7 @@ export const st = {
     mapPickFrom: null as { x: number; y: number } | null, // where a drag with Alt began to pick tiles from the map
     mapTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect
     mapGridOn: true,
+    mapRooms: true, // show where the map's rooms end
     // The tiles and stamps painted with last, the latest first: the top-left tile and the size in tiles
     mapRecent: [] as Brush[],
     /** The folders open in the code tab's FILES pane, by path. Kept with the editor's settings. */

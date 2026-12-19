@@ -141,6 +141,10 @@ declare const dev: {
      * its index once it is moved. False if there is no such layer or place.
      */
     moveLayer(from: number, to: number): boolean;
+    /** The room size of the map in use, in tiles; zeroes for a map with no rooms. */
+    roomSize(): { w: number; h: number };
+    /** Give the map in use a room size in tiles; 0, 0 is no rooms. False for a size it cannot have. */
+    setRoomSize(w: number, h: number): boolean;
     /**
      * Play a sound of the editor's from a note on, where synth.play starts at
      * the first one. False if there is no such sound, note

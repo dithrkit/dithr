@@ -303,6 +303,37 @@ static dtr_map_level_t *prv_level_at(const dtr_cart_t *cart, int32_t slot)
     return (slot >= 0 && slot < cart->map_count) ? cart->maps[slot] : NULL;
 }
 
+// dev.roomSize() — the room size of the map in use as { w, h }, zeroes for a map with no rooms
+static JSValue js_dev_room_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t      *cart  = dtr_api_get_console(ctx)->cart;
+    const dtr_map_level_t *level = prv_level_at(cart, cart->current_map);
+    JSValue                size;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    size = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, size, "w", JS_NewInt32(ctx, level != NULL ? level->room_w : 0));
+    JS_SetPropertyStr(ctx, size, "h", JS_NewInt32(ctx, level != NULL ? level->room_h : 0));
+    return size;
+}
+
+// dev.setRoomSize(w, h) — give the map in use a room size in tiles; 0, 0 is no rooms
+static JSValue
+js_dev_set_room_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t *cart  = dtr_api_get_console(ctx)->cart;
+    dtr_map_level_t  *level = prv_level_at(cart, cart->current_map);
+
+    (void)this_val;
+    return JS_NewBool(ctx,
+                      level != NULL &&
+                          dtr_map_level_set_rooms(level,
+                                                  dtr_api_opt_int(ctx, argc, argv, 0, -1),
+                                                  dtr_api_opt_int(ctx, argc, argv, 1, -1)));
+}
+
 /*
  * dev.saveMap(path, slot?, name?) — write the map in a slot (the one in use) to a
  * project file, with another name if one is given. As sys.writeFile with
@@ -1482,6 +1513,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("layerTiles", 1, js_dev_layer_tiles),
     JS_CFUNC_DEF("setLayerTiles", 3, js_dev_set_layer_tiles),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
+    JS_CFUNC_DEF("roomSize", 0, js_dev_room_size),
+    JS_CFUNC_DEF("setRoomSize", 2, js_dev_set_room_size),
     JS_CFUNC_DEF("playSfx", 2, js_dev_play_sfx),
     JS_CFUNC_DEF("playPattern", 1, js_dev_play_pattern),
     JS_CFUNC_DEF("setNames", 2, js_dev_set_names),

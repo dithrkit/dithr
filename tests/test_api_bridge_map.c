@@ -1022,6 +1022,12 @@ static void test_map_data(void)
     // First tile is 1
     DTR_ASSERT(prv_eval_i32(tc, "map.data().layers[0].data[0]") == 1);
 
+    // The size of the rooms is there when the map has them, and a resize keeps it
+    DTR_ASSERT(prv_eval_bool(tc, "!('roomW' in map.data()) && !('roomH' in map.data())"));
+    DTR_ASSERT(dtr_map_level_set_rooms(tc->con.cart->maps[0], 10, 8));
+    DTR_ASSERT(prv_eval_bool(tc, "map.data().roomW === 10 && map.data().roomH === 8"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.resize(9, 9) && map.data().roomW === 10"));
+
     prv_teardown(tc);
     DTR_PASS();
 }

@@ -45,9 +45,11 @@ import {
     isObjectLayer,
     mapCommit,
     mapHist,
+    objectPlaces,
     recordLayer,
     recordTile,
     revertStroke,
+    shiftMap,
     snapshotTiles,
 } from './map_history.js';
 import type { MapOp } from './map_history.js';
@@ -105,6 +107,7 @@ import {
     drawMapView,
     drawMinimap,
     goToMini,
+    goToRoom,
     holdView,
     maxCam,
     midPan,
@@ -121,6 +124,7 @@ import {
 import { files } from './project.js';
 import { drawRail } from './rail.js';
 import type { RailButton } from './rail.js';
+import { roomsShown, whereText } from './map_rooms.js';
 import {
     closeSheetView,
     drawSheetPane,
@@ -168,6 +172,15 @@ function railSwitches(): RailButton[] {
             on: st.mapGridOn,
         },
         {
+            id: 'rooms',
+            icon: ICONS.rooms,
+            name: 'Room guides',
+            key: 'Shift+G',
+            does: 'Show the room guides, or not',
+            tip: 'Green lines where one room ends and the next begins',
+            on: st.mapRooms,
+        },
+        {
             id: 'ghost',
             icon: ICONS.ghost,
             name: 'Other layers',
@@ -200,7 +213,10 @@ function chooseTool(tool: number): void {
 /** Do what a button of the rail does. */
 function pressRail(id: string): void {
     if (id === 'grid') st.mapGridOn = !st.mapGridOn;
-    else if (id === 'ghost') st.mapGhostLayers = !st.mapGhostLayers;
+    else if (id === 'rooms') {
+        st.mapRooms = !st.mapRooms;
+        if (dev.roomSize().w === 0) status('This map has no rooms: SETTINGS… gives it some', 4);
+    } else if (id === 'ghost') st.mapGhostLayers = !st.mapGhostLayers;
     else if (id === 'minimap') st.mapMinimap = !st.mapMinimap;
     else chooseTool(MAP_TOOLS.findIndex((tool) => tool.id === id));
 }
@@ -210,6 +226,10 @@ function pressRail(id: string): void {
  * is open. The press that ends that neither paints nor chooses.
  */
 let busy = false;
+
+/** The minimap is dragged on, so that the view goes along; and how far the pointer goes first. */
+let miniPan = false;
+const MINI_DRAG = 3;
 
 /** Whether a key went down that is not a control's. */
 function tapped(code: number): boolean {
@@ -536,6 +556,7 @@ export function loadMapFromDisk() {
         status(`${files.map} is too large to load`, 8);
         return;
     }
+    if (data.roomW && data.roomH) dev.setRoomSize(data.roomW, data.roomH);
 
     const { layers } = data;
     if (!layers || !layers.length) return;
@@ -583,19 +604,68 @@ export function loadMapFromDisk() {
 
 // ─── The map's size ──────────────────────────────────────────────────────────
 
-/** Change the size of the map shown; says what stopped it, or ''. */
-function resizeMap(w: number, h: number): string {
-    if (w === map.width() && h === map.height()) return '';
+/** Put the tiles that the map had back on it, `x` to the right and `y` down of where they were. */
+function putTiles(layers: ({ w: number; tiles: Int32Array } | null)[], x: number, y: number): void {
+    const wide = map.width();
+    const tall = map.height();
+
+    layers.forEach((kept, idx) => {
+        if (!kept) return;
+        const tiles = new Int32Array(wide * tall);
+        const len = Math.min(kept.w, wide - x);
+        const rows = Math.min(Math.floor(kept.tiles.length / kept.w), tall - y);
+        for (let row = 0; row < rows && len > 0; row++) {
+            const from = row * kept.w;
+            tiles.set(kept.tiles.subarray(from, from + len), (row + y) * wide + x);
+        }
+        dev.setLayerTiles(idx, tiles, wide);
+    });
+}
+
+/** What is wrong with a size of rooms, or '': they have both sides, or neither. */
+function roomTrouble(room?: { w: number; h: number }): string {
+    return room && room.w > 0 !== room.h > 0 ? 'A room needs a width and a height' : '';
+}
+
+/**
+ * Change the size of the map shown and of its rooms, with what is on it moved
+ * by `shift`: one step of the history. Says what stopped it, or ''.
+ */
+function resizeMap(
+    w: number,
+    h: number,
+    room: { w: number; h: number },
+    shift: { x: number; y: number },
+): string {
+    const was = dev.roomSize();
+    const moved = shift.x > 0 || shift.y > 0;
+    const sized = moved || w !== map.width() || h !== map.height();
+    const roomed = room.w !== was.w || room.h !== was.h;
+
+    if (!sized && !roomed) return '';
     settleMap();
-    // Cropping drops tiles: the history keeps them, so the resize can be undone
-    record(mapHist, snapshotTiles());
-    if (!map.resize(w, h)) {
-        mapHist.pending = [];
-        return 'There is no room for a map of that size';
+    if (sized) {
+        // Cropping drops tiles: the history keeps them, so the resize can be undone
+        const now = snapshotTiles();
+        if (moved) {
+            now.shift = { x: -shift.x, y: -shift.y };
+            now.places = objectPlaces();
+        }
+        if (!map.resize(w, h)) return 'There is no room for a map of that size';
+        record(mapHist, now);
+        if (moved) {
+            putTiles(now.layers, shift.x, shift.y);
+            shiftMap(shift.x, shift.y);
+        }
+    }
+    if (roomed) {
+        record(mapHist, { type: 'rooms', ...was });
+        dev.setRoomSize(room.w, room.h);
     }
     mapCommit();
     clampCam();
-    status(`Resized to ${w}x${h}`);
+    if (sized) status(`Resized to ${w}x${h}`);
+    else status(room.w > 0 ? `Its rooms are ${room.w}x${room.h} tiles` : 'It has no rooms now');
     return '';
 }
 
@@ -622,9 +692,14 @@ function askSettings(): void {
         name: map.current(),
         max: MAP_NAME_MAX,
         size: { w: map.width(), h: map.height() },
+        rooms: { size: dev.roomSize(), shift: { x: 0, y: 0 } },
         starts: startOfShown(),
         note: `Kept in ${currentLevelFile() ?? 'no file yet'}`,
-        run: (name, w, h, starts) => renameMap(name) || resizeMap(w, h) || startOn(starts),
+        run: (name, w, h, starts, rooms) =>
+            roomTrouble(rooms?.size) ||
+            renameMap(name) ||
+            (rooms ? resizeMap(w, h, rooms.size, rooms.shift) : '') ||
+            startOn(starts),
     });
 }
 
@@ -800,7 +875,8 @@ export function updateMapEditor() {
             : 'Alt+click: pick up  Space+drag: pan',
     );
     hintOver(zoomBox, `${MOD_NAME}+wheel: zoom`);
-    hintOver(minimap, 'Click or drag: go there');
+    const rooms = roomsShown() !== null;
+    hintOver(minimap, rooms ? 'Click: go to that room  Drag: pan' : 'Click or drag: go there');
     hintOver(shell.layersPane, 'Click: choose  Dot: show or hide  F2: rename');
     hintOver(shell.strip, 'Click: choose for L or R  Shift+drag: stamp  Tab: whole sheet');
 
@@ -874,7 +950,11 @@ export function updateMapEditor() {
 
     // ── The minimap: a press goes there, and a drag goes along ──
     if (onMinimap.held) {
-        goToMini(mouse.x(), mouse.y());
+        // A press shows the whole of a room, until the pointer is dragged off
+        if (onMinimap.pressed) miniPan = !rooms;
+        if (Math.abs(onMinimap.dragX) + Math.abs(onMinimap.dragY) >= MINI_DRAG) miniPan = true;
+        if (miniPan) goToMini(mouse.x(), mouse.y());
+        else goToRoom(mouse.x(), mouse.y());
         return;
     }
 
@@ -970,7 +1050,7 @@ export function updateMapEditor() {
     }
 
     // ── The switches ──
-    if (tapped(key.G) && !ctrl) pressRail('grid');
+    if (tapped(key.G) && !ctrl) pressRail(shift ? 'rooms' : 'grid');
     if (tapped(key.H) && !ctrl) pressRail('ghost');
     if (tapped(key.M) && !ctrl) pressRail('minimap');
 
@@ -1228,8 +1308,8 @@ function drawFooter(footer: DithrRect): void {
         name(map.layers()[st.mapLayer] ?? ''),
         MAP_TOOLS[st.mapTool].name,
     ];
-    if (st.mapHoverX >= map.width() || st.mapHoverY >= map.height()) parts.push('outside the map');
-    else if (st.mapHoverX >= 0) parts.push(`tile ${st.mapHoverX},${st.mapHoverY}`);
+    const where = whereText();
+    if (where) parts.push(where);
     const text = parts.join(' · ');
 
     fillRect(footer, FOOTBG);

@@ -171,6 +171,12 @@ you save.
 - **The game starts on** the first map. To start on another, show it, press
   `SETTINGS…` and turn **Start** on. With more than one map, a flag in MAPS
   marks it.
+- **Rooms** are for a map that your game shows one screen at a time. Give them a
+  size in tiles in `SETTINGS…`: green lines show where each room ends, the bar at
+  the bottom names the room you point at, and a click on the minimap goes to a
+  whole room. `+ LEFT`, `+ RIGHT`, `+ UP` and `+ DOWN` make the map a room larger
+  at that side. Shift+G hides the guides. They restrict nothing: your code reads
+  the size from `map.data()`.
 
 ## Sound effects
 

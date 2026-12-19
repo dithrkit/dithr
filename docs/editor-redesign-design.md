@@ -149,7 +149,7 @@ cart sounds, so they are better done before a release than after it.
       offer to put one in before it.
 - Map
     - Rooms: a map's room size, the guides, the rooms on the minimap, and making
-      a map larger by a room. _Cart._
+      a map larger by a room. _Cart. Built._
     - The map that the game starts on. _Cart. Built._
     - `map.levels()` and `map.currentLevel()` are named after maps: they are
       `map.list()` and `map.current()`. _Cart. Built._

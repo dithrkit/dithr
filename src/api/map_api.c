@@ -1073,6 +1073,10 @@ JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool t
     prv_def_str(ctx, result, "height", JS_NewInt32(ctx, level->height));
     prv_def_str(ctx, result, "tileW", JS_NewInt32(ctx, level->tile_w));
     prv_def_str(ctx, result, "tileH", JS_NewInt32(ctx, level->tile_h));
+    if (level->room_w > 0) {
+        prv_def_str(ctx, result, "roomW", JS_NewInt32(ctx, level->room_w));
+        prv_def_str(ctx, result, "roomH", JS_NewInt32(ctx, level->room_h));
+    }
 
     layer_arr = JS_NewArray(ctx);
     for (int32_t li = 0; li < level->layer_count; ++li) {
