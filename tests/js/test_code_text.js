@@ -28,7 +28,19 @@ assertEq(code("a = /`'\"/g; b"), "a = g; b", "a regular expression");
 assertEq(code("return /[/']\\//.test(b)"), "return .test(b)", "with a slash in a set");
 assertEq(code("a / b / c // d"), "a / b / c", "divisions");
 assertEq(code("(a) / b; 'c'"), "(a) / b;", "after a bracket too");
+assertEq(
+    code("a! / b, i++ / c, d-- / 2"),
+    "a! / b, i++ / c, d-- / 2",
+    "and after a value's own marks",
+);
+assertEq(code("!/a/.b"), "! .b", "but not after one before a value");
 assertEq(code(""), "", "nothing");
+
+// Where the code is in the text
+for (const text of ["c 'b'", "a 'b' c", "a /* b */ c", "a `b${c}d` e", "a // b\nc", "a /* b */c"]) {
+    const { code: left, placeOf } = CodeText.codeOf(text);
+    assertEq(placeOf(left.indexOf("c")), text.indexOf("c"), text);
+}
 
 assertEq(open("gfx."), false, "in code");
 assertEq(open("// the map."), true, "in a comment");

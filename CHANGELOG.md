@@ -54,7 +54,8 @@
   it, and a list shows what it has, with the arguments of each function. Ctrl+Space
   lists the names of every file of the project, each with its file, where it listed
   the words of the open file. The list gets shorter as you type, and a click takes
-  a name too.
+  a name too. As you type a call, its arguments are shown over the line, with the one
+  you are at lit.
 
 ### Changed
 

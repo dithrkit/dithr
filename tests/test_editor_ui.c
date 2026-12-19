@@ -14194,6 +14194,143 @@ static void test_complete_keeps_out(void)
     DTR_PASS();
 }
 
+// A call to the API shows its arguments, with the one that the caret is at
+static void test_call_hint(void)
+{
+    const char    *hint = "callHint().join(' | ')";
+    dtr_console_t *con  = prv_open();
+    int            before;
+
+    // Nothing orange is under the hint: it is over the line
+    (void)prv_js(con, "st.buf.splice(0, 2, '', ''); st.cy = 2; st.cx = 0; 0");
+    prv_type(con, "gfx.pset");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    prv_type(con, "(");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(>x?, y?, col?)");
+    prv_type(con, "1");
+    prv_type(con, ",");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(x?, >y?, col?)");
+
+    // One call in another: the inner one while the caret is in it. A function of the cart's
+    // own has nothing to show, and the outer call comes back after it
+    prv_type(con, "math.flr");
+    prv_type(con, "(");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "callHint()[0].startsWith('math.flr(>')"), "true");
+    prv_type(con, ")");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(x?, >y?, col?)");
+    prv_type(con, " + own");
+    prv_type(con, "(");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    prv_type(con, ")");
+    prv_type(con, ",");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(x?, y?, >col?)");
+
+    // The caret goes through the arguments, over a new line too, and out of the call
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, callHint()].join()"), "3,gfx.pset(x?, y?, >col?)");
+    (void)prv_js(con, "st.cy = 2; st.cx = 10; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(>x?, y?, col?)");
+    (void)prv_js(con, "st.cx = 3; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    // Back in it nothing shows until it is asked for, and Esc puts it away
+    (void)prv_js(con, "st.cx = 9; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    before = prv_count_colour(con, 12); // UI_ORANGE: the argument
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(>x?, y?, col?)");
+    DTR_ASSERT(prv_count_colour(con, 12) > before);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    DTR_ASSERT_EQ_INT(prv_count_colour(con, 12), before);
+
+    // A comma in quotes is text: the hint does not come up for it, and stays when it is up
+    (void)prv_js(con,
+                 "st.buf = ['', '', 'gfx.print(\\'a', 'gfx.cls(1)']; st.cy = 2; st.cx = 12;"
+                 "st.invalidateCaches(); 0");
+    prv_type(con, ",");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    prv_type(con, "'");
+    prv_type(con, ",");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.print(text, >x?, y?, col?, scale?)");
+    // Another call that the caret comes to is not the one it was up for
+    (void)prv_js(con, "st.buf[2] += ')'; st.cy = 3; st.cx = 9; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+
+    // An indent taken away moves the call, and the hint with it
+    (void)prv_js(con,
+                 "st.buf = ['const map = new Map();', '', '  gfx.spr']; st.cy = 2; st.cx = 9;"
+                 "st.invalidateCaches(); 0");
+    prv_type(con, "(");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[2], callHint()[0].slice(0, 13)].join()"),
+                      "gfx.spr(),gfx.spr(>idx?");
+    // In the call too a map of the file's own is not the API's
+    prv_type(con, "map.get");
+    prv_type(con, "(");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    prv_type(con, ")");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "callHint().length"), "1");
+    // Scrolled out of view it does not take the Esc of something else
+    (void)prv_js(con,
+                 "st.buf.push(...Array(200).fill('')); st.oy = st.targetOy = 100;"
+                 "st.anchor = { x: 0, y: 2 }; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.anchor)"), "null");
+
+    // With the list open too, Esc shuts the list alone
+    (void)prv_js(con, "st.buf = ['', '', '']; st.cy = 2; st.cx = 0; st.invalidateCaches(); 0");
+    prv_frames(con, 1);
+    prv_type(con, "gfx.cls");
+    prv_type(con, "(");
+    prv_type(con, "math");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, callHint()].join()"), "0,gfx.cls(>col?)");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, callHint()].join()"), "-1,gfx.cls(>col?)");
+
+    // Not in a comment, nor for a map of the file's own, nor after another tab was shown
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.activeTab = config.TAB_CODE; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    (void)prv_js(con,
+                 "st.buf = ['// gfx.cls', 'const map = new Map();', 'map.set'];"
+                 "st.cy = 0; st.cx = 10; st.invalidateCaches(); 0");
+    prv_type(con, "(");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+    (void)prv_js(con, "st.cy = 2; st.cx = 7; 0");
+    prv_type(con, "(");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The names of the project's other files are listed with the file each is in
 static void test_complete_other_files(void)
 {
@@ -15322,6 +15459,7 @@ int main(void)
     DTR_RUN_TEST(test_code_completion);
     DTR_RUN_TEST(test_complete_the_api);
     DTR_RUN_TEST(test_complete_keeps_out);
+    DTR_RUN_TEST(test_call_hint);
     DTR_RUN_TEST(test_complete_other_files);
     DTR_RUN_TEST(test_cart_json_edit);
     DTR_RUN_TEST(test_settings_screen);

@@ -171,6 +171,12 @@ static void test_complete(void)
     DTR_PASS();
 }
 
+static void test_call_args(void)
+{
+    prv_run_js_test_with("test_call_args.js", "call_args");
+    DTR_PASS();
+}
+
 static void test_code_text(void)
 {
     prv_run_js_test_with("test_code_text.js", "code_text");
@@ -245,6 +251,7 @@ int main(void)
     DTR_RUN_TEST(test_music_editor);
     DTR_RUN_TEST(test_sfx_editor);
     DTR_RUN_TEST(test_complete);
+    DTR_RUN_TEST(test_call_args);
     DTR_RUN_TEST(test_code_text);
     DTR_RUN_TEST(test_waves);
     DTR_RUN_TEST(test_fonts);

@@ -70,6 +70,11 @@ function entriesOfPart(part: string): Entry[] {
     return entries;
 }
 
+/** The arguments of each way to call a function of the API, as `(idx?, x?)`; none for what it has not. */
+export function argsOf(part: string, name: string): readonly string[] {
+    return entriesOfPart(part).find((entry) => entry.name === name)?.args ?? [];
+}
+
 /** Whether a name is a part of the API: `gfx`. */
 function isPart(name: string): boolean {
     return Object.prototype.hasOwnProperty.call(API, name);

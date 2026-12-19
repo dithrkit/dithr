@@ -52,20 +52,42 @@ function pastRegex(text: string, at: number): number {
 /** Whether a slash after this code starts a regular expression. */
 function startsRegex(before: string): boolean {
     const code = before.trimEnd();
+    // After a value these are its own: `left! / 2`, `i++ / 2`
+    if (/[\w$)\]](?:!|\+\+|--)$/.test(code)) return false;
     return code === '' || /[(,=:[!&|?{;+\-*%~^<>]$/.test(code) || BEFORE_VALUE.test(code);
 }
 
 /**
  * The code of a text: a space stands for each comment and each piece of text
- * in quotes. `open` tells that the text ends inside one of those.
+ * in quotes. `open` tells that the text ends inside one of those, and
+ * `placeOf` where in the text a place in the code is.
  */
-export function codeOf(text: string): { code: string; open: boolean } {
+export function codeOf(text: string): {
+    code: string;
+    open: boolean;
+    placeOf: (at: number) => number;
+} {
     const pieces: string[] = [];
     // The templates that the place is in the code of, and how many braces are open in each
     const braces: number[] = [];
     let at = 0;
     let inTemplate = false;
-    const end = (open: boolean) => ({ code: pieces.join(' '), open });
+    // Where each piece starts in the text
+    const from: number[] = [];
+    const push = (start: number, past: number) => {
+        pieces.push(text.slice(start, past));
+        from.push(start);
+    };
+    const placeOf = (place: number) => {
+        let left = place;
+        let piece = 0;
+        while (piece < pieces.length - 1 && left > pieces[piece].length) {
+            left -= pieces[piece].length + 1;
+            piece++;
+        }
+        return from[piece] + left;
+    };
+    const end = (open: boolean) => ({ code: pieces.join(' '), open, placeOf });
 
     for (;;) {
         if (inTemplate) {
@@ -82,7 +104,7 @@ export function codeOf(text: string): { code: string; open: boolean } {
             const inner = braces.length > 0;
             const hit = next(inner ? STOP_INNER : STOP, text, at);
             if (!hit) {
-                pieces.push(text.slice(start));
+                push(start, text.length);
                 return end(false);
             }
             const { index } = hit;
@@ -112,7 +134,7 @@ export function codeOf(text: string): { code: string; open: boolean } {
                 // A division
                 continue;
             }
-            pieces.push(text.slice(start, index));
+            push(start, index);
             if (past < 0) return end(true);
             if (!inTemplate) at = past;
             break;

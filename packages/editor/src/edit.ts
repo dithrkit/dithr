@@ -29,6 +29,7 @@ import {
     switchToFile,
     requestClose,
 } from './buffer.js';
+import { askHint, updateHint } from './call_hint.js';
 import { askNames, updateList } from './complete_list.js';
 import { focusFiles } from './files_pane.js';
 import { openSearch, searchOn, stepSearch } from './search_pane.js';
@@ -93,7 +94,8 @@ export function updateEdit() {
     }
 
     // The list of names, while it is open
-    if (updateList()) return;
+    const taken = updateList();
+    if (updateHint(taken) || taken) return;
 
     // ── Undo, redo and save from the top bar ──
     if (command('undo')) {
@@ -222,7 +224,8 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.SPACE)) {
-            askNames();
+            // Where there is no name to go on from, the call it is in
+            if (!askNames()) askHint();
             return;
         }
         if (shift && key.btnp(key.K)) {
