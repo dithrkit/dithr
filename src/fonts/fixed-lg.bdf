@@ -1,14 +1,13 @@
 STARTFONT 2.1
-COMMENT The lg size of gfx.font. tools/build-fonts.js writes src/font.h from it.
-FONT -Misc-Fixed-Medium-R-Normal--15-150-75-75-C-90-ISO10646-1
-SIZE 15 75 75
+COMMENT The ASCII characters of the X11 misc-fixed font 9x15 (X.Org's font/misc-misc)
+FONT fixed-lg
+SIZE 15 72 72
 FONTBOUNDINGBOX 9 15 0 -3
-STARTPROPERTIES 5
+STARTPROPERTIES 4
+COPYRIGHT "Public domain font.  Share and enjoy."
 FONT_ASCENT 12
 FONT_DESCENT 3
-PIXEL_SIZE 15
-DEFAULT_CHAR 63
-COPYRIGHT "Public domain font. Share and enjoy. (X.Org misc-fixed 9x15)"
+DEFAULT_CHAR 32
 ENDPROPERTIES
 CHARS 95
 STARTCHAR U+0020

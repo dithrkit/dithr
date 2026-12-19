@@ -1083,8 +1083,8 @@ src/
 ├── map_json.c/h        map.json map loader
 ├── synth_json.c/h      sfx.json and music.json loaders
 ├── json_read.c/h       Shared helpers for reading those JSON files
-├── font.h              Built-in bitmap fonts, written by tools/build-fonts.js
-├── fonts/*.bdf         ... from these, which font editors open
+├── font.h              Built-in bitmap font data, written by tools/build-font.js
+├── fonts/              The built-in fonts' source files (BDF)
 └── api/
     ├── api_common.h    Shared helper macros for API bindings
     ├── api_register.c  Registers all namespaces on the JS global

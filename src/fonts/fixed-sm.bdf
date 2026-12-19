@@ -1,14 +1,13 @@
 STARTFONT 2.1
-COMMENT The sm size of gfx.font. tools/build-fonts.js writes src/font.h from it.
-FONT -Misc-Fixed-Medium-R-Normal--9-90-75-75-C-60-ISO10646-1
-SIZE 9 75 75
+COMMENT The ASCII characters of the X11 misc-fixed font 6x9 (X.Org's font/misc-misc)
+FONT fixed-sm
+SIZE 9 72 72
 FONTBOUNDINGBOX 6 9 0 -2
-STARTPROPERTIES 5
+STARTPROPERTIES 4
+COPYRIGHT "Public domain font.  Share and enjoy."
 FONT_ASCENT 7
 FONT_DESCENT 2
-PIXEL_SIZE 9
-DEFAULT_CHAR 63
-COPYRIGHT "Public domain font. Share and enjoy. (X.Org misc-fixed 6x9)"
+DEFAULT_CHAR 32
 ENDPROPERTIES
 CHARS 95
 STARTCHAR U+0020

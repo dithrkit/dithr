@@ -24,7 +24,7 @@ lists as removed or deferred.
 | `src/`                | Engine C sources (`dithr_core` library + `main.c`)                  |
 | `src/api/*_api.c`     | JS namespace bindings (`gfx`, `map`, `sfx`, `col`, `ui`, …)         |
 | `src/simd.h`          | Portable SIMD layer: SSE2 / NEON / wasm-simd128 / scalar fallback   |
-| `src/fonts/*.bdf`     | Built-in fonts; `node tools/build-fonts.js` writes `src/font.h`     |
+| `src/fonts/*.bdf`     | Built-in fonts; `node tools/build-font.js` writes `src/font.h`      |
 | `tests/test_*.c`      | C unit tests (CTest), harness in `tests/test_harness.h`             |
 | `tests/perf/`         | Opt-in micro-benchmarks (`-DDTR_BUILD_PERF=ON`, CTest label `perf`) |
 | `tests/fuzz/`         | libFuzzer harnesses (`fuzz` preset, Clang only)                     |
