@@ -6,6 +6,7 @@
 #include "../audio.h"
 #include "../cart.h"
 #include "../cart_fs.h"
+#include "../host.h"
 #include "../synth.h"
 #include "api_common.h"
 
@@ -107,6 +108,10 @@ struct dtr_synth_store {
     int32_t             mus_next;                     // the pattern readied next, -1 = stop
     dtr_synth_pattern_t mus_next_pat;                 // it, as readied
     uint32_t            mus_gen;                      // voices' mus_gen as last seen
+
+    // What sfx.play and mus.play can call them
+    dtr_synth_name_t sfx_names[DTR_SYNTH_MAX_SFX];
+    dtr_synth_name_t mus_names[DTR_SYNTH_MAX_PATTERNS];
 };
 
 dtr_synth_store_t *dtr_synth_store_create(void)
@@ -1615,7 +1620,9 @@ js_synth_pitch_freq(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 // Loading sound banks
 // ------------------------------------------------------------------
 
-void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *defs)
+void dtr_synth_api_load_sfx(dtr_synth_store_t      *store,
+                            const dtr_synth_sfx_t  *defs,
+                            const dtr_synth_name_t *names)
 {
     if (store == NULL || defs == NULL) {
         return;
@@ -1641,14 +1648,18 @@ void dtr_synth_api_load_sfx(dtr_synth_store_t *store, const dtr_synth_sfx_t *def
             store->count = idx + 1;
         }
     }
+    dtr_synth_api_set_names(store, names, false);
 }
 
 static void prv_music_ready_next(dtr_synth_store_t *store);
 
-void dtr_synth_api_load_music(dtr_synth_store_t *store, const dtr_synth_pattern_t *patterns)
+void dtr_synth_api_load_music(dtr_synth_store_t         *store,
+                              const dtr_synth_pattern_t *patterns,
+                              const dtr_synth_name_t    *names)
 {
     if (store != NULL && patterns != NULL) {
         SDL_memcpy(store->patterns, patterns, sizeof(store->patterns));
+        dtr_synth_api_set_names(store, names, true);
         prv_music_ready_next(store); // the next pattern comes from the new ones
     }
 }
@@ -1659,11 +1670,90 @@ void dtr_synth_api_copy(dtr_synth_store_t *dst, const dtr_synth_store_t *src, bo
         return;
     }
     if (sfx) {
-        dtr_synth_api_load_sfx(dst, src->defs);
+        dtr_synth_api_load_sfx(dst, src->defs, src->sfx_names);
     }
     if (music) {
-        dtr_synth_api_load_music(dst, src->patterns);
+        dtr_synth_api_load_music(dst, src->patterns, src->mus_names);
     }
+}
+
+// ------------------------------------------------------------------
+// Names
+// ------------------------------------------------------------------
+
+_Static_assert(DTR_SYNTH_MAX_SFX == DTR_SYNTH_MAX_PATTERNS, "the two lists of names are as long");
+
+void dtr_synth_api_set_names(dtr_synth_store_t *store, const dtr_synth_name_t *names, bool music)
+{
+    dtr_synth_name_t *dst;
+
+    if (store == NULL) {
+        return;
+    }
+    dst = music ? store->mus_names : store->sfx_names;
+    if (names == NULL) {
+        SDL_memset(dst, 0, sizeof(store->sfx_names));
+    } else {
+        SDL_memcpy(dst, names, sizeof(store->sfx_names));
+    }
+}
+
+int32_t dtr_synth_api_find(const dtr_synth_store_t *store, const char *name, bool music)
+{
+    const dtr_synth_name_t *names;
+
+    // A slot with no name is not one called ""
+    if (store == NULL || name == NULL || name[0] == '\0') {
+        return -1;
+    }
+    names = music ? store->mus_names : store->sfx_names;
+    for (int32_t idx = 0; idx < DTR_SYNTH_MAX_SFX; ++idx) {
+        // As many bytes as a slot keeps, so that a longer name finds its own
+        if (SDL_strncmp(names[idx].text, name, DTR_SYNTH_NAME_SIZE - 1) == 0) {
+            return idx;
+        }
+    }
+    return -1;
+}
+
+/** Say in the log, and in the editor's console, that nothing has a name */
+static void prv_warn_no_name(dtr_console_t *con, const char *name, bool music)
+{
+    char text[160];
+
+    SDL_snprintf(text,
+                 sizeof(text),
+                 music ? "mus.play: no pattern is named \"%s\"" :
+                         "sfx.play: no sound is named \"%s\"",
+                 name);
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "%s", text);
+#if DEV_BUILD
+    dtr_host_log(con->host, con, DTR_DEV_WARNING, text);
+#else
+    (void)con;
+#endif
+}
+
+bool dtr_synth_api_slot_arg(JSContext *ctx, int argc, JSValueConst *argv, bool music, int32_t *out)
+{
+    dtr_console_t *con;
+    const char    *name;
+
+    if (argc < 1 || !JS_IsString(argv[0])) {
+        *out = dtr_api_opt_int(ctx, argc, argv, 0, 0);
+        return true;
+    }
+    name = JS_ToCString(ctx, argv[0]);
+    if (name == NULL) {
+        return false;
+    }
+    con  = dtr_api_get_console(ctx);
+    *out = dtr_synth_api_find(con->synth, name, music);
+    if (*out < 0) {
+        prv_warn_no_name(con, name, music);
+    }
+    JS_FreeCString(ctx, name);
+    return true;
 }
 
 // ------------------------------------------------------------------

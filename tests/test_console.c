@@ -2902,7 +2902,7 @@ static void test_console_loads_synth_data(void)
     const char    *music_path = "test_console_synth_music.json";
     const char    *cart       = "{\"audio\":{\"sfx\":\"test_console_synth_sfx.json\","
                                 "\"music\":\"test_console_synth_music.json\"}}";
-    const char    *music      = "[{\"i\":2,\"ch\":[3,-1,-1,-1],\"f\":3}]";
+    const char    *music      = "[{\"i\":2,\"ch\":[3,-1,-1,-1],\"f\":3,\"nm\":\"theme\"}]";
     const char    *expr = "synth.get(3).notes[31].pitch === 40 && synth.get(3).speed === 6 && "
                           "synth.count() === 4";
     char           sfx[1024];
@@ -2914,7 +2914,7 @@ static void test_console_loads_synth_data(void)
     for (int32_t ni = 0; ni < 32; ++ni) {
         len += (size_t)SDL_snprintf(sfx + len, sizeof(sfx) - len, "%s[40,0,7,0]", ni ? "," : "");
     }
-    SDL_strlcat(sfx, "]}]", sizeof(sfx));
+    SDL_strlcat(sfx, "],\"nm\":\"jump\"}]", sizeof(sfx));
     DTR_ASSERT(SDL_SaveFile(cart_path, cart, SDL_strlen(cart)));
     DTR_ASSERT(SDL_SaveFile(sfx_path, sfx, SDL_strlen(sfx)));
     DTR_ASSERT(SDL_SaveFile(music_path, music, SDL_strlen(music)));
@@ -2925,6 +2925,8 @@ static void test_console_loads_synth_data(void)
     DTR_ASSERT(!JS_IsException(val));
     DTR_ASSERT(JS_ToBool(con->runtime->ctx, val));
     JS_FreeValue(con->runtime->ctx, val);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(con->synth, "jump", false), 3);
+    DTR_ASSERT_EQ_INT(dtr_synth_api_find(con->synth, "theme", true), 2);
     if (con->audio != NULL) {
         DTR_ASSERT(dtr_synth_music_play(con->synth, con->audio, 2));
         DTR_ASSERT(!dtr_synth_music_play(con->synth, con->audio, 0)); // not in the file

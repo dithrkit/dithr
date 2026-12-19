@@ -648,20 +648,31 @@ Plays the synth sound effects a cart loads from `audio.sfx` in `cart.json`
 (see [Cart Format](cart-format.md#sound-and-music)), or defines with
 `synth.set`. There are four channels, shared with `mus` and `synth`.
 
-| Function  | Parameters     | Returns | Description                                                                                                                                                                                                                                  |
-| --------- | -------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `n?, channel?` | `int`   | Play sound effect `n` (0–63) and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
-| `stop`    | `channel?`     | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                      |
-| `playing` | `channel?`     | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                              |
+| Function  | Parameters         | Returns | Description                                                                                                                                                                                                                                                            |
+| --------- | ------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play`    | `sound?, channel?` | `int`   | Play a sound effect, by its number (0–63) or its name, and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
+| `stop`    | `channel?`         | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                                                |
+| `playing` | `channel?`         | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                                                        |
 
 ```js
-// Play a jump sound on any free channel
+// Play the sound named "jump" on any free channel
+sfx.play("jump");
+
+// Or by its number
 sfx.play(0);
 
 // Keep an engine hum on channel 3 (a sound effect with a loop plays until stopped)
 sfx.play(2, 3);
 sfx.stop(3);
 ```
+
+The names are those given on the editor's SFX and Music tabs. A name is matched
+as it is written, capitals and spaces included, and when two sounds have the
+same one, the one with the lowest number plays. Text is always a name:
+`sfx.play("3")` plays the sound called `3`, not sound 3. A name that no sound has plays
+nothing: `sfx.play` returns −1, `mus.play` returns `false`, and a warning is
+logged. A name stays with its number when `synth.set` or `mus.set` changes what
+is there.
 
 A sound effect plays from its first note. One with a loop plays the notes
 before the loop once, then goes round the loop until it is stopped or its
@@ -683,15 +694,15 @@ the music keeps its tempo whatever the frame rate. `mus.current()` reports
 the new pattern from the frame after it starts. A `mus.set` on the pattern
 that plays next is heard when it starts.
 
-| Function  | Parameters        | Returns  | Description                                                                                                             |
-| --------- | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `n?`              | `bool`   | Play from pattern `n` (0–63), stopping any music already playing. `false` if that pattern is empty or there is no audio |
-| `stop`    |                   | —        | Stop the music and the channels it was using                                                                            |
-| `playing` |                   | `bool`   | Is music playing?                                                                                                       |
-| `current` |                   | `int`    | The pattern playing, or −1                                                                                              |
-| `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–63) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                     |
-| `get`     | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                         |
-| `mute`    | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                  |
+| Function  | Parameters        | Returns  | Description                                                                                                                                      |
+| --------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `play`    | `pattern?`        | `bool`   | Play from a pattern, by its number (0–63) or its name, stopping any music already playing. `false` if that pattern is empty or there is no audio |
+| `stop`    |                   | —        | Stop the music and the channels it was using                                                                                                     |
+| `playing` |                   | `bool`   | Is music playing?                                                                                                                                |
+| `current` |                   | `int`    | The pattern playing, or −1                                                                                                                       |
+| `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–63) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                                              |
+| `get`     | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                                                  |
+| `mute`    | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                                           |
 
 A pattern is `{ sfx, flags }`:
 
@@ -708,8 +719,8 @@ is changed, across patterns and calls to `mus.play`, and does not silence
 sound effects on a channel the music is not using.
 
 ```js
-// Title theme from pattern 0, then the level music from pattern 8
-mus.play(0);
+// The title theme, from the pattern with that name, then the level music from pattern 8
+mus.play("title");
 mus.play(8);
 
 mus.stop();

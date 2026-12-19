@@ -32,7 +32,7 @@ import {
 } from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import * as jsonEdit from "../../packages/editor/src/json_edit.js";
-import { musNames } from "../../packages/editor/src/music_data.js";
+import { musNames, saveMusToDisk } from "../../packages/editor/src/music_data.js";
 import * as musLayout from "../../packages/editor/src/music_layout.js";
 import * as musSong from "../../packages/editor/src/music_song.js";
 import { files } from "../../packages/editor/src/project.js";
@@ -125,6 +125,7 @@ Object.assign(globalThis, {
     jsonEdit,
     settleSprites,
     musNames,
+    saveMusToDisk,
     files,
     loadSfxFromDisk: sfxData.loadSfxFromDisk,
     musLayout,

@@ -264,10 +264,12 @@ Make sound effects and music on the editor's SFX and Music tabs. It saves
 ```
 
 ```js
-sfx.play(0); // play sound effect 0 on a free channel
-mus.play(0); // play the music from pattern 0
+sfx.play("jump"); // play the sound you named "jump", on a free channel
+mus.play("theme"); // play the music from the pattern you named "theme"
 sys.volume(0.5); // set the master volume
 ```
+
+Both take a number too: `sfx.play(0)` plays sound 0.
 
 ## 6. Lint and format
 

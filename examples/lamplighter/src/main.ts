@@ -46,17 +46,6 @@ const T_DOOR = 9 + 1;
 const T_DOOR_OPEN = 10 + 1;
 const FLAG_SOLID = 0;
 
-// Sound effects and music
-const SFX_LAMP = 0;
-const SFX_OIL = 1;
-const SFX_HURT = 2;
-const SFX_DOOR = 3;
-const SFX_WIN = 4;
-const SFX_LOSE = 5;
-const SFX_LOW_OIL = 6;
-const SFX_START = 7;
-const MUSIC_CAVE = 0;
-
 // Colours (palette indices)
 const COL_BLACK = 0;
 const COL_DARK_BLUE = 1;
@@ -239,8 +228,8 @@ export function _update(dt: number): void {
             if (startPressed()) {
                 newGame();
                 setMode('play');
-                sfx.play(SFX_START);
-                mus.play(MUSIC_CAVE);
+                sfx.play('start');
+                mus.play('a');
             }
             break;
         case 'play':
@@ -277,7 +266,7 @@ function updatePlay(dt: number): void {
     if (oil <= 0) {
         oil = 0;
         mus.stop();
-        sfx.play(SFX_LOSE);
+        sfx.play('lose');
         setMode('lost');
     }
 }
@@ -340,7 +329,7 @@ function touchTiles(): void {
     if (map.get(cx, cy) === T_OIL) {
         map.set(cx, cy, T_FLOOR);
         oil = Math.min(OIL_MAX, oil + OIL_JAR);
-        sfx.play(SFX_OIL);
+        sfx.play('oil');
     }
 
     // Lamps within reach
@@ -359,10 +348,10 @@ function touchTiles(): void {
         map.set(lamp.cx, lamp.cy, T_LAMP_LIT);
         if (litCount === lamps.length) {
             map.set(doorCx, doorCy, T_DOOR_OPEN);
-            sfx.play(SFX_DOOR);
+            sfx.play('door');
             showHint('The door is open!');
         } else {
-            sfx.play(SFX_LAMP);
+            sfx.play('lamp');
         }
     }
 
@@ -374,7 +363,7 @@ function touchTiles(): void {
 
 function win(): void {
     mus.stop();
-    sfx.play(SFX_WIN);
+    sfx.play('win');
     if (best === 0 || runTime < best) {
         best = runTime;
         newBest = true;
@@ -401,7 +390,7 @@ function burnOil(dt: number): void {
     if (oil < LOW_OIL) {
         lowOilTimer -= dt;
         if (lowOilTimer <= 0) {
-            sfx.play(SFX_LOW_OIL);
+            sfx.play('low oil');
             lowOilTimer = 1.5;
         }
     }
@@ -456,7 +445,7 @@ function updateMoths(dt: number): void {
             oil -= OIL_MOTH_BITE;
             moth.cooldown = MOTH_COOLDOWN;
             shake = 0.25;
-            sfx.play(SFX_HURT);
+            sfx.play('hurt');
         }
     }
 }
