@@ -146,7 +146,8 @@ you save.
 ![The Font tab: the fonts, a letter on the canvas, all the letters, and text to try](editor/font.png)
 
 A cart can have up to 16 fonts of its own, beside dithr's. Your code uses one by
-its name, with `gfx.font("talk")`. `+ NEW` in FONTS makes one, with no letters yet.
+its name, with `gfx.font("talk")`. `+ NEW` in FONTS makes one, with no letters yet
+or as a copy of one of dithr's own fonts, for you to change.
 
 - **Draw the letters** on CANVAS: the left button draws, the right one erases. The
   letter stands between the two beside it in the text of TRY IT. LETTERS shows all
@@ -166,6 +167,8 @@ its name, with `gfx.font("talk")`. `+ NEW` in FONTS makes one, with no letters y
 
 A font has one size. Draw another for a title, or use the `scale` of `gfx.print`.
 Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
+
+![A new font, as a copy of mavee](editor/font-new.png)
 
 ## Sprites
 

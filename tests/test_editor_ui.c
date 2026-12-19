@@ -14565,9 +14565,14 @@ static void test_font_new(void)
     prv_type(con, "mavee");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.shownForm().error"), "mavee is a name of dithr's own");
-    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('talk')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownNewFont().error"), "mavee is a name of dithr's own");
+    for (int idx = 0; idx < 5; ++idx) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    prv_type(con, "talk");
+    prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownNewFont()"), "null");
     DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontPath, st.fontChar, st.fontDirty].join()"),
                       "fonts/talk.json,A,false");
@@ -14635,6 +14640,76 @@ static void test_font_new(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "fontData.saveFontToDisk()"), "true");
     DTR_ASSERT_EQ_STR(prv_file("fonts/talk.json"), text);
     SDL_free(text);
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// A font that starts as a copy of one of dithr's own
+static void test_font_from_a_copy(void)
+{
+    dtr_console_t *con = prv_open_project(FONTLESS);
+    const char *shown  = "((ask) => [ask.name, ask.from && ask.from.size + ' ' + ask.from.family, "
+                         "ask.error].join())(shownNewFont())";
+
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    prv_press(con, "fontNone");
+    prv_type(con, "talk");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,,");
+    // mavee has no xs: a size that the other has is the smallest there is
+    prv_press(con, "fontNew:start:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,md mavee mono,");
+    prv_press(con, "fontNew:size:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,xs mavee mono,");
+    prv_press(con, "fontNew:start:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,sm mavee,");
+    prv_press(con, "fontNew:size:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,lg mavee,");
+    prv_press(con, "fontNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownNewFont()"), "null");
+
+    // It has every letter, the bold, the slant and the widths, and its lines are on its letters
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", st.fontPath].join()"), "talk,fonts/talk.json");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "((f) => [f.height, f.mono, f.letters.size, f.bold.size, "
+                             "f.italic !== null, f.letters.has('\\x7f')].join())"
+                             "(fontData.chosenFont())"),
+                      "15,0,95,95,true,false");
+    for (int style = 0; style < 3; ++style) {
+        char code[320];
+
+        snprintf(code,
+                 sizeof(code),
+                 "((style, text) => { gfx.font('lg', 'mavee', style); const own = "
+                 "gfx.textWidth(text); gfx.font('talk', style); const copy = gfx.textWidth(text); "
+                 "gfx.font('sm'); return own === copy; })(['regular', 'bold', 'italic'][%d], "
+                 "'Jumpy figs, 12!')",
+                 style);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "true");
+    }
+    // What is written is what is there, so there is nothing to save, and it is read back the same
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontDirty"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "((text) => fonts.fontText(fonts.readFont(text).font) === text)"
+                             "(fileio.readText('fonts/talk.json'))"),
+                      "true");
+
+    // A mono one, from the pane's button. Esc makes none
+    prv_press(con, "fontFonts:new");
+    prv_press(con, "fontNew:start:2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownNewFont(), " FONT_LIST "].join()"), ",talk");
+    prv_press(con, "fontFonts:new");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), ",,");
+    prv_press(con, "fontNew:start:2");
+    prv_press(con, "fontNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), ",md mavee mono,Give it a name");
+    prv_press(con, "fontNew:name");
+    prv_type(con, "rows");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" FONT_LIST ", " FONT_NOW("mono") "].join()"), "talk,rows,8");
     prv_close_fonts(con);
     DTR_PASS();
 }
@@ -15212,6 +15287,7 @@ int main(void)
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_fonts_reload);
     DTR_RUN_TEST(test_font_new);
+    DTR_RUN_TEST(test_font_from_a_copy);
     DTR_RUN_TEST(test_font_letter);
     DTR_RUN_TEST(test_font_whole);
     DTR_RUN_TEST(test_font_list);

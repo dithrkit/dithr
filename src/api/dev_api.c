@@ -309,6 +309,85 @@ static JSValue js_dev_set_font(JSContext *ctx, JSValueConst this_val, int argc, 
     return JS_NewBool(ctx, set);
 }
 
+// The letters of one weight of a font, as its file has them: { A: { width, rows: "c0 a0" } }
+static JSValue prv_font_letters(JSContext *ctx, const dtr_cart_font_t *font, int32_t weight)
+{
+    JSValue letters = JS_NewObject(ctx);
+
+    for (int32_t idx = 0; idx < DTR_CART_FONT_COUNT; ++idx) {
+        // Eight digits and a space for each row
+        char    text[(CONSOLE_MAX_FONT_SIZE * 9) + 1] = "";
+        char    chr[]                                 = {(char)(DTR_CART_FONT_FIRST + idx), '\0'};
+        JSValue letter                                = JS_NewObject(ctx);
+        size_t  len                                   = 0;
+
+        for (int32_t row = 0; row < font->height; ++row) {
+            len += (size_t)SDL_snprintf(text + len,
+                                        sizeof(text) - len,
+                                        "%s%08" PRIx32,
+                                        row > 0 ? " " : "",
+                                        font->rows[weight][idx][row]);
+        }
+        JS_SetPropertyStr(
+            ctx, letter, "width", JS_NewInt32(ctx, font->advance[weight][idx] - font->gap));
+        JS_SetPropertyStr(ctx, letter, "rows", JS_NewString(ctx, text));
+        JS_SetPropertyStr(ctx, letters, chr, letter);
+    }
+    return letters;
+}
+
+// dev.builtInFont(size, family) — one of dithr's own fonts, as a font's file has it, with no name
+static JSValue
+js_dev_built_in_font(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_cart_font_t  *font;
+    dtr_font_size_t   size   = DTR_FONT_SIZE_XS;
+    dtr_font_family_t family = DTR_FONT_FAMILY_MAVEE_MONO;
+    const char       *name;
+    bool              found = argc >= 2;
+    JSValue           made;
+
+    (void)this_val;
+    if (found) {
+        name  = JS_ToCString(ctx, argv[0]);
+        found = name != NULL && dtr_gfx_font_size_from_name(name, &size);
+        JS_FreeCString(ctx, name);
+        name  = found ? JS_ToCString(ctx, argv[1]) : NULL;
+        found = name != NULL && dtr_gfx_font_family_from_name(name, &family);
+        JS_FreeCString(ctx, name);
+        if (JS_HasException(ctx)) {
+            return JS_EXCEPTION;
+        }
+    }
+    font = found ? DTR_MALLOC(sizeof(*font)) : NULL;
+    if (found && font == NULL) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    if (!found || !dtr_gfx_font_copy(family, size, font)) {
+        DTR_FREE(font);
+        return JS_NULL;
+    }
+    made = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, made, "height", JS_NewInt32(ctx, font->height));
+    JS_SetPropertyStr(ctx, made, "gap", JS_NewInt32(ctx, font->gap));
+    if (family == DTR_FONT_FAMILY_MAVEE_MONO) {
+        JS_SetPropertyStr(ctx, made, "width", JS_NewInt32(ctx, font->advance[0][0] - font->gap));
+    }
+    if (font->has_italic) {
+        JSValue italic = JS_NewObject(ctx);
+
+        JS_SetPropertyStr(ctx, italic, "right", JS_NewInt32(ctx, font->upright));
+        JS_SetPropertyStr(ctx, italic, "left", JS_NewInt32(ctx, font->back));
+        JS_SetPropertyStr(ctx, made, "italic", italic);
+    }
+    JS_SetPropertyStr(ctx, made, "letters", prv_font_letters(ctx, font, 0));
+    if (font->has_bold) {
+        JS_SetPropertyStr(ctx, made, "bold", prv_font_letters(ctx, font, 1));
+    }
+    DTR_FREE(font);
+    return made;
+}
+
 // dev.loadMap(path, slot?) — replace the map in a slot (the first) with the project file,
 // as it changed on disk
 static JSValue js_dev_load_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1665,6 +1744,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadSheet", 1, js_dev_load_sheet),
     JS_CFUNC_DEF("loadFonts", 1, js_dev_load_fonts),
     JS_CFUNC_DEF("setFont", 2, js_dev_set_font),
+    JS_CFUNC_DEF("builtInFont", 2, js_dev_built_in_font),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("saveMap", 3, js_dev_save_map),

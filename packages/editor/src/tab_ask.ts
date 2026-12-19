@@ -117,18 +117,14 @@ export function dropTabAsk(): void {
     if (open && !('draw' in open) && !('form' in open && open.form.numeric)) endAsk();
 }
 
-/**
- * Ask for a name, as the button `go` says; `run` does it and says what stopped
- * it, or ''.
- */
+/** Ask for a name; `run` gives it to what is named and says what stopped it, or ''. */
 export function askName(
     title: string,
     name: string,
     max: number,
     run: (name: string) => string,
-    go = 'RENAME',
 ): void {
-    openAsk({ form: { title, go, name, max, note: '', error: '', start: true, run } });
+    openAsk({ form: { title, go: 'RENAME', name, max, note: '', error: '', start: true, run } });
 }
 
 /**

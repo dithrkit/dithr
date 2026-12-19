@@ -47,8 +47,8 @@
   is described in [Fonts](docs/cart-format.md#fonts).
 - **The FONT tab** of the editor draws them, letter by letter: with a width that is
   dragged, or the same for every letter, a bold of its own, an italic made from the
-  regular letters, and any text to try it on. The game that plays shows each change
-  at once. See [Fonts](docs/editor.md#fonts).
+  regular letters, and any text to try it on. A font starts empty, or as a copy of
+  one of dithr's own. The game that plays shows each change at once. See [Fonts](docs/editor.md#fonts).
 - `sys.limit` knows `"max_fonts"` and `"max_font_size"`.
 
 ### Changed

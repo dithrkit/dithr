@@ -475,6 +475,58 @@ static void test_font_draws_as_the_built_in(void)
     DTR_PASS();
 }
 
+// A copy of each of dithr's own fonts draws as the font does, in every style it has
+static void test_font_copy(void)
+{
+    static dtr_cart_font_t copy;
+    dtr_graphics_t        *own    = dtr_gfx_create(SCR_W, SCR_H);
+    dtr_graphics_t        *cart   = dtr_gfx_create(SCR_W, SCR_H);
+    int32_t                copies = 0;
+
+    DTR_ASSERT(own != NULL && cart != NULL);
+    for (int32_t family = 0; family < DTR_FONT_FAMILY_COUNT; ++family) {
+        for (int32_t size = 0; size < DTR_FONT_SIZE_COUNT; ++size) {
+            bool styled = dtr_gfx_font_has_styles((dtr_font_size_t)size);
+
+            if (!dtr_gfx_font_copy((dtr_font_family_t)family, (dtr_font_size_t)size, &copy)) {
+                DTR_ASSERT(
+                    !dtr_gfx_font_family_has((dtr_font_family_t)family, (dtr_font_size_t)size));
+                continue;
+            }
+            ++copies;
+            DTR_ASSERT_EQ_INT(copy.name[0], '\0');
+            DTR_ASSERT(copy.has_bold == styled && copy.has_italic == styled);
+            snprintf(copy.name, sizeof(copy.name), "copy");
+            DTR_ASSERT(dtr_gfx_set_fonts(cart, &copy, 1));
+            dtr_gfx_font_size(own, (dtr_font_size_t)size);
+            DTR_ASSERT(dtr_gfx_font_family(own, (dtr_font_family_t)family));
+            for (uint8_t style = 0; style < (styled ? 4 : 1); ++style) {
+                dtr_gfx_font_style(own, style);
+                DTR_ASSERT(dtr_gfx_cart_font(cart, dtr_gfx_find_font(cart, "copy"), style));
+                for (int32_t chr = DTR_CART_FONT_FIRST;
+                     chr < DTR_CART_FONT_FIRST + DTR_CART_FONT_COUNT;
+                     chr += 5) {
+                    char text[6] = "";
+
+                    for (int32_t idx = 0;
+                         idx < 5 && chr + idx < DTR_CART_FONT_FIRST + DTR_CART_FONT_COUNT;
+                         ++idx) {
+                        text[idx] = (char)(chr + idx);
+                    }
+                    prv_compare(own, cart, text);
+                }
+            }
+        }
+    }
+    // mavee has no xs
+    DTR_ASSERT_EQ_INT(copies, 9);
+    DTR_ASSERT(!dtr_gfx_font_copy(DTR_FONT_FAMILY_COUNT, DTR_FONT_SIZE_SM, &copy));
+    DTR_ASSERT(!dtr_gfx_font_copy(DTR_FONT_FAMILY_MAVEE, DTR_FONT_SIZE_COUNT, &copy));
+    dtr_gfx_destroy(cart);
+    dtr_gfx_destroy(own);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // The fonts of a screen
 // ------------------------------------------------------------------
@@ -598,6 +650,7 @@ int main(void)
     DTR_RUN_TEST(test_font_italic);
     DTR_RUN_TEST(test_font_reject);
     DTR_RUN_TEST(test_font_draws_as_the_built_in);
+    DTR_RUN_TEST(test_font_copy);
     DTR_RUN_TEST(test_font_set);
     DTR_RUN_TEST(test_font_replace);
     DTR_TEST_END();
