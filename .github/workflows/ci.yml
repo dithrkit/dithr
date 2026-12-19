@@ -233,7 +233,7 @@ jobs:
 
             - name: Test
               working-directory: ${{ matrix.build-dir }}
-              run: ctest --output-on-failure --timeout 300
+              run: ctest --output-on-failure --timeout 300 --parallel "$(getconf _NPROCESSORS_ONLN)"
               env:
                   LSAN_OPTIONS: ${{ matrix.name == 'GCC ASan/UBSan' && format('suppressions={0}/tests/lsan_suppressions.txt', github.workspace) || '' }}
 

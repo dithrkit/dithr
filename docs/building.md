@@ -342,7 +342,7 @@ cmake --preset debug -DDTR_FB_WIDTH=128 -DDTR_FB_HEIGHT=128 -DDTR_WINDOW_SCALE=4
 | `test_dev_msg`          | Test exe       | Console panel message parser and log tests                                                                                     |
 | `test_dev_watch`        | Test exe       | Project file watcher tests                                                                                                     |
 | `test_editor_js`        | Test exe       | Editor JS tests (QuickJS + host file paths)                                                                                    |
-| `test_editor_ui`        | Test exe       | Drives the real editor with scripted keys and mouse; built only when the editor's `npm ci` has run (see [Testing](testing.md)) |
+| `test_editor_ui`        | 4 test exes    | Drives the real editor with scripted keys and mouse; built only when the editor's `npm ci` has run (see [Testing](testing.md)) |
 
 `dithr_core_test` is marked `EXCLUDE_FROM_ALL` — it is only built when a test
 target depends on it. Because SDL is linked PRIVATE, test binaries that only
