@@ -895,6 +895,51 @@ static void test_input_axis(void)
     DTR_PASS();
 }
 
+// A stick presses its action past the binding's threshold, 0.5 for one that gives none
+static void test_input_axis_threshold(void)
+{
+    static const struct {
+        const char *threshold;
+        float       below;
+        float       above;
+    } cases[] = {
+        {"", 0.45f, 0.55f},
+        {", threshold: undefined", 0.45f, 0.55f},
+        {", threshold: 'far'", 0.45f, 0.55f},
+        {", threshold: Symbol()", 0.45f, 0.55f},
+        {", threshold: 0.8", 0.75f, 0.85f},
+        {", threshold: 0", 0.0f, 0.05f},
+    };
+    test_ctx_t *tc = prv_setup();
+    char        code[128];
+
+    prv_register(tc, dtr_input_api_register);
+    prv_register(tc, dtr_pad_api_register);
+    tc->con.gamepads->pads[0].connected = true;
+    for (size_t idx = 0; idx < sizeof(cases) / sizeof(cases[0]); ++idx) {
+        float *axis = &tc->con.gamepads->pads[0].axes[DTR_PAD_AXIS_LX];
+
+        snprintf(code,
+                 sizeof(code),
+                 "input.map('move', [{type: input.PAD_AXIS, code: pad.LX%s}])",
+                 cases[idx].threshold);
+        prv_eval_void(tc, code);
+        *axis = -cases[idx].below;
+        dtr_input_update(
+            tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
+        DTR_ASSERT(!prv_eval_bool(tc, "input.btn('move')"));
+        DTR_ASSERT_NEAR(prv_eval_f64(tc, "input.axis('move')"), 0.0, 0.001);
+        *axis = -cases[idx].above;
+        dtr_input_update(
+            tc->con.input, tc->con.keys, tc->con.gamepads, tc->con.mouse, tc->con.touch);
+        DTR_ASSERT(prv_eval_bool(tc, "input.btn('move')"));
+        DTR_ASSERT_NEAR(prv_eval_f64(tc, "input.axis('move')"), -cases[idx].above, 0.001);
+    }
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_input_clear(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2249,6 +2294,9 @@ static void test_synth_env_played(void)
         "low(4, 26, 64, 153, 51)", // faster: the note is past its end
         "low(32, 255, 0, 255, 0)", // slower again, with a slow attack
     };
+    static const char *const SHORT_CALLS[] = {
+        "synth.playNote(49, 0)", "synth.playNote(49, 0, 5)", "synth.playNote(49, 0, 5, 0)"};
+    static int16_t s_short[NOTE];
     static int16_t s_pcm[2 * NOTE];
     test_ctx_t    *tc;
     int16_t        last;
@@ -2298,6 +2346,16 @@ static void test_synth_env_played(void)
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE);
     DTR_ASSERT(prv_peak(s_pcm, NOTE / 10) < LOUD / 5);
     DTR_ASSERT(prv_peak(s_pcm + NOTE * 8 / 10, NOTE / 10) > LOUD);
+
+    // With only a pitch and a waveform it is as loud as with a volume of 5, for a speed of 8
+    prv_eval_void(tc, "synth.playNote(49, 0, 5, 0, 8)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE) > LOUD / 2);
+    for (size_t idx = 0; idx < sizeof(SHORT_CALLS) / sizeof(SHORT_CALLS[0]); ++idx) {
+        prv_eval_void(tc, SHORT_CALLS[idx]);
+        dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_short, NOTE);
+        DTR_ASSERT(memcmp(s_short, s_pcm, sizeof(s_short)) == 0);
+    }
 
     prv_release_synth(tc);
     dtr_audio_destroy(tc->con.audio);
@@ -3602,6 +3660,7 @@ int main(void)
     DTR_RUN_TEST(test_input_map_btn);
     DTR_RUN_TEST(test_input_btnp);
     DTR_RUN_TEST(test_input_axis);
+    DTR_RUN_TEST(test_input_axis_threshold);
     DTR_RUN_TEST(test_input_clear);
     DTR_RUN_TEST(test_input_no_args);
 

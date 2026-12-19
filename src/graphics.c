@@ -156,6 +156,8 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->fill_pattern = 0;
     gfx->camera_x     = 0;
     gfx->camera_y     = 0;
+    gfx->follow_x     = 0.0;
+    gfx->follow_y     = 0.0;
     gfx->clip_x       = 0;
     gfx->clip_y       = 0;
     gfx->clip_w       = gfx->width;

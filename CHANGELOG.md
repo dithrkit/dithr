@@ -91,6 +91,12 @@
   dropped when you clicked the pop-up's button without pressing Enter first.
 - A sound with an envelope, set with `synth.set`, could click between two notes, where
   its release was too long to fit after its decay, and when it was changed as it played.
+- `cam.follow` stopped up to 9 pixels short of its target at the default speed, and
+  further at a slower one. It now gets there, and moves smoothly on the way.
+- An action bound to a stick with `input.map` was never pressed if its binding had no
+  `threshold`. It is now pressed past 0.5.
+- `synth.playNote` played nothing without a `volume` and an `effect`, which can be left
+  out.
 
 ### Removed
 
