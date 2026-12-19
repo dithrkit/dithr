@@ -348,8 +348,8 @@ out.
   not pop the game out into a second window.
 - **A particle editor.** It needs a particle asset file, a way to spawn a saved
   effect by name, and sprite particles, which the particle system does not have.
-- **Fonts as cart files, and a FONT tab** to make them in. They come after
-  dithr's own font family and variable width, which are planned: see "Fonts" in
+- **Fonts as cart files, and a FONT tab** to make them in. They come
+  after dithr's own fonts, `mavee mono` and `mavee`, which are built: see "Fonts" in
   `docs/editor-redesign-design.md`. TrueType fonts are not planned, because
   smooth edges do not fit a fixed colour palette.
 - **A fixed scale for expand mode.** The cart chooses how many physical pixels
@@ -357,9 +357,9 @@ out.
   scale grows with the window, and the screen grows to at most twice the cart's
   size on each side. It would suit interfaces laid out with `ui.layout`.
 - **A Pico-8 asset converter.** `dithrkit import-p8` made a project from a
-  text-format cartridge's sprites, flags, map, sounds and music. Version 0.12
-  had it. It was removed while dithr's own formats are still changing, and would
-  need reworking before 1.0.
+  text-format cartridge's sprites, flags, map, sounds and music. Only the test
+  version 0.12.0-rc.1 had it. It was removed while dithr's own formats are still
+  changing, and would need reworking before 1.0.
 - **PNG cartridge images.** A cart stored inside a picture of its label.
 - **A standalone app** that needs no Node. It requires stripping TypeScript
   types and bundling inside the engine.
