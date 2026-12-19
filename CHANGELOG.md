@@ -43,8 +43,8 @@
   and `sprites.sheetH` matter only for a sheet on one line. Files from earlier
   versions load as before, and the editor writes the new layout when it next
   saves them. **Earlier versions of dithr can't read the new layout**: they run
-  such a cart with no sprites or flags. `dithrkit import-p8` writes it too, and
-  `gfx.sheetLoad` and `gfx.flagsLoad` read it.
+  such a cart with no sprites or flags. `gfx.sheetLoad` and `gfx.flagsLoad`
+  read it.
 
 - The built-in font is dithr's own, `mavee`, at every size. Text at `sm`, `md`,
   `lg` and `xl` looks different, and takes the same room as before. These sizes
@@ -488,6 +488,12 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   notes were never heard. A sound whose loop starts at note 0 plays as before.
   To keep the old sound of one whose loop starts later, remove the notes before
   the loop, so that it starts at note 0.
+
+### Removed
+
+- **Breaking:** `dithrkit import-p8`, which made a project from a PICO-8
+  cartridge. Projects it made are ordinary ones and work as before. It may come
+  back, reworked, before 1.0.
 
 ### Fixed
 

@@ -316,10 +316,6 @@ A page that takes a visitor's own cart is deferred (see below).
   the other systems' player from the npm registry (checked against the
   registry's integrity hash, then cached) and writes one archive per system, so
   executable permissions survive. See `docs/cli.md`.
-- **A Pico-8 asset converter.** `dithrkit import-p8 game.p8` makes a new project
-  from a text-format cartridge: its colours, sprites, flags, map, sound effects
-  and music. The Lua code is kept as a text file to port by hand. Picture
-  cartridges (`.p8.png`) are not read. See `docs/cli.md`.
 
 ## The editor redesign
 
@@ -360,6 +356,10 @@ out.
   a game pixel takes, and a larger window shows more of the game. Today the
   scale grows with the window, and the screen grows to at most twice the cart's
   size on each side. It would suit interfaces laid out with `ui.layout`.
+- **A Pico-8 asset converter.** `dithrkit import-p8` made a project from a
+  text-format cartridge's sprites, flags, map, sounds and music. Version 0.12
+  had it. It was removed while dithr's own formats are still changing, and would
+  need reworking before 1.0.
 - **PNG cartridge images.** A cart stored inside a picture of its label.
 - **A standalone app** that needs no Node. It requires stripping TypeScript
   types and bundling inside the engine.
