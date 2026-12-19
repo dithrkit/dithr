@@ -100,7 +100,8 @@ change to the host, for the dev runtime only (section 2).
 
 **After phase 1.** This list was made again on 2026-12-18 from every board and
 note of the wireframes, as the first one had left out work that was agreed.
-Each item is drawn there, and none is designed in detail here.
+Each item is drawn there, and none is designed in detail here. Fonts, and side
+panes that can be dragged, were added later the same day and are not drawn.
 
 First, in this order:
 
@@ -131,6 +132,12 @@ cart sounds, so they are better done before a release than after it.
     - The panel: PROBLEMS for sprites, maps, sounds and music; USES;
       PERFORMANCE, with the frame's time on the GAME tab's bar; what each page
       lists, chosen from a menu; and a count of errors on CONSOLE.
+    - Side panes that can be dragged wider or narrower, each between a least
+      and a greatest width, so that a wide window gives room to more than the
+      canvas, the map or the text. Below 960×500 nothing changes: the screen is
+      scaled down, and nothing folds.
+- Fonts: a font family of dithr's own, in place of the X11 one. The steps are
+  in "Fonts" below. _Cart._
 - Code
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
@@ -161,6 +168,47 @@ cart sounds, so they are better done before a release than after it.
 
 A pane whose feature does not exist yet is left out of phase 1. It is not
 drawn empty.
+
+### Fonts
+
+`xs` is dithr's own font. `sm`, `md`, `lg` and `xl` are letters from the X11
+misc-fixed fonts. They are public domain and compiled into the engine from
+`src/font.h`, so no system font is used and text is the same on every platform.
+They are replaced to give dithr a look of its own, not for their licence.
+
+In this order, each step a pull request or more:
+
+1. **The groundwork.** Each font gets a source file in BDF, a plain-text format
+   for bitmap fonts that font editors open, and a script in `tools/` writes
+   `src/font.h` from them. The source has a width for every glyph from the
+   start, for step 4. `gfx.font(size, family, style)` takes a family, the
+   argument that is reserved today, and a style: bold, italic or both. Styles
+   are made from the plain letters: bold draws each twice, a pixel apart, and
+   italic slants the rows.
+2. **The new family in `sm`, `md` and `lg`**, offered as a code font in the
+   settings. Its cells are those of today, 6×9, 8×13 and 9×15, so no layout
+   changes. The look to aim for is the chunky 8×8 letter of the 8-bit home
+   computers, with strokes two pixels wide. A cell of 6×9 has little room for
+   them, so `sm` may need thinner ones. The letters are drawn from scratch, and
+   not traced from those computers' fonts.
+3. **The switch.** `xl` (10×20) is drawn too, the new family becomes the
+   default, and the X11 letters go. They stay until then, so that every size
+   works throughout. Text in a cart that uses these sizes looks different but
+   takes the same room.
+4. **Variable width, for games.** `gfx.print`, `gfx.textWidth` and the wrapping
+   of text use each glyph's width. The code editor stays fixed-width, as it
+   counts columns, and so does the editor's interface.
+5. **Later: a FONT tab**, with fonts as cart files. An author makes a font
+   there, or changes a copy of a built-in one. Until then the built-in fonts
+   are all there is besides a font on the sprite sheet, and they cannot be
+   edited. Bold and italic are drawn by hand if the ones made from the plain
+   letters are not good enough.
+
+Every font has the 95 ASCII characters it has today. TrueType stays out: see
+"Deferred" in [the roadmap](roadmap.md).
+
+Still to settle, before step 2: the look, from pictures of a few letters, and
+the family's name.
 
 ## 2. Screen size and scale
 
@@ -507,6 +555,12 @@ Settled with those three, when the owner approved that change:
 - Renaming or moving a file that `cart.json` names changes `cart.json` too.
 - The SEARCH tab is built next, before Sprites; files and folders are
   step 13.
+
+Agreed later on 2026-12-18:
+
+7. **dithr draws its own fonts**, in `sm`, `md` and `lg` first, with a family
+   and a style in the API, and with room left for variable width. Editing
+   fonts waits for a FONT tab of its own; it is not added to Sprites.
 
 Settled earlier, while the wireframes were drawn: the 960×500 screen with
 nothing folding below it, the fractional scale below 2× as a first try, and
