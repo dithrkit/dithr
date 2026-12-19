@@ -223,14 +223,6 @@ export const st = {
     // token cache (per-line tokenization results)
     _tokenCache: [] as any[], // [{src, inBlock, toks}] per line, made when a line is shown
 
-    // autocomplete state
-    acActive: false, // completion menu visible
-    acItems: [] as string[], // completion candidates (strings)
-    acIdx: 0, // selected item index
-    acPrefix: '', // prefix being completed
-    acX: 0, // screen X of popup
-    acY: 0, // screen Y of popup
-
     invalidateCaches() {
         this._bufVersion++;
     },

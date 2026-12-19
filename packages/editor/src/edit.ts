@@ -2,7 +2,7 @@
 
 import { st } from './state.js';
 import { command } from './commands.js';
-import { LINE_H, CODE_CW, TAB } from './config.js';
+import { TAB } from './config.js';
 import { codeShell, editRows } from './layout.js';
 import {
     codeCellUnderPointer,
@@ -29,40 +29,11 @@ import {
     switchToFile,
     requestClose,
 } from './buffer.js';
+import { askNames, updateList } from './complete_list.js';
 import { focusFiles } from './files_pane.js';
 import { openSearch, searchOn, stepSearch } from './search_pane.js';
 import { foldSide } from './side.js';
 import { askLine } from './goto.js';
-
-// ─── Autocomplete word cache ─────────────────────────────────────────────────
-let acWordCacheVersion = -1;
-let acWordCache: any[] = []; // sorted unique words from the entire buffer
-
-function rebuildWordCache() {
-    if (acWordCacheVersion === st._bufVersion) return;
-    acWordCacheVersion = st._bufVersion;
-    const seen: Record<string, boolean> = {};
-    const words: string[] = [];
-    for (let i = 0; i < st.buf.length; i++) {
-        const ln = st.buf[i];
-        let j = 0;
-        while (j < ln.length) {
-            if (isWordChar(ln[j])) {
-                const ws = j;
-                while (j < ln.length && isWordChar(ln[j])) j++;
-                const w = ln.slice(ws, j);
-                if (w.length > 1 && !seen[w]) {
-                    seen[w] = true;
-                    words.push(w);
-                }
-            } else {
-                j++;
-            }
-        }
-    }
-    words.sort();
-    acWordCache = words;
-}
 
 // The word or line that a double or triple click selected; a drag grows the
 // selection from it.
@@ -90,14 +61,6 @@ export function scrollCode(): void {
         content: st.buf.length,
         step: 3,
     }).pos;
-}
-
-/** Where the caret was, and in what, when the completions opened: they close when that changes. */
-let acAt = '';
-
-/** The file, the caret and the text of its line. */
-function caretAt(): string {
-    return [st.fname, st.cy, st.cx, st.buf[st.cy]].join('\n');
 }
 
 /** The chords of the left column, with Mod held: its panes, and folding it. True when one was pressed. */
@@ -129,35 +92,8 @@ export function updateEdit() {
         return;
     }
 
-    // ── Autocomplete popup handling ──
-    if (st.acActive && caretAt() !== acAt) st.acActive = false;
-    if (st.acActive) {
-        if (key.btnp(key.ESCAPE)) {
-            st.acActive = false;
-            return;
-        }
-        if (key.btnr(key.UP)) {
-            st.acIdx = (st.acIdx - 1 + st.acItems.length) % st.acItems.length;
-            return;
-        }
-        if (key.btnr(key.DOWN)) {
-            st.acIdx = (st.acIdx + 1) % st.acItems.length;
-            return;
-        }
-        if (key.btnp(key.ENTER) || key.btnp(key.TAB)) {
-            // Accept completion
-            const word = st.acItems[st.acIdx];
-            const suffix = word.slice(st.acPrefix.length);
-            pushUndo();
-            st.buf[st.cy] = st.buf[st.cy].slice(0, st.cx) + suffix + st.buf[st.cy].slice(st.cx);
-            st.cx += suffix.length;
-            st.dirty = true;
-            st.acActive = false;
-            ensureVisible();
-            resetBlink();
-            return;
-        }
-    }
+    // The list of names, while it is open
+    if (updateList()) return;
 
     // ── Undo, redo and save from the top bar ──
     if (command('undo')) {
@@ -286,33 +222,7 @@ export function updateEdit() {
             return;
         }
         if (key.btnp(key.SPACE)) {
-            // Autocomplete: find cached words matching prefix at cursor
-            const line = st.buf[st.cy];
-            const end = st.cx;
-            let start = end;
-            while (start > 0 && isWordChar(line[start - 1])) start--;
-            const prefix = line.slice(start, end);
-            if (prefix.length > 0) {
-                rebuildWordCache();
-                const items = [];
-                for (let i = 0; i < acWordCache.length; i++) {
-                    const w = acWordCache[i];
-                    if (w.length > prefix.length && w.slice(0, prefix.length) === prefix) {
-                        items.push(w);
-                        if (items.length >= 10) break;
-                    }
-                }
-                if (items.length > 0) {
-                    st.acActive = true;
-                    acAt = caretAt();
-                    st.acItems = items;
-                    st.acIdx = 0;
-                    st.acPrefix = prefix;
-                    const { edit, text } = codeShell();
-                    st.acX = text.x + (st.cx - st.ox) * CODE_CW;
-                    st.acY = edit.y + (st.cy - st.oy) * LINE_H + LINE_H;
-                }
-            }
+            askNames();
             return;
         }
         if (shift && key.btnp(key.K)) {

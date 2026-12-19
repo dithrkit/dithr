@@ -142,6 +142,13 @@ export function wordBoundaryLeft(line: string, col: number) {
     return c;
 }
 
+/** The column where the word at a column of a line ends. */
+export function wordEnd(line: string, col: number): number {
+    let end = col;
+    while (end < line.length && isWordChar(line[end])) end++;
+    return end;
+}
+
 export function wordBoundaryRight(line: string, col: number) {
     let c = col;
     if (c >= line.length) return line.length;

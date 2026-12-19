@@ -129,8 +129,19 @@ opens a second field for the new text, and the list shows what each line
 becomes before you change anything. A replacement is an edit like any other:
 undo takes it back, and SAVE ALL writes it.
 
-Ctrl+Space completes a name, Ctrl+G goes to a line, and Ctrl+B hides the
-column at the left.
+Ctrl+G goes to a line, and Ctrl+B hides the column at the left.
+
+![What gfx has that starts with s, with the arguments of each](editor/complete.png)
+
+Type `gfx.`, or a dot after any other part of dithr's API, and a list shows what
+it has. Beside a function are its arguments, with a `?` after one that you can
+leave out, and the foot of the list shows every way to call the one chosen. Type
+on to make the list shorter, choose with Up and Down, and take a name with Enter,
+Tab or a click.
+
+Ctrl+Space lists the names that go on from what you have typed, from every file
+of the project, with the file each is in. It opens the list for the API too, as in
+a file that has a `map` or a `key` of its own, where a dot alone does not.
 
 ![An error in the code, with its message](editor-redesign/code-errors.png)
 
