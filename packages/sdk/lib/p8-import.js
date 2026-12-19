@@ -25,6 +25,7 @@ const SECTION_NAMES = new Set([
 
 const SHEET_SIZE = 128;
 const SPRITE_FLAG_COUNT = 1024; // the flags file holds one byte per sprite of the default build
+const FLAGS_A_LINE = 16; // on each line of it, as the editor saves it
 const MAP_WIDTH = 128;
 const MAP_HEIGHT = 64;
 const SFX_SLOTS = 64;
@@ -107,6 +108,15 @@ class Notes {
 }
 
 const hex2 = (value) => value.toString(16).padStart(2, "0");
+
+/** Bytes as the editor writes a .hex file: two digits each, `cols` of them on a line. */
+function hexLines(bytes, cols) {
+    const lines = [];
+    for (let at = 0; at < bytes.length; at += cols) {
+        lines.push(`${Array.from(bytes.slice(at, at + cols), hex2).join("")}\n`);
+    }
+    return lines.join("");
+}
 
 /** The 128x128 sheet as one nibble per pixel. */
 function readGfx(lines, notes) {
@@ -391,9 +401,10 @@ function convertP8(text) {
     const mapBytes = readMap(sections.get("map") ?? [], pixels, notes);
     const sfxSrc = readSfx(sections.get("sfx") ?? [], notes);
 
-    const sheet = Array.from(pixels, hex2).join("");
-    const flagText = Array.from({ length: SPRITE_FLAG_COUNT }, (_, n) => hex2(flags[n] ?? 0)).join(
-        "",
+    const sheet = hexLines(pixels, SHEET_SIZE);
+    const flagText = hexLines(
+        Array.from({ length: SPRITE_FLAG_COUNT }, (_, n) => flags[n] ?? 0),
+        FLAGS_A_LINE,
     );
 
     // The editor's tile numbers are sprite + 1, with 0 for an empty cell. PICO-8 never draws

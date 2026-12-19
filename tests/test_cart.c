@@ -52,6 +52,8 @@ static void test_cart_defaults(void)
     assert(cart->timing.fps == CONSOLE_FPS);
     assert(cart->audio.channels == CONSOLE_AUDIO_CHANNELS);
     assert(cart->sprites.tile_w == CONSOLE_TILE_W);
+    assert(cart->sprites.sheet_w == 128);
+    assert(cart->sprites.sheet_h == 128);
     assert(strcmp(cart->meta.title, "Untitled") == 0);
     assert(cart->meta.version[0] == '\0');
     dtr_cart_destroy(cart);

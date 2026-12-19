@@ -36,13 +36,24 @@
 
 ### Changed
 
+- `sprites.hex` has a line for each row of pixels, and `flags.hex` has 16
+  sprites to a line. Both were one long line, so git showed any edit as a change
+  to the whole file; now it shows the rows that changed, and can merge edits to
+  different rows. The lines also give the sheet its size, so `sprites.sheetW`
+  and `sprites.sheetH` matter only for a sheet on one line. Files from earlier
+  versions load as before, and the editor writes the new layout when it next
+  saves them. **Earlier versions of dithr can't read the new layout**: they run
+  such a cart with no sprites or flags. `dithrkit import-p8` writes it too, and
+  `gfx.sheetLoad` and `gfx.flagsLoad` read it.
+
 - The built-in font is dithr's own, `mavee`, at every size. Text at `sm`, `md`,
   `lg` and `xl` looks different, and takes the same room as before. These sizes
   were letters from the X11 misc-fixed fonts. `xs`, the default for games, is
   unchanged.
 
 - **The editor is redesigned.** Every tab has a new layout on a larger screen,
-  and the game has a tab of its own. Your project's files keep their formats.
+  and the game has a tab of its own. Your project's files keep their formats,
+  apart from the line breaks in `.hex` files above.
   [The Editor](docs/editor.md) is a new guide to it, with a picture of each tab.
     - The game and the console leave the right-hand column. The game plays on
       the GAME tab, and the console is in a panel at the foot of any tab, beside

@@ -18,7 +18,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     dtr_graphics_t *gfx;
     uint8_t         before[CONSOLE_MAX_SPRITES];
 
-    if (size > ((size_t)CONSOLE_MAX_SPRITES * 2u) + 16u) {
+    if (size > ((size_t)CONSOLE_MAX_SPRITES * 3u) + 16u) {
         return 0;
     }
     gfx = dtr_gfx_create(16, 16);

@@ -3124,6 +3124,95 @@ static void test_gfx_load_sheet_hex_uppercase(void)
     DTR_PASS();
 }
 
+/*
+ * A line for each row of pixels: the lines give the sheet's size, whatever size the caller
+ * has for a sheet on one line
+ */
+static void test_gfx_load_sheet_hex_rows(void)
+{
+    static const char ROWS[] = "00010203\n04050607\n";
+    static const char CRLF[] = "0a0b\r\n0c0d\r\n0e0F\r\n";
+    dtr_graphics_t   *gfx    = dtr_gfx_create(TW, TH);
+
+    DTR_ASSERT(dtr_gfx_load_sheet_hex(gfx, ROWS, sizeof(ROWS) - 1, 128, 128, 2, 2));
+    DTR_ASSERT_EQ_INT(gfx->sheet.width, 4);
+    DTR_ASSERT_EQ_INT(gfx->sheet.height, 2);
+    DTR_ASSERT_EQ_INT(gfx->sheet.cols, 2);
+    DTR_ASSERT_EQ_INT(gfx->sheet.count, 2);
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->sheet.pixels[idx], idx);
+    }
+
+    // Without the last newline, and with the line ends of Windows
+    DTR_ASSERT(dtr_gfx_load_sheet_hex(gfx, ROWS, sizeof(ROWS) - 2, 4, 2, 2, 2));
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[7], 7);
+    DTR_ASSERT(dtr_gfx_load_sheet_hex(gfx, CRLF, sizeof(CRLF) - 1, 0, 0, 1, 1));
+    DTR_ASSERT_EQ_INT(gfx->sheet.width, 2);
+    DTR_ASSERT_EQ_INT(gfx->sheet.height, 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[0], 0x0a);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[2], 0x0c);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[5], 0x0f);
+
+    // A sheet that was always of an odd height, which cart.json gives, still loads
+    DTR_ASSERT(dtr_gfx_load_sheet_hex(gfx, CRLF, sizeof(CRLF) - 1, 2, 3, 2, 2));
+    DTR_ASSERT_EQ_INT(gfx->sheet.height, 3);
+    DTR_ASSERT_EQ_INT(gfx->sheet.rows, 1);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Text that is not whole rows of one length changes nothing
+static void test_gfx_load_sheet_hex_bad_rows(void)
+{
+    static const char *const BAD[] = {
+        "",
+        "\n",
+        "\n00010203\n04050607", // a line with nothing on it
+        "00010203\n\n04050607",
+        "00010203\n0405\n",           // the last cut short
+        "0001\n02030405\n",           // ... or longer
+        "00010203\n0405\n06070809\n", // one in the middle cut short
+        "000\n102\n",                 // half a pixel
+        "0001 \n0203",                // whitespace before the end of the text
+        "0001\r0203",
+        "0001\n02\r03",
+        "0001\n02g3",
+    };
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint8_t        *pixels;
+    char           *wide;
+    size_t          digits;
+
+    DTR_ASSERT(dtr_gfx_load_sheet_hex(gfx, "0102", 4, 2, 1, 1, 1));
+    pixels = gfx->sheet.pixels;
+    for (size_t idx = 0; idx < sizeof(BAD) / sizeof(BAD[0]); ++idx) {
+        DTR_ASSERT(!dtr_gfx_load_sheet_hex(gfx, BAD[idx], strlen(BAD[idx]), 4, 2, 1, 1));
+    }
+    // Tiles of no size
+    DTR_ASSERT(!dtr_gfx_load_sheet_hex(gfx, "0001\n0203", 9, 2, 2, 0, 1));
+
+    // Not whole tiles high, as with a row lost in a merge, unless that is the height given
+    DTR_ASSERT(!dtr_gfx_load_sheet_hex(gfx, "0001\n0203\n0405", 14, 2, 4, 2, 2));
+    DTR_ASSERT(!dtr_gfx_load_sheet_hex(gfx, "0001\n0203\n0405\n0607\n0809", 24, 2, 4, 2, 2));
+
+    // Rows wider than a sheet can be
+    digits = ((size_t)DTR_SHEET_MAX_DIM + 1) * 2;
+    wide   = DTR_MALLOC(digits * 2 + 1);
+    DTR_ASSERT(wide != NULL);
+    memset(wide, '0', digits * 2 + 1);
+    wide[digits] = '\n';
+    DTR_ASSERT(!dtr_gfx_load_sheet_hex(gfx, wide, digits * 2 + 1, 2, 1, 1, 1));
+    DTR_FREE(wide);
+
+    DTR_ASSERT(gfx->sheet.pixels == pixels);
+    DTR_ASSERT_EQ_INT(gfx->sheet.width, 2);
+    DTR_ASSERT_EQ_INT(gfx->sheet.pixels[1], 2);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_gfx_load_sheet_hex_trailing_whitespace(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -3210,6 +3299,34 @@ static void test_gfx_load_flags_hex_trailing_newline(void)
     ret = dtr_gfx_load_flags_hex(gfx, hex, CONSOLE_MAX_SPRITES * 2 + 1);
     DTR_ASSERT(ret);
     DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0xFF);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// The flags on lines, as the editor saves them: 16 to a line
+static void test_gfx_load_flags_hex_lines(void)
+{
+    static char     hex[CONSOLE_MAX_SPRITES * 3 + 1];
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    size_t          len = 0;
+
+    for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
+        (void)snprintf(&hex[len], 3, "%02x", (unsigned)(idx * 7) & 0xffu);
+        len += 2;
+        if (idx % 16 == 15) {
+            hex[len++] = '\n';
+        }
+    }
+    DTR_ASSERT(dtr_gfx_load_flags_hex(gfx, hex, len));
+    for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->sheet.flags[idx], (idx * 7) & 0xff);
+    }
+
+    // A line gone, as a bad merge leaves it, changes nothing
+    memset(&hex[0], 'f', 32);
+    DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, hex, len - 33));
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 7);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -4696,9 +4813,12 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_load_sheet_hex_null);
     DTR_RUN_TEST(test_gfx_load_sheet_hex_uppercase);
     DTR_RUN_TEST(test_gfx_load_sheet_hex_trailing_whitespace);
+    DTR_RUN_TEST(test_gfx_load_sheet_hex_rows);
+    DTR_RUN_TEST(test_gfx_load_sheet_hex_bad_rows);
     DTR_RUN_TEST(test_gfx_load_flags_hex_basic);
     DTR_RUN_TEST(test_gfx_load_flags_hex_bad_length);
     DTR_RUN_TEST(test_gfx_load_flags_hex_trailing_newline);
+    DTR_RUN_TEST(test_gfx_load_flags_hex_lines);
     DTR_RUN_TEST(test_gfx_spr_fill_pattern);
     DTR_RUN_TEST(test_gfx_spr_with_camera);
     DTR_RUN_TEST(test_gfx_spr_fast_path_clip);

@@ -221,10 +221,11 @@ function unnamedFiles(text: string): CartFile[] {
     return cartFilesIn(text).filter((file) => {
         if (file.at === null || file.named || isUnloaded(file.path)) return false;
         if (file.at.join('.') === 'sprites.sheet') {
-            // The editor's sheet is of the usual size when the cart has none. Named in a cart
-            // that gives another size, it would not load
+            // A sheet all on one line is of the size the cart gives: named in a cart that
+            // gives another, it would not load. One with a line for each row has its own
+            const oneLine = !readText(file.path)?.trim().includes('\n');
             const { sheetW = 128, sheetH = 128 } = JSON.parse(text).sprites ?? {};
-            if (sheetW !== gfx.sheetW() || sheetH !== gfx.sheetH()) return false;
+            if (oneLine && (sheetW !== gfx.sheetW() || sheetH !== gfx.sheetH())) return false;
         }
         return Boolean(readText(file.path)?.trim());
     });
@@ -460,8 +461,9 @@ function loadKind(kind: SaveKind, text: string, path: string): boolean {
         case 'palette':
             return loadPaletteText(text);
         case 'sheet':
-            // The engine reads a PNG sheet as it did at the start
-            return sheetIsHex() ? gfx.sheetLoad(text) : dev.loadSheet(files.sheet);
+            // The engine reads it as it did at the start: a PNG, or a .hex file, which is of the
+            // size cart.json gives when it is all on one line, whatever size the sheet is now
+            return dev.loadSheet(files.sheet);
         case 'flags':
             return gfx.flagsLoad(text);
         case 'map':
