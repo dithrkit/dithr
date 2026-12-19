@@ -476,12 +476,11 @@ numbers.
 `label` names a PNG in the project: the art on the cartridge that
 `dithrkit export --png` draws. Make it in any image program.
 
-- **Size:** 320×180 pixels fills the label, and so does any other picture of that
-  shape, such as 640×360 for finer detail, which is the most the label shows.
+- **Size:** 320×180 pixels fills the label. The most is 640×360, for finer detail.
   Another shape is drawn whole, as large as fits, with the card beside it.
 - **Colours:** any, not only the palette's. Clear parts show the card, which is
   nearly black.
-- **Kind:** any PNG up to 4096×4096 and 32 MiB that isn't interlaced.
+- **Kind:** any PNG up to 1 MiB that isn't interlaced.
 - **Place:** anywhere in the project but in a dot folder, `node_modules/` or
   `build/`. The path counts from `cart.json`, and is spelt exactly as the file is.
 - **Without one** the cartridge gets a drawn sunset, in colours its title picks.

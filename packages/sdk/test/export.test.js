@@ -95,6 +95,8 @@ test("export --png puts the picture cart.json names on the label", (t) => {
         "cart.json": JSON.stringify(cart),
         "art/label.png": encodePng(art.width, art.height, art.pixels),
         "art/fake.png": "GIF89a",
+        "art/wide.png": encodePng(641, 360, Buffer.alloc(641 * 360 * 4)),
+        "art/heavy.png": Buffer.alloc(1024 * 1024 + 1),
         "art/label": "a picture with no .png to its name",
         ".art/label.png": "in a dot folder",
     });
@@ -116,6 +118,8 @@ test("export --png puts the picture cart.json names on the label", (t) => {
         ["art/label", /ending in \.png/],
         ["nul\0.png", /ending in \.png/],
         ["art/fake.png", /Cannot use the label picture art\/fake\.png: it is not a PNG file/],
+        ["art/wide.png", /it is 641x360 pixels, and the most is 640x360/],
+        ["art/heavy.png", /over 1 MiB: it can be at most 640x360 pixels/],
         [7, /ending in \.png/],
     ]) {
         fs.rmSync(path.join(dir, "build"), { recursive: true, force: true });
@@ -125,7 +129,7 @@ test("export --png puts the picture cart.json names on the label", (t) => {
         assert.match(result.stderr, why);
         assert.ok(!fs.existsSync(path.join(dir, "build")));
         // A project that is shared holds it, whole or not; a game never does
-        if (label !== "art/fake.png") {
+        if (!/fake|wide|heavy/.test(label)) {
             result = runExport(dir, "--cart", "--source");
             assert.equal(result.status, 1);
             assert.match(result.stderr, why);

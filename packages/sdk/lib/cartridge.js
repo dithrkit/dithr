@@ -17,8 +17,9 @@ const SCALE = 2;
 
 // Where the label's art goes: the size of a screen, as a game has by default
 const ART = { x: 10, y: 40, w: 320, h: 180 };
-/** The largest label picture read, as a file in a cart may be */
-const MAX_LABEL_BYTES = 32 * 1024 * 1024;
+/** The largest label picture: as many pixels as the label shows, and a file with room for them */
+const MAX_LABEL = { width: ART.w * SCALE, height: ART.h * SCALE };
+const MAX_LABEL_BYTES = 1024 * 1024;
 
 const TEXT_X = 14;
 const TEXT_WIDTH = WIDTH - 2 * TEXT_X;
@@ -266,10 +267,13 @@ function readLabel(cartDir, cart) {
     if (label === null) return null;
     const file = path.resolve(cartDir, label);
     if (fs.statSync(file).size > MAX_LABEL_BYTES) {
-        throw new Error(`The label picture ${label} is over 32 MiB.`);
+        const size = `${MAX_LABEL.width}x${MAX_LABEL.height}`;
+        throw new Error(
+            `The label picture ${label} is over 1 MiB: it can be at most ${size} pixels.`,
+        );
     }
     try {
-        return decodePng(fs.readFileSync(file));
+        return decodePng(fs.readFileSync(file), MAX_LABEL);
     } catch (error) {
         throw new Error(`Cannot use the label picture ${label}: ${error.message}.`);
     }

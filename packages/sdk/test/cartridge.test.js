@@ -116,7 +116,13 @@ test("decodePng says why it can't read a file", () => {
     refuses(Buffer.from("GIF89a"), /not a PNG/);
     refuses(png(good).subarray(0, 60), /cut short/);
     refuses(png({ ...good, interlace: 1 }), /interlaced/);
-    refuses(png({ ...good, width: 5000 }), /5000x1, and the most is 4096x4096/);
+    const most = { width: 640, height: 360 };
+    for (const size of [
+        { width: 641, height: 1 },
+        { width: 1, height: 361 },
+    ]) {
+        assert.throws(() => decodePng(png({ ...good, ...size }), most), /the most is 640x360/);
+    }
     const broken = png(good);
     broken[20] ^= 1;
     refuses(broken, /damaged/);
@@ -154,7 +160,6 @@ test("a cart's own art fills the label, or fits in it whole", () => {
         [320, 180],
         [640, 360],
         [160, 90],
-        [1280, 720],
     ]) {
         const drawn = decodePng(drawCartridge({ title: "Game" }, halves(w, h)));
         assert.equal(pixel(drawn, 20, 80), "ff0000ff");
@@ -171,8 +176,8 @@ test("a cart's own art fills the label, or fits in it whole", () => {
     // Clear art shows the card, and any size at all is drawn
     const clear = { width: 1, height: 1, pixels: Buffer.alloc(4) };
     assert.equal(pixel(decodePng(drawCartridge({}, clear)), 340, 260), body);
-    drawCartridge({}, halves(4096, 1));
-    drawCartridge({}, halves(1, 4096));
+    drawCartridge({}, halves(640, 1));
+    drawCartridge({}, halves(1, 360));
 });
 
 test("a cartridge is one picture whatever the cart's title and author are", () => {

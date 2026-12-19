@@ -24,9 +24,6 @@ const FILTER_UP = 2;
 const FILTER_AVERAGE = 3;
 const FILTER_PAETH = 4;
 
-/** The most pixels a picture that is read may be wide or tall, as in the player */
-const MAX_SIDE = 4096;
-
 /** Whether a file starts as a PNG picture does. */
 function isPng(buf) {
     return buf.subarray(0, SIGNATURE.length).equals(SIGNATURE);
@@ -174,11 +171,12 @@ function unfilter(rows, rowBytes, height, step) {
  * sample keep their upper 8.
  *
  * @param {Buffer} buf  The whole file
+ * @param {{ width: number, height: number }} [most]  The largest picture to read
  * @returns {{ width: number, height: number, pixels: Buffer }}  Four bytes a pixel,
  *     as encodePng takes them
  * @throws {Error} Why it can't be read, to follow the file's name
  */
-function decodePng(buf) {
+function decodePng(buf, most = { width: Infinity, height: Infinity }) {
     if (!isPng(buf)) throw new Error("it is not a PNG file");
     const { header, colours, alpha, data } = readChunks(buf);
     if (!header || header.length !== 13) throw new Error("the file is damaged");
@@ -190,8 +188,10 @@ function decodePng(buf) {
     if (!kind || !kind.depths.includes(depth) || width === 0 || height === 0) {
         throw new Error("the file is damaged");
     }
-    if (width > MAX_SIDE || height > MAX_SIDE) {
-        throw new Error(`it is ${width}x${height}, and the most is ${MAX_SIDE}x${MAX_SIDE}`);
+    if (width > most.width || height > most.height) {
+        throw new Error(
+            `it is ${width}x${height} pixels, and the most is ${most.width}x${most.height}`,
+        );
     }
     if (header[12] !== 0) throw new Error("it is interlaced: save it without that");
     if (type === COLOUR_INDEXED && !colours) throw new Error("the file is damaged");
@@ -217,8 +217,8 @@ function decodePng(buf) {
         const bit = index * depth;
         return (bytes[row + (bit >> 3)] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1);
     };
-    const most = 2 ** depth - 1;
-    const byte = (value) => (depth === 16 ? value >> 8 : Math.round((value * 255) / most));
+    const full = 2 ** depth - 1;
+    const byte = (value) => (depth === 16 ? value >> 8 : Math.round((value * 255) / full));
     /** The one colour that is clear in a picture without alpha, when it names one */
     const clear = (count) =>
         alpha && alpha.length >= count * 2
@@ -243,7 +243,7 @@ function decodePng(buf) {
                 else if (clearGrey && first === clearGrey[0]) pixels[at + 3] = 0;
             } else {
                 const rest = [1, 2, 3].map((i) =>
-                    i < kind.samples ? sample(y, x * kind.samples + i) : most,
+                    i < kind.samples ? sample(y, x * kind.samples + i) : full,
                 );
                 const all = [first, ...rest];
                 all.forEach((value, i) => (pixels[at + i] = byte(value)));
