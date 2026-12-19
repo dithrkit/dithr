@@ -16,6 +16,10 @@
 
 #if DEV_BUILD
 
+// The largest picture a cartridge's label may be (MAX_LABEL in packages/sdk/lib/cartridge.js)
+#define LABEL_MAX_W 640
+#define LABEL_MAX_H 360
+
 // ------------------------------------------------------------------
 // dev.layer(name?) — the layer shapes and text are drawn into
 // ------------------------------------------------------------------
@@ -1144,6 +1148,90 @@ js_dev_game_stats(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 }
 
 // ------------------------------------------------------------------
+// dev.savePicture(path) — the game's picture, as a file
+// ------------------------------------------------------------------
+
+/**
+ * \brief           The game's picture, made as small as a cartridge's label is; NULL when there
+ *                  is none
+ */
+static SDL_Surface *prv_label_picture(dtr_host_t *host)
+{
+    SDL_Surface *full;
+    SDL_Surface *label;
+    uint32_t    *pixels;
+    int32_t      width;
+    int32_t      height;
+    float        scale;
+
+    pixels = dtr_host_game_picture(host, &width, &height);
+    if (pixels == NULL) {
+        return NULL;
+    }
+    scale = SDL_min((float)LABEL_MAX_W / (float)width, (float)LABEL_MAX_H / (float)height);
+    scale = SDL_min(scale, 1.0f);
+    label = NULL;
+    full  = SDL_CreateSurfaceFrom(
+        width, height, SDL_PIXELFORMAT_ARGB8888, pixels, width * (int32_t)sizeof(uint32_t));
+    if (full != NULL) {
+        label = SDL_ScaleSurface(full,
+                                 SDL_max(1, (int)SDL_lroundf((float)width * scale)),
+                                 SDL_max(1, (int)SDL_lroundf((float)height * scale)),
+                                 SDL_SCALEMODE_LINEAR);
+        SDL_DestroySurface(full);
+    }
+    DTR_FREE(pixels);
+    return label;
+}
+
+/*
+ * Save the picture the game shows to a project file, as a PNG of at most
+ * 640x360 pixels: a cartridge's label. An expanding game draws once more for
+ * it, at its own size (dtr_host_game_picture). false when no game is playing, its
+ * code threw or it could not be written; throws for a path that is not allowed.
+ */
+static JSValue
+js_dev_save_picture(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    SDL_Surface  *picture;
+    SDL_IOStream *file;
+    const char   *rel;
+    const char   *data;
+    JSValue       res;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_FALSE;
+    }
+    rel = JS_ToCString(ctx, argv[0]);
+    if (rel == NULL) {
+        return JS_EXCEPTION;
+    }
+    // A path that is not allowed has the game draw nothing
+    res = dtr_api_save_file(ctx, "savePicture", rel, NULL, 0);
+    if (!JS_IsBool(res) || JS_ToBool(ctx, res) != 1) {
+        JS_FreeCString(ctx, rel);
+        return res;
+    }
+    res     = JS_FALSE;
+    picture = prv_label_picture(prv_host(ctx));
+    file    = SDL_IOFromDynamicMem();
+    if (picture != NULL && file != NULL && SDL_SavePNG_IO(picture, file, false)) {
+        data = SDL_GetPointerProperty(
+            SDL_GetIOProperties(file), SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, NULL);
+        if (data != NULL) {
+            res = dtr_api_save_file(ctx, "savePicture", rel, data, (size_t)SDL_GetIOSize(file));
+        }
+    }
+    if (file != NULL) {
+        SDL_CloseIO(file);
+    }
+    SDL_DestroySurface(picture);
+    JS_FreeCString(ctx, rel);
+    return res;
+}
+
+// ------------------------------------------------------------------
 // dev.gameView(x, y, w, h, scale?) — the game's panel
 // ------------------------------------------------------------------
 
@@ -1533,6 +1621,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("pause", 1, js_dev_pause),
     JS_CFUNC_DEF("step", 0, js_dev_step),
     JS_CFUNC_DEF("gameStats", 0, js_dev_game_stats),
+    JS_CFUNC_DEF("savePicture", 1, js_dev_save_picture),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),
     JS_CFUNC_DEF("gameWindow", 1, js_dev_game_window),

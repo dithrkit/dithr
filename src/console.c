@@ -1557,6 +1557,19 @@ void dtr_console_held_frame(dtr_console_t *con)
 #endif
 }
 
+bool dtr_console_redraw(dtr_console_t *con)
+{
+    dtr_gfx_overlay_clear(con->graphics);
+    if (!con->runtime->error_active) {
+        prv_flush_events(con);
+    }
+    if (!con->runtime->error_active) {
+        dtr_runtime_call(con->runtime, con->runtime->atom_draw);
+        dtr_runtime_drain_jobs(con->runtime);
+    }
+    return !con->runtime->error_active;
+}
+
 void dtr_console_step(dtr_console_t *con)
 {
     con->step_delta = 1.0f / (float)(con->target_fps > 0 ? con->target_fps : CONSOLE_TARGET_FPS);

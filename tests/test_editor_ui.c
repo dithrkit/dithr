@@ -13269,6 +13269,221 @@ static int prv_game_frames(const dtr_host_t *host)
     return (int)dtr_host_game(host)->frame_count;
 }
 
+// A pixel of a project's picture as 0xRRGGBB, and the picture's size; -1 when it is none
+static long prv_picture_pixel(const char *rel, int pos_x, int pos_y, int size[2])
+{
+    char         path[1024];
+    SDL_Surface *picture;
+    uint8_t      red;
+    uint8_t      green;
+    uint8_t      blue;
+    bool         done;
+
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    picture = SDL_LoadPNG(path);
+    if (picture == NULL) {
+        return -1;
+    }
+    size[0] = picture->w;
+    size[1] = picture->h;
+    done    = SDL_ReadSurfacePixel(picture, pos_x, pos_y, &red, &green, &blue, NULL);
+    SDL_DestroySurface(picture);
+    return done ? ((long)red << 16) | ((long)green << 8) | (long)blue : -1;
+}
+
+// SET LABEL saves the picture the game shows as the cartridge's art, and names it in cart.json
+static void test_set_label(void)
+{
+    // Left half one colour, right half another; the editor's test turns them round
+    static const char game_js[]         = "globalThis.left = 1; globalThis.spot = 9999;\n"
+                                          "export function _update() {\n"
+                                          "    spot = Math.min(spot, sys.width() - 8);\n"
+                                          "}\n"
+                                          "export function _draw() {\n"
+                                          "    gfx.cls(3 - left);\n"
+                                          "    const w = sys.width() / 2;\n"
+                                          "    gfx.rectfill(0, 0, w - 1, sys.height() - 1, left);\n"
+                                          "}\n";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const long      one = 0x080808;
+    const long      two = 0x101010;
+    dtr_host_t     *host;
+    dtr_console_t  *editor;
+    int             size[2] = {0, 0};
+    dtr_graphics_t *gfx;
+    int             wide;
+    int             ran;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    prv_save("dist/main.js", game_js);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+
+    // No game, no picture
+    prv_host_ctrl(host, SDL_SCANCODE_6, false);
+    prv_host_frames(host, 1);
+    prv_host_click(host, "gameLabel");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.savePicture('label.png'), dev.saveError()].join()"),
+                      "false,No game is playing");
+    DTR_ASSERT_EQ_INT(prv_file_len("label.png"), -1);
+
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    prv_host_click(host, "gameLabel");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "label.png is now the art of the cartridge");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"label\": \"label.png\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"title\": \"Score keeper\"") != NULL);
+    DTR_ASSERT(prv_picture_pixel("label.png", 159, 179, size) == one);
+    DTR_ASSERT(prv_picture_pixel("label.png", 160, 0, size) == two);
+    DTR_ASSERT_EQ_INT(size[0], 320);
+    DTR_ASSERT_EQ_INT(size[1], 180);
+
+    // One that is there is asked about, and stays when the answer is no
+    (void)prv_js(dtr_host_game(host), "left = 2; 0");
+    prv_host_frames(host, 2);
+    prv_host_click(host, "gamePause");
+    prv_host_click(host, "gameLabel");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "tabAsk.tabAskOpen()"), "true");
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "tabAsk.tabAskOpen()"), "false");
+    DTR_ASSERT(prv_picture_pixel("label.png", 0, 0, size) == one);
+    prv_host_click(host, "gameLabel");
+    prv_host_frames(host, 1);
+    prv_host_click(host, "tabSure:1");
+    prv_host_frames(host, 1);
+    DTR_ASSERT(prv_picture_pixel("label.png", 0, 0, size) == two);
+    // What is laid over the game is not its picture, and the game still has it
+    (void)dtr_gfx_overlay(dtr_host_game(host)->graphics);
+    SDL_memset(dtr_host_game(host)->graphics->overlay->framebuffer, DTR_OVERLAY_WHITE, 320 * 180);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.savePicture('label.png')"), "true");
+    DTR_ASSERT(prv_picture_pixel("label.png", 0, 0, size) == two);
+    DTR_ASSERT(dtr_host_game(host)->graphics->overlay_used);
+
+    // The file cart.json names is the one, in a folder that is not there yet
+    prv_save("cart.json",
+             "{ \"code\": \"dist/main.js\", \"label\": \"art/cover.png\", \"title\": \"T\" }\n");
+    prv_host_watch(host);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    prv_host_click(host, "gameLabel");
+    DTR_ASSERT(prv_picture_pixel("art/cover.png", 0, 0, size) == one);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"label\": \"art/cover.png\"") != NULL);
+    DTR_ASSERT(prv_picture_pixel("label.png", 0, 0, size) == two);
+
+    // One that an export can't hold is not kept to, and one is named as the disk spells it
+    prv_save("cart.json", "{ \"label\": \"build/cover.png\" }\n");
+    (void)prv_js(editor, "fileio.removeText('label.png')");
+    prv_host_click(host, "gameLabel");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"label\": \"label.png\" }\n");
+    prv_save("cart.json", "{ \"label\": \"Art/Cover.png\" }\n");
+    prv_host_click(host, "gameLabel");
+    prv_host_frames(host, 1);
+    prv_host_click(host, "tabSure:1");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"label\": \"art/cover.png\" }\n");
+
+    // In its own window too the game stands still for the question
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(true)"), "true");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "false");
+    prv_host_click(host, "gameLabel");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[tabAsk.tabAskOpen(), dev.pause()].join()"), "true,true");
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(false)"), "false");
+    prv_host_frames(host, 1);
+
+    // A cart.json that can't be read stops it, with nothing written
+    prv_save("cart.json", "{ \"label\": ");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "fileio.removeText('label.png')"), "true");
+    prv_host_click(host, "gameLabel");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Could not read cart.json");
+    DTR_ASSERT_EQ_INT(prv_file_len("label.png"), -1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "try { dev.savePicture('../label.png'); 'no' } catch (e) { e.name }"),
+        "RangeError");
+    dtr_host_destroy(host);
+
+    // A screen larger than a label is made smaller, in its own shape
+    prv_write_project("{\"code\": \"dist/main.js\", \"display\": "
+                      "{\"width\": 1000, \"height\": 720}}\n");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    prv_save("dist/main.js", game_js);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_host_frames(host, 3);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "dev.savePicture('label.png')"), "true");
+    DTR_ASSERT(prv_picture_pixel("label.png", 248, 359, size) == one);
+    DTR_ASSERT(prv_picture_pixel("label.png", 251, 0, size) == two);
+    DTR_ASSERT_EQ_INT(size[0], 500);
+    DTR_ASSERT_EQ_INT(size[1], 360);
+    dtr_host_destroy(host);
+
+    // One that fills the tab draws a frame for the picture at its cart's size, paused or not,
+    // and is shown on as it was
+    prv_write_project("{\"code\": \"dist/main.js\", \"display\": {\"width\": 320, "
+                      "\"height\": 180, \"scaleMode\": \"expand\"}}\n");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    prv_save("dist/main.js", game_js);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_host_frames(host, 3);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_frames(host, 2);
+    gfx = dtr_host_game(host)->graphics;
+    DTR_ASSERT(gfx->width > 320);
+    wide = gfx->width;
+    ran  = prv_game_frames(host);
+    // Its screen colours as it drew them last, which it draws otherwise at another size
+    gfx->screen_pal[5] = 6;
+    (void)prv_js(dtr_host_game(host),
+                 "const draw = _draw; globalThis._draw = () => { draw(); gfx.pal(5, 7, 1); }; 0");
+    prv_host_click(host, "gameLabel");
+    DTR_ASSERT(prv_picture_pixel("label.png", 159, 179, size) == one);
+    DTR_ASSERT(prv_picture_pixel("label.png", 160, 0, size) == two);
+    DTR_ASSERT_EQ_INT(size[0], 320);
+    DTR_ASSERT_EQ_INT(size[1], 180);
+    // It did not run on: what its _update keeps on the screen is where it was
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "spot === sys.width() - 8"), "true");
+    DTR_ASSERT_EQ_INT(gfx->screen_pal[5], 6);
+    DTR_ASSERT_EQ_INT(gfx->width, wide);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(wide / 2) - 1], 1);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[wide / 2], 2);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "dev.savePicture('label.png')"), "true");
+    DTR_ASSERT(prv_picture_pixel("label.png", 160, 0, size) == two);
+    DTR_ASSERT_EQ_INT(size[0], 320);
+    DTR_ASSERT_EQ_INT(gfx->width, wide);
+    // A frame that throws gives no picture, and the tab shows the error
+    (void)prv_js(dtr_host_game(host), "globalThis._draw = () => { throw new Error('no'); }; 0");
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"label\": \"art/other.png\"}\n");
+    (void)prv_js(dtr_host_main(host), "labelArt.takeLabel(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.msg"),
+                      "Could not save art/other.png: The game stopped on an error");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "dev.savePicture('art/other.png')"), "false");
+    DTR_ASSERT_EQ_INT(prv_file_len("art/other.png"), -1);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "game.gameState()"), "threw");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 // PAUSE and STEP, the game standing still while it is not on screen, and the keys the editor
 // keeps while the game has the keyboard
 static void test_pause_and_step(void)
@@ -13542,6 +13757,7 @@ int main(void)
     DTR_RUN_TEST(test_help_tour);
     DTR_RUN_TEST(test_rename_and_duplicate_keys);
     DTR_RUN_TEST(test_pause_and_step);
+    DTR_RUN_TEST(test_set_label);
     DTR_RUN_TEST(test_second_play_keys);
     DTR_RUN_TEST(test_code_completion);
     DTR_RUN_TEST(test_cart_json_edit);

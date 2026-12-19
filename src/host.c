@@ -1502,6 +1502,84 @@ bool dtr_host_step_game(dtr_host_t *host)
     return true;
 }
 
+/**
+ * \brief           What a program's screen holds, without what is laid over it
+ */
+static uint32_t *prv_flip_copy(const dtr_console_t *con)
+{
+    dtr_graphics_t *gfx = con->graphics;
+    uint32_t       *pixels;
+    bool            overlay;
+
+    pixels = DTR_MALLOC((size_t)gfx->width * (size_t)gfx->height * sizeof(uint32_t));
+    if (pixels != NULL) {
+        overlay           = gfx->overlay_used;
+        gfx->overlay_used = false;
+        dtr_gfx_flip_argb_to(gfx, pixels);
+        gfx->overlay_used = overlay;
+    }
+    return pixels;
+}
+
+uint32_t *dtr_host_game_picture(dtr_host_t *host, int32_t *width, int32_t *height)
+{
+    dtr_console_t      *con = dtr_host_game(host);
+    dtr_host_program_t *prog;
+    uint32_t           *pixels;
+    uint8_t            *shown;
+    size_t              shown_len;
+    uint8_t             screen_pal[CONSOLE_PALETTE_SIZE];
+    uint32_t            colors[CONSOLE_PALETTE_SIZE];
+    int32_t             own_w;
+    int32_t             own_h;
+
+    if (con == NULL) {
+        SDL_SetError("No game is playing");
+        return NULL;
+    }
+    if (con->runtime->error_active) {
+        SDL_SetError("The game stopped on an error");
+        return NULL;
+    }
+    prog    = &host->programs[host->game];
+    own_w   = con->cart->display.width;
+    own_h   = con->cart->display.height;
+    *width  = con->fb_width;
+    *height = con->fb_height;
+    // Under its own pause screen it draws nothing
+    if (!prv_expands(con) || (own_w == con->fb_width && own_h == con->fb_height) || con->paused) {
+        return prv_flip_copy(con);
+    }
+
+    shown_len = (size_t)con->fb_width * (size_t)con->fb_height;
+    shown     = DTR_MALLOC(shown_len);
+    if (shown == NULL) {
+        return NULL;
+    }
+    SDL_memcpy(shown, con->graphics->framebuffer, shown_len);
+    SDL_memcpy(screen_pal, con->graphics->screen_pal, sizeof(screen_pal));
+    SDL_memcpy(colors, con->graphics->colors, sizeof(colors));
+    pixels = NULL;
+    if (prv_resize_program(host, prog, own_w, own_h)) {
+        if (dtr_console_redraw(con)) {
+            pixels = prv_flip_copy(con);
+        } else {
+            SDL_SetError("The game stopped on an error");
+        }
+        // Back to the size it is shown at, with the picture that the new size cleared
+        if (prv_resize_program(host, prog, *width, *height)) {
+            SDL_memcpy(con->graphics->framebuffer, shown, shown_len);
+            SDL_memcpy(con->graphics->screen_pal, screen_pal, sizeof(screen_pal));
+            SDL_memcpy(con->graphics->colors, colors, sizeof(colors));
+            prv_upload(prog);
+        }
+        *width  = own_w;
+        *height = own_h;
+    }
+    DTR_FREE(shown);
+    return pixels;
+}
+
 dtr_console_t *dtr_host_game(const dtr_host_t *host)
 {
     if (host == NULL || host->game <= DTR_HOST_MAIN) {

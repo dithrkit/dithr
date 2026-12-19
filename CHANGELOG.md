@@ -21,7 +21,8 @@
   removes the game, and the player then says so.
 - **Art for the cartridge.** `label` in `cart.json` names a PNG, best at 320×180
   pixels and at most 640×360, for `dithrkit export --png` to draw on the cartridge.
-  Without one it draws a sunset in colours picked by the title.
+  SET LABEL on the GAME tab takes it from the running game. Without one it draws a
+  sunset in colours picked by the title.
 - **Longer names for sounds and patterns**: up to 31 characters, from 12. A name too
   long for its place is cut, and its tip has all of it.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
