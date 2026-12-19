@@ -543,23 +543,45 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
 // Validate
 // ------------------------------------------------------------------
 
+/**
+ * \brief           Give a cart whose screen is too small or too large the default one
+ * \return          true if the screen it asks for is allowed
+ */
+static bool prv_validate_screen(dtr_cart_display_t *display)
+{
+    int32_t long_side;
+    int32_t short_side;
+    int32_t max_long;
+    int32_t max_short;
+
+    long_side  = SDL_max(display->width, display->height);
+    short_side = SDL_min(display->width, display->height);
+    max_long   = display->is_editor ? CONSOLE_EDITOR_FB_MAX_LONG : CONSOLE_FB_MAX_LONG;
+    max_short  = display->is_editor ? CONSOLE_EDITOR_FB_MAX_SHORT : CONSOLE_FB_MAX_SHORT;
+    if (short_side >= CONSOLE_FB_MIN_SIDE && short_side <= max_short && long_side <= max_long) {
+        return true;
+    }
+    SDL_Log("Cart: the screen in display is %dx%d, and can be %dx%d to %dx%d, either way up: "
+            "using %dx%d",
+            (int)display->width,
+            (int)display->height,
+            CONSOLE_FB_MIN_SIDE,
+            CONSOLE_FB_MIN_SIDE,
+            (int)max_long,
+            (int)max_short,
+            CONSOLE_FB_WIDTH,
+            CONSOLE_FB_HEIGHT);
+    // Both sides: one of them alone would give a shape nobody asked for
+    display->width  = CONSOLE_FB_WIDTH;
+    display->height = CONSOLE_FB_HEIGHT;
+    return false;
+}
+
 bool dtr_cart_validate(dtr_cart_t *cart)
 {
     bool valid;
 
-    valid = true;
-
-    // Clamp display to compiled ceilings
-    if (cart->display.width < 64 || cart->display.width > CONSOLE_FB_MAX_WIDTH) {
-        SDL_Log("Cart: display.width %d out of range, clamped", cart->display.width);
-        cart->display.width = CONSOLE_FB_WIDTH;
-        valid               = false;
-    }
-    if (cart->display.height < 64 || cart->display.height > CONSOLE_FB_MAX_HEIGHT) {
-        SDL_Log("Cart: display.height %d out of range, clamped", cart->display.height);
-        cart->display.height = CONSOLE_FB_HEIGHT;
-        valid                = false;
-    }
+    valid = prv_validate_screen(&cart->display);
 
     // Window size: 0 derives from the framebuffer, keeping its aspect when only one is set
     if (cart->display.window_width < 0 || cart->display.window_width > CONSOLE_MAX_WINDOW_SIZE) {

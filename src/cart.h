@@ -100,6 +100,7 @@ typedef struct dtr_cart_display {
     bool    fullscreen;
     bool    vsync; // present on the display's refresh (desktop; the web always does)
     bool    pause_key;
+    bool    is_editor; // The editor's own screen, which may be larger than a game's
     char    window_title[128];
 } dtr_cart_display_t;
 
