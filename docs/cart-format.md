@@ -55,7 +55,7 @@ my-game/
         "flags": "flags.hex", // sprite flags saved by the editor (optional)
         "tileW": 8, // tile width in pixels  (default 8)
         "tileH": 8, // tile height in pixels (default 8)
-        "sheetW": 128, // size of a .hex sheet in pixels (default 128)
+        "sheetW": 128, // size of a .hex sheet all on one line (default 128)
         "sheetH": 128,
     },
 
@@ -127,8 +127,8 @@ my-game/
 | `sprites.flags`          | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))       |
 | `sprites.tileW`          | int    | 8            | Sprite tile width                                                        |
 | `sprites.tileH`          | int    | 8            | Sprite tile height                                                       |
-| `sprites.sheetW`         | int    | 128          | Width in pixels of a `.hex` sheet, which has no header of its own        |
-| `sprites.sheetH`         | int    | 128          | Height in pixels of a `.hex` sheet                                       |
+| `sprites.sheetW`         | int    | 128          | Width in pixels of a `.hex` sheet that is all on one line                |
+| `sprites.sheetH`         | int    | 128          | Height in pixels of a `.hex` sheet that is all on one line               |
 | `audio.channels`         | int    | 4            | 0 turns sound off. The synth always has 4 channels                       |
 | `audio.sfx`              | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))       |
 | `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))      |
@@ -409,11 +409,20 @@ The sheet can also be a `.hex` file, as the editor saves it. It holds colour
 numbers, not colours, so it needs no matching:
 
 - Each pixel is two hex digits, its colour number from `00` to `ff`, with no
-  separators. Rows follow one another from the top, and pixels run left to right.
-- The file has no header. Its size is `sprites.sheetW` × `sprites.sheetH`
-  (128×128 by default), so it holds exactly `sheetW × sheetH × 2` digits.
-  Trailing whitespace is allowed; any other length or any other character
-  rejects the file.
+  separators.
+- Each line is one row of pixels, from the top, and pixels run left to right.
+  The lines are all the same length, and they give the sheet its size: 128 lines
+  of 256 digits are a 128×128 sheet. A change to a sprite changes only the lines
+  it is on, so version control shows and merges it as it does code.
+- Whitespace at the end of the file is allowed. A line of another length, or any
+  other character, rejects the file. So does a number of lines that is not a
+  whole number of tiles, as when a merge loses one, unless it is
+  `sprites.sheetH`.
+- A sheet all on one line, as the editor saved it up to 0.12, loads too. Its size
+  is `sprites.sheetW` × `sprites.sheetH` (128×128 by default), so it holds
+  exactly `sheetW × sheetH × 2` digits. The editor writes it with a line for
+  each row the next time it saves the sheet. Earlier versions of dithr can't read
+  a sheet with more than one line.
 - Sprites are numbered as for a PNG, in `tileW` × `tileH` cells. A sheet holds at
   most 1024 sprites in the default build; cells past that can't be drawn as
   sprites.
@@ -422,9 +431,10 @@ numbers, not colours, so it needs no matching:
 
 `sprites.flags` names a file of one byte per sprite, saved by the editor as
 `flags.hex`: two hex digits for each of the 1024 sprites of the default build, in
-sprite order, 2048 digits in all. Each byte holds eight flags, bit 0 first, which
-`gfx.fget` and `gfx.fset` read and write. A file of any other length, or with
-any other character, is skipped, and the flags stay clear.
+sprite order, 2048 digits in all. The editor writes 16 sprites to a line; a file
+all on one line, as it wrote before, loads too. Each byte holds eight flags, bit
+0 first, which `gfx.fget` and `gfx.fset` read and write. A file of any other
+length, or with any other character, is skipped, and the flags stay clear.
 
 ## Cart files (`.dithr`)
 

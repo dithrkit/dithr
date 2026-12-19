@@ -112,6 +112,14 @@ export function codeCellUnderPointer() {
 
 // ─── Word helpers ────────────────────────────────────────────────────────────
 
+/** Hex text of bytes as a .hex file holds it: so many bytes on each line. */
+export function hexLines(hex: string, bytes: number): string {
+    const digits = Math.max(1, bytes) * 2;
+    let text = '';
+    for (let at = 0; at < hex.length; at += digits) text += `${hex.slice(at, at + digits)}\n`;
+    return text;
+}
+
 export function isWordChar(c: string) {
     return (
         (c >= 'a' && c <= 'z') ||

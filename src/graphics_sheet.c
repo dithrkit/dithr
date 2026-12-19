@@ -294,6 +294,65 @@ int32_t dtr_gfx_missing_colors(const dtr_graphics_t *gfx,
     return found;
 }
 
+bool dtr_gfx_hex_measure(const char *hex, size_t len, dtr_gfx_hex_shape_t *shape)
+{
+    size_t digits;
+
+    while (len > 0 && (hex[len - 1] == '\n' || hex[len - 1] == '\r' || hex[len - 1] == ' ' ||
+                       hex[len - 1] == '\t')) {
+        --len;
+    }
+
+    shape->count = 0;
+    shape->cols  = 0;
+    shape->rows  = 0;
+    digits       = 0;
+    for (size_t pos = 0; pos <= len; ++pos) {
+        int nibble;
+
+        if (pos < len && hex[pos] == '\r' && pos + 1 < len && hex[pos + 1] == '\n') {
+            continue;
+        }
+        if (pos < len && hex[pos] != '\n') {
+            if (!dtr_gfx_hex_nibble((uint8_t)hex[pos], &nibble)) {
+                return false;
+            }
+            ++digits;
+            continue;
+        }
+
+        // The end of a line, or of the text
+        if (digits == 0 || digits % 2 != 0) {
+            return false;
+        }
+        if (shape->rows == 0) {
+            shape->cols = digits / 2;
+        } else if (digits / 2 > shape->cols || (digits / 2 < shape->cols && pos < len)) {
+            return false;
+        }
+        shape->count += digits / 2;
+        ++shape->rows;
+        digits = 0;
+    }
+    return true;
+}
+
+void dtr_gfx_hex_decode(const char *hex, uint8_t *out, size_t count)
+{
+    for (size_t idx = 0; idx < count; ++idx) {
+        int hic = 0;
+        int loc = 0;
+
+        while (*hex == '\r' || *hex == '\n') {
+            ++hex;
+        }
+        (void)dtr_gfx_hex_nibble((uint8_t)hex[0], &hic);
+        (void)dtr_gfx_hex_nibble((uint8_t)hex[1], &loc);
+        out[idx] = (uint8_t)((hic << 4) | loc);
+        hex += 2;
+    }
+}
+
 bool dtr_gfx_load_sheet_hex(dtr_graphics_t *gfx,
                             const char     *hex,
                             size_t          hex_len,
@@ -303,50 +362,35 @@ bool dtr_gfx_load_sheet_hex(dtr_graphics_t *gfx,
                             int32_t         tile_h)
 {
     dtr_sprite_sheet_t *sht;
-    int32_t             total;
-    size_t              alloc_sz;
+    dtr_gfx_hex_shape_t shape;
     uint8_t            *new_pixels;
 
-    if (hex == NULL || !prv_sheet_dims_ok(width, height, tile_w, tile_h)) {
+    if (hex == NULL || !dtr_gfx_hex_measure(hex, hex_len, &shape)) {
         return false;
     }
 
-    total    = width * height;
-    alloc_sz = (size_t)width * (size_t)height;
-
-    // Strip trailing whitespace (newlines, spaces) that text editors may add
-    while (hex_len > 0 && (hex[hex_len - 1] == '\n' || hex[hex_len - 1] == '\r' ||
-                           hex[hex_len - 1] == ' ' || hex[hex_len - 1] == '\t')) {
-        --hex_len;
+    // A line for each row of pixels gives the size; all on one line, the caller does
+    if (shape.rows > 1) {
+        if (shape.cols > DTR_SHEET_MAX_DIM || shape.rows > DTR_SHEET_MAX_DIM || tile_h <= 0) {
+            return false;
+        }
+        // A row lost or doubled in a merge would move every sprite below it
+        if ((int32_t)shape.rows % tile_h != 0 && (int32_t)shape.rows != height) {
+            return false;
+        }
+        width  = (int32_t)shape.cols;
+        height = (int32_t)shape.rows;
     }
-
-    // Hex string must have exactly 2 chars per pixel
-    if (hex_len != alloc_sz * 2) {
+    if (!prv_sheet_dims_ok(width, height, tile_w, tile_h) ||
+        shape.count != (size_t)width * (size_t)height) {
         return false;
     }
 
-    new_pixels = DTR_MALLOC(alloc_sz);
+    new_pixels = DTR_MALLOC(shape.count);
     if (new_pixels == NULL) {
         return false;
     }
-
-    // Decode hex pairs directly to palette indices
-    for (int32_t idx = 0; idx < total; ++idx) {
-        int     hic;
-        int     loc;
-        uint8_t chi;
-        uint8_t clo;
-
-        chi = (uint8_t)hex[(size_t)idx * 2];
-        clo = (uint8_t)hex[(size_t)idx * 2 + 1];
-
-        if (!dtr_gfx_hex_nibble(chi, &hic) || !dtr_gfx_hex_nibble(clo, &loc)) {
-            DTR_FREE(new_pixels);
-            return false;
-        }
-
-        new_pixels[idx] = (uint8_t)((hic << 4) | loc);
-    }
+    dtr_gfx_hex_decode(hex, new_pixels, shape.count);
 
     sht = &gfx->sheet;
 

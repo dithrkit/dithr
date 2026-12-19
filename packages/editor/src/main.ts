@@ -65,7 +65,7 @@ import { drawHelp } from './help.js';
 import { drawTour, toggleHelp, tourOpen, updateHelpScreen } from './help_tour.js';
 import { searchFocused } from './search_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
-import { updateSpriteEditor, drawSpriteEditor, leaveSprites } from './sprite_editor.js';
+import { updateSpriteEditor, drawSpriteEditor, leaveSprites, sheetText } from './sprite_editor.js';
 import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
@@ -276,7 +276,7 @@ export function _save() {
         musSel: st.musSel,
         musCol: st.musCol,
         musFollow: st.musFollow,
-        sheetHex: gfx.sheetData(),
+        sheetHex: sheetText(),
         flagsHex: gfx.flagsData(),
     };
 }

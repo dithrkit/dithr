@@ -55,8 +55,10 @@ void dtr_cart_defaults(dtr_cart_t *cart)
     cart->timing.frozen = false;
 
     // Sprite defaults
-    cart->sprites.tile_w = CONSOLE_TILE_W;
-    cart->sprites.tile_h = CONSOLE_TILE_H;
+    cart->sprites.tile_w  = CONSOLE_TILE_W;
+    cart->sprites.tile_h  = CONSOLE_TILE_H;
+    cart->sprites.sheet_w = 128;
+    cart->sprites.sheet_h = 128;
 
     // Runtime defaults
     cart->runtime.mem_limit   = CONSOLE_JS_MEM_MB * 1024 * 1024;

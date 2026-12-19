@@ -13,6 +13,8 @@ const DITHRKIT = path.resolve(__dirname, "..", "bin", "dithrkit.js");
 
 const zeros = (count) => "0".repeat(count);
 const hex2 = (value) => value.toString(16).padStart(2, "0");
+/** Hex digits with a line break after every `digits` of them, as the editor writes a .hex file. */
+const inLines = (hex, digits) => hex.replace(new RegExp(`.{${digits}}`, "g"), "$&\n");
 
 /** A cartridge that uses every section, as PICO-8 saves one (LF line ends). */
 function fixture() {
@@ -62,18 +64,18 @@ function fixture() {
 test("convertP8 converts every section exactly", () => {
     const result = convertP8(fixture());
 
-    // sprites.hex: two digits a pixel, 128 x 128
+    // sprites.hex: two digits a pixel, a line for each of the 128 rows of 128
     const pixels = new Uint8Array(128 * 128);
     for (let n = 0; n < 16; n++) pixels[n] = n;
     pixels[8 * 128] = 15;
     pixels.set([1, 15, 2, 14, 3, 13], 64 * 128);
     // "01" at the end of row 65 is pixel 0, then pixel 1
     pixels[65 * 128 + 127] = 1;
-    assert.equal(result.files["sprites.hex"], Array.from(pixels, hex2).join(""));
-    assert.equal(result.files["sprites.hex"].length, 128 * 128 * 2);
+    assert.equal(result.files["sprites.hex"], inLines(Array.from(pixels, hex2).join(""), 256));
+    assert.equal(result.files["sprites.hex"].split("\n").length, 128 + 1);
 
-    // flags.hex: one byte for each of the 1024 sprites
-    assert.equal(result.files["flags.hex"], `0102ff${zeros(2048 - 6)}`);
+    // flags.hex: one byte for each of the 1024 sprites, 16 to a line
+    assert.equal(result.files["flags.hex"], inLines(`0102ff${zeros(2048 - 6)}`, 32));
 
     // map.json: rows 0-31 from __map__, rows 32-63 from the sheet's lower half; tile = sprite + 1
     const map = JSON.parse(result.files["map.json"]);
@@ -143,8 +145,8 @@ test("convertP8 reads CRLF and CR line ends and a byte order mark the same", () 
 
 test("convertP8 gives defaults for missing sections", () => {
     const result = convertP8("pico-8 cartridge // http://www.pico-8.com\nversion 41\n");
-    assert.equal(result.files["sprites.hex"], zeros(128 * 128 * 2));
-    assert.equal(result.files["flags.hex"], zeros(2048));
+    assert.equal(result.files["sprites.hex"], inLines(zeros(128 * 128 * 2), 256));
+    assert.equal(result.files["flags.hex"], inLines(zeros(2048), 32));
     assert.equal(result.files["sfx.json"], "[]");
     assert.equal(result.files["music.json"], "[]");
     assert.equal(result.lua, "");
@@ -330,8 +332,8 @@ test("import-p8 --help and usage errors", (t) => {
 /** The limits src/synth_json.c and src/map_json.c enforce, which reject a whole file. */
 function assertEngineRanges(project) {
     const read = (file) => fs.readFileSync(path.join(project, file), "utf-8");
-    assert.match(read("sprites.hex"), /^[0-9a-f]{32768}$/);
-    assert.match(read("flags.hex"), /^[0-9a-f]{2048}$/);
+    assert.match(read("sprites.hex"), /^([0-9a-f]{256}\n){128}$/);
+    assert.match(read("flags.hex"), /^([0-9a-f]{32}\n){64}$/);
     for (const entry of JSON.parse(read("sfx.json"))) {
         assert.ok(entry.i >= 0 && entry.i <= 63);
         assert.ok(entry.s >= 1 && entry.s <= 32);

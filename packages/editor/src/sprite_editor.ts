@@ -11,7 +11,7 @@ import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
 import { CW, FG, FOOTBG, FOOTFG, GRIDC, UI_BLACK, UI_PINK, UI_RED, textMid } from './config.js';
-import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
+import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { saveEnded } from './save_fail.js';
 import { refuseSave } from './unloaded.js';
 import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
@@ -843,6 +843,14 @@ function handleSelection(
     if (!mBtn) st.sprSelDrag = null;
 }
 
+/** Sprite flags on each line of a flags file: the sprites across the usual sheet. */
+const FLAGS_A_LINE = 16;
+
+/** The sheet as its .hex file holds it: a line for each row of pixels. */
+export function sheetText(): string {
+    return hexLines(gfx.sheetData(), gfx.sheetW());
+}
+
 /**
  * Save the sprite sheet in its own format, hex or PNG. quiet: say so only if
  * it fails, as autosave does. path: write a copy there instead.
@@ -850,7 +858,7 @@ function handleSelection(
 export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
     if (refuseSave(path)) return false;
     const ok = sheetIsHex()
-        ? writeText(path, gfx.sheetData())
+        ? writeText(path, sheetText())
         : writeWith(path, () => gfx.exportPNG(path));
     if (path === files.sheet) st.sprDirty = !ok;
     saveEnded(path, ok);
@@ -861,7 +869,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
 /** Save the sprite flags; as saveSheetToDisk. */
 export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
     if (refuseSave(path)) return false;
-    const ok = writeText(path, gfx.flagsData());
+    const ok = writeText(path, hexLines(gfx.flagsData(), FLAGS_A_LINE));
     if (path === files.flags) st.flagsDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('Flags saved');

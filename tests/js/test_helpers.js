@@ -52,6 +52,18 @@ function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+function hexLines(hex, bytes) {
+    var digits = Math.max(1, bytes) * 2;
+    var text = "";
+    for (var at = 0; at < hex.length; at += digits) text += hex.slice(at, at + digits) + "\n";
+    return text;
+}
+
+// So many bytes on each line, the last newline too; nothing from nothing
+assertEq(hexLines("0001020304050607", 4), "00010203\n04050607\n", "whole lines");
+assertEq(hexLines("000102", 2), "0001\n02\n", "a short last line");
+assertEq(hexLines("", 16), "", "no sheet");
+
 function isWordChar(c) {
     return (
         (c >= "a" && c <= "z") ||

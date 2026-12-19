@@ -1,7 +1,7 @@
 // ─── Project files that did not load ─────────────────────────────────────────
 //
 // A project file that is there but could not be read as what it should be (a
-// map.json with a merge marker in it, a sprites.hex of another size) leaves
+// map.json with a merge marker in it, a sprites.hex a row short) leaves
 // the editor showing something else: an empty map, a blank sheet, the version
 // it had before. Saving that over the file would lose what the file holds, so
 // such a file is remembered here and not written until it loads, or is gone.

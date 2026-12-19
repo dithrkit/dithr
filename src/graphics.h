@@ -812,11 +812,15 @@ int32_t dtr_gfx_missing_colors(const dtr_graphics_t *gfx,
 
 /**
  * \brief           Load sprite sheet from hex-encoded palette-indexed data
+ *
+ * With a line for each row of pixels, as the editor saves it, the text gives the sheet's
+ * size: a whole number of tiles high, or the height given here, so that a file with a row
+ * missing is refused. All on one line, as it was saved before, it is of the size given here.
  * \param[in]       gfx: Graphics state
  * \param[in]       hex: Hex string (2 chars per pixel)
  * \param[in]       hex_len: Length of the hex string
- * \param[in]       width: Sheet width in pixels
- * \param[in]       height: Sheet height in pixels
+ * \param[in]       width: Width in pixels of a sheet on one line
+ * \param[in]       height: Height in pixels of a sheet on one line
  * \param[in]       tile_w: Tile width
  * \param[in]       tile_h: Tile height
  * \return          true on success, false on bad input or allocation failure

@@ -1108,48 +1108,11 @@ js_gfx_sheet_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 }
 
 /**
- * \brief  Decode a single hex character to its 0-15 value, or -1 on error.
- */
-static int prv_hex_val(char c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
-}
-
-/**
- * \brief  Whether a text is exactly \p count bytes in hex, two characters each
- *
- * Whitespace after the last byte is allowed, as the engine's own loaders allow
- * it: text editors end a file with a newline.
- */
-static bool prv_hex_bytes_ok(const char *str, size_t len, size_t count)
-{
-    while (len > 0 && (str[len - 1] == '\n' || str[len - 1] == '\r' || str[len - 1] == ' ' ||
-                       str[len - 1] == '\t')) {
-        --len;
-    }
-    if (len != count * 2) {
-        return false;
-    }
-    for (size_t i = 0; i < len; ++i) {
-        if (prv_hex_val(str[i]) < 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
  * \brief  gfx.sheetLoad(hexStr) → boolean
  *
- * Decode a hex string into the current sprite sheet pixel buffer.
- * The string must hold width×height×2 hex characters; whitespace after them is
- * ignored.  Returns false, leaving the sheet as it was, on error.
+ * Load a sprite sheet from hex text, as a .hex file holds it: width×height×2
+ * digits of the current sheet's size, or a line for each row of pixels, which
+ * gives the size itself.  Returns false, leaving the sheet as it was, on error.
  */
 static JSValue
 js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1157,7 +1120,7 @@ js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     dtr_graphics_t *gfx;
     const char     *str;
     size_t          str_len;
-    int32_t         total;
+    bool            loaded;
 
     (void)this_val;
 
@@ -1175,22 +1138,15 @@ js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    // Nothing is written unless the whole text is the sheet: a bad one leaves it as it was
-    total = gfx->sheet.width * gfx->sheet.height;
-    if (!prv_hex_bytes_ok(str, str_len, (size_t)total)) {
-        JS_FreeCString(ctx, str);
-        return JS_FALSE;
-    }
-
-    for (int32_t i = 0; i < total; i++) {
-        int hi = prv_hex_val(str[(size_t)i * 2]);
-        int lo = prv_hex_val(str[(size_t)i * 2 + 1]);
-
-        gfx->sheet.pixels[i] = (uint8_t)((hi << 4) | lo);
-    }
-
+    loaded = dtr_gfx_load_sheet_hex(gfx,
+                                    str,
+                                    str_len,
+                                    gfx->sheet.width,
+                                    gfx->sheet.height,
+                                    gfx->sheet.tile_w,
+                                    gfx->sheet.tile_h);
     JS_FreeCString(ctx, str);
-    return JS_TRUE;
+    return JS_NewBool(ctx, loaded);
 }
 
 /**
@@ -1234,8 +1190,8 @@ js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 /**
  * \brief  gfx.flagsLoad(hexStr) → boolean
  *
- * Decode a hex string into the sprite flag array.
- * The string length must equal CONSOLE_MAX_SPRITES * 2.
+ * Decode a hex string into the sprite flag array, as a flags .hex file holds
+ * it: CONSOLE_MAX_SPRITES * 2 digits, on one line or on lines of one length.
  */
 static JSValue
 js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1243,6 +1199,7 @@ js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     dtr_graphics_t *gfx;
     const char     *str;
     size_t          str_len;
+    bool            loaded;
 
     (void)this_val;
 
@@ -1256,20 +1213,9 @@ js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_FALSE;
     }
 
-    if (!prv_hex_bytes_ok(str, str_len, (size_t)CONSOLE_MAX_SPRITES)) {
-        JS_FreeCString(ctx, str);
-        return JS_FALSE;
-    }
-
-    for (int32_t i = 0; i < CONSOLE_MAX_SPRITES; i++) {
-        int hic = prv_hex_val(str[(size_t)i * 2]);
-        int loc = prv_hex_val(str[(size_t)i * 2 + 1]);
-
-        gfx->sheet.flags[i] = (uint8_t)((hic << 4) | loc);
-    }
-
+    loaded = dtr_gfx_load_flags_hex(gfx, str, str_len);
     JS_FreeCString(ctx, str);
-    return JS_TRUE;
+    return JS_NewBool(ctx, loaded);
 }
 
 // ------------------------------------------------------------------

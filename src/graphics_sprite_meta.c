@@ -48,45 +48,14 @@ void dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool val)
 
 bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len)
 {
-    if (hex == NULL) {
+    dtr_gfx_hex_shape_t shape;
+
+    // Checked whole first, so a file that is wrong anywhere changes nothing
+    if (hex == NULL || !dtr_gfx_hex_measure(hex, hex_len, &shape) ||
+        shape.count != (size_t)CONSOLE_MAX_SPRITES) {
         return false;
     }
-
-    // Strip trailing whitespace
-    while (hex_len > 0 && (hex[hex_len - 1] == '\n' || hex[hex_len - 1] == '\r' ||
-                           hex[hex_len - 1] == ' ' || hex[hex_len - 1] == '\t')) {
-        --hex_len;
-    }
-
-    if (hex_len != (size_t)CONSOLE_MAX_SPRITES * 2) {
-        return false;
-    }
-
-    // Check every digit first, so a file that is wrong anywhere changes nothing
-    for (size_t pos = 0; pos < hex_len; ++pos) {
-        int nibble;
-
-        if (!dtr_gfx_hex_nibble((uint8_t)hex[pos], &nibble)) {
-            return false;
-        }
-    }
-
-    for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
-        int     hic;
-        int     loc;
-        uint8_t chi;
-        uint8_t clo;
-
-        chi = (uint8_t)hex[(size_t)idx * 2];
-        clo = (uint8_t)hex[(size_t)idx * 2 + 1];
-
-        if (!dtr_gfx_hex_nibble(chi, &hic) || !dtr_gfx_hex_nibble(clo, &loc)) {
-            return false;
-        }
-
-        gfx->sheet.flags[idx] = (uint8_t)((hic << 4) | loc);
-    }
-
+    dtr_gfx_hex_decode(hex, gfx->sheet.flags, shape.count);
     return true;
 }
 
