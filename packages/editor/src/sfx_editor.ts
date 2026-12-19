@@ -32,6 +32,7 @@ import {
     sfxNames,
     sfxNumber,
     strokeSfx,
+    switchEnv,
     undoSfx,
 } from './sfx_data.js';
 import {
@@ -68,6 +69,7 @@ import {
     noteOf,
     octaveOf,
     removeNotes,
+    setEnv,
     setField,
     setLoop,
     transpose,
@@ -82,6 +84,7 @@ import {
     drawSoundPane,
 } from './sfx_panes.js';
 import type { SoundAsk } from './sfx_panes.js';
+import { dropEnvDrag, envDragging } from './sfx_env.js';
 import { hearNote, heardNote, playSfx, stopSfx, togglePattern, togglePlay } from './sfx_play.js';
 import {
     drawAim,
@@ -216,7 +219,7 @@ function writeNote(pianoNote: number): void {
             };
         }
         data.notes[at].pitch = makePitch(pianoNote, st.sfxOct);
-        hearNote(data.notes[at], data.speed);
+        hearNote(data, at);
     });
     moveCursor(at + 1);
 }
@@ -279,7 +282,7 @@ function move(by: number): void {
 
     editSfx((data) => {
         done = transpose(data, from, to, by);
-        if (done && from === to) hearNote(data.notes[from], data.speed);
+        if (done && from === to) hearNote(data, from);
     });
     if (!done) status(by > 0 ? 'No note can go higher' : 'No note can go lower');
 }
@@ -411,7 +414,7 @@ function askOn(what: string): void {
 
 /** Do what SOUND asks. A button held, and a name being typed, are one step back. */
 function doSound(ask: SoundAsk): void {
-    const { name, speed, loop, pattern } = ask;
+    const { name, speed, loop, env, pattern } = ask;
 
     if (name !== undefined) {
         askOn('name');
@@ -432,6 +435,12 @@ function doSound(ask: SoundAsk): void {
         askOn('loop');
         strokeSfx((data) => setLoop(data, loop.from, loop.to));
     } else if (loop === null) editSfx(clearLoop);
+    if (env?.length) {
+        askOn(env[0].part);
+        strokeSfx((data) => env.forEach(({ part, percent }) => setEnv(data, part, percent)));
+    }
+    // After a number that the press on OFF ended the typing of: OFF has the last word
+    if (ask.envOn !== undefined) switchEnv(ask.envOn);
     if (ask.picked === 'duplicate') duplicate();
     if (ask.picked === 'export') exportWav();
     if (ask.picked === 'clear') askClear();
@@ -634,8 +643,7 @@ function goOnDrag(board: SfxBoard, right: boolean): void {
     // Each note once, as the pointer comes to it
     const heard = `${col}:${now.value}`;
     if (heard !== drag.heard && !right && st.sfxTool !== TOOL_ERASE) {
-        const data = getSfx(st.sfxSel);
-        hearNote(data.notes[col], data.speed);
+        hearNote(getSfx(st.sfxSel), col);
     }
     drag.heard = heard;
 }
@@ -718,11 +726,14 @@ export function updateSfxEditor(): void {
                 dropButtons(buttons);
                 drag = null;
                 revertSfx();
+            } else if (envDragging()) {
+                dropEnvDrag();
+                revertSfx();
             } else {
                 clearSelection();
             }
-        } else if (!buttons.hold) {
-            // While a press draws, the keys wait
+        } else if (!buttons.hold && !envDragging()) {
+            // While a press draws, or drags the envelope, the keys wait
             if (modKey()) chordKeys(shift);
             else if (!key.btn(key.LALT) && !key.btn(key.RALT)) plainKeys(shift);
         }

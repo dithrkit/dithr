@@ -11396,6 +11396,185 @@ static void test_sfx_sounds(void)
     DTR_PASS();
 }
 
+#define SFX_ENV                                                                                    \
+    "((s) => [s.envAttack, s.envDecay, s.envSustain, s.envRelease]"                                \
+    ".map((v) => Math.round(v / 2.55)).join())(synth.get(0))"
+
+/** Drag on the envelope's line, between places in percent of it: from its left, and from its floor.
+ */
+static void prv_env_drag(dtr_console_t *con, const int from[2], const int to[2])
+{
+    int box[4];
+
+    // The line is 3 pixels inside its box
+    prv_area(con, "sfxEnv", box);
+    prv_drag(con,
+             box[0] + 3 + (box[2] - 7) * from[0] / 100,
+             box[1] + box[3] - 4 - (box[3] - 7) * from[1] / 100,
+             box[0] + 3 + (box[2] - 7) * to[0] / 100,
+             box[1] + box[3] - 4 - (box[3] - 7) * to[1] / 100);
+    prv_frames(con, 2);
+}
+
+// The envelope in SOUND: put on and off, its numbers and its handles, saved and read back
+static void test_sfx_envelope(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
+    int            box[4];
+    int            attack;
+    int            decay;
+    int            sustain;
+    int            release;
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas.sfxEnv)"), "undefined");
+    prv_click_button(con, "sfxEnvOn:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,60,20");
+
+    // A number, and then back and forth: each is a step of its own
+    prv_click_button(con, "sfxEnv:envDecay:plus");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,26,60,20");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,60,20");
+
+    // The first handle is the attack alone
+    prv_env_drag(con, (int[]){10, 100}, (int[]){40, 50});
+    DTR_ASSERT(sscanf(prv_js(con, SFX_ENV), "%d,%d,%d,%d", &attack, &decay, &sustain, &release) ==
+               4);
+    DTR_ASSERT(attack >= 39 && attack <= 41);
+    DTR_ASSERT(decay == 25 && sustain == 60 && release == 20);
+    // A drag is one step back
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,60,20");
+    // The second is the decay and the sustain, the third the release and the sustain
+    prv_env_drag(con, (int[]){35, 60}, (int[]){50, 30});
+    DTR_ASSERT(sscanf(prv_js(con, SFX_ENV), "%d,%d,%d,%d", &attack, &decay, &sustain, &release) ==
+               4);
+    DTR_ASSERT(attack == 10 && release == 20);
+    DTR_ASSERT(decay >= 39 && decay <= 41 && sustain >= 28 && sustain <= 32);
+    prv_env_drag(con, (int[]){80, sustain}, (int[]){70, 80});
+    DTR_ASSERT(sscanf(prv_js(con, SFX_ENV), "%d,%d,%d,%d", &attack, &decay, &sustain, &release) ==
+               4);
+    DTR_ASSERT(attack == 10 && decay >= 39 && decay <= 41);
+    DTR_ASSERT(sustain >= 78 && sustain <= 82 && release >= 29 && release <= 31);
+
+    // Three handles in one place: each side takes the one that can come to it
+    (void)prv_js(con, "synth.set(0, synth.get(0).notes, 16, 0, 0, 0, 0, 255, 255); 0");
+    prv_frames(con, 1);
+    prv_env_drag(con, (int[]){1, 95}, (int[]){60, 100});
+    DTR_ASSERT(sscanf(prv_js(con, SFX_ENV), "%d,%d,%d,%d", &attack, &decay, &sustain, &release) ==
+               4);
+    DTR_ASSERT(attack == 0 && decay == 0 && sustain == 100 && release >= 39 && release <= 41);
+
+    // Off and on again gives it back, and the file has it
+    (void)prv_js(con, "synth.set(0, synth.get(0).notes, 16, 0, 0, 26, 64, 153, 51); 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "sfxEnv:envSustain:minus");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxEnvOn:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "0,0,0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.saveSfxToDisk()"), "true");
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"env\"") == NULL);
+    prv_click_button(con, "sfxEnvOn:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,59,20");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.saveSfxToDisk()"), "true");
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"env\":[26,64,150,51]") != NULL);
+    (void)prv_js(con, "synth.set(0, [], 8); sfxData.loadSfxFromDisk(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,59,20");
+
+    // A number typed counts when the press that ends it is on another number: both do their part,
+    // and each number is a step of its own
+    prv_click_button(con, "sfxEnv:envAttack:value");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "30");
+    prv_click_button(con, "sfxEnv:envDecay:plus");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "30,26,59,20");
+    prv_click_button(con, "sfxEnv:envRelease:value");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "15");
+    prv_click_button(con, "sfxEnv:envSustain:value");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "70");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "30,26,70,15");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "30,26,59,15");
+    // ... and when it is on OFF, which stays off
+    prv_click_button(con, "sfxEnv:envAttack:value");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "5");
+    prv_click_button(con, "sfxEnvOn:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "0,0,0,0");
+    prv_click_button(con, "sfxEnvOn:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "35,26,59,15");
+
+    // While a handle is dragged the keys wait, and Esc gives the drag up
+    prv_area(con, "sfxEnv", box);
+    prv_move(con, box[0] + 3 + (box[2] - 7) * 35 / 100, box[1] + 3);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, box[0] + 20, box[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT(strcmp(prv_js(con, SFX_ENV), "35,26,59,15") != 0);
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "0");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_move(con, box[0] + 60, box[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "35,26,59,15");
+    // Another sound chosen under it, as the game or a reload may do: that one is left alone
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    (void)prv_js(con, "synth.set(1, synth.get(0).notes, 16, 0, 0, 26, 64, 153, 51); 0");
+    prv_move(con, box[0] + 3 + (box[2] - 7) * 35 / 100, box[1] + 3);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.sfxSel = 1; 0");
+    prv_move(con, box[0] + 60, box[1] + 3);
+    prv_frames(con, 2);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(1).envAttack"), "26");
+
+    // A sound put off and then replaced: ON gives a new envelope, not that of the old sound
+    prv_click_button(con, "sfxEnvOn:1");
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "sfxData.loadSfxFromDisk(true); st.sfxSel = 0; sfxData.switchEnv(false); "
+                 "sfxData.replaceSfx(0, sfxData.getSfx(0), ''); 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxEnvOn:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,60,20");
+
+    // A panel pulled up leaves it no room, and the rest of SOUND stays
+    (void)prv_js(con, "delete areas.sfxEnv; st.panelOpen = true; st.panelH = 150; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas.sfxEnv)"), "undefined");
+    (void)prv_js(con, "st.panelOpen = false; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "typeof areas.sfxEnv"), "object");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // What is one step back, when one change comes right after another
 static void test_sfx_steps(void)
 {
@@ -13608,6 +13787,7 @@ int main(void)
     DTR_RUN_TEST(test_sfx_board);
     DTR_RUN_TEST(test_sfx_keys);
     DTR_RUN_TEST(test_sfx_sounds);
+    DTR_RUN_TEST(test_sfx_envelope);
     DTR_RUN_TEST(test_sfx_steps);
     DTR_RUN_TEST(test_sfx_keep_playing);
     DTR_RUN_TEST(test_sfx_small);

@@ -2,8 +2,9 @@
  * \file            synth_json.h
  * \brief           Sound and music files in the format the editor saves
  *
- * sfx.json is an array of `{ i, n, s, ls, le, nm }`: slot index, 32 notes as
- * `[pitch, waveform, volume, effect]`, speed, loop start, loop end and name.
+ * sfx.json is an array of `{ i, n, s, ls, le, env, nm }`: slot index, 32 notes as
+ * `[pitch, waveform, volume, effect]`, speed, loop start, loop end, envelope as
+ * `[attack, decay, sustain, release]` (none when left out) and name.
  * music.json is an array of `{ i, ch, f, nm }`: pattern index, the SFX index for
  * each of the 4 channels (-1 = silent), a DTR_MUS_FLAG_* value and the name.
  * Other keys are ignored, and so is a name that is not text. Slots a file leaves
@@ -25,7 +26,8 @@ extern "C" {
  *
  * The whole file is rejected when anything in it is malformed: a slot index
  * outside 0-127, a note list that is not 32 notes of 4 in-range numbers, a
- * speed outside 1-255, or loop points outside 0-31.
+ * speed outside 1-255, loop points outside 0-31, or an envelope that is not 4
+ * numbers from 0 to 255.
  *
  * \param[in]       ctx: JS context used to parse the JSON
  * \param[in]       json: Document bytes (need not be NUL-terminated)

@@ -2201,6 +2201,106 @@ static void test_synth_env_set_get(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envDecay"), 60);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envSustain"), 128);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envRelease"), 70);
+    // Out of range: as near as it can be
+    DTR_ASSERT(prv_eval_bool(
+        tc, "synth.set(0, [{pitch:49,waveform:1,volume:7}], 8, 0, 0, -5, 300, 128, 70)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envAttack"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.get(0).envDecay"), 255);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** The largest step from one sample to the next, with \p last the one before them. */
+static int32_t prv_largest_step(const int16_t *pcm, int32_t count, int16_t last)
+{
+    int32_t most;
+
+    most = 0;
+    for (int32_t idx = 0; idx < count; ++idx) {
+        int32_t step;
+
+        step = abs((int32_t)pcm[idx] - (int32_t)last);
+        most = step > most ? step : most;
+        last = pcm[idx];
+    }
+    return most;
+}
+
+static int32_t prv_peak(const int16_t *pcm, int32_t count)
+{
+    int32_t most;
+
+    most = 0;
+    for (int32_t idx = 0; idx < count; ++idx) {
+        most = abs((int32_t)pcm[idx]) > most ? abs((int32_t)pcm[idx]) : most;
+    }
+    return most;
+}
+
+// The envelope as it is heard: no click between two notes, nor when it is changed as it plays
+static void test_synth_env_played(void)
+{
+    // A low triangle moves 50 a sample at most, and a crossfade 130 more. A click is thousands
+    enum { NOTE = 32 * (DTR_SYNTH_SAMPLE_RATE / 128), SMOOTH = 300, LOUD = 10000 };
+    static const char *const EDITS[] = {
+        "low(32, 0, 0, 255, 0)",   // off, from half the volume
+        "low(32, 0, 1, 10, 0)",    // nearly silent
+        "low(4, 26, 64, 153, 51)", // faster: the note is past its end
+        "low(32, 255, 0, 255, 0)", // slower again, with a slow attack
+    };
+    static int16_t s_pcm[2 * NOTE];
+    test_ctx_t    *tc;
+    int16_t        last;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    SDL_PauseAudioDevice(tc->con.audio->synth_device); // the test reads the voices itself
+    prv_eval_void(tc,
+                  "globalThis.low = (speed, ...env) => synth.set(0, Array.from({ length: 32 }, "
+                  "() => ({ pitch: 13, waveform: 0, volume: 7 })), speed, 0, 0, ...env)");
+
+    // Each note starts at once and dies out, so the next one starts far from where it ends
+    prv_eval_void(tc, "low(32, 0, 0, 255, 128); synth.play(0, 0)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, 2 * NOTE);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE / 4) > LOUD);
+    DTR_ASSERT(prv_peak(s_pcm + NOTE * 9 / 10, NOTE / 10) < LOUD / 2);
+    DTR_ASSERT(prv_peak(s_pcm + NOTE, NOTE / 4) > LOUD);
+    DTR_ASSERT(prv_largest_step(s_pcm, 2 * NOTE, 0) < SMOOTH);
+
+    prv_eval_void(tc, "low(32, 0, 1, 128, 0); synth.play(0, 0)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 2);
+    last = s_pcm[(NOTE / 2) - 1];
+    for (size_t idx = 0; idx < sizeof(EDITS) / sizeof(EDITS[0]); ++idx) {
+        prv_eval_void(tc, EDITS[idx]);
+        dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 8);
+        DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 8, last) < SMOOTH);
+        last = s_pcm[(NOTE / 8) - 1];
+    }
+
+    // The speed alone: the same place is now twice as far into the note
+    prv_eval_void(tc, "low(32, 255, 0, 255, 0); synth.play(0, 0)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE * 3 / 8);
+    last = s_pcm[(NOTE * 3 / 8) - 1];
+    prv_eval_void(tc, "low(16, 255, 0, 255, 0)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 8);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 8, last) < SMOOTH);
+
+    // The note that playNote plays has the envelope it is given: here it swells to its end
+    prv_eval_void(tc, "synth.playNote(49, 0, 7, 0, 32, 0, 255, 0, 255, 0)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE / 10) < LOUD / 5);
+    DTR_ASSERT(prv_peak(s_pcm + NOTE * 8 / 10, NOTE / 10) > LOUD);
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3452,6 +3552,7 @@ int main(void)
     DTR_RUN_TEST(test_mus_mute);
     DTR_RUN_TEST(test_synth_music_plays_voices);
     DTR_RUN_TEST(test_synth_env_set_get);
+    DTR_RUN_TEST(test_synth_env_played);
     DTR_RUN_TEST(test_synth_env_zero_default);
 
     // Sys API — 7 tests

@@ -60,6 +60,11 @@ interface DithrSynthSfx {
     loopStart: number;
     /** The loop's last note, after which none is heard; 0 is no loop. */
     loopEnd: number;
+    /**
+     * The envelope: how loud each note is from its start to its end. The times are 0-255 for
+     * a part of the note, and the sustain is 0-255 for a part of its volume. With the three
+     * times 0 there is none.
+     */
     envAttack: number;
     envDecay: number;
     envSustain: number;
@@ -1247,6 +1252,10 @@ interface DithrSynth {
         effect?: number,
         speed?: number,
         channel?: number,
+        envAttack?: number,
+        envDecay?: number,
+        envSustain?: number,
+        envRelease?: number,
     ): void;
     stop(channel?: number): void;
     playing(channel?: number): boolean;

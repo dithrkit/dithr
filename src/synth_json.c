@@ -135,6 +135,34 @@ typedef struct prv_sfx_out {
     dtr_synth_name_t *names;
 } prv_sfx_out_t;
 
+/** Read the optional envelope: `[attack, decay, sustain, release]`, each 0 to 255. */
+static bool prv_parse_envelope(JSContext *ctx, JSValueConst entry, dtr_synth_sfx_t *def)
+{
+    uint8_t *const out[4] = {
+        &def->env_attack, &def->env_decay, &def->env_sustain, &def->env_release};
+    JSValue src;
+    bool    valid;
+
+    src = dtr_json_get_own(ctx, entry, "env");
+    if (JS_IsUndefined(src) || JS_IsNull(src)) {
+        return true;
+    }
+    JS_FreeValue(ctx, src);
+
+    src   = prv_get_array(ctx, entry, "env", 4);
+    valid = !JS_IsUndefined(src);
+    for (uint32_t idx = 0; idx < 4 && valid; ++idx) {
+        int32_t val;
+
+        valid = dtr_json_index_int(ctx, src, idx, &val) && val >= 0 && val <= 255;
+        if (valid) {
+            *out[idx] = (uint8_t)val;
+        }
+    }
+    JS_FreeValue(ctx, src);
+    return valid;
+}
+
 static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
 {
     prv_sfx_out_t  *bank;
@@ -154,7 +182,8 @@ static bool prv_parse_sfx_entry(JSContext *ctx, JSValueConst entry, void *out)
     if (!prv_req_range(ctx, entry, "i", 0, DTR_SYNTH_MAX_SFX - 1, &slot) ||
         !prv_opt_range(ctx, entry, "s", 1, 255, &speed) ||
         !prv_opt_range(ctx, entry, "ls", 0, DTR_SYNTH_NOTES - 1, &loop_start) ||
-        !prv_opt_range(ctx, entry, "le", 0, DTR_SYNTH_NOTES - 1, &loop_end)) {
+        !prv_opt_range(ctx, entry, "le", 0, DTR_SYNTH_NOTES - 1, &loop_end) ||
+        !prv_parse_envelope(ctx, entry, &def)) {
         return false;
     }
 
