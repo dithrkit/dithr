@@ -427,6 +427,23 @@ static void test_cam_set_get(void)
     DTR_PASS();
 }
 
+static void test_cam_follow(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_cam_api_register);
+    // 0.1 of the way unless given, and in the end all of it
+    prv_eval_void(tc, "cam.follow(100, -50)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->camera_x, 10);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->camera_y, -5);
+    prv_eval_void(tc, "for (let at = 0; at < 100; at++) cam.follow(100, -50)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->camera_x, 100);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->camera_y, -50);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_cam_reset(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1973,6 +1990,7 @@ int main(void)
 
     // Camera API — 2 tests
     DTR_RUN_TEST(test_cam_set_get);
+    DTR_RUN_TEST(test_cam_follow);
     DTR_RUN_TEST(test_cam_reset);
 
     // UI API — 8 tests

@@ -64,22 +64,13 @@ static JSValue js_cam_reset(JSContext *ctx, JSValueConst this_val, int argc, JSV
 static JSValue js_cam_follow(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
-    double         tx;
-    double         ty;
-    double         speed;
-    double         cx;
-    double         cy;
 
     (void)this_val;
-    con   = dtr_api_get_console(ctx);
-    tx    = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    ty    = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-    speed = dtr_api_opt_float(ctx, argc, argv, 2, 0.1);
-
-    cx = (double)con->graphics->camera_x + (tx - (double)con->graphics->camera_x) * speed;
-    cy = (double)con->graphics->camera_y + (ty - (double)con->graphics->camera_y) * speed;
-
-    dtr_gfx_camera(con->graphics, (int32_t)cx, (int32_t)cy);
+    con = dtr_api_get_console(ctx);
+    dtr_gfx_camera_follow(con->graphics,
+                          dtr_api_opt_float(ctx, argc, argv, 0, 0.0),
+                          dtr_api_opt_float(ctx, argc, argv, 1, 0.0),
+                          dtr_api_opt_float(ctx, argc, argv, 2, 0.1));
     return JS_UNDEFINED;
 }
 

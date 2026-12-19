@@ -6,6 +6,8 @@
 
 #include "graphics.h"
 
+#include <math.h>
+
 void dtr_gfx_pal(dtr_graphics_t *gfx, uint8_t src, uint8_t dst, bool screen)
 {
     if (screen) {
@@ -58,6 +60,36 @@ void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y)
 {
     gfx->camera_x = x;
     gfx->camera_y = y;
+}
+
+/**
+ * \brief           One axis of dtr_gfx_camera_follow
+ * \param[in,out]   exact: Where the axis is between the pixels
+ * \param[in]       cam: The camera's pixel: if something else moved it, it is followed from there
+ * \return          The pixel to put the camera at
+ */
+static int32_t prv_follow(double *exact, int32_t cam, double target, double speed)
+{
+    double pos;
+
+    pos = (int32_t)*exact == cam ? *exact : (double)cam;
+    pos += (target - pos) * speed;
+    if (!isfinite(pos)) {
+        return cam;
+    }
+    // The way left gets shorter for ever: the last half pixel is taken at once
+    if (speed > 0.0 && fabs(target - pos) < 0.5) {
+        pos = target;
+    }
+    pos    = fmin(fmax(pos, (double)INT32_MIN), (double)INT32_MAX);
+    *exact = pos;
+    return (int32_t)pos;
+}
+
+void dtr_gfx_camera_follow(dtr_graphics_t *gfx, double tx, double ty, double speed)
+{
+    gfx->camera_x = prv_follow(&gfx->follow_x, gfx->camera_x, tx, speed);
+    gfx->camera_y = prv_follow(&gfx->follow_y, gfx->camera_y, ty, speed);
 }
 
 void dtr_gfx_clip(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h)
