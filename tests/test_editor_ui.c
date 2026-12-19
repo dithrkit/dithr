@@ -4198,7 +4198,13 @@ static void test_marks_in_the_code(void)
         prv_js(con,
                "[printed.includes('Odd name'), printed.includes('TS2345: Not a string')].join()"),
         "true,false");
-    (void)prv_js(con, "printed.length = 0; st.cy = 0; 0");
+    // ... unless it has news of its own
+    (void)prv_js(con, "printed.length = 0; st.msg = 'Saved'; st.msgT = 5; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[printed.includes('Saved'), printed.includes('Odd name')].join()"),
+        "true,false");
+    (void)prv_js(con, "printed.length = 0; st.msg = ''; st.cy = 0; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "printed.includes('Odd name')"), "false");
 

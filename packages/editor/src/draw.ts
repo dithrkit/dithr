@@ -115,8 +115,8 @@ function drawWave(x0: number, x1: number, foot: number, col: number): void {
     for (let x = x0; x <= x1; x++) gfx.pset(x, foot - ((x >> 1) & 1), col);
 }
 
-/** Draw the code and what is around it. `covered` is true while something lies over it. */
-export function drawEditor(covered: boolean) {
+/** Draw the code and what is around it. */
+export function drawEditor() {
     const { edit, gutter, text, minimap, scrollbar, footer } = codeShell();
     if (st.openFiles.length === 0) {
         drawNoFile(edit, footer);
@@ -138,9 +138,9 @@ export function drawEditor(covered: boolean) {
     // Pre-compute selection bounds once for the entire frame
     const sel = selOrdered();
 
-    // The problems in the code, with no tips under a list of names
+    // The problems in the code, with no tips under the list of names to complete
     const marks = codeMarks();
-    const tips = !covered && !st.acActive && !kit.overlayOpen();
+    const tips = !st.acActive;
 
     // ── Text area, in the code's own font ──
     gfx.font(CODE_FONT);
