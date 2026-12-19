@@ -851,10 +851,10 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
         if (name == NULL) {
             return JS_EXCEPTION;
         }
-        known = SDL_strcmp(name, "default") == 0;
+        known = SDL_strcmp(name, "mavee") == 0;
         JS_FreeCString(ctx, name);
         if (!known) {
-            return JS_ThrowRangeError(ctx, "gfx.font: the only family is 'default'");
+            return JS_ThrowRangeError(ctx, "gfx.font: the only family is 'mavee'");
         }
     }
 
@@ -869,6 +869,10 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
         if (!known) {
             return JS_ThrowRangeError(
                 ctx, "gfx.font: style must be 'regular', 'bold', 'italic' or 'bold italic'");
+        }
+        if (style != 0 && !dtr_gfx_font_has_styles(size)) {
+            return JS_ThrowRangeError(
+                ctx, "gfx.font: 'xs' is too small for bold or italic; use 'sm' or larger");
         }
     }
 

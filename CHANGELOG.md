@@ -21,10 +21,17 @@
   can be copied into other games.
 
 - `gfx.font(size, family, style)` draws the built-in font in `"bold"`,
-  `"italic"` or `"bold italic"`. Letters keep their width, so text takes the
-  same room in every style. `family` is `"default"`, the only one for now.
+  `"italic"` or `"bold italic"`, at `sm` and larger. Letters keep their width,
+  so text takes the same room in every style. `xs` is too small for bold or
+  italic, and asking for one throws a `RangeError`. `family` is `"mavee"`, the
+  only one for now.
 
 ### Changed
+
+- The built-in font is dithr's own, `mavee`, at every size. Text at `sm`, `md`,
+  `lg` and `xl` looks different, and takes the same room as before. These sizes
+  were letters from the X11 misc-fixed fonts. `xs`, the default for games, is
+  unchanged.
 
 - **The editor is redesigned.** Every tab has a new layout on a larger screen,
   and the game has a tab of its own. Your project's files keep their formats.
