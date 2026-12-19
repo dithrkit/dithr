@@ -14,6 +14,11 @@
   those numbers when it saves the file: update everyone who works on a project
   together. The editor shows the numbers with three digits, also in the names of
   the WAV files it exports.
+- **Carts as pictures.** `dithrkit export --png` writes `<title>.dithr.png`: a
+  picture of a cartridge with the title and the author on it, and the whole
+  game inside. The player runs it and `dithrkit unpack` opens it, like any cart
+  file. Share it as a file: many sites and chat programs save pictures again, which
+  removes the game, and the player then says so.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,

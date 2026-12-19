@@ -2662,6 +2662,35 @@ static void test_console_refuses_huge_cart_json(void)
     DTR_PASS();
 }
 
+/*
+ * tests/fixtures/sdk-cart.dithr.png is what dithrkit export --png writes: a picture
+ * with the cart after it
+ */
+static void test_console_runs_picture(void)
+{
+    const char    *fixture = DTR_SOURCE_DIR "/tests/fixtures/sdk-cart.dithr.png";
+    const char    *saved   = "test_console_picture.png";
+    dtr_console_t *con;
+    size_t         len;
+    void          *data;
+
+    con = dtr_console_create(fixture);
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(con->cart->archive != NULL);
+    DTR_ASSERT_EQ_STR(con->cart->meta.title, "SDK Picture");
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.picture"), 42);
+    dtr_console_destroy(con);
+
+    // The picture alone, as a site that saves it again leaves it
+    data = SDL_LoadFile(fixture, &len);
+    DTR_ASSERT_NOT_NULL(data);
+    DTR_ASSERT(SDL_SaveFile(saved, data, len / 2));
+    DTR_ASSERT_NULL(dtr_console_create(saved));
+    SDL_free(data);
+    (void)SDL_RemovePath(saved);
+    DTR_PASS();
+}
+
 static void test_console_refuses_cart_files(void)
 {
     tzip_entry_t ents[2];
@@ -3124,6 +3153,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_runs_cart_file);
+    DTR_RUN_TEST(test_console_runs_picture);
     DTR_RUN_TEST(test_console_refuses_cart_files);
     DTR_RUN_TEST(test_console_refuses_huge_cart_json);
     DTR_RUN_TEST(test_console_quit_keeps_unreadable_save);

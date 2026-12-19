@@ -562,23 +562,13 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
 #endif
 
 /**
- * \brief           Whether a path names a cart file (.dithr) rather than a cart.json
- */
-static bool prv_is_cart_file(const char *path)
-{
-    size_t len = SDL_strlen(path);
-
-    return len > 6 && SDL_strcasecmp(path + len - 6, ".dithr") == 0;
-}
-
-/**
  * \brief           Open a cart file and read its cart.json
  * \return          cart.json's text, to free with SDL_free, or NULL if the cart
  *                  file can't be run; \p archive then is NULL too
  */
 static char *prv_open_cart_file(const char *path, dtr_cart_zip_t **archive, size_t *json_len)
 {
-    char  why[160];
+    char  why[200];
     char *json;
 
     *archive = dtr_cart_zip_open(path, why, sizeof(why));
@@ -644,7 +634,7 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     // --- Load and parse cart.json, from a folder or a cart file ---
     archive   = NULL;
     json_data = NULL;
-    if (prv_is_cart_file(cart_path)) {
+    if (dtr_cart_fs_is_cart_file(cart_path)) {
         json_data = prv_open_cart_file(cart_path, &archive, &json_len);
         if (json_data == NULL) {
             prv_console_cleanup(con);

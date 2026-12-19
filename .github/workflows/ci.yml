@@ -811,8 +811,8 @@ jobs:
             - name: Test SDK package
               run: npm test --prefix packages/sdk
 
-            - name: Test Pages cart staging, WASM dev servers and the font script
-              run: node --test tools/stage-cart.test.js tools/embed-page.test.js tools/changelog-notes.test.js tools/stage-wasm-package.test.js tools/generate-pages-index.test.js tools/build-font.test.js
+            - name: Test Pages cart staging, WASM dev servers, and the font and logo scripts
+              run: node --test tools/stage-cart.test.js tools/embed-page.test.js tools/changelog-notes.test.js tools/stage-wasm-package.test.js tools/generate-pages-index.test.js tools/build-font.test.js tools/build-logo.test.js
 
             - name: Pack all packages
               run: |

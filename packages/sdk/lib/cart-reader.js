@@ -3,6 +3,7 @@
 const zlib = require("node:zlib");
 const { foldName } = require("./cart-files.js");
 const { METHOD_DEFLATE, METHOD_STORE, nameProblem } = require("./cart-writer.js");
+const { isPng } = require("./png.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
@@ -72,6 +73,12 @@ function inflate(packed, size) {
 function readCartFile(buf) {
     if (buf.length > MAX_CART_FILE_BYTES) fail("The cart file is too large.");
     const end = findEnd(buf);
+    if (end < 0 && isPng(buf)) {
+        fail(
+            "The picture has no cart in it. Many sites and chat programs remove it " +
+                "when they save a picture again: get the original file.",
+        );
+    }
     if (end < 0) fail("Not a cart file.");
     if (end >= 20 && buf.readUInt32LE(end - 20) === EOCD64_LOCATOR_SIG) {
         fail("Zip64 cart files are not supported.");

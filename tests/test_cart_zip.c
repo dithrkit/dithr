@@ -354,6 +354,8 @@ static void test_picture_in_front(void)
     tzip_put_u32(g_buf, room + g_lay.central_off[0] + 42, (uint32_t)(room + g_lay.local_off[0]));
     tzip_put_u32(g_buf, room + g_lay.eocd_off + 16, (uint32_t)(room + g_lay.cd_off));
     DTR_ASSERT(prv_loads(room + len, "hello hello hello hello"));
+    // A picture saved again loses the cart, and the message says so
+    DTR_ASSERT(prv_refused(room, NULL, "The picture has no cart in it"));
     DTR_PASS();
 }
 

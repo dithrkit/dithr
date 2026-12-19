@@ -94,6 +94,7 @@ function initializeShell(cartPath, cart, force) {
 
 module.exports = {
     defaultShellPath,
+    escapeHtml,
     initializeShell,
     renderShell,
     resolveShellPath,

@@ -668,6 +668,22 @@ dtr_cart_fs_load(const dtr_cart_t *cart, dtr_cart_fs_root_t root, const char *re
     return SDL_LoadFile_IO(io, size, true);
 }
 
+/**
+ * \brief           Whether a name ends in an extension, ignoring case, with something before it
+ */
+static bool prv_has_ext(const char *name, const char *ext)
+{
+    size_t len     = SDL_strlen(name);
+    size_t ext_len = SDL_strlen(ext);
+
+    return len > ext_len && SDL_strcasecmp(name + len - ext_len, ext) == 0;
+}
+
+bool dtr_cart_fs_is_cart_file(const char *path)
+{
+    return path != NULL && (prv_has_ext(path, ".dithr") || prv_has_ext(path, ".png"));
+}
+
 typedef struct prv_find_state {
     const char *dir;
     char       *found;
@@ -679,12 +695,11 @@ static SDL_EnumerationResult SDLCALL prv_find_entry(void       *userdata,
                                                     const char *fname)
 {
     prv_find_state_t *state = (prv_find_state_t *)userdata;
-    size_t            len   = SDL_strlen(fname);
     SDL_PathInfo      info;
     char             *path;
 
     (void)dirname;
-    if (len <= 6 || SDL_strcasecmp(fname + len - 6, ".dithr") != 0) {
+    if (!prv_has_ext(fname, ".dithr")) {
         return SDL_ENUM_CONTINUE;
     }
     if (SDL_asprintf(&path, "%s%s", state->dir, fname) < 0) {

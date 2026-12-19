@@ -6,6 +6,7 @@ const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
+const { drawCartridge } = require("../cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
 const { getRuntimeBinary, resolveTargets, targetTable } = require("../runtime-source.js");
 const { copyFileSafe, prepareOutDir, writeFileSafe } = require("../safe-path.js");
@@ -19,13 +20,15 @@ const { resolveWebConfig, webConfigScript } = require("../web-config.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
-    console.log("Usage: dithrkit export [--cart] [--web] [--desktop] [options]");
+    console.log("Usage: dithrkit export [--cart] [--png] [--web] [--desktop] [options]");
     console.log("");
     console.log("Build the cart's code, then export the cart for distribution.");
-    console.log("With no target, export all three (desktop for this system).");
+    console.log("With no target, export --cart, --web and --desktop (for this system).");
     console.log("");
     console.log("Targets:");
     console.log("  --cart             Export as one cart file (build/<title>.dithr)");
+    console.log("  --png              Export as a picture of a cartridge with the cart in it");
+    console.log("                     (build/<title>.dithr.png)");
     console.log("  --web              Export as self-contained web app (WASM)");
     console.log("  --desktop          Export as standalone desktop app");
     console.log("");
@@ -35,7 +38,9 @@ function usage(exitCode = 1) {
     console.log(
         `                     Keys: ${[...new Set([...targetTable().values()].map((t) => t.key))].join(", ")}`,
     );
-    console.log("  --source           With --cart alone, put the source in, to share the project:");
+    console.log(
+        "  --source           With --cart or --png, put the source in, to share the project:",
+    );
     console.log("                     dithrkit unpack makes a folder of it again");
     console.log("  --out, -o <dir>    Output folder, with one target (default: build,");
     console.log("                     build/web or build/desktop)");
@@ -60,6 +65,7 @@ const targetArgs = [];
 
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--cart") targets.add("cart");
+    else if (args[i] === "--png") targets.add("png");
     else if (args[i] === "--web") targets.add("web");
     else if (args[i] === "--desktop") targets.add("desktop");
     else if (args[i] === "--out" || args[i] === "-o") {
@@ -82,8 +88,10 @@ for (let i = 0; i < args.length; i++) {
     }
 }
 
-if (source && (targets.size !== 1 || !targets.has("cart"))) {
-    console.error("--source needs --cart alone: web and desktop exports never hold the source.");
+if (source && (targets.size === 0 || targets.has("web") || targets.has("desktop"))) {
+    console.error(
+        "--source needs --cart or --png alone: web and desktop exports never hold the source.",
+    );
     process.exit(1);
 }
 if (sealed) {
@@ -100,7 +108,7 @@ if (targets.size === 0) {
     else for (const target of ["cart", "web", "desktop"]) targets.add(target);
 }
 if (outDir && targets.size > 1) {
-    console.error("--out needs one target: --cart, --web or --desktop.");
+    console.error("--out needs one target: --cart, --png, --web or --desktop.");
     process.exit(1);
 }
 if ((webShell || initShell || force) && !targets.has("web")) {
@@ -192,6 +200,7 @@ function run(runtimes) {
     }
 
     if (targets.has("cart")) exportCart(cart, outDir || path.resolve("build"));
+    if (targets.has("png")) exportCart(cart, outDir || path.resolve("build"), { png: true });
     if (targets.has("web")) exportWeb(cart, outDir || path.resolve("build", "web"), webShell);
     if (targets.has("desktop") && desktopTargets.length === 0) {
         exportDesktop(cart, outDir || path.resolve("build", "desktop"));
@@ -201,10 +210,11 @@ function run(runtimes) {
     }
 }
 
-function exportCart(cart, out) {
+function exportCart(cart, out, { png = false } = {}) {
     let data;
     try {
-        data = writeCartFile(path.dirname(cartJson), { source });
+        const picture = png ? drawCartridge(cart) : undefined;
+        data = writeCartFile(path.dirname(cartJson), { source, picture });
     } catch (error) {
         console.error(error.message);
         if (/entry point|Runtime path/.test(error.message)) {
@@ -212,7 +222,7 @@ function exportCart(cart, out) {
         }
         process.exit(1);
     }
-    const file = path.join(out, cartFileName(cart.title, { source }));
+    const file = path.join(out, cartFileName(cart.title, { source, png }));
     try {
         prepareOutDir(path.dirname(cartJson), out);
         writeFileSafe(file, data);
@@ -221,7 +231,9 @@ function exportCart(cart, out) {
         process.exit(1);
     }
     const shown = path.relative(process.cwd(), file);
-    console.log(`Cart file created: ${shown.startsWith("..") ? file : shown}`);
+    console.log(
+        `${png ? "Cartridge picture" : "Cart file"} created: ${shown.startsWith("..") ? file : shown}`,
+    );
 }
 
 function exportWeb(cart, out, shellOverride) {

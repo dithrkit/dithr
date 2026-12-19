@@ -55,7 +55,7 @@ const cartJson = path.join(resolvedCartDir, "cart.json");
 
 if (fs.existsSync(resolvedCartDir) && fs.statSync(resolvedCartDir).isFile()) {
     console.error(`dithrkit dev opens project folders, not files: ${resolvedCartDir}`);
-    if (resolvedCartDir.toLowerCase().endsWith(".dithr")) {
+    if (/\.(?:dithr|png)$/i.test(resolvedCartDir)) {
         console.error(`To edit a cart file, run: dithrkit unpack ${cartDir}`);
     }
     process.exit(1);

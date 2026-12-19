@@ -2,11 +2,12 @@
 "use strict";
 
 // Write src/font.h, the built-in fonts as C tables, from the BDF files in
-// src/fonts. Run it after changing one of them.
+// src/fonts, and the few that the SDK draws a cartridge's text with
+// (packages/sdk/lib/cartridge-font.json). Run it after changing one of them.
 //
 // Usage: node tools/build-font.js [--check]
 //
-// --check writes nothing, and fails when src/font.h is not what the BDF files
+// --check writes nothing, and fails when either file is not what the BDF files
 // give.
 
 const fs = require("node:fs");
@@ -15,6 +16,7 @@ const path = require("node:path");
 const ROOT = path.join(__dirname, "..");
 const FONT_DIR = path.join(ROOT, "src", "fonts");
 const HEADER = path.join(ROOT, "src", "font.h");
+const CARTRIDGE = path.join(ROOT, "packages", "sdk", "lib", "cartridge-font.json");
 
 const FIRST = 32;
 const LAST = 127;
@@ -101,6 +103,13 @@ const FACES = [
         gap: 2,
     },
 ];
+
+/** The fonts on a cartridge: a title, a long title, and its author. */
+const CARTRIDGE_FACES = {
+    large: "mavee-xl-bold.bdf",
+    medium: "mavee-lg-bold.bdf",
+    small: "mavee-md.bdf",
+};
 
 /** The whole numbers after a BDF keyword: `count` of them, or an error. */
 function numbers(words, count, where) {
@@ -431,9 +440,29 @@ function buildHeader(dir = FONT_DIR) {
     return headerSource(fonts);
 }
 
+/**
+ * What packages/sdk/lib/cartridge-font.json is to hold: for each font its cell, and
+ * for each character its advance and then its rows, in hex, as parseBdf gives them.
+ */
+function buildCartridgeFont(dir = FONT_DIR) {
+    const faces = Object.entries(CARTRIDGE_FACES).map(([name, file]) => {
+        const font = readFont(dir, file);
+        const glyphs = {};
+        for (let code = FIRST; code < CORGI; code++) {
+            const { advance, rows } = font.glyphs.get(code);
+            const hex = rows.map((row) => row.toString(16));
+            glyphs[String.fromCharCode(code)] = [advance, ...hex].join(" ");
+        }
+        return [name, { w: font.w, h: font.h, glyphs }];
+    });
+    return `${JSON.stringify(Object.fromEntries(faces), null, 2)}\n`;
+}
+
 module.exports = {
+    CARTRIDGE,
     FACES,
     HEADER,
+    buildCartridgeFont,
     buildHeader,
     checkBold,
     checkFixed,
@@ -445,11 +474,17 @@ module.exports = {
 
 if (require.main === module) {
     try {
-        const source = buildHeader();
-        if (!process.argv.includes("--check")) {
-            fs.writeFileSync(HEADER, source);
-        } else if (fs.readFileSync(HEADER, "utf8").replace(/\r\n/g, "\n") !== source) {
-            throw new Error("src/font.h is out of date: run node tools/build-font.js");
+        const check = process.argv.includes("--check");
+        for (const [file, source] of [
+            [HEADER, buildHeader()],
+            [CARTRIDGE, buildCartridgeFont()],
+        ]) {
+            if (!check) {
+                fs.writeFileSync(file, source);
+            } else if (fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n") !== source) {
+                const name = path.relative(ROOT, file).split(path.sep).join("/");
+                throw new Error(`${name} is out of date: run node tools/build-font.js`);
+            }
         }
     } catch (err) {
         console.error(`error: ${err.message}`);
