@@ -75,6 +75,7 @@ test("runtimeFiles includes files referenced from cart.json outside assets/", (t
             sprites: { sheet: "gfx/sheet.png", flags: "gfx/flags.hex" },
             audio: { sfx: "sounds/sfx.json", music: "sounds/music.json" },
             maps: ["levels/one.json"],
+            fonts: ["fonts/talk.json"],
             web: { shell: "web/shell.html" },
             title: "main.js-like title",
         },
@@ -85,12 +86,15 @@ test("runtimeFiles includes files referenced from cart.json outside assets/", (t
             "sounds/sfx.json": "{}",
             "sounds/music.json": "{}",
             "levels/one.json": "{}",
+            "fonts/talk.json": "{}",
+            "fonts/unused.json": "{}",
             "web/shell.html": "<html>",
         },
     );
 
     assert.deepEqual(runtimeFiles(dir), [
         "cart.json",
+        "fonts/talk.json",
         "gfx/flags.hex",
         "gfx/sheet.png",
         "levels/one.json",

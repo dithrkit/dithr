@@ -346,49 +346,50 @@ in the dev runtime. It is internal: the editor declares its types in
 `packages/editor/src/dev.d.ts`, and it is in neither `dithr.d.ts` nor the API
 reference.
 
-| Call                                 | Does                                                                                                |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which     |
-| `dev.paletteSize()`                  | Colours in the project's palette                                                                    |
-| `dev.palette()`                      | The project's palette, as `0xRRGGBB` numbers                                                        |
-| `dev.setPalette(colors)`             | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                       |
-| `dev.uiColors(colors)`               | Give the interface layer up to 239 colours besides its 16, numbered from 17                         |
-| `dev.loadPalette(text)`              | Replace the palette with `palette.hex` text                                                         |
-| `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too        |
-| `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                             |
-| `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                |
-| `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format         |
-| `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap |
-| `dev.mapName(path)`                  | The name in a map file, without loading the map                                                     |
-| `dev.layerTiles(layer)`              | A layer's tiles as an `Int32Array`, with its width                                                  |
-| `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                           |
-| `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
-| `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
-| `dev.roomSize()`                     | The room size of the map in use as `{ w, h }` in tiles, zeroes for a map with no rooms              |
-| `dev.setRoomSize(w, h)`              | Give the map in use a room size; `0, 0` is no rooms                                                 |
-| `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                      |
-| `dev.playPattern(idx)`               | Play one of the editor's music patterns round and round                                             |
-| `dev.setNames(kind, names)`          | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`) |
-| `dev.musicTime()`                    | Seconds into the pattern that the editor's music plays                                              |
-| `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                              |
-| `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                               |
-| `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there              |
-| `dev.makeFolder(path)`               | Make a folder in one that is there                                                                  |
-| `dev.moveFolder(from, to)`           | Put a project folder somewhere else, with all that is in it; `false` if `to` is there               |
-| `dev.deleteFolder(path)`             | Delete a project folder and all that is in it; a link in it goes, not what it leads to              |
-| `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                       |
-| `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)              |
-| `dev.pause(on?)`, `dev.step()`       | Make the game stand still or go on, and run one frame of it while it stands still                   |
-| `dev.gameStats()`                    | The game's frames over its last second and in all, and the uncaught error that stopped its code     |
-| `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                              |
-| `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                |
-| `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                   |
-| `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`) into the game |
-| `dev.messages()`                     | Console panel messages since the last call, oldest first                                            |
-| `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use              |
-| `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                     |
-| `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                   |
-| `dev.saveError()`                    | Why the last write of a file failed, asked right after it did                                       |
+| Call                                 | Does                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which               |
+| `dev.paletteSize()`                  | Colours in the project's palette                                                                              |
+| `dev.palette()`                      | The project's palette, as `0xRRGGBB` numbers                                                                  |
+| `dev.setPalette(colors)`             | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                                 |
+| `dev.uiColors(colors)`               | Give the interface layer up to 239 colours besides its 16, numbered from 17                                   |
+| `dev.loadPalette(text)`              | Replace the palette with `palette.hex` text                                                                   |
+| `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too                  |
+| `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                                       |
+| `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
+| `dev.loadFonts(paths)`               | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
+| `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
+| `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
+| `dev.mapName(path)`                  | The name in a map file, without loading the map                                                               |
+| `dev.layerTiles(layer)`              | A layer's tiles as an `Int32Array`, with its width                                                            |
+| `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                                     |
+| `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                                   |
+| `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                                   |
+| `dev.roomSize()`                     | The room size of the map in use as `{ w, h }` in tiles, zeroes for a map with no rooms                        |
+| `dev.setRoomSize(w, h)`              | Give the map in use a room size; `0, 0` is no rooms                                                           |
+| `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                                |
+| `dev.playPattern(idx)`               | Play one of the editor's music patterns round and round                                                       |
+| `dev.setNames(kind, names)`          | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`)           |
+| `dev.musicTime()`                    | Seconds into the pattern that the editor's music plays                                                        |
+| `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                                        |
+| `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                                         |
+| `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there                        |
+| `dev.makeFolder(path)`               | Make a folder in one that is there                                                                            |
+| `dev.moveFolder(from, to)`           | Put a project folder somewhere else, with all that is in it; `false` if `to` is there                         |
+| `dev.deleteFolder(path)`             | Delete a project folder and all that is in it; a link in it goes, not what it leads to                        |
+| `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                                 |
+| `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)                        |
+| `dev.pause(on?)`, `dev.step()`       | Make the game stand still or go on, and run one frame of it while it stands still                             |
+| `dev.gameStats()`                    | The game's frames over its last second and in all, and the uncaught error that stopped its code               |
+| `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                                        |
+| `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                          |
+| `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
+| `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`, `'font'`) into the game |
+| `dev.messages()`                     | Console panel messages since the last call, oldest first                                                      |
+| `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
+| `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                               |
+| `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                             |
+| `dev.saveError()`                    | Why the last write of a file failed, asked right after it did                                                 |
 
 ### The editor's screen follows the window
 
@@ -748,7 +749,8 @@ dropped.
   collects the kinds and, before the game's next frame, copies them from the
   editor's console into the game's (`dtr_console_push_assets`): the sheet
   pixels, the flags, every map level (with object props copied between the
-  two JavaScript contexts), the SFX bank, the music patterns or the palette.
+  two JavaScript contexts), the SFX bank, the music patterns, the palette or
+  the fonts.
   A push replaces whatever the game had, including its own changes.
 - **Code.** The game is an ordinary program of the dev runtime, so its file
   watcher hot-reloads it when `dithrkit dev` rebuilds the code.
@@ -983,12 +985,12 @@ runs. When a code change is detected (or the user presses **F5**),
 
 1. Read new JS source from disk.
 2. Call the JS `_save()` callback (if defined) to capture game state.
-3. Snapshot camera, palette, draw state and custom font.
+3. Snapshot camera, palette, draw state and font (one of the cart's by its name).
 4. Create a fresh QuickJS runtime and register all API namespaces.
 5. Evaluate the new source — on failure, the old runtime stays intact.
 6. Tear down the old runtime; clear and rebind the event bus.
 7. Call `_restore(state)` with the saved state (if `_save` returned a value).
-8. Restore camera, draw state and custom font; reset the draw list.
+8. Restore camera, draw state and font; reset the draw list.
 9. Call `_init()` and emit `sys:cart_load`.
 10. Update file watch timestamps and log elapsed time.
 
@@ -1076,6 +1078,7 @@ src/
 ├── quickjs_compat.h    The QuickJS-NG header, with its warnings silenced
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
 ├── graphics_internal.h Helpers shared by the graphics_*.c files
+├── graphics_font.c     The cart's own fonts: storage and drawing
 ├── graphics_sheet.c    Sprite sheet loading and quantising
 ├── graphics_sprite_meta.c  Sprite flags and sheet pixel access
 ├── graphics_state.c    Palette, camera, clip, fill pattern, colour and cursor state
@@ -1100,6 +1103,7 @@ src/
 ├── cart_import.c/h     Sprite sheet image loading (PNG)
 ├── map_json.c/h        Reading and writing map.json, its tiles outside the JS heap
 ├── synth_json.c/h      sfx.json and music.json loaders
+├── font_json.c/h       Reading the cart's font files
 ├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data, written by tools/build-font.js
 ├── fonts/              The built-in fonts' source files (BDF)

@@ -199,10 +199,9 @@ In this order, each step a pull request or more:
    _Built,_ from `sm` to `xl`. There is no `xs`: its letters are three pixels
    wide, with no width to give up. Bold has widths of its own, as its strokes
    are thicker and would touch in the regular ones.
-4. **Later: a FONT tab**, with fonts as cart files. An author makes a font
-   there, or changes a copy of a built-in one. Until then the built-in fonts
-   are all there is besides a font on the sprite sheet, and they cannot be
-   edited.
+4. **Fonts in a cart, and a FONT tab.** The fonts are built, as files that
+   `cart.json` lists. The tab comes next: an author makes a font there, or changes
+   a copy of a built-in one. The plan is in [Fonts in a cart](fonts-design.md).
 
 Every size has the 95 printable ASCII characters. TrueType stays out: see
 "Deferred" in [the roadmap](roadmap.md).

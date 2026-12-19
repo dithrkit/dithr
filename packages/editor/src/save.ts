@@ -12,7 +12,7 @@
 
 import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
-import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
+import { CartFile, cartBroken, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
@@ -547,6 +547,40 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     return true;
 }
 
+/** The fonts' files as cart.json listed them when they were last loaded. */
+let fontsLoaded = '';
+
+/**
+ * Load the project's fonts again when a project file at path has changed, if
+ * it is one of them or cart.json, which lists them. A file with an error in it
+ * leaves the font as it was, and a game that is playing keeps one whose file is
+ * removed.
+ */
+function reloadFonts(path: string): void {
+    const isFont = files.fonts.some((font) => isFileAt(font, path));
+    const isCart = normalPath(path) === 'cart.json';
+    const listed = JSON.stringify(files.fonts);
+
+    if (!isFont && !isCart) return;
+    if (cartBroken() || readText('cart.json') === undefined) {
+        // The fonts are not known until it is there and right, and are loaded then
+        fontsLoaded = '';
+        return;
+    }
+    if (!isFont && listed === fontsLoaded) return;
+    fontsLoaded = listed;
+    const failed = dev.loadFonts(files.fonts);
+    if (isFont && !fileExists(path)) {
+        status(`${path} was removed`);
+        return;
+    }
+    pushAsset('font');
+    // One that is not there is in PROBLEMS; others are not what has changed
+    const wrong = failed.filter((font) => (isFont ? isFileAt(font, path) : fileExists(font)));
+    if (wrong.length > 0) status(`Could not load ${wrong.join(', ')}: fix it to use the font`, 8);
+    else if (isFont) status(`Loaded ${path} again: it changed on disk`);
+}
+
 /** Load open code file idx again, as it is on disk. */
 function reloadCode(idx: number): void {
     const path = st.openFiles[idx].path;
@@ -573,6 +607,28 @@ function reloadCode(idx: number): void {
     status(`Loaded ${path} again: it changed on disk`);
 }
 
+/** Take in a project file changed on disk. */
+function onFileChanged(path: string): void {
+    // Its editor section holds the settings shared with the project
+    if (normalPath(path) === 'cart.json') {
+        loadSharedSettings();
+        // The files it names for the assets may have changed too
+        loadProjectFiles();
+        resetLevelFiles();
+    }
+    if (conflicts.includes(path)) return;
+    const kind = assetOf(path);
+    if (kind) {
+        if (holdsEdits(kind, path)) conflicts.push(path);
+        else reloadAsset(kind, path);
+        return;
+    }
+    const idx = openFileIndex(path);
+    if (idx < 0) return;
+    if (codeDirty(idx)) conflicts.push(path);
+    else reloadCode(idx);
+}
+
 /** Take in project files changed on disk. */
 function onFilesChanged(paths: string[]): void {
     // The tree of files may have one more, or one fewer
@@ -581,24 +637,9 @@ function onFilesChanged(paths: string[]): void {
         cartFilesChanged();
     }
     for (const path of paths) {
-        // Its editor section holds the settings shared with the project
-        if (normalPath(path) === 'cart.json') {
-            loadSharedSettings();
-            // The files it names for the assets may have changed too
-            loadProjectFiles();
-            resetLevelFiles();
-        }
-        if (conflicts.includes(path)) continue;
-        const kind = assetOf(path);
-        if (kind) {
-            if (holdsEdits(kind, path)) conflicts.push(path);
-            else reloadAsset(kind, path);
-            continue;
-        }
-        const idx = openFileIndex(path);
-        if (idx < 0) continue;
-        if (codeDirty(idx)) conflicts.push(path);
-        else reloadCode(idx);
+        onFileChanged(path);
+        // After the code tab has it too: what is said of a font is said last
+        reloadFonts(path);
     }
 }
 
@@ -610,7 +651,10 @@ function onFilesChanged(paths: string[]): void {
  */
 export function codeSaved(path: string): void {
     const kind = assetOf(path);
-    if (!kind) return;
+    if (!kind) {
+        if (typeof dev !== 'undefined') reloadFonts(path);
+        return;
+    }
     if (!holdsEdits(kind, path)) reloadAsset(kind, path);
     else if (!hasConflict(path)) conflicts.push(normalPath(path));
 }
@@ -624,11 +668,14 @@ export function whenDeleted(path: string): () => void {
     const kind = assetOf(path);
     const edited = kind !== null && holdsEdits(kind, path);
     const named = [...files.maps, ...KINDS.map(fileOf)].filter((own) => isFileAt(own, path));
+    const isFont = files.fonts.some((font) => isFileAt(font, path));
 
     return () => {
         clearUnloaded(path);
         for (const own of named) deleted.add(normalPath(own));
         if (kind && edited) setClean(kind);
+        // The next game played does not have it, nor does an export
+        if (isFont) dev.loadFonts(files.fonts);
     };
 }
 

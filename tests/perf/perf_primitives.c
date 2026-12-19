@@ -4,6 +4,7 @@
  *                  and the per-frame palette flip.
  */
 
+#include "font.h"
 #include "graphics.h"
 #include "perf_harness.h"
 
@@ -12,6 +13,29 @@
 
 #define FB_W 320
 #define FB_H 180
+
+/** Give the cart a font with the letters of mavee at md, and set it */
+static void prv_use_cart_font(dtr_graphics_t *gfx)
+{
+    dtr_cart_font_t *font = (dtr_cart_font_t *)calloc(1, sizeof(*font));
+
+    if (font == NULL) {
+        return;
+    }
+    (void)snprintf(font->name, sizeof(font->name), "perf");
+    font->height = DTR_FONT_VAR_MD_H;
+    font->gap    = DTR_FONT_VAR_MD_GAP;
+    for (int32_t idx = 0; idx < DTR_CART_FONT_COUNT; ++idx) {
+        font->advance[0][idx] = DTR_FONT_VAR_MD_ADVANCE[idx];
+        for (int32_t row = 0; row < font->height; ++row) {
+            font->rows[0][idx][row] = (uint32_t)DTR_FONT_VAR_MD_DATA[idx][row]
+                                      << (32 - DTR_FONT_VAR_MD_W);
+        }
+    }
+    (void)dtr_gfx_set_fonts(gfx, font, 1);
+    (void)dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "perf"), 0);
+    free(font);
+}
 
 int main(void)
 {
@@ -51,6 +75,10 @@ int main(void)
     });
     dtr_gfx_font_style(gfx, DTR_FONT_STYLE_BOLD);
     DTR_BENCH("print 30 chars md, variable width, bold", 20000, 100, {
+        dtr_gfx_print(gfx, "The quick brown fox jumps over", 4, 80, 7);
+    });
+    prv_use_cart_font(gfx);
+    DTR_BENCH("print 30 chars md, a cart's font", 20000, 100, {
         dtr_gfx_print(gfx, "The quick brown fox jumps over", 4, 80, 7);
     });
     dtr_gfx_font_reset(gfx);

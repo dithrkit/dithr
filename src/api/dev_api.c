@@ -237,6 +237,49 @@ js_dev_load_sheet(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_NewBool(ctx, loaded);
 }
 
+// dev.loadFonts(paths) — replace the project's fonts with those in the project files, and
+// return the paths of the files that could not be loaded
+static JSValue
+js_dev_load_fonts(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con                       = dtr_api_get_console(ctx);
+    bool           loaded[CONSOLE_MAX_FONTS] = {false};
+    JSValue        failed;
+    int64_t        count;
+    uint32_t       failures;
+
+    (void)this_val;
+    count = 0;
+    if (argc >= 1 && JS_IsArray(argv[0]) && JS_GetLength(ctx, argv[0], &count) < 0) {
+        return JS_EXCEPTION;
+    }
+    con->cart->font_count = (int32_t)SDL_min(count, CONSOLE_MAX_FONTS);
+    for (int32_t idx = 0; idx < con->cart->font_count; ++idx) {
+        JSValue     elem = JS_GetPropertyUint32(ctx, argv[0], (uint32_t)idx);
+        const char *path = JS_ToCString(ctx, elem);
+
+        JS_FreeValue(ctx, elem);
+        if (path == NULL) {
+            con->cart->font_count = idx;
+            return JS_EXCEPTION;
+        }
+        SDL_strlcpy(con->cart->font_paths[idx], path, sizeof(con->cart->font_paths[idx]));
+        JS_FreeCString(ctx, path);
+    }
+    dtr_console_reload_fonts(con, loaded);
+
+    failed   = JS_NewArray(ctx);
+    failures = 0;
+    for (int64_t idx = 0; idx < count; ++idx) {
+        if (idx >= CONSOLE_MAX_FONTS || !loaded[idx]) {
+            JS_SetPropertyUint32(
+                ctx, failed, failures, JS_GetPropertyUint32(ctx, argv[0], (uint32_t)idx));
+            ++failures;
+        }
+    }
+    return failed;
+}
+
 // dev.loadMap(path, slot?) — replace the map in a slot (the first) with the project file,
 // as it changed on disk
 static JSValue js_dev_load_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1315,6 +1358,7 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         {"sfx", DTR_ASSET_SFX},
         {"music", DTR_ASSET_MUSIC},
         {"palette", DTR_ASSET_PALETTE},
+        {"font", DTR_ASSET_FONT},
     };
     const char *name;
     uint32_t    kind;
@@ -1333,7 +1377,7 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     JS_FreeCString(ctx, name);
     if (kind == 0) {
         return JS_ThrowTypeError(
-            ctx, "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music' or 'palette'");
+            ctx, "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music', 'palette' or 'font'");
     }
     dtr_host_push(prv_host(ctx), kind);
     return JS_UNDEFINED;
@@ -1506,6 +1550,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("removeColor", 2, js_dev_remove_color),
     JS_CFUNC_DEF("sheetNewColors", 0, js_dev_sheet_new_colors),
     JS_CFUNC_DEF("loadSheet", 1, js_dev_load_sheet),
+    JS_CFUNC_DEF("loadFonts", 1, js_dev_load_fonts),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("saveMap", 3, js_dev_save_map),

@@ -353,6 +353,14 @@ bool dtr_console_reload_assets(dtr_console_t *con);
 bool dtr_console_reload_sheet(dtr_console_t *con, const char *path);
 
 /**
+ * \brief           Read the fonts again from the files that the cart's font_paths name
+ *
+ * A file that is there but cannot be loaded leaves the font that it gave before.
+ * \param[out]      loaded: Whether each of the files was loaded, all false at first; or NULL
+ */
+void dtr_console_reload_fonts(dtr_console_t *con, bool *loaded);
+
+/**
  * \brief           Replace the map in a slot with one read from \p path, in the
  *                  editor's map.json format; the map stays if it cannot be read
  * \param[in]       path: Relative to the cart's folder
@@ -391,7 +399,8 @@ typedef enum dtr_asset_kind {
     DTR_ASSET_SFX     = 1 << 3, /**< Synth SFX bank */
     DTR_ASSET_MUSIC   = 1 << 4, /**< Music patterns */
     DTR_ASSET_PALETTE = 1 << 5, /**< Palette colours */
-    DTR_ASSET_ALL     = (1 << 6) - 1
+    DTR_ASSET_FONT    = 1 << 6, /**< Every font of the cart */
+    DTR_ASSET_ALL     = (1 << 7) - 1
 } dtr_asset_kind_t;
 
 /**
