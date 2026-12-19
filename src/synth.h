@@ -67,7 +67,7 @@ typedef struct dtr_synth_note {
 typedef struct dtr_synth_sfx {
     dtr_synth_note_t notes[DTR_SYNTH_NOTES];
     uint8_t          speed;      /**< Ticks per note (1-255, higher = slower) */
-    uint8_t          loop_start; /**< Loop start note index (0-31) */
+    uint8_t          loop_start; /**< Loop start note index (0-31); those before play once */
     uint8_t          loop_end;   /**< Loop end note index (0-31, 0 = no loop) */
 
     /** Per-note ADSR envelope (all zero = no envelope, backward compatible).
@@ -106,7 +106,15 @@ typedef struct dtr_synth_pattern {
 // ------------------------------------------------------------------
 
 /**
- * \brief           Render a synth SFX to 16-bit signed PCM audio
+ * \brief           The note an SFX plays after note \p note: it plays from note 0, and one with
+ *                  a loop goes from the loop's end back to its start
+ * \return          The next note, or DTR_SYNTH_NOTES when the SFX is over
+ */
+int32_t dtr_synth_next_note(const dtr_synth_sfx_t *sfx, int32_t note);
+
+/**
+ * \brief           Render a synth SFX to 16-bit signed PCM audio: all its notes, or for one
+ *                  with a loop what is before it and then as many rounds as fit in 60 seconds
  * \param[in]       sfx: Synth SFX definition
  * \param[out]      out_len: Number of samples written (mono)
  * \return          Heap-allocated int16_t buffer (caller must DTR_FREE),

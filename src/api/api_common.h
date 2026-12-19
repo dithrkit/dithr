@@ -215,7 +215,7 @@ dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t idx, int3
 
 /**
  * \brief           Play SFX \p idx on voice \p channel (0-3) from note \p note on, where
- *                  dtr_synth_sfx_play starts at the first note, or at the loop's
+ *                  dtr_synth_sfx_play starts at the first note
  * \return          false if there is no such SFX, voice or note, or no device
  */
 bool dtr_synth_sfx_play_from(dtr_synth_store_t *store,

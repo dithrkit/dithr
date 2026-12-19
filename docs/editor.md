@@ -178,7 +178,8 @@ A cart has 64 sounds of 32 notes. `sfx.play(0)` plays sound 0.
   their wave, volume and effect. The right button clears a note, and Alt+click
   picks one up.
 - **Or play them** on KEYS, the piano, whose white keys are Z to M.
-- **Drag along the row marked Loop** to make a part repeat.
+- **Drag along the row marked Loop** to make a part repeat. What is before it
+  plays once, and what is after it never does.
 - Space plays the sound. **IN PATTERN** plays it in the music that uses it.
 
 ## Music

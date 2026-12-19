@@ -1554,7 +1554,7 @@ static void test_synth_plays_on_device(void)
     }
     DTR_ASSERT(note > 0);
 
-    // From a note on: also one before the loop, which synth.play starts at, or after it
+    // From a note on, also one after the loop. synth.play starts at the first, loop or not
     DTR_ASSERT(prv_eval_bool(tc,
                              "synth.set(1, Array.from({length: 32}, () => "
                              "({pitch: 49, waveform: 0, volume: 7})), 32, 8, 12)"));
@@ -1563,7 +1563,20 @@ static void test_synth_plays_on_device(void)
     DTR_ASSERT(dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 0, 31));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), 31);
     prv_eval_void(tc, "synth.play(1, 0)");
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), 8);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "synth.noteIdx(0)"), 0);
+    // It gets to a loop at its end, and then stays in it
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "synth.set(2, Array.from({length: 32}, () => "
+                             "({pitch: 49, waveform: 0, volume: 7})), 1, 29, 30)"));
+    prv_eval_void(tc, "synth.play(2, 0)");
+    for (int32_t tries = 0; tries < 200 && prv_eval_i32(tc, "synth.noteIdx(0)") < 29; ++tries) {
+        SDL_Delay(10);
+    }
+    for (int32_t tries = 0; tries < 10; ++tries) {
+        note = prv_eval_i32(tc, "synth.noteIdx(0)");
+        DTR_ASSERT(note == 29 || note == 30);
+        SDL_Delay(5);
+    }
     DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 0, 32));
     DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 64, 0, 0));
     DTR_ASSERT(!dtr_synth_sfx_play_from(tc->con.synth, tc->con.audio, 1, 4, 0));

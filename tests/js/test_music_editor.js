@@ -194,16 +194,20 @@ function makeSound(speed, loopStart, loopEnd) {
     assertEq(half.length, 31);
     assertEq([half[1].note, half[1].x, half[30].x + half[30].w].join(), "2,10,160");
 
-    // A loop starts at its first note and goes round to the lane's end
+    // What is before a loop is played once, then the loop goes round to the lane's end
     var loop = MusicSong.laneNotes(makeSound(16, 8, 15), 4, 320);
     assertEq(loop.length, 32);
     assertEq(
         loop
-            .filter((_, at) => at % 8 === 0)
+            .filter((_, at) => at % 4 === 0)
             .map(({ note, again }) => note + (again ? "+" : ""))
             .join(),
-        "8,8+,8+,8+",
+        "0,4,8,12,8+,12+,8+,12+",
     );
+    // One that ends with a loop of a single note
+    var held = MusicSong.laneNotes(makeSound(16, 5, 5), 4, 320);
+    assertEq([held[4].note, held[5].note, held[6].note, held[31].note].join(), "4,5,5,5");
+    assertEq([held[5].again, held[6].again].join(), "false,true");
 
     // Widths that do not divide leave no note out, and none past the edge
     var odd = MusicSong.laneNotes(makeSound(16), 4, 413);

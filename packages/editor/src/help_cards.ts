@@ -365,7 +365,7 @@ function sfxCards(): TourStep[] {
         {
             title: 'NOTES',
             rect: { x: head.x, y: head.y, w: head.w, h: rows.y + rows.h + 3 - head.y },
-            text: 'The 32 notes of the sound, one a column: the note, its octave, wave, volume and effect. A dot is a rest. Drag along the row marked Loop to make a part go round and round. IN PATTERN plays the sound in the music that uses it.',
+            text: 'The 32 notes of the sound, one a column: the note, its octave, wave, volume and effect. A dot is a rest. Drag along the row marked Loop to make a part go round and round: what is before it plays once, and what is after it never does. IN PATTERN plays the sound in the music that uses it.',
             keys: [
                 ['Arrows', 'move the cursor'],
                 ['Shift+Left and Right', 'select notes'],
