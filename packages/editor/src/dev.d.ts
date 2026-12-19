@@ -229,6 +229,14 @@ declare const dev: {
     /** How the game is doing, or null when no game is playing. */
     gameStats(): DevGameStats | null;
     /**
+     * Save the picture the game shows to a project file, as a PNG: the label of
+     * the project's cartridge, made as small as one may be (640x360). A game
+     * that expands draws once more for it, at its own size. False when no game is
+     * playing, its code threw or it could not be written. Throws for a path that is
+     * not allowed.
+     */
+    savePicture(path: string): boolean;
+    /**
      * Reserve the game's panel, in editor pixels. scale 0 fits the panel; n
      * shows exactly n physical pixels per game pixel, cropped to the panel.
      * Returns where the game is drawn, or null when no game is playing.

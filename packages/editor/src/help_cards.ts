@@ -484,7 +484,7 @@ function gameCards(): TourStep[] {
         {
             title: 'THE BAR',
             rect: bar,
-            text: 'PLAY saves everything, your code too, and plays the project from the start. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs.',
+            text: 'PLAY saves everything, your code too, and plays the project from the start. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs. SET LABEL puts the picture on the cartridge that dithrkit export --png makes.',
             keys: [
                 ['F5', 'save, and play from the start'],
                 ['Shift+F5', 'stop'],

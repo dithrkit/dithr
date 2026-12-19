@@ -522,7 +522,8 @@ numbers.
 ## Label art
 
 `label` names a PNG in the project: the art on the cartridge that
-`dithrkit export --png` draws. Make it in any image program.
+`dithrkit export --png` draws. SET LABEL on the editor's GAME tab takes it from the
+running game, or make it in any image program.
 
 - **Size:** 320×180 pixels fills the label. The most is 640×360, for finer detail.
   Another shape is drawn whole, as large as fits, with the card beside it.

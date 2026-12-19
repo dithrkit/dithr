@@ -54,6 +54,7 @@ import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
+import * as labelArt from "../../packages/editor/src/label_art.js";
 import * as tabAsk from "../../packages/editor/src/tab_ask.js";
 import { shownFlagNames } from "../../packages/editor/src/flag_names.js";
 import * as flags from "../../packages/editor/src/flags.js";
@@ -153,6 +154,7 @@ Object.assign(globalThis, {
     fileio,
     fileOps,
     tabAsk,
+    labelArt,
     shownColour,
     shownRemoval,
     shownFlagNames,
