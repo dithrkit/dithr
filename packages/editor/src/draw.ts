@@ -40,6 +40,7 @@ import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
 import { codeMarks, drawCaretMark, markColor, tipOfMarks } from './code_marks.js';
+import { drawHint } from './call_hint.js';
 import { completing, drawList } from './complete_list.js';
 import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
@@ -420,8 +421,9 @@ export function drawEditor() {
     drawCaretMark(footer, gutterPx + (pos.length + 2) * CW);
     drawStatus(footer);
 
-    // Over the code, under the line it is for
+    // Over the code: the names under the line, the arguments of its call above it
     drawList();
+    drawHint();
 }
 
 // ─── Selection drawing ───────────────────────────────────────────────────────

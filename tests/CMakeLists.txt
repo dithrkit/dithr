@@ -193,6 +193,7 @@ if (NOT EMSCRIPTEN)
         # and built again when any file of the folder changes
         foreach (_pair "search_text=SearchText" "mark_text=MarkText" "sprite_frames=SpriteFrames" "sfx_notes=SfxNotes"
                 "waves=Waves" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
+                "call_args=CallArgs"
                 "music_song=MusicSong" "color_math=ColorMath"
                        "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
@@ -207,8 +208,9 @@ if (NOT EMSCRIPTEN)
                 set(_mod "${_src}")
                 set(_mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/${_src}.ts")
             endif()
-            if (_mod STREQUAL "complete")
-                list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/api_list.ts"
+            if (_mod STREQUAL "complete" OR _mod STREQUAL "call_args")
+                list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/complete.ts"
+                                         "${PROJECT_SOURCE_DIR}/packages/editor/src/api_list.ts"
                                          "${PROJECT_SOURCE_DIR}/packages/editor/src/code_text.ts")
             endif()
             add_custom_command(
@@ -279,15 +281,29 @@ if (NOT EMSCRIPTEN)
             VERBATIM
         )
         add_custom_target(editor_ui_bundle DEPENDS "${_editor_ui_dir}/main.js")
-        dtr_add_test(test_editor_ui test_editor_ui.c LINK_LIB ${_editor_ui_lib})
-        add_dependencies(test_editor_ui editor_ui_bundle)
-        target_compile_definitions(test_editor_ui PRIVATE
-            EDITOR_UI_BUNDLE="${_editor_ui_dir}/main.js"
-            EDITOR_UI_EDITOR_DIR="${_editor_ui_dir}/editor"
-            EDITOR_UI_CART_DIR="${_editor_ui_dir}/cart"
-            EDITOR_UI_EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/lamplighter"
-            EDITOR_UI_SETTINGS_DIR="${_editor_ui_dir}/settings"
-        )
+        # In parts, as it is by far the longest suite: each has a time limit and
+        # a project folder of its own, so `ctest -j` can run them side by side
+        set(_editor_ui_parts 4)
+        set(_editor_ui_targets "")
+        add_custom_target(test_editor_ui)
+        foreach (_part RANGE 1 ${_editor_ui_parts})
+            set(_name test_editor_ui_${_part})
+            set(_part_dir "${_editor_ui_dir}/part_${_part}")
+            file(MAKE_DIRECTORY "${_part_dir}")
+            dtr_add_test(${_name} test_editor_ui.c LINK_LIB ${_editor_ui_lib})
+            add_dependencies(${_name} editor_ui_bundle)
+            add_dependencies(test_editor_ui ${_name})
+            list(APPEND _editor_ui_targets ${_name})
+            target_compile_definitions(${_name} PRIVATE
+                DTR_TEST_PARTS=${_editor_ui_parts}
+                DTR_TEST_PART=${_part}
+                EDITOR_UI_BUNDLE="${_editor_ui_dir}/main.js"
+                EDITOR_UI_EDITOR_DIR="${_part_dir}/editor"
+                EDITOR_UI_CART_DIR="${_part_dir}/cart"
+                EDITOR_UI_EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/lamplighter"
+                EDITOR_UI_SETTINGS_DIR="${_part_dir}/settings"
+            )
+        endforeach()
     elseif (DTR_REQUIRE_EDITOR_UI_TESTS)
         message(FATAL_ERROR "test_editor_ui cannot be built: ${_editor_ui_missing}")
     else()
@@ -309,19 +325,22 @@ if (NOT EMSCRIPTEN)
         test_api_bridge test_api_bridge_gfx test_api_bridge_map test_editor_js
     )
 endif()
-if (DTR_EDITOR_UI_TESTS)
-    list(APPEND DTR_TEST_TARGETS test_editor_ui)
-endif()
+set(_test_env "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
 set_tests_properties(${DTR_TEST_TARGETS}
     PROPERTIES
         TIMEOUT 120
         # DITHR_SAVE_DIR: saves the suites' carts write stay in the build folder
-        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy;DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
+        ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
 )
 if (DTR_EDITOR_UI_TESTS)
-    # The whole editor, a frame at a time: under ASan on a CI runner it takes
-    # four to six minutes, by how fast the runner is, and grows with the editor
-    set_tests_properties(test_editor_ui PROPERTIES TIMEOUT 600)
+    # The whole editor, a frame at a time: under ASan on a CI runner all parts
+    # together take six to eleven minutes, and more as the editor grows
+    foreach (_name IN LISTS _editor_ui_targets)
+        set_tests_properties(${_name} PROPERTIES
+            TIMEOUT 600
+            ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/editor_ui/${_name}_saves"
+        )
+    endforeach()
 endif()
 
 # --- Optional micro-benchmarks (LABELS perf, opt-in) ---
