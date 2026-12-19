@@ -364,6 +364,8 @@ reference.
 | `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                           |
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                         |
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                         |
+| `dev.roomSize()`                     | The room size of the map in use as `{ w, h }` in tiles, zeroes for a map with no rooms              |
+| `dev.setRoomSize(w, h)`              | Give the map in use a room size; `0, 0` is no rooms                                                 |
 | `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                      |
 | `dev.playPattern(idx)`               | Play one of the editor's music patterns round and round                                             |
 | `dev.setNames(kind, names)`          | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`) |
@@ -591,7 +593,9 @@ The editor's screen is its shell around the tab shown
   view, and SHEET over TILE. `map_layout.ts` has their rects, and what goes
   when the panel is dragged up: MAPS, TILE, the minimap. The minimap goes too
   [while the whole map is in view](editor-redesign/map-no-minimap.png), unless it
-  is being dragged on. `map_panes.ts` draws
+  is being dragged on. `map_rooms.ts` draws [a map's rooms](editor-redesign/map-rooms.png),
+  whose size and the map's are set [in MAP SETTINGS](editor-redesign/map-rooms-settings.png).
+  `map_panes.ts` draws
   MAPS, LAYERS and TILE and gives back what a press asks for; `tab_ask.ts` has the
   pop-ups that ask for a name, a size or a yes. `map_files.ts` makes, copies,
   renames and deletes the project's maps: a map's file is listed in

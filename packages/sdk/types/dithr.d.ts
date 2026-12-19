@@ -39,6 +39,9 @@ interface DithrMapData {
     height: number;
     tileW: number;
     tileH: number;
+    /** The size of a room in tiles, given in the editor's MAP SETTINGS; absent for a map with no rooms. */
+    roomW?: number;
+    roomH?: number;
     layers: DithrMapLayer[];
 }
 

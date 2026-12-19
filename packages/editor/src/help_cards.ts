@@ -231,12 +231,13 @@ function mapCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the other layers, and the minimap, which hides while the whole map is in view. An orange mark says that one of these is on.',
+            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the room guides, the other layers, and the minimap, which hides while the whole map is in view. An orange mark says that one of these is on.',
             keys: [
                 ['B E F', 'pen, eraser, fill'],
                 ['R S', 'rectangle, select'],
                 ['O', 'objects'],
                 ['G', 'the grid'],
+                ['Shift+G', 'the room guides'],
                 ['H', 'the other layers'],
                 ['M', 'the minimap'],
             ],
@@ -257,7 +258,7 @@ function mapCards(): TourStep[] {
             : {
                   title: 'MAP VIEW',
                   rect: view,
-                  text: 'The map you paint on. The left button paints the tile on L and the right button the one on R. R starts empty, so the right button erases.',
+                  text: 'The map you paint on. The left button paints the tile on L and the right button the one on R. R starts empty, so the right button erases. Green lines are room guides: where one screen of your game ends and the next begins.',
                   keys: [
                       ['Alt+click', 'pick up a tile'],
                       ['Alt+drag', 'pick up a stamp of tiles'],
@@ -270,7 +271,7 @@ function mapCards(): TourStep[] {
         {
             title: 'MINIMAP',
             rect: miniPane,
-            text: 'The whole map, small. The box on it is what the view shows.',
+            text: 'The whole map, small. The box on it is what the view shows. With room guides on, it has the rooms, and a click shows the one you click.',
             keys: [
                 ['Click, or drag', 'go there'],
                 ['M', 'hide it, or show it'],
