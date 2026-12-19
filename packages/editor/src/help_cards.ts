@@ -107,7 +107,7 @@ function fontCards(): TourStep[] {
         {
             title: 'FONTS',
             rect: fontsPane,
-            text: 'The fonts of the cart, each a file of its own. + NEW makes one with no letters yet. The three dots rename, copy and delete the one chosen. A font has one size: make another for a title.',
+            text: "The fonts of the cart, each a file of its own. + NEW makes one, with no letters yet or as a copy of a font of dithr's own. The three dots rename, copy and delete the one chosen. A font has one size: make another for a title.",
             keys: [
                 ['F2', 'name the font'],
                 [`${MOD}+Up and Down`, 'the font before, and after'],

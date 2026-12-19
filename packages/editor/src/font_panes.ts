@@ -60,7 +60,9 @@ export function drawFontsPane(rect: DithrRect, disabled: boolean): FontsAsk {
                 id: 'new',
                 label: '+ NEW',
                 name: 'New font',
-                tip: isFull ? `A cart has at most ${fontsMax()} fonts` : 'One with no letters yet',
+                tip: isFull
+                    ? `A cart has at most ${fontsMax()} fonts`
+                    : "With no letters yet, or a copy of one of dithr's",
                 disabled: disabled || isFull,
             },
         ],

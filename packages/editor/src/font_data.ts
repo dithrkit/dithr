@@ -18,6 +18,7 @@ import {
     FONT_NAME_MAX,
     REGULAR,
     fontNameError,
+    fontOf,
     fontText,
     newFont,
     readFont,
@@ -403,13 +404,23 @@ function addFont(font: Font): string {
     return '';
 }
 
-/** Make a font with nothing drawn, and show it; says what stopped it, or ''. */
-export function makeFont(text: string): string {
+/** One of dithr's own fonts. */
+export interface BuiltIn {
+    size: DithrFontSize;
+    family: DithrFontFamily;
+}
+
+/**
+ * Make a font, with nothing drawn or as a copy of one of dithr's own, and show
+ * it; says what stopped it, or ''.
+ */
+export function makeFont(text: string, from: BuiltIn | null = null): string {
     const name = text.trim();
     const wrong = fontNameError(name, otherNames(''));
 
     if (wrong) return wrong;
-    const stopped = addFont(newFont(name));
+    const file = from && dev.builtInFont(from.size, from.family);
+    const stopped = addFont(file ? fontOf(name, file) : newFont(name));
     if (stopped === '') {
         st.fontChar = 'A';
         st.fontStyle = REGULAR;

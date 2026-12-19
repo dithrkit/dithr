@@ -1,7 +1,7 @@
 # Fonts in a cart: design and order of work
 
-Status: **agreed** in December 2026, and being built: steps 1 and 2 of
-[the order of work](#6-order-of-work) are done. It is step 4 of "Fonts" in
+Status: **agreed** in December 2026, and built, in the three steps of
+[the order of work](#6-order-of-work). It is step 4 of "Fonts" in
 [the editor redesign](editor-redesign-design.md#fonts).
 
 Today a game has dithr's own fonts, or a grid of equal cells on the sprite

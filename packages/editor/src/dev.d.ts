@@ -116,6 +116,11 @@ declare const dev: {
      */
     setFont(path: string, text: string): boolean;
     /**
+     * One of dithr's own fonts, as a font's file has it but with no name, to start
+     * a font from. It has no corgi. null when the family does not have the size.
+     */
+    builtInFont(size: DithrFontSize, family: DithrFontFamily): object | null;
+    /**
      * Replace the map in a slot (the first) with the project file at path, in
      * the editor's map.json format. The cart gets the slots up to it that it
      * does not have, with no map in them. false, keeping the map, if a cart

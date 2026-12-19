@@ -18,7 +18,6 @@ import {
     duplicateFont,
     editFont,
     fontBefore,
-    makeFont,
     makeMissing,
     redoFont,
     revertFont,
@@ -47,7 +46,6 @@ import type { FontBoard, LineName } from './font_view.js';
 import {
     BOLD,
     CHARS,
-    FONT_NAME_MAX,
     ITALIC,
     REGULAR,
     SIZE_MAX,
@@ -80,10 +78,11 @@ import type { Shell } from './layout.js';
 import { titleRight } from './pane_layout.js';
 import { drawRail } from './rail.js';
 import type { RailButton } from './rail.js';
+import { askNewFont } from './font_new.js';
 import { plotCircle, plotLine, plotRect } from './raster.js';
 import { showTab } from './shell.js';
 import { st } from './state.js';
-import { askChar, askName, askSure } from './tab_ask.js';
+import { askChar, askSure } from './tab_ask.js';
 import * as kit from './uikit/index.js';
 import { isUnloaded } from './unloaded.js';
 
@@ -275,10 +274,6 @@ function askGo(): void {
     });
 }
 
-function askNew(): void {
-    askName('NEW FONT', '', FONT_NAME_MAX, makeFont, 'MAKE');
-}
-
 /** Give the name the keys, or ask for it where FONT has no room. */
 function rename(): void {
     const font = chosenFont();
@@ -404,7 +399,7 @@ function doLetters(ask: LettersAsk): void {
 function doFonts(ask: FontsAsk): void {
     if (ask.choose !== undefined) chooseFont(ask.choose);
     if (ask.opened || ask.picked === 'rename') rename();
-    if (ask.picked === 'new') askNew();
+    if (ask.picked === 'new') askNewFont();
     if (ask.picked === 'duplicate') duplicateFont();
     if (ask.picked === 'delete') askDeleteFont();
 }
@@ -804,11 +799,11 @@ function drawNone(rect: DithrRect, disabled: boolean): void {
     kit.fill(rect, kit.theme.panel);
     if (!entry) {
         const none = kit.emptyState('fontNone', rect, 'This cart has no font of its own', {
-            detail: 'Draw one letter by letter, and your code uses it by its name: gfx.font("title")',
+            detail: 'Draw one letter by letter, or start from a copy of one of dithr\'s.\nYour code uses it by its name: gfx.font("title")',
             button: '+ NEW FONT',
             disabled,
         });
-        if (none.pressed) askNew();
+        if (none.pressed) askNewFont();
         return;
     }
     if (isUnloaded(entry.path)) {

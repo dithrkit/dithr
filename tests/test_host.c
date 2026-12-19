@@ -1823,6 +1823,24 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "dev.setFont('talk.json', fontOf('speak', 13))"));
     DTR_ASSERT(prv_true(main_con, "gfx.font('speak'), gfx.textHeight('A') === 13"));
     DTR_ASSERT(prv_true(main_con, "gfx.font('other'), gfx.textHeight('A') === 5"));
+    // dev.builtInFont gives one of dithr's own in the form of a file, which setFont takes
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.setFont('talk.json', JSON.stringify({...dev.builtInFont('md', "
+                        "'mavee'), name: 'speak'}))"));
+    DTR_ASSERT(prv_true(main_con,
+                        "globalThis.widthIn = (...font) => (gfx.font(...font), "
+                        "gfx.textWidth('Quick figs') * 100 + gfx.textHeight('A')), "
+                        "widthIn('speak') === widthIn('md', 'mavee') && "
+                        "widthIn('speak', 'bold') === widthIn('md', 'mavee', 'bold')"));
+    DTR_ASSERT(prv_true(main_con,
+                        "((font) => font.width === 4 && font.gap === 1 && font.height === 6 && "
+                        "!('bold' in font) && !('italic' in font) && "
+                        "Object.keys(font.letters).length === 95 && !('\\x7f' in font.letters))"
+                        "(dev.builtInFont('xs', 'mavee mono'))"));
+    DTR_ASSERT(prv_true(main_con,
+                        "[['xs', 'mavee'], ['big', 'mavee'], ['sm', 'talk'], ['sm'], []]"
+                        ".every((args) => dev.builtInFont(...args) === null)"));
+    DTR_ASSERT(prv_true(main_con, "dev.setFont('talk.json', fontOf('speak', 13))"));
     // An error in it, the name of another, a file that is not listed: nothing changes
     DTR_ASSERT(prv_true(main_con,
                         "!dev.setFont('talk.json', '{}') && !dev.setFont('talk.json') && "
