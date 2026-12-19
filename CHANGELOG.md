@@ -27,6 +27,11 @@
 
 ### Changed
 
+- **Terms for dithr's art.** Lamplighter's sprites, map, sounds and music are now under
+  CC BY-NC 4.0, and dithr's logo and cartridge design are reserved, with leave to share
+  and sell what `dithrkit export` writes. `ASSETS-LICENSE.md` has the details. The code,
+  the fonts, the templates and the other examples stay under the MIT License.
+- The `spritemark` example draws dithr's own sprites in place of Kenney's.
 - **Breaking:** `flags.hex` has four digits for each sprite, up from two, and so
   does `gfx.flagsData`. A file with two still loads, as flags 0 to 7, and the
   editor writes it with four the next time it saves the flags. Earlier versions

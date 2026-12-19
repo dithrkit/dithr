@@ -63,4 +63,6 @@ module.exports = [...dithrConfig.ts];
 
 ## License
 
-MIT
+MIT, except dithr's logo and cartridge design, which have
+[their own terms](https://github.com/dithrkit/dithr/blob/main/ASSETS-LICENSE.md). You may
+share and sell what `dithrkit export` writes, with the logo and the cartridge on it.

@@ -3,6 +3,9 @@
 // dithr's logo: its name, dissolving into pixels at the foot. It is one colour, and
 // is only ever made larger by whole numbers, so that its pixels stay what they are.
 // After a change here, run tools/build-logo.js for the pictures in docs/.
+//
+// The code is under the MIT License. The logo and the icon are not: see
+// https://github.com/dithrkit/dithr/blob/main/ASSETS-LICENSE.md
 
 /** The logo: a pixel for each "#" */
 const LOGO = [
