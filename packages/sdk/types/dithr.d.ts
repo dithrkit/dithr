@@ -210,10 +210,12 @@ interface DithrGfx {
         tileH?: number,
     ): void;
 
-    // Sprite flags
+    // Sprite flags: 16 for each sprite, numbered from 0
+    /** Every flag of sprite `n` as a bitmask, flag 0 the lowest bit. */
     fget(n: number): number;
+    /** Whether flag `bit` (0 to 15) of sprite `n` is set. */
     fget(n: number, bit: number): boolean;
-    /** Replace all eight flags of sprite `n` with the bitmask `mask`. */
+    /** Replace all 16 flags of sprite `n` with the bitmask `mask`. */
     fset(n: number, mask: number): void;
     /** Set (`val` non-zero) or clear (`val` 0) flag `bit` of sprite `n`. */
     fset(n: number, bit: number, val: number): void;
@@ -228,6 +230,7 @@ interface DithrGfx {
     // Spritesheet & flag serialization
     sheetData(): string;
     sheetLoad(hex: string): boolean;
+    /** Every sprite's flags as hex text, four digits a sprite. */
     flagsData(): string;
     flagsLoad(hex: string): boolean;
     exportPNG(path: string): boolean;

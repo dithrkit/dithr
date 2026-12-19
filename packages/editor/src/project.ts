@@ -17,7 +17,12 @@ export interface ProjectFiles {
     maps: string[];
     /** The one of them that cart.json has the game start on, or '' when it does not say. */
     startMap: string;
+    /** The names of the sprites' flags, in the order of their numbers; '' for one with none. */
+    flagNames: string[];
 }
+
+/** The longest name a flag may be given, in characters. */
+export const FLAG_NAME_MAX = 31;
 
 // Used when cart.json names no file of that kind
 const DEFAULT_FILES: ProjectFiles = {
@@ -29,10 +34,15 @@ const DEFAULT_FILES: ProjectFiles = {
     music: 'music.json',
     maps: ['map.json'],
     startMap: '',
+    flagNames: [],
 };
 
 /** The project's files; read from cart.json by loadProjectFiles(). */
-export const files: ProjectFiles = { ...DEFAULT_FILES, maps: [...DEFAULT_FILES.maps] };
+export const files: ProjectFiles = {
+    ...DEFAULT_FILES,
+    maps: [...DEFAULT_FILES.maps],
+    flagNames: [],
+};
 
 function stringOr(value: unknown, fallback: string): string {
     return typeof value === 'string' && value !== '' ? value : fallback;
@@ -54,6 +64,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
               (path: unknown): path is string => typeof path === 'string' && path !== '',
           )
         : [];
+    const named = Array.isArray(cart?.sprites?.flagNames) ? cart.sprites.flagNames : [];
     return {
         palette: stringOr(cart?.display?.palette, DEFAULT_FILES.palette),
         sheet: stringOr(cart?.sprites?.sheet, DEFAULT_FILES.sheet),
@@ -63,7 +74,16 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
         startMap: stringOr(cart?.startMap, ''),
         sfx: stringOr(cart?.audio?.sfx, DEFAULT_FILES.sfx),
         music: stringOr(cart?.audio?.music, DEFAULT_FILES.music),
+        // A name is shown on one line
+        flagNames: named.map((name: unknown) =>
+            typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '',
+        ),
     };
+}
+
+/** The names that the text of a cart.json gives the sprites' flags. */
+export function flagNamesIn(cartJson: string): string[] {
+    return projectFilesFrom(cartJson).flagNames;
 }
 
 /** Read the project's cart.json into `files`. */

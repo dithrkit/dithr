@@ -824,6 +824,18 @@ static void test_gfx_sprite_flags(void)
     dtr_gfx_fset_bit(gfx, 1, 2, false);
     DTR_ASSERT(!dtr_gfx_fget_bit(gfx, 1, 2));
 
+    // The last of the 16, beside the first
+    DTR_ASSERT_EQ_INT(CONSOLE_SPRITE_FLAGS, 16);
+    dtr_gfx_fset_bit(gfx, 1, 0, true);
+    dtr_gfx_fset_bit(gfx, 1, 15, true);
+    DTR_ASSERT(dtr_gfx_fget_bit(gfx, 1, 15));
+    DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, 1), 0x8001);
+    dtr_gfx_fset_bit(gfx, 1, 0, false);
+    DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, 1), 0x8000);
+    dtr_gfx_fset(gfx, 1, 0xFFFF);
+    DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, 1), 0xFFFF);
+    DTR_ASSERT_EQ_INT(dtr_gfx_fget(gfx, 2), 0);
+
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -3442,21 +3454,38 @@ static void test_gfx_load_flags_hex_basic(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
-    char            hex[CONSOLE_MAX_SPRITES * 2 + 1];
+    static char     hex[CONSOLE_MAX_SPRITES * 4];
 
-    // Build a hex string: flag[0]=0xAB, flag[1]=0xCD, rest=00
-    memset(hex, '0', CONSOLE_MAX_SPRITES * 2);
-    hex[0]                       = 'a';
-    hex[1]                       = 'b';
-    hex[2]                       = 'c';
-    hex[3]                       = 'd';
-    hex[CONSOLE_MAX_SPRITES * 2] = '\0';
+    // Four digits a sprite: the first has 0xabcd, the last 0x0012
+    memset(hex, '0', sizeof(hex));
+    memcpy(hex, "abcd", 4);
+    memcpy(&hex[sizeof(hex) - 4], "0012", 4);
 
-    ret = dtr_gfx_load_flags_hex(gfx, hex, CONSOLE_MAX_SPRITES * 2);
+    ret = dtr_gfx_load_flags_hex(gfx, hex, sizeof(hex));
     DTR_ASSERT(ret);
-    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0xAB);
-    DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 0xCD);
-    DTR_ASSERT_EQ_INT(gfx->sheet.flags[2], 0x00);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0xABCD);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 0x0000);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[CONSOLE_MAX_SPRITES - 1], 0x0012);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Two digits a sprite, as files had when there were eight flags, are the first eight
+static void test_gfx_load_flags_hex_eight(void)
+{
+    static char     hex[CONSOLE_MAX_SPRITES * 2];
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    dtr_gfx_fset(gfx, 1, 0xFFFF);
+    memset(hex, '0', sizeof(hex));
+    memcpy(hex, "abcd", 4);
+    memcpy(&hex[sizeof(hex) - 2], "ef", 2);
+    DTR_ASSERT(dtr_gfx_load_flags_hex(gfx, hex, sizeof(hex)));
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0x00AB);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 0x00CD);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[2], 0x0000);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[CONSOLE_MAX_SPRITES - 1], 0x00EF);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -3464,14 +3493,19 @@ static void test_gfx_load_flags_hex_basic(void)
 
 static void test_gfx_load_flags_hex_bad_length(void)
 {
+    static char     three[CONSOLE_MAX_SPRITES * 3];
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
     DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, "00", 2));
+    // Neither two digits a sprite nor four
+    memset(three, '1', sizeof(three));
+    DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, three, sizeof(three)));
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0);
     DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, NULL, 0));
 
     // A bad digit anywhere leaves every flag as it was, not only those after it
     {
-        char hex[CONSOLE_MAX_SPRITES * 2];
+        static char hex[CONSOLE_MAX_SPRITES * 4];
 
         dtr_gfx_fset(gfx, 0, 0x12);
         memset(hex, 'f', sizeof(hex));
@@ -3489,17 +3523,15 @@ static void test_gfx_load_flags_hex_trailing_newline(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     bool            ret;
-    char            hex[CONSOLE_MAX_SPRITES * 2 + 2];
+    static char     hex[CONSOLE_MAX_SPRITES * 4 + 1];
 
-    memset(hex, '0', CONSOLE_MAX_SPRITES * 2);
-    hex[0]                           = 'f';
-    hex[1]                           = 'f';
-    hex[CONSOLE_MAX_SPRITES * 2]     = '\n';
-    hex[CONSOLE_MAX_SPRITES * 2 + 1] = '\0';
+    memset(hex, '0', sizeof(hex));
+    memcpy(hex, "01ff", 4);
+    hex[sizeof(hex) - 1] = '\n';
 
-    ret = dtr_gfx_load_flags_hex(gfx, hex, CONSOLE_MAX_SPRITES * 2 + 1);
+    ret = dtr_gfx_load_flags_hex(gfx, hex, sizeof(hex));
     DTR_ASSERT(ret);
-    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0xFF);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0x01FF);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -3508,26 +3540,26 @@ static void test_gfx_load_flags_hex_trailing_newline(void)
 // The flags on lines, as the editor saves them: 16 to a line
 static void test_gfx_load_flags_hex_lines(void)
 {
-    static char     hex[CONSOLE_MAX_SPRITES * 3 + 1];
+    static char     hex[CONSOLE_MAX_SPRITES * 5 + 1];
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
     size_t          len = 0;
 
     for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
-        (void)snprintf(&hex[len], 3, "%02x", (unsigned)(idx * 7) & 0xffu);
-        len += 2;
+        (void)snprintf(&hex[len], 5, "%04x", (unsigned)(idx * 77) & 0xffffu);
+        len += 4;
         if (idx % 16 == 15) {
             hex[len++] = '\n';
         }
     }
     DTR_ASSERT(dtr_gfx_load_flags_hex(gfx, hex, len));
     for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
-        DTR_ASSERT_EQ_INT(gfx->sheet.flags[idx], (idx * 7) & 0xff);
+        DTR_ASSERT_EQ_INT(gfx->sheet.flags[idx], (idx * 77) & 0xffff);
     }
 
     // A line gone, as a bad merge leaves it, changes nothing
-    memset(&hex[0], 'f', 32);
-    DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, hex, len - 33));
-    DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 7);
+    memset(&hex[0], 'f', 64);
+    DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, hex, len - 65));
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 77);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -5018,6 +5050,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_load_sheet_hex_rows);
     DTR_RUN_TEST(test_gfx_load_sheet_hex_bad_rows);
     DTR_RUN_TEST(test_gfx_load_flags_hex_basic);
+    DTR_RUN_TEST(test_gfx_load_flags_hex_eight);
     DTR_RUN_TEST(test_gfx_load_flags_hex_bad_length);
     DTR_RUN_TEST(test_gfx_load_flags_hex_trailing_newline);
     DTR_RUN_TEST(test_gfx_load_flags_hex_lines);

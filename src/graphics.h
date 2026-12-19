@@ -28,7 +28,7 @@ typedef struct dtr_sprite_sheet {
     int32_t  cols;                       /**< Tiles per row */
     int32_t  rows;                       /**< Tile rows */
     int32_t  count;                      /**< Total tile count */
-    uint8_t  flags[CONSOLE_MAX_SPRITES]; /**< Per-sprite flag bitmask */
+    uint16_t flags[CONSOLE_MAX_SPRITES]; /**< Per-sprite flag bitmask */
 } dtr_sprite_sheet_t;
 
 // ------------------------------------------------------------------------
@@ -576,11 +576,20 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
 // Sprite flags
 // ------------------------------------------------------------------------
 
-uint8_t dtr_gfx_fget(dtr_graphics_t *gfx, int32_t idx);
-bool    dtr_gfx_fget_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag);
-void    dtr_gfx_fset(dtr_graphics_t *gfx, int32_t idx, uint8_t mask);
-void    dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool val);
-bool    dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len);
+uint16_t dtr_gfx_fget(dtr_graphics_t *gfx, int32_t idx);
+bool     dtr_gfx_fget_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag);
+void     dtr_gfx_fset(dtr_graphics_t *gfx, int32_t idx, uint16_t mask);
+void     dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool val);
+
+/**
+ * \brief           Set every sprite's flags from the text of a flags .hex file
+ *
+ * Four hex digits a sprite, flag 0 the lowest bit, on one line or on lines of
+ * one length. Two digits a sprite, as files had before there were 16 flags,
+ * are its first eight.
+ * \return          false, with no flag changed, when the text is neither
+ */
+bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len);
 
 // ------------------------------------------------------------------------
 // Spritesheet pixel access

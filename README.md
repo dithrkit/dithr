@@ -19,11 +19,15 @@ TypeScript, and the engine handles rendering, audio, input, and tilemaps
 through a concise built-in API. Runs natively on Windows, macOS and Linux, or
 in the browser via WebAssembly.
 
+dithr is not at 1.0 yet: a new version can change the API and the files of a cart.
+The [changelog](CHANGELOG.md) marks each such change as **Breaking** and says what
+to do.
+
 ## Features
 
 - **320 x 180** default framebuffer (configurable at build time)
 - **Up to 256 colours** from the cart's `palette.hex`, with draw palette, screen palette, and transparency
-- **Sprite sheet** rendering with flip, stretch-blit, and per-sprite flags
+- **Sprite sheet** rendering with flip, stretch-blit, and 16 flags for each sprite
 - **Tilemap** support with multiple maps, layers, and object queries
 - **Synth sound effects & music**, made in the built-in editor and played on 4 channels
 - **Built-in editor** for code, sprites, maps, sounds and music, with the game playing in the same window

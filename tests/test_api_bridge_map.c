@@ -966,6 +966,10 @@ static void test_map_flag(void)
 
     // Flag bit 1 not set
     DTR_ASSERT(!prv_eval_bool(tc, "map.flag(0, 0, 1)"));
+    // ... nor the last, until it is
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(0, 0, 15)"));
+    prv_eval_void(tc, "gfx.fset(0, 15, 1)");
+    DTR_ASSERT(prv_eval_bool(tc, "map.flag(0, 0, 15)"));
 
     // Out of bounds returns false
     DTR_ASSERT(!prv_eval_bool(tc, "map.flag(99, 99, 0)"));

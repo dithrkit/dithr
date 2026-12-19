@@ -2436,7 +2436,7 @@ static void test_unreadable_files_are_not_saved_over(void)
     DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
     DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-music.json"), "\"ch\":[2,") != NULL);
     DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-sprites.hex"), "03", 2) == 0);
-    DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-flags.hex"), "01", 2) == 0);
+    DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-flags.hex"), "0001", 4) == 0);
     DTR_PASS();
 }
 
@@ -2497,11 +2497,12 @@ static void test_hex_files_ending_in_a_newline_load(void)
     DTR_ASSERT(strncmp(prv_file("sprites.hex"), "0f07", 4) == 0);
     DTR_ASSERT_EQ_INT((int)prv_file_len("sprites.hex"), SHEET_CHARS + 128);
     DTR_ASSERT_EQ_INT(prv_file("sprites.hex")[256], '\n');
-    // ... and the flags, 16 to a line
+    // ... and the flags, 16 sprites to a line and four digits to each: the file had two
     (void)prv_js(con, "gfx.fset(16, 0xa5); st.flagsDirty = true; 0");
     prv_autosaved(con);
-    DTR_ASSERT_EQ_INT((int)prv_file_len("flags.hex"), FLAG_CHARS + CONSOLE_MAX_SPRITES / 16);
-    DTR_ASSERT(strncmp(prv_file("flags.hex") + 32, "\na500", 5) == 0);
+    DTR_ASSERT_EQ_INT((int)prv_file_len("flags.hex"), FLAG_CHARS * 2 + CONSOLE_MAX_SPRITES / 16);
+    DTR_ASSERT(strncmp(prv_file("flags.hex"), "00050000", 8) == 0);
+    DTR_ASSERT(strncmp(prv_file("flags.hex") + 64, "\n00a5", 5) == 0);
     prv_close(con);
     DTR_PASS();
 }
@@ -2823,7 +2824,7 @@ static void test_saving_edge_cases(void)
     SDL_Delay(600);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.flagsDirty"), "false");
-    DTR_ASSERT(strncmp(prv_file("flags.hex"), "0005", 4) == 0);
+    DTR_ASSERT(strncmp(prv_file("flags.hex"), "00000005", 8) == 0);
 
     // A sheet with a line for each row of pixels is loaded at the size they give it
     for (int row = 0; row < ROWS_H; ++row) {
@@ -7136,7 +7137,7 @@ static void test_sprite_flags_follow_the_tile_size(void)
         prv_click(con, pick_x, pick_y);
         DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "st.sprSel")), CHOSEN);
 
-        // The third flag of eight
+        // The third flag
         prv_click_button(con, "sprFlag:2");
         DTR_ASSERT_EQ_STR(
             prv_js(con,
@@ -7333,7 +7334,7 @@ static void test_sheet_strip_hover(void)
         prv_move(con, pos_x, pos_y);
         prv_frames(con, 2);
         DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "21");
-        DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.flagNames(21)"), "0 2");
+        DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagList(gfx.fget(21), 'none')"), "0, 2");
         DTR_ASSERT_EQ_INT(
             sscanf(prv_js(con,
                           "(() => { const h = sheetStrip.stripHover; return [h.box.x, "
@@ -10359,6 +10360,24 @@ static void test_sprite_animation(void)
     DTR_ASSERT(area[3] > 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.animShut"), "false");
 
+    // As the panel is dragged up the animation folds first, then SPRITE goes, and stays away
+    (void)prv_js(con, "globalThis.gone = false; 0");
+    for (int high = 60; high <= 420; high += 5) {
+        char code[64];
+
+        SDL_snprintf(code, sizeof(code), "st.panelH = %d; 0", high);
+        (void)prv_js(con, code);
+        prv_frames(con, 1);
+        (void)prv_js(con, "delete areas['sprNumber:plus']; delete areas.sprAnimPlay; 0");
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con,
+                                 "{ const here = 'sprNumber:plus' in areas; "
+                                 "const open = 'sprAnimPlay' in areas; const was = gone; "
+                                 "gone = !here; (here && !was) || (!here && !open); }"),
+                          "true");
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "gone"), "true");
+
     // Over the end of a row of the sheet the ends still move by a frame
     (void)prv_js(con,
                  "st.panelOpen = false; st.sprSizeW = 2; st.sprSizeH = 2; "
@@ -11764,6 +11783,147 @@ static void test_sprite_two_colours(void)
     DTR_PASS();
 }
 
+/*
+ * NAMES… in the SPRITE pane names the 16 flags, in cart.json: the keys go from name to name, Esc
+ * leaves them as they were, and what cart.json has of them otherwise is kept
+ */
+static void test_sprite_flag_names(void)
+{
+    static const char CART[] = "{\"sprites\": {\"flags\": \"flags.hex\", "
+                               "\"flagNames\": [\"solid\", 3, \"oil \\n rig\"]}}";
+    const char       *names  = "shownFlagNames().names.slice(0, 4).join('|')";
+    const char       *focus  = "String(uikit.focus())";
+    dtr_console_t    *con;
+
+    prv_write_project(CART);
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    // A name is one line, and what is not text is none
+    DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagList(0x8007, '-')"), "0 solid, 1, 2 oil rig, 15");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagList(0, '-')"), "-");
+
+    // Opened, the first name has the keys, chosen whole
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(shownFlagNames())"), "null");
+    prv_click_button(con, "sprFlagNames");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "solid||oil rig|");
+    DTR_ASSERT_EQ_STR(prv_js(con, focus), "flagNames:0");
+    prv_type(con, "wall");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_type(con, "lamp");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, focus), "flagNames:3");
+    prv_tap(con, SDL_SCANCODE_UP);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    for (int idx = 0; idx < 3; ++idx) {
+        prv_tap(con, SDL_SCANCODE_TAB);
+    }
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, focus), "flagNames:15");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    DTR_ASSERT_EQ_STR(prv_js(con, focus), "flagNames:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "wall|lamp|oil rig|");
+
+    // Esc leaves them as they were, and so does CANCEL
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownFlagNames(), files.flagNames[0]].join()"), ",solid");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART);
+    prv_click_button(con, "sprFlagNames");
+    prv_frames(con, 3);
+    prv_type(con, "wall");
+    prv_click_button(con, "flagNames:cancel");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownFlagNames(), files.flagNames[0]].join()"), ",solid");
+    // Enter with nothing changed writes nothing
+    prv_click_button(con, "sprFlagNames");
+    prv_frames(con, 3);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(shownFlagNames())"), "null");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART);
+
+    // Enter keeps them; one that cart.json was given since it opened is not lost
+    prv_click_button(con, "sprFlagNames");
+    prv_frames(con, 3);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_type(con, " lamp ");
+    prv_save("cart.json", "{\"sprites\": {\"flagNames\": [\"floor\", \"x\"]}}");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(shownFlagNames())"), "null");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{\"sprites\": {\"flagNames\": [\"floor\", \"lamp\"]}}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagLabel(0) + flags.flagLabel(1)"), "0 floor1 lamp");
+
+    // With edits to cart.json in the code tab it says why not, and stays open
+    (void)prv_js(con, "openFile('cart.json'); 0");
+    prv_frames(con, 1);
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 1);
+    prv_type(con, " ");
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    prv_click_button(con, "sprFlagNames");
+    prv_frames(con, 3);
+    prv_type(con, "wall");
+    prv_click_button(con, "flagNames:go");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownFlagNames().error"), "cart.json could not be written");
+    DTR_ASSERT_EQ_STR(prv_js(con, "files.flagNames[0]"), "floor");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// TILE of the Map tab names the flags of the tiles painted with, and says when not all have them
+static void test_map_tile_flags(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "files.flagNames = ['solid']; gfx.fset(5, 0x8001); gfx.fset(6, 0x8001); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flagText({tile: 5, w: 2, h: 1})"), "0 solid, 15");
+    (void)prv_js(con, "gfx.fset(6, 1); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flagText({tile: 5, w: 2, h: 1})"),
+                      "0 solid, 15  (not on every tile)");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flagText({tile: 7, w: 1, h: 1})"), "none");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// setFlagNames changes nothing else in a cart.json
+static void test_cart_json_flag_names(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // After flags, at the end of sprites, or with a sprites of its own; none at the end
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "jsonEdit.setFlagNames('{\"sprites\":{\"flags\":\"f\", \"b\":1}}', ['x'])"),
+        "{\"sprites\":{\"flags\":\"f\",\"flagNames\": [\"x\"], \"b\":1}}");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "jsonEdit.setFlagNames('{\"sprites\":{\"b\":1}}', ['x', '', 'y', ''])"),
+        "{\"sprites\":{\"b\":1,\"flagNames\": [\"x\", \"\", \"y\"]}}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setFlagNames('{\"a\":1}', ['x'])"),
+                      "{\"a\":1,\"sprites\": { \"flagNames\": [\"x\"] }}");
+    // In place, and taken out when there is none
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "jsonEdit.setFlagNames('{\"sprites\":{ \"flagNames\" : [1 ], \"b\":1}}', ['x'])"),
+        "{\"sprites\":{ \"flagNames\" : [\"x\"], \"b\":1}}");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "jsonEdit.setFlagNames('{\"sprites\":{\"flagNames\":[1], \"b\":1}}', ['', ''])"),
+        "{\"sprites\":{\"b\":1}}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "jsonEdit.setFlagNames('{\"a\":1}', [])"), "{\"a\":1}");
+    // No place for them
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(jsonEdit.setFlagNames('{\"sprites\":1}', ['x']))"),
+                      "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(jsonEdit.setFlagNames('[1]', ['x']))"), "null");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The canvas outlines the tiles that have a flag which others of the block do not
 static void test_sprite_flag_tiles(void)
 {
@@ -11780,6 +11940,17 @@ static void test_sprite_flag_tiles(void)
     (void)prv_js(con, "gfx.fset(1, 4); 0");
     prv_frames(con, 2);
     DTR_ASSERT(prv_count_in(con->graphics->overlay, canvas, pink) > 400);
+    // ... for a flag of two digits too, of which the pointer asks on its button
+    (void)prv_js(con, "gfx.fset(1, 1 << 13); 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprFlag:13");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[0, 1, 16, 17].map((i) => gfx.fget(i)).join()"),
+                      "8192,8192,8192,8192");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, canvas, pink) > 400);
+    prv_click_button(con, "sprFlag:13");
+    (void)prv_js(con, "gfx.fset(1, 4); 0");
+    prv_frames(con, 2);
     // With the flag on them all there is nothing to tell apart, until the pointer asks
     prv_click_button(con, "sprFlagSame");
     prv_move(con, 400, 480);
@@ -13080,6 +13251,9 @@ int main(void)
     DTR_RUN_TEST(test_sprite_pane);
     DTR_RUN_TEST(test_sprite_animation);
     DTR_RUN_TEST(test_sprite_two_colours);
+    DTR_RUN_TEST(test_sprite_flag_names);
+    DTR_RUN_TEST(test_map_tile_flags);
+    DTR_RUN_TEST(test_cart_json_flag_names);
     DTR_RUN_TEST(test_sprite_flag_tiles);
     DTR_RUN_TEST(test_uikit_controls);
     DTR_RUN_TEST(test_uikit_second_set);

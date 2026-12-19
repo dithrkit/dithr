@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **16 flags for each sprite**, up from 8: `gfx.fget`, `gfx.fset` and `map.flag`
+  take flags 0 to 15.
+- **Flag names.** NAMES… in the Sprites tab names the flags, and the editor shows
+  a flag with its name wherever it shows one. The names are kept in `cart.json`,
+  as `sprites.flagNames`. Code uses the numbers.
+
+### Changed
+
+- **Breaking:** `flags.hex` has four digits for each sprite, up from two, and so
+  does `gfx.flagsData`. A file with two still loads, as flags 0 to 7, and the
+  editor writes it with four the next time it saves the flags. Earlier versions
+  skip a file with four: update everyone who works on a project together.
+- **Breaking:** `gfx.fset(n, mask)` keeps the low 16 bits of `mask`. It kept the
+  low 8, so a mask over 255 now sets flags it used not to.
+
+### Removed
+
+- The CMake option `DTR_SPRITE_FLAGS`: a sprite always has 16 flags.
+
 ## 0.12.0
 
 ### Migrating from 0.11

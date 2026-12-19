@@ -34,11 +34,11 @@ const ANIM_H = 88;
 const ANIM_SHUT_H = kit.size.title;
 
 /** The SPRITE pane's height: its title, number, size, and the flags with the line under them. */
-const SPRITE_H = 112;
+const SPRITE_H = 146;
 
-/** The least the canvas keeps before the animation folds, and the sheet before SPRITE goes. */
-const MIN_MAIN_H = 200;
+/** The least the sheet keeps before SPRITE goes; the animation folds first, to leave room for both. */
 const MIN_SHEET_H = 70;
+const MIN_MAIN_H = MIN_SHEET_H + GAP + SPRITE_H;
 
 /** The palette's swatches: their names, how many are in a row and how large each is. */
 const SWATCHES = [

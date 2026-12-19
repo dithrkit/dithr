@@ -4,6 +4,7 @@
 // asks for is given back, for map_editor.ts to do once everything is drawn.
 
 import { SIDE_SHUT_W } from './config.js';
+import { flagList } from './flags.js';
 import { MOD_NAME, tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
@@ -376,9 +377,9 @@ function drawTilePic(used: Brush, cell: DithrRect): void {
 }
 
 /** The flags that a tile of the block has, as a line of text. */
-function flagText(used: Brush | null): string {
+export function flagText(used: Brush | null): string {
     let any = 0;
-    let every = 0xff;
+    let every = 0xffff;
 
     if (!used) return 'none';
     for (let row = 0; row < used.h; row++) {
@@ -390,10 +391,7 @@ function flagText(used: Brush | null): string {
             every &= flags;
         }
     }
-    const names: string[] = [];
-    for (let bit = 0; bit < 8; bit++) if ((any >> bit) & 1) names.push(`${bit}`);
-    if (names.length === 0) return 'none';
-    return names.join(' ') + (any === every ? '' : '  (not on every tile)');
+    return flagList(any, 'none') + (any === every ? '' : '  (not on every tile)');
 }
 
 /** What a button paints in a few letters. */

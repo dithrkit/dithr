@@ -2,12 +2,13 @@
  * \file            fuzz_flags_hex.c
  * \brief           Fuzz harness for the sprite flags loader (flags.hex)
  *
- * A load either sets every sprite's flags from its pair of digits or
- * changes no flag at all.
+ * A load either sets every sprite's flags from its four digits, or its two
+ * in a file from when there were eight flags, or changes no flag at all.
  */
 
 #include "graphics.h"
 
+#include <ctype.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -16,9 +17,9 @@
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dtr_graphics_t *gfx;
-    uint8_t         before[CONSOLE_MAX_SPRITES];
+    uint16_t        before[CONSOLE_MAX_SPRITES];
 
-    if (size > ((size_t)CONSOLE_MAX_SPRITES * 3u) + 16u) {
+    if (size > ((size_t)CONSOLE_MAX_SPRITES * 6u) + 16u) {
         return 0;
     }
     gfx = dtr_gfx_create(16, 16);
@@ -27,17 +28,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
     // Flags that a partial load would show
     for (int32_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
-        gfx->sheet.flags[idx] = (uint8_t)(idx * 7);
+        gfx->sheet.flags[idx] = (uint16_t)(idx * 77);
     }
     memcpy(before, gfx->sheet.flags, sizeof(before));
 
     if (dtr_gfx_load_flags_hex(gfx, (const char *)data, size)) {
-        char pair[3];
+        char   digits[5] = {0};
+        size_t total     = 0;
 
-        pair[0] = (char)data[0];
-        pair[1] = (char)data[1];
-        pair[2] = '\0';
-        if (gfx->sheet.flags[0] != (uint8_t)strtoul(pair, NULL, 16)) {
+        for (size_t pos = 0; pos < size; ++pos) {
+            total += isxdigit(data[pos]) ? 1u : 0u;
+        }
+        // The first line is of even length: a sprite's digits may go on to the next
+        for (size_t pos = 0, len = 0; pos < size && len < total / CONSOLE_MAX_SPRITES; ++pos) {
+            if (isxdigit(data[pos])) {
+                digits[len++] = (char)data[pos];
+            }
+        }
+        if (gfx->sheet.flags[0] != (uint16_t)strtoul(digits, NULL, 16)) {
             abort();
         }
     } else if (memcmp(before, gfx->sheet.flags, sizeof(before)) != 0) {

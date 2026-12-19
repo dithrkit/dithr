@@ -53,6 +53,7 @@ my-game/
     "sprites": {
         "sheet": "assets/sprites/spritesheet.png", // a PNG, or a .hex file (see Sprite sheet)
         "flags": "flags.hex", // sprite flags saved by the editor (optional)
+        "flagNames": ["solid", "lamp"], // what flags 0 and 1 are for (optional)
         "tileW": 8, // tile width in pixels  (default 8)
         "tileH": 8, // tile height in pixels (default 8)
         "sheetW": 128, // size of a .hex sheet all on one line (default 128)
@@ -126,6 +127,7 @@ my-game/
 | `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                      |
 | `sprites.sheet`          | string | —            | Sprite sheet, a PNG or a `.hex` file (see [Sprite sheet](#sprite-sheet)) |
 | `sprites.flags`          | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))       |
+| `sprites.flagNames`      | array  | —            | Names of the flags, for the editor (see [Sprite flags](#sprite-flags))   |
 | `sprites.tileW`          | int    | 8            | Sprite tile width                                                        |
 | `sprites.tileH`          | int    | 8            | Sprite tile height                                                       |
 | `sprites.sheetW`         | int    | 128          | Width in pixels of a `.hex` sheet that is all on one line                |
@@ -442,12 +444,25 @@ numbers, not colours, so it needs no matching:
 
 ### Sprite flags
 
-`sprites.flags` names a file of one byte per sprite, saved by the editor as
-`flags.hex`: two hex digits for each of the 1024 sprites of the default build, in
-sprite order, 2048 digits in all. The editor writes 16 sprites to a line; a file
-all on one line, as it wrote before, loads too. Each byte holds eight flags, bit
-0 first, which `gfx.fget` and `gfx.fset` read and write. A file of any other
-length, or with any other character, is skipped, and the flags stay clear.
+Each sprite has 16 flags, numbered from 0, which `gfx.fget`, `gfx.fset` and
+`map.flag` use. `sprites.flags` names the file they are in, saved by the editor
+as `flags.hex`:
+
+- Four hex digits for each of the 1024 sprites of the default build, in sprite
+  order, 4096 digits in all. The four are one number, whose lowest bit is flag 0:
+  `0001` is flag 0 alone, `8000` flag 15 alone.
+- The editor writes 16 sprites to a line. A file all on one line loads too.
+- A file with two digits a sprite, 2048 in all, is from dithr 0.12 or earlier,
+  where a sprite had eight flags. It loads, as flags 0 to 7, and the editor writes
+  it with four digits the next time it saves the flags. Those versions can't read
+  a file with four digits: they skip it.
+- A file of any other length, or with any other character, is skipped, and the
+  flags stay clear.
+
+`sprites.flagNames` lists names for the flags, in the order of their numbers,
+with `""` for one that has none. They are for the people who draw: the editor
+shows them and writes them, and the engine doesn't read them. Code uses the
+numbers.
 
 ## Cart files (`.dithr`)
 

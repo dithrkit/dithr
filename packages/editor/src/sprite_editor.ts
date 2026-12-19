@@ -62,6 +62,8 @@ import type { StrokeHistory } from './stroke_history.js';
 import { MAX_COLORS, addColor, removeColor, renumber } from './palette.js';
 import { pickColour } from './color_picker.js';
 import { askRemoval } from './color_remove.js';
+import { askFlagNames } from './flag_names.js';
+import { flagLabel } from './flags.js';
 import { askNumber } from './tab_ask.js';
 import * as kit from './uikit/index.js';
 
@@ -845,6 +847,8 @@ function handleSelection(
 
 /** Sprite flags on each line of a flags file: the sprites across the usual sheet. */
 const FLAGS_A_LINE = 16;
+/** The bytes of one sprite's flags: four hex digits. */
+const FLAG_BYTES = 2;
 
 /** The sheet as its .hex file holds it: a line for each row of pixels. */
 export function sheetText(): string {
@@ -869,7 +873,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
 /** Save the sprite flags; as saveSheetToDisk. */
 export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
     if (refuseSave(path)) return false;
-    const ok = writeText(path, hexLines(gfx.flagsData(), FLAGS_A_LINE));
+    const ok = writeText(path, hexLines(gfx.flagsData(), FLAGS_A_LINE * FLAG_BYTES));
     if (path === files.flags) st.flagsDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('Flags saved');
@@ -1755,7 +1759,7 @@ function drawFlagTiles(canvas: DithrRect, part: PartFlag, ox: number, oy: number
     const wide = tileW() * zoom;
     const tall = tileH() * zoom;
     const count = part.on.length;
-    const text = `${count === 1 ? 'the tile' : `the ${count} tiles`} with flag ${part.flag}`;
+    const text = `${count === 1 ? 'the tile' : `the ${count} tiles`} with flag ${flagLabel(part.flag)}`;
     const box = {
         x: canvas.x + canvas.w - kit.textW(text) - 18,
         y: canvas.y + canvas.h - kit.size.ctrl,
@@ -2012,5 +2016,9 @@ export function drawSpriteEditor(disabled: boolean) {
     if (spriteAsk.block) setBlock(spriteAsk.block.w, spriteAsk.block.h);
     if (spriteAsk.turn) turnSprite(spriteAsk.turn);
     if (spriteAsk.flag) setFlag(spriteAsk.flag.bit, spriteAsk.flag.on);
+    if (spriteAsk.names) {
+        letGo();
+        askFlagNames();
+    }
     if (frame !== null) chooseSprite(frame);
 }
