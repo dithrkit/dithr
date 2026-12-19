@@ -244,8 +244,8 @@ static void test_refuse_entry_kinds(void)
     tzip_entry_t ent;
 
     ent        = tzip_text("a.txt", "hello");
-    ent.method = 8;
-    DTR_ASSERT(prv_refused(prv_build1(ent), NULL, "Compressed entry"));
+    ent.method = 12;
+    DTR_ASSERT(prv_refused(prv_build1(ent), NULL, "Unknown compression"));
 
     ent       = tzip_text("a.txt", "hello");
     ent.flags = 1;
@@ -271,6 +271,89 @@ static void test_refuse_entry_kinds(void)
     DTR_ASSERT(prv_refused(prv_build1(tzip_text("C:x.txt", "x")), NULL, "Unsafe entry name"));
     // A folder entry holds nothing
     DTR_ASSERT(prv_refused(prv_build1(tzip_text("dir/", "x")), NULL, "Damaged entry"));
+    DTR_PASS();
+}
+
+// "hello hello hello hello", deflated
+static const uint8_t g_hello[] = {0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x57, 0xC8, 0x40, 0x27, 0x01};
+
+static tzip_entry_t prv_hello(void)
+{
+    tzip_entry_t ent = tzip_text("a.txt", "hello hello hello hello");
+
+    ent.method = 8;
+    ent.packed = g_hello;
+    ent.psize  = sizeof(g_hello);
+    return ent;
+}
+
+static bool prv_loads(size_t len, const char *text)
+{
+    dtr_cart_zip_t *zip  = dtr_cart_zip_open_mem(g_buf, len, NULL, NULL, 0);
+    size_t          size = 0;
+    char           *data = (char *)dtr_cart_zip_load(zip, "a.txt", &size);
+    bool same = data != NULL && size == SDL_strlen(text) && SDL_memcmp(data, text, size + 1) == 0;
+
+    SDL_free(data);
+    dtr_cart_zip_close(zip);
+    return same;
+}
+
+static void test_compressed_entries(void)
+{
+    const char           *text = "hello hello hello hello";
+    dtr_cart_zip_limits_t lim;
+    tzip_entry_t          ent = prv_hello();
+    size_t                len;
+
+    DTR_ASSERT(prv_loads(prv_build1(ent), text));
+
+    // Opened, as its size is fine, but not read: the data, its size or its CRC is wrong
+    ent.bad_crc = true;
+    len         = prv_build1(ent);
+    DTR_ASSERT(prv_opens(len) && !prv_loads(len, text));
+    len                          = prv_build1(prv_hello());
+    g_buf[g_lay.data_off[0] + 2] = 0xFF;
+    DTR_ASSERT(prv_opens(len) && !prv_loads(len, text));
+    len = prv_build1(prv_hello());
+    tzip_put_u32(g_buf, g_lay.central_off[0] + 24, 22);
+    DTR_ASSERT(prv_opens(len) && !prv_loads(len, text));
+
+    // The limits are for what an entry unpacks to, whatever its size in the file
+    dtr_cart_zip_default_limits(&lim);
+    lim.max_file = 22;
+    len          = prv_build1(prv_hello());
+    DTR_ASSERT(prv_refused(len, &lim, "Entry too large"));
+    lim.max_file  = 23;
+    lim.max_total = 22;
+    DTR_ASSERT(prv_refused(len, &lim, "Cart too large unpacked"));
+    tzip_put_u32(g_buf, g_lay.central_off[0] + 24, 0xFFFFFFF0u);
+    DTR_ASSERT(prv_refused(len, NULL, "Entry too large"));
+
+    // Compressed data that runs into the central directory
+    len = prv_build1(prv_hello());
+    tzip_put_u32(g_buf, g_lay.central_off[0] + 20, sizeof(g_hello) + 1);
+    DTR_ASSERT(prv_refused(len, NULL, "Damaged entry"));
+    // A folder has no data, compressed or not
+    ent      = prv_hello();
+    ent.name = "dir/";
+    ent.size = 0;
+    DTR_ASSERT(prv_refused(prv_build1(ent), NULL, "Damaged entry"));
+    DTR_PASS();
+}
+
+// A cart can follow a picture: a PNG is read from its start, a zip from its end
+static void test_picture_in_front(void)
+{
+    static const uint8_t png[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5};
+    const size_t         room  = sizeof(png);
+    size_t               len   = prv_build1(prv_hello());
+
+    SDL_memmove(g_buf + room, g_buf, len);
+    SDL_memcpy(g_buf, png, room);
+    tzip_put_u32(g_buf, room + g_lay.central_off[0] + 42, (uint32_t)(room + g_lay.local_off[0]));
+    tzip_put_u32(g_buf, room + g_lay.eocd_off + 16, (uint32_t)(room + g_lay.cd_off));
+    DTR_ASSERT(prv_loads(room + len, "hello hello hello hello"));
     DTR_PASS();
 }
 
@@ -534,7 +617,7 @@ static void test_sdk_fixture(void)
         printf("    %s\n", why);
     }
     DTR_ASSERT_NOT_NULL(zip);
-    DTR_ASSERT_EQ_INT(dtr_cart_zip_count(zip), 3);
+    DTR_ASSERT_EQ_INT(dtr_cart_zip_count(zip), 4);
 
     data = (char *)dtr_cart_zip_load(zip, "cart.json", &len);
     DTR_ASSERT_EQ_STR(data, "{\"title\":\"Fixture\",\"code\":\"main.js\",\"cartFormat\":1}\n");
@@ -545,6 +628,12 @@ static void test_sdk_fixture(void)
     // A UTF-8 name, in a folder the archive has no entry for
     data = (char *)dtr_cart_zip_load(zip, "assets/snd/\xc3\xa9.txt", &len);
     DTR_ASSERT_EQ_STR(data, "unicode\n");
+    SDL_free(data);
+    // A file that gains from it is compressed
+    data = (char *)dtr_cart_zip_load(zip, "map.json", &len);
+    DTR_ASSERT_EQ_INT(len, 3004);
+    DTR_ASSERT(SDL_memcmp(data, "[0,1,2,0,1,2,", 13) == 0);
+    DTR_ASSERT_EQ_STR(data + 2995, "0,1,2,0]\n");
     SDL_free(data);
 
     dtr_cart_zip_close(zip);
@@ -560,6 +649,8 @@ int main(void)
     DTR_RUN_TEST(test_read_empty_and_comment);
     DTR_RUN_TEST(test_refuse_not_zip);
     DTR_RUN_TEST(test_refuse_entry_kinds);
+    DTR_RUN_TEST(test_compressed_entries);
+    DTR_RUN_TEST(test_picture_in_front);
     DTR_RUN_TEST(test_refuse_bad_headers);
     DTR_RUN_TEST(test_refuse_bad_end_record);
     DTR_RUN_TEST(test_refuse_overlap_and_duplicates);

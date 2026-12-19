@@ -16,6 +16,9 @@ can need a hand. Each is described in full below.
   versions can't read. Update everyone who works on a project together.
 - **Large maps.** A map is at most 1024×1024 tiles with 6 layers. One over that
   no longer loads: split it into several maps, or use larger tiles.
+- **Exports** leave your source out and minify the code. To share a project that
+  others can open, use `dithrkit export --cart --source`.
+- **Exported carts** are compressed, so people who play them need dithr 0.12.
 - **The window waits for the display** before showing a frame (vsync). Set
   `display.vsync` to `false` in `cart.json` to turn that off.
 - **The editor's keys.** Some do something else now: see the table under
@@ -76,6 +79,18 @@ can need a hand. Each is described in full below.
   `--target`, the export is the folder for this system, as before.
 
 ### Changed
+
+- **Exported carts are compressed.** The Lamplighter example was 163 KB and is
+  now 7 KB, and its web page downloads that much less. Project folders stay
+  plain text. Carts from earlier versions still run. **Breaking:** earlier
+  players refuse a compressed cart, with a message to export it again, so they
+  need to be updated. An exported cart may take at most 16 MiB, compressed.
+
+- **Breaking: `dithrkit export` leaves the source out**, and minifies the code,
+  for every target. To share a project so that others can open and edit it, use
+  `dithrkit export --cart --source`, which writes `<title>-source.dithr` for
+  `dithrkit unpack`. `--sealed` is accepted and does nothing, as the default does
+  what it did. A cart no longer carries `package-lock.json`.
 
 - **Breaking: a map is at most 1024×1024 tiles, with at most 6 layers**, down
   from 4096×4096 and 8. A map near the old limits could be drawn in the editor
@@ -555,6 +570,10 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   window is hidden, a timer paces frames as before.
 
 ### Fixed
+
+- A game whose functions are exported, as in `export function _draw()`, runs when
+  its code is minified. `export --sealed` made carts of such games that stopped
+  with "unsupported keyword: export".
 
 - **An exported game had none of the sprites, flags, sounds or music of a
   project made with `dithrkit create`**, nor its first map, until its

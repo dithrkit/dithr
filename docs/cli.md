@@ -142,7 +142,7 @@ Build the cart's code, then export the cart for distribution.
 ```bash
 dithrkit export                    # all three: cart file, web, and desktop
 dithrkit export --cart             # one cart file: build/<title>.dithr
-dithrkit export --cart --sealed    # without the source, code minified
+dithrkit export --cart --source    # with the source, to share the project
 dithrkit export --web              # browser-ready build
 dithrkit export --web --out dist   # custom output directory
 dithrkit export --web --init-shell # opt in to an editable web shell
@@ -157,7 +157,7 @@ dithrkit export --desktop --target win32-x64,linux-x64   # for other systems
 | `--web`              | Export for web (WASM)                                                             |
 | `--desktop`          | Export as standalone desktop executable                                           |
 | `--target <key>`     | With `--desktop`, export for another system (see below); repeat or comma-separate |
-| `--sealed`           | Leave out the source and minify the code, for every target                        |
+| `--source`           | With `--cart` alone, put the source in, so others can open the project            |
 | `--out, -o`          | Output folder, with one target (default: `build`, `build/web`, `build/desktop`)   |
 | `--web-shell <path>` | Override the cart's web shell for this export                                     |
 | `--init-shell`       | Copy the default shell to `web/shell.html` and configure the cart                 |
@@ -181,9 +181,9 @@ system it runs on.
 
 **The cart file** (`--cart`) is named from the cart's title (`My Game!` gives
 `my-game.dithr`) and runs with `dithr game.dithr`. It holds the exported
-`cart.json`, the built code, the files `cart.json` names (the palette, sprite
-sheet, map and sound files) and everything under `assets/`, and the project's
-`src/`, `tsconfig.json`, `package.json` and `package-lock.json`. A file beside
+`cart.json`, the built code, minified, the files `cart.json` names (the palette,
+sprite sheet, map and sound files) and everything under `assets/`. Its files are
+compressed, and the whole may take at most 16 MiB. A file beside
 `cart.json` that it doesn't name is left out: reference it from `cart.json` or
 move it under `assets/` to ship it. Export prints the list of files it ships.
 It never holds dot files, `node_modules/`, `build/` or symbolic links (a file
@@ -237,10 +237,17 @@ npm script (`npm run`), where npm sets the variable. Redirects are followed up
 to five times and never from https to http. macOS builds are unsigned, so
 Gatekeeper warns on first run.
 
-**`--sealed`** applies to every target. It leaves out `src/`, `tsconfig.json`
-and the package files, builds the code with `--minify`, and writes
-`"sealed": true` into the exported `cart.json`. A sealed cart still plays.
-Sealing is a request, not protection: the minified code is still in the file.
+**Exports leave the source out.** The code in them is minified, and
+`"sealed": true` in the exported `cart.json` keeps the cart out of the editor and
+`dithrkit unpack`. That is a request, not protection: any zip tool opens a cart
+file, and the minified code and the assets are in it.
+
+**To share the project**, `dithrkit export --cart --source` adds `src/`,
+`tsconfig.json` and `package.json`, and leaves the code readable. It writes
+`<title>-source.dithr`, a name of its own so that it isn't published in place of
+the game, and [`dithrkit unpack`](#dithrkit-unpack) makes a folder of it again.
+`--source` works with `--cart` alone. `--sealed`, which used to leave the source
+out, is accepted and does nothing.
 
 **The web export** (`--web`) writes a player page, `index.html`, with
 `dithr.js`, `dithr.wasm`, `dithr-web.js` and the cart file beside it. The page
@@ -277,18 +284,19 @@ through a symbolic link; export refuses any other. A path given with
 
 ### `dithrkit unpack`
 
-Make a project folder from an open cart file, to work on it in the editor.
+Make a project folder from a cart file that has its source, one made with
+`dithrkit export --cart --source`, to work on it in the editor.
 
 ```bash
-dithrkit unpack game.dithr          # into ./game/
-dithrkit unpack game.dithr my-copy  # into ./my-copy/
+dithrkit unpack game-source.dithr          # into ./game-source/
+dithrkit unpack game-source.dithr my-copy  # into ./my-copy/
 ```
 
 The folder must be new or empty (an empty folder, even `.`, is filled in
 place; stopping unpack with Ctrl+C part way through that can leave some of the
 files moved in). Unpack checks the whole file as the player does before writing
 anything, writes the cart's files, and creates `.dithr/` for the editor. It
-refuses a sealed cart, a cart with a newer `cartFormat` than this `dithrkit`
+refuses a cart without its source, a cart with a newer `cartFormat` than this `dithrkit`
 knows, a cart that holds dot files, `node_modules/` or `build/`, a
 destination that is a symbolic link, and a folder with anything in it. It also
 refuses a file name Windows cannot hold, on every system, so a cart stays
@@ -319,20 +327,20 @@ configuration, `eslint.config.*`, `prettier.config.*`, `package.yaml`,
 `package.json5`, `binding.gyp`, `pnpm-workspace.yaml` or `bunfig.toml`, anywhere, and names that a file system
 could read as another name (ending in `.` or a space, or holding an invisible
 character). A cart made by `dithrkit create` and exported with
-`dithrkit export` unpacks to the same `package.json` (add your own scripts
+`dithrkit export --cart --source` unpacks to the same `package.json` (add your own scripts
 back if you need them).
 
 Unpack does not run `npm install`: a stranger's dependencies can still run
 install scripts. Read `package.json` first, then:
 
 ```bash
-cd game
+cd game-source
 npm install
 npm start
 ```
 
 `dithrkit dev` and `dithr-dev --editor` open project folders only. Given a
-cart file, they say to unpack it; given a sealed cart, `dithr-dev --editor`
+cart file, they say to unpack it; given a cart without its source, `dithr-dev --editor`
 refuses it, though `dithr-dev` without `--editor` still plays it.
 
 ## Global options

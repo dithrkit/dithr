@@ -7,6 +7,8 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
+const { readCartFile } = require("../lib/cart-reader.js");
+
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
 
 function makeTsCart(t, files) {
@@ -18,6 +20,12 @@ function makeTsCart(t, files) {
         fs.writeFileSync(full, contents);
     }
     return dir;
+}
+
+/** The files in an exported cart file, as text by name */
+function readCart(dir, name) {
+    const entries = readCartFile(fs.readFileSync(path.join(dir, "build", name)));
+    return Object.fromEntries(entries.map((entry) => [entry.name, entry.data.toString("utf-8")]));
 }
 
 function runExport(dir, ...args) {
@@ -37,15 +45,15 @@ test("export --cart builds the code first and writes build/<title>.dithr", (t) =
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Cart file created: build[/\\]space-game\.dithr/);
 
-    const file = fs.readFileSync(path.join(dir, "build", "space-game.dithr"));
-    const text = file.toString("latin1");
-    // Stored, so the built code and the exported cart.json are readable in it
-    assert.match(text, /answer = 42/);
-    assert.doesNotMatch(text, /stale: an old build/);
-    assert.match(text, /"cartFormat": 1/);
-    assert.doesNotMatch(text, /"editor"/);
-    assert.doesNotMatch(text, /SECRET/);
-    assert.match(text, /src\/main\.ts/);
+    const cart = readCart(dir, "space-game.dithr");
+    // No source, package files or dot files
+    assert.deepEqual(Object.keys(cart), ["cart.json", "dist/main.js"]);
+    assert.match(cart["dist/main.js"], /answer=/);
+    assert.doesNotMatch(cart["dist/main.js"], /stale: an old build/);
+    const json = JSON.parse(cart["cart.json"]);
+    assert.equal(json.cartFormat, 1);
+    assert.equal(json.sealed, true);
+    assert.equal(json.editor, undefined);
 });
 
 test("export stops when the build fails, and writes nothing", (t) => {
@@ -100,24 +108,57 @@ test("export --cart refuses a cart the player would refuse, naming the file", (t
     assert.match(result.stderr, /Level\.json and level\.json/);
 });
 
-test("export --sealed leaves out the source and minifies the code", (t) => {
+test("export minifies the code; --source keeps it readable and puts the source in", (t) => {
     const dir = makeTsCart(t, {
-        "cart.json": '{"title":"Sealed","code":"dist/main.js"}\n',
+        "cart.json": '{"title":"Share Me","code":"dist/main.js"}\n',
         "src/main.ts":
             "const longVariableName: number = 42;\n(globalThis as any).answer = longVariableName;\n",
         "package.json": "{}\n",
+        "package-lock.json": "{}\n",
         "tsconfig.json": "{}\n",
     });
 
-    const result = runExport(dir, "--cart", "--sealed");
+    let result = runExport(dir, "--cart");
     assert.equal(result.status, 0, result.stderr);
-    const text = fs.readFileSync(path.join(dir, "build", "sealed.dithr")).toString("latin1");
-    assert.match(text, /"sealed": true/);
-    assert.match(text, /dist\/main\.js/);
-    assert.doesNotMatch(text, /src\/main\.ts|package\.json|tsconfig\.json/);
+    let cart = readCart(dir, "share-me.dithr");
     // Minified: the long local name is gone, the value kept
-    assert.doesNotMatch(text, /longVariableName/);
-    assert.match(text, /answer/);
+    assert.doesNotMatch(cart["dist/main.js"], /longVariableName/);
+    assert.match(cart["dist/main.js"], /answer/);
+
+    result = runExport(dir, "--cart", "--source");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Cart file created: build[/\\]share-me-source\.dithr/);
+    cart = readCart(dir, "share-me-source.dithr");
+    assert.deepEqual(Object.keys(cart), [
+        "cart.json",
+        "dist/main.js",
+        "package.json",
+        "src/main.ts",
+        "tsconfig.json",
+    ]);
+    assert.match(cart["dist/main.js"], /longVariableName/);
+    assert.equal(JSON.parse(cart["cart.json"]).sealed, undefined);
+});
+
+test("--source is for --cart alone, and --sealed does nothing now", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": '{"title":"Plain","code":"main.js"}\n',
+        "main.js": "// plain JavaScript: nothing to build\n",
+    });
+    for (const args of [[], ["--web"], ["--desktop"], ["--cart", "--web"]]) {
+        const result = runExport(dir, ...args, "--source");
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /--source needs --cart alone/);
+    }
+    let result = runExport(dir, "--cart", "--source", "--sealed");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /use one/);
+    assert.ok(!fs.existsSync(path.join(dir, "build")));
+
+    result = runExport(dir, "--cart", "--sealed");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /--sealed is no longer needed/);
+    assert.equal(JSON.parse(readCart(dir, "plain.dithr")["cart.json"]).sealed, true);
 });
 
 function wasmInstalled() {
@@ -162,6 +203,7 @@ test("export --web writes a player page that lists the one cart file beside it",
     ]);
     // The helper loads before the runtime, so its hook is in place in time
     assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
-    const cartFile = fs.readFileSync(path.join(out, "web-script-game.dithr")).toString("latin1");
-    assert.match(cartFile, /answer = 42/);
+    const cart = readCart(dir, path.join("web", "web-script-game.dithr"));
+    assert.deepEqual(Object.keys(cart), ["cart.json", "dist/main.js"]);
+    assert.match(cart["dist/main.js"], /answer=42/);
 });

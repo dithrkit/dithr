@@ -241,6 +241,7 @@ reads input a cart or a player is given (Clang only, Linux/macOS). See
 | ------------------- | --------------------------------------------- |
 | `fuzz_cart_import`  | `cart.json`, parsed in memory                 |
 | `fuzz_cart_zip`     | Cart files (`.dithr` archives)                |
+| `fuzz_inflate`      | The compressed data in a cart file            |
 | `fuzz_import_png`   | Sprite sheet PNG decoding                     |
 | `fuzz_cart_paths`   | The paths a cart gives (`dtr_cart_fs_*`)      |
 | `fuzz_console_open` | Opening a whole cart file                     |

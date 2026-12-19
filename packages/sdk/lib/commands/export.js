@@ -35,7 +35,8 @@ function usage(exitCode = 1) {
     console.log(
         `                     Keys: ${[...new Set([...targetTable().values()].map((t) => t.key))].join(", ")}`,
     );
-    console.log("  --sealed           Leave out the source and minify the code");
+    console.log("  --source           With --cart alone, put the source in, to share the project:");
+    console.log("                     dithrkit unpack makes a folder of it again");
     console.log("  --out, -o <dir>    Output folder, with one target (default: build,");
     console.log("                     build/web or build/desktop)");
     console.log("  --web-shell <path> Use a custom HTML shell for one web export");
@@ -53,6 +54,7 @@ let outDir = null;
 let webShell = null;
 let initShell = false;
 let force = false;
+let source = false;
 let sealed = false;
 const targetArgs = [];
 
@@ -68,6 +70,7 @@ for (let i = 0; i < args.length; i++) {
         if (!webShell) usage();
     } else if (args[i] === "--init-shell") initShell = true;
     else if (args[i] === "--force") force = true;
+    else if (args[i] === "--source") source = true;
     else if (args[i] === "--sealed") sealed = true;
     else if (args[i] === "--target") {
         const value = args[++i];
@@ -77,6 +80,18 @@ for (let i = 0; i < args.length; i++) {
         console.error(`Unknown option: ${args[i]}`);
         usage();
     }
+}
+
+if (source && (targets.size !== 1 || !targets.has("cart"))) {
+    console.error("--source needs --cart alone: web and desktop exports never hold the source.");
+    process.exit(1);
+}
+if (sealed) {
+    if (source) {
+        console.error("--sealed leaves the source out, and --source puts it in: use one.");
+        process.exit(1);
+    }
+    console.log("--sealed is no longer needed: every export leaves the source out now.");
 }
 
 const explicitTargets = targets.size > 0;
@@ -158,14 +173,14 @@ if (desktopTargets.length > 0) {
 
 function run(runtimes) {
     // Export the code as it is in src/ now, not whatever an earlier build left in dist/
-    if (!buildSync(path.dirname(cartJson), { minify: sealed })) {
+    if (!buildSync(path.dirname(cartJson), { minify: !source })) {
         console.error("The build failed, so nothing was exported.");
         process.exit(1);
     }
 
     // Say what goes into the cart, so a stray file shows up before it is shared
     try {
-        const shipped = cartFileList(path.dirname(cartJson), { sealed });
+        const shipped = cartFileList(path.dirname(cartJson), { source });
         console.log(`Files in the cart (${shipped.length}):`);
         for (const file of shipped) console.log(`  ${file}`);
     } catch (error) {
@@ -189,7 +204,7 @@ function run(runtimes) {
 function exportCart(cart, out) {
     let data;
     try {
-        data = writeCartFile(path.dirname(cartJson), { sealed });
+        data = writeCartFile(path.dirname(cartJson), { source });
     } catch (error) {
         console.error(error.message);
         if (/entry point|Runtime path/.test(error.message)) {
@@ -197,7 +212,7 @@ function exportCart(cart, out) {
         }
         process.exit(1);
     }
-    const file = path.join(out, cartFileName(cart.title));
+    const file = path.join(out, cartFileName(cart.title, { source }));
     try {
         prepareOutDir(path.dirname(cartJson), out);
         writeFileSafe(file, data);
@@ -237,7 +252,7 @@ function exportWeb(cart, out, shellOverride) {
     // The player page plays only the cart file beside it
     let data;
     try {
-        data = writeCartFile(path.dirname(cartJson), { sealed });
+        data = writeCartFile(path.dirname(cartJson));
     } catch (error) {
         console.error(error.message);
         process.exit(1);
@@ -288,10 +303,7 @@ function exportDesktop(cart, out) {
     const binary = getBinaryPath();
     let written;
     try {
-        written = writeDesktopExport(path.dirname(cartJson), out, binary, {
-            title: cart.title,
-            sealed,
-        });
+        written = writeDesktopExport(path.dirname(cartJson), out, binary, { title: cart.title });
     } catch (error) {
         console.error(error.message);
         process.exit(1);
@@ -322,7 +334,6 @@ function exportDesktopTargets(cart, out, runtimes) {
             written.push(
                 writeDesktopArchive(path.dirname(cartJson), out, target, runtimes[idx].data, {
                     title: cart.title,
-                    sealed,
                 }),
             );
         });

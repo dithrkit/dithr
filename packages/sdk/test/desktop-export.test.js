@@ -37,23 +37,17 @@ test("the desktop export puts the player beside one cart file", (t) => {
     if (process.platform !== "win32") {
         assert.equal(fs.statSync(path.join(out, "dithr")).mode & 0o777, 0o755);
     }
-    const names = readCartFile(fs.readFileSync(path.join(out, "desk-top.dithr"))).map(
-        (entry) => entry.name,
+    // Without the source, as every desktop export
+    const cart = readCartFile(fs.readFileSync(path.join(out, "desk-top.dithr")));
+    assert.deepEqual(
+        cart.map((entry) => entry.name),
+        ["cart.json", "main.js"],
     );
-    assert.deepEqual(names, ["cart.json", "main.js", "src/main.ts"]);
+    assert.equal(JSON.parse(cart[0].data.toString()).sealed, true);
 
     // Again, over itself: the same files
     writeDesktopExport(cartDir, out, binary, { title: "Desk Top" });
     assert.deepEqual(fs.readdirSync(out).sort(), ["desk-top.dithr", "dithr"]);
-
-    // Sealed: no source
-    writeDesktopExport(cartDir, out, binary, { title: "Desk Top", sealed: true });
-    const sealed = readCartFile(fs.readFileSync(path.join(out, "desk-top.dithr")));
-    assert.deepEqual(
-        sealed.map((entry) => entry.name),
-        ["cart.json", "main.js"],
-    );
-    assert.equal(JSON.parse(sealed[0].data.toString()).sealed, true);
 });
 
 test("the desktop export won't leave two cart files beside the player", (t) => {

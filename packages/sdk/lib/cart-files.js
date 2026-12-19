@@ -155,15 +155,16 @@ const CART_FORMAT = 1;
 /**
  * The text of cart.json as an export carries it: without its `editor`
  * section, the editor's settings shared with the project, which a player
- * never reads, nor a leftover `buildCommand`, and with `cartFormat`, so a player too old for the cart can say
- * so rather than run it wrongly. A sealed export also says `"sealed": true`;
- * an open one never does.
+ * never reads, nor a leftover `buildCommand`, and with `cartFormat`, so a player
+ * too old for the cart can say so rather than run it wrongly. An export without
+ * its source also says `"sealed": true`, which keeps it out of the editor and
+ * `dithrkit unpack`; one with its source never does.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ sealed?: boolean }} [options]
+ * @param {{ source?: boolean }} [options]
  * @returns {string}
  */
-function exportedCartJson(cartDir, { sealed = false } = {}) {
+function exportedCartJson(cartDir, { source = false } = {}) {
     const text = fs.readFileSync(path.join(path.resolve(cartDir), "cart.json"), "utf-8");
     const cart = JSON.parse(text);
     if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
@@ -173,8 +174,8 @@ function exportedCartJson(cartDir, { sealed = false } = {}) {
     // Nothing runs it any more; older carts may still carry one
     delete cart.buildCommand;
     cart.cartFormat = CART_FORMAT;
-    if (sealed) cart.sealed = true;
-    else delete cart.sealed;
+    if (source) delete cart.sealed;
+    else cart.sealed = true;
     return formatJson(cart);
 }
 
