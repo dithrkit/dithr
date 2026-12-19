@@ -10,8 +10,10 @@
   a flag with its name wherever it shows one. The names are kept in `cart.json`,
   as `sprites.flagNames`. Code uses the numbers.
 - **128 sounds and 128 music patterns**, up from 64 of each. Earlier versions skip an
-  `sfx.json` or a `music.json` that uses number 64 or above. The editor shows
-  their numbers with three digits.
+  `sfx.json` or a `music.json` that uses number 64 or above, and their editor drops
+  those numbers when it saves the file: update everyone who works on a project
+  together. The editor shows the numbers with three digits, also in the names of
+  the WAV files it exports.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,

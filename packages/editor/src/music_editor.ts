@@ -75,6 +75,12 @@ const laneButtons = twoButtons();
 /** A press on a cell that goes on: it fills the column with a sound as it is drawn along. */
 let fill: { channel: number; sound: number; last: number } | null = null;
 
+/** The cell that a sound's number is typed into, what is in it so far, and when the last digit came. */
+let typed: { row: number; channel: number; sound: number; at: number } | null = null;
+
+/** How long after a digit the next one starts a new number, in seconds. */
+const TYPING_PAUSE = 1.5;
+
 // ─── What is done ────────────────────────────────────────────────────────────
 
 /** `pattern 04`, with its name when it has one. */
@@ -94,6 +100,16 @@ function setCell(sound: number): void {
     if (cellSound() === sound) return;
     editSong((song) => (song.patterns[st.musSel].ch[channel] = sound));
     status(`CH${channel}: ${sound < 0 ? 'no sound' : soundText(sound)}`);
+}
+
+/** Type a digit of a sound's number into the cell chosen: after the ones just typed, or the first. */
+function typeDigit(digit: number): void {
+    const now = cellSound();
+    const goesOn = typed?.sound === now && sys.time() - typed.at < TYPING_PAUSE;
+    const sound = typeSound(goesOn ? now : -1, digit);
+
+    setCell(sound);
+    typed = { row: st.musSel, channel: st.musCol, sound, at: sys.time() };
 }
 
 /** The sound of the cell goes up or down by one; an empty cell takes sound 0 going up. */
@@ -287,9 +303,11 @@ function plainKeys(shift: boolean, shell: Shell): void {
     if (key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) setCell(-1);
     if (key.btnr(key.EQUALS)) stepCell(1);
     if (key.btnr(key.MINUS)) stepCell(-1);
+    // Another cell was chosen: the next digit there, or back here, starts a number
+    if (typed && (typed.row !== st.musSel || typed.channel !== st.musCol)) typed = null;
     for (let digit = 0; digit <= 9; digit++) {
         const code = digit === 0 ? key.NUM0 : key.NUM1 + (digit - 1);
-        if (key.btnp(code)) setCell(typeSound(cellSound(), digit));
+        if (key.btnp(code)) typeDigit(digit);
     }
     if (key.btnp(key.F)) {
         setEnd(shift ? END_NEXT : (patterns()[st.musSel].flags + 1) % NUM_ENDS);

@@ -11712,6 +11712,20 @@ static void test_music_keys(void)
     prv_tap(con, SDL_SCANCODE_7);
     prv_tap(con, SDL_SCANCODE_EQUALS);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "127");
+    // A number typed over another starts anew, and not after the one that is there
+    (void)prv_js(con, "st.musPatterns[1].ch[1] = 1; 0");
+    prv_tap(con, SDL_SCANCODE_1);
+    prv_tap(con, SDL_SCANCODE_2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "12");
+    // ... also in a cell that was left and come back to
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "5");
+    // ... and after a pause
+    SDL_Delay(1600);
+    prv_tap(con, SDL_SCANCODE_7);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "7");
     prv_tap(con, SDL_SCANCODE_DELETE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "-1");
     // An empty cell has nothing below it
