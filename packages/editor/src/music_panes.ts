@@ -7,7 +7,7 @@
 
 import { SIDE_SHUT_W, UI_GREEN, UI_PINK } from './config.js';
 import { MOD_NAME } from './helpers.js';
-import { MUS_NAME_MAX, musNames, patterns } from './music_data.js';
+import { musNames, patterns } from './music_data.js';
 import { CELL_W, songGrid } from './music_layout.js';
 import type { SongGrid } from './music_layout.js';
 import { patternSeconds } from './music_play.js';
@@ -24,7 +24,7 @@ import {
 import type { SongRow, SongRun } from './music_song.js';
 import { CHANNEL_COLORS, soundText, speedText } from './music_view.js';
 import { paneRow } from './pane_layout.js';
-import { getSfx, sfxNumber } from './sfx_data.js';
+import { SOUND_NAME_MAX, SOUND_NAME_SHOWN, getSfx, sfxNumber } from './sfx_data.js';
 import { hasLoop, noteNumber } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
@@ -210,7 +210,7 @@ export function drawMusHead(rect: DithrRect, disabled: boolean): MusHeadAsk {
     });
     if (number.changed) ask.choose = number.value;
     const name = musNames[st.musSel];
-    kit.label(place(kit.textW('0'.repeat(MUS_NAME_MAX))), name || 'no name', {
+    kit.label(place(kit.textW('0'.repeat(SOUND_NAME_SHOWN))), name || 'no name', {
         kind: name ? 'plain' : 'dim',
     });
     const playOpts: kit.ButtonOpts = {
@@ -416,7 +416,7 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
     const nameAt = kit.formRow(paneRow(body, body.y), 'Name', LABEL_W);
     const clash = nameClash('music', st.musSel);
     const name = kit.textField(MUS_NAME_FIELD, nameAt, musNames[st.musSel], {
-        max: MUS_NAME_MAX,
+        max: SOUND_NAME_MAX,
         warn: clash ? `also ${sfxNumber(clash.other)}` : undefined,
         tip: clash?.text,
         hint: 'no name',
