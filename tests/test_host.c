@@ -1808,6 +1808,28 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "dev.push('font') === undefined"));
     DTR_ASSERT(dtr_host_iterate(host));
     DTR_ASSERT(prv_true(dtr_host_game(host), "gfx.font('talk'), gfx.textHeight('A') === 9"));
+
+    // dev.setFont gives the font of a listed file another text, and the file is not read
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('bad.json', JSON.stringify({name: 'other', height: 5, "
+                        "letters: {}})) && dev.loadFonts(['talk.json', 'bad.json']).length === 0"));
+    DTR_ASSERT(prv_true(main_con,
+                        "globalThis.fontOf = (name, height) => "
+                        "JSON.stringify({name, height, letters: {}}), "
+                        "dev.setFont('talk.json', fontOf('talk', 12))"));
+    DTR_ASSERT(prv_true(main_con, "gfx.font('talk'), gfx.textHeight('A') === 12"));
+    DTR_ASSERT(prv_true(main_con, "JSON.parse(sys.readFile('talk.json')).height === 9"));
+    // ... another name too, and the other font is still there
+    DTR_ASSERT(prv_true(main_con, "dev.setFont('talk.json', fontOf('speak', 13))"));
+    DTR_ASSERT(prv_true(main_con, "gfx.font('speak'), gfx.textHeight('A') === 13"));
+    DTR_ASSERT(prv_true(main_con, "gfx.font('other'), gfx.textHeight('A') === 5"));
+    // An error in it, the name of another, a file that is not listed: nothing changes
+    DTR_ASSERT(prv_true(main_con,
+                        "!dev.setFont('talk.json', '{}') && !dev.setFont('talk.json') && "
+                        "!dev.setFont('talk.json', fontOf('other', 8)) && "
+                        "!dev.setFont('gone.json', fontOf('new', 8)) && !dev.setFont()"));
+    DTR_ASSERT_EQ_INT(main_con->graphics->font_count, 2);
+    DTR_ASSERT(prv_true(main_con, "gfx.font('speak'), gfx.textHeight('A') === 13"));
     DTR_ASSERT(prv_true(main_con, "dev.loadFonts().length === 0"));
     DTR_ASSERT_EQ_INT(main_con->graphics->font_count, 0);
     DTR_ASSERT_EQ_INT(dtr_host_game(host)->graphics->font_count, 1);

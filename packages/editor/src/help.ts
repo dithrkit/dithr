@@ -9,7 +9,15 @@
 // of a table gives way to a control on screen that declares the same key.
 
 import { st } from './state.js';
-import { TAB_CODE, TAB_MAP, TAB_MUSIC, TAB_NAMES, TAB_SFX, TAB_SPRITES } from './config.js';
+import {
+    TAB_CODE,
+    TAB_FONT,
+    TAB_MAP,
+    TAB_MUSIC,
+    TAB_NAMES,
+    TAB_SFX,
+    TAB_SPRITES,
+} from './config.js';
 import { IS_MAC, MOD_NAME } from './helpers.js';
 import { bodyRect } from './layout.js';
 import * as kit from './uikit/index.js';
@@ -55,6 +63,17 @@ const EVERY_TAB_SIZES: KeyLine[] = [
  * then too.
  */
 function unseen(tab: number): KeyLine[] {
+    if (tab === TAB_FONT) {
+        return [
+            ['Tab', 'Regular, bold, italic'],
+            ['[ and ]', 'The letter narrower · wider'],
+            ['Shift+H · Shift+V', 'Flip left to right · top to bottom'],
+            ['Delete', 'Clear the letter'],
+            ['N', 'Go to a letter'],
+            ['F2', 'Name the font'],
+            [`${MOD}+D`, 'Duplicate the font'],
+        ];
+    }
     if (tab === TAB_SPRITES) {
         return [
             ['Arrows', 'The next sprite, that way'],
@@ -216,6 +235,28 @@ function tables(tab: number): HelpBox[] {
                 lines: [
                     ['Drag', 'Move one, or draw one on an empty place'],
                     ['Shift+click', 'A copy of the one chosen'],
+                ],
+            },
+        ];
+    }
+    if (tab === TAB_FONT) {
+        return [
+            {
+                title: 'THE LETTERS',
+                lines: [
+                    ['Arrows', 'The next letter, that way'],
+                    ['Shift+arrows', 'Move the letter a pixel'],
+                    [`${MOD}+C · ${MOD}+V`, 'Copy · paste a letter'],
+                    [`${MOD}+Up and Down`, 'The font before · after'],
+                ],
+            },
+            {
+                title: 'THE MOUSE',
+                lines: [
+                    ['Left · Right button', 'Draw · erase'],
+                    ['Drag the green edge', 'The width of the letter'],
+                    ["Drag a line's label", 'Where that line is'],
+                    ['Double-click a font', 'Name it'],
                 ],
             },
         ];

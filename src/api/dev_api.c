@@ -284,6 +284,31 @@ js_dev_load_fonts(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return failed;
 }
 
+// dev.setFont(path, text) — replace the font of a listed file with one given as text
+static JSValue js_dev_set_font(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *path;
+    const char *text;
+    size_t      len;
+    bool        set = false;
+
+    (void)this_val;
+    if (argc < 2) {
+        return JS_FALSE;
+    }
+    path = JS_ToCString(ctx, argv[0]);
+    text = path != NULL ? JS_ToCStringLen(ctx, &len, argv[1]) : NULL;
+    if (text != NULL) {
+        set = dtr_console_set_font(dtr_api_get_console(ctx), path, text, len);
+    }
+    JS_FreeCString(ctx, path);
+    if (text == NULL) {
+        return JS_EXCEPTION;
+    }
+    JS_FreeCString(ctx, text);
+    return JS_NewBool(ctx, set);
+}
+
 // dev.loadMap(path, slot?) — replace the map in a slot (the first) with the project file,
 // as it changed on disk
 static JSValue js_dev_load_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1639,6 +1664,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("sheetNewColors", 0, js_dev_sheet_new_colors),
     JS_CFUNC_DEF("loadSheet", 1, js_dev_load_sheet),
     JS_CFUNC_DEF("loadFonts", 1, js_dev_load_fonts),
+    JS_CFUNC_DEF("setFont", 2, js_dev_set_font),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("saveMap", 3, js_dev_save_map),

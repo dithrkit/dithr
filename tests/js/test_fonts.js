@@ -1,0 +1,247 @@
+// ─── A font of the cart's own ────────────────────────────────────────────────
+//
+// The editor's own source (packages/editor/src/fonts.ts, bundled as `Fonts`)
+// runs before this file.
+
+var __failures = 0;
+var __tests = 0;
+
+function assertEq(a, b, msg) {
+    __tests++;
+    if (a !== b) {
+        __failures++;
+        throw new Error(
+            "ASSERT_EQ: " + JSON.stringify(a) + " !== " + JSON.stringify(b) + " — " + msg,
+        );
+    }
+}
+
+var F = Fonts;
+
+/** A letter from its picture, `#` for a lit pixel: rows with a `/` between them. */
+function letter(picture) {
+    const rows = picture.split("/");
+    let made = F.emptyLetter(rows[0].length, rows.length);
+    rows.forEach((row, y) => {
+        [...row].forEach((ch, x) => {
+            if (ch === "#") made = F.setPixel(made, x, y, true);
+        });
+    });
+    return made;
+}
+
+/** ... and the picture of a letter. */
+function picture(made) {
+    return made.rows
+        .map((_, y) =>
+            Array.from({ length: made.width }, (__, x) =>
+                F.hasPixel(made, x, y) ? "#" : ".",
+            ).join(""),
+        )
+        .join("/");
+}
+
+/** A font of a file that differs from the smallest there is. */
+function file(changes) {
+    return read(JSON.stringify({ name: "talk", height: 2, letters: {}, ...changes }));
+}
+
+/** The font of a text, or null. */
+function read(text) {
+    return F.readFont(text).font;
+}
+
+// ─── A file ──────────────────────────────────────────────────────────────────
+
+const TEXT = `{
+    "name": "talk",
+    "height": 3,
+    "gap": 2,
+    "baseline": 2,
+    "lines": { "capitals": 0, "small": 1 },
+    "italic": { "right": 1, "left": 2 },
+    "by": "me",
+    "letters": {
+        " ": { "width": 2, "rows": "00 00 00" },
+        "\\"": { "width": 3, "rows": "a0 00 00" },
+        "W": { "width": 9, "rows": "8080 8880 7700" },
+        "é": {"width":1,"rows":"80 80 80"}
+    },
+    "bold": {
+        "W": { "width": 10, "rows": "c0c0 ccc0 7f80" }
+    }
+}
+`;
+{
+    const font = read(TEXT);
+    assertEq(F.fontText(font), TEXT, "a file is written as it was read, what is unknown too");
+    assertEq([...font.letters.keys()].join(""), ' "W', "the characters the engine has");
+    assertEq(picture(font.letters.get("W")), "#.......#/#...#...#/.###.###.", "two bytes to a row");
+    assertEq(font.mono, 0, "every letter has its own width");
+    assertEq(F.fontText(read(F.fontText(F.newFont("x")))), F.fontText(F.newFont("x")), "new");
+}
+{
+    const font = file({});
+    assertEq([font.gap, font.baseline].join(), "1,2", "what a file leaves out");
+    assertEq(file({ height: 13 }).baseline, 11, "a sixth of the height is below the baseline");
+    assertEq(file({ height: 1 }).baseline, 1, "but a row is above it");
+    assertEq(font.bold, null, "no bold");
+    assertEq(file({ bold: {} }).bold.size, 0, "bold, with no letter yet");
+}
+// What the engine does not load is no font
+for (const wrong of [
+    { name: "" },
+    { name: 3 },
+    { height: 0 },
+    { height: 33 },
+    { height: 2.5 },
+    { gap: 17 },
+    { baseline: 3 },
+    { baseline: 0 },
+    { width: 0 },
+    { width: 33 },
+    { italic: { right: 2, left: 1 } },
+    { italic: { right: 0, left: 3 } },
+    { italic: {} },
+    { letters: null },
+    { letters: [] },
+    { letters: { a: { width: 1, rows: "80" } } },
+    { letters: { a: { width: 1, rows: "80 8" } } },
+    { letters: { a: { width: 1, rows: "80 xx" } } },
+    { letters: { a: { width: 1, rows: "80 40" } } },
+    { letters: { a: { width: 0, rows: "00 00" } } },
+    { letters: { a: { rows: "00 00" } } },
+    { bold: { a: { width: 33, rows: "00 00" } } },
+]) {
+    assertEq(file(wrong), null, JSON.stringify(wrong));
+}
+assertEq(read("[]"), null, "not an object");
+// What the engine takes for left out, and the longest name it takes
+assertEq(read('{"name": "a", "height": 2, "gap": null, "letters": {}}').gap, 1, "null is none");
+assertEq(read('{"name": "a", "height": 2, "italic": 1, "letters": {}}'), null, "italic");
+assertEq(
+    read(JSON.stringify({ name: "\u00e9".repeat(16), height: 2, letters: {} })),
+    null,
+    "32 bytes",
+);
+assertEq(F.fontNameError("\u00e9".repeat(16), []), "That name is too long", "32 bytes");
+// The slant of a font whose capitals are marked at the foot is one the engine takes
+{
+    const low = { ...F.newFont("a"), lines: { capitals: 10, small: 10 } };
+    assertEq(JSON.stringify(F.slantFor(low)), '{"right":10,"left":10}', "slant at the foot");
+}
+// ... and it is said why
+{
+    const why = (changes) =>
+        F.readFont(JSON.stringify({ name: "talk", height: 2, letters: {}, ...changes })).wrong;
+    assertEq(F.readFont("{").wrong.startsWith("It is not JSON: "), true, "not JSON");
+    assertEq(why({}), "", "nothing");
+    assertEq(why({ letters: 1 }), 'It has no "letters"', "no letters");
+    assertEq(why({ height: 40 }), '"height" is not a whole number from 1 to 32', "a number");
+    const g = (letter) => why({ letters: { g: letter } });
+    assertEq(
+        g({ width: 1, rows: "80" }),
+        "The letter g has 1 rows, and the font's height is 2",
+        "rows",
+    );
+    assertEq(g({ width: 1, rows: "80 c0" }), "The letter g has pixels past its width, 1", "wide");
+    assertEq(
+        g({ rows: "80 c0" }),
+        "The width of the letter g is not a whole number from 1 to 32",
+        "no width",
+    );
+}
+// In a mono font a letter needs no width, and its pixels may lie past the font's
+{
+    const font = file({
+        width: 2,
+        letters: { a: { rows: "80 10" }, b: { width: 3, rows: "00 00" } },
+    });
+    assertEq(font.letters.get("a").width, 4, "as wide as its pixels are");
+    assertEq(font.letters.get("b").width, 3, "or as it says");
+    assertEq(
+        read(F.fontText(font)).letters.get("a").rows.join(),
+        [0x80000000, 0x10000000].join(),
+        "kept",
+    );
+    assertEq(
+        read(F.fontText({ ...font, mono: 0 })) !== null,
+        true,
+        "and the file is right without mono",
+    );
+}
+
+assertEq(F.fontNameError("", []), "Give it a name", "a name");
+assertEq(F.fontNameError("md", []) !== "", true, "dithr's own");
+assertEq(F.fontNameError("talk", ["talk"]) !== "", true, "another font's");
+assertEq(F.fontNameError("talk", ["title"]), "", "free");
+
+// ─── A letter ────────────────────────────────────────────────────────────────
+
+const ELL = letter("#.../#.../##..");
+assertEq(picture(F.setPixel(ELL, 3, 0, true)), "#..#/#.../##..", "a pixel");
+assertEq(F.setPixel(ELL, 0, 0, true), ELL, "one that is lit");
+assertEq(F.setPixel(ELL, 0, 3, true), ELL, "one under the letter");
+assertEq(F.setPixel(ELL, 5, 0, true).width, 6, "one past its width makes it wider");
+assertEq(
+    picture(F.setPixel(letter("#".repeat(32)), 31, 0, false)),
+    "#".repeat(31) + ".",
+    "the last",
+);
+assertEq(picture(F.withWidth(ELL, 1)), "#/#/#", "narrower cuts");
+assertEq(picture(F.withWidth(ELL, 5)), "#..../#..../##...", "wider adds");
+assertEq(picture(F.fillFrom(letter("###/#.#/#.#"), 1, 2, true, 3)), "###/###/###", "fill");
+assertEq(
+    picture(F.fillFrom(letter("#.#/.#./#.#"), 1, 0, true, 3)),
+    "###/.#./#.#",
+    "not round a corner",
+);
+assertEq(picture(F.nudged(ELL, 2, 0, 4)), "..#./..#./..##", "moved");
+assertEq(F.nudged(ELL, 3, 0, 4), null, "but not out at the right");
+assertEq(F.nudged(ELL, -1, 0, 4), null, "... at the left");
+assertEq(F.nudged(ELL, 0, 1, 4), null, "... at the foot");
+assertEq(picture(F.nudged(letter("##/../.."), 0, 2, 2)), "../../##", "down");
+assertEq(picture(F.flippedX(ELL, 4)), "...#/...#/..##", "left to right");
+assertEq(picture(F.flippedY(letter("../#./##/.."))), "../##/#./..", "top to bottom, where it is");
+assertEq(picture(F.fitted(letter("..#./.##./...."))), ".#/##/..", "as wide as its pixels");
+assertEq(F.fitted(letter("#./.#")).width, 2, "one that fits");
+assertEq(picture(F.fitted(letter("../.."))), "../..", "one with none is left");
+assertEq(picture(F.thickened(letter("#.#/..."))), "####/....", "bold from regular");
+assertEq(F.thickened(letter(".")).width, 1, "a space stays as wide");
+assertEq(picture(F.thickened(letter("#".repeat(32)))), "#".repeat(32), "no wider than there is");
+
+// ─── A whole font ────────────────────────────────────────────────────────────
+
+{
+    let font = F.withLetter(F.newFont("talk"), F.REGULAR, "A", F.emptyLetter(3, 10));
+    font = F.withLetter(font, F.REGULAR, "A", F.setPixel(font.letters.get("A"), 1, 1, true));
+    assertEq(F.shifted(font, -1).letters.get("A").rows[0] !== 0, true, "up a row");
+    assertEq(F.shifted(font, -1).baseline, 7, "with the baseline");
+    assertEq(F.shifted(F.shifted(font, -1), -1), null, "but none is lost at the top");
+    assertEq(F.fontText(F.shifted(F.shifted(font, 1), -1)), F.fontText(font), "down, and back");
+
+    const low = F.resized(font, 5);
+    assertEq([low.height, low.baseline, low.letters.get("A").rows.length].join(), "5,5,5", "lower");
+    assertEq(read(F.fontText(low)) !== null, true, "and it can be read");
+    assertEq(F.fontText(F.resized(F.resized(font, 14), 10)), F.fontText(font), "higher, and back");
+
+    assertEq(F.shownWidth(font, F.REGULAR, "A"), 3, "its own width");
+    assertEq(F.shownWidth(font, F.BOLD, "A"), 3, "the regular one's, where bold has none");
+    assertEq(F.shownWidth({ ...font, mono: 6 }, F.REGULAR, "A"), 6, "the font's");
+    assertEq(F.shownWidth(font, F.REGULAR, "n"), 5, "half the height for one not drawn");
+    assertEq(F.shownWidth(font, F.REGULAR, " "), 3, "a third for a space");
+
+    const bold = F.withBold(font);
+    assertEq(bold.bold.get("A").width, 4, "bold starts as the regular ones, thicker");
+    assertEq(F.lettersOf(bold, F.ITALIC), bold.letters, "italic is drawn from the regular ones");
+    assertEq(F.withLetter(bold, F.BOLD, "A", null).bold.size, 0, "a letter is taken out of bold");
+    assertEq(F.withLetter(bold, F.BOLD, "A", null).letters.size, 1, "... alone");
+    assertEq(F.widest(bold), 4, "the widest of both");
+    assertEq(F.allFitted(bold).letters.get("A").width, 1, "every letter fitted");
+
+    const slant = F.slantFor(font);
+    const leaning = { ...font, italic: slant };
+    assertEq([slant.right, slant.left].join(), "3,6", "a slant to start from");
+    assertEq([0, 3, 6, 9].map((row) => F.slantOf(leaning, row)).join(), "1,0,-1,-1", "its rows");
+    assertEq(F.slantOf(font, 0), 0, "upright");
+}

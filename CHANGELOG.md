@@ -44,12 +44,17 @@
   `gfx.font("talk", "bold")` in a style it has. Letters can be up to 32×32 pixels,
   each with a width of its own or all with the same. Text that is measured,
   wrapped, scaled or laid out with `ui` works as with the built-in fonts. The file
-  is described in [Fonts](docs/cart-format.md#fonts), and for now is written by
-  hand: a tab of the editor to draw fonts in comes next.
+  is described in [Fonts](docs/cart-format.md#fonts).
+- **The FONT tab** of the editor draws them, letter by letter: with a width that is
+  dragged, or the same for every letter, a bold of its own, an italic made from the
+  regular letters, and any text to try it on. The game that plays shows each change
+  at once. See [Fonts](docs/editor.md#fonts).
 - `sys.limit` knows `"max_fonts"` and `"max_font_size"`.
 
 ### Changed
 
+- The FONT tab is the editor's second, on Ctrl+2. The tabs after it move up by one:
+  SPRITES is on Ctrl+3, and GAME on Ctrl+7.
 - The `spritemark` example draws dithr's own sprites in place of Kenney's.
 - **Breaking:** a game's screen is at most 640×480 pixels, or 480×640 for a game held
   upright, down from 1920×1080. A cart with a larger `display.width` or

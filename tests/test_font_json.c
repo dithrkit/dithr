@@ -158,11 +158,13 @@ static void test_font_missing_letters(void)
     // A small letter is its capital
     DTR_ASSERT(prv_looks_like(0, 'a', "##///////////"));
     DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('a')], 3);
-    // Without one it is a box with an X, half as wide as the height, down to the baseline
-    // that leaves a sixth of the height below it
-    DTR_ASSERT(prv_looks_like(
-        0, 'b', "######/##..##/##..##/#.##.#/#.##.#/#.##.#/#.##.#/##..##/##..##/######//"));
-    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('b')], 7);
+    // Without one it is a box with an X, two thirds as wide as the height, down to the
+    // baseline that leaves a sixth of the height below it
+    DTR_ASSERT(prv_looks_like(0,
+                              'b',
+                              "########/##....##/#.#..#.#/#.#..#.#/#..##..#/#..##..#/#.#..#.#/"
+                              "#.#..#.#/##....##/########//"));
+    DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx('b')], 9);
     DTR_ASSERT(memcmp(s_font.rows[0][prv_idx('b')],
                       s_font.rows[0][prv_idx('?')],
                       sizeof(s_font.rows[0][0])) == 0);
@@ -174,7 +176,7 @@ static void test_font_missing_letters(void)
     // Bold is filled in by itself: no letter comes from the regular ones but the space's width
     DTR_ASSERT(s_font.has_bold);
     DTR_ASSERT(prv_looks_like(1, 'b', "###///////////"));
-    DTR_ASSERT_EQ_INT(s_font.advance[1][prv_idx('a')], 7);
+    DTR_ASSERT_EQ_INT(s_font.advance[1][prv_idx('a')], 9);
     DTR_ASSERT_EQ_INT(s_font.advance[1][prv_idx(' ')], 5);
 
     // A font with no letters at all is boxes; a baseline of its own ends them

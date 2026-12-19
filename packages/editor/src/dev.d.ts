@@ -110,6 +110,12 @@ declare const dev: {
      */
     loadFonts(paths: readonly string[]): string[];
     /**
+     * Give the font of one of those files another text, as it is being edited: the
+     * file is not read. false, changing nothing, when the text has an error in it
+     * or the name of another font. The game gets it with push('font').
+     */
+    setFont(path: string, text: string): boolean;
+    /**
      * Replace the map in a slot (the first) with the project file at path, in
      * the editor's map.json format. The cart gets the slots up to it that it
      * does not have, with no map in them. false, keeping the map, if a cart

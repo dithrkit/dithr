@@ -1918,7 +1918,7 @@ the editor or the game under the pointer.
 | Shift+F5         | Stop the game              | The same                                                                        |
 | F6               | Pause the game, or go on   | The same                                                                        |
 | F7               | One frame of a paused game | The same while it is paused, else the game's own                                |
-| Ctrl+1 to Ctrl+6 | Go to a tab                | The same; the game's own in its own window                                      |
+| Ctrl+1 to Ctrl+7 | Go to a tab                | The same; the game's own in its own window                                      |
 | Ctrl+R, Ctrl+.   | As F5, as Shift+F5         | The game's own                                                                  |
 | F4               | —                          | Undo last hot reload (revert to previous JS code)                               |
 | Esc              | Used by the editor         | Give the keyboard back to the editor; in its own window, the game's own (pause) |
