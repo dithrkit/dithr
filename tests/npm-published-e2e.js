@@ -180,6 +180,21 @@ async function installProjectDependencies(projectDir) {
 }
 
 /**
+ * New projects expand to fill the screen. The browser smoke tests run on this
+ * project's web export and check integer-mode sizing, so switch to it here, as
+ * npm-e2e.sh does; selector.spec.js covers expand mode in the browser.
+ */
+function useIntegerMode(projectDir) {
+    const file = path.join(projectDir, "cart.json");
+    const cart = JSON.parse(fs.readFileSync(file, "utf-8"));
+    if (cart.display.scaleMode !== "expand") {
+        throw new Error(`A new project has scaleMode ${cart.display.scaleMode}, not expand`);
+    }
+    cart.display.scaleMode = "integer";
+    fs.writeFileSync(file, JSON.stringify(cart, null, 4) + "\n");
+}
+
+/**
  * The flagship example, made of the editor's files, exports to the web and
  * the desktop with the published SDK, and the desktop export runs.
  */
@@ -240,6 +255,7 @@ async function main() {
     run(npm, ["run", "format:check"], projectDir);
     run(npm, ["run", "build"], projectDir);
     run(npm, ["run", "typecheck"], projectDir);
+    useIntegerMode(projectDir);
 
     run(npx, ["dithrkit", "--version"], projectDir);
     run(npx, ["dithrkit", "export", "--web", "--out", "build/web"], projectDir);
