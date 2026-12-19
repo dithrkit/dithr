@@ -12,6 +12,7 @@ import type { Shell } from './layout.js';
 import { lastEditOf } from './live.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { mapShell } from './map_layout.js';
+import { drawGuides, drawMiniRooms, roomsShown } from './map_rooms.js';
 import { TOOL_PEN, brushCell, brushInHand, tileToSpr } from './map_tiles.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
@@ -140,6 +141,32 @@ export function goToMini(px: number, py: number): void {
     st.mapCamX = Math.floor(((px - minimap.x) / minimap.w) * map.width() - cols / 2);
     st.mapCamY = Math.floor(((py - minimap.y) / minimap.h) * map.height() - rows / 2);
     clampCam();
+}
+
+/** The corner of the room last gone to, and where the view was then: at the map's edge it is not in the middle. */
+let goneTo = { x: 0, y: 0, camX: -1, camY: -1 };
+
+/** The tile whose room the minimap marks: of the room gone to while the view stays there, or in the middle. */
+function roomTile(): { x: number; y: number } {
+    if (goneTo.camX === st.mapCamX && goneTo.camY === st.mapCamY) return goneTo;
+    const { cols, rows } = viewTiles();
+    return { x: st.mapCamX + (cols >> 1), y: st.mapCamY + (rows >> 1) };
+}
+
+/** Show the room at `px`, `py` of the minimap: in the middle of the view, or from its corner when it is larger. */
+export function goToRoom(px: number, py: number): void {
+    const room = roomsShown();
+    if (!room) return;
+    const { minimap } = mapShell();
+    const { cols, rows } = viewTiles();
+    const tileX = clamp(((px - minimap.x) / minimap.w) * map.width(), 0, map.width() - 1);
+    const tileY = clamp(((py - minimap.y) / minimap.h) * map.height(), 0, map.height() - 1);
+    const left = Math.floor(tileX / room.w) * room.w;
+    const top = Math.floor(tileY / room.h) * room.h;
+    st.mapCamX = left - Math.max(0, (cols - room.w) >> 1);
+    st.mapCamY = top - Math.max(0, (rows - room.h) >> 1);
+    clampCam();
+    goneTo = { x: left, y: top, camX: st.mapCamX, camY: st.mapCamY };
 }
 
 /** A pan in progress: the drag distance it began at and the tiles it has moved the camera by. */
@@ -448,6 +475,8 @@ export function drawMapView(shell: Shell): void {
         }
     }
 
+    drawGuides(view);
+
     // Hover cursor (outline)
     if (st.mapHoverX >= 0 && st.mapHoverY >= 0) {
         const hx = view.x + (st.mapHoverX - st.mapCamX) * tsw;
@@ -513,6 +542,8 @@ export function drawMinimap(shell: Shell): void {
     }
     endContent();
     const { cols, rows } = viewTiles();
+    const marked = roomTile();
+    drawMiniRooms(minimap, marked.x, marked.y);
     const left = minimap.x + Math.floor((st.mapCamX / mw) * minimap.w);
     const top = minimap.y + Math.floor((st.mapCamY / mh) * minimap.h);
     const right = left + Math.max(2, Math.ceil((cols / mw) * minimap.w));

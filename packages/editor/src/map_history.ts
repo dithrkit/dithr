@@ -4,7 +4,7 @@
 // layers added, removed, moved and renamed, its objects added, removed and
 // edited. applyMapOp takes an op back and gives the one that does it again.
 
-import { clamp } from './helpers.js';
+import { clamp, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
 import { st } from './state.js';
 import { commit, createHistory, record } from './stroke_history.js';
@@ -132,6 +132,29 @@ export function snapshotTiles(): MapOp {
     return { type: 'resize', w: map.width(), h: map.height(), layers };
 }
 
+/** Where the objects of each layer are, for the history. */
+export function objectPlaces(): { x: number; y: number }[][] {
+    return map.layers().map((_, li) => {
+        return isObjectLayer(li) ? map.layerObjects(li).map(({ x, y }) => ({ x, y })) : [];
+    });
+}
+
+/** Move every object of the map, the tiles selected and the view by so many tiles. */
+export function shiftMap(x: number, y: number): void {
+    for (let li = 0; li < map.layers().length; li++) {
+        if (!isObjectLayer(li)) continue;
+        map.layerObjects(li).forEach((obj, at) => {
+            map.setObject(li, at, { x: obj.x + x * tileW(), y: obj.y + y * tileH() });
+        });
+    }
+    const sel = st.mapSelRect;
+    if (sel) {
+        st.mapSelRect = { x0: sel.x0 + x, y0: sel.y0 + y, x1: sel.x1 + x, y1: sel.y1 + y };
+    }
+    st.mapCamX += x;
+    st.mapCamY += y;
+}
+
 /** Put a layer at index `to`; it stays shown or hidden, and chosen. */
 export function shiftLayer(from: number, to: number): void {
     if (from === to || !dev.moveLayer(from, to)) return;
@@ -154,9 +177,24 @@ export function applyMapOp(op: MapOp): MapOp {
             const kept = op.layers[li];
             if (kept) dev.setLayerTiles(li, kept.tiles, kept.w);
         }
+        if (op.shift) {
+            now.shift = { x: -op.shift.x, y: -op.shift.y };
+            now.places = objectPlaces();
+            shiftMap(op.shift.x, op.shift.y);
+            // Just where they were: what is added and taken away again can differ by a rounding
+            const places: ReturnType<typeof objectPlaces> = op.places ?? [];
+            places.forEach((layer, li) => {
+                layer.forEach((place, at) => map.setObject(li, at, place));
+            });
+        }
         st.mapCamX = clamp(st.mapCamX, 0, Math.max(0, map.width() - 1));
         st.mapCamY = clamp(st.mapCamY, 0, Math.max(0, map.height() - 1));
         return now;
+    }
+    if (op.type === 'rooms') {
+        const now = dev.roomSize();
+        dev.setRoomSize(op.w, op.h);
+        return { type: 'rooms', ...now };
     }
     if (op.type === 'tiles') {
         const now = dev.layerTiles(op.layer);

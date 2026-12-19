@@ -1812,6 +1812,23 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con,
                         "sys.writeFile('map2.json', '{bad') && dev.mapName('map2.json') === null"));
 
+    // dev.setRoomSize: the size of the rooms, saved with the map and read back with it
+    DTR_ASSERT(prv_true(main_con, "dev.roomSize().w === 0 && dev.roomSize().h === 0"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.setRoomSize(4, 3) && dev.roomSize().w === 4 && "
+                        "dev.roomSize().h === 3"));
+    DTR_ASSERT(prv_true(main_con,
+                        "!dev.setRoomSize() && !dev.setRoomSize(4) && !dev.setRoomSize(4, 0) && "
+                        "!dev.setRoomSize(-1, 3) && dev.roomSize().w === 4"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.saveMap('map2.json') && "
+                        "sys.readFile('map2.json') === JSON.stringify(map.data()) && "
+                        "JSON.parse(sys.readFile('map2.json')).roomH === 3"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.loadMap('map2.json', 1) && map.load(map.list()[1]) && "
+                        "dev.roomSize().w === 4 && dev.removeMap(1)"));
+    DTR_ASSERT(prv_true(main_con, "dev.setRoomSize(0, 0) && !('roomW' in map.data())"));
+
     // dev.layerTiles and dev.setLayerTiles: a layer's tiles, in rows of any length
     DTR_ASSERT(prv_true(main_con,
                         "dev.layerTiles(0).w === 8 && dev.layerTiles(0).tiles.join() === "

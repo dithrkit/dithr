@@ -126,13 +126,14 @@ export function stepper(
     const field = { x: minus.x + minus.w, y: rect.y, w: plus.x - minus.x - minus.w, h: rect.h };
     const big = key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? (opts.big ?? 10) : 1;
     const midY = textMid(rect.y, rect.h);
-    let next = value;
 
     let steps = -big * stepButton(`${id}:minus`, minus, MINUS, opts, value <= opts.min);
     steps += big * stepButton(`${id}:plus`, plus, PLUS, opts, value >= opts.max);
-    if (steps !== 0) {
-        next = opts.move ? opts.move(value, steps) : value + steps * (opts.step ?? 1);
-    }
+    const stepped = (from: number): number => {
+        if (steps === 0) return from;
+        return opts.move ? opts.move(from, steps) : from + steps * (opts.step ?? 1);
+    };
+    let next = stepped(value);
 
     const fresh = appeared(valueId);
     if (fresh) {
@@ -178,7 +179,15 @@ export function stepper(
             typingId = '';
             if (edit.submitted) next = typedNumber(typed, next);
             else if (opts.live) next = typedFrom;
-        } else if (opts.live && edit.changed) next = typedNumber(typed, next);
+        } else if (opts.live) {
+            if (edit.changed) next = typedNumber(typed, next);
+        } else if (mouse.btnp(mouse.LEFT) && !res.hover) {
+            // A press elsewhere ends the typing. What is pressed may use the number, as the
+            // button of a pop-up does, so it is given back now and not in the next frame
+            setFocus(null);
+            typingId = '';
+            next = stepped(settle(typedNumber(typed, value), opts));
+        }
     } else if (typingId === valueId) {
         // The keys went elsewhere: what was typed is kept, or has been given back
         typingId = '';
