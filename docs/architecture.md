@@ -489,10 +489,11 @@ The editor's screen is its shell around the tab shown
   (`gameState`), with one button: nothing plays (PLAY);
   [the code is being built](editor-redesign/play-build.png) (STOP on the bar
   gives that up); the last F5 found errors in the build and played nothing, so
-  that the build before it is not taken for this one (the first error with a link to its place, and SHOW
-  PROBLEMS); or the game's code threw (the error, a link to the place its
-  stack names first, and RESTART). The tab's label carries a green mark
-  while the game plays and a red one for the last two.
+  that the build before it is not taken for this one (the first error with a
+  link to its place, and SHOW PROBLEMS); or the game's code threw (the error, a
+  link to the place its stack names first, RESTART, and SHOW CONSOLE). The
+  tab's label carries a green mark while the game plays and a red one for the
+  last two.
 - **The code tab** (`layout.ts`'s `codeShell`) is a left column, then the
   open files' tabs over the code. The column (`side.ts`) is two panes with
   one head, FILES and SEARCH as tabs in it (`st.sideTab`); it is as wide as
@@ -562,7 +563,9 @@ The editor's screen is its shell around the tab shown
   `sheet_strip.ts`, in the SHEET pane of both this tab and the map tab.
 - **The map tab** is panes too: MAPS over LAYERS, which fold away together, the rail, the
   view, and SHEET over TILE. `map_layout.ts` has their rects, and what goes
-  when the panel is dragged up: MAPS, TILE, the minimap. `map_panes.ts` draws
+  when the panel is dragged up: MAPS, TILE, the minimap. The minimap goes too
+  [while the whole map is in view](editor-redesign/map-no-minimap.png), unless it
+  is being dragged on. `map_panes.ts` draws
   MAPS, LAYERS and TILE and gives back what a press asks for; `tab_ask.ts` has the
   pop-ups that ask for a name, a size or a yes. `map_files.ts` makes, copies,
   renames and deletes the project's maps: a map's file is listed in

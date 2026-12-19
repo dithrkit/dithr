@@ -194,8 +194,6 @@ function tables(tab: number): HelpBox[] {
                     ['Esc', 'Select nothing, or put the stamp away'],
                     [`${MOD}+wheel`, 'Zoom the map, or the sheet'],
                     ['Home', 'The view as it opens'],
-                    [`${MOD}+A`, 'Choose edge tiles by themselves, or not'],
-                    [`${MOD}+Shift+A`, 'Make the stamp a group of them, or undo that'],
                 ],
             },
             {

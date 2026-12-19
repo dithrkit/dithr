@@ -75,6 +75,17 @@ export function showProblems(): void {
     st.panelPage = PAGE_PROBLEMS;
 }
 
+/** Open the panel on CONSOLE. */
+export function showConsole(): void {
+    st.panelOpen = true;
+    st.panelPage = PAGE_CONSOLE;
+}
+
+/** Whether the panel is open on CONSOLE. */
+export function consoleShown(): boolean {
+    return st.panelOpen && st.panelPage === PAGE_CONSOLE;
+}
+
 /** Mod+J opens and shuts the panel. True when it took this frame's keys. */
 export function updatePanelKeys(): boolean {
     if (!modKey() || !key.btnp(key.J)) return false;

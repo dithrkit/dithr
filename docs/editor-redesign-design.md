@@ -114,9 +114,9 @@ First, in this order:
     - The empty and error states of the states board that are not there: no
       file open, no match, no map, an empty sound, no pattern with a sound,
       and a save that failed, with TRY AGAIN.
-    - SHOW CONSOLE where the game stopped on an error.
-    - The minimap hides when the whole map is in view.
-    - Auto-tile leaves the editor until it is designed again.
+    - SHOW CONSOLE where the game stopped on an error. _Built._
+    - The minimap hides when the whole map is in view. _Built._
+    - Auto-tile leaves the editor until it is designed again. _Done._
 4. **Errors in the code**: a line under the text, a dot beside the line number,
    a mark on the small map at the right, and the message in a tip.
 

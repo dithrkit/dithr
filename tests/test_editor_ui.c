@@ -3680,6 +3680,15 @@ static void test_game_states(void)
                       "0,dist/main.js,3,31");
     prv_host_click_past_error(host, "tab:5");
     prv_host_run(host, 1, true);
+    // SHOW CONSOLE opens the panel there, where the whole error is; it is then of no more use
+    (void)prv_js(editor, "st.panelOpen = false; st.panelPage = 0; 0");
+    prv_host_run(host, 1, true);
+    prv_host_click_past_error(host, "gameShowConsole");
+    prv_host_run(host, 1, true);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage, game.gameState()].join()"),
+                      "true,1,threw");
+    (void)prv_js(editor, "st.panelOpen = false; 0");
+    prv_host_run(host, 1, true);
     // RESTART plays it from the start
     prv_host_click_past_error(host, "gameStateButton");
     prv_host_run(host, 3, true);
@@ -5658,6 +5667,52 @@ static void test_map_view_overlays(void)
     DTR_PASS();
 }
 
+// The minimap hides while all of the map is in the view, and stays while it is dragged on
+static void test_map_minimap_hides(void)
+{
+    dtr_console_t *con   = prv_open_level("small", 45, 40);
+    const char    *shown = "[areas.mapMinimap.w > 0, st.mapCamX, st.mapCamY].join()";
+    int            view[4];
+    int            mini[4];
+
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 1; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "false,0,0");
+    // Its corner is the map's then: a press there chooses a tile of it, or is past its end
+    prv_area(con, "mapView", view);
+    prv_move(con, view[0] + view[2] - 10, view[1] + view[3] - 10);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapHoverX > 0"), "true");
+
+    // Scrolled off its start, part of the map is out of view
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.mapMinimap.w > 0, st.mapCamX > 0].join()"), "true,true");
+    // A drag on it that brings the map back does not take it away
+    prv_area(con, "mapMinimap", mini);
+    prv_move(con, mini[0] + mini[2] - 2, mini[1] + mini[3] - 2);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, mini[0] + 1, mini[1] + 1);
+    prv_frames(con, 1);
+    for (int idx = 0; idx < 4; ++idx) {
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, shown), "true,0,0");
+    }
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "false,0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapHist.undoStack.length, st.mapDirty].join()"), "0,false");
+
+    // So large that it does not fit, it is there from the start
+    (void)prv_js(con, "st.mapZoom = 8; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "true,0,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The left column folds away, what has no room goes, and TILE sets the size of the stamp
 static void test_map_panes_and_room(void)
 {
@@ -6513,15 +6568,13 @@ static void test_tool_buttons(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "3");
     prv_click_button(con, "mapTools:pen");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapTool"), "0");
-    DTR_ASSERT_EQ_STR(
-        prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
-        "true,false,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapMinimap].join()"),
+                      "true,false,true");
     prv_click_button(con, "mapTools:grid");
     prv_click_button(con, "mapTools:ghost");
     prv_click_button(con, "mapTools:minimap");
-    DTR_ASSERT_EQ_STR(
-        prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapAutoTile, st.mapMinimap].join()"),
-        "false,true,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapGridOn, st.mapGhostLayers, st.mapMinimap].join()"),
+                      "false,true,false");
     prv_area(con, "mapTools:minimap", btn);
     prv_move(con, btn[0] + 4, btn[1] + 4);
     prv_frames(con, 40);
@@ -11911,6 +11964,7 @@ int main(void)
     DTR_RUN_TEST(test_map_delete_keeps_files);
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
+    DTR_RUN_TEST(test_map_minimap_hides);
     DTR_RUN_TEST(test_map_panes_and_room);
     DTR_RUN_TEST(test_map_two_buttons);
     DTR_RUN_TEST(test_map_objects_pane);

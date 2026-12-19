@@ -16,7 +16,6 @@ import {
     TAB_SPRITES,
     UI_BLUE,
     UI_DARK_GREY,
-    UI_GREEN,
     textMid,
 } from './config.js';
 import { readText, writeText } from './fileio.js';
@@ -57,7 +56,7 @@ import {
     renameLayer,
     showLayer,
 } from './map_layers.js';
-import { mapShell } from './map_layout.js';
+import { holdMinimap, mapShell } from './map_layout.js';
 import {
     deleteObject,
     dropObjectEdit,
@@ -87,7 +86,6 @@ import {
     brushTile,
     chooseSize,
     chosenTile,
-    getAutoGroup,
     noteRecent,
     pickBrush,
     setBrush,
@@ -95,7 +93,6 @@ import {
     stampIndex,
     swapBrushes,
     takeBrush,
-    tileToSpr,
 } from './map_tiles.js';
 import type { Brush } from './map_tiles.js';
 import {
@@ -128,12 +125,9 @@ import {
     outlineInStrip,
     overStrip,
     sheetCols as stripCols,
-    sheetRows as stripRows,
     sheetViewOpen,
     sheetViewShell,
     showInStrip,
-    stripBlock,
-    stripClip,
     updateStrip,
     viewScroll,
 } from './sheet_strip.js';
@@ -182,6 +176,7 @@ function railSwitches(): RailButton[] {
             name: 'Minimap',
             key: 'M',
             does: 'Show the minimap, or not',
+            tip: 'It hides by itself while the whole map is in view',
             on: st.mapMinimap,
         },
     ];
@@ -470,95 +465,6 @@ function dropSelection() {
     st.mapSelRect = null;
 }
 
-// ─── Auto-tile helpers ───────────────────────────────────────────────────────
-
-/** Compute 4-bit bitmask for a tile at (tx,ty) based on NESW same-group neighbors. */
-function autoTileMask(tx: number, ty: number, base: number) {
-    const mw = map.width();
-    const mh = map.height();
-    let mask = 0;
-    // N
-    if (ty > 0) {
-        const t = tileToSpr(map.get(tx, ty - 1, st.mapLayer));
-        if (t >= base && t < base + 16) mask |= 1;
-    }
-    // E
-    if (tx < mw - 1) {
-        const t = tileToSpr(map.get(tx + 1, ty, st.mapLayer));
-        if (t >= base && t < base + 16) mask |= 2;
-    }
-    // S
-    if (ty < mh - 1) {
-        const t = tileToSpr(map.get(tx, ty + 1, st.mapLayer));
-        if (t >= base && t < base + 16) mask |= 4;
-    }
-    // W
-    if (tx > 0) {
-        const t = tileToSpr(map.get(tx - 1, ty, st.mapLayer));
-        if (t >= base && t < base + 16) mask |= 8;
-    }
-    return mask;
-}
-
-/** Re-resolve a single auto-tile at (tx,ty) if it belongs to a group. */
-function resolveAutoTile(tx: number, ty: number) {
-    const mw = map.width();
-    const mh = map.height();
-    if (tx < 0 || tx >= mw || ty < 0 || ty >= mh) return;
-    const cur = tileToSpr(map.get(tx, ty, st.mapLayer));
-    if (cur < 0) return;
-    const base = getAutoGroup(cur);
-    if (base < 0) return;
-    const mask = autoTileMask(tx, ty, base);
-    const want = sprToTile(base + mask);
-    if (map.get(tx, ty, st.mapLayer) !== want) {
-        record(mapHist, {
-            x: tx,
-            y: ty,
-            layer: st.mapLayer,
-            prev: map.get(tx, ty, st.mapLayer),
-            next: want,
-        });
-        map.set(tx, ty, want, st.mapLayer);
-    }
-}
-
-/** Paint with auto-tile: place tile and update NESW neighbors. */
-function paintAutoTile(tx: number, ty: number, sprIdx: number) {
-    const base = getAutoGroup(sprIdx);
-    if (base < 0) {
-        paintTile(tx, ty, sprToTile(sprIdx));
-        return;
-    }
-    const prev = map.get(tx, ty, st.mapLayer);
-    // Place tile and compute final mask with it in place
-    map.set(tx, ty, sprToTile(base), st.mapLayer);
-    const mask = autoTileMask(tx, ty, base);
-    const want = sprToTile(base + mask);
-    map.set(tx, ty, want, st.mapLayer);
-    // Record single undo op
-    if (prev !== want) {
-        record(mapHist, { x: tx, y: ty, layer: st.mapLayer, prev, next: want });
-    }
-    // Update NESW neighbors
-    resolveAutoTile(tx - 1, ty);
-    resolveAutoTile(tx + 1, ty);
-    resolveAutoTile(tx, ty - 1);
-    resolveAutoTile(tx, ty + 1);
-}
-
-/** Erase with auto-tile: clear tile and update NESW neighbors. */
-function eraseAutoTile(tx: number, ty: number) {
-    const cur = tileToSpr(map.get(tx, ty, st.mapLayer));
-    paintTile(tx, ty, 0);
-    if (cur >= 0 && getAutoGroup(cur) >= 0) {
-        resolveAutoTile(tx - 1, ty);
-        resolveAutoTile(tx + 1, ty);
-        resolveAutoTile(tx, ty - 1);
-        resolveAutoTile(tx, ty + 1);
-    }
-}
-
 /** Drop selection and clear selection state. */
 function clearSel() {
     if (st.mapSelFloat) dropSelection();
@@ -799,20 +705,6 @@ function pasteTiles(): void {
     status(`Pasted ${clip.w}x${clip.h}`);
 }
 
-/** Make the sixteen tiles around the one chosen an auto-tile group, or no longer one. */
-function toggleAutoGroup(): void {
-    const brush = brushOf(false);
-    if (!brush || brush.cells) {
-        status('Choose a tile of the sheet first');
-        return;
-    }
-    const base = Math.floor(brush.tile / 16) * 16;
-    const at = st.mapAutoGroups.indexOf(base);
-    if (at >= 0) st.mapAutoGroups.splice(at, 1);
-    else st.mapAutoGroups.push(base);
-    status(`${at >= 0 ? 'Removed' : 'Added'} auto-tile group ${base}-${base + 15}`);
-}
-
 /** Undo or redo; with a selection that floats, both take it back to where it was. */
 function stepHistory(step: typeof undo): void {
     settleObject();
@@ -902,6 +794,7 @@ export function updateMapEditor() {
     // A press belongs to the panel it starts on. The minimap and the zoom lie on the
     // view, which is not asked while the pointer is on them
     const onMinimap = menuOpen ? NO_PRESS : ui.press('mapMinimap', minimap);
+    holdMinimap(onMinimap.held);
     const ask = (button?: number): DithrUiPress =>
         button === undefined ? ui.press('mapView', view) : ui.press('mapView', view, button);
     const free = !busy && viewHasPointer();
@@ -1093,13 +986,6 @@ export function updateMapEditor() {
 
     if (tapped(key.X) && !ctrl) swapBrushes();
 
-    // ── Auto-tile (Ctrl+A), and its groups (Ctrl+Shift+A) ──
-    if (ctrl && tapped(key.A) && !shift) {
-        st.mapAutoTile = !st.mapAutoTile;
-        status(`Auto-tile ${st.mapAutoTile ? 'ON' : 'OFF'}`);
-    }
-    if (ctrl && shift && tapped(key.A)) toggleAutoGroup();
-
     // ── The panes' keys: an object layer, the map's settings, the layer's name ──
     if (ctrl && shift && tapped(key.O) && !drawing) doLayers({ kind: 'objects' });
     if (ctrl && shift && tapped(key.R)) doMaps('settings');
@@ -1163,18 +1049,13 @@ function handlePenEraser(held: boolean) {
         // A stamp goes where the pointer is, not on every tile on the way
         if (!still) paintStamp(tx, ty, brush);
     } else if (!still) {
-        const auto = st.mapAutoTile;
         tileLine(
             st.mapLastPenX >= 0 ? st.mapLastPenX : tx,
             st.mapLastPenX >= 0 ? st.mapLastPenY : ty,
             tx,
             ty,
             (atX, atY) => {
-                if (!brush) {
-                    if (auto) eraseAutoTile(atX, atY);
-                    else paintTile(atX, atY, 0);
-                } else if (auto) paintAutoTile(atX, atY, brush.tile);
-                else paintTile(atX, atY, sprToTile(brush.tile));
+                paintTile(atX, atY, brush ? sprToTile(brush.tile) : 0);
             },
         );
     }
@@ -1285,32 +1166,10 @@ function handleSelection(mBtn: boolean, mPress: boolean) {
 
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
-/** Mark the sheet of a layout: the auto-tile groups, and the tile or stamp chosen. */
+/** Mark the sheet of a layout: the tiles or the stamp chosen. */
 function drawStripMarks(shell: Shell, scroll: StripScroll): void {
     const sheetCols = stripCols();
     if (sheetCols > 0) {
-        // Auto-tile group indicator: a dot in the sprite's top-right corner
-        if (st.mapAutoTile) {
-            const { stripTiles } = shell;
-            stripClip(shell);
-            for (let row = scroll.y; row < stripRows(); row++) {
-                if (stripBlock(shell, scroll, scroll.x, row).y >= stripTiles.y + stripTiles.h)
-                    break;
-                for (let col = scroll.x; col < sheetCols; col++) {
-                    const cell = stripBlock(shell, scroll, col, row);
-                    if (cell.x >= stripTiles.x + stripTiles.w) break;
-                    if (getAutoGroup(row * sheetCols + col) < 0) continue;
-                    gfx.rectfill(
-                        cell.x + cell.w - 4,
-                        cell.y + 1,
-                        cell.x + cell.w - 2,
-                        cell.y + 3,
-                        UI_GREEN,
-                    );
-                }
-            }
-            gfx.clip();
-        }
         const other = st.mapRight;
         if (other && !other.cells) {
             const row = Math.floor(other.tile / sheetCols);
@@ -1356,7 +1215,6 @@ function drawFooter(footer: DithrRect): void {
         name(map.layers()[st.mapLayer] ?? ''),
         MAP_TOOLS[st.mapTool].name,
     ];
-    if (st.mapAutoTile) parts.push('auto-tile');
     if (st.mapHoverX >= map.width() || st.mapHoverY >= map.height()) parts.push('outside the map');
     else if (st.mapHoverX >= 0) parts.push(`tile ${st.mapHoverX},${st.mapHoverY}`);
     const text = parts.join(' · ');

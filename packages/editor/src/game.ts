@@ -33,7 +33,7 @@ import { tourOpen } from './help_tour.js';
 import { drawStatus } from './hint.js';
 import { fillRect, tabLayout } from './layout.js';
 import type { Shell } from './layout.js';
-import { showProblems } from './panel.js';
+import { consoleShown, showConsole, showProblems } from './panel.js';
 import { buildErrors, goToPlace } from './problems.js';
 import { placeOf } from './console_panel.js';
 import { saveAssets } from './save.js';
@@ -385,14 +385,16 @@ interface Failure {
     /** The error itself, and the message whose place it links to, if it has one. */
     text: string;
     place: DevMessage | null;
-    /** Its one button. */
+    /** The button that fixes it. */
     button: string;
     opts: kit.ButtonOpts;
+    /** SHOW CONSOLE beside that, for an error with more to read there. */
+    console?: boolean;
 }
 
 /**
  * Draw a failure in the middle of the game's room: its line, the error with
- * a link to its place, and its one button. True when the button was pressed.
+ * a link to its place, and its button. True when the button was pressed.
  */
 function drawFailure(rect: DithrRect, fail: Failure, disabled: boolean): boolean {
     const tall = 2 * kit.size.line + kit.size.gap + kit.size.ctrl;
@@ -400,6 +402,7 @@ function drawFailure(rect: DithrRect, fail: Failure, disabled: boolean): boolean
     const whereW = where ? kit.textW(where) + kit.charW() : 0;
     const text = kit.cutText(fail.text, rect.w - 2 * kit.size.inner - whereW);
     const buttonW = kit.buttonW(fail.button, fail.opts);
+    const consoleW = fail.console ? kit.size.gap + kit.buttonW('SHOW CONSOLE') : 0;
     let y = rect.y + ((rect.h - tall) >> 1);
     let left = rect.x + ((rect.w - whereW - kit.textW(text)) >> 1);
 
@@ -426,7 +429,21 @@ function drawFailure(rect: DithrRect, fail: Failure, disabled: boolean): boolean
     if (text !== fail.text)
         kit.tipOver({ x: left, y, w: kit.textW(text), h: kit.size.line }, fail.text);
     y += kit.size.line + kit.size.gap;
-    const box = { x: rect.x + ((rect.w - buttonW) >> 1), y, w: buttonW, h: kit.size.ctrl };
+    const row = rect.x + ((rect.w - buttonW - consoleW) >> 1);
+    const box = { x: row, y, w: buttonW, h: kit.size.ctrl };
+    if (fail.console) {
+        const next = row + buttonW + kit.size.gap;
+        const look = { x: next, y, w: consoleW - kit.size.gap, h: kit.size.ctrl };
+        const opts = { tip: 'The whole error, and what the game said before it' };
+        if (
+            kit.button('gameShowConsole', look, 'SHOW CONSOLE', {
+                ...opts,
+                disabled: disabled || consoleShown(),
+            }).pressed
+        ) {
+            showConsole();
+        }
+    }
     return kit.button('gameStateButton', box, fail.button, { ...fail.opts, disabled }).pressed;
 }
 
@@ -567,6 +584,7 @@ export function drawGameTab(covered: boolean): void {
                     place: thrownPlace(error),
                     button: 'RESTART',
                     opts: { ...againOpts, showKey: true },
+                    console: true,
                 },
                 off,
             )
