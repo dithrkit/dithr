@@ -201,7 +201,7 @@ In this order, each step a pull request or more:
 4. **Later: a FONT tab**, with fonts as cart files. An author makes a font
    there, or changes a copy of a built-in one. Until then the built-in fonts
    are all there is besides a font on the sprite sheet, and they cannot be
-   edited.
+   edited. The plan is in [Fonts in a cart](fonts-design.md).
 
 Every size has the 95 printable ASCII characters. TrueType stays out: see
 "Deferred" in [the roadmap](roadmap.md).
