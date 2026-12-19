@@ -211,9 +211,10 @@ void dtr_synth_store_destroy(dtr_synth_store_t *store);
  * \brief           Replace the synth's SFX bank (DTR_SYNTH_MAX_SFX slots)
  * \param[in]       names: The slots' names, or NULL for none
  */
-void dtr_synth_api_load_sfx(dtr_synth_store_t      *store,
-                            const dtr_synth_sfx_t  *defs,
-                            const dtr_synth_name_t *names);
+void dtr_synth_api_load_sfx(dtr_synth_store_t       *store,
+                            const dtr_synth_sfx_t   *defs,
+                            const dtr_synth_waves_t *waves,
+                            const dtr_synth_name_t  *names);
 
 /**
  * \brief           Replace the music patterns (DTR_SYNTH_MAX_PATTERNS slots)

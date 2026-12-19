@@ -31,8 +31,13 @@ export const PIANO_H = 38;
 /** The KEYS pane's height: the piano, and the octave under it. */
 const KEYS_H = kit.size.title + PIANO_H + kit.size.gap + kit.size.ctrl + kit.size.inner;
 
+/** How many waves and how many effects are under each other in BRUSH, in two columns. */
+export const WAVE_ROWS = 8;
+export const FX_ROWS = 4;
+
 /** The BRUSH pane's height: the waves, the volume and the effects, each under its heading. */
-const BRUSH_H = kit.size.title + 2 * 5 * kit.size.line + 2 * kit.size.inner + 38;
+const BRUSH_H =
+    kit.size.title + (WAVE_ROWS + FX_ROWS + 2) * kit.size.line + 2 * kit.size.inner + 38;
 
 /** The least SOUNDS is tall before KEYS goes, and the least SOUND is shown with. */
 const MIN_LIST_H = 84;

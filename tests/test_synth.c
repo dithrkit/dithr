@@ -7,6 +7,7 @@
 #include "test_harness.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #define EPS 0.01f
 
@@ -242,8 +243,8 @@ static void test_render_null(void)
 {
     size_t len;
 
-    DTR_ASSERT(dtr_synth_render(NULL, &len) == NULL);
-    DTR_ASSERT(dtr_synth_render(NULL, NULL) == NULL);
+    DTR_ASSERT(dtr_synth_render(NULL, NULL, &len) == NULL);
+    DTR_ASSERT(dtr_synth_render(NULL, NULL, NULL) == NULL);
     DTR_PASS();
 }
 
@@ -255,7 +256,7 @@ static void test_render_silent(void)
 
     // All notes have pitch=0 (rest), speed defaults to 0 → clamped to 1
     sfx.speed = 1;
-    buf       = dtr_synth_render(&sfx, &len);
+    buf       = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
@@ -282,7 +283,7 @@ static void test_render_nonsilent(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_NONE;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
@@ -310,8 +311,8 @@ static void test_render_speed_affects_length(void)
     sfx1.speed = 1;
     sfx2.speed = 2;
 
-    buf1 = dtr_synth_render(&sfx1, &len1);
-    buf2 = dtr_synth_render(&sfx2, &len2);
+    buf1 = dtr_synth_render(&sfx1, NULL, &len1);
+    buf2 = dtr_synth_render(&sfx2, NULL, &len2);
     DTR_ASSERT_NOT_NULL(buf1);
     DTR_ASSERT_NOT_NULL(buf2);
 
@@ -336,7 +337,7 @@ static void test_render_loop(void)
     sfx.notes[0].waveform = DTR_WAVE_TRIANGLE;
     sfx.notes[0].volume   = 7;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     // Looped SFX should produce more samples than non-looped (fills ~60s)
@@ -389,7 +390,7 @@ static void test_render_loop_intro(void)
         sfx.notes[idx].volume = idx == 1 || idx == 2 ? 0 : 7;
     }
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     spn = (size_t)dtr_synth_samples_per_note(sfx.speed);
     // The intro, and no more whole rounds than fit in 60 s
@@ -428,7 +429,7 @@ static void test_render_slide(void)
     sfx.notes[1].volume   = 7;
     sfx.notes[1].effect   = DTR_FX_SLIDE;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
     free(buf);
@@ -447,7 +448,7 @@ static void test_render_vibrato(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_VIBRATO;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
     free(buf);
@@ -466,7 +467,7 @@ static void test_render_drop(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_DROP;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
     free(buf);
@@ -485,7 +486,7 @@ static void test_render_fade_in(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_FADE_IN;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     // First sample should be near zero (fade in starts from 0)
     DTR_ASSERT(buf[0] >= -100 && buf[0] <= 100);
@@ -506,7 +507,7 @@ static void test_render_fade_out(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_FADE_OUT;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     // Last sample of note 0 should be near zero (faded out)
     spn = sfx.speed * (DTR_SYNTH_SAMPLE_RATE / 128);
@@ -530,7 +531,7 @@ static void test_render_arpeggio(void)
         sfx.notes[i].effect   = DTR_FX_ARPF;
     }
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
     free(buf);
@@ -554,8 +555,8 @@ static void test_render_speed_zero_clamps(void)
     sfx0.speed = 0;
     sfx1.speed = 1;
 
-    buf0 = dtr_synth_render(&sfx0, &len0);
-    buf1 = dtr_synth_render(&sfx1, &len1);
+    buf0 = dtr_synth_render(&sfx0, NULL, &len0);
+    buf1 = dtr_synth_render(&sfx1, NULL, &len1);
     DTR_ASSERT_NOT_NULL(buf0);
     DTR_ASSERT_NOT_NULL(buf1);
     DTR_ASSERT_EQ_INT((long long)len0, (long long)len1);
@@ -578,8 +579,8 @@ static void test_render_speed_max_clamps(void)
     sfx33.speed = 33;
     sfx32.speed = 32;
 
-    buf33 = dtr_synth_render(&sfx33, &len33);
-    buf32 = dtr_synth_render(&sfx32, &len32);
+    buf33 = dtr_synth_render(&sfx33, NULL, &len33);
+    buf32 = dtr_synth_render(&sfx32, NULL, &len32);
     DTR_ASSERT_NOT_NULL(buf33);
     DTR_ASSERT_NOT_NULL(buf32);
     DTR_ASSERT_EQ_INT((long long)len33, (long long)len32);
@@ -607,7 +608,7 @@ static void test_render_all_waveforms(void)
         sfx.notes[0].waveform = (uint8_t)w;
         sfx.notes[0].volume   = 7;
 
-        buf = dtr_synth_render(&sfx, &len);
+        buf = dtr_synth_render(&sfx, NULL, &len);
         DTR_ASSERT_NOT_NULL(buf);
         DTR_ASSERT(len > 0);
         free(buf);
@@ -638,7 +639,7 @@ static void test_render_all_effects(void)
         sfx.notes[1].waveform = DTR_WAVE_TRIANGLE;
         sfx.notes[1].volume   = 7;
 
-        buf = dtr_synth_render(&sfx, &len);
+        buf = dtr_synth_render(&sfx, NULL, &len);
         DTR_ASSERT_NOT_NULL(buf);
         DTR_ASSERT(len > 0);
         free(buf);
@@ -676,7 +677,7 @@ static void test_effect_slide_reaches_target(void)
     sfx.notes[1].volume   = 7;
     sfx.notes[1].effect   = DTR_FX_SLIDE;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
@@ -735,7 +736,7 @@ static void test_effect_drop_reaches_silence(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_DROP;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
@@ -776,7 +777,7 @@ static void test_effect_fade_in_ramp(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_FADE_IN;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
@@ -821,7 +822,7 @@ static void test_effect_fade_out_ramp(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_FADE_OUT;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = 16 * (DTR_SYNTH_SAMPLE_RATE / 128);
@@ -879,7 +880,7 @@ static void test_effect_arpeggio_cycles(void)
     sfx.notes[3].volume   = 7;
     sfx.notes[3].effect   = DTR_FX_ARPF;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
@@ -944,8 +945,8 @@ static void test_effect_vibrato_modulation(void)
     sfx_vib.notes[0].volume   = 7;
     sfx_vib.notes[0].effect   = DTR_FX_VIBRATO;
 
-    buf_plain = dtr_synth_render(&sfx_plain, &len_plain);
-    buf_vib   = dtr_synth_render(&sfx_vib, &len_vib);
+    buf_plain = dtr_synth_render(&sfx_plain, NULL, &len_plain);
+    buf_vib   = dtr_synth_render(&sfx_vib, NULL, &len_vib);
     DTR_ASSERT_NOT_NULL(buf_plain);
     DTR_ASSERT_NOT_NULL(buf_vib);
     DTR_ASSERT_EQ_INT((long long)len_plain, (long long)len_vib);
@@ -989,7 +990,7 @@ static void test_render_multi_note(void)
     sfx.notes[2].waveform = DTR_WAVE_SAW;
     sfx.notes[2].volume   = 7;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
@@ -1027,7 +1028,7 @@ static void test_render_adsr_envelope(void)
     sfx.notes[0].volume   = 7;
     sfx.notes[0].effect   = DTR_FX_FADE_OUT;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = 8 * (DTR_SYNTH_SAMPLE_RATE / 128);
@@ -1056,6 +1057,87 @@ static void test_render_adsr_envelope(void)
 }
 
 // ------------------------------------------------------------------
+// A cart's own waves
+// ------------------------------------------------------------------
+
+// A triangle of 64 steps sounds as the built-in one, and lies between the steps on a line
+static void test_own_wave(void)
+{
+    dtr_synth_waves_t waves = {0};
+
+    for (int32_t at = 0; at < DTR_WAVE_STEPS; ++at) {
+        waves.steps[2][at] = (int8_t)(127 - (at > 32 ? at - 32 : 32 - at) * 254 / 32);
+    }
+    for (int32_t at = 0; at < 100; ++at) {
+        float phase = (float)at / 100.0f;
+
+        DTR_ASSERT_NEAR(dtr_synth_own_wave(&waves, 10, phase, 0.001f),
+                        dtr_synth_waveform(DTR_WAVE_TRIANGLE, phase),
+                        0.01f);
+    }
+    // The last step goes on to the first
+    DTR_ASSERT_NEAR(dtr_synth_own_wave(&waves, 10, 1.0f, 0.001f), -0.5f, 0.01f);
+    DTR_ASSERT(dtr_synth_own_wave(&waves, 10, 0.995f, 0.001f) < -0.46f);
+
+    // Empty ones, numbers that are no wave of one's own, and no waves at all
+    DTR_ASSERT_NEAR(dtr_synth_own_wave(&waves, 9, 0.5f, 0.001f), 0.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_own_wave(&waves, DTR_WAVE_TRIANGLE, 0.5f, 0.001f), 0.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_own_wave(&waves, 16, 0.5f, 0.001f), 0.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_own_wave(NULL, 10, 0.5f, 0.001f), 0.0f, EPS);
+    DTR_PASS();
+}
+
+// Steps that go up and down faster than the samples can follow are averaged, not picked from
+static void test_own_wave_high_note(void)
+{
+    dtr_synth_waves_t waves = {0};
+
+    for (int32_t at = 0; at < DTR_WAVE_STEPS; ++at) {
+        waves.steps[0][at] = (int8_t)((at & 1) != 0 ? 127 : -127);
+    }
+    DTR_ASSERT_NEAR(dtr_synth_own_wave(&waves, 8, 1.0f / 64.0f, 0.001f), 0.5f, EPS);
+    for (int32_t at = 0; at < 50; ++at) {
+        float val;
+
+        val = dtr_synth_own_wave(&waves, 8, (float)at / 50.0f, 4.0f / 64.0f);
+        DTR_ASSERT(val < 0.01f && val > -0.01f);
+    }
+    // Faster than one turn a sample is nothing a note has, and is safe
+    DTR_ASSERT(dtr_synth_own_wave(&waves, 8, 0.3f, 50.0f) < 0.51f);
+    DTR_PASS();
+}
+
+static void test_render_own_wave(void)
+{
+    dtr_synth_waves_t waves = {0};
+    dtr_synth_sfx_t   sfx   = {0};
+    size_t            len;
+    int16_t          *buf;
+    int32_t           most;
+
+    memset(waves.steps[7], 127, DTR_WAVE_STEPS / 2);
+    sfx.speed             = 8;
+    sfx.notes[0].pitch    = 49;
+    sfx.notes[0].waveform = 15;
+    sfx.notes[0].volume   = 7;
+    for (int32_t pass = 0; pass < 2; ++pass) {
+        buf = dtr_synth_render(&sfx, pass == 0 ? &waves : NULL, &len);
+        DTR_ASSERT_NOT_NULL(buf);
+        most = 0;
+        for (size_t idx = 0; idx < len; ++idx) {
+            most = buf[idx] > most ? buf[idx] : most;
+        }
+        free(buf);
+        if (pass == 0) {
+            DTR_ASSERT(most > 16000 && most < 16500);
+        } else {
+            DTR_ASSERT_EQ_INT(most, 0);
+        }
+    }
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // ADSR envelope fields
 // ------------------------------------------------------------------
 
@@ -1076,7 +1158,7 @@ static void test_env_attack_ramp(void)
     sfx.env_attack        = 128;
     sfx.env_sustain       = 255;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = dtr_synth_samples_per_note(sfx.speed);
@@ -1119,7 +1201,7 @@ static void test_env_decay_and_sustain(void)
     sfx.env_decay         = 100;
     sfx.env_sustain       = 128;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = dtr_synth_samples_per_note(sfx.speed);
@@ -1171,7 +1253,7 @@ static void test_env_release_ramp(void)
     sfx.env_sustain       = 255;
     sfx.env_release       = 128;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
 
     spn = dtr_synth_samples_per_note(sfx.speed);
@@ -1213,8 +1295,8 @@ static void test_env_zero_fields_no_effect(void)
 
     sfx_env = sfx_plain; // copies all fields including zero env
 
-    buf_plain = dtr_synth_render(&sfx_plain, &len_plain);
-    buf_env   = dtr_synth_render(&sfx_env, &len_env);
+    buf_plain = dtr_synth_render(&sfx_plain, NULL, &len_plain);
+    buf_env   = dtr_synth_render(&sfx_env, NULL, &len_env);
     DTR_ASSERT_NOT_NULL(buf_plain);
     DTR_ASSERT_NOT_NULL(buf_env);
     DTR_ASSERT(len_plain == len_env);
@@ -1291,7 +1373,7 @@ static void test_env_full_adsr(void)
     sfx.env_sustain       = 128;
     sfx.env_release       = 50;
 
-    buf = dtr_synth_render(&sfx, &len);
+    buf = dtr_synth_render(&sfx, NULL, &len);
     DTR_ASSERT_NOT_NULL(buf);
     DTR_ASSERT(len > 0);
 
@@ -1386,6 +1468,11 @@ int main(void)
     // Multi-note / envelope
     DTR_RUN_TEST(test_render_multi_note);
     DTR_RUN_TEST(test_render_adsr_envelope);
+
+    // A cart's own waves
+    DTR_RUN_TEST(test_own_wave);
+    DTR_RUN_TEST(test_own_wave_high_note);
+    DTR_RUN_TEST(test_render_own_wave);
 
     // ADSR envelope fields
     DTR_RUN_TEST(test_env_attack_ramp);

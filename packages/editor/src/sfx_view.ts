@@ -43,10 +43,11 @@ import {
 } from './sfx_notes.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
 import { st } from './state.js';
+import { OWN_FIRST } from './waves.js';
 import * as kit from './uikit/index.js';
 
 /** The colour of each wave: its picture in BRUSH, and the cap of its notes. */
-export const WAVE_COLORS = [
+const WAVE_COLORS = [
     UI_ORANGE, // triangle
     UI_WHITE, // tiltsaw
     UI_RED, // saw
@@ -56,6 +57,20 @@ export const WAVE_COLORS = [
     UI_LIGHT_GREY, // noise
     UI_YELLOW, // phaser
 ];
+
+/** The colour of a wave: those of the cart's own have the same eight, and a dashed cap. */
+export function waveColor(wave: number): number {
+    return WAVE_COLORS[wave % WAVE_COLORS.length];
+}
+
+/** Draw the cap of a note's bar, two high: dashed for a wave of the cart's own. */
+function drawCap(x: number, y: number, w: number, wave: number, col: number): void {
+    if (wave < OWN_FIRST) {
+        fillRect({ x, y, w, h: 2 }, col);
+        return;
+    }
+    for (let at = 0; at < w; at += 5) fillRect({ x: x + at, y, w: Math.min(3, w - at), h: 2 }, col);
+}
 
 /** The mark of each effect, five by five: over its notes, and in BRUSH. */
 export const FX_MARKS: kit.Icon[] = [
@@ -190,9 +205,9 @@ export function volumeAt(rect: DithrRect, y: number): number {
 // ─── Drawing ─────────────────────────────────────────────────────────────────
 
 /** A note in words: `A2 organ vol 5 slide`, or `rest`. */
-export function noteText(note: SfxNote, waves: string[], effects: string[]): string {
+export function noteText(note: SfxNote, wave: string, effects: string[]): string {
     if (note.pitch === 0) return 'rest';
-    const text = `${letterOf(note.pitch)}${octaveOf(note.pitch)} ${waves[note.waveform]} vol ${note.volume}`;
+    const text = `${letterOf(note.pitch)}${octaveOf(note.pitch)} ${wave} vol ${note.volume}`;
     return note.effect > 0 ? `${text} ${effects[note.effect]}` : text;
 }
 
@@ -339,13 +354,13 @@ function drawPitches(board: SfxBoard, data: SfxData, playing: number): void {
         const heard = isHeard(data, at);
         const below = note.pitch < MIN_PITCH;
         const top = below ? floor - 2 : pitchTop(pitches, note.pitch);
-        const cap = heard ? WAVE_COLORS[note.waveform] : UI_DARK_GREY;
+        const cap = heard ? waveColor(note.waveform) : UI_DARK_GREY;
 
         // One with no volume is its cap alone
         if (note.volume > 0) {
             fillRect({ x, y: top, w: wide, h: floor - top }, barColor(at, playing, heard));
         }
-        fillRect({ x, y: top, w: wide, h: 2 }, cap);
+        drawCap(x, top, wide, note.waveform, cap);
         const markX = x + ((wide - 5) >> 1);
         if (below) kit.drawRuns(BELOW, markX, top - 5, heard ? UI_ORANGE : UI_DARK_GREY);
         kit.drawRuns(

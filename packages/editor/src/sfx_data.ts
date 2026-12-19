@@ -1,11 +1,12 @@
 // ─── The project's sounds ────────────────────────────────────────────────────
 //
 // The sounds are in the engine (synth.get and synth.set), their names here,
-// and both in the project's sfx.json. This module has the one chosen, every
-// change made to it, the history of those changes, and the file.
+// and both in the project's sfx.json, with the waves of the cart's own. This
+// module has the one chosen, every change made to it, the history of those
+// changes, and the file.
 //
-// The history is one for all the sounds: a step is a whole sound as it was,
-// with its name, and going back to it shows that sound.
+// The history is one for all the sounds and waves: a step is a whole sound or a
+// whole wave as it was, with its name, and going back to a sound shows it.
 
 import { readText, writeText } from './fileio.js';
 import { status } from './helpers.js';
@@ -27,6 +28,8 @@ import {
 import type { SfxData, SfxEnv } from './sfx_notes.js';
 import { st } from './state.js';
 import { saveEnded } from './save_fail.js';
+import { OWN_COUNT, OWN_FIRST, emptyWave, isFlat, readWave, sameWave, waveEntry } from './waves.js';
+import type { Wave } from './waves.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
 /** The longest name a sound or a pattern can be given here, in characters, as for a layer or a flag. */
@@ -86,28 +89,91 @@ function putSfx(idx: number, data: SfxData): void {
     pushAsset('sfx');
 }
 
+// ─── The waves of the cart's own ─────────────────────────────────────────────
+
+/** Waves 8 to 15, as they are kept. The engine has the one being drawn as it is drawn. */
+const ownWaves: Wave[] = Array.from({ length: OWN_COUNT }, emptyWave);
+
+/** One of the cart's own waves, by its number. */
+export function getWave(number: number): Wave {
+    return ownWaves[number - OWN_FIRST];
+}
+
+/**
+ * The engine has the waves as they are kept again, after one was drawn. A game
+ * that started meanwhile, in its own window, has the one being drawn.
+ */
+export function restoreWave(number: number): void {
+    synth.setWave(number, getWave(number).steps);
+    pushAsset('sfx');
+}
+
+/** Whether a note can use a wave: it is the engine's, or something is drawn in it. */
+export function waveReady(number: number): boolean {
+    return number < OWN_FIRST || !isFlat(getWave(number).steps);
+}
+
+/** The sounds that use a wave. */
+export function soundsWith(number: number): number[] {
+    const found: number[] = [];
+
+    for (let slot = 0; slot < NUM_SFX; slot++) {
+        const uses = getSfx(slot).notes.some((note) => note.pitch > 0 && note.waveform === number);
+        if (uses) found.push(slot);
+    }
+    return found;
+}
+
+function setWave(number: number, wave: Wave): void {
+    ownWaves[number - OWN_FIRST] = wave;
+    synth.setWave(number, wave.steps);
+}
+
+/** Change a wave, here and in the game that plays, as a step of its own. */
+export function changeWave(number: number, wave: Wave): void {
+    settleSfx();
+    if (sameWave(wave, getWave(number))) return;
+    pushStep({ number, wave: getWave(number) });
+    putStep({ number, wave });
+}
+
 // ─── Changes, and their history ──────────────────────────────────────────────
 
 /** A sound as it was before a change, or before one was taken back. */
-export interface SfxStep {
+interface SoundStep {
     slot: number;
     data: SfxData;
     name: string;
 }
 
+/** A wave as it was. */
+interface WaveStep {
+    number: number;
+    wave: Wave;
+}
+
+export type SfxStep = SoundStep | WaveStep;
+
 /** How many steps can be taken back. */
 const STEPS_MAX = 100;
 
 /** The sound as it was before the change that goes on: a drag, or a name being typed. */
-let before: SfxStep | null = null;
+let before: SoundStep | null = null;
 
-function stepOf(slot: number): SfxStep {
+function stepOf(slot: number): SoundStep {
     return { slot, data: cloneSfx(getSfx(slot)), name: sfxNames[slot] };
 }
 
 /** Whether a sound is no longer as a step has it. */
-function differs(step: SfxStep): boolean {
+function differs(step: SoundStep): boolean {
     return sfxNames[step.slot] !== step.name || !sameSfx(getSfx(step.slot), step.data);
+}
+
+/** Add a step to take back: what was taken back before it cannot be made again. */
+function pushStep(step: SfxStep): void {
+    st.sfxUndoStack.push(step);
+    if (st.sfxUndoStack.length > STEPS_MAX) st.sfxUndoStack.shift();
+    st.sfxRedoStack = [];
 }
 
 /** End the change that goes on: it is one step back, if it changed anything. */
@@ -115,10 +181,7 @@ export function settleSfx(): void {
     const step = before;
 
     before = null;
-    if (!step || !differs(step)) return;
-    st.sfxUndoStack.push(step);
-    if (st.sfxUndoStack.length > STEPS_MAX) st.sfxUndoStack.shift();
-    st.sfxRedoStack = [];
+    if (step && differs(step)) pushStep(step);
 }
 
 /** Give the change that goes on up: the sound is as it was before it. */
@@ -180,19 +243,31 @@ export function replaceSfx(slot: number, data: SfxData, name: string): void {
     settleSfx();
 }
 
-/** Make a sound what a step has. */
+/** Make a sound or a wave what a step has. */
 function putStep(step: SfxStep): void {
+    if ('wave' in step) {
+        setWave(step.number, step.wave);
+        st.sfxDirty = true;
+        pushAsset('sfx');
+        return;
+    }
     sfxNames[step.slot] = step.name;
     putSfx(step.slot, step.data);
     chooseSfx(step.slot);
 }
 
-/** Take the last change back, or make it again, on the sound it was made to. */
+/** Take the last change back, or make it again, on the sound or the wave it was made to. */
 function stepHistory(from: SfxStep[], to: SfxStep[], done: string): void {
     const step = from.pop();
 
     if (!step) {
         status(`Nothing to ${done.toLowerCase()}`);
+        return;
+    }
+    if ('wave' in step) {
+        to.push({ number: step.number, wave: getWave(step.number) });
+        putStep(step);
+        status(`${done} in wave ${step.number}`);
         return;
     }
     const elsewhere = step.slot !== st.sfxSel;
@@ -250,7 +325,7 @@ export function patternsWith(idx: number): number[] {
 /** Write every sound to sfx.json, or to another path. `quiet` says nothing when it went well. */
 export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
     if (refuseSave(path)) return false;
-    const all = [];
+    const all: any[] = [];
     for (let i = 0; i < NUM_SFX; i++) {
         const data = getSfx(i);
         const { speed, loopStart, loopEnd } = data;
@@ -270,6 +345,10 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
         if (sfxNames[i]) entry.nm = sfxNames[i];
         all.push(entry);
     }
+    ownWaves.forEach((wave, at) => {
+        const entry = waveEntry(OWN_FIRST + at, wave);
+        if (entry) all.push(entry);
+    });
     const ok = writeText(path, JSON.stringify(all));
     if (path === files.sfx) st.sfxDirty = !ok;
     saveEnded(path, ok);
@@ -305,8 +384,14 @@ export function loadSfxFromDisk(replace = false): boolean {
             setSynth(i, empty);
             sfxNames[i] = '';
         }
+        for (let i = 0; i < OWN_COUNT; i++) setWave(OWN_FIRST + i, emptyWave());
     }
     for (const entry of all) {
+        const own = readWave(entry);
+        if (own) {
+            setWave(own.number, own.wave);
+            continue;
+        }
         if (!entry || !Array.isArray(entry.n) || !Number.isInteger(entry.i)) continue;
         if (entry.i < 0 || entry.i >= NUM_SFX) continue;
         const notes = [];

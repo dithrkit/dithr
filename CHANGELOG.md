@@ -29,6 +29,11 @@
   note swells, falls and dies out, drawn as a line with handles. It is saved as
   `env` in `sfx.json`. Earlier versions play the sound without it, and their editor
   drops it when it saves the file. `synth.playNote` takes the four numbers too.
+- **Waves of your own.** A cart can have eight, numbers 8 to 15, beside the built-in
+  ones. Draw them in the SFX tab, under Yours in BRUSH: one turn of the wave in 64
+  steps, from a shape or from nothing. They are saved in `sfx.json`, and code has
+  `synth.setWave` and `synth.getWave`. Earlier versions skip an `sfx.json` that has
+  one: update everyone who works on a project together.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,
@@ -52,6 +57,8 @@
   skip a file with four: update everyone who works on a project together.
 - **Breaking:** `gfx.fset(n, mask)` keeps the low 16 bits of `mask`. It kept the
   low 8, so a mask over 255 now sets flags it used not to.
+- `synth.set` takes a `waveform` up to 15 for a cart's own waves. It used to read a
+  number over 7 as 7.
 
 ### Fixed
 

@@ -165,6 +165,12 @@ static void test_music_editor(void)
     DTR_PASS();
 }
 
+static void test_waves(void)
+{
+    prv_run_js_test_with("test_waves.js", "waves");
+    DTR_PASS();
+}
+
 static void test_sfx_editor(void)
 {
     prv_run_js_test_with("test_sfx_editor.js", "sfx_notes");
@@ -220,6 +226,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_algo);
     DTR_RUN_TEST(test_music_editor);
     DTR_RUN_TEST(test_sfx_editor);
+    DTR_RUN_TEST(test_waves);
     DTR_RUN_TEST(test_color_math);
     DTR_RUN_TEST(test_tokenizer);
     DTR_RUN_TEST(test_search_text);
