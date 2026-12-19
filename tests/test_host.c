@@ -1787,6 +1787,49 @@ static void test_host_watch_project(void)
     // The only map stays
     DTR_ASSERT(prv_true(main_con, "!dev.removeMap(0) && map.width() === 8"));
 
+    // dev.saveMap writes what JSON.stringify of map.data() gives, for any slot and by any name
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "map.addObjectLayer('things') === 1 && map.set(2, 0, -7, 0) === undefined && "
+                 "map.addObject(1, {name: '\"data\":1', x: 0.5, props: {data: [1, 2]}}) === 0"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.saveMap('map2.json') && "
+                        "sys.readFile('map2.json') === JSON.stringify(map.data())"));
+    DTR_ASSERT(prv_true(main_con, "dev.mapName('map2.json') === 'four'"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.saveMap('map2.json', 0, 'other') && sys.readFile('map2.json') === "
+                        "JSON.stringify({...map.data(), name: 'other'})"));
+    DTR_ASSERT(prv_true(main_con, "dev.mapName('map2.json') === 'other'"));
+    DTR_ASSERT(prv_true(main_con, "!dev.saveMap('map2.json', 1) && !dev.saveMap('map2.json', -1)"));
+    DTR_ASSERT(prv_true(main_con,
+                        "(() => { try { dev.saveMap('../x.json'); return false; } "
+                        "catch { return true; } })()"));
+    DTR_ASSERT(prv_true(main_con, "dev.mapName('none.json') === undefined"));
+    DTR_ASSERT(prv_true(main_con, "dev.mapName('../x.json') === undefined"));
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('map2.json', '{\"width\": 1}') && "
+                        "dev.mapName('map2.json') === ''"));
+    DTR_ASSERT(prv_true(main_con,
+                        "sys.writeFile('map2.json', '{bad') && dev.mapName('map2.json') === null"));
+
+    // dev.layerTiles and dev.setLayerTiles: a layer's tiles, in rows of any length
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.layerTiles(0).w === 8 && dev.layerTiles(0).tiles.join() === "
+                        "'0,0,-7,0,0,0,0,0'"));
+    DTR_ASSERT(prv_true(main_con, "dev.layerTiles(1) === null && dev.layerTiles(2) === null"));
+    DTR_ASSERT(prv_true(main_con,
+                        "map.resize(3, 2) && dev.setLayerTiles(0, new Int32Array([1, 2, 3, 4]), 2) "
+                        "&& dev.layerTiles(0).tiles.join() === '1,2,0,3,4,0'"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.setLayerTiles(0, new Int32Array([9, 1, 2, 3, 4, 5]).subarray(1), 4) "
+                        "&& dev.layerTiles(0).tiles.join() === '1,2,3,5,0,0'"));
+    DTR_ASSERT(prv_true(main_con,
+                        "!dev.setLayerTiles(0, [1, 2], 1) && !dev.setLayerTiles(0) && "
+                        "!dev.setLayerTiles(0, new Int32Array(2), 0) && "
+                        "!dev.setLayerTiles(1, new Int32Array(2), 1)"));
+    DTR_ASSERT(prv_true(main_con, "map.removeLayer(1) && map.resize(8, 1)"));
+    DTR_ASSERT(prv_true(main_con, "dev.setLayerTiles(0, new Int32Array(8), 8)"));
+
     // dev.moveLayer: the layers between move over, each with its tiles
     DTR_ASSERT(prv_true(main_con,
                         "map.addLayer('b') === 1 && map.addLayer('c') === 2 &&"

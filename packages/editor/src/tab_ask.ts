@@ -6,7 +6,7 @@
 // question. One is open at a time, over the tab that asks; showing another tab
 // drops it.
 
-import { MAP_SIZE_MAX } from './map_files.js';
+import { mapSizeMax } from './map_files.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -217,7 +217,7 @@ function drawForm(form: FormAsk): void {
                     const box = { ...rect, w: kit.stepperW(4, 'tiles') };
                     const next = kit.stepper(id, box, value, {
                         min: 1,
-                        max: MAP_SIZE_MAX,
+                        max: mapSizeMax(),
                         unit: 'tiles',
                         name: text,
                     });

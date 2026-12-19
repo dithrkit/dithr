@@ -5172,9 +5172,113 @@ static void test_undo_history_is_bounded(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "3,3");
     prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "2,2");
-    // The older fill was dropped; the newer stays
     prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "0,0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
     DTR_ASSERT_EQ_STR(prv_js(con, "map.get(5, 5, 0) + ',' + map.get(299, 199, 0)"), "2,2");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The largest map can be filled, changed, undone, resized and saved, in the editor's own heap
+static void test_the_largest_map(void)
+{
+    dtr_console_t *con = prv_open();
+    int            view[4];
+    const char    *ends = "[map.get(0, 0, 5), map.get(1023, 1023, 5)].join()";
+    char           path[32];
+
+    SDL_strlcpy(path, prv_js(con, "currentLevelFile()"), sizeof(path));
+    prv_map_tab(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.newMap('huge', 1024, 1024)"), "");
+    (void)prv_js(con, "while (map.addLayer('more') >= 0); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().length"), "6");
+    // Every layer full of the longest numbers, its file as large as one gets
+    (void)prv_js(con,
+                 "for (let li = 0; li < 6; li++) "
+                 "dev.setLayerTiles(li, new Int32Array(1048576).fill(1023), 1024); 0");
+    (void)prv_js(con, "st.mapLayer = 5; st.mapCamX = st.mapCamY = 0; 0");
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+
+    // Fills: the newest ones can be undone, and the oldest makes room for them
+    prv_tap(con, SDL_SCANCODE_F);
+    for (int32_t tile = 1; tile <= 3; ++tile) {
+        char code[48];
+
+        SDL_snprintf(code, sizeof(code), "st.mapTile = %d; 0", (int)tile);
+        (void)prv_js(con, code);
+        prv_click(con, view[0] + 4, view[1] + 4);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "4,4");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "3,3");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "2,2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "2,2");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "3,3");
+
+    // Cleared through a selection of all of it, tile by tile
+    (void)prv_js(con,
+                 "st.mapSelRect = {x0: 0, y0: 0, x1: 1023, y1: 1023}; "
+                 "map.set(9, 9, 77, 5); 0");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(9, 9, 5)"), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "3,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(9, 9, 5)"), "77");
+
+    // Resized in its pop-up: 1024 to 1000
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_TAB);
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    prv_type(con, "1000");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width() + ',' + map.get(1023, 1023, 5)"), "1000,undefined");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.width()"), "1024");
+    DTR_ASSERT_EQ_STR(prv_js(con, ends), "3,3");
+
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapDirty, dev.mapName(currentLevelFile())].join()"),
+                      "false,huge");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.loadMap(currentLevelFile(), 1) + ',' + map.get(9, 9, 5)"),
+                      "true,77");
+    DTR_ASSERT(!con->runtime->error_active);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A large stroke on a layer narrower than the map: past its edge there is
+// nothing to change, and nothing to put back
+static void test_undo_on_a_narrow_layer(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_map_tab(con);
+    (void)prv_js(con,
+                 "sys.writeFile(currentLevelFile(), JSON.stringify({width: 300, height: 200, "
+                 "layers: [{name: 'a', type: 'tilelayer', width: 200, height: 200, "
+                 "data: new Array(40000).fill(5)}]}))");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.loadMap(currentLevelFile())"), "true");
+    (void)prv_js(
+        con,
+        "st.mapLayer = 0; st.mapSelRect = {x0: 0, y0: 0, x1: 299, y1: 199}; "
+        "globalThis.left = () => dev.layerTiles(0).tiles.filter((t) => t === 5).length; 0");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "left()"), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "left()"), "40000");
 
     prv_close(con);
     DTR_PASS();
@@ -12724,6 +12828,8 @@ int main(void)
     DTR_RUN_TEST(test_sprite_float_undo);
     DTR_RUN_TEST(test_reload_clears_undo);
     DTR_RUN_TEST(test_undo_history_is_bounded);
+    DTR_RUN_TEST(test_the_largest_map);
+    DTR_RUN_TEST(test_undo_on_a_narrow_layer);
     DTR_RUN_TEST(test_cursor_stays_off_split_characters);
     DTR_RUN_TEST(test_move_lines_with_an_upward_selection);
     DTR_RUN_TEST(test_sfx_n_is_a_note);

@@ -114,7 +114,7 @@ function samples() {
     commented.writeUInt16LE(2, good.length - 2);
     add("comment", commented);
     add("at the entry limit", rawZip(Array.from({ length: 4096 }, (_, i) => text(`f${i}`, ""))));
-    add("file at its limit", rawZip([{ name: "big", data: Buffer.alloc(16 * 1024 * 1024) }]));
+    add("file at its limit", rawZip([{ name: "big", data: Buffer.alloc(32 * 1024 * 1024) }]));
 
     // Refused
     add("not a zip", Buffer.from("not a zip"));
@@ -224,7 +224,7 @@ function samples() {
     add("file and folder", rawZip([text("a", "1"), text("a/b", "2")]));
     add("folder then file", rawZip([{ name: "a/" }, text("a", "1")]));
     add("too many entries", rawZip(Array.from({ length: 4097 }, (_, i) => text(`f${i}`, ""))));
-    add("file over its limit", rawZip([{ name: "big", data: Buffer.alloc(16 * 1024 * 1024 + 1) }]));
+    add("file over its limit", rawZip([{ name: "big", data: Buffer.alloc(32 * 1024 * 1024 + 1) }]));
     return cases;
 }
 

@@ -14,6 +14,8 @@ can need a hand. Each is described in full below.
 - **Text at `sm` to `xl`** is drawn in a new font, with the same spacing.
 - **`sprites.hex` and `flags.hex`** are saved with line breaks, which earlier
   versions can't read. Update everyone who works on a project together.
+- **Large maps.** A map is at most 1024×1024 tiles with 6 layers. One over that
+  no longer loads: split it into several maps, or use larger tiles.
 - **The window waits for the display** before showing a frame (vsync). Set
   `display.vsync` to `false` in `cart.json` to turn that off.
 - **The editor's keys.** Some do something else now: see the table under
@@ -74,6 +76,14 @@ can need a hand. Each is described in full below.
   `--target`, the export is the folder for this system, as before.
 
 ### Changed
+
+- **Breaking: a map is at most 1024×1024 tiles, with at most 6 layers**, down
+  from 4096×4096 and 8. A map near the old limits could be drawn in the editor
+  and then not load, as its tiles had to fit in the game's memory twice over.
+  Now every map within the limits saves and loads, in the editor and in the
+  game. A map over them is skipped, with a message in the log, and its file is
+  left as it is. `sys.limit("max_map_size")` gives the limit. A file in a cart
+  may be 32 MiB, up from 16 MiB, to leave room for the largest map.
 
 - `sprites.hex` has a line for each row of pixels, and `flags.hex` has 16
   sprites to a line. Both were one long line, so git showed any edit as a change

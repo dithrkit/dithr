@@ -314,15 +314,14 @@ Map files use the format the editor saves (`map.json`), which is also what
 }
 ```
 
-`width` and `height` are required (1–4096 cells), though the file is parsed
-in the cart's JS heap, so a map near that size can run out of memory. `tileW`
-and `tileH` default to the sprite tile size, and a tile layer's own `width` and
-`height` default to the map's. A tile layer's `data` holds exactly
+`width` and `height` are required (1–1024 cells). `tileW` and `tileH` default to
+the sprite tile size, and a tile layer's own `width` and `height` default to the
+map's. A tile layer's `data` holds exactly
 `width × height` tile indices, row by row; a layer without `data` starts empty.
 Every object field is optional (a `null` number counts as missing), and `props`
-must be an object. A map has at most 8 layers and an object layer at most 512
-objects. A file that breaks any of these rules is skipped with a log message,
-and its slot stays empty.
+must be an object. A map has at most 6 layers, of both kinds together, and an
+object layer at most 512 objects. A file that breaks any of these rules is
+skipped with a log message, and its slot stays empty.
 
 ### Palette
 
@@ -449,7 +448,7 @@ A cart file is the whole cart in one file, for sharing and running:
   file, duplicate names (also names that differ only in case), a file and a
   folder of one name, a folder spelt two ways (`A/` and `a/`), names with
   `..`, `\`, `:`, a leading `/` or control characters, symbolic links, Zip64,
-  and a cart over its limits: 16 MiB a file, 64 MiB in all and 4096 entries. An
+  and a cart over its limits: 32 MiB a file, 64 MiB in all and 4096 entries. An
   entry whose data doesn't match its CRC-32 is refused when it is read.
 - **Names match exactly**, as on Linux and the web: `Sheet.png` doesn't name
   `sheet.png`.
