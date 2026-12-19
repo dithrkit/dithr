@@ -3,6 +3,9 @@
 dithr exposes **19 namespaces** to cart code. All functions are
 available as globals on their namespace object (e.g. `gfx.cls()`).
 
+A `?` marks an argument that can be left out. Passing `undefined` is the same as
+leaving it out: `gfx.print("HI", 4, 4, undefined, 2)` prints in the current colour.
+
 ## Quick Start
 
 A cart is a `cart.json` manifest plus TypeScript code, bundled to one

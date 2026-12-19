@@ -397,6 +397,73 @@ static void test_gfx_fget_fset(void)
     DTR_PASS();
 }
 
+/** An argument passed as undefined draws and sets what leaving it out does */
+static void test_gfx_undefined_is_left_out(void)
+{
+    static const char *const PAIRS[][2] = {
+        {"gfx.pset(3, 3, undefined)", "gfx.pset(3, 3)"},
+        {"gfx.circfill(9, 9, undefined, 5)", "gfx.circfill(9, 9, 4, 5)"},
+        {"gfx.print('A', 1, 1, undefined, 2)", "gfx.print('A', 1, 1, 9, 2)"},
+        {"gfx.print('A', undefined, undefined, 5)", "gfx.cursor(0, 0); gfx.print('A', -1, -1, 5)"},
+        {"gfx.spr(0, 2, 2, undefined, undefined, true)", "gfx.spr(0, 2, 2, 1, 1, true)"},
+        {"gfx.sprAffine(0, 8, 8, 0, 0, undefined, 0)", "gfx.sprAffine(0, 8, 8, 0, 0, 1, 0)"},
+        {"gfx.sprBatch(one, undefined)", "gfx.sprBatch(one)"},
+        {"gfx.tilemap([0], 1, 1, [5], undefined, undefined)", "gfx.tilemap([0], 1, 1, [5])"},
+        {"gfx.pal(1, 5); gfx.pal(undefined); gfx.spr(0, 2, 2)", "gfx.spr(0, 2, 2)"},
+        {"gfx.palt(1, true); gfx.palt(undefined); gfx.spr(0, 2, 2)", "gfx.spr(0, 2, 2)"},
+        {"gfx.palt(1, undefined); gfx.spr(0, 2, 2)", "gfx.palt(1, true); gfx.spr(0, 2, 2)"},
+        {"gfx.clip(0, 0, 4, 4); gfx.clip(undefined); gfx.rectfill(0, 0, 31, 31, 3)",
+         "gfx.rectfill(0, 0, 31, 31, 3)"},
+        {"gfx.font('lg'); gfx.font(undefined); gfx.print('A', 1, 1, 5)", "gfx.print('A', 1, 1, 5)"},
+        {"gfx.color(undefined); gfx.pset(3, 3)", "gfx.pset(3, 3, 7)"},
+    };
+    static uint8_t s_want[TW * TH];
+    static char    s_code[512];
+    test_ctx_t    *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    DTR_ASSERT(dtr_gfx_create_sheet(tc->con.graphics, 8, 8, 8, 8));
+    // Not the same from the left as from the right
+    for (int32_t idx = 0; idx < 64; ++idx) {
+        tc->con.graphics->sheet.pixels[idx] = (uint8_t)(idx % 8 < 4 ? 1 : 2);
+    }
+    prv_eval_void(tc, "var one = new Int32Array([0, 4, 4, 0, 0])");
+
+    for (size_t idx = 0; idx < sizeof(PAIRS) / sizeof(PAIRS[0]); ++idx) {
+        for (int32_t side = 1; side >= 0; --side) {
+            (void)snprintf(s_code,
+                           sizeof(s_code),
+                           "gfx.pal(); gfx.palt(); gfx.clip(); gfx.font(); gfx.cursor(); "
+                           "gfx.color(9); gfx.cls(0); %s;",
+                           PAIRS[idx][side]);
+            prv_eval_void(tc, s_code);
+            if (side == 1) {
+                memcpy(s_want, tc->con.graphics->framebuffer, sizeof(s_want));
+                prv_eval_void(tc, "gfx.clip(); gfx.cls(0)");
+                if (memcmp(s_want, tc->con.graphics->framebuffer, sizeof(s_want)) == 0) {
+                    printf("  %s draws nothing\n", PAIRS[idx][1]);
+                    DTR_ASSERT(false);
+                }
+            }
+        }
+        if (memcmp(s_want, tc->con.graphics->framebuffer, sizeof(s_want)) != 0) {
+            printf("  %s does not draw as %s\n", PAIRS[idx][0], PAIRS[idx][1]);
+            DTR_ASSERT(false);
+        }
+    }
+
+    // The third argument of fset is not optional: undefined clears the flag, as false does
+    prv_eval_void(tc, "gfx.fset(0, 0x16); gfx.fset(0, 2, undefined)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(0, undefined)"), 0x12);
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(undefined, 64) && gfx.sheetW() === 128"));
+    // null is a value, as in JavaScript: it reads as 0
+    prv_eval_void(tc, "gfx.cls(3); gfx.pset(2, 2, null)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(2, 2)"), 0);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_no_transitions(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1986,6 +2053,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_spr_batch_bounds);
     DTR_RUN_TEST(test_gfx_color);
     DTR_RUN_TEST(test_gfx_fget_fset);
+    DTR_RUN_TEST(test_gfx_undefined_is_left_out);
     DTR_RUN_TEST(test_gfx_no_transitions);
 
     // Camera API — 2 tests

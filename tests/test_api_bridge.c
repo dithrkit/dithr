@@ -2295,7 +2295,10 @@ static void test_synth_env_played(void)
         "low(32, 255, 0, 255, 0)", // slower again, with a slow attack
     };
     static const char *const SHORT_CALLS[] = {
-        "synth.playNote(49, 0)", "synth.playNote(49, 0, 5)", "synth.playNote(49, 0, 5, 0)"};
+        "synth.playNote(49, 0)",
+        "synth.playNote(49, 0, 5)",
+        "synth.playNote(49, 0, 5, 0)",
+        "synth.playNote(49, 0, undefined, undefined, undefined)"};
     static int16_t s_short[NOTE];
     static int16_t s_pcm[2 * NOTE];
     test_ctx_t    *tc;
@@ -2725,6 +2728,58 @@ static void test_api_throwing_argument_leaves_no_exception(void)
     DTR_PASS();
 }
 
+/** An argument passed as undefined counts as left out */
+static void test_api_undefined_is_left_out(void)
+{
+    test_ctx_t *tc = prv_setup();
+    dtr_host_t  host;
+    dtr_audio_t audio;
+
+    prv_register(tc, dtr_sys_api_register);
+    prv_register(tc, dtr_math_api_register);
+    prv_register(tc, dtr_tween_api_register);
+    prv_eval_void(tc, "sys.setTargetFps(30); sys.setTargetFps(undefined)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetFps()"), CONSOLE_TARGET_FPS);
+    DTR_ASSERT(prv_eval_bool(tc, "var num = math.rnd(undefined); num >= 0 && num < 1"));
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.clamp(5, undefined, undefined)"), 1.0, 0.001);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "tween.val(-1, undefined)"), 0.0, 0.001);
+    // Not a number is still that, and null still 0
+    DTR_ASSERT(prv_eval_bool(tc, "Number.isNaN(math.flr(NaN)) && math.pow(2, null) === 1"));
+
+    // With nothing but undefined these read what they would otherwise set
+    SDL_memset(&audio, 0, sizeof(audio));
+    audio.master_volume = 0.25f;
+    tc->con.audio       = &audio;
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "sys.volume(undefined)"), 0.25, 0.001);
+    DTR_ASSERT_NEAR(audio.master_volume, 0.25, 0.001);
+    tc->con.audio = NULL;
+
+    SDL_memset(&host, 0, sizeof(host));
+    host.win_width                   = 1280;
+    host.programs[DTR_HOST_MAIN].con = &tc->con;
+    tc->con.host                     = &host;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize(undefined, undefined).width"), 1280);
+    prv_eval_void(tc, "sys.textInput(undefined)");
+    DTR_ASSERT(host.programs[DTR_HOST_MAIN].wants_text);
+    prv_eval_void(tc, "sys.textInput(false)");
+    DTR_ASSERT(!host.programs[DTR_HOST_MAIN].wants_text);
+
+    (void)SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        host.window = SDL_CreateWindow("", 64, 64, SDL_WINDOW_HIDDEN);
+        if (host.window != NULL) {
+            host.fullscreen = true;
+            DTR_ASSERT(prv_eval_bool(tc, "sys.fullscreen(undefined)"));
+            DTR_ASSERT(!prv_eval_bool(tc, "sys.fullscreen(false)"));
+            SDL_DestroyWindow(host.window);
+        }
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    tc->con.host = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sys_pause_resume(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2792,6 +2847,10 @@ static void test_sys_list_dirs_with_and_without_slash(void)
                              "  return a.indexOf('file.txt') >= 0 &&"
                              "         JSON.stringify(a) === JSON.stringify(b);"
                              "})()"));
+    // With no folder named, the cart's own
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "sys.listDirs(undefined, 0).includes('dtr_test_listdir') && "
+                             "sys.listFiles(undefined).includes('dtr_test_listdir')"));
     DTR_ASSERT(SDL_RemovePath("dtr_test_listdir/file.txt"));
     DTR_ASSERT(SDL_RemovePath("dtr_test_listdir/inner"));
     DTR_ASSERT(SDL_RemovePath("dtr_test_listdir"));
@@ -3739,6 +3798,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_clipboard_needs_paste_shortcut);
     DTR_RUN_TEST(test_sys_clipboard_is_per_cart);
     DTR_RUN_TEST(test_api_throwing_argument_leaves_no_exception);
+    DTR_RUN_TEST(test_api_undefined_is_left_out);
     DTR_RUN_TEST(test_sys_time_delta);
     DTR_RUN_TEST(test_sys_log_no_crash);
     DTR_RUN_TEST(test_sys_file_io_roundtrip);

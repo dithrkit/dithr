@@ -576,7 +576,7 @@ static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc,
      * conversion can run JS (valueOf) that detaches or resizes the buffer.
      */
     count = 0;
-    if (argc >= 2) {
+    if (dtr_api_has_arg(argc, argv, 1)) {
         count = dtr_api_opt_int(ctx, argc, argv, 1, 0);
         if (count <= 0) {
             return JS_UNDEFINED;
@@ -601,7 +601,7 @@ static JSValue js_gfx_spr_batch(JSContext *ctx, JSValueConst this_val, int argc,
     total_ints = byte_len / sizeof(int32_t);
 
     // Sprite count defaults to the whole view (length / 5)
-    if (argc < 2) {
+    if (!dtr_api_has_arg(argc, argv, 1)) {
         count = (int32_t)(total_ints / 5);
     }
     if (count <= 0 || (size_t)count * 5 > total_ints) {
@@ -716,11 +716,11 @@ static JSValue js_gfx_fset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         // fset(n, mask): every flag of the sprite at once
         dtr_gfx_fset(GFX(ctx), idx, (uint16_t)(dtr_api_opt_int(ctx, argc, argv, 1, 0) & 0xFFFF));
     } else {
-        // fset(n, bit, val) — set a single flag bit
+        // fset(n, bit, val) — set a single flag bit; val is not optional, so undefined clears it
         dtr_gfx_fset_bit(GFX(ctx),
                          idx,
                          dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                         dtr_api_opt_int(ctx, argc, argv, 2, 1) != 0);
+                         dtr_api_opt_int(ctx, argc, argv, 2, 0) != 0);
     }
     return JS_UNDEFINED;
 }
@@ -730,7 +730,7 @@ static JSValue js_gfx_fset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 static JSValue js_gfx_pal(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    if (argc == 0) {
+    if (dtr_api_arg_count(argc, argv) == 0) {
         dtr_gfx_pal_reset(GFX(ctx));
     } else {
         dtr_gfx_pal(GFX(ctx),
@@ -761,7 +761,7 @@ static JSValue js_gfx_pal_set(JSContext *ctx, JSValueConst this_val, int argc, J
 static JSValue js_gfx_palt(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    if (argc == 0) {
+    if (dtr_api_arg_count(argc, argv) == 0) {
         dtr_gfx_palt_reset(GFX(ctx));
     } else {
         dtr_gfx_palt(GFX(ctx),
@@ -784,7 +784,7 @@ static JSValue js_gfx_camera(JSContext *ctx, JSValueConst this_val, int argc, JS
 static JSValue js_gfx_clip(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    if (argc == 0) {
+    if (dtr_api_arg_count(argc, argv) == 0) {
         dtr_gfx_clip(DRAW(ctx), 0, 0, DRAW(ctx)->width, DRAW(ctx)->height);
     } else {
         dtr_gfx_clip(DRAW(ctx),
@@ -964,7 +964,7 @@ static JSValue prv_font_named(JSContext *ctx, int argc, JSValueConst *argv)
 static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    if (argc == 0) {
+    if (dtr_api_arg_count(argc, argv) == 0) {
         dtr_gfx_font_reset(DRAW(ctx));
     } else if (JS_IsString(argv[0])) {
         return prv_font_named(ctx, argc, argv);

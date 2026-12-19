@@ -97,6 +97,11 @@
   `threshold`. It is now pressed past 0.5.
 - `synth.playNote` played nothing without a `volume` and an `effect`, which can be left
   out.
+- An optional argument passed as `undefined` counts as left out, as in JavaScript.
+  Most functions read it as 0 or as NaN: `gfx.print("HI", 4, 4, undefined, 2)` printed in
+  colour 0 and now prints in the current colour. `sys.volume(undefined)` muted the game
+  and `sys.fullscreen(undefined)` left fullscreen; both now only return the setting. The
+  `math` functions no longer return NaN for `undefined`.
 
 ### Removed
 
