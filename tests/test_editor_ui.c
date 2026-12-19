@@ -1593,7 +1593,7 @@ static void test_code_font_size(void)
     // The gutter widens with it, and a click finds the character in the new size
     prv_cell(con, &cw, &lh);
     prv_area(con, "codeText", text);
-    DTR_ASSERT_EQ_INT(text[0], SDL_atoi(prv_js(con, "config.FILES_W + config.PANE_GAP")) + (5 * 8));
+    DTR_ASSERT_EQ_INT(text[0], SDL_atoi(prv_js(con, "config.FILES_W + config.PANE_GAP")) + (6 * 8));
     prv_click(con, text[0] + (4 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,4");
 
@@ -4101,6 +4101,150 @@ static void test_console_panel(void)
     (void)fclose(input);
     (void)SDL_RemovePath("test_editor_ui_input.txt");
     (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
+    DTR_PASS();
+}
+
+/** What the marks of the code are, as "level line:col+len" of each. */
+#define CODE_MARKS                                                                                 \
+    "[...codeMarks().values()].flat().map((mark) =>"                                               \
+    " `${mark.msg.level[0]} ${mark.line}:${mark.col}+${mark.len}`).join('|')"
+
+// The problems of the file shown are marked in its code, and the marks go along with its edits
+static void test_marks_in_the_code(void)
+{
+    dtr_console_t *con;
+    char           probe[256];
+    int            gutter;
+    int            left;
+    int            line_h;
+    int            char_w;
+    int            top;
+
+    prv_write_project(CART_JSON);
+    prv_save("src/main.ts", "let one = 1;\nlet two = 2;\nprint(lamps, 3);\nlet four;\n");
+    prv_save("src/other.ts", "let other;\n");
+    con = prv_open_written();
+    (void)prv_js(con, "openFile('src/main.ts'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "");
+    (void)prv_js(con,
+                 "consoleEntries().push("
+                 "{source: 'build', level: 'warning', text: 'Odd name', file: './src/main.ts',"
+                 " line: 3, col: 1},"
+                 "{source: 'types', level: 'error', text: 'Not a string (TS2345)\\nIt is a list',"
+                 " file: 'src/main.ts', line: 3, col: 7},"
+                 "{source: 'types', level: 'error', text: 'Not here', file: 'src/other.ts',"
+                 " line: 1, col: 5},"
+                 "{source: 'game', level: 'error', text: 'Thrown', file: 'src/main.ts', line: 1,"
+                 " col: 1}); 0");
+    prv_frames(con, 2);
+    // The line's error comes before its warning; what the game says is not a problem of the code
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "e 2:6+5|w 2:0+5");
+
+    gutter = SDL_atoi(prv_js(con, "codeShell().gutter.x"));
+    left   = SDL_atoi(prv_js(con, "codeShell().text.x"));
+    top    = SDL_atoi(prv_js(con, "codeShell().edit.y"));
+    line_h = SDL_atoi(prv_js(con, "config.LINE_H"));
+    char_w = SDL_atoi(prv_js(con, "config.CODE_CW"));
+
+    // The pointer on the word brings up its message, and on the line's number all of them
+    prv_move(con, left + 8 * char_w, top + 2 * line_h + 4);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().lines.join('|')"),
+                      "TS2345 \xc2\xb7 main.ts:3|Not a string|It is a list");
+    prv_move(con, left + 2 * char_w, top + 2 * line_h + 4);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().lines.join('|')"),
+                      "Warning \xc2\xb7 main.ts:3|Odd name");
+    prv_move(con, gutter + 3, top + 2 * line_h + 4);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.tipShown().lines.join('|')"),
+                      "TS2345 \xc2\xb7 main.ts:3|Not a string|It is a list|Odd name");
+    // ... but not under a question
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown()?.id.startsWith('tip@'))"), "undefined");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    // ... nor where there is none
+    prv_move(con, left + 2 * char_w, top + 4);
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.tipShown())"), "null");
+
+    // The wavy line and the mark on the small picture are in the colour of an error
+    (void)snprintf(probe,
+                   sizeof(probe),
+                   "[gfx.pget(%d, %d), gfx.pget(%d, %d)].includes(uikit.theme.error)",
+                   left + 6 * char_w,
+                   top + 3 * line_h - 1,
+                   left + 6 * char_w,
+                   top + 3 * line_h - 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, probe), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "gfx.pget(codeShell().minimap.x + 9, codeShell().edit.y + 2) ==="
+                             " uikit.theme.error"),
+                      "true");
+
+    // The status bar says it while the caret is on the line
+    (void)prv_js(con,
+                 "globalThis.printed = []; { const print = gfx.print; gfx.print = (...args) =>"
+                 " { printed.push(args[0]); return print(...args); }; } st.msg = ''; st.cy = 2;"
+                 " st.cx = 8; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "printed.includes('TS2345: Not a string')"), "true");
+    (void)prv_js(con, "printed.length = 0; st.cx = 2; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[printed.includes('Odd name'), printed.includes('TS2345: Not a string')].join()"),
+        "true,false");
+    // ... unless it has news of its own
+    (void)prv_js(con, "printed.length = 0; st.msg = 'Saved'; st.msgT = 5; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[printed.includes('Saved'), printed.includes('Odd name')].join()"),
+        "true,false");
+    (void)prv_js(con, "printed.length = 0; st.msg = ''; st.cy = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "printed.includes('Odd name')"), "false");
+
+    // Edits above and before it move it; F8 goes to where it is now
+    (void)prv_js(con, "st.cy = 0; st.cx = 0; 0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    (void)prv_js(con, "st.cy = 3; st.cx = 0; 0");
+    prv_type(con, "go.");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "e 3:9+5|w 3:3+5");
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,3");
+    prv_tap(con, SDL_SCANCODE_F8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,9");
+    // What the game says meanwhile leaves them where they are
+    (void)prv_js(con, "consoleEntries().push({source: 'game', level: 'info', text: 'hi'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "e 3:9+5|w 3:3+5");
+    // Another file has its own, and they are there on coming back
+    (void)prv_js(con, "openFile('src/other.ts'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "e 0:4+5");
+    (void)prv_js(con, "openFile('src/main.ts'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "e 3:9+5|w 3:3+5");
+
+    // The word taken out, its mark goes
+    (void)prv_js(con, "st.cy = 3; st.cx = 14; 0");
+    for (int idx = 0; idx < 5; ++idx) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "w 3:3+5");
+    // A build that finds a problem names the file as it was saved, before these edits
+    (void)prv_js(con,
+                 "consoleEntries().push({source: 'types', level: 'error', text: 'Again',"
+                 " file: 'src/main.ts', line: 4, col: 5}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, CODE_MARKS), "w 3:3+5|e 4:4+4");
+    prv_close(con);
     DTR_PASS();
 }
 
@@ -12330,6 +12474,7 @@ int main(void)
     DTR_RUN_TEST(test_play_saves_the_code);
     DTR_RUN_TEST(test_console_panel);
     DTR_RUN_TEST(test_problems);
+    DTR_RUN_TEST(test_marks_in_the_code);
     DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_png_sheet_new_colors);
     DTR_RUN_TEST(test_dividers);

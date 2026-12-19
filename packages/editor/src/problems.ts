@@ -11,6 +11,7 @@
 import { st } from './state.js';
 import { TAB_CODE } from './config.js';
 import { openFile } from './buffer.js';
+import { markOf } from './code_marks.js';
 import { consoleEntries, consoleStamp, placeOf } from './console_panel.js';
 import { missingFiles } from './cart_files.js';
 import { fileExists, normalPath } from './fileio.js';
@@ -102,8 +103,13 @@ export function goToPlace(msg: DevMessage): boolean {
     openFile(path);
     if (st.fname !== path) return false;
     if (msg.line) {
-        st.cy = clamp(msg.line - 1, 0, st.buf.length - 1);
-        st.cx = snapCol(st.buf[st.cy], clamp((msg.col ?? 1) - 1, 0, st.buf[st.cy].length));
+        // Where the edits since it was found have put it
+        const mark = markOf(msg);
+        const at = mark
+            ? { line: mark.line, col: mark.col + mark.into }
+            : { line: msg.line - 1, col: (msg.col ?? 1) - 1 };
+        st.cy = clamp(at.line, 0, st.buf.length - 1);
+        st.cx = snapCol(st.buf[st.cy], clamp(at.col, 0, st.buf[st.cy].length));
         st.anchor = null;
         ensureVisible();
         resetBlink();

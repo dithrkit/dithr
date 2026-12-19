@@ -563,6 +563,10 @@ The editor's screen is its shell around the tab shown
   about a change on disk waiting (`hasConflict`) is not replaced in, and
   nor is a line longer than what is searched of one (`LINE_MOST`).
   Mod+G asks for a line in a pop-up (`goto.ts`).
+  The problems of the file shown are marked [in its code](editor-redesign/code-errors.png)
+  (`code_marks.ts`, drawn by `draw.ts`). A build names a place in the file as it
+  was saved: the marks start there and are moved with each edit by `mark_text.ts`,
+  which knows nothing of the editor and is tested by `tests/js/test_mark_text.js`.
 - **The sprite tab** is panes: PALETTE, the tool rail, the CANVAS, SHEET over SPRITE, and
   ANIMATION and PREVIEW along the foot. `sprite_layout.ts` has their rects,
   and what gives way when the panel is dragged up over them: the animation

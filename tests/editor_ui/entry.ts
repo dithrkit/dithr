@@ -21,6 +21,7 @@
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
 
+import { codeMarks } from "../../packages/editor/src/code_marks.js";
 import { UNDO_MAX_SLOTS, openFile, textHash } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import { consoleEntries, consoleFollows } from "../../packages/editor/src/console_panel.js";
@@ -107,6 +108,7 @@ Object.assign(globalThis, {
     game,
     filesPane,
     searchPane,
+    codeMarks,
     codeShell,
     consoleEntries,
     consoleFollows,

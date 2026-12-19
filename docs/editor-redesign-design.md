@@ -118,7 +118,7 @@ First, in this order:
     - The minimap hides when the whole map is in view. _Built._
     - Auto-tile leaves the editor until it is designed again. _Done._
 4. **Errors in the code**: a line under the text, a dot beside the line number,
-   a mark on the small map at the right, and the message in a tip.
+   a mark on the small map at the right, and the message in a tip. _Built._
 
 Then these. Their order is not settled, and is agreed before the next one is
 begun. The ones marked _cart_ change a file format, the game API or how a
