@@ -19,6 +19,8 @@
   game inside. The player runs it and `dithrkit unpack` opens it, like any cart
   file. Share it as a file: many sites and chat programs save pictures again, which
   removes the game, and the player then says so.
+- **Longer names for sounds and patterns**: up to 31 characters, from 12. A name too
+  long for its place is cut, and its tip has all of it.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,

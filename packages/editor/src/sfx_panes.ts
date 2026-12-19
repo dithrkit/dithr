@@ -7,7 +7,7 @@
 import { UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { GAP, paneRow } from './pane_layout.js';
-import { SFX_NAME_MAX, sfxNames, sfxNumber } from './sfx_data.js';
+import { SOUND_NAME_MAX, SOUND_NAME_SHOWN, sfxNames, sfxNumber } from './sfx_data.js';
 import { PIANO_H } from './sfx_layout.js';
 import {
     NUM_NOTES,
@@ -145,7 +145,7 @@ export function drawSfxHead(rect: DithrRect, disabled: boolean): HeadAsk {
         disabled,
     });
     if (number.changed) ask.choose = number.value;
-    kit.label(place(kit.textW('0'.repeat(SFX_NAME_MAX))), sfxNames[st.sfxSel] || 'no name', {
+    kit.label(place(kit.textW('0'.repeat(SOUND_NAME_SHOWN))), sfxNames[st.sfxSel] || 'no name', {
         kind: sfxNames[st.sfxSel] ? 'plain' : 'dim',
     });
     const playing = st.sfxPlaying;
@@ -346,7 +346,7 @@ export function drawSoundPane(
 
     const clash = nameClash('sfx', st.sfxSel);
     const name = kit.textField(NAME_FIELD, row('Name'), sfxNames[st.sfxSel], {
-        max: SFX_NAME_MAX,
+        max: SOUND_NAME_MAX,
         warn: clash ? `also ${sfxNumber(clash.other)}` : undefined,
         tip: clash?.text,
         hint: 'no name',
