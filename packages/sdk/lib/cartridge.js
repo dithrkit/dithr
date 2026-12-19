@@ -1,7 +1,10 @@
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+const { labelFile } = require("./cart-files.js");
 const { LOGO } = require("./logo.js");
-const { encodePng } = require("./png.js");
+const { decodePng, encodePng } = require("./png.js");
 const FONTS = require("./cartridge-font.json");
 
 // The picture a cart is shared in: a slim black game card, with the label's art across
@@ -14,6 +17,9 @@ const SCALE = 2;
 
 // Where the label's art goes: the size of a screen, as a game has by default
 const ART = { x: 10, y: 40, w: 320, h: 180 };
+/** The largest label picture read, as a file in a cart may be */
+const MAX_LABEL_BYTES = 32 * 1024 * 1024;
+
 const TEXT_X = 14;
 const TEXT_WIDTH = WIDTH - 2 * TEXT_X;
 
@@ -165,6 +171,57 @@ function drawPlainArt(canvas, title) {
     }
 }
 
+/**
+ * The author's own art, in the finished picture: as large as fits, with its shape kept
+ * and the card showing beside it. Each pixel gets the colours it covers, in their
+ * shares, so art at a whole-number scale stays exactly as it was drawn.
+ */
+function drawArt(canvas, art) {
+    const w = ART.w * SCALE;
+    const h = ART.h * SCALE;
+    const scale = Math.min(w / art.width, h / art.height);
+    const wide = Math.max(1, Math.round(art.width * scale));
+    const tall = Math.max(1, Math.round(art.height * scale));
+    const left = ART.x * SCALE + Math.floor((w - wide) / 2);
+    const top = ART.y * SCALE + Math.floor((h - tall) / 2);
+    const back = [BODY >>> 24, (BODY >>> 16) & 0xff, (BODY >>> 8) & 0xff];
+    canvas.box(ART.x * SCALE, ART.y * SCALE, w, h, BODY);
+
+    const across = shares(art.width, wide);
+    const down = shares(art.height, tall);
+    for (let y = 0; y < tall; y++) {
+        for (let x = 0; x < wide; x++) {
+            const sum = [0, 0, 0];
+            for (const [row, rowShare] of down[y]) {
+                for (const [col, colShare] of across[x]) {
+                    const at = (row * art.width + col) * 4;
+                    const cover = art.pixels[at + 3] / 255;
+                    for (let i = 0; i < 3; i++) {
+                        const colour = art.pixels[at + i] * cover + back[i] * (1 - cover);
+                        sum[i] += colour * rowShare * colShare;
+                    }
+                }
+            }
+            const [r, g, b] = sum.map((value) => Math.round(value));
+            canvas.set(left + x, top + y, ((r << 24) | (g << 16) | (b << 8) | 0xff) >>> 0);
+        }
+    }
+}
+
+/** For each of `to` places, the places out of `from` that it covers, and its share of each. */
+function shares(from, to) {
+    return Array.from({ length: to }, (_, i) => {
+        const start = (i * from) / to;
+        const end = ((i + 1) * from) / to;
+        const covered = [];
+        for (let place = Math.floor(start); place < end && place < from; place++) {
+            const part = Math.min(end, place + 1) - Math.max(start, place);
+            if (part > 1e-9) covered.push([place, part / (end - start)]);
+        }
+        return covered;
+    });
+}
+
 /** The title, smaller when it is long, and the author. */
 function drawNames(canvas, title, author) {
     const name = drawable(title);
@@ -183,15 +240,39 @@ function drawNames(canvas, title, author) {
  * Draw a cart's cartridge, as a PNG file.
  *
  * @param {{ title?: unknown, author?: unknown }} cart  Its cart.json
+ * @param {{ width: number, height: number, pixels: Buffer } | null} [art]  The label's
+ *     art, as decodePng gives it; one is drawn for a cart without
  * @returns {Buffer}
  */
-function drawCartridge(cart) {
+function drawCartridge(cart, art = null) {
     const canvas = new Canvas(WIDTH, HEIGHT);
     drawBody(canvas);
     drawNames(canvas, cart.title, cart.author);
-    drawPlainArt(canvas, typeof cart.title === "string" ? cart.title : "");
+    if (!art) drawPlainArt(canvas, typeof cart.title === "string" ? cart.title : "");
     const picture = canvas.scaled(SCALE);
+    if (art) drawArt(picture, art);
     return encodePng(picture.width, picture.height, picture.pixels);
 }
 
-module.exports = { drawCartridge, drawable, fitText };
+/**
+ * The label's art that cart.json names, or null when it names none.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {{ label?: unknown }} cart  Its cart.json
+ * @throws {Error} One line naming the file and what is wrong with it
+ */
+function readLabel(cartDir, cart) {
+    const label = labelFile(cartDir, cart);
+    if (label === null) return null;
+    const file = path.resolve(cartDir, label);
+    if (fs.statSync(file).size > MAX_LABEL_BYTES) {
+        throw new Error(`The label picture ${label} is over 32 MiB.`);
+    }
+    try {
+        return decodePng(fs.readFileSync(file));
+    } catch (error) {
+        throw new Error(`Cannot use the label picture ${label}: ${error.message}.`);
+    }
+}
+
+module.exports = { drawCartridge, drawable, fitText, readLabel };

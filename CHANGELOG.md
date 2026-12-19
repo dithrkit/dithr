@@ -19,6 +19,9 @@
   game inside. The player runs it and `dithrkit unpack` opens it, like any cart
   file. Share it as a file: many sites and chat programs save pictures again, which
   removes the game, and the player then says so.
+- **Art for the cartridge.** `label` in `cart.json` names a PNG, best at 320×180
+  pixels, for `dithrkit export --png` to draw on the cartridge. Without one it draws
+  a sunset in colours picked by the title.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,

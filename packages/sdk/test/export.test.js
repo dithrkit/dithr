@@ -9,6 +9,7 @@ const test = require("node:test");
 
 const { readCartFile } = require("../lib/cart-reader.js");
 const { drawCartridge } = require("../lib/cartridge.js");
+const { encodePng } = require("../lib/png.js");
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
 
@@ -83,6 +84,54 @@ test("export --png writes a picture with the same cart in it", (t) => {
     fs.rmSync(path.join(dir, "build"), { recursive: true });
     runExport(dir);
     assert.ok(!fs.existsSync(path.join(dir, "build", "space-game.dithr.png")));
+});
+
+test("export --png puts the picture cart.json names on the label", (t) => {
+    const files = { "main.js": "// plain JavaScript: nothing to build\n" };
+    const art = { width: 320, height: 180, pixels: Buffer.alloc(320 * 180 * 4, 0xcc) };
+    const cart = { title: "Art", code: "main.js", label: "art/label.png" };
+    const dir = makeTsCart(t, {
+        ...files,
+        "cart.json": JSON.stringify(cart),
+        "art/label.png": encodePng(art.width, art.height, art.pixels),
+        "art/fake.png": "GIF89a",
+        "art/label": "a picture with no .png to its name",
+        ".art/label.png": "in a dot folder",
+    });
+    let result = runExport(dir, "--png");
+    assert.equal(result.status, 0, result.stderr);
+    const file = fs.readFileSync(path.join(dir, "build", "art.dithr.png"));
+    const picture = drawCartridge(cart, art);
+    assert.ok(file.subarray(0, picture.length).equals(picture));
+    assert.deepEqual(Object.keys(readCart(dir, "art.dithr.png")), ["cart.json", "main.js"]);
+
+    for (const [label, why] of [
+        ["nowhere.png", /no label picture at nowhere\.png/],
+        ["art/Label.png", /no label picture at art\/Label\.png/],
+        [`${"long".repeat(2000)}.png`, /no label picture/],
+        ["../label.png", /a file in the project/],
+        [path.join(dir, "art", "label.png"), /a path from cart\.json/],
+        [".art/label.png", /dot folder/],
+        ["build/label.png", /build/],
+        ["art/label", /ending in \.png/],
+        ["nul\0.png", /ending in \.png/],
+        ["art/fake.png", /Cannot use the label picture art\/fake\.png: it is not a PNG file/],
+        [7, /ending in \.png/],
+    ]) {
+        fs.rmSync(path.join(dir, "build"), { recursive: true, force: true });
+        fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify({ ...cart, label }));
+        result = runExport(dir, "--png");
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, why);
+        assert.ok(!fs.existsSync(path.join(dir, "build")));
+        // A project that is shared holds it, whole or not; a game never does
+        if (label !== "art/fake.png") {
+            result = runExport(dir, "--cart", "--source");
+            assert.equal(result.status, 1);
+            assert.match(result.stderr, why);
+        }
+        assert.equal(runExport(dir, "--cart").status, 0);
+    }
 });
 
 test("export stops when the build fails, and writes nothing", (t) => {

@@ -9449,6 +9449,29 @@ static void test_files_of_the_cart(void)
     DTR_PASS();
 }
 
+/* The art that cart.json names for the cartridge's picture goes by its path too */
+static void test_label_art_is_a_cart_file(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"label\": \"box.png\"}\n");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(p => p.text).join('|')"),
+                      "The cartridge's art, box.png, is not there: dithrkit export --png fails");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('box.png', 'x')"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "fileOps.askRename('box.png'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('cover.txt')"),
+                      "The name of the cartridge's art ends in .png");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('cover.png')"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"label\": \"cover.png\"") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * What may go wrong around a file that is moved or deleted: nothing is saved
  * to another file than its own, and no edits are lost
@@ -13590,6 +13613,7 @@ int main(void)
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);
     DTR_RUN_TEST(test_files_of_the_cart);
+    DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_cart_json_path);

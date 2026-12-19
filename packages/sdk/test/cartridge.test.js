@@ -6,7 +6,7 @@ const test = require("node:test");
 
 const { drawCartridge, drawable, fitText } = require("../lib/cartridge.js");
 const FONTS = require("../lib/cartridge-font.json");
-const { encodePng, isPng } = require("../lib/png.js");
+const { decodePng, encodePng, isPng } = require("../lib/png.js");
 
 /** A PNG's chunks, after checking each one's CRC */
 function chunks(png) {
@@ -38,13 +38,141 @@ test("encodePng writes few colours as a list of them", () => {
     assert.equal(end.type, "IEND");
 });
 
-test("encodePng writes over 256 colours as they are", () => {
-    const pixels = Buffer.alloc(257 * 4);
-    for (let i = 0; i < 257; i++) pixels.writeUInt32BE(((i << 8) | 0xff) >>> 0, i * 4);
-    const [header, data] = chunks(encodePng(257, 1, pixels));
-    assert.equal(header.data[9], 6);
-    assert.equal(data.type, "IDAT");
-    assert.deepEqual(zlib.inflateSync(data.data).subarray(1), pixels);
+/** A PNG of any kind, from its rows as they are in the file, each with its filter first */
+function png({ width, height, depth = 8, type, rows, colours, alpha, interlace = 0 }) {
+    const chunk = (name, data) => {
+        const out = Buffer.alloc(12 + data.length);
+        out.writeUInt32BE(data.length, 0);
+        out.write(name, 4, "latin1");
+        data.copy(out, 8);
+        out.writeUInt32BE(zlib.crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+        return out;
+    };
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
+    header.set([depth, type, 0, 0, interlace], 8);
+    const packed = zlib.deflateSync(Buffer.from(rows.flat()));
+    return Buffer.concat([
+        Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+        chunk("IHDR", header),
+        chunk("tEXt", Buffer.from("Comment\0anything")),
+        ...(colours ? [chunk("PLTE", Buffer.from(colours))] : []),
+        ...(alpha ? [chunk("tRNS", Buffer.from(alpha))] : []),
+        // Pixels may be split over several chunks
+        chunk("IDAT", packed.subarray(0, 5)),
+        chunk("IDAT", packed.subarray(5)),
+        chunk("IEND", Buffer.alloc(0)),
+    ]);
+}
+
+const hex = (picture) => decodePng(png(picture)).pixels.toString("hex");
+
+test("a picture of over 256 colours reads back as it was written", () => {
+    const pixels = Buffer.alloc(40 * 30 * 4);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = (i * i * 7 + (i >> 5)) & 0xff;
+    const file = encodePng(40, 30, pixels);
+    assert.equal(chunks(file)[0].data[9], 6);
+    assert.deepEqual(decodePng(file), { width: 40, height: 30, pixels });
+});
+
+test("decodePng reads every kind of picture", () => {
+    const one = { width: 2, height: 1 };
+    assert.equal(hex({ ...one, type: 2, rows: [[0, 1, 2, 3, 4, 5, 6]] }), "010203ff040506ff");
+    assert.equal(hex({ ...one, type: 0, rows: [[0, 7, 9]] }), "070707ff090909ff");
+    assert.equal(hex({ ...one, type: 4, rows: [[0, 7, 8, 9, 10]] }), "070707080909090a");
+    // Packed bits, scaled up to 0 to 255
+    assert.equal(hex({ ...one, depth: 1, type: 0, rows: [[0, 0x40]] }), "000000ffffffffff");
+    assert.equal(hex({ ...one, depth: 2, type: 0, rows: [[0, 0x60]] }), "555555ffaaaaaaff");
+    const colours = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const listed = { ...one, type: 3, colours, alpha: [9] };
+    assert.equal(hex({ ...listed, depth: 4, rows: [[0, 0x20]] }), "070809ff01020309");
+    // 16 bits a sample keep the upper 8
+    const deep = [0, 1, 99, 2, 99, 3, 99, 4, 0, 5, 0, 6, 0];
+    assert.equal(hex({ ...one, depth: 16, type: 2, rows: [deep] }), "010203ff040506ff");
+    // One colour named as the clear one
+    const clear = { alpha: [0, 4, 0, 5, 0, 6], rows: [[0, 1, 2, 3, 4, 5, 6]] };
+    assert.equal(hex({ ...one, type: 2, ...clear }), "010203ff04050600");
+    assert.equal(hex({ ...one, type: 0, alpha: [0, 7], rows: [[0, 7, 9]] }), "07070700090909ff");
+});
+
+test("decodePng undoes every filter", () => {
+    const rows = [
+        [1, 10, 5, 5],
+        [2, 1, 1, 1],
+        [3, 5, 5, 5],
+        [4, 1, 1, 1],
+    ];
+    const grey = [...Buffer.from(hex({ width: 3, height: 4, type: 0, rows }), "hex")];
+    assert.deepEqual(
+        grey.filter((_, i) => i % 4 === 0),
+        [10, 15, 20, 11, 16, 21, 10, 18, 24, 11, 19, 25],
+    );
+});
+
+test("decodePng says why it can't read a file", () => {
+    const good = { width: 2, height: 1, type: 0, rows: [[0, 1, 2]] };
+    const refuses = (file, why) => assert.throws(() => decodePng(file), why);
+    refuses(Buffer.from("GIF89a"), /not a PNG/);
+    refuses(png(good).subarray(0, 60), /cut short/);
+    refuses(png({ ...good, interlace: 1 }), /interlaced/);
+    refuses(png({ ...good, width: 5000 }), /5000x1, and the most is 4096x4096/);
+    const broken = png(good);
+    broken[20] ^= 1;
+    refuses(broken, /damaged/);
+    for (const change of [
+        { rows: [[0, 1]] },
+        { rows: [[0, 1, 2, 3]] },
+        { rows: [[5, 1, 2]] },
+        { width: 0 },
+        { depth: 3 },
+        { type: 3 },
+        { type: 3, colours: [1, 2, 3] },
+        { rows: [new Array(100000).fill(0)] },
+    ]) {
+        refuses(png({ ...good, ...change }), /damaged/);
+    }
+});
+
+/** A colour of a picture, as hex digits */
+const pixel = ({ width, pixels }, x, y) =>
+    pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4).toString("hex");
+
+/** Art of one colour a half, side by side */
+function halves(width, height) {
+    const pixels = Buffer.alloc(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+        pixels.writeUInt32BE(i % width < width / 2 ? 0xff0000ff : 0x0000ffff, i * 4);
+    }
+    return { width, height, pixels };
+}
+
+test("a cart's own art fills the label, or fits in it whole", () => {
+    const body = "14151dff";
+    // The label's corners in the picture: (20, 80) and (659, 439)
+    for (const [w, h] of [
+        [320, 180],
+        [640, 360],
+        [160, 90],
+        [1280, 720],
+    ]) {
+        const drawn = decodePng(drawCartridge({ title: "Game" }, halves(w, h)));
+        assert.equal(pixel(drawn, 20, 80), "ff0000ff");
+        assert.equal(pixel(drawn, 339, 439), "ff0000ff");
+        assert.equal(pixel(drawn, 340, 80), "0000ffff");
+        assert.equal(pixel(drawn, 659, 439), "0000ffff");
+    }
+    // A square: 360 pixels wide in the middle, and the card beside it
+    const square = decodePng(drawCartridge({ title: "Game" }, halves(50, 50)));
+    assert.equal(pixel(square, 159, 200), body);
+    assert.equal(pixel(square, 160, 200), "ff0000ff");
+    assert.equal(pixel(square, 519, 200), "0000ffff");
+    assert.equal(pixel(square, 520, 200), body);
+    // Clear art shows the card, and any size at all is drawn
+    const clear = { width: 1, height: 1, pixels: Buffer.alloc(4) };
+    assert.equal(pixel(decodePng(drawCartridge({}, clear)), 340, 260), body);
+    drawCartridge({}, halves(4096, 1));
+    drawCartridge({}, halves(1, 4096));
 });
 
 test("a cartridge is one picture whatever the cart's title and author are", () => {
