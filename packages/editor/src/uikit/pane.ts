@@ -169,6 +169,16 @@ export interface EmptyOpts extends ButtonOpts {
     button?: string;
     /** `error` for what went wrong, `good` for nothing left to fix. */
     tone?: 'plain' | 'error' | 'good';
+    /** Draw a box behind it: it lies over something that is drawn. */
+    backed?: boolean;
+}
+
+/** The lines drawn by emptyState in the last frame that had one, for tests. */
+let drawn: { frame: number; texts: string[] } = { frame: -1, texts: [] };
+
+/** What the panes with nothing to show said in the frame before, for tests. */
+export function emptyShown(): string[] {
+    return sys.frame() - drawn.frame <= 1 ? drawn.texts : [];
 }
 
 /**
@@ -196,6 +206,21 @@ export function emptyState(
     let left = rect.x + ((rect.w - textW(shown) - tick) >> 1);
     let pressed = false;
 
+    if (drawn.frame !== sys.frame()) drawn = { frame: sys.frame(), texts: [] };
+    drawn.texts.push(text);
+    if (opts.backed) {
+        const lines = [textW(shown) + tick, ...detail.slice(0, 2).map(textW)];
+        const wide = Math.max(...lines) + 2 * size.inner + 2 * size.gap;
+        fill(
+            {
+                x: rect.x + ((rect.w - wide) >> 1),
+                y: top - size.inner,
+                w: wide,
+                h: tall + 2 * size.inner,
+            },
+            theme.panel,
+        );
+    }
     if (tick) {
         gfx.line(left, top + 4, left + 2, top + 6, col);
         gfx.line(left + 2, top + 6, left + 6, top + 2, col);

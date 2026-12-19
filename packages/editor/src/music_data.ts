@@ -22,6 +22,7 @@ import type { Pattern, Song } from './music_song.js';
 import { files } from './project.js';
 import { NUM_SFX } from './sfx_data.js';
 import { st } from './state.js';
+import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
 /** The longest name a pattern can be given here, in characters. */
@@ -159,8 +160,9 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
         all.push(entry);
     });
     const ok = writeText(path, JSON.stringify(all));
-    if (ok && path === files.music) st.musDirty = false;
-    if (!quiet || !ok) status(ok ? 'Music saved' : 'Music save failed');
+    if (path === files.music) st.musDirty = !ok;
+    saveEnded(path, ok);
+    if (!quiet && ok) status('Music saved');
     return ok;
 }
 

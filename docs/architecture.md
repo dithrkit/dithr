@@ -381,6 +381,7 @@ reference.
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use              |
 | `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                     |
 | `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                   |
+| `dev.saveError()`                    | Why the last write of a file failed, asked right after it did                                       |
 
 ### The editor's screen follows the window
 
@@ -494,6 +495,22 @@ The editor's screen is its shell around the tab shown
   link to the place its stack names first, RESTART, and SHOW CONSOLE). The
   tab's label carries a green mark while the game plays and a red one for the
   last two.
+- **A tab with nothing to show** says so with `kit.emptyState`: a line, and at
+  most the one button that mends it. They are
+  [no file open](editor-redesign/empty-code.png),
+  [no match](editor-redesign/empty-search.png),
+  [no map](editor-redesign/empty-map.png),
+  [an empty sound](editor-redesign/empty-sfx.png) and
+  [a song with no sounds](editor-redesign/empty-music.png). With no file open
+  the code's keys do nothing, and with no map `map.width()` is 0 and the map
+  tab's keys do nothing. The first map made is in the slot its file is listed
+  at in `cart.json`, as every map is: a change on disk is loaded into that slot.
+- **A save that failed** ([picture](editor-redesign/save-failed.png)) is kept in
+  `save_fail.ts` with the reason (`dev.saveError`), and `hint.ts` draws it on
+  every tab's status bar with TRY AGAIN. Every save of a project file tells it
+  how it went (`saveEnded`). It is forgotten once the file is saved or has no
+  edits left (`watchFailed` in `save.ts`); what could not be saved counts as
+  edited, so that it is kept and tried again.
 - **The code tab** (`layout.ts`'s `codeShell`) is a left column, then the
   open files' tabs over the code. The column (`side.ts`) is two panes with
   one head, FILES and SEARCH as tabs in it (`st.sideTab`); it is as wide as

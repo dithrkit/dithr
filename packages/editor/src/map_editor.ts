@@ -18,7 +18,7 @@ import {
     UI_DARK_GREY,
     textMid,
 } from './config.js';
-import { readText, writeText } from './fileio.js';
+import { fileThere, readText, writeText } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
@@ -35,6 +35,7 @@ import {
     newMapName,
     renameMap,
     showMap,
+    showLoaded,
 } from './map_files.js';
 import {
     applyMapOp,
@@ -138,7 +139,8 @@ import { st } from './state.js';
 import { record, redo, undo } from './stroke_history.js';
 import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
-import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
+import { saveEnded } from './save_fail.js';
+import { clearUnloaded, isUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
 /** The tools, in the order of their numbers. */
 const MAP_TOOLS: Omit<RailButton, 'on'>[] = [
@@ -488,11 +490,10 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     // The map in memory is not that file, or only part of it: saving would drop the rest
     if (refuseSave(target)) return false;
     const ok = writeText(target, JSON.stringify(data));
-    if (!quiet || !ok) status(ok ? 'Map saved' : 'Map save failed');
-    if (ok && target === own) {
-        st.mapDirty = false;
-        setLevelFile(data.name, target);
-    }
+    saveEnded(target, ok);
+    if (!quiet && ok) status('Map saved');
+    if (target === own) st.mapDirty = !ok;
+    if (ok && target === own) setLevelFile(data.name, target);
     return ok;
 }
 
@@ -503,6 +504,11 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
 export function loadMapFromDisk() {
     clearUnloaded(files.map);
     const json = readText(files.map);
+    if (json === undefined && fileThere(files.map)) {
+        markUnloaded(files.map);
+        status(`Could not read ${files.map}: the editor will not save over it`, 8);
+        return;
+    }
     if (!json || json.trim() === '') return;
     let data;
     try {
@@ -746,11 +752,8 @@ export function updateMapEditor() {
 
     busy = kit.typing() || menuOpen;
 
-    // ── Auto-create map if none exists ──
-    if (map.width() === 0 || map.height() === 0) {
-        map.create(NEW_MAP_SIZE, NEW_MAP_SIZE, 'default');
-        return;
-    }
+    // With no map there is only a button, pressed where it is drawn
+    if (map.width() === 0 && !showLoaded()) return;
 
     // ── The sheet view (Tab): the sheet alone; a tile or stamp chosen there closes it ──
     if (tapped(key.TAB) && !ctrl) {
@@ -1226,12 +1229,38 @@ function drawFooter(footer: DithrRect): void {
     drawStatus(footer);
 }
 
+/** Draw the tab of a project that has no map, or none that could be loaded. */
+function drawNoMap(covered: boolean): void {
+    const body = bodyRect();
+    const broken = files.maps.find(isUnloaded);
+    const none = kit.emptyState(
+        'mapNone',
+        body,
+        broken ? `${broken} could not be loaded` : 'This project has no map',
+        {
+            tone: broken ? 'error' : 'plain',
+            detail: broken ? 'Mend the file, or make another map.' : '',
+            button: '+ NEW',
+            name: 'New map',
+            tip: 'Add a map to the project',
+            disabled: covered,
+        },
+    );
+    const { footer } = mapShell();
+    fillRect(footer, FOOTBG);
+    drawStatus(footer);
+    if (none.pressed) askNewMap();
+}
+
 /**
  * Draw the map tab. `covered` is true while something lies over it: its
  * controls are then drawn and take no press.
  */
 export function drawMapEditor(covered: boolean): void {
-    if (map.width() === 0 || map.height() === 0) return;
+    if (map.width() === 0) {
+        drawNoMap(covered);
+        return;
+    }
 
     const count = map.layers().length;
     if (sheetViewOpen()) {

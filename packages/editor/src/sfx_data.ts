@@ -14,6 +14,7 @@ import { files } from './project.js';
 import { SPEED_DEFAULT, SPEED_MAX, cloneSfx, emptySfx, lastNote, sameSfx } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { st } from './state.js';
+import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
 /** How many sounds a project has. */
@@ -238,8 +239,9 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
         all.push(entry);
     }
     const ok = writeText(path, JSON.stringify(all));
-    if (ok && path === files.sfx) st.sfxDirty = false;
-    if (!quiet || !ok) status(ok ? 'SFX saved' : 'SFX save failed');
+    if (path === files.sfx) st.sfxDirty = !ok;
+    saveEnded(path, ok);
+    if (!quiet && ok) status('SFX saved');
     return ok;
 }
 

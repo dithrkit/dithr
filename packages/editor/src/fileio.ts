@@ -58,18 +58,37 @@ export function makeFoldersFor(path: string): boolean {
     return made;
 }
 
-/** Write a project file; false if it could not be written or the path is not allowed. */
-export function writeText(path: string, text: string): boolean {
-    const write = (): boolean => {
+/** Why the last write that failed did. */
+let whyNot = '';
+
+/** Why the last write that failed did, in a few words. */
+export function writeError(): string {
+    return whyNot;
+}
+
+/**
+ * Write a project file with `write`, which says whether it could, making the
+ * folders it is to be in if need be. False if it could not be written.
+ */
+export function writeWith(path: string, write: () => boolean): boolean {
+    const tried = (): boolean => {
         try {
-            return sys.writeFile(path, text);
+            if (write()) return true;
         } catch {
+            whyNot = 'that path is not allowed';
             return false;
         }
+        whyNot = typeof dev === 'undefined' ? '' : dev.saveError();
+        return false;
     };
 
     countWrite(path);
-    return write() || (makeFoldersFor(path) && write());
+    return tried() || (makeFoldersFor(path) && tried());
+}
+
+/** Write a project file; false if it could not be written or the path is not allowed. */
+export function writeText(path: string, text: string): boolean {
+    return writeWith(path, () => sys.writeFile(path, text));
 }
 
 /** Remove a project file; false if there was none or the path is not allowed. */
@@ -98,6 +117,17 @@ export function listFolder(dir: string): { files: string[]; dirs: string[] } {
     } catch {
         return { files: [], dirs: [] };
     }
+}
+
+/** Whether a project file is there, one that cannot be read too. */
+export function fileThere(path: string): boolean {
+    if (fileExists(path)) return true;
+    const own = normalPath(path);
+    const at = own.lastIndexOf('/');
+    const called = sameName(own.slice(at + 1));
+    return listFolder(own.slice(0, Math.max(at, 0))).files.some(
+        (name) => sameName(name) === called,
+    );
 }
 
 /** A path as one name, however it is spelled: a disk may not tell `A` from `a`. */

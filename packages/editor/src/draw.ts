@@ -37,11 +37,11 @@ import {
     SEPC,
     textMid,
 } from './config.js';
-import { clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
+import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
-import { drawFilesPane } from './files_pane.js';
+import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
 import { tourOpen } from './help_tour.js';
@@ -92,10 +92,29 @@ export function drawFileTabs() {
     else if (picked.changed) switchToFile(picked.value);
 }
 
+/** Draw the code's place while no file is open. */
+function drawNoFile(edit: DithrRect, footer: DithrRect): void {
+    const disabled = (questionOpen() || st.helpOverlay) && !tourOpen();
+    const show = kit.emptyState('codeNone', edit, 'No file is open', {
+        button: 'SHOW FILES',
+        key: `${MOD_NAME}+O`,
+        does: 'Go to the files',
+        tip: 'Show the files, and give them the keys',
+        disabled,
+    });
+    if (show.pressed) focusFiles();
+    fillRect(footer, FOOTBG);
+    drawStatus(footer);
+}
+
 // ─── Editor drawing ──────────────────────────────────────────────────────────
 
 export function drawEditor() {
     const { edit, gutter, text, minimap, scrollbar, footer } = codeShell();
+    if (st.openFiles.length === 0) {
+        drawNoFile(edit, footer);
+        return;
+    }
     const editY = edit.y;
     const footY = footer.y;
     const gutterPx = text.x;

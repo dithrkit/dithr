@@ -188,6 +188,19 @@
       step through them from any tab. The status bar counts them beside the
       PANEL button; a click on the counts opens the panel on PROBLEMS, or
       shuts it when that is the page it shows.
+    - **A save that fails stays in view.** The status bar of every tab says
+      which file could not be saved and why, with TRY AGAIN, until it is saved.
+      It was a message that went away by itself, with no reason.
+    - **A tab with nothing to show says so**, with the button that mends it:
+      no file open (SHOW FILES), no match (TURN MATCH CASE OFF, where that is
+      why), and no map (`+ NEW`). An empty sound and a song with no sounds say
+      how to begin.
+    - A project with no map has none until you make one. The editor made an
+      empty one when the Map tab was opened. The first one made is `map.json`,
+      or the file that `cart.json` names.
+    - A map file that changes on disk to have the name of another map is not
+      loaded, and the editor says why. One of the two could be saved over the
+      other's file.
     - A console line that names a place now ends in it, as a link that opens
       the file there, in place of starting with it.
     - **The top bar** has the six tabs, UNDO and REDO, SAVE for the tab shown

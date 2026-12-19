@@ -135,6 +135,9 @@ var key = {
     },
 };
 
+/** How many frames were drawn. */
+var frames = 0;
+
 var sys = {
     width: function () {
         return 960;
@@ -147,6 +150,9 @@ var sys = {
     },
     clipboardSet: function (text) {
         board = text;
+    },
+    frame: function () {
+        return frames;
     },
 };
 
@@ -276,6 +282,7 @@ function frame(scene) {
     wheelTaken = false;
     typed = null;
     drawn = [];
+    frames++;
     kit.begin();
     asked = {};
     out = scene();
@@ -1783,6 +1790,26 @@ function fillIndex(x, y, col) {
         2,
     );
     assertEq(printed(), "No problems");
+    // What it said last is told until a frame has none
+    assertEq(kit.emptyShown().join(), "No problems");
+    frame(function () {});
+    frame(function () {});
+    assertEq(kit.emptyShown().length, 0);
+    // Over something that is drawn it has a box of its own, as wide as its longest line
+    var over = function (backed) {
+        frame(function () {
+            kit.emptyState("e", ui.rect(0, 0, 300, 100), "Empty", {
+                detail: "Drag here",
+                backed: backed,
+            });
+        });
+        return [fillAt(150, 50), fillAt(10, 50)];
+    };
+    var bare = over(false);
+    var boxed = over(true);
+    assert(bare[0] !== T.panel);
+    assertEq(boxed[0], T.panel);
+    assertEq(boxed[1], bare[1]);
 })();
 
 // ─── Pop-up and question ─────────────────────────────────────────────────────

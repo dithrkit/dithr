@@ -9,7 +9,7 @@ import { TAB_CODE, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js'
 import type { TourStep } from './editui/tour.js';
 import { gameShell } from './game.js';
 import { IS_MAC, MOD_NAME } from './helpers.js';
-import { codeShell, panelRect, statusEnd } from './layout.js';
+import { bodyRect, codeShell, panelRect, statusEnd } from './layout.js';
 import { isObjectLayer } from './map_history.js';
 import { mapShell } from './map_layout.js';
 import { musShell } from './music_layout.js';
@@ -186,6 +186,16 @@ function spriteCards(): TourStep[] {
 }
 
 function mapCards(): TourStep[] {
+    if (map.width() === 0) {
+        return [
+            {
+                title: 'MAP',
+                rect: bodyRect(),
+                text: 'A map is a grid of tiles from your sheet, in layers, and what your levels are made of. This project has none. + NEW asks for its name and its size, and then the tab has the tools to draw it with.',
+                keys: [],
+            },
+        ];
+    }
     const shell = mapShell();
     const objects = isObjectLayer(st.mapLayer);
     const { mapsPane, layersPane, sideShut, view, miniPane, sheetPane, tilePane } = shell;

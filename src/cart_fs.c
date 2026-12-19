@@ -351,6 +351,71 @@ static uint32_t prv_temp_suffix(void)
 }
 
 /**
+ * \brief           Set SDL's error to what failed, then ": " and why, for the editor to show
+ *
+ * Call it right after what failed, before the system's own error is replaced.
+ */
+static void prv_set_save_error(const char *what)
+{
+    const char *why;
+
+#if defined(_WIN32)
+    const DWORD code = GetLastError();
+
+    switch (code) {
+        case ERROR_ACCESS_DENIED:
+            why = "no permission to write there";
+            break;
+        case ERROR_SHARING_VIOLATION:
+        case ERROR_LOCK_VIOLATION:
+            why = "another program has it open";
+            break;
+        case ERROR_DISK_FULL:
+        case ERROR_HANDLE_DISK_FULL:
+            why = "the disk is full";
+            break;
+        case ERROR_WRITE_PROTECT:
+            why = "the disk is read-only";
+            break;
+        case ERROR_PATH_NOT_FOUND:
+            why = "its folder is not there";
+            break;
+        default:
+            why = NULL;
+            break;
+    }
+#else
+    const int code = errno;
+
+    switch (code) {
+        case EACCES:
+        case EPERM:
+            why = "no permission to write there";
+            break;
+        case ENOSPC:
+        case EDQUOT:
+            why = "the disk is full";
+            break;
+        case EROFS:
+            why = "the disk is read-only";
+            break;
+        case ENOENT:
+        case ENOTDIR:
+            why = "its folder is not there";
+            break;
+        default:
+            why = NULL;
+            break;
+    }
+#endif
+    if (why != NULL) {
+        SDL_SetError("%s: %s", what, why);
+    } else {
+        SDL_SetError("%s: system error %d", what, (int)code);
+    }
+}
+
+/**
  * \brief           Create a new file, never following a link nor opening an existing file
  * \param[out]      exists: Whether it failed because something is at the path
  * \return          An open handle, as a pointer-sized value, or -1
@@ -390,7 +455,7 @@ static bool prv_write_all(HANDLE file, const void *data, size_t size)
         DWORD written = 0;
 
         if (!WriteFile(file, bytes, chunk, &written, NULL) || written == 0) {
-            SDL_SetError("Couldn't write the file");
+            prv_set_save_error("Couldn't write the file");
             return false;
         }
         bytes += written;
@@ -417,7 +482,7 @@ static bool prv_write_all(int fd, const void *data, size_t size)
             continue;
         }
         if (written <= 0) {
-            SDL_SetError("Couldn't write the file");
+            prv_set_save_error("Couldn't write the file");
             return false;
         }
         bytes += written;
@@ -464,7 +529,7 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
         }
 #endif
         if (!exists) {
-            SDL_SetError("Couldn't create the temporary file for %s", path);
+            prv_set_save_error("Couldn't create the temporary file");
             SDL_free(temp);
             return false;
         }
@@ -476,7 +541,11 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
         return false;
     }
     ok = prv_write_all(file, data, size);
-    ok = CloseHandle(file) && ok;
+    // A network drive may only say now that the disk is full
+    if (!CloseHandle(file) && ok) {
+        prv_set_save_error("Couldn't write the file");
+        ok = false;
+    }
 #else
     if (fd < 0) {
         SDL_SetError("Couldn't create a temporary file for %s", path);
@@ -489,7 +558,11 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
         (void)fchmod(fd, old.st_mode & 0777);
     }
     ok = prv_write_all(fd, data, size);
-    ok = close(fd) == 0 && ok;
+    // A network drive may only say now that the disk is full
+    if (close(fd) != 0 && ok) {
+        prv_set_save_error("Couldn't write the file");
+        ok = false;
+    }
 #endif
     ok = ok && SDL_RenamePath(temp, path);
     if (!ok) {
