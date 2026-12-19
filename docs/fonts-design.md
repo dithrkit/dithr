@@ -35,7 +35,8 @@ in git.
     "name": "talk",
     "height": 13,
     "gap": 2,
-    "lines": { "capitals": 2, "small": 4, "baseline": 11 },
+    "baseline": 11,
+    "lines": { "capitals": 2, "small": 4 },
     "italic": { "right": 4, "left": 8 },
     "letters": {
         " ": { "width": 3, "rows": "00 00 00 00 00 00 00 00 00 00 00 00 00" },
@@ -48,16 +49,17 @@ in git.
 }
 ```
 
-| Field     | Needed | What it is                                                                           |
-| --------- | ------ | ------------------------------------------------------------------------------------ |
-| `name`    | Yes    | What `gfx.font` calls it                                                             |
-| `height`  | Yes    | Rows in each letter, 1 to 32. It is the line height too                              |
-| `gap`     | No     | Empty pixels after each letter, 0 to 16. The default is 1                            |
-| `width`   | No     | Makes the font **mono**: every letter has this width, 1 to 32                        |
-| `letters` | Yes    | The regular letters, by character                                                    |
-| `bold`    | No     | The bold letters, drawn by hand, in the same form                                    |
-| `italic`  | No     | Slants the letters: rows above `right` move a pixel right, rows from `left` on, left |
-| `lines`   | No     | Where the editor draws its guides. The engine does nothing with them                 |
+| Field      | Needed | What it is                                                                                                                                                                  |
+| ---------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | Yes    | What `gfx.font` calls it                                                                                                                                                    |
+| `height`   | Yes    | Rows in each letter, 1 to 32. It is the line height too                                                                                                                     |
+| `baseline` | No     | The row that letters stand on, counted from the top. Letters of `mavee` that fill in for missing ones are lined up by it. The default leaves a sixth of the height below it |
+| `gap`      | No     | Empty pixels after each letter, 0 to 16. The default is 1                                                                                                                   |
+| `width`    | No     | Makes the font **mono**: every letter has this width, 1 to 32                                                                                                               |
+| `letters`  | Yes    | The regular letters, by character                                                                                                                                           |
+| `bold`     | No     | The bold letters, drawn by hand, in the same form                                                                                                                           |
+| `italic`   | No     | Slants the letters: rows above `right` move a pixel right, rows from `left` on, left                                                                                        |
+| `lines`    | No     | Where the editor draws its guides. The engine does nothing with them                                                                                                        |
 
 - **A letter's `rows`** have one hex number for each row, from the top, with two
   digits for every 8 pixels of width. The first bit is the leftmost pixel. These
@@ -68,7 +70,9 @@ in git.
 - **Italic is not drawn**, as in dithr's own fonts. The file only says where the
   slant starts.
 - **A font has one size.** A larger one is another font, `title`, or the `scale`
-  of `gfx.print`. dithr's five sizes are five sets of letters too.
+  of `gfx.print`. dithr's own sizes are drawn one by one too, each in a file of
+  its own, but share a name: `mavee` is four sizes. A cart's fonts could be
+  grouped like that later, as `gfx.font("lg", "talk")` is free for it.
 - **The characters** are the 95 printable ASCII ones, as in dithr's own fonts.
   Letters are kept by character, so accents can come later without a new format.
   A character the engine does not know is skipped, and the editor keeps it.
@@ -95,10 +99,20 @@ of `ui` use the font that is set, so they need no new arguments.
   as with dithr's own fonts.
 - **Names that are taken:** `xs`, `sm`, `md`, `lg`, `xl`, `mavee` and
   `mavee mono`. A font with one of them is not loaded.
-- **A letter that is not drawn:** a small letter uses its capital, as many pixel
-  fonts have only those. Any other leaves a space. In bold, the regular letter is
-  used before either.
-- **A font without a space** gets one a third as wide as the font is high.
+- **A letter that is not drawn** is the first of these that there is:
+    1. In bold, the regular letter.
+    2. For a small letter, its capital: many pixel fonts have only those.
+    3. The letter of `mavee`, in the largest size that fits the font's height, on
+       the same baseline. In a mono font it is `mavee mono`, in the largest size
+       that fits the width too. A font lower than `sm` gets `xs`.
+    4. A space, in a font too small for `xs`.
+
+    So text can always be read, and it shows which letters are still to be drawn.
+    The letters are filled in when the font is loaded, so drawing text is no slower
+    for it. A font without a space gets the one of `mavee` in the same way.
+
+- **The corgi stays in dithr's own fonts.** Character 127 is not one of the 95, so
+  a font can't have it, a copy of `mavee` leaves it out, and it is never filled in.
 - **After a code or asset reload** the font that is set stays set. If it is gone,
   text goes back to `xs`.
 
@@ -142,8 +156,8 @@ Each step is a pull request.
 2. **The FONT tab**, before SPRITES: the list of fonts, the canvas with the
    letter's neighbours and an edge that is dragged to set the width, the grid of
    letters, VARIABLE or MONO, bold, the slant, and a line to try the font on.
-3. **Starting from a copy** of one of dithr's fonts, with the width, bold and
-   slant it has, and the tab's part of the help tour.
+3. **Starting from a copy** of one of dithr's fonts, with the widths, bold and
+   slant it has, and without the corgi, and the tab's part of the help tour.
 
 Putting the tab first moves SPRITES to `Ctrl+3` and each tab after it by one.
 
