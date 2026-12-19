@@ -9684,6 +9684,43 @@ static void test_files_of_the_cart(void)
     DTR_PASS();
 }
 
+/* A screen that the game would not get is a problem, at the side that is wrong */
+static void test_screen_size_is_a_problem(void)
+{
+    static const char list[] = "problems.problems().filter(p => p.file === 'cart.json')"
+                               ".map(p => [p.level, p.line, p.col, p.text].join(':')).join('|')";
+    dtr_console_t    *con;
+
+    prv_write_project("{\"display\": {\n\"width\": 1280,\n\"height\": 720}}\n");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, list),
+                      "error:2:10:The game's screen can't be 1280x720: it can be 64x64 to 640x480, "
+                      "either way up. The game plays at 320x180");
+    // The side that is too long is the one gone to, and the other has its default
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "fileio.writeText('cart.json', '{\"display\":\\n {\"height\": 641}}')"),
+        "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, list),
+                      "error:2:13:The game's screen can't be 320x641: it can be 64x64 to 640x480, "
+                      "either way up. The game plays at 320x180");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "fileio.writeText('cart.json', '{\"display\": {\"width\": 480, \"height\": 640}}')"),
+        "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, list), "");
+    // One that is no number at all is the default, as in the game
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "fileio.writeText('cart.json', "
+                             "'{\"display\": {\"width\": {\"valueOf\": 1, \"toString\": 1}}}')"),
+                      "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, list), "");
+    prv_close(con);
+    DTR_PASS();
+}
+
 /* The art that cart.json names for the cartridge's picture goes by its path too */
 static void test_label_art_is_a_cart_file(void)
 {
@@ -14113,7 +14150,7 @@ static void test_set_label(void)
 
     // A screen larger than a label is made smaller, in its own shape
     prv_write_project("{\"code\": \"dist/main.js\", \"display\": "
-                      "{\"width\": 1000, \"height\": 720}}\n");
+                      "{\"width\": 640, \"height\": 480}}\n");
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
     prv_save("dist/main.js", game_js);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -14122,9 +14159,9 @@ static void test_set_label(void)
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "dev.savePicture('label.png')"), "true");
-    DTR_ASSERT(prv_picture_pixel("label.png", 248, 359, size) == one);
-    DTR_ASSERT(prv_picture_pixel("label.png", 251, 0, size) == two);
-    DTR_ASSERT_EQ_INT(size[0], 500);
+    DTR_ASSERT(prv_picture_pixel("label.png", 238, 359, size) == one);
+    DTR_ASSERT(prv_picture_pixel("label.png", 241, 0, size) == two);
+    DTR_ASSERT_EQ_INT(size[0], 480);
     DTR_ASSERT_EQ_INT(size[1], 360);
     dtr_host_destroy(host);
 
@@ -15169,6 +15206,7 @@ int main(void)
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);
     DTR_RUN_TEST(test_files_of_the_cart);
+    DTR_RUN_TEST(test_screen_size_is_a_problem);
     DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_missing_files_are_problems);

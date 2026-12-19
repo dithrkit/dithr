@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { getBinaryPath } = require("../binary.js");
+const { checkScreen, readCartJson } = require("../cart-files.js");
 const { childExitCode } = require("../child-process.js");
 const { detectBuild, buildSync } = require("../build-helper.js");
 
@@ -50,13 +51,12 @@ if (!fs.existsSync(cartJson)) {
 
 // Auto-build TypeScript projects
 let needsBuild = false;
-if (!skipBuild) {
-    try {
-        needsBuild = detectBuild(path.resolve(cartDir)) !== null;
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
+try {
+    checkScreen(readCartJson(path.resolve(cartDir)));
+    if (!skipBuild) needsBuild = detectBuild(path.resolve(cartDir)) !== null;
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
 }
 if (needsBuild) {
     console.log("Building TypeScript...");

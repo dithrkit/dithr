@@ -543,6 +543,7 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
     cart->display.scale_mode    = bundle->display.scale_mode;
     cart->display.fullscreen    = bundle->display.fullscreen;
     cart->display.pause_key     = bundle->display.pause_key;
+    cart->display.is_editor     = true;
     SDL_snprintf(cart->display.window_title,
                  sizeof(cart->display.window_title),
                  "%s - dithr editor",
