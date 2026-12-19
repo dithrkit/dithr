@@ -206,7 +206,8 @@ originals. This one rule gives both behaviours people expect:
       10×20 (`xl`). The roadmap's draft sizes were 5×7, 7×11, 8×15 and 10×19.
     - The existing form of `gfx.font()` that reads a custom font from the sprite
       sheet stays.
-    - A second argument is reserved for font families later.
+    - A second argument is reserved for font families, which are now planned:
+      see "Fonts" in `docs/editor-redesign-design.md`.
 - **Performance.** The cost of the larger editor screen buffer is measured.
 
 #### Editor settings
@@ -351,9 +352,14 @@ out.
   not pop the game out into a second window.
 - **A particle editor.** It needs a particle asset file, a way to spawn a saved
   effect by name, and sprite particles, which the particle system does not have.
-- **More fonts.** Additional font families, font files as cart assets and
-  variable-width fonts. TrueType fonts are not planned, because smooth edges do
-  not fit a fixed colour palette.
+- **Fonts as cart files, and a FONT tab** to make them in. They come after
+  dithr's own font family and variable width, which are planned: see "Fonts" in
+  `docs/editor-redesign-design.md`. TrueType fonts are not planned, because
+  smooth edges do not fit a fixed colour palette.
+- **A fixed scale for expand mode.** The cart chooses how many physical pixels
+  a game pixel takes, and a larger window shows more of the game. Today the
+  scale grows with the window, and the screen grows to at most twice the cart's
+  size on each side. It would suit interfaces laid out with `ui.layout`.
 - **PNG cartridge images.** A cart stored inside a picture of its label.
 - **A standalone app** that needs no Node. It requires stripping TypeScript
   types and bundling inside the engine.
