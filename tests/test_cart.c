@@ -465,6 +465,62 @@ static void test_cart_validate_clamp_height(void)
 }
 
 // ------------------------------------------------------------------
+// Validate — the largest screen, either way up
+// ------------------------------------------------------------------
+
+static void prv_expect_screen(int32_t width, int32_t height, bool is_editor, bool allowed)
+{
+    dtr_cart_t *cart;
+
+    cart                    = dtr_cart_create();
+    cart->display.width     = width;
+    cart->display.height    = height;
+    cart->display.is_editor = is_editor;
+    DTR_ASSERT(dtr_cart_validate(cart) == allowed);
+    // One that is not allowed is replaced whole
+    DTR_ASSERT_EQ_INT(cart->display.width, allowed ? width : CONSOLE_FB_WIDTH);
+    DTR_ASSERT_EQ_INT(cart->display.height, allowed ? height : CONSOLE_FB_HEIGHT);
+    dtr_cart_destroy(cart);
+}
+
+static void test_cart_validate_screen_size(void)
+{
+    prv_expect_screen(640, 480, false, true);
+    prv_expect_screen(480, 640, false, true);
+    prv_expect_screen(360, 640, false, true);
+    prv_expect_screen(64, 64, false, true);
+    prv_expect_screen(641, 480, false, false);
+    prv_expect_screen(640, 481, false, false);
+    prv_expect_screen(481, 640, false, false);
+    prv_expect_screen(480, 641, false, false);
+    prv_expect_screen(600, 600, false, false);
+    prv_expect_screen(1280, 200, false, false);
+    prv_expect_screen(63, 200, false, false);
+    prv_expect_screen(200, 63, false, false);
+    // The editor has a limit of its own
+    prv_expect_screen(960, 500, false, false);
+    prv_expect_screen(960, 500, true, true);
+    prv_expect_screen(1921, 500, true, false);
+    DTR_PASS();
+}
+
+static void test_cart_json_is_never_the_editor(void)
+{
+    dtr_cart_t *cart;
+    const char *json = "{\"display\": {\"width\": 960, \"height\": 500, \"is_editor\": true, "
+                       "\"isEditor\": true}}";
+
+    cart = dtr_cart_create();
+    prv_setup();
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, strlen(json)));
+    DTR_ASSERT(!dtr_cart_validate(cart));
+    DTR_ASSERT_EQ_INT(cart->display.width, CONSOLE_FB_WIDTH);
+    prv_teardown();
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Parse timing overrides
 // ------------------------------------------------------------------
 
@@ -576,7 +632,7 @@ static void test_cart_validate_window_size(void)
 
     // A size derived from the aspect ratio stays within the limit too
     cart->display.width         = 64;
-    cart->display.height        = 1080;
+    cart->display.height        = 640;
     cart->display.window_width  = CONSOLE_MAX_WINDOW_SIZE;
     cart->display.window_height = 0;
     dtr_cart_validate(cart);
@@ -1540,6 +1596,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_kv_max_keys);
     DTR_RUN_TEST(test_cart_persist_limits);
     DTR_RUN_TEST(test_cart_validate_clamp_height);
+    DTR_RUN_TEST(test_cart_validate_screen_size);
+    DTR_RUN_TEST(test_cart_json_is_never_the_editor);
     DTR_RUN_TEST(test_cart_parse_timing);
     DTR_RUN_TEST(test_cart_parse_audio);
     DTR_RUN_TEST(test_cart_parse_palette);

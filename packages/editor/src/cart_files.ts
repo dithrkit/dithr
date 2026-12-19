@@ -169,6 +169,51 @@ function lostStart(text: string): DevMessage[] {
     ];
 }
 
+// The engine's limits (CONSOLE_FB_* in src/console_defs.h)
+const SCREEN = { width: 320, height: 180 };
+const MIN_SIDE = 64;
+const MAX_LONG = 640;
+const MAX_SHORT = 480;
+
+/** A side as the engine reads it: the default for a missing one or an object, with no fraction. */
+function sideOf(value: unknown, missing: number): number {
+    try {
+        return Math.trunc(Number(value ?? missing)) || 0;
+    } catch {
+        return missing;
+    }
+}
+
+/** The problem of a screen the game does not get, if cart.json asks for one. */
+function wrongScreen(text: string): DevMessage[] {
+    let display: any;
+
+    try {
+        display = JSON.parse(text)?.display;
+    } catch {
+        return [];
+    }
+    const width = sideOf(display?.width, SCREEN.width);
+    const height = sideOf(display?.height, SCREEN.height);
+    const long = Math.max(width, height);
+    const short = Math.min(width, height);
+
+    if (short >= MIN_SIDE && short <= MAX_SHORT && long <= MAX_LONG) return [];
+    const side = (short < MIN_SIDE ? short : long) === width ? 'width' : 'height';
+    return [
+        {
+            source: 'dev',
+            level: 'error',
+            text:
+                `The game's screen can't be ${width}x${height}: it can be ${MIN_SIDE}x${MIN_SIDE} ` +
+                `to ${MAX_LONG}x${MAX_SHORT}, either way up. ` +
+                `The game plays at ${SCREEN.width}x${SCREEN.height}`,
+            file: 'cart.json',
+            ...placeIn(text, ['display', side]),
+        },
+    ];
+}
+
 function look(): DevMessage[] {
     const text = readText('cart.json');
     if (text === undefined) return [];
@@ -189,10 +234,10 @@ function look(): DevMessage[] {
                 col,
             };
         });
-    return [...absent, ...lostStart(text)];
+    return [...absent, ...lostStart(text), ...wrongScreen(text)];
 }
 
-/** A problem for each file that cart.json names and the project does not have. */
+/** A problem for each file that cart.json names and the project does not have, and for the rest of it that is wrong. */
 export function missingFiles(): { list: readonly DevMessage[]; stamp: number } {
     if (stale || lookedAt !== writeStamp()) {
         stale = false;
