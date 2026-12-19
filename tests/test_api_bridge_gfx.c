@@ -766,11 +766,25 @@ static void test_gfx_font_size(void)
     prv_eval_void(tc, "gfx.font()");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
 
-    // Not a size: a RangeError; a family, kept for later: a TypeError
+    // The family, of which there is one, and the style; a size alone is plain again
+    prv_eval_void(tc, "gfx.font('md', 'default', 'bold italic')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 13);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
+    prv_eval_void(tc, "gfx.font('md', 'default')");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, 0);
+    prv_eval_void(tc, "gfx.font('sm', undefined, 'italic')");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_ITALIC);
+
+    // Not a size, a family or a style: a RangeError, or a TypeError if it is no string.
+    // The font stays as it was
     DTR_ASSERT(prv_throws(tc, "gfx.font('XL')", "RangeError"));
     DTR_ASSERT(prv_throws(tc, "gfx.font('')", "RangeError"));
-    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mono')", "TypeError"));
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mono')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'default', 'Bold')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 5)", "TypeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', undefined, null)", "TypeError"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 9);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_ITALIC);
     prv_teardown(tc);
     DTR_PASS();
 }

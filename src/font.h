@@ -7,7 +7,8 @@
  *
  * Each size covers ASCII 32 (' ') through 126 ('~'), 95 glyphs, one row of
  * bits per glyph row: bit (W - 1) is the leftmost pixel and bit 0 the
- * rightmost.
+ * rightmost. GAP is how many pixels the text adds after each glyph, and
+ * ASCENT how many rows are above the baseline.
  *
  * xs is dithr's own 4x6 font: its glyphs are 4 pixels wide and 6 tall, and
  * the text adds a 1-pixel gap after each. sm, md, lg and xl come from the
@@ -25,12 +26,18 @@
 extern "C" {
 #endif // __cplusplus
 
-// xs: dithr's own font
-#define DTR_FONT_W     4
-#define DTR_FONT_H     6
+// The characters that every size covers
 #define DTR_FONT_FIRST 32
 #define DTR_FONT_LAST  126
 #define DTR_FONT_COUNT (DTR_FONT_LAST - DTR_FONT_FIRST + 1)
+// The rows of the tallest size
+#define DTR_FONT_MAX_H 20
+
+// xs: dithr's own font
+#define DTR_FONT_W      4
+#define DTR_FONT_H      6
+#define DTR_FONT_GAP    1
+#define DTR_FONT_ASCENT 5
 
 // clang-format off
 static const uint16_t DTR_FONT_DATA[DTR_FONT_COUNT][DTR_FONT_H] = {
@@ -133,8 +140,10 @@ static const uint16_t DTR_FONT_DATA[DTR_FONT_COUNT][DTR_FONT_H] = {
 // clang-format on
 
 // sm: from the 6x9 font
-#define DTR_FONT_SM_W 6
-#define DTR_FONT_SM_H 9
+#define DTR_FONT_SM_W      6
+#define DTR_FONT_SM_H      9
+#define DTR_FONT_SM_GAP    0
+#define DTR_FONT_SM_ASCENT 7
 
 // clang-format off
 static const uint16_t DTR_FONT_SM_DATA[DTR_FONT_COUNT][DTR_FONT_SM_H] = {
@@ -237,8 +246,10 @@ static const uint16_t DTR_FONT_SM_DATA[DTR_FONT_COUNT][DTR_FONT_SM_H] = {
 // clang-format on
 
 // md: from the 8x13 font
-#define DTR_FONT_MD_W 8
-#define DTR_FONT_MD_H 13
+#define DTR_FONT_MD_W      8
+#define DTR_FONT_MD_H      13
+#define DTR_FONT_MD_GAP    0
+#define DTR_FONT_MD_ASCENT 11
 
 // clang-format off
 static const uint16_t DTR_FONT_MD_DATA[DTR_FONT_COUNT][DTR_FONT_MD_H] = {
@@ -341,8 +352,10 @@ static const uint16_t DTR_FONT_MD_DATA[DTR_FONT_COUNT][DTR_FONT_MD_H] = {
 // clang-format on
 
 // lg: from the 9x15 font
-#define DTR_FONT_LG_W 9
-#define DTR_FONT_LG_H 15
+#define DTR_FONT_LG_W      9
+#define DTR_FONT_LG_H      15
+#define DTR_FONT_LG_GAP    0
+#define DTR_FONT_LG_ASCENT 12
 
 // clang-format off
 static const uint16_t DTR_FONT_LG_DATA[DTR_FONT_COUNT][DTR_FONT_LG_H] = {
@@ -540,8 +553,10 @@ static const uint16_t DTR_FONT_LG_DATA[DTR_FONT_COUNT][DTR_FONT_LG_H] = {
 // clang-format on
 
 // xl: from the 10x20 font
-#define DTR_FONT_XL_W 10
-#define DTR_FONT_XL_H 20
+#define DTR_FONT_XL_W      10
+#define DTR_FONT_XL_H      20
+#define DTR_FONT_XL_GAP    0
+#define DTR_FONT_XL_ASCENT 16
 
 // clang-format off
 static const uint16_t DTR_FONT_XL_DATA[DTR_FONT_COUNT][DTR_FONT_XL_H] = {
