@@ -74,7 +74,7 @@ function codeCards(): TourStep[] {
         {
             title: 'CODE',
             rect: edit,
-            text: "Your game's TypeScript. Saving builds the game, and one that is playing goes on with the new code. The small picture at the right is the whole file, from its start to its end.",
+            text: "Your game's TypeScript. Saving builds the game, and one that is playing goes on with the new code. The small picture at the right is the whole file, from its start to its end. A wavy line is under what the last build or type check found wrong: rest the pointer on it, or on the mark at the line's number, to read what it is.",
             keys: [
                 [`${MOD}+S`, 'save and build'],
                 ['F5', 'save everything, and play'],

@@ -575,7 +575,7 @@ function drawTabScreen(): void {
         drawMusicEditor(off);
     } else {
         drawFileTabs();
-        drawEditor();
+        drawEditor(off);
     }
     const own = kit.keysSoFar();
     kit.cover(false);

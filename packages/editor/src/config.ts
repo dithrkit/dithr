@@ -93,7 +93,7 @@ export function textMid(y: number, h: number): number {
     return y + Math.floor((h - CAP_H) / 2) - CAP_TOP;
 }
 
-export const GUTTER = 5; // chars for line numbers
+export const GUTTER = 6; // chars for line numbers, with a mark before them
 export const MINIMAP_W = 10; // minimap width in pixels
 export const SCROLLBAR_W = 2; // scrollbar width in pixels
 export const DIVIDER_GRAB = 4; // pixels across a divider that the mouse can grab

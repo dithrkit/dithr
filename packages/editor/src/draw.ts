@@ -41,6 +41,7 @@ import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.
 import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
+import { codeMarks, drawCaretMark, markColor, tipOfMarks } from './code_marks.js';
 import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
@@ -109,7 +110,13 @@ function drawNoFile(edit: DithrRect, footer: DithrRect): void {
 
 // ─── Editor drawing ──────────────────────────────────────────────────────────
 
-export function drawEditor() {
+/** Draw a wavy line along the foot of a line of code, from x0 to x1. */
+function drawWave(x0: number, x1: number, foot: number, col: number): void {
+    for (let x = x0; x <= x1; x++) gfx.pset(x, foot - ((x >> 1) & 1), col);
+}
+
+/** Draw the code and what is around it. `covered` is true while something lies over it. */
+export function drawEditor(covered: boolean) {
     const { edit, gutter, text, minimap, scrollbar, footer } = codeShell();
     if (st.openFiles.length === 0) {
         drawNoFile(edit, footer);
@@ -130,6 +137,10 @@ export function drawEditor() {
 
     // Pre-compute selection bounds once for the entire frame
     const sel = selOrdered();
+
+    // The problems in the code, with no tips under a list of names
+    const marks = codeMarks();
+    const tips = !covered && !st.acActive && !kit.overlayOpen();
 
     // ── Text area, in the code's own font ──
     gfx.font(CODE_FONT);
@@ -194,7 +205,15 @@ export function drawEditor() {
         // Line number (highlight current line number)
         const num = String(li + 1);
         const pad = GUTTER - 1 - num.length;
-        if (li === st.cy) {
+        const wrong = marks.get(li);
+        if (wrong) {
+            const bad = wrong[0].msg.level === 'error';
+            const col = markColor(wrong[0]);
+            const markY = py + ((LINE_H - kit.MARK_W) >> 1);
+            kit.drawRuns(bad ? kit.ERROR_MARK : kit.WARNING_MARK, gutter.x + 1, markY, col);
+            gfx.print(num, gutter.x + pad * CODE_CW, py + LINE_PAD, col);
+            if (tips) tipOfMarks({ x: gutter.x, y: py, w: gutter.w, h: LINE_H }, wrong);
+        } else if (li === st.cy) {
             gfx.rectfill(gutter.x, py, gutterPx - 2, py + LINE_H - 1, GUTBG);
             gfx.print(num, gutter.x + pad * CODE_CW, py + LINE_PAD, CURFG);
         } else {
@@ -291,6 +310,20 @@ export function drawEditor() {
         }
         // Flush final run
         if (runStr) gfx.print(runStr, runX, py + LINE_PAD, runCol);
+
+        // A line under what is wrong, an error's over a warning's
+        for (const mark of wrong ? [...wrong].reverse() : []) {
+            const x0 = Math.max(gutterPx + (mark.col - st.ox) * CODE_CW, gutterPx);
+            const x1 = Math.min(
+                gutterPx + (mark.col + mark.len - st.ox) * CODE_CW - 1,
+                minimap.x - 2,
+            );
+            if (x1 < x0) continue;
+            drawWave(x0, x1, py + LINE_H - 1, markColor(mark));
+            const under = { x: x0, y: py, w: x1 - x0 + 1, h: LINE_H };
+            const there = wrong?.filter(({ col, len }) => col === mark.col && len === mark.len);
+            if (tips && there) tipOfMarks(under, there);
+        }
     }
 
     // ── Matching bracket highlight ──
@@ -329,7 +362,8 @@ export function drawEditor() {
         const mmH = footY - editY;
         const totalLines = st.buf.length;
         if (totalLines > 0) {
-            const scale = mmH / totalLines;
+            // A pixel to a line, or less when they do not fit
+            const scale = Math.min(1, mmH / totalLines);
 
             // Recompute cached line lengths only when buffer changes
             if (st._mmCacheVersion !== st._bufVersion) {
@@ -355,6 +389,16 @@ export function drawEditor() {
             const vrY = (editY + st.oy * scale) | 0;
             const vrH = Math.max(1, (rows * scale) | 0);
             gfx.rectfill(mmX - 1, vrY, mmX - 1, Math.min(vrY + vrH, footY - 1), SCROLLFG);
+
+            // The problems, the errors last: they are not covered
+            const all = [...marks.entries()].sort(
+                ([, a], [, b]) =>
+                    Number(a[0].msg.level === 'error') - Number(b[0].msg.level === 'error'),
+            );
+            for (const [line, [mark]] of all) {
+                const y = Math.min((editY + line * scale) | 0, footY - 2);
+                gfx.rectfill(mmX, y, mmX + MINIMAP_W - 1, y + 1, markColor(mark));
+            }
         }
     }
 
@@ -374,6 +418,7 @@ export function drawEditor() {
     const footTextY = textMid(footY, footer.h);
     const pos = `Ln ${st.cy + 1}, Col ${st.cx + 1}  (${st.buf.length} lines)`;
     gfx.print(pos, gutterPx, footTextY, FOOTFG);
+    drawCaretMark(footer, gutterPx + (pos.length + 2) * CW);
     drawStatus(footer);
 
     // ── Autocomplete popup ──
