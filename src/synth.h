@@ -71,7 +71,8 @@ typedef struct dtr_synth_sfx {
     uint8_t          loop_end;   /**< Loop end note index (0-31, 0 = no loop) */
 
     /** Per-note ADSR envelope (all zero = no envelope, backward compatible).
-     *  Timing fields map 1-255 to a fraction of each note's duration.
+     *  Timing fields map 1-255 to a fraction of each note's duration. A release too long to
+     *  fit after the attack and the decay is cut short.
      *  Active when at least one timing field (attack/decay/release) is non-zero. */
     uint8_t env_attack;  /**< Attack time  (0=instant, 255=full note) */
     uint8_t env_decay;   /**< Decay time   (0=none,    255=full note) */
@@ -123,6 +124,15 @@ typedef struct dtr_synth_name {
  * \return          The next note, or DTR_SYNTH_NOTES when the SFX is over
  */
 int32_t dtr_synth_next_note(const dtr_synth_sfx_t *sfx, int32_t note);
+
+/**
+ * \brief           How loud the envelope lets a note be at a place in it, on top of its volume
+ * \param[in]       sfx: Synth SFX definition
+ * \param[in]       pos: Samples since the note began; past the note's end is its last
+ * \param[in]       spn: Samples the note lasts
+ * \return          0.0 .. 1.0; always 1.0 for an SFX with no envelope
+ */
+float dtr_synth_envelope(const dtr_synth_sfx_t *sfx, int32_t pos, int32_t spn);
 
 /**
  * \brief           Render a synth SFX to 16-bit signed PCM audio: all its notes, or for one
@@ -178,6 +188,14 @@ static inline float dtr_synth_noise(uint32_t *state)
     *state ^= *state >> 17;
     *state ^= *state << 5;
     return (float)(int32_t)*state / (float)INT32_MAX;
+}
+
+/**
+ * \brief           Whether an SFX has an envelope: a sustain level alone is none
+ */
+static inline bool dtr_synth_has_envelope(const dtr_synth_sfx_t *sfx)
+{
+    return (sfx->env_attack | sfx->env_decay | sfx->env_release) != 0;
 }
 
 /**

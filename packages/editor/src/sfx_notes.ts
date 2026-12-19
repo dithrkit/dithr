@@ -20,8 +20,23 @@ export interface SfxNote {
 /** What a note has besides its pitch: what the BRUSH pane sets. */
 export type NoteField = 'waveform' | 'volume' | 'effect';
 
+/**
+ * A sound's envelope: how loud each of its notes is from its start to its end.
+ * The times are parts of a note and the sustain is a part of its volume, each
+ * from 0 to 255 for the whole. A sound has none while its three times are 0.
+ */
+export interface SfxEnv {
+    envAttack: number;
+    envDecay: number;
+    envSustain: number;
+    envRelease: number;
+}
+
+/** One of an envelope's four numbers. */
+export type EnvPart = keyof SfxEnv;
+
 /** A sound. */
-export interface SfxData {
+export interface SfxData extends SfxEnv {
     notes: SfxNote[];
     /** How long a note lasts, in 128ths of a second. */
     speed: number;
@@ -76,17 +91,21 @@ function rest(): SfxNote {
     return { pitch: 0, waveform: 0, volume: 0, effect: 0 };
 }
 
+/** The envelope of a sound that has none. */
+const NO_ENV: SfxEnv = { envAttack: 0, envDecay: 0, envSustain: 0, envRelease: 0 };
+
 /** A sound with no notes. */
 export function emptySfx(): SfxData {
     const notes: SfxNote[] = [];
     for (let i = 0; i < NUM_NOTES; i++) notes.push(rest());
-    return { notes, speed: SPEED_DEFAULT, loopStart: 0, loopEnd: 0 };
+    return { notes, speed: SPEED_DEFAULT, loopStart: 0, loopEnd: 0, ...NO_ENV };
 }
 
 /** A copy of a sound that shares nothing with it. */
 export function cloneSfx(data: SfxData): SfxData {
     const { speed, loopStart, loopEnd } = data;
-    return { notes: data.notes.map((note) => ({ ...note })), speed, loopStart, loopEnd };
+    const notes = data.notes.map((note) => ({ ...note }));
+    return { notes, speed, loopStart, loopEnd, ...envOf(data) };
 }
 
 /** Whether two sounds are the same. */
@@ -95,6 +114,7 @@ export function sameSfx(a: SfxData, b: SfxData): boolean {
         a.speed === b.speed &&
         a.loopStart === b.loopStart &&
         a.loopEnd === b.loopEnd &&
+        ENV_PARTS.every((part) => a[part] === b[part]) &&
         a.notes.every((note, at) => {
             const other = b.notes[at];
             return (
@@ -229,6 +249,90 @@ export function loopTo(data: SfxData, at: number): void {
     else if (data.loopEnd === at) clearLoop(data);
     else setLoop(data, data.loopStart, at);
 }
+
+// ─── The envelope ────────────────────────────────────────────────────────────
+
+const ENV_PARTS: EnvPart[] = ['envAttack', 'envDecay', 'envSustain', 'envRelease'];
+const ENV_TIMES: EnvPart[] = ['envAttack', 'envDecay', 'envRelease'];
+
+/** An envelope's number for all of a note, or for its whole volume. */
+const ENV_FULL = 255;
+
+/** The envelope alone of a sound. */
+export function envOf(data: SfxEnv): SfxEnv {
+    const { envAttack, envDecay, envSustain, envRelease } = data;
+    return { envAttack, envDecay, envSustain, envRelease };
+}
+
+/** Whether a sound has an envelope, as the engine sees it. */
+export function hasEnv(data: SfxEnv): boolean {
+    return ENV_TIMES.some((part) => data[part] > 0);
+}
+
+/** One of an envelope's numbers in percent, as the tab shows it. */
+export function envPercent(value: number): number {
+    return Math.round((value * 100) / ENV_FULL);
+}
+
+/** An envelope's number for a percentage. */
+function envValue(percent: number): number {
+    return Math.round((percent * ENV_FULL) / 100);
+}
+
+/** Give a sound an envelope: `env`, or the one a new envelope has. */
+export function addEnv(data: SfxData, env?: SfxEnv): void {
+    const fresh = {
+        envAttack: envValue(10),
+        envDecay: envValue(25),
+        envSustain: envValue(60),
+        envRelease: envValue(20),
+    };
+    Object.assign(data, env ?? fresh);
+}
+
+/** Take the envelope away. */
+export function clearEnv(data: SfxData): void {
+    Object.assign(data, NO_ENV);
+}
+
+/**
+ * Set one of an envelope's numbers, in percent, as near as it can be: the times
+ * go into one note together, and the last one is not 0, which is no envelope.
+ */
+export function setEnv(data: SfxData, part: EnvPart, percent: number): void {
+    let least = 0;
+    let most = 100;
+
+    if (part !== 'envSustain') {
+        const others = ENV_TIMES.filter((time) => time !== part);
+        for (const time of others) most -= envPercent(data[time]);
+        // Code can give a sound more than fits: a step down from there is a step, not a fall to 0
+        most = Math.max(most, envPercent(data[part]));
+        if (others.every((time) => data[time] === 0)) least = 1;
+    }
+    const to = Math.max(least, Math.min(most, percent));
+    // One that shows this number already may lie between two percentages: it stays as it is
+    if (to !== envPercent(data[part]) || data[part] === 0) data[part] = envValue(to);
+}
+
+/**
+ * The three corners of an envelope: after the attack, after the decay, and
+ * where the release begins. `at` is from 0 to 1 in the note, `level` from 0 to 1.
+ * The release is cut short when there is no room for it, as the engine does.
+ */
+export function envCorners(data: SfxEnv): { at: number; level: number }[] {
+    const peak = Math.min(1, data.envAttack / ENV_FULL);
+    const settled = Math.min(1, peak + data.envDecay / ENV_FULL);
+    const leaves = Math.max(settled, 1 - data.envRelease / ENV_FULL);
+    const level = data.envSustain / ENV_FULL;
+    return [
+        { at: peak, level: 1 },
+        { at: settled, level },
+        { at: leaves, level },
+    ];
+}
+
+// ─── How long it plays ───────────────────────────────────────────────────────
 
 /** How long a sound plays, in seconds: what is played once, and with a loop one round of it. */
 export function playLength(data: SfxData): { once: number; round: number } {

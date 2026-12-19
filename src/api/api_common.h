@@ -368,6 +368,16 @@ void dtr_synth_music_update(dtr_synth_store_t *store, dtr_audio_t *aud, double d
 void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t channel, int32_t samples);
 
 /**
+ * \brief           Give the next samples a voice plays, which the device then does not. For the
+ *                  tests, with the synth device paused
+ * \param[in]       store: Synth store
+ * \param[in]       channel: 0-3, or DTR_SYNTH_CHANNELS for the note of synth.playNote
+ * \param[out]      out: Gets \p samples samples, 0 after the sound has ended
+ * \param[in]       samples: How many
+ */
+void dtr_synth_voice_read(dtr_synth_store_t *store, int32_t channel, int16_t *out, int32_t samples);
+
+/**
  * \brief           Samples until the music pattern ends, as \p channel's voice counts them
  *
  * For tests. Below zero, the next pattern is overdue; 0 with no voice.

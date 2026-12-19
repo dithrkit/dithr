@@ -24,6 +24,10 @@
   Without one it draws a sunset in colours picked by the title.
 - **Longer names for sounds and patterns**: up to 31 characters, from 12. A name too
   long for its place is cut, and its tip has all of it.
+- **A note envelope for sounds.** SOUND in the SFX tab has an envelope: how fast each
+  note swells, falls and dies out, drawn as a line with handles. It is saved as
+  `env` in `sfx.json`. Earlier versions play the sound without it, and their editor
+  drops it when it saves the file. `synth.playNote` takes the four numbers too.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,
@@ -44,6 +48,8 @@
 
 - A number typed into a pop-up of the editor, such as the width in NEW MAP, was
   dropped when you clicked the pop-up's button without pressing Enter first.
+- A sound with an envelope, set with `synth.set`, could click between two notes, where
+  its release was too long to fit after its decay, and when it was changed as it played.
 
 ### Removed
 

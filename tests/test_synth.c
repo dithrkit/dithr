@@ -1229,6 +1229,52 @@ static void test_env_zero_fields_no_effect(void)
     DTR_PASS();
 }
 
+// How loud a note is at each place, with room for all the parts and without
+static void test_env_levels(void)
+{
+    dtr_synth_sfx_t sfx = {0};
+
+    sfx.env_sustain = 128;
+    DTR_ASSERT(!dtr_synth_has_envelope(&sfx)); // a sustain alone is no envelope
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 0, 255), 1.0f, EPS);
+
+    // 51 samples up, 51 down to half, half for 51, and 102 to nothing
+    sfx.env_attack  = 51;
+    sfx.env_decay   = 51;
+    sfx.env_release = 102;
+    DTR_ASSERT(dtr_synth_has_envelope(&sfx));
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 0, 255), 0.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 17, 255), 1.0f / 3.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 51, 255), 1.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 102, 255), 128.0f / 255.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 152, 255), 128.0f / 255.0f, EPS);
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 204, 255), 64.0f / 255.0f, EPS);
+    DTR_ASSERT(dtr_synth_envelope(&sfx, 254, 255) < 0.01f);
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 9000, 255), dtr_synth_envelope(&sfx, 254, 255), EPS);
+
+    // With no release it stays at the sustain
+    sfx.env_release = 0;
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 254, 255), 128.0f / 255.0f, EPS);
+
+    // A release that would start inside the decay starts after it: the level never jumps
+    sfx.env_release = 255;
+    for (int32_t pos = 1; pos < 255; ++pos) {
+        float step;
+
+        step = dtr_synth_envelope(&sfx, pos, 255) - dtr_synth_envelope(&sfx, pos - 1, 255);
+        DTR_ASSERT(step < 0.021f && step > -0.021f);
+    }
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 102, 255), 128.0f / 255.0f, EPS);
+
+    // Times longer than the note: the rest is never heard, and nothing is divided by 0
+    sfx.env_attack = 255;
+    DTR_ASSERT_NEAR(dtr_synth_envelope(&sfx, 254, 255), 254.0f / 255.0f, EPS);
+    sfx.env_attack = 128;
+    sfx.env_decay  = 255;
+    DTR_ASSERT(dtr_synth_envelope(&sfx, 254, 255) > 128.0f / 255.0f);
+    DTR_PASS();
+}
+
 static void test_env_full_adsr(void)
 {
     dtr_synth_sfx_t sfx = {0};
@@ -1346,6 +1392,7 @@ int main(void)
     DTR_RUN_TEST(test_env_decay_and_sustain);
     DTR_RUN_TEST(test_env_release_ramp);
     DTR_RUN_TEST(test_env_zero_fields_no_effect);
+    DTR_RUN_TEST(test_env_levels);
     DTR_RUN_TEST(test_env_full_adsr);
 
     DTR_TEST_END();

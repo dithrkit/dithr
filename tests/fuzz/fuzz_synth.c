@@ -49,6 +49,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         if (left >= 3) {
             sfx.loop_end = meta[2];
         }
+        if (left >= 7) {
+            sfx.env_attack  = meta[3];
+            sfx.env_decay   = meta[4];
+            sfx.env_sustain = meta[5];
+            sfx.env_release = meta[6];
+        }
     }
 
     pcm = dtr_synth_render(&sfx, &pcm_len);

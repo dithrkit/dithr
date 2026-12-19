@@ -312,6 +312,41 @@ int32_t dtr_synth_next_note(const dtr_synth_sfx_t *sfx, int32_t note)
     return note + 1 < DTR_SYNTH_NOTES ? note + 1 : DTR_SYNTH_NOTES;
 }
 
+float dtr_synth_envelope(const dtr_synth_sfx_t *sfx, int32_t pos, int32_t spn)
+{
+    int32_t atk;
+    int32_t dec;
+    int32_t rel_at;
+    float   sus;
+
+    if (!dtr_synth_has_envelope(sfx)) {
+        return 1.0f;
+    }
+    // A note that plays can be past its end for a sample, when the SFX is made faster
+    if (pos >= spn) {
+        pos = spn - 1;
+    }
+    atk = (int32_t)sfx->env_attack * spn / 255;
+    dec = (int32_t)sfx->env_decay * spn / 255;
+    sus = (float)sfx->env_sustain / 255.0f;
+
+    if (pos < atk) {
+        return (float)pos / (float)atk;
+    }
+    if (pos < atk + dec) {
+        return 1.0f - (float)(pos - atk) / (float)dec * (1.0f - sus);
+    }
+    // One that would start before the decay ends is shorter: the level never jumps
+    rel_at = spn - (int32_t)sfx->env_release * spn / 255;
+    if (rel_at < atk + dec) {
+        rel_at = atk + dec;
+    }
+    if (pos >= rel_at && rel_at < spn) {
+        return sus * (1.0f - (float)(pos - rel_at) / (float)(spn - rel_at));
+    }
+    return sus;
+}
+
 int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
 {
     int32_t  spn;        // samples per note
@@ -486,44 +521,7 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
                     sample_vol = smooth_vol_off;
                 }
 
-                /*
-                 * ADSR envelope — applied per-note when at least one
-                 * timing field is non-zero (backward compatible).
-                 */
-                if ((sfx->env_attack | sfx->env_decay | sfx->env_release) != 0) {
-                    int32_t atk;
-                    int32_t dec;
-                    int32_t rel;
-                    float   sus;
-                    float   env;
-
-                    atk = (int32_t)sfx->env_attack * spn / 255;
-                    dec = (int32_t)sfx->env_decay * spn / 255;
-                    rel = (int32_t)sfx->env_release * spn / 255;
-                    sus = (float)sfx->env_sustain / 255.0f;
-
-                    if (sid < atk) {
-                        // Attack: ramp 0 → 1
-                        env = (float)sid / (float)atk;
-                    } else if (sid < atk + dec) {
-                        // Decay: ramp 1 → sustain level
-                        float df;
-
-                        df  = (float)(sid - atk) / (float)dec;
-                        env = 1.0f - df * (1.0f - sus);
-                    } else if (rel > 0 && sid >= spn - rel) {
-                        // Release: ramp sustain → 0
-                        float rf;
-
-                        rf  = (float)(sid - (spn - rel)) / (float)rel;
-                        env = sus * (1.0f - rf);
-                    } else {
-                        // Sustain: hold at sustain level
-                        env = sus;
-                    }
-
-                    sample_vol *= env;
-                }
+                sample_vol *= dtr_synth_envelope(sfx, sid, spn);
 
                 // Advance phase
                 freq = cur_freq;

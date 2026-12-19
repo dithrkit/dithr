@@ -187,3 +187,61 @@ N.setLoop(data, 0, 0);
 assertEq(loop(data), "0-1", "which the file cannot say of note 0");
 N.clearLoop(data);
 assertEq(data.loopStart + data.loopEnd, 0, "none is 0 and 0, as in the file");
+
+// ─── The envelope ────────────────────────────────────────────────────────────
+
+function env(data) {
+    return [data.envAttack, data.envDecay, data.envSustain, data.envRelease]
+        .map(N.envPercent)
+        .join();
+}
+data = sound([40]);
+assert(!N.hasEnv(data), "a new sound has none");
+data.envSustain = 128;
+assert(!N.hasEnv(data), "a sustain alone is none, as in the engine");
+N.addEnv(data);
+assertEq(env(data), "10,25,60,20", "a new one");
+assert(N.hasEnv(data), "it has one");
+var copy = N.cloneSfx(data);
+assert(N.sameSfx(data, copy), "a copy has it too");
+N.setEnv(copy, "envSustain", 61);
+assert(!N.sameSfx(data, copy), "another envelope is another sound");
+N.clearEnv(copy);
+assertEq(env(copy), "0,0,0,0", "taken away");
+N.addEnv(copy, N.envOf(data));
+assert(N.sameSfx(data, copy), "and given back");
+
+// Each percentage is kept as it was set
+for (var percent = 0; percent <= 100; percent++) {
+    N.setEnv(data, "envSustain", percent);
+    assertEq(N.envPercent(data.envSustain), percent, "sustain " + percent);
+}
+// The times go into one note together
+N.setEnv(data, "envAttack", 90);
+assertEq(env(data), "55,25,100,20", "the attack, with the room the others leave");
+N.setEnv(data, "envAttack", -4);
+N.setEnv(data, "envDecay", 0);
+N.setEnv(data, "envRelease", 0);
+assertEq(env(data), "0,0,100,1", "the last time is not 0, which is no envelope");
+N.setEnv(data, "envAttack", 200);
+assertEq(env(data), "99,0,100,1", "up to all that is left");
+// A number between two percentages, from code, is left alone when it is set to what it shows
+data.envAttack = 127;
+N.setEnv(data, "envAttack", 50);
+assertEq(data.envAttack, 127, "not 128");
+// Times that code set to more than fits: each can go down a step at a time, and not up
+Object.assign(data, { envAttack: 0, envDecay: 128, envSustain: 128, envRelease: 255 });
+N.setEnv(data, "envDecay", 49);
+assertEq(env(data), "0,49,50,100", "down by one");
+N.setEnv(data, "envDecay", 60);
+assertEq(env(data), "0,49,50,100", "and not up");
+
+function corners(...parts) {
+    const [envAttack, envDecay, envSustain, envRelease] = parts;
+    return N.envCorners({ envAttack, envDecay, envSustain, envRelease })
+        .map(({ at, level }) => at.toFixed(1) + ":" + level.toFixed(1))
+        .join(" ");
+}
+assertEq(corners(51, 51, 51, 51), "0.2:1.0 0.4:0.2 0.8:0.2", "the three corners");
+assertEq(corners(102, 51, 255, 255), "0.4:1.0 0.6:1.0 0.6:1.0", "a release too long is cut");
+assertEq(corners(255, 255, 0, 9), "1.0:1.0 1.0:0.0 1.0:0.0", "times longer than the note");

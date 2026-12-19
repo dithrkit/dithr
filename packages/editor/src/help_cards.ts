@@ -405,7 +405,7 @@ function sfxCards(): TourStep[] {
         {
             title: 'SOUND',
             rect: soundPane,
-            text: 'What belongs to the whole sound: its name, its speed and its loop. Your code plays a sound by its name: sfx.play("jump"). A lower speed plays faster. At the foot are the patterns of the music that use it.',
+            text: 'What belongs to the whole sound: its name, its speed, its loop and its envelope. Your code plays a sound by its name: sfx.play("jump"). A lower speed plays faster. The envelope is how loud each note is from its start to its end: drag its handles. At the foot are the patterns of the music that use it.',
             keys: [
                 ['- and =', 'the speed down, and up'],
                 [`${MOD}+L`, 'the loop starts at the cursor'],

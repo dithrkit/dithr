@@ -19,6 +19,8 @@ import {
     noteNumber,
 } from './sfx_notes.js';
 import type { NoteField, SfxData } from './sfx_notes.js';
+import { drawEnvelope } from './sfx_env.js';
+import type { EnvAsk } from './sfx_env.js';
 import { hearIn } from './sfx_play.js';
 import { FX_MARKS, WAVE_COLORS, drawLength, selectedNotes } from './sfx_view.js';
 import { nameClash } from './sound_names.js';
@@ -300,7 +302,7 @@ export function drawBrushPane(
 export const NAME_FIELD = 'sfxName';
 
 /** What a press on SOUND, or the typing in it, asks for. */
-export interface SoundAsk {
+export interface SoundAsk extends EnvAsk {
     name?: string;
     speed?: number;
     /** The loop's first and last note, or null for none. */
@@ -312,9 +314,9 @@ export interface SoundAsk {
     pattern?: number;
 }
 
-const LABEL_W = 40;
+const LABEL_W = 52;
 
-/** Draw SOUND: the sound's name, its speed, its loop, and the music patterns that use it. */
+/** Draw SOUND: the sound's name, its speed, its loop, its envelope, and the music patterns that use it. */
 export function drawSoundPane(
     rect: DithrRect,
     data: SfxData,
@@ -406,6 +408,9 @@ export function drawSoundPane(
         disabled: disabled || !loops,
     });
     if (from.changed || to.changed) ask.loop = { from: from.value, to: to.value };
+
+    // The last row is kept for the patterns, so that nothing moves from sound to sound
+    Object.assign(ask, drawEnvelope(body, top, body.y + body.h - high, LABEL_W, data, disabled));
 
     if (patterns.length > 0) {
         const at = paneRow(body, body.y + body.h - high);

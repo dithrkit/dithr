@@ -15,12 +15,16 @@ import {
     NUM_SFX,
     SPEED_DEFAULT,
     SPEED_MAX,
+    addEnv,
+    clearEnv,
     cloneSfx,
     emptySfx,
+    envOf,
+    hasEnv,
     lastNote,
     sameSfx,
 } from './sfx_notes.js';
-import type { SfxData } from './sfx_notes.js';
+import type { SfxData, SfxEnv } from './sfx_notes.js';
 import { st } from './state.js';
 import { saveEnded } from './save_fail.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
@@ -67,9 +71,16 @@ export function getSfx(idx: number): SfxData {
     return data as SfxData;
 }
 
+function setSynth(idx: number, data: SfxData): void {
+    const { notes, speed, loopStart, loopEnd } = data;
+    const { envAttack, envDecay, envSustain, envRelease } = data;
+
+    synth.set(idx, notes, speed, loopStart, loopEnd, envAttack, envDecay, envSustain, envRelease);
+}
+
 /** Give the engine a sound, here and in the game that plays. */
 function putSfx(idx: number, data: SfxData): void {
-    synth.set(idx, data.notes, data.speed, data.loopStart, data.loopEnd);
+    setSynth(idx, data);
     pitches[idx] = null;
     st.sfxDirty = true;
     pushAsset('sfx');
@@ -149,10 +160,20 @@ export function nameSfx(name: string): void {
     pushAsset('sfx');
 }
 
+/** The envelope each sound had when it was put off: ON gives it back. */
+const envWas = new Map<number, SfxEnv>();
+
+/** Put the envelope of the sound chosen on or off, to hear it with and without. */
+export function switchEnv(on: boolean): void {
+    if (!on) envWas.set(st.sfxSel, envOf(getSfx(st.sfxSel)));
+    editSfx((data) => (on ? addEnv(data, envWas.get(st.sfxSel)) : clearEnv(data)));
+}
+
 /** Replace a sound and its name, as a step of its own, and choose it. */
 export function replaceSfx(slot: number, data: SfxData, name: string): void {
     settleSfx();
     before = stepOf(slot);
+    envWas.delete(slot);
     sfxNames[slot] = name;
     putSfx(slot, cloneSfx(data));
     chooseSfx(slot);
@@ -233,8 +254,10 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
     for (let i = 0; i < NUM_SFX; i++) {
         const data = getSfx(i);
         const { speed, loopStart, loopEnd } = data;
-        // A sound that is as a new one is (no notes, the default speed, no loop, no name) is not saved
-        const plain = speed === SPEED_DEFAULT && !loopStart && !loopEnd && !sfxNames[i];
+        const env = hasEnv(data);
+        // A sound that is as a new one is (no notes, the default speed, no loop, no envelope, no
+        // name) is not saved
+        const plain = speed === SPEED_DEFAULT && !loopStart && !loopEnd && !env && !sfxNames[i];
         if (plain && lastNote(data) < 0) continue;
         const entry: any = {
             i,
@@ -243,6 +266,7 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
             ls: loopStart,
             le: loopEnd,
         };
+        if (env) entry.env = Object.values(envOf(data));
         if (sfxNames[i]) entry.nm = sfxNames[i];
         all.push(entry);
     }
@@ -274,10 +298,11 @@ export function loadSfxFromDisk(replace = false): boolean {
         status(`Bad ${files.sfx}: the editor will not save over it`, 8);
         return false;
     }
+    envWas.clear();
     if (replace) {
         const empty = emptySfx();
         for (let i = 0; i < NUM_SFX; i++) {
-            synth.set(i, empty.notes, empty.speed, empty.loopStart, empty.loopEnd);
+            setSynth(i, empty);
             sfxNames[i] = '';
         }
     }
@@ -289,7 +314,14 @@ export function loadSfxFromDisk(replace = false): boolean {
             const src = Array.isArray(entry.n[n]) ? entry.n[n] : [0, 0, 0, 0];
             notes.push({ pitch: src[0], waveform: src[1], volume: src[2], effect: src[3] });
         }
-        synth.set(entry.i, notes, entry.s, entry.ls, entry.le);
+        synth.set(
+            entry.i,
+            notes,
+            entry.s,
+            entry.ls,
+            entry.le,
+            ...(Array.isArray(entry.env) ? entry.env.slice(0, 4) : []),
+        );
         // A name that is not text is no name, and the last entry of a slot counts, as in the engine
         sfxNames[entry.i] = typeof entry.nm === 'string' ? entry.nm : '';
     }
