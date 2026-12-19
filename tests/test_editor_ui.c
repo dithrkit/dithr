@@ -10360,6 +10360,24 @@ static void test_sprite_animation(void)
     DTR_ASSERT(area[3] > 0);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.animShut"), "false");
 
+    // As the panel is dragged up the animation folds first, then SPRITE goes, and stays away
+    (void)prv_js(con, "globalThis.gone = false; 0");
+    for (int high = 60; high <= 420; high += 5) {
+        char code[64];
+
+        SDL_snprintf(code, sizeof(code), "st.panelH = %d; 0", high);
+        (void)prv_js(con, code);
+        prv_frames(con, 1);
+        (void)prv_js(con, "delete areas['sprNumber:plus']; delete areas.sprAnimPlay; 0");
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con,
+                                 "{ const here = 'sprNumber:plus' in areas; "
+                                 "const open = 'sprAnimPlay' in areas; const was = gone; "
+                                 "gone = !here; (here && !was) || (!here && !open); }"),
+                          "true");
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "gone"), "true");
+
     // Over the end of a row of the sheet the ends still move by a frame
     (void)prv_js(con,
                  "st.panelOpen = false; st.sprSizeW = 2; st.sprSizeH = 2; "
@@ -11859,6 +11877,21 @@ static void test_sprite_flag_names(void)
     DTR_PASS();
 }
 
+// TILE of the Map tab names the flags of the tiles painted with, and says when not all have them
+static void test_map_tile_flags(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "files.flagNames = ['solid']; gfx.fset(5, 0x8001); gfx.fset(6, 0x8001); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flagText({tile: 5, w: 2, h: 1})"), "0 solid, 15");
+    (void)prv_js(con, "gfx.fset(6, 1); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flagText({tile: 5, w: 2, h: 1})"),
+                      "0 solid, 15  (not on every tile)");
+    DTR_ASSERT_EQ_STR(prv_js(con, "flagText({tile: 7, w: 1, h: 1})"), "none");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // setFlagNames changes nothing else in a cart.json
 static void test_cart_json_flag_names(void)
 {
@@ -13219,6 +13252,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_animation);
     DTR_RUN_TEST(test_sprite_two_colours);
     DTR_RUN_TEST(test_sprite_flag_names);
+    DTR_RUN_TEST(test_map_tile_flags);
     DTR_RUN_TEST(test_cart_json_flag_names);
     DTR_RUN_TEST(test_sprite_flag_tiles);
     DTR_RUN_TEST(test_uikit_controls);

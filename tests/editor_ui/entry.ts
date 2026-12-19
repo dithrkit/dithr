@@ -12,7 +12,7 @@
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs,
-// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `flags` the flags as text (flags.ts), and
+// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -61,6 +61,7 @@ import { shownColour } from "../../packages/editor/src/color_picker.js";
 import { shownRemoval } from "../../packages/editor/src/color_remove.js";
 import { mapHist } from "../../packages/editor/src/map_history.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
+import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import { saveMapToDisk } from "../../packages/editor/src/map_editor.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
@@ -154,6 +155,7 @@ Object.assign(globalThis, {
     shownRemoval,
     shownFlagNames,
     flags,
+    flagText,
     mapFiles,
     mapHist,
     mapObjects,

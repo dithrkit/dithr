@@ -377,7 +377,7 @@ function drawTilePic(used: Brush, cell: DithrRect): void {
 }
 
 /** The flags that a tile of the block has, as a line of text. */
-function flagText(used: Brush | null): string {
+export function flagText(used: Brush | null): string {
     let any = 0;
     let every = 0xffff;
 
