@@ -189,11 +189,11 @@ export function hasLoop(data: SfxData): boolean {
 }
 
 /**
- * Whether a note is ever heard. The engine starts a sound that has a loop at
- * the loop's first note, and goes round from there to its last.
+ * Whether a note is ever heard. The engine plays what is before a loop once,
+ * and then goes round the loop: it never gets to what is after it.
  */
 export function isHeard(data: SfxData, at: number): boolean {
-    return !hasLoop(data) || (at >= data.loopStart && at <= data.loopEnd);
+    return !hasLoop(data) || at <= data.loopEnd;
 }
 
 /** Take the loop away. */
@@ -222,8 +222,10 @@ export function loopTo(data: SfxData, at: number): void {
     else setLoop(data, data.loopStart, at);
 }
 
-/** How long a sound plays, or with a loop how long one round of it is, in seconds. */
-export function playLength(data: SfxData): number {
-    const notes = hasLoop(data) ? data.loopEnd - data.loopStart + 1 : lastNote(data) + 1;
-    return (notes * data.speed) / 128;
+/** How long a sound plays, in seconds: what is played once, and with a loop one round of it. */
+export function playLength(data: SfxData): { once: number; round: number } {
+    const { loopStart, loopEnd } = data;
+    const seconds = (notes: number) => (notes * data.speed) / 128;
+    if (!hasLoop(data)) return { once: seconds(lastNote(data) + 1), round: 0 };
+    return { once: seconds(loopStart), round: seconds(loopEnd - loopStart + 1) };
 }

@@ -157,12 +157,16 @@ assertEq(line(3, 7, 3, 9), "3:9", "straight up: where it ends");
 // ─── The loop ────────────────────────────────────────────────────────────────
 
 data = sound([40, 41, 42, 43, 44, 45]);
-assertEq(N.playLength(data), (6 * 16) / 128, "to the end of the last note");
+function long(data) {
+    const { once, round } = N.playLength(data);
+    return once + " " + round;
+}
+assertEq(long(data), "0.75 0", "once, to the end of the last note");
 N.loopFrom(data, 2);
 assertEq(loop(data), "2-5", "a new loop ends with the sound");
-assertEq(N.playLength(data), (4 * 16) / 128, "one round");
-assert(!N.isHeard(data, 1) && N.isHeard(data, 2), "nothing before it is heard");
-assert(N.isHeard(data, 5) && !N.isHeard(data, 6), "nor after it");
+assertEq(long(data), "0.25 0.5", "what is before it once, and a round of it");
+assert(N.isHeard(data, 0) && N.isHeard(data, 2), "what is before it is heard");
+assert(N.isHeard(data, 5) && !N.isHeard(data, 6), "nothing after it is");
 N.loopTo(data, 4);
 assertEq(loop(data), "2-4", "its last note is the one given, not the one after");
 N.loopFrom(data, 9);
@@ -174,6 +178,7 @@ assertEq(loop(data), "none", "the same end again takes it away");
 assert(N.isHeard(data, 0), "all is heard");
 N.loopTo(data, 31);
 assertEq(loop(data), "0-31", "a new loop to a note starts at 0, and may end with the last");
+assertEq(long(data), "0 4", "nothing before it");
 N.loopFrom(data, 0);
 assertEq(loop(data), "none", "the same start again takes it away");
 N.loopFrom(data, 20);

@@ -658,6 +658,10 @@ sfx.play(2, 3);
 sfx.stop(3);
 ```
 
+A sound effect plays from its first note. One with a loop plays the notes
+before the loop once, then goes round the loop until it is stopped or its
+music pattern ends. The notes after the loop are never heard.
+
 ---
 
 ## `mus` — Music
@@ -1730,11 +1734,11 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Definitions
 
-| Function | Parameters                                                                                  | Returns                                                                                          | Description                                                                                                                                                                                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `set`    | `idx, notes, speed?, loopStart?, loopEnd?, envAttack?, envDecay?, envSustain?, envRelease?` | `bool`                                                                                           | Define an SFX. `notes` is an array of `{pitch, waveform, volume, effect}` objects (max 32). `speed` defaults to 8 and is clamped to 1–32. The four envelope arguments are 0–255 and default to 0: attack, decay and release are times (0 is instant, 255 is the full note) and sustain is a level (0 is silent, 255 is full volume) |
-| `get`    | `idx`                                                                                       | `{notes, speed, loopStart, loopEnd, envAttack, envDecay, envSustain, envRelease}` or `undefined` | Read back the full SFX definition at slot `idx`                                                                                                                                                                                                                                                                                     |
-| `count`  |                                                                                             | `int`                                                                                            | Number of defined SFX slots (highest index + 1)                                                                                                                                                                                                                                                                                     |
+| Function | Parameters                                                                                  | Returns                                                                                          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set`    | `idx, notes, speed?, loopStart?, loopEnd?, envAttack?, envDecay?, envSustain?, envRelease?` | `bool`                                                                                           | Define an SFX. `notes` is an array of `{pitch, waveform, volume, effect}` objects (max 32). `speed` defaults to 8 and is clamped to 1–32. `loopStart` and `loopEnd` are the first and last note of the loop, and a `loopEnd` of 0 (the default) is none; the notes before the loop play once. The four envelope arguments are 0–255 and default to 0: attack, decay and release are times (0 is instant, 255 is the full note) and sustain is a level (0 is silent, 255 is full volume) |
+| `get`    | `idx`                                                                                       | `{notes, speed, loopStart, loopEnd, envAttack, envDecay, envSustain, envRelease}` or `undefined` | Read back the full SFX definition at slot `idx`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `count`  |                                                                                             | `int`                                                                                            | Number of defined SFX slots (highest index + 1)                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### Playback
 
@@ -1748,10 +1752,10 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Rendering
 
-| Function    | Parameters  | Returns       | Description                                                            |
-| ----------- | ----------- | ------------- | ---------------------------------------------------------------------- |
-| `render`    | `idx`       | `ArrayBuffer` | Render the full SFX to PCM S16 mono 44 100 Hz                          |
-| `exportWav` | `idx, path` | `bool`        | Write a WAV file (relative to cart directory; `false` for a cart file) |
+| Function    | Parameters  | Returns       | Description                                                                           |
+| ----------- | ----------- | ------------- | ------------------------------------------------------------------------------------- |
+| `render`    | `idx`       | `ArrayBuffer` | Render the full SFX to PCM S16 mono 44 100 Hz: one with a loop is up to a minute long |
+| `exportWav` | `idx, path` | `bool`        | Write a WAV file (relative to cart directory; `false` for a cart file)                |
 
 ### Utilities
 

@@ -453,6 +453,12 @@ Space+drag: pan` over the map, or how a divider drags. A status message is
   letterbox. A phone held sideways shows the game about 615×346 CSS pixels
   instead of 320×180, and in portrait it spans the screen's width.
 
+- **Breaking:** a sound with a loop plays the notes before the loop once, then
+  goes round the loop, as in PICO-8. It used to start at the loop, so those
+  notes were never heard. A sound whose loop starts at note 0 plays as before.
+  To keep the old sound of one whose loop starts later, remove the notes before
+  the loop, so that it starts at note 0.
+
 ### Fixed
 
 - **An exported game had none of the sprites, flags, sounds or music of a

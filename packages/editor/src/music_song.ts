@@ -179,13 +179,14 @@ export interface LaneNote {
 
 /**
  * Where the notes of a sound are in a lane `wide` pixels wide that stands for
- * `seconds`. A sound with a loop starts at the loop and goes round it to the
- * lane's end. No more notes are given than the lane has pixels.
+ * `seconds`. A sound with a loop plays what is before it once, and goes round
+ * it to the lane's end. No more notes are given than the lane has pixels.
  */
 export function laneNotes(data: SfxData, seconds: number, wide: number): LaneNote[] {
     const loops = hasLoop(data);
-    const first = loops ? data.loopStart : 0;
-    const count = loops ? data.loopEnd - data.loopStart + 1 : NUM_NOTES;
+    // How many notes until it goes round, and how many it then goes back
+    const count = loops ? data.loopEnd + 1 : NUM_NOTES;
+    const round = count - data.loopStart;
     const noteW = (data.speed / 128 / seconds) * wide;
     // Half a pixel over: the last note ends on the edge, whatever the rounding
     const steps = Math.floor((wide + 0.5) / noteW);
@@ -195,7 +196,7 @@ export function laneNotes(data: SfxData, seconds: number, wide: number): LaneNot
 
     for (let i = 0; i < total; i++) {
         const x = Math.floor(i * noteW);
-        const note = first + (i % count);
+        const note = i < count ? i : data.loopStart + ((i - count) % round);
         if (x === lastX || x >= wide || data.notes[note].pitch === 0) continue;
         lastX = x;
         const w = Math.max(Math.min(Math.floor((i + 1) * noteW), wide) - x, 1);

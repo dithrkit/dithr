@@ -20,15 +20,11 @@ export function stopSfx(): void {
     st.sfxPlaying = false;
 }
 
-/** Play a sound, the one chosen if none is given, from a note on or from where the game would start it. */
-export function playSfx(from = -1, idx = st.sfxSel): void {
+/** Play a sound, the one chosen if none is given, from its first note or from another on. */
+export function playSfx(from = 0, idx = st.sfxSel): void {
     if (mus.current() >= 0) stopMusic();
     played = idx;
-    if (from >= 0) st.sfxPlaying = dev.playSfx(idx, from);
-    else {
-        synth.play(idx, 0);
-        st.sfxPlaying = synth.playing(0);
-    }
+    st.sfxPlaying = dev.playSfx(idx, from);
     if (!st.sfxPlaying) status('There is nothing to hear it on');
 }
 
@@ -40,7 +36,7 @@ export function heardSound(): number {
 /** Hear a sound alone, or stop it if it is the one that plays. */
 export function toggleSound(idx: number): void {
     if (heardSound() === idx) stopSfx();
-    else playSfx(-1, idx);
+    else playSfx(0, idx);
 }
 
 /** Stop what plays, the sound or the music, or play the sound. */

@@ -345,6 +345,70 @@ static void test_render_loop(void)
     DTR_PASS();
 }
 
+// The notes before a loop are played once, and those after it never
+static void test_next_note(void)
+{
+    dtr_synth_sfx_t sfx = {0};
+
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 0), 1);
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 30), 31);
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 31), DTR_SYNTH_NOTES);
+
+    sfx.loop_start = 4;
+    sfx.loop_end   = 6;
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 0), 1);
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 5), 6);
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 6), 4);
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 20), 4); // played from a note after the loop
+
+    sfx.loop_end = 31;
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 31), 4);
+
+    // Neither is a loop
+    sfx.loop_end = 3;
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 3), 4);
+    sfx.loop_end = DTR_SYNTH_NOTES;
+    DTR_ASSERT_EQ_INT(dtr_synth_next_note(&sfx, 31), DTR_SYNTH_NOTES);
+    DTR_PASS();
+}
+
+static void test_render_loop_intro(void)
+{
+    static const bool HEARD[] = {true, false, false, true, false, true, false, true};
+    dtr_synth_sfx_t   sfx     = {0};
+    size_t            len;
+    size_t            spn;
+    int16_t          *buf;
+
+    // Notes 0 and 3 sound, and 4, which is after the loop of 2 and 3
+    sfx.speed      = 32;
+    sfx.loop_start = 2;
+    sfx.loop_end   = 3;
+    for (int32_t idx = 0; idx <= 4; ++idx) {
+        sfx.notes[idx].pitch  = 49;
+        sfx.notes[idx].volume = idx == 1 || idx == 2 ? 0 : 7;
+    }
+
+    buf = dtr_synth_render(&sfx, &len);
+    DTR_ASSERT_NOT_NULL(buf);
+    spn = (size_t)dtr_synth_samples_per_note(sfx.speed);
+    // The intro, and no more whole rounds than fit in 60 s
+    DTR_ASSERT_EQ_INT((long long)(len % spn), 0);
+    DTR_ASSERT_EQ_INT((long long)((len / spn) % 2), 0);
+    DTR_ASSERT(len <= DTR_SYNTH_SAMPLE_RATE * 60);
+    DTR_ASSERT(len > DTR_SYNTH_SAMPLE_RATE * 60 - 2 * spn);
+    for (size_t note = 0; note < sizeof(HEARD) / sizeof(HEARD[0]); ++note) {
+        bool heard = false;
+
+        for (size_t pos = 0; pos < spn; ++pos) {
+            heard = heard || buf[note * spn + pos] != 0;
+        }
+        DTR_ASSERT(heard == HEARD[note]);
+    }
+    free(buf);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Render: effect coverage
 // ------------------------------------------------------------------
@@ -1246,6 +1310,8 @@ int main(void)
     DTR_RUN_TEST(test_render_nonsilent);
     DTR_RUN_TEST(test_render_speed_affects_length);
     DTR_RUN_TEST(test_render_loop);
+    DTR_RUN_TEST(test_next_note);
+    DTR_RUN_TEST(test_render_loop_intro);
 
     // Effects
     DTR_RUN_TEST(test_render_slide);

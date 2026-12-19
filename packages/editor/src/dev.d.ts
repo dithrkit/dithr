@@ -124,7 +124,7 @@ declare const dev: {
     moveLayer(from: number, to: number): boolean;
     /**
      * Play a sound of the editor's from a note on, where synth.play starts at
-     * the first one, or at the loop's. False if there is no such sound, note
+     * the first one. False if there is no such sound, note
      * or channel (the first unless given), or nothing to hear it on.
      */
     playSfx(idx: number, note: number, channel?: number): boolean;

@@ -38,6 +38,7 @@ import {
     letterOf,
     makePitch,
     octaveOf,
+    playLength,
 } from './sfx_notes.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
 import { st } from './state.js';
@@ -204,11 +205,29 @@ function valueText(note: SfxNote, row: number): string {
     return `${note.effect}`;
 }
 
+/** Draw how long a sound plays, from `rect`'s left edge: `1.0 s ⟲ 2.0 s`, once and then round. */
+export function drawLength(rect: DithrRect, data: SfxData): void {
+    const { once, round } = playLength(data);
+    const end = rect.x + rect.w;
+    let x = rect.x;
+    const part = (seconds: number) => {
+        const text = `${seconds.toFixed(1)} s`;
+        kit.label({ ...rect, x, w: end - x }, text, { kind: 'dim' });
+        x += kit.textW(text) + 4;
+    };
+
+    if (once > 0 || round === 0) part(once);
+    if (round === 0) return;
+    kit.drawRuns(LOOP_MARK, x, rect.y + ((rect.h - 7) >> 1), kit.theme.textDim);
+    x += 10;
+    part(round);
+}
+
 /** The label and the colour of each row. */
 const ROW_LABELS = ['Note', 'Oct', 'Wave', 'Vol', 'Fx'];
 const ROW_COLORS = [UI_BLUE, UI_BLUE, UI_GREEN, UI_ORANGE, UI_PINK];
 
-/** Draw the loop: a bar over its notes, and over the others that they are not heard. */
+/** Draw the loop: a bar over its notes, and over the others how often they are heard. */
 function drawLoop(board: SfxBoard, data: SfxData): void {
     const { loop, colW } = board;
     const row = { ...loop, h: loop.h - 2 };
@@ -223,7 +242,7 @@ function drawLoop(board: SfxBoard, data: SfxData): void {
     }
     const { loopStart, loopEnd } = data;
     const bar = { ...row, x: loop.x + loopStart * colW, w: (loopEnd - loopStart + 1) * colW - 1 };
-    note(0, loopStart, 'never plays');
+    note(0, loopStart, 'plays once');
     note(loopEnd + 1, NUM_NOTES, 'never plays');
     fillRect(bar, UI_DARK_GREEN);
     fillRect({ ...bar, w: 2 }, UI_GREEN);
@@ -279,7 +298,7 @@ function barColor(at: number, playing: number, heard: boolean): number {
     return heard ? UI_BLUE : UI_DARK_BLUE;
 }
 
-/** Fill the part of the pitches or of the volumes that is heard, and the notes selected. */
+/** Fill the part of the pitches or of the volumes that goes round, and the notes selected. */
 function drawGround(rect: DithrRect, colW: number, data: SfxData): void {
     const chosen = selectedNotes();
 

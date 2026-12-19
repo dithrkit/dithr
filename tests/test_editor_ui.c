@@ -10601,8 +10601,8 @@ static void test_sfx_keep_playing(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxRepeat, st.sfxPlaying].join()"), "true,true");
     // It ended, and starts again
     (void)prv_js(con,
-                 "globalThis.sfxPlays = 0; globalThis.sfxPlay0 = synth.play; "
-                 "synth.play = (...args) => { sfxPlays++; return sfxPlay0(...args); }; "
+                 "globalThis.sfxPlays = 0; globalThis.sfxPlay0 = dev.playSfx; "
+                 "dev.playSfx = (...args) => { sfxPlays++; return sfxPlay0(...args); }; "
                  "synth.stop(0); 0");
     DTR_ASSERT(prv_until(con, "sfxPlays === 1"));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, synth.playing(0)].join()"), "true,true");

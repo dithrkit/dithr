@@ -35,7 +35,6 @@ typedef struct dtr_synth_voice {
     int32_t                note_pos;  // sample position within current note
     int32_t                total_pos; // total sample position since start
     bool                   playing;
-    bool                   looping;
     bool                   fade_out;
     int32_t                fade_rem;
     uint32_t               noise_state; // per-voice noise PRNG
@@ -384,15 +383,8 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         v->prev_key = note->pitch;
 
         v->note_pos = 0;
-        v->note_idx++;
-
-        // Handle looping / end
-        if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
-            sfx->loop_end < DTR_SYNTH_NOTES) {
-            if (v->note_idx > sfx->loop_end) {
-                v->note_idx = sfx->loop_start;
-            }
-        } else if (v->note_idx >= DTR_SYNTH_NOTES) {
+        v->note_idx = dtr_synth_next_note(sfx, v->note_idx);
+        if (v->note_idx >= DTR_SYNTH_NOTES) {
             /*
              * Trigger fade-out ramp instead of hard stop to prevent
              * an audible click when the pattern ends naturally.
@@ -762,30 +754,21 @@ static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
 /** Set a voice to play \p def from its start; the caller holds the stream lock */
 static void prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
 {
-    int32_t start;
-
-    start = 0;
-    if (def->loop_end > 0 && def->loop_end >= def->loop_start &&
-        def->loop_start < DTR_SYNTH_NOTES) {
-        start = def->loop_start;
-    }
-
     v->def         = def;
     v->phase       = 0.0f;
-    v->note_idx    = start;
+    v->note_idx    = 0;
     v->note_pos    = 0;
     v->total_pos   = 0;
     v->playing     = true;
-    v->looping     = def->loop_end > 0 && def->loop_end >= def->loop_start;
     v->fade_out    = false;
     v->fade_rem    = 0;
     v->noise_state = 0x12345678;
-    v->latch_pitch = def->notes[start].pitch;
-    v->latch_wave  = def->notes[start].waveform;
-    v->latch_fx    = def->notes[start].effect;
+    v->latch_pitch = def->notes[0].pitch;
+    v->latch_wave  = def->notes[0].waveform;
+    v->latch_fx    = def->notes[0].effect;
     v->prev_key    = DEFAULT_PREV_KEY;
     v->prev_vol    = 0.0f;
-    v->smooth_vol  = (float)def->notes[start].volume / 7.0f;
+    v->smooth_vol  = (float)def->notes[0].volume / 7.0f;
     v->last_out    = 0.0f;
     v->xfade_base  = 0.0f;
     v->xfade_rem   = 0;

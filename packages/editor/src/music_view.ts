@@ -2,8 +2,8 @@
 //
 // The pattern chosen, drawn to time: a lane for each channel with the notes
 // of its sound as bars, a ruler over them, and a line where the music is. A
-// sound with a loop goes round to the pattern's end, its repeats darker; one
-// without falls silent when its notes are over.
+// sound with a loop plays what is before it once and goes round to the
+// pattern's end, its repeats darker; one without falls silent when its notes are over.
 
 import {
     BG,
@@ -57,10 +57,15 @@ export function soundText(idx: number): string {
     return `${sfxNumber(idx)} ${sfxNames[idx]}`.trim();
 }
 
+/** When a sound is over, or goes round for the first time, in seconds. */
+function firstEnd(data: SfxData): number {
+    const { once, round } = playLength(data);
+    return hasLoop(data) ? once + round : soundSeconds(data);
+}
+
 /** The line that says how fast a sound is and how long: `speed 8 · 2.0 s`. */
 export function speedText(data: SfxData): string {
-    const seconds = hasLoop(data) ? playLength(data) : soundSeconds(data);
-    return `speed ${data.speed} · ${secondsText(seconds)}`;
+    return `speed ${data.speed} · ${secondsText(firstEnd(data))}`;
 }
 
 /** The lowest and the highest pitch that the pattern plays: the lanes share one scale. */
@@ -150,9 +155,9 @@ function drawLane(
     for (const x of marks) gfx.line(x, lane.y, x, lane.y + lane.h - 1, UI_SHADE);
     if (sound >= 0) {
         const data = getSfx(sound);
-        const round = hasLoop(data) ? playLength(data) : soundSeconds(data);
-        const endX = lane.x + Math.round((round / seconds) * lane.w);
-        if (!hasLoop(data)) drawSilence(lane, endX, round);
+        const end = firstEnd(data);
+        const endX = lane.x + Math.round((end / seconds) * lane.w);
+        if (!hasLoop(data)) drawSilence(lane, endX, end);
         drawNotes(lane, channel, data, seconds, range);
         if (hasLoop(data) && endX < lane.x + lane.w) {
             // Where it goes round the first time

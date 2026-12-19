@@ -53,7 +53,9 @@ interface DithrSynthSfx {
     notes: DithrSynthNote[];
     /** Ticks per note, 1-32 (a larger value given to `synth.set` is clamped to 32). */
     speed: number;
+    /** The loop's first note. Those before it play once. */
     loopStart: number;
+    /** The loop's last note, after which none is heard; 0 is no loop. */
     loopEnd: number;
     envAttack: number;
     envDecay: number;

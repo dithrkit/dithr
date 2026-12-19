@@ -298,6 +298,20 @@ float dtr_synth_waveform_bl(uint8_t wave, float phase, float dtp)
 // PCM rendering
 // ------------------------------------------------------------------
 
+static bool prv_has_loop(const dtr_synth_sfx_t *sfx)
+{
+    return sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start && sfx->loop_end < DTR_SYNTH_NOTES;
+}
+
+int32_t dtr_synth_next_note(const dtr_synth_sfx_t *sfx, int32_t note)
+{
+    // Past the end too: the loop can be edited, or the sound started after it
+    if (prv_has_loop(sfx) && note >= sfx->loop_end) {
+        return sfx->loop_start;
+    }
+    return note + 1 < DTR_SYNTH_NOTES ? note + 1 : DTR_SYNTH_NOTES;
+}
+
 int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
 {
     int32_t  spn;        // samples per note
@@ -315,20 +329,17 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
 
     spn = dtr_synth_samples_per_note(sfx->speed);
 
-    /*
-     * If looping is active, render many cycles of the loop region
-     * [loop_start..loop_end] to fill ~60 seconds of audio.
-     */
-    if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start && sfx->loop_end < DTR_SYNTH_NOTES) {
+    // With a loop: the notes before it, then whole rounds of it to fill ~60 seconds
+    if (prv_has_loop(sfx)) {
         int32_t loop_len;
         int32_t repeats;
 
         loop_len = sfx->loop_end - sfx->loop_start + 1;
-        repeats  = (DTR_SYNTH_SAMPLE_RATE * 60) / (loop_len * spn);
+        repeats  = (DTR_SYNTH_SAMPLE_RATE * 60 - sfx->loop_start * spn) / (loop_len * spn);
         if (repeats < 1) {
             repeats = 1;
         }
-        note_count = loop_len * repeats;
+        note_count = sfx->loop_start + loop_len * repeats;
     } else {
         note_count = DTR_SYNTH_NOTES;
     }
@@ -349,36 +360,23 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
     {
         uint8_t prev_key = 49; // C-4 (261.6 Hz)
         float   prev_vol = 0.0f;
-        int32_t first_nti;
+        int32_t nti      = 0;
         float   smooth_vol_off;
 
         /*
          * Initialize volume smoother to the first note's volume so the
          * opening of the SFX doesn't get an unintended ramp-up.
          */
-        first_nti = 0;
-        if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
-            sfx->loop_start < DTR_SYNTH_NOTES) {
-            first_nti = sfx->loop_start;
-        }
-        smooth_vol_off = (float)sfx->notes[first_nti].volume / 7.0f;
+        smooth_vol_off = (float)sfx->notes[0].volume / 7.0f;
 
         for (int32_t rendered = 0; rendered < note_count; ++rendered) {
             const dtr_synth_note_t *note;
             float                   vol;
             float                   base_freq;
             uint8_t                 wave;
-            int32_t                 nti;
 
-            // Map rendered index to actual note index, wrapping in loop region
-            if (sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
-                sfx->loop_end < DTR_SYNTH_NOTES) {
-                int32_t loop_len;
-
-                loop_len = sfx->loop_end - sfx->loop_start + 1;
-                nti      = sfx->loop_start + (rendered % loop_len);
-            } else {
-                nti = rendered;
+            if (rendered > 0) {
+                nti = dtr_synth_next_note(sfx, nti);
             }
             note      = &sfx->notes[nti]; // NOLINT(clang-analyzer-security.ArrayBound)
             base_freq = prv_pitch_freq(note->pitch);
@@ -558,8 +556,7 @@ int16_t *dtr_synth_render(const dtr_synth_sfx_t *sfx, size_t *out_len)
     } // end prev_key/prev_vol scope
 
     // Fade-out ramp for non-looping SFX to prevent click at end
-    if (!(sfx->loop_end > 0 && sfx->loop_end >= sfx->loop_start &&
-          sfx->loop_end < DTR_SYNTH_NOTES)) {
+    if (!prv_has_loop(sfx)) {
         int32_t ramp;
 
         ramp = 64;

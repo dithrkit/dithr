@@ -61,7 +61,8 @@ warning for anything that did not map. It converts:
   speed above 32 is set to 32, each with a warning. PICO-8 loops notes from the
   loop start up to, not including, the loop end; the converted loop end is the
   last note looped, and a loop of the first note alone can't be expressed, so
-  it gets a warning and no loop. A sound in PICO-8's length mode (loop end 0,
+  it gets a warning and no loop. As in PICO-8, the notes before a loop play
+  once. A sound in PICO-8's length mode (loop end 0,
   loop start _N_) is _N_ notes long: the later notes become rests, with a
   warning, but dithr's music times a pattern by its sounds' speed alone, so
   the pattern still lasts as long as 32 notes would. A custom instrument (a
