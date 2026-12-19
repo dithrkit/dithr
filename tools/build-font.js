@@ -32,8 +32,8 @@ const MAX_VARIABLE_W = MAX_W - 2;
 const ONE_LINE_ROWS = 13;
 
 /**
- * The sizes of mavee mono, in the order of dtr_font_size_t, then those of mavee
- * that are drawn. `macro` is the size's part of the C names. A size with a
+ * The sizes of mavee mono, in the order of dtr_font_size_t, then those of mavee,
+ * which has no xs. `macro` is the size's part of the C names. A size with a
  * `slant` has styles: in italic its rows above the first number move a pixel to
  * the right, and those from the second on a pixel to the left. One with a `gap`
  * has a width for each glyph, and at least that many pixels after it.
@@ -68,8 +68,38 @@ const FACES = [
         macro: "XL_",
         slant: [6, 12],
     },
-    { size: "sm", file: "mavee-sm.bdf", macro: "VAR_SM_", slant: [4, 9], gap: 1 },
-    { size: "md", file: "mavee-md.bdf", macro: "VAR_MD_", slant: [4, 8], gap: 2 },
+    {
+        size: "sm",
+        file: "mavee-sm.bdf",
+        bold: "mavee-sm-bold.bdf",
+        macro: "VAR_SM_",
+        slant: [4, 9],
+        gap: 1,
+    },
+    {
+        size: "md",
+        file: "mavee-md.bdf",
+        bold: "mavee-md-bold.bdf",
+        macro: "VAR_MD_",
+        slant: [4, 8],
+        gap: 2,
+    },
+    {
+        size: "lg",
+        file: "mavee-lg.bdf",
+        bold: "mavee-lg-bold.bdf",
+        macro: "VAR_LG_",
+        slant: [5, 10],
+        gap: 2,
+    },
+    {
+        size: "xl",
+        file: "mavee-xl.bdf",
+        bold: "mavee-xl-bold.bdf",
+        macro: "VAR_XL_",
+        slant: [6, 12],
+        gap: 2,
+    },
 ];
 
 /** The whole numbers after a BDF keyword: `count` of them, or an error. */
@@ -213,11 +243,17 @@ function checkVariable(font, gap, name) {
     }
 }
 
-/** Check that a bold font has the cell of its regular one, so that text takes the same room. */
+/**
+ * Check that a bold font has the cell of its regular one, and digits as wide. So
+ * in a fixed-width font all text takes the same room in bold, and in a
+ * variable-width one a number does.
+ */
 function checkBold(bold, font, name) {
-    const advance = (of) => of.glyphs.get(FIRST).advance;
+    const advance = (of) => of.glyphs.get(48).advance;
     if (bold.w !== font.w || bold.h !== font.h || advance(bold) !== advance(font)) {
-        throw new Error(`${name}: its cell or its advance is not that of the regular font`);
+        throw new Error(
+            `${name}: its cell or the advance of its digits is not that of the regular font`,
+        );
     }
 }
 
@@ -309,6 +345,7 @@ function faceSource(face, { font, bold }) {
     }
     if (face.gap) {
         out += advanceSource(`${name}ADVANCE`, font);
+        out += advanceSource(`${name}BOLD_ADVANCE`, bold);
     }
     return `${out}\n`;
 }
@@ -330,7 +367,7 @@ function headerSource(fonts) {
  * In mavee mono GAP is how many pixels the text adds after each glyph: the cells
  * from sm up already hold the gap between letters and the space between lines. In
  * mavee ADVANCE is how far each glyph moves the text, with the GAP pixels after
- * it, and W is the widest glyph.
+ * it, and BOLD_ADVANCE the same in bold; W is the widest glyph of the two.
  *
  * DATA is the regular font and BOLD the bold one. Italic is either with its rows
  * above UPRIGHT a pixel to the right, and those from BACK on a pixel to the
@@ -374,16 +411,19 @@ function readFont(dir, file) {
 function buildHeader(dir = FONT_DIR) {
     const fonts = FACES.map((face) => {
         const font = readFont(dir, face.file);
+        const bold = face.bold && readFont(dir, face.bold);
+        if (bold) {
+            checkBold(bold, font, face.bold);
+        }
         if (face.gap) {
             checkVariable(font, face.gap, face.file);
-            return { font };
+            checkVariable(bold, face.gap, face.bold);
+            return { font, bold };
         }
         checkFixed(font, face.file);
-        if (!face.bold) return { font };
+        if (!bold) return { font };
 
-        const bold = readFont(dir, face.bold);
         checkFixed(bold, face.bold);
-        checkBold(bold, font, face.bold);
         checkSlant(font, face.slant, face.file);
         checkSlant(bold, face.slant, face.bold);
         return { font, bold };

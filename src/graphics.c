@@ -1853,14 +1853,15 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
 
 /** A size of the built-in font */
 typedef struct prv_face {
-    const uint16_t *rows;    /**< h rows per glyph, from DTR_FONT_FIRST; bit (w - 1) is the left */
-    const uint16_t *bold;    /**< The same in bold, or NULL if there is none */
-    const uint8_t  *advance; /**< How far each glyph moves the text, or NULL if all the same */
-    int32_t         w;       /**< Cell width; that of the widest glyph, if they have their own */
-    int32_t         h;       /**< Cell height, and the line height */
-    int32_t         gap;     /**< Pixels after each cell; advance has them in it */
-    int32_t         upright; /**< In italic, the rows above this are a pixel to the right */
-    int32_t         back;    /**< In italic, the rows from this on are a pixel to the left */
+    const uint16_t *rows;         /**< h rows for each glyph; bit (w - 1) is the leftmost pixel */
+    const uint16_t *bold;         /**< The same in bold, or NULL if there is none */
+    const uint8_t  *advance;      /**< How far each glyph moves the text, or NULL if all the same */
+    const uint8_t  *bold_advance; /**< The same in bold */
+    int32_t         w;            /**< Cell width; in mavee, that of the widest glyph */
+    int32_t         h;            /**< Cell height, and the line height */
+    int32_t         gap;          /**< Pixels after each cell; advance has them in it */
+    int32_t         upright;      /**< In italic, rows above this are a pixel to the right */
+    int32_t         back;         /**< In italic, rows from this on are a pixel to the left */
 } prv_face_t;
 
 /** The face of mavee mono with styles whose constants in font.h start with a prefix */
@@ -1868,17 +1869,19 @@ typedef struct prv_face {
     {&prefix##_DATA[0][0],                                                                         \
      &prefix##_BOLD[0][0],                                                                         \
      NULL,                                                                                         \
+     NULL,                                                                                         \
      prefix##_W,                                                                                   \
      prefix##_H,                                                                                   \
      prefix##_GAP,                                                                                 \
      prefix##_UPRIGHT,                                                                             \
      prefix##_BACK}
 
-/** The same for mavee, which has no bold yet */
+/** The same for mavee */
 #define PRV_VAR_FACE(prefix)                                                                       \
     {&prefix##_DATA[0][0],                                                                         \
-     NULL,                                                                                         \
+     &prefix##_BOLD[0][0],                                                                         \
      prefix##_ADVANCE,                                                                             \
+     prefix##_BOLD_ADVANCE,                                                                        \
      prefix##_W,                                                                                   \
      prefix##_H,                                                                                   \
      prefix##_GAP,                                                                                 \
@@ -1886,23 +1889,45 @@ typedef struct prv_face {
      prefix##_BACK}
 
 /** The built-in font of a family at a size; its rows are NULL if the family does not have it */
-static prv_face_t prv_builtin_face(dtr_font_family_t family, dtr_font_size_t size)
+static prv_face_t prv_family_face(dtr_font_family_t family, dtr_font_size_t size)
 {
     static const prv_face_t mono[DTR_FONT_SIZE_COUNT] = {
         // xs has no styles
-        [DTR_FONT_SIZE_XS] =
-            {&DTR_FONT_DATA[0][0], NULL, NULL, DTR_FONT_W, DTR_FONT_H, DTR_FONT_GAP, 0, DTR_FONT_H},
+        [DTR_FONT_SIZE_XS] = {&DTR_FONT_DATA[0][0],
+                              NULL,
+                              NULL,
+                              NULL,
+                              DTR_FONT_W,
+                              DTR_FONT_H,
+                              DTR_FONT_GAP,
+                              0,
+                              DTR_FONT_H},
         [DTR_FONT_SIZE_SM] = PRV_FACE(DTR_FONT_SM),
         [DTR_FONT_SIZE_MD] = PRV_FACE(DTR_FONT_MD),
         [DTR_FONT_SIZE_LG] = PRV_FACE(DTR_FONT_LG),
         [DTR_FONT_SIZE_XL] = PRV_FACE(DTR_FONT_XL),
     };
     static const prv_face_t variable[DTR_FONT_SIZE_COUNT] = {
+        // No xs: letters of 3 pixels have no width to give up
         [DTR_FONT_SIZE_SM] = PRV_VAR_FACE(DTR_FONT_VAR_SM),
         [DTR_FONT_SIZE_MD] = PRV_VAR_FACE(DTR_FONT_VAR_MD),
+        [DTR_FONT_SIZE_LG] = PRV_VAR_FACE(DTR_FONT_VAR_LG),
+        [DTR_FONT_SIZE_XL] = PRV_VAR_FACE(DTR_FONT_VAR_XL),
     };
 
     return family == DTR_FONT_FAMILY_MAVEE ? variable[size] : mono[size];
+}
+
+/** The built-in font that is set: in bold, the bold rows and advances are the ones to use */
+static prv_face_t prv_builtin_face(const dtr_graphics_t *gfx)
+{
+    prv_face_t face = prv_family_face(gfx->font_family, gfx->font_size);
+
+    if (face.bold != NULL && (gfx->font_style & DTR_FONT_STYLE_BOLD) != 0) {
+        face.rows    = face.bold;
+        face.advance = face.bold_advance;
+    }
+    return face;
 }
 
 /**
@@ -1946,7 +1971,7 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
         met.step   = prv_add_sat(gfx->custom_font.char_w, met.gap);
         met.line_h = gfx->custom_font.char_h;
     } else {
-        prv_face_t face = prv_builtin_face(gfx->font_family, gfx->font_size);
+        prv_face_t face = prv_builtin_face(gfx);
 
         met.advance = face.advance;
         met.gap     = face.gap;
@@ -2052,6 +2077,26 @@ static void prv_draw_glyph_var_md(const dtr_graphics_t *gfx,
     prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_VAR_MD_W, DTR_FONT_VAR_MD_H);
 }
 
+/** Draw a glyph of mavee at lg */
+static void prv_draw_glyph_var_lg(const dtr_graphics_t *gfx,
+                                  const prv_text_ctx_t *txt,
+                                  const uint16_t       *glyph,
+                                  int32_t               scr_x0,
+                                  int32_t               scr_y0)
+{
+    prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_VAR_LG_W, DTR_FONT_VAR_LG_H);
+}
+
+/** Draw a glyph of mavee at xl */
+static void prv_draw_glyph_var_xl(const dtr_graphics_t *gfx,
+                                  const prv_text_ctx_t *txt,
+                                  const uint16_t       *glyph,
+                                  int32_t               scr_x0,
+                                  int32_t               scr_y0)
+{
+    prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, DTR_FONT_VAR_XL_W, DTR_FONT_VAR_XL_H);
+}
+
 /**
  * \brief           Draw a built-in font glyph at a screen position, one pixel per font pixel
  */
@@ -2076,6 +2121,10 @@ static void prv_draw_glyph(const dtr_graphics_t *gfx,
         prv_draw_glyph_var_sm(gfx, txt, glyph, scr_x0, scr_y0);
     } else if (cell_w == DTR_FONT_VAR_MD_W && cell_h == DTR_FONT_VAR_MD_H) {
         prv_draw_glyph_var_md(gfx, txt, glyph, scr_x0, scr_y0);
+    } else if (cell_w == DTR_FONT_VAR_LG_W && cell_h == DTR_FONT_VAR_LG_H) {
+        prv_draw_glyph_var_lg(gfx, txt, glyph, scr_x0, scr_y0);
+    } else if (cell_w == DTR_FONT_VAR_XL_W && cell_h == DTR_FONT_VAR_XL_H) {
+        prv_draw_glyph_var_xl(gfx, txt, glyph, scr_x0, scr_y0);
     } else {
         prv_draw_glyph_cells(gfx, txt, glyph, scr_x0, scr_y0, cell_w, cell_h);
     }
@@ -2171,12 +2220,9 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
         scale = DTR_GFX_MAX_TEXT_SCALE;
     }
     ox   = x;
-    face = prv_builtin_face(gfx->font_family, gfx->font_size);
+    face = prv_builtin_face(gfx);
     // Only a size with styles has one set
     italic = (gfx->font_style & DTR_FONT_STYLE_ITALIC) != 0;
-    if (face.bold != NULL && (gfx->font_style & DTR_FONT_STYLE_BOLD) != 0) {
-        face.rows = face.bold;
-    }
     // A glyph with a width of its own has no room to slant in: it gets a column at each side.
     // The rows of the next one move as its own do, so the two keep their distance
     pad = (italic && face.advance != NULL) ? 1 : 0;
@@ -2470,14 +2516,36 @@ void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size)
         (size >= DTR_FONT_SIZE_XS && size < DTR_FONT_SIZE_COUNT) ? size : DTR_FONT_SIZE_XS;
 }
 
+bool dtr_gfx_font_family_has(dtr_font_family_t family, dtr_font_size_t size)
+{
+    return family >= DTR_FONT_FAMILY_MAVEE_MONO && family < DTR_FONT_FAMILY_COUNT &&
+           size >= DTR_FONT_SIZE_XS && size < DTR_FONT_SIZE_COUNT &&
+           prv_family_face(family, size).rows != NULL;
+}
+
 bool dtr_gfx_font_family(dtr_graphics_t *gfx, dtr_font_family_t family)
 {
-    if (family < DTR_FONT_FAMILY_MAVEE_MONO || family >= DTR_FONT_FAMILY_COUNT ||
-        prv_builtin_face(family, gfx->font_size).rows == NULL) {
+    if (!dtr_gfx_font_family_has(family, gfx->font_size)) {
         return false;
     }
     gfx->font_family = family;
     return true;
+}
+
+bool dtr_gfx_font_family_from_name(const char *name, dtr_font_family_t *family)
+{
+    static const char *const names[DTR_FONT_FAMILY_COUNT] = {"mavee mono", "mavee"};
+
+    if (name == NULL) {
+        return false;
+    }
+    for (int32_t i = 0; i < DTR_FONT_FAMILY_COUNT; ++i) {
+        if (strcmp(name, names[i]) == 0) {
+            *family = (dtr_font_family_t)i;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool dtr_gfx_font_size_from_name(const char *name, dtr_font_size_t *size)

@@ -772,13 +772,22 @@ static void test_gfx_font_size(void)
     prv_eval_void(tc, "gfx.font()");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
 
-    // The family, of which there is one, and the style; a size alone is plain again
+    // The family and the style; a size alone is plain again
     prv_eval_void(tc, "gfx.font('md', 'mavee mono', 'bold italic')");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 13);
     DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
     prv_eval_void(tc, "gfx.font('md', 'mavee mono')");
     DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('il')"), 16);
+    prv_eval_void(tc, "gfx.font('md', 'mavee')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('il')"), 4);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 13);
+    prv_eval_void(tc, "gfx.font('xl', 'mavee', 'bold italic')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('il')"), 8);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
+    // A size alone is mavee mono again
     prv_eval_void(tc, "gfx.font('sm', undefined, 'italic')");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('il')"), 12);
     DTR_ASSERT_EQ_INT(tc->con.graphics->font_style, DTR_FONT_STYLE_ITALIC);
 
     // Not a size, a family or a style: a RangeError, or a TypeError if it is no string.
@@ -788,7 +797,8 @@ static void test_gfx_font_size(void)
     DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mono')", "RangeError"));
     DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mavee mono', 'Bold')", "RangeError"));
     DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'default')", "RangeError"));
-    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mavee')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'Mavee')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('md', 'mavee', 'Bold')", "RangeError"));
     DTR_ASSERT(prv_throws(tc, "gfx.font('md', 5)", "TypeError"));
     DTR_ASSERT(prv_throws(tc, "gfx.font('md', undefined, null)", "TypeError"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 9);
@@ -797,7 +807,11 @@ static void test_gfx_font_size(void)
     // xs is too small for a style, and says so; "regular" is none
     DTR_ASSERT(prv_throws(tc, "gfx.font('xs', undefined, 'bold')", "RangeError"));
     DTR_ASSERT(prv_throws(tc, "gfx.font('xs', 'mavee mono', 'italic')", "RangeError"));
+    // mavee has no xs at all
+    DTR_ASSERT(prv_throws(tc, "gfx.font('xs', 'mavee')", "RangeError"));
+    DTR_ASSERT(prv_throws(tc, "gfx.font('xs', 'mavee', 'regular')", "RangeError"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 9);
+    DTR_ASSERT_EQ_INT(tc->con.graphics->font_family, DTR_FONT_FAMILY_MAVEE_MONO);
     prv_eval_void(tc, "gfx.font('xs', 'mavee mono', 'regular')");
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textHeight('A')"), 6);
     prv_teardown(tc);

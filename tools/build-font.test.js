@@ -103,11 +103,16 @@ test("the corgi may be left out", () => {
     checkGlyphs(parseBdf(bdf(...all.slice(0, 95)), "a.bdf"), "a.bdf");
 });
 
-test("a bold font has the room of its regular one", () => {
-    const font = parseBdf(bdf(glyph(32, "4 1 0 0", ["00"])), "a.bdf");
-    const wide = parseBdf(bdf(glyph(32, "4 1 0 0", ["00"], 6)), "b.bdf");
+test("a bold font has the cell of its regular one, and digits as wide", () => {
+    const font = parseBdf(bdf(glyph(48, "4 1 0 0", ["F0"]), glyph(65, "4 1 0 0", ["F0"])), "a.bdf");
+    const wide = parseBdf(bdf(glyph(48, "4 1 0 0", ["F0"], 6)), "b.bdf");
     checkBold(font, font, "b.bdf");
-    assert.throws(() => checkBold(wide, font, "b.bdf"), /b\.bdf: its cell or its advance/);
+    assert.throws(() => checkBold(wide, font, "b.bdf"), /b\.bdf: its cell or the advance of its/);
+    assert.throws(() => checkBold({ ...font, w: 5 }, font, "b.bdf"), /b\.bdf: its cell/);
+
+    // A letter may be wider in bold, in a font that has a width for each
+    const letter = bdf(glyph(48, "4 1 0 0", ["F0"]), glyph(65, "4 1 0 0", ["F0"], 6));
+    checkBold(parseBdf(letter, "b.bdf"), font, "b.bdf");
 });
 
 test("italic keeps every pixel in the cell, and leaves the corgi alone", () => {

@@ -1850,9 +1850,10 @@ DTR_GFX_TEST(test_gfx_font_styles, 64, 48)
     DTR_PASS();
 }
 
-/** A size of mavee, whose glyphs have their own widths */
+/** A size of mavee, whose glyphs have their own widths, in regular or in bold */
 typedef struct test_var_face {
     dtr_font_size_t size;
+    uint8_t         style;
     const uint16_t *rows;
     const uint8_t  *advance;
     int32_t         cell_w;
@@ -1862,10 +1863,11 @@ typedef struct test_var_face {
     int32_t         back;
 } test_var_face_t;
 
-#define TEST_VAR_FACE(size, prefix)                                                                \
+#define TEST_VAR_FACE(size, style, prefix, rows, advance)                                          \
     {size,                                                                                         \
-     &prefix##_DATA[0][0],                                                                         \
-     prefix##_ADVANCE,                                                                             \
+     style,                                                                                        \
+     &prefix##_##rows[0][0],                                                                       \
+     prefix##_##advance,                                                                           \
      prefix##_W,                                                                                   \
      prefix##_H,                                                                                   \
      prefix##_GAP,                                                                                 \
@@ -1873,8 +1875,14 @@ typedef struct test_var_face {
      prefix##_BACK}
 
 static const test_var_face_t TEST_VAR_FACES[] = {
-    TEST_VAR_FACE(DTR_FONT_SIZE_SM, DTR_FONT_VAR_SM),
-    TEST_VAR_FACE(DTR_FONT_SIZE_MD, DTR_FONT_VAR_MD),
+    TEST_VAR_FACE(DTR_FONT_SIZE_SM, 0, DTR_FONT_VAR_SM, DATA, ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_SM, DTR_FONT_STYLE_BOLD, DTR_FONT_VAR_SM, BOLD, BOLD_ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_MD, 0, DTR_FONT_VAR_MD, DATA, ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_MD, DTR_FONT_STYLE_BOLD, DTR_FONT_VAR_MD, BOLD, BOLD_ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_LG, 0, DTR_FONT_VAR_LG, DATA, ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_LG, DTR_FONT_STYLE_BOLD, DTR_FONT_VAR_LG, BOLD, BOLD_ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_XL, 0, DTR_FONT_VAR_XL, DATA, ADVANCE),
+    TEST_VAR_FACE(DTR_FONT_SIZE_XL, DTR_FONT_STYLE_BOLD, DTR_FONT_VAR_XL, BOLD, BOLD_ADVANCE),
 };
 
 /** Whether a line of text printed at 0, 0 has the pixel at x, y */
@@ -1903,6 +1911,25 @@ DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
 {
     // The corgi sits up among slanted letters
     static const char TEXT[] = "jWi'lm\x7fg";
+    dtr_font_family_t family = DTR_FONT_FAMILY_COUNT;
+
+    // The names
+    DTR_ASSERT(dtr_gfx_font_family_from_name("mavee", &family));
+    DTR_ASSERT_EQ_INT(family, DTR_FONT_FAMILY_MAVEE);
+    DTR_ASSERT(dtr_gfx_font_family_from_name("mavee mono", &family));
+    DTR_ASSERT_EQ_INT(family, DTR_FONT_FAMILY_MAVEE_MONO);
+    DTR_ASSERT(!dtr_gfx_font_family_from_name("Mavee", &family));
+    DTR_ASSERT(!dtr_gfx_font_family_from_name("", &family));
+    DTR_ASSERT(!dtr_gfx_font_family_from_name(NULL, &family));
+
+    // Each size but xs
+    for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
+        DTR_ASSERT(dtr_gfx_font_family_has(DTR_FONT_FAMILY_MAVEE_MONO, (dtr_font_size_t)i));
+        DTR_ASSERT(dtr_gfx_font_family_has(DTR_FONT_FAMILY_MAVEE, (dtr_font_size_t)i) ==
+                   (i != DTR_FONT_SIZE_XS));
+    }
+    DTR_ASSERT(!dtr_gfx_font_family_has(DTR_FONT_FAMILY_MAVEE, DTR_FONT_SIZE_COUNT));
+    DTR_ASSERT(!dtr_gfx_font_family_has(DTR_FONT_FAMILY_MAVEE, (dtr_font_size_t)-1));
 
     // Only the sizes that are drawn; mavee mono is the default, and what a size goes back to
     DTR_ASSERT_EQ_INT(gfx->font_family, DTR_FONT_FAMILY_MAVEE_MONO);
@@ -1928,6 +1955,15 @@ DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
         }
         dtr_gfx_font_size(gfx, face->size);
         DTR_ASSERT(dtr_gfx_font_family(gfx, DTR_FONT_FAMILY_MAVEE));
+        // A number takes the same room in bold, and a letter its own
+        {
+            const int32_t number = dtr_gfx_text_width(gfx, "0123456789");
+            const int32_t letter = dtr_gfx_text_width(gfx, "i");
+
+            dtr_gfx_font_style(gfx, face->style);
+            DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "0123456789"), number);
+            DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "i"), letter + (face->style != 0 ? 1 : 0));
+        }
 
         // Measured by the glyphs, with no gap after the last of a line
         DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, TEXT), total - face->gap);
@@ -1941,14 +1977,14 @@ DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
         DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "n\t\x80\xff\x1fn"),
                           dtr_gfx_text_width(gfx, "n    n"));
 
-        // Every pixel, plain and slanted, at each edge of the screen and at a scale. What
+        // Every pixel, upright and slanted, at each edge of the screen and at a scale. What
         // reaches out of the screen is cut off, and italic may reach out at the left by one
-        for (int32_t style = 0; style <= DTR_FONT_STYLE_ITALIC; style += DTR_FONT_STYLE_ITALIC) {
+        for (int32_t slant = 0; slant <= DTR_FONT_STYLE_ITALIC; slant += DTR_FONT_STYLE_ITALIC) {
             for (int32_t scale = 1; scale <= 3; ++scale) {
                 for (int32_t org = -total * scale - 2; org <= 66; ++org) {
                     const int32_t top = org % 5;
 
-                    dtr_gfx_font_style(gfx, (uint8_t)style);
+                    dtr_gfx_font_style(gfx, (uint8_t)(face->style | slant));
                     dtr_gfx_cls(gfx, 0);
                     DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, TEXT, org, top, 7, scale),
                                       total * scale);
@@ -1958,7 +1994,7 @@ DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
                             // Rounded down, left of the text and above it too
                             int32_t tx   = ((x - org + (1000 * scale)) / scale) - 1000;
                             int32_t ty   = ((y - top + (1000 * scale)) / scale) - 1000;
-                            bool    want = prv_var_pixel(face, TEXT, tx, ty, style != 0);
+                            bool    want = prv_var_pixel(face, TEXT, tx, ty, slant != 0);
 
                             if (gfx->framebuffer[(y * 64) + x] != (want ? 7 : 0)) {
                                 DTR_ASSERT_EQ_INT((y * 64) + x, -1);
@@ -1968,7 +2004,7 @@ DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
                 }
             }
         }
-        dtr_gfx_font_style(gfx, 0);
+        dtr_gfx_font_style(gfx, face->style);
 
         // Wrapped in exactly the room that two words take, and a pixel less
         {

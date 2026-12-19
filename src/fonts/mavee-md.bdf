@@ -2,7 +2,7 @@ STARTFONT 2.1
 COMMENT dithr's own font, named after Mavee, a corgi. He is at 127.
 FONT mavee-md
 SIZE 13 72 72
-FONTBOUNDINGBOX 9 13 0 -2
+FONTBOUNDINGBOX 10 13 0 -2
 STARTPROPERTIES 4
 COPYRIGHT "Part of dithr. See LICENSE."
 FONT_ASCENT 11

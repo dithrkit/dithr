@@ -21,10 +21,14 @@
   can be copied into other games.
 
 - `gfx.font(size, family, style)` draws the built-in font in `"bold"`,
-  `"italic"` or `"bold italic"`, at `sm` and larger. Letters keep their width,
-  so text takes the same room in every style. `xs` is too small for bold or
-  italic, and asking for one throws a `RangeError`. `family` is `"mavee mono"`, the
-  only one for now.
+  `"italic"` or `"bold italic"`, at `sm` and larger. `xs` is too small for bold
+  or italic, and asking for one throws a `RangeError`.
+
+- A variable-width font for dialogue and menus: `gfx.font("md", "mavee")`. Each
+  letter has its own width, so most text takes about a sixth less room. Digits are
+  all one width, so a score does not move as it counts. It comes in `sm`, `md`,
+  `lg` and `xl`, in every style. The default family is still `"mavee mono"`,
+  where every letter has the same width in every style.
 
 - `sfx.play` and `mus.play` take a name, as well as a number:
   `sfx.play("jump")` plays the sound called `jump` on the editor's SFX tab, and

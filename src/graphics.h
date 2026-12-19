@@ -64,7 +64,7 @@ typedef enum dtr_font_size {
 /**
  * \brief           The families of the built-in font
  *
- * mavee is not in the JS API yet: it has sm and md only, with no bold.
+ * mavee has every size but xs.
  */
 typedef enum dtr_font_family {
     DTR_FONT_FAMILY_MAVEE_MONO, /**< Every glyph has the same width; the default */
@@ -453,6 +453,21 @@ void dtr_gfx_font_size(dtr_graphics_t *gfx, dtr_font_size_t size);
 bool dtr_gfx_font_family(dtr_graphics_t *gfx, dtr_font_family_t family);
 
 /**
+ * \brief           Whether a family of the built-in font is drawn at a size
+ * \param[in]       family: The family
+ * \param[in]       size: The size
+ */
+bool dtr_gfx_font_family_has(dtr_font_family_t family, dtr_font_size_t size);
+
+/**
+ * \brief           The family named "mavee mono" or "mavee"
+ * \param[in]       name: The name
+ * \param[out]      family: The family, when the name is one
+ * \return          true if the name is a family
+ */
+bool dtr_gfx_font_family_from_name(const char *name, dtr_font_family_t *family);
+
+/**
  * \brief           The size named "xs", "sm", "md", "lg" or "xl"
  * \param[in]       name: The name
  * \param[out]      size: The size, when the name is one
@@ -469,7 +484,9 @@ bool dtr_gfx_font_has_styles(dtr_font_size_t size);
 /**
  * \brief           Draw the built-in font in a style, until a size is set
  *
- * A letter takes the same room in every style. A size with no styles stays plain.
+ * A letter of mavee mono takes the same room in every style. One of mavee does in italic,
+ * and has an advance of its own in bold, though a digit does not.
+ * A size with no styles stays plain.
  * \param[in]       style: DTR_FONT_STYLE_* flags; 0 is plain
  */
 void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style);
