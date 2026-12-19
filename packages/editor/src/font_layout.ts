@@ -1,0 +1,157 @@
+// ─── The FONT tab's layout ───────────────────────────────────────────────────
+//
+// FONTS over FONT at the left, the tool rail, the CANVAS beside it, LETTERS
+// over LETTER at the right, and along the foot TRY IT and IN YOUR GAME. The
+// rects here are the panes; each draws its own title. Where things are on the
+// canvas is in font_view.ts.
+//
+// The screen is never smaller than 960 by 500, but the panel can be dragged
+// up over most of it. What has no room then is left out, from the least
+// used: the foot, then LETTER and FONT.
+
+import { TAB_H } from './config.js';
+import { bodyRect, footNode, screenLayout } from './layout.js';
+import type { Shell } from './layout.js';
+import { GAP } from './pane_layout.js';
+import { railW } from './rail.js';
+import * as kit from './uikit/index.js';
+
+/** The widths of the two side columns: LETTERS has twelve letters across. */
+const SIDE_W = 171;
+const RIGHT_W = 276;
+
+/** The letters in a row of LETTERS, and its rows. */
+export const GRID_COLS = 12;
+export const GRID_ROWS = 8;
+
+/** How tall a letter's place in LETTERS is, at least and at most. */
+const CELL_MIN = 12;
+const CELL_MAX = 28;
+
+/** The buttons of the rail, as many as FONT_TOOLS and railSwitches() of font_editor.ts have. */
+const RAIL_TOOLS = 6;
+const RAIL_SWITCHES = 3;
+
+/** A row of controls, with the space below it. */
+const ROW_H = kit.size.ctrl + kit.size.gap;
+
+const FONT_H = kit.size.title + 7 * ROW_H + kit.size.inner;
+const LETTER_H = kit.size.title + 3 * ROW_H + kit.size.line + kit.size.inner;
+const TRY_H = 88;
+
+/** The least FONTS and LETTERS have before the pane under each goes, and the canvas before the foot does. */
+const MIN_LIST_H = 60;
+const MIN_GRID_H = kit.size.title + GRID_ROWS * CELL_MIN + kit.size.inner;
+const MIN_MAIN_H = 200;
+
+/**
+ * The FONT tab's rects: the panes `fontsPane`, `fontPane`, `canvasPane`,
+ * `lettersPane`, `letterPane`, `tryPane` and `gamePane`, and the `rail`. With
+ * no font to show there are `fontsPane` and `nonePane` alone. A pane with no
+ * room has no height.
+ */
+export function fontShell(isShown: boolean): Shell {
+    const room = bodyRect().h - 2 * GAP;
+    const noFoot = room - GAP - TRY_H < MIN_MAIN_H;
+    const high = noFoot ? room : room - GAP - TRY_H;
+    const noFont = high - GAP - FONT_H < MIN_LIST_H;
+    const noLetter = high - GAP - LETTER_H < MIN_GRID_H;
+    const rail = railW(high, RAIL_TOOLS, RAIL_SWITCHES);
+    const key = isShown ? `${noFoot}:${noFont}:${noLetter}:${rail}` : 'none';
+
+    return screenLayout(`font:${key}`, () => ({
+        dir: 'col',
+        children: [
+            { id: 'tabs', h: TAB_H },
+            isShown
+                ? {
+                      dir: 'col',
+                      basis: 0,
+                      grow: 1,
+                      pad: GAP,
+                      gap: GAP,
+                      children: [
+                          mainRow(noFont, noLetter, rail),
+                          {
+                              dir: 'row',
+                              h: TRY_H,
+                              gap: GAP,
+                              hidden: noFoot,
+                              children: [
+                                  { id: 'tryPane', basis: 0, grow: 1 },
+                                  { id: 'gamePane', w: RIGHT_W },
+                              ],
+                          },
+                      ],
+                  }
+                : {
+                      dir: 'row',
+                      basis: 0,
+                      grow: 1,
+                      pad: GAP,
+                      gap: GAP,
+                      children: [
+                          { id: 'fontsPane', w: SIDE_W },
+                          { id: 'nonePane', basis: 0, grow: 1 },
+                      ],
+                  },
+            footNode(),
+        ],
+    }));
+}
+
+/** What is over the foot. */
+function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode {
+    return {
+        dir: 'row',
+        basis: 0,
+        grow: 1,
+        gap: GAP,
+        children: [
+            {
+                dir: 'col',
+                w: SIDE_W,
+                gap: GAP,
+                children: [
+                    { id: 'fontsPane', basis: 0, grow: 1 },
+                    { id: 'fontPane', h: FONT_H, hidden: noFont },
+                ],
+            },
+            { id: 'rail', w: rail },
+            { id: 'canvasPane', basis: 0, grow: 1 },
+            {
+                dir: 'col',
+                w: RIGHT_W,
+                gap: GAP,
+                children: [
+                    { id: 'lettersPane', basis: 0, grow: 1 },
+                    { id: 'letterPane', h: LETTER_H, hidden: noLetter },
+                ],
+            },
+        ],
+    };
+}
+
+/** The part of CANVAS that the letter is drawn in. */
+export function canvasRect(pane: DithrRect): DithrRect {
+    const { title } = kit.size;
+    return { x: pane.x + 1, y: pane.y + title, w: pane.w - 2, h: Math.max(0, pane.h - title - 1) };
+}
+
+/** The places of the letters in LETTERS: the first one's, and how far apart they are. */
+export function letterGrid(pane: DithrRect): DithrRect & { cellW: number; cellH: number } {
+    const { title, inner } = kit.size;
+    const w = pane.w - 2 * inner;
+    const room = Math.floor((pane.h - title - inner) / GRID_ROWS);
+    const cellW = Math.floor(w / GRID_COLS);
+    const cellH = Math.max(CELL_MIN, Math.min(CELL_MAX, room));
+
+    return {
+        x: pane.x + inner,
+        y: pane.y + title,
+        w: cellW * GRID_COLS,
+        h: cellH * GRID_ROWS,
+        cellW,
+        cellH,
+    };
+}

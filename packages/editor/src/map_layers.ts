@@ -4,7 +4,8 @@
 // (map_history.ts). A selection that floats over the map is put down before
 // any of them is called: it belongs to the layer it was lifted from.
 
-import { fitName, status } from './helpers.js';
+import { fitName } from './fit_name.js';
+import { status } from './helpers.js';
 import {
     ensureLayerVis,
     insertLayer,

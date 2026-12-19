@@ -2371,6 +2371,42 @@ void dtr_console_reload_fonts(dtr_console_t *con, bool *loaded)
     }
 }
 
+bool dtr_console_set_font(dtr_console_t *con, const char *path, const char *json, size_t len)
+{
+    const dtr_cart_t *cart;
+    dtr_cart_font_t  *fonts;
+    int32_t           count = 0;
+    bool              taken = false;
+    bool              set   = false;
+
+    if (con == NULL || con->cart == NULL || path == NULL || con->cart->font_count <= 0) {
+        return false;
+    }
+    cart  = con->cart;
+    fonts = DTR_CALLOC((size_t)cart->font_count, sizeof(*fonts));
+    if (fonts == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Out of memory setting a font");
+        return false;
+    }
+    // The fonts stay in the order of cart.json, as when they are all loaded
+    for (int32_t idx = 0; idx < cart->font_count && !taken; ++idx) {
+        const char *file = cart->font_paths[idx];
+
+        if (SDL_strcmp(file, path) == 0 && !set) {
+            set   = dtr_font_json_parse(con->runtime->ctx, json, len, path, &fonts[count]);
+            taken = !set;
+            SDL_strlcpy(fonts[count].file, path, sizeof(fonts[count].file));
+        } else if (!prv_keep_old_font(con->graphics, file, &fonts[count])) {
+            continue;
+        }
+        taken = taken || prv_font_name_used(fonts, count);
+        ++count;
+    }
+    set = set && !taken && dtr_gfx_set_fonts(con->graphics, fonts, count);
+    DTR_FREE(fonts);
+    return set;
+}
+
 bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)
 {
     dtr_map_level_t *level;

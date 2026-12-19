@@ -370,6 +370,17 @@ bool dtr_console_reload_sheet(dtr_console_t *con, const char *path);
 void dtr_console_reload_fonts(dtr_console_t *con, bool *loaded);
 
 /**
+ * \brief           Replace one of the fonts with the text of its file, which is not read
+ *
+ * For a font that is being edited. One with an error in it, or with the name of
+ * another font, changes nothing.
+ * \param[in]       path: The file, as the cart's font_paths have it
+ * \param[in]       json: The text, with a terminator at \p len
+ * \return          Whether the font was replaced
+ */
+bool dtr_console_set_font(dtr_console_t *con, const char *path, const char *json, size_t len);
+
+/**
  * \brief           Replace the map in a slot with one read from \p path, in the
  *                  editor's map.json format; the map stays if it cannot be read
  * \param[in]       path: Relative to the cart's folder
