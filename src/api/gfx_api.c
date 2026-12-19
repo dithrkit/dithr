@@ -831,10 +831,11 @@ static const char *prv_font_arg(JSContext *ctx, JSValueConst *argv, int idx)
 /** gfx.font(size, family?, style?): nothing changes unless all three are known */
 static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
 {
-    const char     *name;
-    dtr_font_size_t size;
-    uint8_t         style;
-    bool            known;
+    const char       *name;
+    dtr_font_size_t   size;
+    dtr_font_family_t family;
+    uint8_t           style;
+    bool              known;
 
     name = JS_ToCString(ctx, argv[0]);
     if (name == NULL) {
@@ -846,15 +847,20 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
         return JS_ThrowRangeError(ctx, "gfx.font: size must be 'xs', 'sm', 'md', 'lg' or 'xl'");
     }
 
+    family = DTR_FONT_FAMILY_MAVEE_MONO;
     if (argc > 1 && !JS_IsUndefined(argv[1])) {
         name = prv_font_arg(ctx, argv, 1);
         if (name == NULL) {
             return JS_EXCEPTION;
         }
-        known = SDL_strcmp(name, "mavee mono") == 0;
+        known = dtr_gfx_font_family_from_name(name, &family);
         JS_FreeCString(ctx, name);
         if (!known) {
-            return JS_ThrowRangeError(ctx, "gfx.font: the only family is 'mavee mono'");
+            return JS_ThrowRangeError(ctx, "gfx.font: family must be 'mavee mono' or 'mavee'");
+        }
+        if (!dtr_gfx_font_family_has(family, size)) {
+            return JS_ThrowRangeError(
+                ctx, "gfx.font: 'mavee' has no 'xs'; use 'sm' or larger, or 'mavee mono'");
         }
     }
 
@@ -877,6 +883,7 @@ static JSValue prv_font_builtin(JSContext *ctx, int argc, JSValueConst *argv)
     }
 
     dtr_gfx_font_size(DRAW(ctx), size);
+    (void)dtr_gfx_font_family(DRAW(ctx), family);
     dtr_gfx_font_style(DRAW(ctx), style);
     return JS_UNDEFINED;
 }

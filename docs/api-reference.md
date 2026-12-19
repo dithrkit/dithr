@@ -168,15 +168,15 @@ gfx.print("HP: 100", 2, 5, 7);
 
 ### Text
 
-| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------- | -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                  |
-| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                 |
-| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                |
-| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                                                       |
-| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                                                             |
-| `font`           | `size, family?, style?`                      | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). `family` is `'mavee mono'`, the only one for now. `style` is `'regular'` (the default), `'bold'`, `'italic'` or `'bold italic'`; `'xs'` has only `'regular'`. Any other size, family or style throws a `RangeError` (a `TypeError` if the family or style is not a string), and changes nothing |
-| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                 |
+| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                            |
+| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                           |
+| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                                          |
+| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                                                                                 |
+| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                                                                                       |
+| `font`           | `size, family?, style?`                      | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). `family` is `'mavee mono'` (the default) or `'mavee'`, which has no `'xs'`. `style` is `'regular'` (the default), `'bold'`, `'italic'` or `'bold italic'`; `'xs'` has only `'regular'`. Any other size, family or style throws a `RangeError` (a `TypeError` if the family or style is not a string), and changes nothing |
+| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                                           |
 
 ```js
 // Centre a label on screen
@@ -188,8 +188,8 @@ gfx.print(msg, (320 - w) / 2, 87, 7);
 gfx.print(msg, (320 - w * 3) / 2, 81, 7, 3);
 ```
 
-The built-in font, `mavee mono`, comes in five sizes. Each letter takes the same width, and
-each line the same height:
+The built-in font has two families. In `mavee mono`, the default, each letter
+takes the same width, and it comes in five sizes:
 
 | Size | Letter advance | Line height | Glyphs                     |
 | ---- | -------------- | ----------- | -------------------------- |
@@ -204,15 +204,39 @@ The glyphs of `sm` to `xl` include the space between lines. `textWidth` and
 reload. A custom font set with the second form is used in place of the size
 until `gfx.font(size)` or `gfx.font()` is called.
 
-Letters keep their width in bold and italic, so text takes the same room in
-every style. `xs` is too small for either: asking for one throws a `RangeError`.
-`gfx.font(size)` without a style is regular again.
+Letters of `mavee mono` keep their width in bold and italic, so text takes the
+same room in every style. `xs` is too small for either: asking for one throws a
+`RangeError`. `gfx.font(size)` without a family and a style is `mavee mono` in
+regular again.
 
-![The built-in font: xs, then sm to xl in regular, bold, italic and bold italic](font-styles.png)
+![mavee mono: xs, then sm to xl in regular, bold, italic and bold italic](font-styles.png)
 
 ```js
 gfx.font("lg", "mavee mono", "bold");
 gfx.print("PAUSED", 10, 10, 7);
+gfx.font("xs");
+```
+
+In `mavee` each letter has its own width: `i` is narrow and `m` is wide. It suits
+dialogue and menus: most text takes about a sixth less room, and words with many
+narrow letters a quarter less. It has `sm` to
+`xl`, with the line heights above, and no `xs`.
+
+![mavee beside mavee mono, then sm to xl in regular, bold, italic and bold italic](font-mavee.png)
+
+- `textWidth`, `printWrapped` and `textWrapHeight` use each letter's width. Use
+  them to place text, and not a number of letters times a width.
+- The digits are all as wide as in `mavee mono`, in every style, so a score or a
+  timer does not move as it counts.
+- Bold letters have widths of their own, so measure text in the style it is drawn
+  in. Italic letters are as wide as upright ones, but slant out of their place: a
+  line can reach a pixel to the left of where it starts, and a pixel past its
+  `textWidth`.
+- For columns of text, such as a table or code, use `mavee mono`.
+
+```js
+gfx.font("md", "mavee");
+gfx.printWrapped("Mind the moths, little lamplighter.", 10, 130, 300, 7);
 gfx.font("xs");
 ```
 

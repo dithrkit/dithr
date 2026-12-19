@@ -49,6 +49,10 @@ int main(void)
     DTR_BENCH("print 30 chars md, variable width", 20000, 100, {
         dtr_gfx_print(gfx, "The quick brown fox jumps over", 4, 80, 7);
     });
+    dtr_gfx_font_style(gfx, DTR_FONT_STYLE_BOLD);
+    DTR_BENCH("print 30 chars md, variable width, bold", 20000, 100, {
+        dtr_gfx_print(gfx, "The quick brown fox jumps over", 4, 80, 7);
+    });
     dtr_gfx_font_reset(gfx);
 
     DTR_BENCH("flip_to (320x180 palette->RGBA)", 5000, 50, { dtr_gfx_flip_to(gfx, out); });

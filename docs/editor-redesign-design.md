@@ -136,8 +136,8 @@ cart sounds, so they are better done before a release than after it.
       and a greatest width, so that a wide window gives room to more than the
       canvas, the map or the text. Below 960×500 nothing changes: the screen is
       scaled down, and nothing folds.
-- Fonts: variable width for games, then a FONT tab. The font family of dithr's
-  own, `mavee mono`, is built. The steps are in "Fonts" below. _Cart._
+- Fonts: a FONT tab. The fonts of dithr's own, `mavee mono` and the
+  variable-width `mavee`, are built. The steps are in "Fonts" below. _Cart._
 - Code
     - The outline, and API help.
     - Completion that knows the API, with its arguments, and the names in every
@@ -170,7 +170,8 @@ drawn empty.
 
 ### Fonts
 
-The built-in font is `mavee mono`, drawn for dithr. It is compiled into the engine
+The built-in font is `mavee mono`, drawn for dithr, with a variable-width
+family, `mavee`, beside it. It is compiled into the engine
 from `src/font.h`, so no system font is used and text is the same on every
 platform. It took the place of letters from the X11 misc-fixed fonts in `sm` to
 `xl`. Those were in the public domain: the change was for a look of dithr's own.
@@ -192,10 +193,10 @@ In this order, each step a pull request or more:
    one width, so that a score or a timer does not move as it counts.
    `gfx.font(size)` without a family stays `mavee mono`, so no game changes. The
    code editor stays fixed-width, as it counts columns, and so does the editor's
-   interface. In a mock-up of `sm` and `md`, dialogue took a quarter less room.
-   _The engine's part is built,_ with first letters for `sm` and `md` in regular
-   and italic. `gfx.font` does not offer the family until every size from `sm` to
-   `xl` is drawn, with its bold.
+   interface. Most text takes about a sixth less room.
+   _Built,_ from `sm` to `xl`. There is no `xs`: its letters are three pixels
+   wide, with no width to give up. Bold has widths of its own, as its strokes
+   are thicker and would touch in the regular ones.
 4. **Later: a FONT tab**, with fonts as cart files. An author makes a font
    there, or changes a copy of a built-in one. Until then the built-in fonts
    are all there is besides a font on the sprite sheet, and they cannot be
