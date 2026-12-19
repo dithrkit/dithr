@@ -359,6 +359,7 @@ reference.
 | `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
 | `dev.loadFonts(paths)`               | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
 | `dev.setFont(path, text)`            | Give the font of one of those files another text, as it is edited; false if it has an error                   |
+| `dev.builtInFont(size, family)`      | One of dithr's own fonts in the form of a font's file, to start a font from; null if there is none            |
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
 | `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
 | `dev.mapName(path)`                  | The name in a map file, without loading the map                                                               |

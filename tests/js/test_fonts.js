@@ -116,6 +116,25 @@ for (const wrong of [
     assertEq(file(wrong), null, JSON.stringify(wrong));
 }
 assertEq(read("[]"), null, "not an object");
+// One of dithr's own, as the engine gives it: its lines are where its letters are
+{
+    const rows = (...bits) => bits.map((bit) => bit + "000000").join(" ");
+    const own = {
+        height: 6,
+        gap: 1,
+        italic: { right: 2, left: 4 },
+        letters: {
+            H: { width: 3, rows: rows("00", "a0", "e0", "a0", "a0", "00") },
+            x: { width: 3, rows: rows("00", "00", "a0", "40", "a0", "00") },
+        },
+    };
+    const font = F.fontOf("talk", own);
+    assertEq(font.name, "talk", "its name");
+    assertEq(font.baseline, 5, "under the H");
+    assertEq(JSON.stringify(font.lines), '{"capitals":1,"small":2}', "over the H and the x");
+    assertEq(F.fontText(font).includes('"rows": "00 a0 e0 a0 a0 00"'), true, "rows");
+    assertEq(F.fontOf("talk", { ...own, letters: {} }).baseline, 5, "with no letters");
+}
 // What the engine takes for left out, and the longest name it takes
 assertEq(read('{"name": "a", "height": 2, "gap": null, "letters": {}}').gap, 1, "null is none");
 assertEq(read('{"name": "a", "height": 2, "italic": 1, "letters": {}}'), null, "italic");

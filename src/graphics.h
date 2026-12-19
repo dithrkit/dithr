@@ -534,6 +534,17 @@ void dtr_gfx_font_style(dtr_graphics_t *gfx, uint8_t style);
 bool dtr_gfx_font_style_from_name(const char *name, uint8_t *style);
 
 /**
+ * \brief           Make a cart font that draws as a size of the built-in font does
+ *
+ * It has the 95 characters of a cart font, so not the corgi. It has no name and no file.
+ * \param[in]       family: The family
+ * \param[in]       size: The size
+ * \param[out]      font: The copy; one of mavee mono has the same advance for every letter
+ * \return          false if the family does not have the size: font is unchanged then
+ */
+bool dtr_gfx_font_copy(dtr_font_family_t family, dtr_font_size_t size, dtr_cart_font_t *font);
+
+/**
  * \brief           Whether a name is a size or a family of the built-in font: no cart font's
  * \param[in]       name: The name
  */

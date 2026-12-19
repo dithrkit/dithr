@@ -2537,6 +2537,38 @@ bool dtr_gfx_font_family_has(dtr_font_family_t family, dtr_font_size_t size)
            prv_family_face(family, size).rows != NULL;
 }
 
+bool dtr_gfx_font_copy(dtr_font_family_t family, dtr_font_size_t size, dtr_cart_font_t *font)
+{
+    prv_face_t face;
+
+    if (!dtr_gfx_font_family_has(family, size)) {
+        return false;
+    }
+    face = prv_family_face(family, size);
+    memset(font, 0, sizeof(*font));
+    font->has_bold   = face.bold != NULL;
+    font->has_italic = dtr_gfx_font_has_styles(size);
+    font->height     = face.h;
+    font->gap        = face.gap;
+    font->upright    = face.upright;
+    font->back       = face.back;
+    for (int32_t weight = 0; weight < (font->has_bold ? 2 : 1); ++weight) {
+        const uint16_t *rows    = weight == 0 ? face.rows : face.bold;
+        const uint8_t  *advance = weight == 0 ? face.advance : face.bold_advance;
+
+        for (int32_t idx = 0; idx < DTR_CART_FONT_COUNT; ++idx) {
+            font->advance[weight][idx] =
+                advance != NULL ? advance[idx] : (uint8_t)(face.w + face.gap);
+            for (int32_t row = 0; row < face.h; ++row) {
+                font->rows[weight][idx][row] = (uint32_t)rows[(idx * face.h) + row]
+                                               << (32 - face.w);
+            }
+        }
+        font->advance[weight][DTR_CART_FONT_COUNT] = font->advance[weight][0];
+    }
+    return true;
+}
+
 bool dtr_gfx_font_family(dtr_graphics_t *gfx, dtr_font_family_t family)
 {
     if (!dtr_gfx_font_family_has(family, gfx->font_size)) {

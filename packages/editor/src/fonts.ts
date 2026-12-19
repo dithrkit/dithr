@@ -270,6 +270,21 @@ export function readFont(text: string): { font: Font; wrong: '' } | { font: null
     }
 }
 
+/** The first row of a letter with a pixel in it, and the row after the last. */
+function extent(letter: Letter | undefined): [number, number] | null {
+    if (!letter || isBlank(letter)) return null;
+    const lit = letter.rows.map((row) => row !== 0);
+    return [lit.indexOf(true), lit.lastIndexOf(true) + 1];
+}
+
+/** A font from one of dithr's own, `file` as the engine gives it. Its lines are where its letters are. */
+export function fontOf(name: string, file: object): Font {
+    const font = fontFrom(JSON.stringify({ ...file, name }));
+    const [capitals, baseline] = extent(font.letters.get('H')) ?? [0, font.baseline];
+    const [small] = extent(font.letters.get('x')) ?? [capitals];
+    return { ...font, baseline, lines: { capitals, small } };
+}
+
 /** A letter's rows as its file has them: two digits for every 8 pixels of its width. */
 function rowsText({ width, rows }: Letter): string {
     const digits = Math.ceil(width / 8) * 2;
