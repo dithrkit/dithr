@@ -19,6 +19,11 @@
   game inside. The player runs it and `dithrkit unpack` opens it, like any cart
   file. Share it as a file: many sites and chat programs save pictures again, which
   removes the game, and the player then says so.
+- **Art for the cartridge.** `label` in `cart.json` names a PNG, best at 320×180
+  pixels and at most 640×360, for `dithrkit export --png` to draw on the cartridge.
+  Without one it draws a sunset in colours picked by the title.
+- **Longer names for sounds and patterns**: up to 31 characters, from 12. A name too
+  long for its place is cut, and its tip has all of it.
 - **Map rooms.** Give a map a room size in MAP SETTINGS, and the editor shows where
   each room ends, names the room you point at, and goes to a whole room from the
   minimap. The map can be made a room larger at any side: at the left or the top,
@@ -35,6 +40,7 @@
 
 ### Changed
 
+- The `spritemark` example draws dithr's own sprites in place of Kenney's.
 - **Breaking:** `flags.hex` has four digits for each sprite, up from two, and so
   does `gfx.flagsData`. A file with two still loads, as flags 0 to 7, and the
   editor writes it with four the next time it saves the flags. Earlier versions

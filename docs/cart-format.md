@@ -31,6 +31,7 @@ my-game/
     "version": "1.0.0",
     "description": "A short description",
     "id": "com.example.my-game", // SDL app identifier (optional)
+    "label": "label.png", // art for the cartridge picture (optional, see Label art)
 
     // --- Display ---
     "display": {
@@ -119,6 +120,7 @@ my-game/
 | `version`                | string | `""`         | `cart.version()` return value                                            |
 | `description`            | string | `""`         | Not used at runtime                                                      |
 | `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)                 |
+| `label`                  | string | —            | Art for the cartridge picture (see [Label art](#label-art))              |
 | `display.width`          | int    | 320          | Framebuffer width in pixels                                              |
 | `display.height`         | int    | 180          | Framebuffer height in pixels                                             |
 | `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                         |
@@ -514,6 +516,26 @@ as `flags.hex`:
 with `""` for one that has none. They are for the people who draw: the editor
 shows them and writes them, and the engine doesn't read them. Code uses the
 numbers.
+
+## Label art
+
+`label` names a PNG in the project: the art on the cartridge that
+`dithrkit export --png` draws. Make it in any image program.
+
+- **Size:** 320×180 pixels fills the label. The most is 640×360, for finer detail.
+  Another shape is drawn whole, as large as fits, with the card beside it.
+- **Colours:** any, not only the palette's. Clear parts show the card, which is
+  nearly black.
+- **Kind:** any PNG up to 1 MiB that isn't interlaced.
+- **Place:** anywhere in the project but in a dot folder, `node_modules/` or
+  `build/`. The path counts from `cart.json`, and is spelt exactly as the file is.
+- **Without one** the cartridge gets a drawn sunset, in colours its title picks.
+
+![A cartridge picture with Lamplighter's title screen as its art](cartridge-label.png)
+
+The title and the author are always drawn under the art, so it doesn't need them.
+The picture isn't part of the game: exports leave the file out, except those made
+with `--source`.
 
 ## Cart files (`.dithr`)
 

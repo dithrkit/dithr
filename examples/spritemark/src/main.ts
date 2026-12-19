@@ -1,13 +1,13 @@
 // Spritemark — Bunnymark-style sprite benchmark
 //
-// Click or press SPACE to spawn more sprites. Each sprite is a 1-bit
-// platformer character that bounces around the screen.
+// Click or press SPACE to spawn more sprites. Each sprite is a small
+// 1-bit creature that bounces around the screen.
 // The counter and FPS are shown in the top-left corner.
 //
-// Spritesheet: 16x16 tiles. Uses tiles from Kenney's 1-Bit Platformer Pack.
-//   Tile 0 = character idle
-//   Tile 1 = character walk frame 1
-//   Tile 2 = character walk frame 2
+// Spritesheet: 16x16 tiles.
+//   Tile 0 = standing
+//   Tile 1 = walking, legs apart
+//   Tile 2 = walking, legs together
 
 // --- Config ----------------------------------------------------------
 

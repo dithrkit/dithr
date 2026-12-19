@@ -12,6 +12,7 @@ const {
     runtimeFiles,
     isRuntimeFile,
 } = require("../lib/cart-files.js");
+const { cartFileList } = require("../lib/cart-writer.js");
 
 function makeCart(t, cart, files) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-cart-files-"));
@@ -190,6 +191,35 @@ test("exportedCartJson leaves out the editor section and adds cartFormat", (t) =
     assert.equal(JSON.parse(exportedCartJson(dir, { source: true })).sealed, undefined);
     assert.equal(CART_FORMAT, 1);
     assert.ok(exported.endsWith("\n"));
+});
+
+test("the label's art is part of the project, not of the game", (t) => {
+    const { dir } = makeCart(
+        t,
+        { code: "main.js", label: "art/label.png" },
+        { "main.js": "game", "art/label.png": "picture" },
+    );
+    assert.deepEqual(cartFileList(dir), ["cart.json", "main.js"]);
+    assert.deepEqual(cartFileList(dir, { source: true }), [
+        "art/label.png",
+        "cart.json",
+        "main.js",
+    ]);
+    assert.equal(JSON.parse(exportedCartJson(dir)).label, undefined);
+    // Also under assets/, all of which ships; but not a picture the game uses too
+    fs.mkdirSync(path.join(dir, "assets"));
+    for (const name of ["label.png", "other.png"]) {
+        fs.writeFileSync(path.join(dir, "assets", name), "picture");
+    }
+    const cart = { code: "main.js", label: "./assets/label.png" };
+    const write = (value) => fs.writeFileSync(path.join(dir, "cart.json"), JSON.stringify(value));
+    write(cart);
+    assert.deepEqual(cartFileList(dir), ["assets/other.png", "cart.json", "main.js"]);
+    assert.ok(cartFileList(dir, { source: true }).includes("assets/label.png"));
+    write({ ...cart, sprites: { sheet: "assets/label.png" } });
+    assert.ok(cartFileList(dir).includes("assets/label.png"));
+    write({ code: "main.js", label: "art/label.png" });
+    assert.equal(JSON.parse(exportedCartJson(dir, { source: true })).label, "art/label.png");
 });
 
 test("exportedCartJson writes the format a cart.json already gives over", (t) => {

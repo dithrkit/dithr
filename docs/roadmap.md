@@ -363,16 +363,16 @@ out.
   version 0.12.0-rc.1 had it. It was removed while dithr's own formats are still
   changing, and would need reworking before 1.0.
 - **PNG cartridge images.** A cart stored inside a picture of its label, as
-  Pico-8 does. `dithrkit export --png` writes one with a drawn label, and the
-  player and `dithrkit unpack` open it. The label art is still to come.
+  Pico-8 does. `dithrkit export --png` writes one, with the art that `label` in
+  `cart.json` names, and the player and `dithrkit unpack` open it. A button in the
+  editor that makes the art is still to come.
     - **How:** the cart file's bytes follow the picture's. A PNG is read from its
       start and a zip from its end, so one file is both. Tried 2026-12-18: the
       player ran such a file as it was.
     - **Name:** `game.dithr.png`, so that other programs show the picture. The
       player takes any `.png`, as downloads get renamed.
-    - **Label art, next:** a `label` picture named in `cart.json`, then a button
-      in the editor that takes it from the running game. The export draws it in
-      the cartridge's frame, which has room for 320×180 pixels.
+    - **A button for the art, next:** it takes the running game's picture, saves it
+      in the project and names it in `cart.json`.
     - **The catch:** many sites and chat programs compress pictures again, which
       drops the cart and keeps the picture. The player should say that the
       picture has no cart in it. Pico-8 keeps the data in the pixels, which

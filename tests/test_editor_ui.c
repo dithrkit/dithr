@@ -958,8 +958,7 @@ static void test_sfx_rename(void)
     prv_type(con, "abc");
     DTR_ASSERT_EQ_STR(prv_js(con, name), "abc");
     DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.hasNotes(0)"), "false");
-    // Twelve characters at most
-    prv_type(con, "defghijklmn");
+    prv_type(con, "defghijkl");
     DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijkl");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, name), "abcdefghijk");
@@ -1043,6 +1042,42 @@ static void test_name_clash(void)
     DTR_PASS();
 }
 
+// A sound and a pattern have names of 31 characters at most, cut where they do not fit: the
+// whole of one is then its tip
+static void test_long_sound_names(void)
+{
+    const char    *whole = "abcdefghijklmnopqrstuvwxyz01234";
+    const char    *tip   = "uikit.tipShown()?.lines.join('|')";
+    dtr_console_t *con   = prv_open();
+    int            list[4];
+
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_type(con, "abcdefghijklmnopqrstuvwxyz0123456789");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.sfxNames[0]"), whole);
+    prv_area(con, "sfxList", list);
+    prv_move(con, list[0] + 50, list[1] + 5);
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, tip), whole);
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_type(con, "abcdefghijklmnopqrstuvwxyz0123456789");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "musNames[0]"), whole);
+    prv_area(con, "musSong", list);
+    prv_move(con, list[0] + 50, list[1] + 5);
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, tip), whole);
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_prompt_caret(void)
 {
     dtr_console_t *con = prv_open();
@@ -1089,7 +1124,7 @@ static void test_music_rename(void)
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 5; 0");
     prv_tap(con, SDL_SCANCODE_F2);
     // The keys are the name's: Space plays nothing, and digits are no sound
-    prv_type(con, "tune 1!xyzabc");
+    prv_type(con, "tune 1!xyzab");
     prv_tap(con, SDL_SCANCODE_SPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[0], mus.current(), st.musPatterns[0].ch[0]].join()"),
                       "tune 1!xyzab,-1,5");
@@ -9591,6 +9626,29 @@ static void test_files_of_the_cart(void)
     DTR_PASS();
 }
 
+/* The art that cart.json names for the cartridge's picture goes by its path too */
+static void test_label_art_is_a_cart_file(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"label\": \"box.png\"}\n");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(p => p.text).join('|')"),
+                      "The cartridge's art, box.png, is not there: dithrkit export --png fails");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('box.png', 'x')"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "fileOps.askRename('box.png'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('cover.txt')"),
+                      "The name of the cartridge's art ends in .png");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('cover.png')"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"label\": \"cover.png\"") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * What may go wrong around a file that is moved or deleted: nothing is saved
  * to another file than its own, and no edits are lost
@@ -13602,6 +13660,7 @@ int main(void)
     DTR_RUN_TEST(test_tabs_switch_by_key_and_click);
     DTR_RUN_TEST(test_sfx_rename);
     DTR_RUN_TEST(test_name_clash);
+    DTR_RUN_TEST(test_long_sound_names);
     DTR_RUN_TEST(test_prompt_caret);
     DTR_RUN_TEST(test_music_rename);
     DTR_RUN_TEST(test_map_resize);
@@ -13732,6 +13791,7 @@ int main(void)
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);
     DTR_RUN_TEST(test_files_of_the_cart);
+    DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_fonts_reload);
