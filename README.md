@@ -24,7 +24,7 @@ in the browser via WebAssembly.
 - **320 x 180** default framebuffer (configurable at build time)
 - **Up to 256 colours** from the cart's `palette.hex`, with draw palette, screen palette, and transparency
 - **Sprite sheet** rendering with flip, stretch-blit, and per-sprite flags
-- **Tilemap** support with multiple levels, layers, and object queries
+- **Tilemap** support with multiple maps, layers, and object queries
 - **Synth sound effects & music**, made in the built-in editor and played on 4 channels
 - **Built-in editor** for code, sprites, maps, sounds and music, with the game playing in the same window
 - **Keyboard, mouse, and gamepad** input with a virtual action-mapping layer

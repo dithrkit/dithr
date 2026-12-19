@@ -23,13 +23,18 @@ interface FormAsk {
     max: number;
     /** A map's size in tiles, when that is asked for too. */
     size?: { w: number; h: number };
+    /**
+     * Whether the game starts on the map, when that is asked for too. The first
+     * map is where it starts when no other is: that cannot be turned off there.
+     */
+    starts?: { on: boolean; first: boolean };
     /** A line under the fields, or ''. */
     note: string;
     /** What stopped the last try, or ''. */
     error: string;
     /** The field that the keys go to as the pop-up opens, until it has them. */
     start: boolean;
-    run: (name: string, w: number, h: number) => string;
+    run: (name: string, w: number, h: number, starts: boolean) => string;
 }
 type TabAsk =
     | { form: FormAsk }
@@ -65,6 +70,7 @@ const LABEL_W = 48;
 const NAME_ID = 'tabAsk:name';
 const WIDE_ID = 'tabAsk:w';
 const TALL_ID = 'tabAsk:h';
+const START_ID = 'tabAsk:start';
 
 /** Whether the tab shown is asking something: the keys are the question's. */
 export function tabAskOpen(): boolean {
@@ -73,10 +79,16 @@ export function tabAskOpen(): boolean {
 }
 
 /** What the pop-up's fields hold, and what is wrong with them; null when none is open. For tests. */
-export function shownForm(): { name: string; w: number; h: number; error: string } | null {
+export function shownForm(): {
+    name: string;
+    w: number;
+    h: number;
+    error: string;
+    starts?: boolean;
+} | null {
     if (!open || !('form' in open)) return null;
-    const { name, size, error } = open.form;
-    return { name, w: size?.w ?? 0, h: size?.h ?? 0, error };
+    const { name, size, error, starts } = open.form;
+    return { name, w: size?.w ?? 0, h: size?.h ?? 0, error, starts: starts?.on };
 }
 
 /**
@@ -135,7 +147,7 @@ export function askWith(draw: () => boolean, ended: () => void): void {
     openAsk({ draw, ended });
 }
 
-/** Ask for a map's name and size. */
+/** Ask for a map's name and size, and whether the game starts on it. */
 export function askMap(form: Omit<FormAsk, 'error' | 'start'>): void {
     openAsk({ form: { ...form, error: '', start: true } });
 }
@@ -154,7 +166,7 @@ export function answerForm(name: string, w = 0, h = 0): string {
     const { form } = open;
     form.name = name;
     if (form.size) form.size = { w, h };
-    form.error = form.run(name, w, h);
+    form.error = form.run(name, w, h, form.starts?.on === true);
     if (form.error === '') {
         open = null;
         kit.setFocus(null);
@@ -175,7 +187,7 @@ function drawForm(form: FormAsk): void {
     if (kit.appeared('tabAsk:form')) form.start = true;
     const high = kit.size.ctrl;
     const rowH = high + kit.size.gap;
-    const rows = 1 + (form.size ? 2 : 0);
+    const rows = 1 + (form.size ? 2 : 0) + (form.starts ? 1 : 0);
     const inside = 2 + rows * rowH + (form.note ? kit.size.line + 2 : 0) + high + 4;
     const enter = !kit.overlayOpen() || form.start ? false : key.btnp(key.ENTER);
     let done = enter;
@@ -228,6 +240,26 @@ function drawForm(form: FormAsk): void {
                     w: side(WIDE_ID, 'Width', size.w),
                     h: side(TALL_ID, 'Height', size.h),
                 };
+            }
+            if (form.starts) {
+                const { starts } = form;
+                const rect = row('Start');
+                const fixed = starts.on && starts.first;
+                const next = kit.choice(START_ID, rect, ['ON', 'OFF'], starts.on ? 0 : 1, {
+                    name: 'Start',
+                    tip: fixed
+                        ? 'The first map is the start until another one is'
+                        : 'Whether the game starts on this map',
+                    disabled: fixed,
+                });
+                const textX = rect.x + kit.choiceW(['ON', 'OFF']) + kit.size.pad;
+                if (next.changed) form.error = '';
+                starts.on = next.value === 0;
+                kit.label(
+                    { ...rect, x: textX, w: rect.x + rect.w - textX },
+                    'the game starts on this map',
+                    { kind: 'dim' },
+                );
             }
             if (form.note) {
                 kit.label({ ...body, y: top, h: kit.size.line }, form.note, { kind: 'dim' });

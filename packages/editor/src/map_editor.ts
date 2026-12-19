@@ -23,7 +23,7 @@ import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
 import type { Shell } from './layout.js';
-import { currentLevelFile, setLevelFile } from './levels.js';
+import { currentLevelFile, setLevelFile, startOfShown } from './levels.js';
 import { pushAsset } from './live.js';
 import { askMap, askName, askSure } from './tab_ask.js';
 import {
@@ -34,8 +34,9 @@ import {
     newMap,
     newMapName,
     renameMap,
-    showMap,
     showLoaded,
+    showMap,
+    startOn,
 } from './map_files.js';
 import {
     STROKE_EDITS_MAX,
@@ -486,7 +487,7 @@ function clearSel() {
  * fails, as autosave does. path: write a copy there instead.
  */
 export function saveMapToDisk(quiet = false, path?: string): boolean {
-    const name = map.currentLevel();
+    const name = map.current();
     if (!name) return false;
     const own = currentLevelFile();
     const target = path ?? own;
@@ -618,11 +619,12 @@ function askSettings(): void {
     askMap({
         title: 'MAP SETTINGS',
         go: 'APPLY',
-        name: map.currentLevel(),
+        name: map.current(),
         max: MAP_NAME_MAX,
         size: { w: map.width(), h: map.height() },
+        starts: startOfShown(),
         note: `Kept in ${currentLevelFile() ?? 'no file yet'}`,
-        run: (name, w, h) => renameMap(name) || resizeMap(w, h),
+        run: (name, w, h, starts) => renameMap(name) || resizeMap(w, h) || startOn(starts),
     });
 }
 
@@ -632,12 +634,12 @@ function doMaps(ask: MapsAsk): void {
     else if (ask === 'new') askNewMap();
     else if (ask === 'settings') askSettings();
     else if (ask === 'rename') {
-        askName('RENAME MAP', map.currentLevel(), MAP_NAME_MAX, renameMap);
+        askName('RENAME MAP', map.current(), MAP_NAME_MAX, renameMap);
     } else if (ask === 'duplicate') duplicateMap();
     else if (ask === 'fold') st.mapSideShut = true;
     else if (ask === 'delete') {
         askSure(
-            `Delete the map ${map.currentLevel()} and its file ${currentLevelFile() ?? ''}? ` +
+            `Delete the map ${map.current()} and its file ${currentLevelFile() ?? ''}? ` +
                 'They cannot be brought back.',
             deleteMap,
         );
@@ -1222,7 +1224,7 @@ function drawFooter(footer: DithrRect): void {
     const textY = textMid(footer.y, footer.h);
     const name = (text: string) => kit.cutText(text, 20 * kit.charW());
     const parts = [
-        name(map.currentLevel()),
+        name(map.current()),
         name(map.layers()[st.mapLayer] ?? ''),
         MAP_TOOLS[st.mapTool].name,
     ];

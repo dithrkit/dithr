@@ -204,7 +204,7 @@ function mapCards(): TourStep[] {
             title: 'MAPS',
             rect: either(mapsPane, sideShut),
             text: foldable(
-                'The maps of the cart, each with its size in tiles. Your game goes to one with map.load and its name. SETTINGS has the name and the size of the map shown.',
+                'The maps of the cart, each with its size in tiles. The flag marks the one your game starts on, and map.load goes to another by its name. SETTINGS has the name and the size of the map shown, and can start the game on it.',
                 st.mapSideShut,
             ),
             keys: [

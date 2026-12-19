@@ -68,6 +68,7 @@ import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites, sheetText } from './sprite_editor.js';
 import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
+import { showLoaded } from './map_files.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
 import { drawSfxEditor, updateSfxEditor } from './sfx_editor.js';
@@ -212,7 +213,17 @@ function initEditor(): void {
         if (flags?.trim() && !gfx.flagsLoad(flags)) notLoaded(files.flags);
         loadSfxFromDisk();
         loadMusFromDisk();
-        if (map.width() === 0) loadMapFromDisk();
+        if (map.width() === 0) {
+            if (map.list()[0] === undefined) {
+                loadMapFromDisk();
+            } else {
+                // The one the game starts on did not load, and the first did
+                if (fileExists(files.startMap)) notLoaded(files.startMap);
+                showLoaded();
+            }
+        }
+        // Of two maps of one name the first is the one edited, as its file is found by the name
+        map.load(map.current());
         // The map view opens with tiles of a size to see; the zoom last chosen is in the settings
         st.mapZoom = mapOpenZoom();
         loadPrefs();

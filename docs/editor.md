@@ -167,6 +167,9 @@ you save.
   `map.object("player_spawn")`.
 - **MAPS** has the project's maps. `map.load(name)` goes to one by its name.
   A project with no map has none until you press `+ NEW`.
+- **The game starts on** the first map. To start on another, show it, press
+  `SETTINGS…` and turn **Start** on. With more than one map, a flag in MAPS
+  marks it.
 
 ## Sound effects
 

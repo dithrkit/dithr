@@ -29,9 +29,9 @@ import {
 } from './fileio.js';
 import { HIDDEN, MAX_DEPTH, pickRow, projectFiles, projectFolders } from './files_pane.js';
 import { status } from './helpers.js';
-import { setPath } from './json_edit.js';
+import { setPath, setStartMap } from './json_edit.js';
 import { resetLevelFiles } from './levels.js';
-import { loadProjectFiles } from './project.js';
+import { files, loadProjectFiles } from './project.js';
 import {
     assetDirty,
     checkFiles,
@@ -423,10 +423,14 @@ function relocate(path: string, isDir: boolean, to: string): string {
 
     if (!moveOnDisk(path, to, isDir)) return 'That cannot be done: the disk refused it';
     if (named.length > 0) {
+        // The start map is given by its file's path, as maps has it
+        const start = normalPath(files.startMap);
+        const startMoves =
+            files.maps.includes(files.startMap) && named.some((file) => file.path === start);
         const edit = (text: string): string | null =>
             named.reduce<string | null>(
                 (now, file) => now && setPath(now, file.at ?? [], moved(file.path)),
-                text,
+                startMoves ? setStartMap(text, moved(files.startMap)) : text,
             );
         if (!rewriteFile('cart.json', edit)) {
             if (moveOnDisk(to, path, isDir)) {

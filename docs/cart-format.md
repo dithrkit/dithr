@@ -100,6 +100,7 @@ my-game/
 
     // --- Maps (map.json files from the editor) ---
     "maps": [],
+    // "startMap": "cave.json", // the one the game starts on; the first by default
 }
 ```
 
@@ -140,6 +141,7 @@ my-game/
 | `runtime.stackLimitKB`   | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)       |
 | `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                      |
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                       |
+| `startMap`               | string | —            | The file in `maps` the game starts on; the first one by default          |
 | `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused        |
 | `sealed`                 | bool   | —            | Written by an export without its source: it plays, and is never edited   |
 
@@ -276,8 +278,20 @@ system's user settings folder (see the CLI guide).
 ### Maps
 
 `maps` lists map files, relative to `cart.json`. The first is the current map
-at start; `map.load(name)` switches to another by its `name` (a file without
-one is named `map_<index>`, counting from 0).
+at start, unless `startMap` gives the file of another. `map.load(name)` switches
+to one by its `name` (a file without one is named `map_<index>`, counting
+from 0).
+
+```json
+{
+    "maps": ["title.json", "cave.json"],
+    "startMap": "cave.json"
+}
+```
+
+`startMap` has the path as `maps` has it. One that is not in `maps` is ignored
+with a log message. If its file can't be loaded, the game starts with no map, as
+it does when the first one's can't. In the editor it is set with `Start` in MAP SETTINGS.
 
 Map files use the format the editor saves (`map.json`), which is also what
 `map.data()` returns. Other extensions are skipped with a log message.

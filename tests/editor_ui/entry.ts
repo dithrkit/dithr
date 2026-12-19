@@ -16,7 +16,7 @@
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
-// `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
+// `startOfShown` and `startRow` the map the game starts on, `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history. `tourShown` is the help's tour as it was last drawn, `failedText` what the status bar says of a save that failed. `uikit` is the editor's control kit and
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
@@ -29,13 +29,16 @@ import {
     currentLevelFile,
     engineLevelName,
     reserveLevelFile,
+    resetLevelFiles,
+    startOfShown,
+    startRow,
 } from "../../packages/editor/src/levels.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import * as jsonEdit from "../../packages/editor/src/json_edit.js";
 import { musNames, saveMusToDisk } from "../../packages/editor/src/music_data.js";
 import * as musLayout from "../../packages/editor/src/music_layout.js";
 import * as musSong from "../../packages/editor/src/music_song.js";
-import { files } from "../../packages/editor/src/project.js";
+import { files, loadProjectFiles } from "../../packages/editor/src/project.js";
 import * as sfxData from "../../packages/editor/src/sfx_data.js";
 import * as soundNames from "../../packages/editor/src/sound_names.js";
 import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
@@ -57,6 +60,7 @@ import { shownRemoval } from "../../packages/editor/src/color_remove.js";
 import { mapHist } from "../../packages/editor/src/map_history.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
+import { saveMapToDisk } from "../../packages/editor/src/map_editor.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as help from "../../packages/editor/src/help.js";
 import { tourShown } from "../../packages/editor/src/editui/tour.js";
@@ -119,6 +123,8 @@ Object.assign(globalThis, {
     openFile,
     textHash,
     currentLevelFile,
+    startOfShown,
+    startRow,
     engineLevelName,
     UNDO_MAX_SLOTS,
     reserveLevelFile,
@@ -128,6 +134,9 @@ Object.assign(globalThis, {
     musNames,
     saveMusToDisk,
     files,
+    loadProjectFiles,
+    resetLevelFiles,
+    saveMapToDisk,
     loadSfxFromDisk: sfxData.loadSfxFromDisk,
     musLayout,
     musSong,

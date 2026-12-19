@@ -3,7 +3,7 @@
 // What the MAPS pane does to a whole map: show another, make, rename,
 // duplicate and delete. Each map is a file of its own that cart.json lists
 // (levels.ts), so that all of these but showing one write files, at once, and
-// are not undone with Ctrl+Z. The engine calls a map a level.
+// are not undone with Ctrl+Z. In the engine's code a map is a level.
 
 import { closeFile } from './buffer.js';
 import { readText, removeText, writeError, writeWith } from './fileio.js';
@@ -17,6 +17,9 @@ import {
     releaseLevelFile,
     reserveLevelFile,
     resetLevelFiles,
+    setStart,
+    startOfShown,
+    startRow,
     takenNames,
 } from './levels.js';
 import { pushAsset } from './live.js';
@@ -39,17 +42,17 @@ export const NEW_MAP_SIZE = 64;
 
 /** Whether the project has room for another map. */
 export function mapRoom(): boolean {
-    return Math.max(map.levels().length, files.maps.length) < maxLevels();
+    return Math.max(map.list().length, files.maps.length) < maxLevels();
 }
 
 /** How many maps the project has that are loaded: a file that is not a map leaves a gap. */
 export function mapsLoaded(): number {
-    return map.levels().filter(Boolean).length;
+    return map.list().filter(Boolean).length;
 }
 
 /** Where the map shown is among the project's. */
 export function shownSlot(): number {
-    return map.levels().indexOf(map.currentLevel());
+    return map.list().indexOf(map.current());
 }
 
 /** The name of a map that does not have one of `taken`: `stem`, or `stem_2` and so on. */
@@ -66,7 +69,7 @@ function freeName(stem: string): string {
 /** A name for a new map. */
 export function newMapName(): string {
     const taken = takenNames();
-    let count = map.levels().length;
+    let count = map.list().length;
     while (taken.includes(`map_${count}`)) count++;
     return `map_${count}`;
 }
@@ -109,15 +112,15 @@ function putAway(): boolean {
 
 /** Show the map in a slot. */
 export function showMap(slot: number): void {
-    const name = map.levels()[slot];
-    if (!name || name === map.currentLevel() || !putAway()) return;
+    const name = map.list()[slot];
+    if (!name || name === map.current() || !putAway()) return;
     if (!map.load(name)) return;
     showFresh();
 }
 
 /** With no map shown, as when the first one's file is broken, show one that is loaded; false if none is. */
 export function showLoaded(): boolean {
-    const name = map.levels().find(Boolean);
+    const name = map.list().find(Boolean);
     if (!name || !map.load(name)) return false;
     showFresh();
     return true;
@@ -134,7 +137,7 @@ function isNameless(path: string): boolean {
  * new map. Says what stopped it, or ''.
  */
 function addMap(name: string, w: number, h: number, from: number | null): string {
-    const wasShown = map.currentLevel();
+    const wasShown = map.current();
     if (!mapRoom()) return `A cart has at most ${maxLevels()} maps`;
     if (!putAway()) return 'The map shown could not be saved first';
     const was = mapList();
@@ -145,7 +148,7 @@ function addMap(name: string, w: number, h: number, from: number | null): string
     let wrong = 'There is no room for it: the maps are too large';
     // It is in the slot its file is listed at, where a change on disk is loaded. The engine
     // makes a map in the slot after the last, which is another when a listed file was not there
-    const at = map.levels().length - 1;
+    const at = map.list().length - 1;
     const slot = at > 0 ? files.maps.indexOf(path) : at;
     if (made && (from !== null || slot !== at)) {
         // The engine reads a whole map, or one into a slot, from a file only
@@ -180,7 +183,7 @@ export function duplicateMap(): void {
     settleMap();
     const slot = shownSlot();
     if (slot < 0) return;
-    const stem = map.currentLevel().slice(0, MAP_NAME_MAX - 5);
+    const stem = map.current().slice(0, MAP_NAME_MAX - 5);
     const wrong = addMap(freeName(`${stem}_copy`), 1, 1, slot);
     if (wrong) status(wrong, 4);
 }
@@ -192,7 +195,7 @@ export function duplicateMap(): void {
  */
 export function renameMap(text: string): string {
     const name = text.trim();
-    const was = map.currentLevel();
+    const was = map.current();
     const wrong = nameError(name, was);
 
     if (wrong || name === was) return wrong;
@@ -214,16 +217,33 @@ export function renameMap(text: string): string {
     return '';
 }
 
+/** The name of the map the game starts on, or its file's when it is not loaded. */
+function startName(): string {
+    return map.list()[startRow()] ?? (files.startMap || files.maps[0]);
+}
+
+/**
+ * Have the game start on the map shown, or with `on` false on the first one
+ * again. Says what stopped it, or ''.
+ */
+export function startOn(on: boolean): string {
+    if (on === startOfShown().on) return '';
+    const wrong = setStart(on);
+    if (wrong === '') status(`The game starts on ${startName()}`);
+    return wrong;
+}
+
 /** Delete the map shown, with its file, and show the one that takes its place. */
 export function deleteMap(): void {
     // cart.json may have been edited since the host last looked
     checkFiles(true);
-    const name = map.currentLevel();
+    const name = map.current();
     const slot = shownSlot();
     const path = currentLevelFile();
 
     if (mapsLoaded() < 2 || slot < 0 || path === null) return;
     if (hasConflict('cart.json') || hasConflict(path)) return;
+    const wasStart = startOfShown().on;
     // It is taken from cart.json first: a map that is listed has its file
     if (!dropLevelFile(path)) {
         status('cart.json cannot be written: save it first', 4);
@@ -237,7 +257,7 @@ export function deleteMap(): void {
         if (isNameless(files.maps[at])) dev.loadMap(files.maps[at], at);
     }
     // Shown by its name, as everywhere: of two maps of one name, the first is the one edited
-    const left = map.levels();
+    const left = map.list();
     const next = left[slot] ?? left.slice(0, slot).filter(Boolean).pop() ?? left.find(Boolean);
     if (next) map.load(next);
     clearUnloaded(path);
@@ -245,5 +265,6 @@ export function deleteMap(): void {
     if (at >= 0) closeFile(at);
     showFresh();
     pushAsset('map');
-    status(`Deleted ${name} and ${path}`);
+    if (wasStart) status(`Deleted ${name}: the game starts on ${startName()} now`, 4);
+    else status(`Deleted ${name} and ${path}`);
 }

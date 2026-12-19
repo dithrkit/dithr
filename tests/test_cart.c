@@ -770,6 +770,36 @@ static void test_cart_parse_code_maps(void)
     DTR_PASS();
 }
 
+// startMap gives the file of the map in use at start; the first is, unless it is one of maps
+static void test_cart_parse_start_map(void)
+{
+    static const struct {
+        const char *json;
+        int32_t     slot;
+    } cases[] = {
+        {"{\"maps\": [\"a.json\", \"b.json\", \"c.json\"], \"startMap\": \"b.json\"}", 1},
+        {"{\"startMap\": \"c.json\", \"maps\": [\"a.json\", \"b.json\", \"c.json\"]}", 2},
+        {"{\"maps\": [\"a.json\", \"b.json\"], \"startMap\": \"a.json\"}", 0},
+        {"{\"maps\": [\"a.json\", \"b.json\"]}", 0},
+        {"{\"maps\": [\"a.json\", \"b.json\"], \"startMap\": \"gone.json\"}", 0},
+        {"{\"maps\": [\"a.json\", \"b.json\"], \"startMap\": 1}", 0},
+        {"{\"maps\": [\"a.json\", 5], \"startMap\": \"\"}", 0},
+        {"{\"startMap\": \"a.json\"}", 0},
+    };
+
+    for (size_t idx = 0; idx < sizeof(cases) / sizeof(cases[0]); ++idx) {
+        dtr_cart_t *cart;
+
+        cart = dtr_cart_create();
+        prv_setup();
+        DTR_ASSERT(dtr_cart_parse(cart, s_ctx, cases[idx].json, strlen(cases[idx].json)));
+        DTR_ASSERT_EQ_INT(cart->current_map, cases[idx].slot);
+        prv_teardown();
+        dtr_cart_destroy(cart);
+    }
+    DTR_PASS();
+}
+
 static void test_cart_parse_sprites(void)
 {
     dtr_cart_t *cart;
@@ -1485,6 +1515,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_runtime);
     DTR_RUN_TEST(test_cart_parse_sfx_music);
     DTR_RUN_TEST(test_cart_parse_code_maps);
+    DTR_RUN_TEST(test_cart_parse_start_map);
     DTR_RUN_TEST(test_cart_parse_sprites);
     DTR_RUN_TEST(test_cart_destroy_null);
     DTR_RUN_TEST(test_cart_parse_huge_display);

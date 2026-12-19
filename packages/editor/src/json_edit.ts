@@ -134,20 +134,35 @@ function splice(text: string, start: number, end: number, insert: string): strin
 }
 
 /**
- * Add a member at the end of an object, set apart from the one before it as
- * that one is from what precedes it: on a new line, or on the same line.
+ * Add a member after another, set apart from that one as that one is from what
+ * precedes it: on a new line, or on the same line.
  */
-function append(text: string, object: JsonObject, member: string): string {
-    const last = object.members[object.members.length - 1];
-    if (!last) return splice(text, object.open + 1, object.close, ` ${member} `);
-    let gap = last.keyStart;
+function addAfter(text: string, before: Member, member: string): string {
+    let gap = before.keyStart;
     while (gap > 0 && SPACE.includes(text[gap - 1])) gap--;
     return splice(
         text,
-        last.valueEnd,
-        last.valueEnd,
-        `,${text.slice(gap, last.keyStart)}${member}`,
+        before.valueEnd,
+        before.valueEnd,
+        `,${text.slice(gap, before.keyStart)}${member}`,
     );
+}
+
+/** Add a member at the end of an object. */
+function append(text: string, object: JsonObject, member: string): string {
+    const last = object.members[object.members.length - 1];
+    if (!last) return splice(text, object.open + 1, object.close, ` ${member} `);
+    return addAfter(text, last, member);
+}
+
+/** Take a member out of an object, with the comma that set it apart. */
+function remove(text: string, object: JsonObject, member: Member): string {
+    const at = object.members.indexOf(member);
+    const before = object.members[at - 1];
+    const after = object.members[at + 1];
+    if (after) return splice(text, member.keyStart, after.keyStart, '');
+    if (before) return splice(text, before.valueEnd, member.valueEnd, '');
+    return splice(text, object.open + 1, object.close, '');
 }
 
 /** The object the text of a JSON file is, or null when it is not one. */
@@ -250,4 +265,24 @@ export function setMaps(text: string, paths: string[]): string | null {
     const maps = memberOf(root, 'maps');
     if (!maps) return append(text, root, `"maps": ${list}`);
     return splice(text, maps.valueStart, maps.valueEnd, list);
+}
+
+/**
+ * Set `startMap`, the file of the map the game starts on, in the text of a
+ * cart.json, changing nothing else in it: after `maps` when it is new. With ''
+ * it is taken out. Null when the text is not a JSON object.
+ */
+export function setStartMap(text: string, path: string): string | null {
+    const root = rootOf(text);
+    if (!root) return null;
+    const old = memberOf(root, 'startMap');
+    if (path === '') {
+        // One listed twice is taken out twice: the other would be read
+        return old ? setStartMap(remove(text, root, old), '') : text;
+    }
+    const value = JSON.stringify(path);
+    if (old) return splice(text, old.valueStart, old.valueEnd, value);
+    const maps = memberOf(root, 'maps');
+    const member = `"startMap": ${value}`;
+    return maps ? addAfter(text, maps, member) : append(text, root, member);
 }

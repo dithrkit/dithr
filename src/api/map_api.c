@@ -330,10 +330,10 @@ static JSValue js_map_layers(JSContext *ctx, JSValueConst this_val, int argc, JS
 }
 
 // ------------------------------------------------------------------
-// map.levels()
+// map.list()
 // ------------------------------------------------------------------
 
-static JSValue js_map_levels(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+static JSValue js_map_list(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
     JSValue        arr;
@@ -353,11 +353,10 @@ static JSValue js_map_levels(JSContext *ctx, JSValueConst this_val, int argc, JS
 }
 
 // ------------------------------------------------------------------
-// map.current_level()
+// map.current()
 // ------------------------------------------------------------------
 
-static JSValue
-js_map_current_level(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+static JSValue js_map_current(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t   *con;
     dtr_map_level_t *level;
@@ -1570,8 +1569,8 @@ static const JSCFunctionListEntry js_map_funcs[] = {
     JS_CFUNC_DEF("width", 0, js_map_width),
     JS_CFUNC_DEF("height", 0, js_map_height),
     JS_CFUNC_DEF("layers", 0, js_map_layers),
-    JS_CFUNC_DEF("levels", 0, js_map_levels),
-    JS_CFUNC_DEF("currentLevel", 0, js_map_current_level),
+    JS_CFUNC_DEF("list", 0, js_map_list),
+    JS_CFUNC_DEF("current", 0, js_map_current),
     JS_CFUNC_DEF("load", 1, js_map_load),
     JS_CFUNC_DEF("objects", 1, js_map_objects),
     JS_CFUNC_DEF("object", 1, js_map_object),
