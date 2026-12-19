@@ -1163,17 +1163,18 @@ static JSValue js_sys_list_dirs(JSContext *ctx, JSValueConst this_val, int argc,
 
 static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    dtr_console_t  *con;
-    dtr_graphics_t *g;
-    float           cur_dt;
-    float           target;
-    int32_t         wx;
-    int32_t         wy;
-    int32_t         ww;
-    int32_t         gh;
-    dtr_font_size_t font_size;
-    uint8_t         font_style;
-    char            buf[16];
+    dtr_console_t    *con;
+    dtr_graphics_t   *g;
+    float             cur_dt;
+    float             target;
+    int32_t           wx;
+    int32_t           wy;
+    int32_t           ww;
+    int32_t           gh;
+    dtr_font_family_t font_family;
+    dtr_font_size_t   font_size;
+    uint8_t           font_style;
+    char              buf[16];
 
     (void)this_val;
     (void)argc;
@@ -1217,12 +1218,14 @@ static JSValue js_sys_draw_fps(JSContext *ctx, JSValueConst this_val, int argc, 
 
     // FPS label, in the plain xs font whatever the editor draws its interface in
     SDL_snprintf(buf, sizeof(buf), "%d FPS", (int32_t)(con->fps_label + 0.5f));
-    font_size  = g->font_size;
-    font_style = g->font_style;
+    font_family = g->font_family;
+    font_size   = g->font_size;
+    font_style  = g->font_style;
     dtr_gfx_font_size(g, DTR_FONT_SIZE_XS);
     dtr_gfx_print(g, buf, wx + 2, wy + 1, DTR_OVERLAY_WHITE);
-    g->font_size  = font_size;
-    g->font_style = font_style;
+    g->font_family = font_family;
+    g->font_size   = font_size;
+    g->font_style  = font_style;
 
     // Graph border
     dtr_gfx_rect(g, wx + 1, wy + 8, wx + ww - 2, wy + 8 + gh, DTR_OVERLAY_DARK_GREY);
