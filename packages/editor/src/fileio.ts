@@ -119,6 +119,17 @@ export function listFolder(dir: string): { files: string[]; dirs: string[] } {
     }
 }
 
+/** Whether a project file is there, one that cannot be read too. */
+export function fileThere(path: string): boolean {
+    if (fileExists(path)) return true;
+    const own = normalPath(path);
+    const at = own.lastIndexOf('/');
+    const called = sameName(own.slice(at + 1));
+    return listFolder(own.slice(0, Math.max(at, 0))).files.some(
+        (name) => sameName(name) === called,
+    );
+}
+
 /** A path as one name, however it is spelled: a disk may not tell `A` from `a`. */
 export function sameName(path: string): string {
     return normalPath(path).toLowerCase();

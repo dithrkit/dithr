@@ -2,7 +2,8 @@
 //
 // A file that could not be saved stays on the status bar of every tab, with the
 // reason and TRY AGAIN (hint.ts), until it is saved or has nothing to save any
-// more (save.ts): the edits are only in the editor until then.
+// more (save.ts): the edits are only in the editor until then. What could not
+// be saved counts as edited, whether it was or not.
 
 import { normalPath, writeError } from './fileio.js';
 import { st } from './state.js';

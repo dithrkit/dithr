@@ -160,7 +160,7 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
         all.push(entry);
     });
     const ok = writeText(path, JSON.stringify(all));
-    if (ok && path === files.music) st.musDirty = false;
+    if (path === files.music) st.musDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('Music saved');
     return ok;

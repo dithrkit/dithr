@@ -198,6 +198,9 @@
     - A project with no map has none until you make one. The editor made an
       empty one when the Map tab was opened. The first one made is `map.json`,
       or the file that `cart.json` names.
+    - A map file that changes on disk to have the name of another map is not
+      loaded, and the editor says why. One of the two could be saved over the
+      other's file.
     - A console line that names a place now ends in it, as a link that opens
       the file there, in place of starting with it.
     - **The top bar** has the six tabs, UNDO and REDO, SAVE for the tab shown

@@ -91,9 +91,9 @@ export function renumber(col: number, idx: number, replacement: number): number 
 export function savePaletteToDisk(quiet = false, path = files.palette): boolean {
     if (refuseSave(path)) return false;
     const ok = writeText(path, paletteText(dev.palette()));
-    if (ok && path === files.palette) {
-        st.palDirty = false;
-        st.palRemoved = false;
+    if (path === files.palette) {
+        st.palDirty = !ok;
+        if (ok) st.palRemoved = false;
     }
     saveEnded(path, ok);
     if (!quiet && ok) status('Palette saved');

@@ -541,7 +541,11 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
         return false;
     }
     ok = prv_write_all(file, data, size);
-    ok = CloseHandle(file) && ok;
+    // A network drive may only say now that the disk is full
+    if (!CloseHandle(file) && ok) {
+        prv_set_save_error("Couldn't write the file");
+        ok = false;
+    }
 #else
     if (fd < 0) {
         SDL_SetError("Couldn't create a temporary file for %s", path);
@@ -554,7 +558,11 @@ bool dtr_cart_fs_save_atomic(const char *path, const void *data, size_t size)
         (void)fchmod(fd, old.st_mode & 0777);
     }
     ok = prv_write_all(fd, data, size);
-    ok = close(fd) == 0 && ok;
+    // A network drive may only say now that the disk is full
+    if (close(fd) != 0 && ok) {
+        prv_set_save_error("Couldn't write the file");
+        ok = false;
+    }
 #endif
     ok = ok && SDL_RenamePath(temp, path);
     if (!ok) {

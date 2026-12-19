@@ -6,16 +6,18 @@
 // are not undone with Ctrl+Z. The engine calls a map a level.
 
 import { closeFile } from './buffer.js';
-import { readText, removeText, writeText } from './fileio.js';
+import { readText, removeText, writeError, writeText } from './fileio.js';
 import { status } from './helpers.js';
 import {
     currentLevelFile,
     dropLevelFile,
     engineLevelName,
+    mapList,
     maxLevels,
     releaseLevelFile,
     reserveLevelFile,
     resetLevelFiles,
+    takenNames,
 } from './levels.js';
 import { pushAsset } from './live.js';
 import { clearMapHistory, saveMapToDisk, settleMap } from './map_editor.js';
@@ -50,7 +52,7 @@ export function shownSlot(): number {
 
 /** The name of a map that does not have one of `taken`: `stem`, or `stem_2` and so on. */
 function freeName(stem: string): string {
-    const taken = map.levels();
+    const taken = takenNames();
     let name = stem;
     for (let count = 2; taken.includes(name); count++) {
         const end = `_${count}`;
@@ -61,14 +63,17 @@ function freeName(stem: string): string {
 
 /** A name for a new map. */
 export function newMapName(): string {
-    return freeName(`map_${map.levels().length}`);
+    const taken = takenNames();
+    let count = map.levels().length;
+    while (taken.includes(`map_${count}`)) count++;
+    return `map_${count}`;
 }
 
 /** What is wrong with a map's name, or '' if nothing is; `own` is the name it has now. */
 function nameError(name: string, own = ''): string {
     if (name === '') return 'Give it a name';
     if (engineLevelName(name) !== name) return 'That name is too long';
-    if (name !== own && map.levels().includes(name)) return `There is a map ${name}`;
+    if (name !== own && takenNames().includes(name)) return `There is a map ${name}`;
     return '';
 }
 
@@ -87,10 +92,10 @@ function showFresh(): void {
 
 /** Write the map shown to its file before another is, if it has edits; false if that failed. */
 function putAway(): boolean {
-    if (map.width() === 0) return true;
     settleMap();
     // An edit on disk since the host last looked is asked about, not written over
     checkFiles(true);
+    if (map.width() === 0) return true;
     const file = currentLevelFile();
     if (file !== null && hasConflict(file)) return false;
     // With no edits a file is made only for a map that never had one
@@ -135,28 +140,35 @@ function addMap(name: string, w: number, h: number, data: any): string {
     const wasShown = map.currentLevel();
     if (!mapRoom()) return `A cart has at most ${maxLevels()} maps`;
     if (!putAway()) return 'The map shown could not be saved first';
+    const was = mapList();
     const path = reserveLevelFile(name);
     if (path === null) return 'cart.json cannot be written: save it first';
 
     let made = map.create(w, h, name);
-    if (made && data) {
-        // The engine reads a whole map from a file only
-        made =
-            writeText(path, JSON.stringify({ ...data, name })) &&
-            dev.loadMap(path, map.levels().length - 1);
-        if (!made) dev.removeMap(map.levels().length - 1);
+    let wrong = 'There is no room for it: the maps are too large';
+    // It is in the slot its file is listed at, where a change on disk is loaded. The engine
+    // makes a map in the slot after the last, which is another when a listed file was not there
+    const at = map.levels().length - 1;
+    const slot = at > 0 ? files.maps.indexOf(path) : at;
+    if (made && (data || slot !== at)) {
+        // The engine reads a whole map, or one into a slot, from a file only
+        const wrote = writeText(path, JSON.stringify(data ? { ...data, name } : map.data()));
+        if (!wrote) wrong = `${path} could not be written: ${writeError()}`;
+        if (slot !== at) dev.removeMap(at);
+        made = wrote && dev.loadMap(path, slot);
+        if (!made && slot === at) dev.removeMap(at);
+        if (!made && wrote) removeText(path);
     }
     if (!made) {
-        releaseLevelFile(name, path);
-        if (data) removeText(path);
+        releaseLevelFile(name, was);
         map.load(wasShown);
-        return 'There is no room for it: the maps are too large';
+        return wrong;
     }
     map.load(name);
     showFresh();
-    saveMapToDisk(true);
+    // One that could not be saved is said to be so for as long as that is the case
+    if (saveMapToDisk(true)) status(`Made ${name} in ${path}`);
     pushAsset('map');
-    status(`Made ${name} in ${path}`);
     return '';
 }
 

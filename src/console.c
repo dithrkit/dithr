@@ -2259,8 +2259,7 @@ bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)
     if (con == NULL || con->cart == NULL || path == NULL || !dtr_cart_fs_path_ok(path)) {
         return false;
     }
-    // A slot the cart has, or the first of a cart with none
-    if (slot < 0 || (slot >= con->cart->map_count && !(slot == 0 && con->cart->map_count == 0))) {
+    if (slot < 0 || slot >= DTR_CART_MAX_MAPS) {
         return false;
     }
     // The map in use stays if the file cannot be read
@@ -2268,11 +2267,14 @@ bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot)
     if (level == NULL) {
         return false;
     }
-    if (con->cart->map_count > 0) {
+    if (con->cart->map_count == 0) {
+        con->cart->current_map = 0;
+    }
+    if (slot < con->cart->map_count) {
         dtr_cart_free_map(con->cart, slot);
     } else {
-        con->cart->map_count   = 1;
-        con->cart->current_map = 0;
+        // The slots between have no map, as ones whose file could not be read
+        con->cart->map_count = slot + 1;
     }
     con->cart->maps[slot] = level;
     return true;

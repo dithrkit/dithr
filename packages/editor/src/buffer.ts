@@ -249,7 +249,12 @@ export function saveOpenFile(idx: number): boolean {
     const out = f.buf.join(f.eol === '\r\n' ? '\r\n' : '\n');
     const ok = writeText(f.path, out);
     saveEnded(f.path, ok);
-    if (!ok) return false;
+    if (!ok) {
+        // One with no edits was written because its file is gone: it has something to save now
+        f.dirty = true;
+        if (idx === st.fileIdx) st.dirty = true;
+        return false;
+    }
     codeWritten(f.path);
     f.dirty = false;
     f.baseHash = textHash(out);

@@ -852,7 +852,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
     const ok = sheetIsHex()
         ? writeText(path, gfx.sheetData())
         : writeWith(path, () => gfx.exportPNG(path));
-    if (ok && path === files.sheet) st.sprDirty = false;
+    if (path === files.sheet) st.sprDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('Sprites saved');
     return ok;
@@ -862,7 +862,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
 export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
     if (refuseSave(path)) return false;
     const ok = writeText(path, gfx.flagsData());
-    if (ok && path === files.flags) st.flagsDirty = false;
+    if (path === files.flags) st.flagsDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('Flags saved');
     return ok;

@@ -18,7 +18,7 @@ import {
     UI_DARK_GREY,
     textMid,
 } from './config.js';
-import { readText, writeText } from './fileio.js';
+import { fileThere, readText, writeText } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
@@ -492,10 +492,8 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     const ok = writeText(target, JSON.stringify(data));
     saveEnded(target, ok);
     if (!quiet && ok) status('Map saved');
-    if (ok && target === own) {
-        st.mapDirty = false;
-        setLevelFile(data.name, target);
-    }
+    if (target === own) st.mapDirty = !ok;
+    if (ok && target === own) setLevelFile(data.name, target);
     return ok;
 }
 
@@ -506,6 +504,11 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
 export function loadMapFromDisk() {
     clearUnloaded(files.map);
     const json = readText(files.map);
+    if (json === undefined && fileThere(files.map)) {
+        markUnloaded(files.map);
+        status(`Could not read ${files.map}: the editor will not save over it`, 8);
+        return;
+    }
     if (!json || json.trim() === '') return;
     let data;
     try {

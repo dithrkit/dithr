@@ -503,12 +503,14 @@ The editor's screen is its shell around the tab shown
   [an empty sound](editor-redesign/empty-sfx.png) and
   [a song with no sounds](editor-redesign/empty-music.png). With no file open
   the code's keys do nothing, and with no map `map.width()` is 0 and the map
-  tab's keys do nothing.
+  tab's keys do nothing. The first map made is in the slot its file is listed
+  at in `cart.json`, as every map is: a change on disk is loaded into that slot.
 - **A save that failed** ([picture](editor-redesign/save-failed.png)) is kept in
   `save_fail.ts` with the reason (`dev.saveError`), and `hint.ts` draws it on
   every tab's status bar with TRY AGAIN. Every save of a project file tells it
   how it went (`saveEnded`). It is forgotten once the file is saved or has no
-  edits left (`watchFailed` in `save.ts`).
+  edits left (`watchFailed` in `save.ts`); what could not be saved counts as
+  edited, so that it is kept and tried again.
 - **The code tab** (`layout.ts`'s `codeShell`) is a left column, then the
   open files' tabs over the code. The column (`side.ts`) is two panes with
   one head, FILES and SEARCH as tabs in it (`st.sideTab`); it is as wide as

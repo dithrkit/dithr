@@ -5825,6 +5825,150 @@ static void test_project_without_a_map(void)
     DTR_PASS();
 }
 
+/** Make a map from the Map tab's button, with the name it is offered. */
+static void prv_first_map(dtr_console_t *con)
+{
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 3);
+    prv_click_button(con, "mapNone");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 3);
+}
+
+/** A map file of 8x8 tiles, all of them `tile`, named `name` unless it is NULL. */
+static void prv_save_small_map(const char *path, const char *name, int tile)
+{
+    char text[640];
+    int  len;
+
+    len = snprintf(text, sizeof(text), "{");
+    if (name != NULL) {
+        len += snprintf(text + len, sizeof(text) - (size_t)len, "\"name\":\"%s\",", name);
+    }
+    len += snprintf(text + len,
+                    sizeof(text) - (size_t)len,
+                    "\"width\":8,\"height\":8,\"layers\":[{\"name\":\"a\",\"type\":"
+                    "\"tilelayer\",\"data\":[");
+    for (int idx = 0; idx < 64; ++idx) {
+        len += snprintf(text + len, sizeof(text) - (size_t)len, "%s%d", idx > 0 ? "," : "", tile);
+    }
+    (void)snprintf(text + len, sizeof(text) - (size_t)len, "]}]}");
+    prv_save(path, text);
+}
+
+/** Open the project as written, with the files changed on disk told through `changes`. */
+static dtr_console_t *prv_open_watched(void)
+{
+    dtr_console_t *con = prv_open_written();
+
+    (void)prv_js(con, "globalThis.changes = []; dev.fileChanges = () => changes.splice(0); 0");
+    return con;
+}
+
+// A map is in the slot its file is listed at, and no map is saved over another's file
+static void test_first_map_and_its_file(void)
+{
+    const char    *slots = "[map.levels().map(String).join('|'), files.maps.join('|')].join()";
+    dtr_console_t *con;
+
+    // The file listed is not there: the new map is that file's, in its slot
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    con = prv_open_watched();
+    prv_first_map(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, slots), "map_0,a.json");
+    // ... so that a change on disk is the one seen, and not written over by the next edit
+    prv_save_small_map("a.json", "map_0", 5);
+    (void)prv_js(con, "changes.push('a.json'); 0");
+    DTR_ASSERT(prv_until(con, "map.width() === 8"));
+    (void)prv_js(con, "map.set(0, 0, 6); st.mapDirty = true; 0");
+    DTR_ASSERT(prv_until(con, "!st.mapDirty"));
+    DTR_ASSERT(strstr(prv_file("a.json"), "[6,5,5") != NULL);
+    prv_close(con);
+
+    // The file listed is broken: the name it will have once it is mended is not given to another
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
+    prv_save("a.json", "<<<<<<< mine");
+    con = prv_open_watched();
+    prv_first_map(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.currentLevel()"), "map_1");
+    prv_save_small_map("a.json", NULL, 5);
+    (void)prv_js(con, "changes.push('a.json'); 0");
+    DTR_ASSERT(prv_until(con, "map.levels()[0] === 'map_0'"));
+    (void)prv_js(con, "map.set(1, 1, 7); st.mapDirty = true; 0");
+    DTR_ASSERT(prv_until(con, "!st.mapDirty"));
+    DTR_ASSERT(strstr(prv_file("a.json"), "[5,5,5") != NULL);
+    // Mended with the name of the other, it is not loaded, nor written over
+    prv_save("a.json", "<<<<<<< mine");
+    (void)prv_js(con, "changes.push('a.json'); 0");
+    DTR_ASSERT(prv_until(con, "st.msg.includes('Could not load a.json')"));
+    prv_save_small_map("a.json", "map_1", 5);
+    (void)prv_js(con, "changes.push('a.json'); 0");
+    DTR_ASSERT(prv_until(con, "st.msg.includes('another map is named map_1')"));
+    (void)prv_js(con, "map.set(1, 1, 8); st.mapDirty = true; 0");
+    DTR_ASSERT(prv_until(con, "!st.mapDirty"));
+    DTR_ASSERT(strstr(prv_file("a.json"), "[5,5,5") != NULL);
+    DTR_ASSERT(strstr(prv_file("map_1.json"), "\"width\":64") != NULL);
+    prv_close(con);
+
+    // A broken map.json that cart.json does not list is listed after the new map, in no slot yet
+    prv_write_project("{\"code\": \"dist/main.js\"}");
+    prv_save("map.json", "<<<<<<< mine");
+    con = prv_open_watched();
+    prv_first_map(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, slots), "map_1,map_1.json|map.json");
+    prv_save_small_map("map.json", "old", 5);
+    (void)prv_js(con, "changes.push('map.json'); 0");
+    DTR_ASSERT(prv_until(con, "map.levels().length === 2"));
+    DTR_ASSERT_EQ_STR(prv_js(con, slots), "map_1|old,map_1.json|map.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.currentLevel(), map.width()].join()"), "map_1,64");
+    prv_close(con);
+
+    // With no map shown, one that is mended is loaded, and cart.json is left as it is
+    prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\", \"b.json\"]}");
+    prv_save("a.json", "<<<<<<< mine");
+    prv_save("b.json", "<<<<<<< mine");
+    con = prv_open_watched();
+    prv_frames(con, 2);
+    prv_save_small_map("b.json", "cave", 5);
+    (void)prv_js(con, "changes.push('b.json'); 0");
+    DTR_ASSERT(prv_until(con, "map.levels()[1] === 'cave'"));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).maps.join()"),
+                      "a.json,b.json");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What could not be saved stays to be saved, with edits or without
+static void test_failed_save_with_no_edits(void)
+{
+    dtr_console_t *con = prv_open();
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[failedText().includes('sfx.json'), st.sfxDirty].join()"),
+                      "true,true");
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json"));
+    DTR_ASSERT(prv_until(con, "failedText() === '' && !st.sfxDirty"));
+
+    // A new map whose file cannot be made is not called made
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/map.json"));
+    prv_first_map(con);
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[failedText().includes('map.json'), st.mapDirty, st.msg].join()"),
+        "true,true,");
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/map.json"));
+    DTR_ASSERT(prv_until(con, "failedText() === '' && !st.mapDirty"));
+    DTR_ASSERT(strstr(prv_file("map.json"), "\"name\":\"map_0\"") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * A file that could not be saved stays on the status bar, with why, until it
  * is saved: by TRY AGAIN, or by the autosave once it can be.
@@ -12197,6 +12341,8 @@ int main(void)
     DTR_RUN_TEST(test_empty_states);
     DTR_RUN_TEST(test_project_without_a_map);
     DTR_RUN_TEST(test_failed_save_stays);
+    DTR_RUN_TEST(test_first_map_and_its_file);
+    DTR_RUN_TEST(test_failed_save_with_no_edits);
     DTR_RUN_TEST(test_map_panes_and_room);
     DTR_RUN_TEST(test_map_two_buttons);
     DTR_RUN_TEST(test_map_objects_pane);

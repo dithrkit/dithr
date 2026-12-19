@@ -105,8 +105,9 @@ declare const dev: {
     loadSheet(path?: string): boolean;
     /**
      * Replace the map in a slot (the first) with the project file at path, in
-     * the editor's map.json format. false, keeping the map, if the slot is
-     * not one the cart has or the file could not be read.
+     * the editor's map.json format. The cart gets the slots up to it that it
+     * does not have, with no map in them. false, keeping the map, if a cart
+     * can have no such slot or the file could not be read.
      */
     loadMap(path: string, slot?: number): boolean;
     /**
