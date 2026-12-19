@@ -330,8 +330,8 @@ fraction below 2×. What milestone 2 says above about the docked game, the
 console panel and their dividers is how it was before.
 
 [The Editor](editor.md) describes the result. The design is in
-`docs/editor-redesign-design.md`, with what is left of it in its section 1: what
-the first phase missed comes next.
+`docs/editor-redesign-design.md`, with what is left of it in its section 1:
+errors in the code come next.
 
 ## Deferred
 

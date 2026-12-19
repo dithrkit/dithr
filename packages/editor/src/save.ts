@@ -19,7 +19,8 @@ import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_MUSIC } from './config.js';
 import { status } from './helpers.js';
 import { lastEditOf, pushAsset } from './live.js';
-import { lineEnding, loadFileState, storeFileState, textHash } from './buffer.js';
+import { lineEnding, loadFileState, saveOpenFile, storeFileState, textHash } from './buffer.js';
+import { failedPaths, settleFailed, takeAgain } from './save_fail.js';
 import {
     clearSpriteHistory,
     saveFlagsToDisk,
@@ -27,7 +28,7 @@ import {
     settleSprites,
     spritesFloating,
 } from './sprite_editor.js';
-import { currentLevelFile, resetLevelFiles, setLevelFile } from './levels.js';
+import { currentLevelFile, engineLevelName, resetLevelFiles, setLevelFile } from './levels.js';
 import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
 import { clearSfxHistory, loadSfxFromDisk, saveSfxToDisk } from './sfx_data.js';
 import { clearSongHistory, loadMusFromDisk, saveMusToDisk } from './music_data.js';
@@ -188,6 +189,26 @@ export function autosave(): void {
     }
     if (saved) nameFiles();
     savePrefs();
+}
+
+// ─── Saves that failed ───────────────────────────────────────────────────────
+
+/** Forget the failed saves there is nothing left of, and do what TRY AGAIN asked. Every frame. */
+export function watchFailed(): void {
+    const again = takeAgain();
+
+    settleFailed((path) => {
+        const idx = openFileIndex(path);
+        return (idx >= 0 && codeDirty(idx)) || assetDirty(path);
+    });
+    if (!again) return;
+    const paths = failedPaths();
+    for (const path of paths) {
+        const idx = openFileIndex(path);
+        if (idx >= 0 && codeDirty(idx)) saveOpenFile(idx);
+    }
+    if (paths.some(assetDirty)) saveAssets();
+    if (paths.length > 0 && failedPaths().length === 0) status(`Saved ${paths.join(', ')}`);
 }
 
 // ─── The files cart.json does not name ───────────────────────────────────────
@@ -453,9 +474,14 @@ function loadKind(kind: SaveKind, text: string, path: string): boolean {
     }
 }
 
+/** Why the last map file that was not loaded was left out, or '' when it is not a map. */
+let whyNotLoaded = '';
+
 /**
  * Replace the level in the slot a map file is listed at, as the file now is.
  * The names the levels are saved under are read again: it may have been renamed.
+ * Not one with the name of another level: a level is found, and saved to its
+ * file, by its name, so one of the two would be written over the other's file.
  */
 function loadLevel(text: string, path: string): boolean {
     const norm = normalPath(path);
@@ -463,14 +489,21 @@ function loadLevel(text: string, path: string): boolean {
         0,
         files.maps.findIndex((mapPath) => normalPath(mapPath) === norm),
     );
+    let name = '';
+    whyNotLoaded = '';
+    try {
+        const given = JSON.parse(text)?.name;
+        name = typeof given === 'string' && given !== '' ? engineLevelName(given) : `map_${slot}`;
+    } catch {
+        // Not a map: the engine says so
+    }
+    if (map.levels().some((level, idx) => idx !== slot && level === name)) {
+        whyNotLoaded = `another map is named ${name}`;
+        return false;
+    }
     if (!dev.loadMap(path, slot)) return false;
     resetLevelFiles();
-    try {
-        const name = JSON.parse(text)?.name;
-        setLevelFile(typeof name === 'string' && name !== '' ? name : `map_${slot}`, path);
-    } catch {
-        // The engine took it, so it is a map; the names are read from the files
-    }
+    if (name) setLevelFile(name, path);
     return true;
 }
 
@@ -490,7 +523,8 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if (!loadKind(kind, text, path)) {
         // What the editor shows is not this file: it is not saved over it
         markUnloaded(path);
-        status(`Could not load ${path}: the editor will not save over it`, 8);
+        const why = kind === 'map' && whyNotLoaded ? `${whyNotLoaded}. The` : 'the';
+        status(`Could not load ${path}: ${why} editor will not save over it`, 8);
         return false;
     }
     clearUnloaded(path);

@@ -1310,6 +1310,8 @@ js_gfx_export_png(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     if (dtr_cart_fs_is_archive(con->cart) ||
         !dtr_cart_fs_resolve_for(
             con->cart, rel, DTR_CART_FS_WRITE, con->is_editor, full, sizeof(full))) {
+        // For the editor to show (dev.saveError)
+        SDL_SetError("Couldn't save the sheet: that path is not allowed");
         JS_FreeCString(ctx, rel);
         return JS_FALSE;
     }

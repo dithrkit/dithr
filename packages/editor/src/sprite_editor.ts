@@ -5,13 +5,14 @@
 // sprite_panes.ts and sprite_anim.ts draw them. Here are the canvas and its
 // tools, the undo history, and everything that changes the sheet.
 
-import { makeFoldersFor, writeText } from './fileio.js';
+import { writeText, writeWith } from './fileio.js';
 import { drawStatus, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
 import { CW, FG, FOOTBG, FOOTFG, GRIDC, UI_BLACK, UI_PINK, UI_RED, textMid } from './config.js';
 import { clamp, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
+import { saveEnded } from './save_fail.js';
 import { refuseSave } from './unloaded.js';
 import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
 import type { Shell } from './layout.js';
@@ -850,9 +851,10 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
     if (refuseSave(path)) return false;
     const ok = sheetIsHex()
         ? writeText(path, gfx.sheetData())
-        : gfx.exportPNG(path) || (makeFoldersFor(path) && gfx.exportPNG(path));
-    if (ok && path === files.sheet) st.sprDirty = false;
-    if (!quiet || !ok) status(ok ? 'Sprites saved' : `Could not save ${path}`);
+        : writeWith(path, () => gfx.exportPNG(path));
+    if (path === files.sheet) st.sprDirty = !ok;
+    saveEnded(path, ok);
+    if (!quiet && ok) status('Sprites saved');
     return ok;
 }
 
@@ -860,8 +862,9 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
 export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
     if (refuseSave(path)) return false;
     const ok = writeText(path, gfx.flagsData());
-    if (ok && path === files.flags) st.flagsDirty = false;
-    if (!quiet || !ok) status(ok ? 'Flags saved' : `Could not save ${path}`);
+    if (path === files.flags) st.flagsDirty = !ok;
+    saveEnded(path, ok);
+    if (!quiet && ok) status('Flags saved');
     return ok;
 }
 
@@ -869,7 +872,7 @@ export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
 export function saveSpritesToDisk(quiet = false) {
     settleSprites();
     const ok = saveSheetToDisk(true) && saveFlagsToDisk(true);
-    if (!quiet || !ok) status(ok ? 'Sprites saved' : 'Sprite save failed');
+    if (!quiet && ok) status('Sprites saved');
 }
 
 // ─── Palette editing ─────────────────────────────────────────────────────────

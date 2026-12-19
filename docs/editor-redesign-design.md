@@ -113,7 +113,7 @@ First, in this order:
 3. **What phase 1 missed.**
     - The empty and error states of the states board that are not there: no
       file open, no match, no map, an empty sound, no pattern with a sound,
-      and a save that failed, with TRY AGAIN.
+      and a save that failed, with TRY AGAIN. _Built._
     - SHOW CONSOLE where the game stopped on an error. _Built._
     - The minimap hides when the whole map is in view. _Built._
     - Auto-tile leaves the editor until it is designed again. _Done._

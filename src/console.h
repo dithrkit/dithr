@@ -356,7 +356,7 @@ bool dtr_console_reload_sheet(dtr_console_t *con, const char *path);
  * \brief           Replace the map in a slot with one read from \p path, in the
  *                  editor's map.json format; the map stays if it cannot be read
  * \param[in]       path: Relative to the cart's folder
- * \param[in]       slot: The map slot, 0 being the first
+ * \param[in]       slot: The map slot, 0 being the first; the cart gets the slots up to it
  * \return          true if the map was replaced
  */
 bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot);

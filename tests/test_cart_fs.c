@@ -431,6 +431,8 @@ static void test_save_atomic(void)
 #endif
     // A missing folder fails and leaves nothing
     DTR_ASSERT(!dtr_cart_fs_save_atomic(TEST_DIR "/nope/f.txt", "x", 1));
+    // ... saying why
+    DTR_ASSERT(SDL_strstr(SDL_GetError(), ": its folder is not there") != NULL);
     (void)SDL_RemovePath(TEST_DIR "/atomic/f.txt");
     (void)SDL_RemovePath(TEST_DIR "/atomic");
     DTR_PASS();

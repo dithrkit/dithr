@@ -1755,7 +1755,7 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "dev.loadMap('map.json') && map.levels().length === 2"));
     DTR_ASSERT(prv_true(main_con, "map.load(map.levels()[0]) && map.width() === 4"));
 
-    // A slot of the cart's maps is replaced in place; one it does not have is not
+    // A slot of the cart's maps is replaced in place
     DTR_ASSERT(prv_true(main_con,
                         "sys.writeFile('map2.json', JSON.stringify({name: 'two', width: 6, "
                         "height: 1, layers: [{name: 'c', type: 'tilelayer', "
@@ -1763,7 +1763,14 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 1)"));
     DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.levels()[1] === 'two'"));
     DTR_ASSERT(prv_true(main_con, "map.load('two') && map.width() === 6"));
-    DTR_ASSERT(prv_true(main_con, "!dev.loadMap('map2.json', 2) && !dev.loadMap('map2.json', -1)"));
+    DTR_ASSERT(prv_true(main_con,
+                        "!dev.loadMap('map2.json', sys.limit('max_maps')) && "
+                        "!dev.loadMap('map2.json', -1)"));
+    // One after those it has is added, the slots between having no map
+    DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 3) && map.levels().length === 4"));
+    DTR_ASSERT(prv_true(main_con, "map.levels()[2] === undefined && map.levels()[3] === 'two'"));
+    DTR_ASSERT(prv_true(main_con, "dev.removeMap(3) && dev.removeMap(2)"));
+    DTR_ASSERT(prv_true(main_con, "map.levels().length === 2 && map.currentLevel() === 'two'"));
 
     // dev.removeMap takes one out: the later ones move down, and the one in use stays in use
     DTR_ASSERT(prv_true(main_con, "map.create(7, 1, 'three') && map.levels().length === 3"));

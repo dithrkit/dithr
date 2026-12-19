@@ -54,6 +54,7 @@ import {
     loadPrefs,
     saveAssets,
     savePrefs,
+    watchFailed,
 } from './save.js';
 import { drawFileTabs, drawEditor } from './draw.js';
 import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
@@ -81,7 +82,7 @@ import { markUnloaded, unloadedPaths } from './unloaded.js';
 
 function onTextInput(ch: string) {
     // The fields read the keyboard themselves
-    if (st.activeTab !== TAB_CODE) return;
+    if (st.activeTab !== TAB_CODE || st.openFiles.length === 0) return;
     // The tree of files, or another of the kit's controls, has the keys
     if (kit.hasKeys()) return;
     // Nothing is typed under the settings page or the help
@@ -446,6 +447,7 @@ function updateEditor(dt: number): void {
     followSfx(st.activeTab === TAB_SFX);
     checkFiles();
     autosave();
+    watchFailed();
     updateGameKeys();
     // While a divider is dragged, nothing else takes the mouse or the keys
     if (updateDividers()) return;

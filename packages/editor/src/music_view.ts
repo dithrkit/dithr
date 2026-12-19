@@ -24,7 +24,7 @@ import { fillRect } from './layout.js';
 import type { MusBoard } from './music_layout.js';
 import { patterns } from './music_data.js';
 import { patternSeconds } from './music_play.js';
-import { laneNotes, rulerStep, soundSeconds } from './music_song.js';
+import { hasSound, laneNotes, rulerStep, soundSeconds } from './music_song.js';
 import { getSfx, sfxNames, sfxNumber } from './sfx_data.js';
 import { MAX_PITCH, MIN_PITCH, hasLoop, isHeard, playLength } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
@@ -148,8 +148,7 @@ function drawLane(
 ): void {
     fillRect(lane, BG);
     for (const x of marks) gfx.line(x, lane.y, x, lane.y + lane.h - 1, UI_SHADE);
-    if (sound < 0) drawEmpty(lane);
-    else {
+    if (sound >= 0) {
         const data = getSfx(sound);
         const round = hasLoop(data) ? playLength(data) : soundSeconds(data);
         const endX = lane.x + Math.round((round / seconds) * lane.w);
@@ -205,15 +204,28 @@ function drawPlayhead(board: MusBoard, seconds: number): void {
     kit.label({ x: left + 3, y: ruler.y, w: wide, h: ruler.h }, text, { col: UI_BLACK });
 }
 
+/** Say once, over all the lanes, how a song is begun: no pattern has a sound yet. */
+function drawNoSong(lanes: DithrRect[]): void {
+    const last = lanes[lanes.length - 1];
+    const over = { ...lanes[0], h: last.y + last.h - lanes[0].y };
+    kit.emptyState('musNone', over, 'No pattern plays a sound yet', {
+        detail: `A click on a lane puts ${soundText(st.sfxSel)} there.`,
+        backed: true,
+    });
+}
+
 /** Draw the ruler and the lanes of the pattern chosen. */
 export function drawLanes(board: MusBoard): void {
     const { ch } = patterns()[st.musSel];
     const seconds = patternSeconds(st.musSel);
     const marks = seconds > 0 ? drawRuler(board.ruler, seconds) : [];
     const range = pitchRange(ch);
+    const begun = patterns().some(hasSound);
 
     board.lanes.forEach((lane, channel) => {
         drawLane(lane, channel, ch[channel], seconds, marks, range);
+        if (begun && ch[channel] < 0) drawEmpty(lane);
     });
+    if (!begun) drawNoSong(board.lanes);
     if (st.musPlaying && st.musPlayRow === st.musSel && seconds > 0) drawPlayhead(board, seconds);
 }

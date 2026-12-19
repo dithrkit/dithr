@@ -765,6 +765,15 @@ export function drawSfxEditor(covered: boolean): void {
         effects = synth.fxNames();
     }
     drawBoard(board, data, heardNote());
+    if (!hasNotes(st.sfxSel)) {
+        const { pitches } = sfxBoard(board);
+        if (pitches.h > 0) {
+            kit.emptyState('sfxNone', pitches, `Sound ${sfxNumber(st.sfxSel)} is empty`, {
+                detail: 'Drag here to draw notes, or play the keys.',
+                backed: true,
+            });
+        }
+    }
     if (!covered && !kit.blocked() && !kit.overlayOpen() && !drag) drawAim(board);
 
     // The panes; what they ask for is done after the drawing

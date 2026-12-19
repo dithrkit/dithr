@@ -94,10 +94,14 @@ Sprites, maps, sounds, music and colours are saved on their own, half a second
 after you stop. Code is saved with Ctrl+S, which rebuilds it, and whenever you
 play.
 
+A file that can't be saved, because the disk is full for example, stays on the
+status bar of every tab with the reason, until it is saved. TRY AGAIN saves it
+once you have put that right.
+
 When another program changes a file, the editor loads it again. If you have
 edits to that file that are not saved, it asks which to keep.
 
-The editor makes a file for the sprites, the maps, the sounds or the music the
+The editor makes a file for the sprites, a map, the sounds or the music the
 first time it saves them, and names it in `cart.json`, because the game loads
 only the files that `cart.json` names. If `cart.json` is open with edits that
 are not saved, it waits until you have saved them.
@@ -153,6 +157,7 @@ column at the left.
   to draw one, and give it a name and a type in OBJECT. Your code finds it with
   `map.object("player_spawn")`.
 - **MAPS** has the project's maps. `map.load(name)` goes to one by its name.
+  A project with no map has none until you press `+ NEW`.
 
 ## Sound effects
 
