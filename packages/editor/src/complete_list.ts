@@ -80,6 +80,11 @@ export function completion(): { names: string[]; notes: string[]; calls: string[
     };
 }
 
+/** Where the list is drawn in this frame; null while it is shut. */
+export function listRect(): DithrRect | null {
+    return list && box;
+}
+
 /** Where the list is, and the rows of its names, for the tests. */
 export function completionAt(): { box: DithrRect; rows: DithrRect } | null {
     return list && box && rowsAt ? { box, rows: rowsAt } : null;
@@ -145,9 +150,20 @@ function open(project: FileNames[]): void {
     list.top = Math.max(0, list.at - ROWS + 1);
 }
 
-/** Open the list because it was asked for (Ctrl+Space). */
-export function askNames(): void {
+/** Open the list because it was asked for (Ctrl+Space). False when there is no name to list. */
+export function askNames(): boolean {
     open(projectNames());
+    return completing();
+}
+
+/** The code before the caret, and whether the caret is in a comment or in quotes. */
+export function codeBefore(): ReturnType<typeof codeOf> {
+    return codeOf([...st.buf.slice(0, st.cy), st.buf[st.cy].slice(0, st.cx)].join('\n'));
+}
+
+/** Whether the file has made a thing of its own by a name, which is then not the API's. */
+export function madeHere(name: string): boolean {
+    return declares(codeOf(st.buf.join('\n')).code, name);
 }
 
 /**
@@ -158,9 +174,7 @@ export function askNames(): void {
 export function typedText(text: string): void {
     if (!text.endsWith('.')) return;
     const { part } = typedAt(st.buf[st.cy], st.cx);
-    if (!part) return;
-    const before = [...st.buf.slice(0, st.cy), st.buf[st.cy].slice(0, st.cx)].join('\n');
-    if (!codeOf(before).open && !declares(codeOf(st.buf.join('\n')).code, part)) open([]);
+    if (part && !codeBefore().open && !madeHere(part)) open([]);
 }
 
 /** Find the names again when the one being typed has changed, or close the list. */

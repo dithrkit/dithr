@@ -143,6 +143,12 @@ Ctrl+Space lists the names that go on from what you have typed, from every file
 of the project, with the file each is in. It opens the list for the API too, as in
 a file that has a `map` or a `key` of its own, where a dot alone does not.
 
+![The arguments of gfx.print over its line, with the one being typed lit](editor/arguments.png)
+
+Type the bracket of a call to the API, or a comma in one, and its arguments are
+shown over the line, with the one you are at lit. Esc puts them away. Ctrl+Space
+shows them for a call that is there already, where there is no name to list.
+
 ![An error in the code, with its message](editor-redesign/code-errors.png)
 
 What the last build or type check found wrong has a wavy line under it, red for
