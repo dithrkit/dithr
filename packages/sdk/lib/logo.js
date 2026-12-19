@@ -1,5 +1,7 @@
 "use strict";
 
+const { encodePng } = require("./png.js");
+
 // dithr's logo: its name, dissolving into pixels at the foot. It is one colour, and
 // is only ever made larger by whole numbers, so that its pixels stay what they are.
 // After a change here, run tools/build-logo.js for the pictures in docs/.
@@ -84,4 +86,35 @@ function iconSvg() {
     return svg(ICON, 2, ON_DARK, back);
 }
 
-module.exports = { ICON, LOGO, iconSvg, logoSvg };
+/**
+ * The icon's d in the middle of a filled square, as a PNG file, for the places that take
+ * no SVG and cut the corners themselves: an avatar, or a phone's home screen.
+ *
+ * @param {number} size  Of the square, in pixels
+ * @param {number} scale  How large each pixel of the d is
+ * @returns {Buffer}
+ */
+function iconPng(size, scale) {
+    const inked = ICON.filter((row) => row.includes("#"));
+    const left = Math.min(...inked.map((row) => row.indexOf("#")));
+    const right = Math.max(...inked.map((row) => row.lastIndexOf("#")));
+    const d = inked.map((row) => row.slice(left, right + 1));
+    const x0 = (size - d[0].length * scale) / 2;
+    const y0 = (size - d.length * scale) / 2;
+    if (!Number.isInteger(x0) || !Number.isInteger(y0) || x0 < 0 || y0 < 0) {
+        throw new Error(`The icon can't be in the middle of ${size} pixels at ${scale} each.`);
+    }
+
+    const ink = Buffer.from(`${ON_DARK.slice(1)}ff`, "hex");
+    const pixels = Buffer.alloc(size * size * 4, Buffer.from(`${ICON_BACK.slice(1)}ff`, "hex"));
+    for (let y = 0; y < d.length * scale; y++) {
+        for (let x = 0; x < d[0].length * scale; x++) {
+            if (d[Math.floor(y / scale)][Math.floor(x / scale)] === "#") {
+                ink.copy(pixels, ((y0 + y) * size + x0 + x) * 4);
+            }
+        }
+    }
+    return encodePng(size, size, pixels);
+}
+
+module.exports = { ICON, LOGO, iconPng, iconSvg, logoSvg };
