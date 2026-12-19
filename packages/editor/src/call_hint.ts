@@ -62,6 +62,11 @@ function apiNear(): boolean {
     return false;
 }
 
+/** The calls that the caret is in, the innermost first; none where the API is not named. */
+export function callsHere(): Call[] {
+    return apiNear() ? callsAt(codeBefore().code) : [];
+}
+
 /** Find the calls that the caret is in; null when it is in none. */
 function find(): { made: Hint; inText: boolean } | null {
     const { code, open, placeOf } = codeBefore();

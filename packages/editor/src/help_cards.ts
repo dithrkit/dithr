@@ -45,7 +45,7 @@ function panelCard(text: string, keys: TourStep['keys']): TourStep {
 }
 
 function codeCards(): TourStep[] {
-    const { files, fileTabs, edit } = codeShell();
+    const { files, fileTabs, edit, api } = codeShell();
     return [
         {
             title: 'FILES AND SEARCH',
@@ -96,6 +96,19 @@ function codeCards(): TourStep[] {
                 ['Shift+F8', 'the one before'],
             ],
         ),
+        {
+            title: 'API HELP',
+            rect: api,
+            text: foldable(
+                "dithr's own functions, explained. Put the caret on one in your code, or between its brackets, and this says what it does and what each argument is, with the one you are at lit. Under it are the functions that go with it, and every part of the API. The field at the top searches all of it.",
+                st.apiShut,
+            ),
+            keys: [
+                ['Click a name', 'read about it'],
+                ['Up and Down', 'choose, in a search'],
+                ['Enter', 'show the one chosen'],
+            ],
+        },
     ];
 }
 

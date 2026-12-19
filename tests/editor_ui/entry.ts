@@ -16,13 +16,14 @@
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
-// and `callHint` the arguments of the call the caret is in (call_hint.ts).
+// and `callHint` the arguments of the call the caret is in (call_hint.ts). `apiShown` is what the API HELP column shows (api_pane.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `startOfShown` and `startRow` the map the game starts on, `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
 // bound of a code file's undo history. `tourShown` is the help's tour as it was last drawn, `failedText` what the status bar says of a save that failed. `uikit` is the editor's control kit and
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
 
+import { apiShown } from "../../packages/editor/src/api_pane.js";
 import { callHint } from "../../packages/editor/src/call_hint.js";
 import { completion, completionAt } from "../../packages/editor/src/complete_list.js";
 import { codeMarks } from "../../packages/editor/src/code_marks.js";
@@ -130,6 +131,7 @@ Object.assign(globalThis, {
     filesPane,
     searchPane,
     codeMarks,
+    apiShown,
     callHint,
     completion,
     completionAt,

@@ -67,6 +67,7 @@ import { filesChanged, filesFocused, renameShown } from './files_pane.js';
 import { drawHelp } from './help.js';
 import { drawTour, toggleHelp, tourOpen, updateHelpScreen } from './help_tour.js';
 import { searchFocused } from './search_pane.js';
+import { apiFocused } from './api_pane.js';
 import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites, sheetText } from './sprite_editor.js';
 import { stepAnim } from './sprite_anim.js';
@@ -577,7 +578,7 @@ function updateEditor(dt: number): void {
         // ... and Mod+Shift+E, which shows the tree
         const chord =
             modKey() && (CODE_CHORDS.some((code) => key.btnp(code)) || (shift && key.btnp(key.E)));
-        if ((!filesFocused() && !searchFocused()) || !chord) {
+        if ((!filesFocused() && !searchFocused() && !apiFocused()) || !chord) {
             scrollCode();
             return;
         }

@@ -25,6 +25,7 @@ export const PANEL_H = 112; // the panel's height in pixels when it is open, unt
 export const FILES_W = 150; // the FILES pane of the code tab
 export const SEARCH_W = 220; // the SEARCH pane in its place
 export const SIDE_SHUT_W = 14; // the strip that column is when folded away
+export const API_W = 190; // the API HELP column of the code tab
 export const PANE_GAP = 2; // between two panes, where the back shows
 export const MIN_PANEL_H = 54; // ... and the least it is dragged to: its title and three lines
 export const MIN_TAB_H = 120; // the panel leaves a tab at least this tall

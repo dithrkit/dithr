@@ -1156,20 +1156,20 @@ and `particles.CIRCLE` (2).
 
 Fields of the `emit` config. All are optional:
 
-| Field                  | Default            | Description                                                        |
-| ---------------------- | ------------------ | ------------------------------------------------------------------ |
-| `x`, `y`               | 0                  | Where the particles start                                          |
-| `vx`, `vy`             | 0                  | Initial velocity in pixels per second                              |
-| `ax`, `ay`             | 0                  | Constant acceleration                                              |
-| `drag`                 | 0                  | Velocity decay per second, from 0 (none) to 1                      |
-| `life`                 | 1                  | Lifetime in seconds                                                |
-| `color`                | the current colour | Palette index at birth                                             |
-| `color1`               | `color`            | Palette index at death; the colour is interpolated between the two |
-| `size`                 | 1                  | Size in pixels                                                     |
-| `kind`                 | `particles.PIXEL`  | `particles.PIXEL`, `particles.RECT` or `particles.CIRCLE`          |
-| `count`                | 1                  | Burst size. Above 1, `spread`, `speedMin` and `speedMax` apply     |
-| `spread`               | 0                  | Cone half-angle in radians around the direction of `vx, vy`        |
-| `speedMin`, `speedMax` | 0                  | Random speed range for a burst; used when `speedMax > speedMin`    |
+| Field                  | Default            | Description                                                          |
+| ---------------------- | ------------------ | -------------------------------------------------------------------- |
+| `x`, `y`               | 0                  | Where the particles start                                            |
+| `vx`, `vy`             | 0                  | Initial velocity in pixels per second                                |
+| `ax`, `ay`             | 0                  | Constant acceleration                                                |
+| `drag`                 | 0                  | How fast it slows down: 1 loses about two thirds of its speed in 1 s |
+| `life`                 | 1                  | Lifetime in seconds                                                  |
+| `color`                | the current colour | Palette index at birth                                               |
+| `color1`               | `color`            | Palette index at death; the colour is interpolated between the two   |
+| `size`                 | 1                  | Size in pixels                                                       |
+| `kind`                 | `particles.PIXEL`  | `particles.PIXEL`, `particles.RECT` or `particles.CIRCLE`            |
+| `count`                | 1                  | Burst size. Above 1, `spread`, `speedMin` and `speedMax` apply       |
+| `spread`               | 0                  | Cone half-angle in radians around the direction of `vx, vy`          |
+| `speedMin`, `speedMax` | 0                  | Random speed range for a burst; used when `speedMax > speedMin`      |
 
 ```js
 particles.emit({

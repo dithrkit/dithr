@@ -32,6 +32,8 @@ interface List {
     cx: number;
     /** The column the name starts at. */
     start: number;
+    /** The part of the API that the names are of, or `''`. */
+    part: string;
     project: FileNames[];
     items: Suggestion[];
     /** The name chosen, and the first one that shows. */
@@ -78,6 +80,11 @@ export function completion(): { names: string[]; notes: string[]; calls: string[
         calls: items[list?.at ?? 0]?.calls ?? [],
         at: list?.at ?? -1,
     };
+}
+
+/** The name chosen in the list, and the part of the API it is of; null while the list is shut. */
+export function chosenName(): { part: string; name: string } | null {
+    return list && { part: list.part, name: list.items[list.at].name };
 }
 
 /** Where the list is drawn in this frame; null while it is shut. */
@@ -138,6 +145,7 @@ function open(project: FileNames[]): void {
         text,
         cx: st.cx,
         start: typed.start,
+        part: typed.part,
         project,
         items,
         // A name that is all there stays as it is, until another is chosen

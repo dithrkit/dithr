@@ -2701,7 +2701,8 @@ static void test_saving(void)
                       "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
-                      "\"sideShut\":false,\"swatch\":0,\"animShut\":false,\"mapSideShut\":false,"
+                      "\"sideShut\":false,\"apiShut\":false,\"swatch\":0,\"animShut\":false,"
+                      "\"mapSideShut\":false,"
                       "\"musSongShut\":false,"
                       "\"popOut\":false,\"gameWindow\":null}");
 
@@ -13634,7 +13635,7 @@ static const char *prv_tour_walk(dtr_console_t *con)
 static void test_help_tour(void)
 {
     static const char *const titles[] = {
-        "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL",
+        "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL,API HELP",
         "FONTS",
         "PALETTE,TOOLS,CANVAS,SHEET,SPRITE,ANIMATION,PREVIEW",
         "MAPS,LAYERS,TOOLS,MAP VIEW,MINIMAP,SHEET,TILE",
@@ -13736,11 +13737,14 @@ static void test_help_tour(void)
     // The card of the panel is of its button while it is shut, and of all of it once it opens
     prv_click_button(con, "tab:0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_tour(con), "4/4 THE PANEL");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "5/5 API HELP");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour(con), "4/5 THE PANEL");
     DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps[3].rect.h === config.STATUS_H"), "true");
     prv_click_button(con, "panel");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_tour(con), "4/4 THE PANEL");
+    DTR_ASSERT_EQ_STR(prv_tour(con), "4/5 THE PANEL");
     DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps[3].rect.h"), "112");
     // Nothing in it is pressed, and its edge is not dragged
     prv_click_button(con, "panelShut");
@@ -13760,7 +13764,7 @@ static void test_help_tour(void)
     (void)prv_js(con, "st.panelH = 999; 0");
     for (int tab = 0; tab < 7; ++tab) {
         static const char *const left[] = {
-            "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL",
+            "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL,API HELP",
             "FONTS",
             "PALETTE,TOOLS,CANVAS,SHEET,ANIMATION,PREVIEW",
             "LAYERS,TOOLS,MAP VIEW,SHEET",
@@ -14327,6 +14331,244 @@ static void test_call_hint(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
 
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** The place the API HELP column shows, and the argument of it that is lit. */
+static const char *prv_api_shown(dtr_console_t *con)
+{
+    return prv_js(con, "[apiShown().place, apiShown().now].join(':')");
+}
+
+/** Put the caret in a line of the code, and wait until the API HELP column has looked at it. */
+static void prv_api_caret(dtr_console_t *con, int row, int col)
+{
+    char code[64];
+
+    snprintf(code, sizeof(code), "st.cy = %d; st.cx = %d; 0", row, col);
+    (void)prv_js(con, code);
+    prv_frames(con, 8);
+}
+
+/** The API HELP column: it follows the caret, its links and its search go elsewhere, and it folds.
+ */
+static void test_api_help(void)
+{
+    dtr_console_t *con = prv_open();
+    int            rect[4];
+    int            lit;
+
+    // The folder that the settings are kept in
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+
+    // Nothing to explain yet
+    (void)prv_js(con,
+                 "st.buf = ['', 'gfx.print(\\'a\\', math.flr(x), own(2))', 'key.UP; sprite(1)',"
+                 "  'function _update(dt) {}', 'cx.map.get(1); cx._draw()', '// done'];"
+                 "st.cy = 0; st.cx = 0; st.invalidateCaches(); 0");
+    prv_frames(con, 8);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), ":-1");
+
+    // It shows what the caret is on once the caret rests: at neither end of a name is it off it
+    (void)prv_js(con, "st.cy = 1; st.cx = 4; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), ":-1");
+    prv_frames(con, 6);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:-1");
+    prv_api_caret(con, 1, 1);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx:-1");
+    prv_api_caret(con, 1, 9);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:-1");
+    // ... or the call that it is in, with the argument lit
+    lit = prv_count_colour(con, 6); // UI_PURPLE: what is on
+    prv_api_caret(con, 1, 10);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:0");
+    DTR_ASSERT(prv_count_colour(con, 6) > lit);
+    prv_api_caret(con, 1, 24);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "math.flr:0");
+    // A function of the cart's own is not explained, and the call around it is
+    prv_api_caret(con, 1, 32);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:2");
+    prv_api_caret(con, 2, 5);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "key.UP:-1");
+    // Where there is nothing of the API, what was shown stays
+    prv_api_caret(con, 2, 11);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "key.UP:-1");
+    prv_api_caret(con, 3, 12);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "_update:-1");
+    prv_api_caret(con, 4, 9);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "_update:-1");
+    prv_api_caret(con, 4, 4);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "_update:-1");
+    prv_api_caret(con, 4, 21);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "_update:-1");
+
+    // A press on another of its group shows that one, until the caret comes to something else
+    prv_api_caret(con, 1, 5);
+    prv_click_button(con, "api:4:1");
+    prv_frames(con, 10);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.textWidth:-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[String(uikit.focus()), st.cy, st.cx].join()"), "null,1,5");
+    prv_type(con, "x");
+    prv_frames(con, 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[1].slice(0, 10)"), "gfx.pxrint");
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.textWidth:-1");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_frames(con, 8);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:-1");
+    // ... and one on a part, all of that
+    prv_click_button(con, "api:6:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "map:-1");
+    // The wheel moves the page, and not the code; another page starts at its top
+    prv_area(con, "api:3:0", rect);
+    prv_move(con, rect[0] + 4, rect[1] + 4);
+    prv_frames(con, 1);
+    prv_wheel(con, -3.0f);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.scrollPos('api:page') > 0, st.targetOy].join()"),
+                      "true,0");
+    prv_api_caret(con, 1, 1);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx:-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('api:page')"), "0");
+    prv_api_caret(con, 2, 5);
+
+    // While names are listed it is the one chosen, at once
+    (void)prv_js(con, "st.cy = 5; st.cx = 7; 0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_type(con, "gfx");
+    prv_type(con, ".");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.cls:-1");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.pset:-1");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+
+    // The field looks through all of it: the arrows choose, and Enter shows one
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.ci");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf[6], apiShown().found].join()"),
+                      "gfx.,gfx.circ,gfx.circfill");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 10);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.circfill:-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[apiShown().found.length, String(uikit.focus()), st.cy].join()"),
+                      "0,null,6");
+    // A press shows one too, and Esc leaves it all as it was
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.ci");
+    prv_frames(con, 1);
+    prv_area(con, "api:list", rect);
+    prv_click(con, rect[0] + 20, rect[1] + 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.circ:-1");
+    prv_click_button(con, "api:search");
+    prv_type(con, "zzz");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join()"), "Nothing for \"zzz\"");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[apiShown().place, uikit.emptyShown().length].join()"),
+                      "gfx.circ,0");
+    // A press under what is found takes no keys, and Esc clears a text that was there before
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.ci");
+    prv_frames(con, 1);
+    prv_area(con, "api:list", rect);
+    prv_click(con, rect[0] + 20, rect[1] + rect[3] - 10);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[apiShown().found.length, String(uikit.focus())].join()"),
+                      "2,null");
+    prv_click_button(con, "api:search");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "apiShown().found.length"), "0");
+    // The arrows do not choose under the help
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.ci");
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.helpOverlay"), "true");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    prv_click_button(con, "api:search");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.circ:-1");
+    // A search that was left gives way to what the caret is on, and not to nothing
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.ci");
+    prv_frames(con, 1);
+    (void)prv_js(con, "uikit.setFocus(null); 0");
+    prv_api_caret(con, 5, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "apiShown().found.length"), "2");
+    prv_api_caret(con, 2, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[apiShown().found.length, apiShown().place].join()"),
+                      "0,key.UP");
+    // ... nor one that is being typed as the caret comes to rest
+    (void)prv_js(con, "st.cy = 1; st.cx = 5; 0");
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.ci");
+    prv_frames(con, 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[apiShown().found.length, apiShown().place].join()"),
+                      "2,gfx.print");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    // A whole part chosen in the list has its page too
+    (void)prv_js(con, "st.cy = 6; st.cx = 4; 0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_type(con, "gf");
+    prv_ctrl(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx:-1");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_click_button(con, "api:search");
+    prv_type(con, "gfx.circ");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    // From the field too, Ctrl+S saves the file
+    prv_click_button(con, "api:search");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, String(uikit.focus())].join()"), "false,null");
+
+    // Its arrow folds it away, which gives the code its room and is kept with the settings
+    prv_click_button(con, "api:fold");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[st.apiShut, codeShell().api.w === config.SIDE_SHUT_W,"
+               " codeShell().text.x + codeShell().text.w + config.PANE_GAP === codeShell().api.x]"
+               ".join()"),
+        "true,true,true");
+    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"apiShut\":true") != NULL);
+    prv_api_caret(con, 2, 5);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.circ:-1");
+    // Back, it is at what the caret is on now
+    prv_click_button(con, "api:unfold");
+    prv_frames(con, 10);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.apiShut, apiShown().place].join()"), "false,key.UP");
+
+    // A map of the file's own is not the API's
+    (void)prv_js(con,
+                 "st.buf = ['const map = new Map();', 'map.get(1)']; st.invalidateCaches(); 0");
+    prv_api_caret(con, 1, 6);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "key.UP:-1");
+    prv_api_caret(con, 1, 8);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "key.UP:-1");
+    prv_api_caret(con, 1, 1);
+    DTR_ASSERT_EQ_STR(prv_api_shown(con), "key.UP:-1");
+    prv_close(con);
+
+    // It opens folded if it was left so
+    prv_save(".dithr/editor.json", "{\"apiShut\":true}");
+    con = prv_open_written();
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.apiShut, codeShell().api.w].join()"), "true,14");
     prv_close(con);
     DTR_PASS();
 }
@@ -15535,6 +15777,7 @@ int main(void)
     DTR_RUN_TEST(test_complete_the_api);
     DTR_RUN_TEST(test_complete_keeps_out);
     DTR_RUN_TEST(test_call_hint);
+    DTR_RUN_TEST(test_api_help);
     DTR_RUN_TEST(test_complete_other_files);
     DTR_RUN_TEST(test_cart_json_edit);
     DTR_RUN_TEST(test_settings_screen);

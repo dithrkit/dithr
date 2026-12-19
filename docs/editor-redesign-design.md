@@ -139,7 +139,8 @@ cart sounds, so they are better done before a release than after it.
 - Fonts: dithr's own, `mavee mono` and the variable-width `mavee`, and a FONT tab.
   The steps are in "Fonts" below. _Cart. Built._
 - Code
-    - The outline, and API help.
+    - The outline.
+    - API help, in a column at the right. _Built._
     - Completion that knows the API, with its arguments, and the names in every
       file. _Built._
     - A hint with the arguments of the call you are in, as you type them. _Built._
@@ -399,7 +400,7 @@ New work, built as the last parts of the Code step (two pull requests: find,
 then replace). The boards are
 [code-search.png](editor-redesign/code-search.png) and
 [code-replace.png](editor-redesign/code-replace.png). The API HELP column
-and the message over the code on those boards still wait for after phase 1.
+and the message over the code on those boards came after phase 1.
 
 - **The left column's head has two tabs, FILES and SEARCH**, with the three
   dots and an arrow that folds the column away. `+ NEW` moves under the

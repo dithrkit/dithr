@@ -39,6 +39,7 @@ import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.
 import { codeShell, editRows, editCols, fillRect } from './layout.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
+import { drawApiPane, drawApiShut } from './api_pane.js';
 import { codeMarks, drawCaretMark, markColor, tipOfMarks } from './code_marks.js';
 import { drawHint } from './call_hint.js';
 import { completing, drawList } from './complete_list.js';
@@ -51,7 +52,7 @@ import * as kit from './uikit/index.js';
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 export function drawFileTabs() {
-    const { files } = codeShell();
+    const { files, api } = codeShell();
     // Not under a question or the help
     const disabled = questionOpen() || st.helpOverlay;
     const items: kit.Tab[] = st.openFiles.map((file, at) => ({
@@ -67,12 +68,17 @@ export function drawFileTabs() {
     else drawFilesPane(files, disabled);
     // A press that showed its other pane, or folded it, gave it another
     // width: the pane is drawn in it from the next frame
-    const { fileTabs, files: now } = codeShell();
-    let left = fileTabs.x;
+    const { files: now } = codeShell();
     if (now.w !== files.w) {
         kit.fill({ ...now, w: Math.max(now.w, files.w) }, kit.theme.back);
         kit.fill(now, kit.theme.panel);
     }
+    // The right one, the same
+    if (st.apiShut) drawApiShut(api, disabled && !tourOpen());
+    else drawApiPane(api, disabled && !tourOpen());
+    const { fileTabs, api: apiNow } = codeShell();
+    let left = fileTabs.x;
+    if (apiNow.w !== api.w) kit.fill(apiNow, kit.theme.panel);
 
     fillRect(fileTabs, FILETABBG);
     if (!items.length) return;
