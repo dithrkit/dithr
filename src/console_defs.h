@@ -60,9 +60,8 @@
 #ifndef CONSOLE_MAX_SPRITES
 #define CONSOLE_MAX_SPRITES 256
 #endif
-#ifndef CONSOLE_SPRITE_FLAGS
-#define CONSOLE_SPRITE_FLAGS 8
-#endif
+// Flags of a sprite: as many as a flags .hex file holds, so not a build option
+#define CONSOLE_SPRITE_FLAGS 16
 
 // Maps
 #ifndef CONSOLE_MAX_MAPS

@@ -275,10 +275,10 @@ gfx.tilemap(tiles, 4, 2, colors);
 
 ### Sprite flags
 
-| Function | Parameters               | Returns         | Description                                                                                                                                                   |
-| -------- | ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fget`   | `n?, bit?`               | `int` or `bool` | Get sprite flags. Without `bit` returns the full bitmask; with `bit` returns a single bit as a boolean                                                        |
-| `fset`   | `n?, mask_or_bit?, val?` | —               | With two arguments, `fset(n, mask)` replaces all eight flags of sprite `n` with `mask`. With three, `fset(n, bit, val)` sets one flag bit (`val` 0 clears it) |
+| Function | Parameters               | Returns         | Description                                                                                                                                                |
+| -------- | ------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fget`   | `n?, bit?`               | `int` or `bool` | Get sprite flags, of which each sprite has 16. Without `bit` returns the full bitmask; with `bit` (0 to 15) returns a single bit as a boolean              |
+| `fset`   | `n?, mask_or_bit?, val?` | —               | With two arguments, `fset(n, mask)` replaces all 16 flags of sprite `n` with `mask`. With three, `fset(n, bit, val)` sets one flag bit (`val` 0 clears it) |
 
 ### Spritesheet pixel access
 
@@ -305,8 +305,8 @@ gfx.sset(16, 8, 7); // set it to white
 | ----------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sheetData` |            | `string` | Hex-encoded string of all spritesheet pixel data, with no line breaks                                                                                                                                         |
 | `sheetLoad` | `hex`      | `bool`   | Load the spritesheet from hex text: `sheetData`'s, for a sheet of the same size, or a `.hex` file's, whose lines give the size. Whitespace at the end is ignored; `false`, changing nothing, if it is neither |
-| `flagsData` |            | `string` | Hex-encoded string of all sprite flags, with no line breaks                                                                                                                                                   |
-| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array, as `sheetLoad` does                                                                                                                                           |
+| `flagsData` |            | `string` | Hex-encoded string of all sprite flags, four digits a sprite, with no line breaks                                                                                                                             |
+| `flagsLoad` | `hex`      | `bool`   | Decode a hex string into the sprite flag array, as `sheetLoad` does. Text with two digits a sprite sets flags 0 to 7 and clears the rest                                                                      |
 | `exportPNG` | `path`     | `bool`   | Save the spritesheet as a PNG file (relative to cart directory; `false` for a cart file)                                                                                                                      |
 
 ```js

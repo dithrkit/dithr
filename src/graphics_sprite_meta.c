@@ -10,7 +10,7 @@
 // Sprite flags
 // ------------------------------------------------------------------
 
-uint8_t dtr_gfx_fget(dtr_graphics_t *gfx, int32_t idx)
+uint16_t dtr_gfx_fget(dtr_graphics_t *gfx, int32_t idx)
 {
     if (idx < 0 || idx >= CONSOLE_MAX_SPRITES) {
         return 0;
@@ -26,7 +26,7 @@ bool dtr_gfx_fget_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag)
     return (gfx->sheet.flags[idx] & (1 << flag)) != 0;
 }
 
-void dtr_gfx_fset(dtr_graphics_t *gfx, int32_t idx, uint8_t mask)
+void dtr_gfx_fset(dtr_graphics_t *gfx, int32_t idx, uint16_t mask)
 {
     if (idx < 0 || idx >= CONSOLE_MAX_SPRITES) {
         return;
@@ -40,22 +40,32 @@ void dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool val)
         return;
     }
     if (val) {
-        gfx->sheet.flags[idx] |= (uint8_t)(1 << flag);
+        gfx->sheet.flags[idx] |= (uint16_t)(1 << flag);
     } else {
-        gfx->sheet.flags[idx] &= (uint8_t)~(1 << flag);
+        gfx->sheet.flags[idx] &= (uint16_t)~(1 << flag);
     }
 }
 
 bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len)
 {
+    const size_t        sprites = CONSOLE_MAX_SPRITES;
     dtr_gfx_hex_shape_t shape;
+    uint8_t             bytes[CONSOLE_MAX_SPRITES * 2];
 
     // Checked whole first, so a file that is wrong anywhere changes nothing
     if (hex == NULL || !dtr_gfx_hex_measure(hex, hex_len, &shape) ||
-        shape.count != (size_t)CONSOLE_MAX_SPRITES) {
+        (shape.count != sprites * 2 && shape.count != sprites)) {
         return false;
     }
-    dtr_gfx_hex_decode(hex, gfx->sheet.flags, shape.count);
+    dtr_gfx_hex_decode(hex, bytes, shape.count);
+    for (size_t idx = 0; idx < sprites; ++idx) {
+        if (shape.count == sprites) {
+            // Two digits a sprite, from when there were 8 flags: they are the first 8
+            gfx->sheet.flags[idx] = bytes[idx];
+        } else {
+            gfx->sheet.flags[idx] = (uint16_t)((bytes[idx * 2] << 8) | bytes[idx * 2 + 1]);
+        }
+    }
     return true;
 }
 

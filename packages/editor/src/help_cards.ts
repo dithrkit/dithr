@@ -151,7 +151,7 @@ function spriteCards(): TourStep[] {
         {
             title: 'SPRITE',
             rect: spritePane,
-            text: 'The sprite you draw: its number, its size in tiles, and its flags. A larger size puts up to 4x4 tiles on the canvas as one picture. A flag is a yes or a no that your game reads, such as solid. A click sets it on every tile of the sprite; a striped one is on some of them.',
+            text: 'The sprite you draw: its number, its size in tiles, and its flags. A larger size puts up to 4x4 tiles on the canvas as one picture. A flag is a yes or a no that your game reads by its number, such as solid. A click sets it on every tile of the sprite; a striped one is on some of them. NAMES… names the 16 flags.',
             keys: [
                 ['M', 'the next size'],
                 ['Shift+H or V', 'flip'],

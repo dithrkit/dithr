@@ -713,8 +713,8 @@ static JSValue js_gfx_fset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     idx = dtr_api_opt_int(ctx, argc, argv, 0, 0);
 
     if (argc <= 2) {
-        // fset(n, mask) — set the full 8-bit flag bitmask
-        dtr_gfx_fset(GFX(ctx), idx, dtr_api_opt_u8(ctx, argc, argv, 1, 0));
+        // fset(n, mask): every flag of the sprite at once
+        dtr_gfx_fset(GFX(ctx), idx, (uint16_t)(dtr_api_opt_int(ctx, argc, argv, 1, 0) & 0xFFFF));
     } else {
         // fset(n, bit, val) — set a single flag bit
         dtr_gfx_fset_bit(GFX(ctx),
@@ -1159,8 +1159,8 @@ js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 /**
  * \brief  gfx.flagsData() → hex string of all sprite flags
  *
- * Returns a hex-encoded string of CONSOLE_MAX_SPRITES flag bytes (2 chars
- * each).  Returns "" if no sheet is allocated.
+ * Four digits for each of the CONSOLE_MAX_SPRITES sprites, or "" if no sheet
+ * is allocated.
  */
 static JSValue
 js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1178,18 +1178,21 @@ js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_NewString(ctx, "");
     }
 
-    hex = js_malloc(ctx, CONSOLE_MAX_SPRITES * 2 + 1);
+    hex = js_malloc(ctx, (size_t)CONSOLE_MAX_SPRITES * 4);
     if (hex == NULL) {
         return JS_EXCEPTION;
     }
 
-    for (int32_t i = 0; i < CONSOLE_MAX_SPRITES; i++) {
-        hex[(size_t)i * 2]     = prv_hex_table[gfx->sheet.flags[i] >> 4];
-        hex[(size_t)i * 2 + 1] = prv_hex_table[gfx->sheet.flags[i] & 0x0F];
-    }
-    hex[(size_t)CONSOLE_MAX_SPRITES * 2] = '\0';
+    for (size_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
+        const uint16_t flags = gfx->sheet.flags[idx];
 
-    result = JS_NewStringLen(ctx, hex, (size_t)CONSOLE_MAX_SPRITES * 2);
+        hex[idx * 4]     = prv_hex_table[flags >> 12];
+        hex[idx * 4 + 1] = prv_hex_table[(flags >> 8) & 0x0F];
+        hex[idx * 4 + 2] = prv_hex_table[(flags >> 4) & 0x0F];
+        hex[idx * 4 + 3] = prv_hex_table[flags & 0x0F];
+    }
+
+    result = JS_NewStringLen(ctx, hex, (size_t)CONSOLE_MAX_SPRITES * 4);
     js_free(ctx, hex);
     return result;
 }
@@ -1198,7 +1201,7 @@ js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
  * \brief  gfx.flagsLoad(hexStr) → boolean
  *
  * Decode a hex string into the sprite flag array, as a flags .hex file holds
- * it: CONSOLE_MAX_SPRITES * 2 digits, on one line or on lines of one length.
+ * it: see dtr_gfx_load_flags_hex.
  */
 static JSValue
 js_gfx_flags_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)

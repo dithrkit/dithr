@@ -15,7 +15,7 @@
 #   ./build/fuzz/tests/fuzz/fuzz_synth_json corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_palette_hex corpus/ -max_len=4096
 #   ./build/fuzz/tests/fuzz/fuzz_sheet_hex  corpus/ -max_len=65536
-#   ./build/fuzz/tests/fuzz/fuzz_flags_hex  corpus/ -max_len=4096
+#   ./build/fuzz/tests/fuzz/fuzz_flags_hex  corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_save       corpus/ -max_len=65536
 #   ./build/fuzz/tests/fuzz/fuzz_dev_msg    corpus/ -max_len=16384
 #   ./build/fuzz/tests/fuzz/fuzz_synth      corpus/
