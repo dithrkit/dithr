@@ -84,6 +84,21 @@ function scaffoldProject({ dir, name, safeName, template }) {
         ["node_modules/", "build/", ".DS_Store", "dist/", ".dithr/", ""].join("\n"),
     );
 
+    // .prettierignore
+    fs.writeFileSync(
+        path.join(dir, ".prettierignore"),
+        [
+            "# The editor lays out the maps, sounds, music and fonts it saves",
+            "/*.json",
+            "!/cart.json",
+            "!/package.json",
+            "!/tsconfig.json",
+            "/assets/",
+            "/fonts/",
+            "",
+        ].join("\n"),
+    );
+
     // README.md
     fs.writeFileSync(
         path.join(dir, "README.md"),

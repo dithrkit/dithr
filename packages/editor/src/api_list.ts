@@ -65,7 +65,7 @@ export const API: Record<string, string[]> = {
         'dlEnd()',
         'dlSpr(layer, idx, x, y, w?, h?, flip_x?, flip_y?)',
         'dlSspr(layer, sx, sy, sw, sh, dx, dy, dw, dh)',
-        'dlNineSlice(layer, sx, sy, sw, sh, dx, dy, dw, dh, border)',
+        'dlNineSlice(layer, sx, sy, sw, sh, dx, dy, dw, dh, border?)',
         'dlSprRot(layer, idx, x, y, angle?, cx?, cy?)',
         'dlSprAffine(layer, idx, x, y, origin_x?, origin_y?, rot_x?, rot_y?)',
     ],

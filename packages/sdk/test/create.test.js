@@ -56,12 +56,33 @@ for (const [label, args] of [
         const ignored = fs.readFileSync(path.join(projectDir, ".gitignore"), "utf-8").split("\n");
         assert.ok(ignored.includes(".dithr/"));
         assert.equal(fs.readdirSync(path.join(projectDir, "src")).length, 1);
+        // What the editor lays out its own way does not fail format:check
+        const kept = fs.readFileSync(path.join(projectDir, ".prettierignore"), "utf-8").split("\n");
+        for (const line of ["/*.json", "!/cart.json", "/fonts/"]) assert.ok(kept.includes(line));
         assert.match(
             fs.readFileSync(path.join(projectDir, "eslint.config.js"), "utf-8"),
             /dithrConfig\.ts/,
         );
     });
 }
+
+test("create takes one name, and --template needs a value", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    for (const [args, said] of [
+        [["game", "two"], /One name is enough: what is two\?/],
+        [["game", "--template"], /--template needs the name of a template/],
+    ]) {
+        const result = spawnSync(process.execPath, [DITHRKIT, "create", ...args], {
+            cwd: root,
+            encoding: "utf-8",
+        });
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, said);
+        assert.deepEqual(fs.readdirSync(root), []);
+    }
+});
 
 test("create rejects unknown options, including the removed --ts", (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-create-"));

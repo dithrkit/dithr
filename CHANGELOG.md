@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Migrating from 0.12
+
+Update a project with `npm install --save-dev @dithrkit/sdk@latest`: `npm update`
+stays on 0.12. Most games run unchanged; these are the changes that can need a hand.
+Each is described in full below.
+
+- **Update everyone who works on a project together.** Version 0.12 can't read a
+  `flags.hex` this version saved, nor an `sfx.json` or a `music.json` that uses the
+  numbers above 63 or a wave of your own.
+- **Screens over 640×480** play at 320×180. Give `display.width` and
+  `display.height` in `cart.json` a size up to 640×480, or 480×640.
+- **`gfx.fset(n, mask)`** keeps 16 bits of `mask`. For the old result write
+  `gfx.fset(n, mask & 0xff)`.
+- **`gfx.flagsData()`** gives four hex digits for each sprite, not two.
+- **The editor's tab keys** moved up by one after CODE: FONT is on Ctrl+2,
+  SPRITES on Ctrl+3, and GAME on Ctrl+7.
+
 ### Added
 
 - **16 flags for each sprite**, up from 8: `gfx.fget`, `gfx.fset` and `map.flag`
@@ -44,11 +61,11 @@
   `gfx.font("talk", "bold")` in a style it has. Letters can be up to 32×32 pixels,
   each with a width of its own or all with the same. Text that is measured,
   wrapped, scaled or laid out with `ui` works as with the built-in fonts. The file
-  is described in [Fonts](docs/cart-format.md#fonts).
+  is described in [Fonts](https://github.com/dithrkit/dithr/blob/main/docs/cart-format.md#fonts).
 - **The FONT tab** of the editor draws them, letter by letter: with a width that is
   dragged, or the same for every letter, a bold of its own, an italic made from the
   regular letters, and any text to try it on. A font starts empty, or as a copy of
-  one of dithr's own. The game that plays shows each change at once. See [Fonts](docs/editor.md#fonts).
+  one of dithr's own. The game that plays shows each change at once. See [Fonts](https://github.com/dithrkit/dithr/blob/main/docs/editor.md#fonts).
 - `sys.limit` knows `"max_fonts"` and `"max_font_size"`.
 - **The code tab knows dithr's API.** Type `gfx.`, or a dot after any other part of
   it, and a list shows what it has, with the arguments of each function. Ctrl+Space
@@ -89,8 +106,16 @@
   song often has several called `chorus`. PATTERN still says which of them
   `mus.play` plays.
 
+- New projects have a `.prettierignore`, so that `npm run format:check` passes with the
+  files the editor saves. Copy it to an older project from a new one.
+- `dithrkit export` warns of each file `cart.json` names that is not in the cart.
+
 ### Fixed
 
+- `dithrkit export` stopped with a stack trace when `cart.json` had an error in it. It
+  and `build`, `run` and `dev` now say in one line that the error is in `cart.json`.
+- `dithrkit create` ignored a second name, and now stops. A name with spaces needs quotes.
+- In the SDK's types, `border` of `gfx.dlNineSlice` can be left out, as it always could.
 - A game in `expand` mode was not itself on the GAME tab at a scale smaller than fits: its
   screen grew to twice its size, larger than the game is at FIT, with nothing to fill it.
   1X to 4X now show the picture FIT shows, smaller.

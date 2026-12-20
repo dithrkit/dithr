@@ -452,7 +452,7 @@ interface DithrGfx {
         dy: number,
         dw: number,
         dh: number,
-        border: number,
+        border?: number,
     ): void;
     /** Put a turned sprite in the list, as `sprRot` draws it. */
     dlSprRot(
@@ -1835,8 +1835,8 @@ interface DithrSynth {
 
     // Rendering
     /**
-     * A sound as 16-bit numbers, 44100 a second, or undefined for one that is not set. One with a
-     * loop goes round for about a minute.
+     * A sound as 16-bit numbers, 44100 a second: silence for one that is not set. One with a loop
+     * goes round for about a minute.
      */
     render(idx: number): ArrayBuffer;
     /**

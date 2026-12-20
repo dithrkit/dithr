@@ -150,6 +150,52 @@ test("export stops when the build fails, and writes nothing", (t) => {
     assert.ok(!fs.existsSync(path.join(dir, "build")));
 });
 
+test("build, run and export name a cart.json that can't be read", (t) => {
+    const dir = makeTsCart(t, { "cart.json": "{}", "src/main.ts": "export {};\n" });
+
+    for (const [text, said] of [
+        ['{"title":"Bad" "code":"dist/main.js"}', /^cart\.json: [^\n]*JSON[^\n]*$/],
+        ["null", /^cart\.json must hold an object$/],
+    ]) {
+        fs.writeFileSync(path.join(dir, "cart.json"), text);
+        for (const args of [["build"], ["run"], ["export", "--cart"]]) {
+            const result = spawnSync(process.execPath, [cli, ...args], {
+                cwd: dir,
+                encoding: "utf-8",
+            });
+            assert.equal(result.status, 1, args.join(" "));
+            assert.match(result.stderr.trim(), said);
+        }
+    }
+});
+
+test("export warns of files cart.json names that are not in the cart", (t) => {
+    const dir = makeTsCart(t, {
+        "cart.json": JSON.stringify({
+            title: "Gone",
+            code: "dist/main.js",
+            sprites: { sheet: "gone.hex", flags: "./flags.hex" },
+            maps: ["map.json", "cave.json"],
+            fonts: ["fonts\\talk.json"],
+        }),
+        "src/main.ts": "export {};\n",
+        "flags.hex": "00\n",
+        "map.json": "{}\n",
+        "fonts/talk.json": "{}\n",
+    });
+
+    const result = runExport(dir, "--cart");
+    assert.equal(result.status, 0, result.stderr);
+    const warned = [...result.stderr.matchAll(/Warning: cart\.json names (\S+),/g)];
+    const expected = ["gone.hex", "cave.json"];
+    // A backslash is part of a name outside Windows
+    if (process.platform !== "win32") expected.push("fonts\\talk.json");
+    assert.deepEqual(
+        warned.map(([, file]) => file),
+        expected,
+    );
+});
+
 test("build, run and export refuse a screen the player would not use", (t) => {
     const dir = makeTsCart(t, {
         "cart.json":

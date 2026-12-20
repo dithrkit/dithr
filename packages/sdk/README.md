@@ -16,15 +16,15 @@ npm create @dithrkit my-game
 
 ## CLI Commands
 
-| Command           | Description                                       |
-| ----------------- | ------------------------------------------------- |
-| `dithrkit create` | Scaffold a new project                            |
-| `dithrkit run`    | Build and run natively                            |
-| `dithrkit dev`    | Open the editor; play with hot reload             |
-| `dithrkit build`  | Bundle TypeScript source via esbuild              |
-| `dithrkit serve`  | Serve a web export in the browser                 |
-| `dithrkit export` | Export as a cart file, for web, or for desktop    |
-| `dithrkit unpack` | Make a project folder from a cart with its source |
+| Command           | Description                                               |
+| ----------------- | --------------------------------------------------------- |
+| `dithrkit create` | Scaffold a new project                                    |
+| `dithrkit run`    | Build and run natively                                    |
+| `dithrkit dev`    | Open the editor; play with hot reload                     |
+| `dithrkit build`  | Bundle TypeScript source via esbuild                      |
+| `dithrkit serve`  | Serve a web export in the browser                         |
+| `dithrkit export` | Export as a cart file or picture, for web, or for desktop |
+| `dithrkit unpack` | Make a project folder from a cart with its source         |
 
 ## TypeScript Support
 
