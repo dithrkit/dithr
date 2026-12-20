@@ -29,8 +29,7 @@ import { status } from './helpers.js';
 import { setFonts } from './json_edit.js';
 import { pushAsset } from './live.js';
 import { files } from './project.js';
-import { checkFiles, codeFollows, hasConflict, rewriteFile } from './save.js';
-import { saveEnded } from './save_fail.js';
+import { assetSaved, checkFiles, hasConflict, rewriteFile } from './save.js';
 import { st } from './state.js';
 import { clearUnloaded, isUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
@@ -265,9 +264,7 @@ export function saveFontToDisk(quiet = false, path = st.fontPath): boolean {
     if (!font || refuseSave(path)) return false;
     const ok = writeText(path, fontText(font));
     if (path === st.fontPath) st.fontDirty = !ok;
-    saveEnded(path, ok);
-    // A font is text that is also edited on the CODE tab
-    if (ok) codeFollows(path, true);
+    assetSaved(path, ok);
     if (!quiet && ok) status(`Font ${font.name} saved`);
     return ok;
 }

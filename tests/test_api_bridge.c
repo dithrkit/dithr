@@ -2344,6 +2344,20 @@ static void test_synth_env_played(void)
     dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 8);
     DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 8, last) < SMOOTH);
 
+    // Once the last note has died out, or faded, it is not heard again as the sound ends
+    for (int32_t fades = 0; fades < 2; ++fades) {
+        static int16_t s_end[(NOTE / 8 * DTR_SYNTH_NOTES) + 1000];
+
+        prv_eval_void(tc,
+                      fades ? "synth.set(0, Array.from({ length: 32 }, () => ({ pitch: 49, "
+                              "waveform: 3, volume: 7, effect: 5 })), 4)" :
+                              "low(4, 0, 255, 0, 0)");
+        prv_eval_void(tc, "synth.play(0, 0)");
+        dtr_synth_voice_read(tc->con.synth, 0, s_end, NOTE / 8 * DTR_SYNTH_NOTES + 1000);
+        DTR_ASSERT(prv_peak(s_end, NOTE / 8) > LOUD / 2);
+        DTR_ASSERT(prv_peak(s_end + (NOTE / 8 * DTR_SYNTH_NOTES), 1000) < LOUD / 20);
+    }
+
     // The note that playNote plays has the envelope it is given: here it swells to its end
     prv_eval_void(tc, "synth.playNote(49, 0, 7, 0, 32, 0, 255, 0, 255, 0)");
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE);

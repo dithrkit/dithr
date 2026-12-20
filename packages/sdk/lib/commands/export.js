@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { buildSync } = require("../build-helper.js");
-const { checkScreen } = require("../cart-files.js");
+const { checkScreen, missingFiles, readCartJson } = require("../cart-files.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
 const { drawCartridge, readLabel } = require("../cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
@@ -137,7 +137,13 @@ if (!fs.existsSync(cartJson)) {
     process.exit(1);
 }
 
-let cart = JSON.parse(fs.readFileSync(cartJson, "utf-8"));
+let cart;
+try {
+    cart = readCartJson(path.dirname(cartJson));
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
 
 if (initShell) {
     if (webShell) {
@@ -199,6 +205,9 @@ function run(runtimes) {
         const shipped = cartFileList(path.dirname(cartJson), { source });
         console.log(`Files in the cart (${shipped.length}):`);
         for (const file of shipped) console.log(`  ${file}`);
+        for (const file of missingFiles(cart, shipped)) {
+            console.error(`Warning: cart.json names ${file}, which is not in the cart.`);
+        }
     } catch (error) {
         console.error(error.message);
         if (/entry point|Runtime path/.test(error.message)) {

@@ -319,6 +319,25 @@ A page that takes a visitor's own cart is deferred (see below).
   the other systems' player from the npm registry (checked against the
   registry's integrity hash, then cached) and writes one archive per system, so
   executable permissions survive. See `docs/cli.md`.
+- **Fonts of a cart's own**, and the FONT tab that draws them: see
+  [Fonts in a cart](fonts-design.md). TrueType fonts are not planned, because
+  smooth edges do not fit a fixed colour palette.
+- **PNG cartridge images.** A cart stored inside a picture of its label, as
+  Pico-8 does. `dithrkit export --png` writes one, with the art that `label` in
+  `cart.json` names, and the player and `dithrkit unpack` open it. SET LABEL on the
+  editor's GAME tab takes the art from the running game.
+    - **How:** the cart file's bytes follow the picture's. A PNG is read from its
+      start and a zip from its end, so one file is both. Tried 2026-12-18: the
+      player ran such a file as it was.
+    - **Name:** `game.dithr.png`, so that other programs show the picture. The
+      player takes any `.png`, as downloads get renamed.
+    - **The catch:** many sites and chat programs compress pictures again, which
+      drops the cart and keeps the picture. The player says that the
+      picture has no cart in it. Pico-8 keeps the data in the pixels, which
+      survives a re-saved PNG but not a JPEG, and fits 32 KB; a dithr cart can be
+      far larger.
+    - **Web exports** keep the plain cart file, so that players don't download the
+      label with the game.
 
 ## The editor redesign
 
@@ -351,9 +370,6 @@ out.
   not pop the game out into a second window.
 - **A particle editor.** It needs a particle asset file, a way to spawn a saved
   effect by name, and sprite particles, which the particle system does not have.
-- **A FONT tab** to make a cart's fonts in. The fonts are built as cart files: see
-  [Fonts in a cart](fonts-design.md). TrueType fonts are not planned, because
-  smooth edges do not fit a fixed colour palette.
 - **A fixed scale for expand mode.** The cart chooses how many physical pixels
   a game pixel takes, and a larger window shows more of the game. Today the
   scale grows with the window, and the screen grows to at most twice the cart's
@@ -362,22 +378,6 @@ out.
   text-format cartridge's sprites, flags, map, sounds and music. Only the test
   version 0.12.0-rc.1 had it. It was removed while dithr's own formats are still
   changing, and would need reworking before 1.0.
-- **PNG cartridge images.** A cart stored inside a picture of its label, as
-  Pico-8 does. `dithrkit export --png` writes one, with the art that `label` in
-  `cart.json` names, and the player and `dithrkit unpack` open it. SET LABEL on the
-  editor's GAME tab takes the art from the running game.
-    - **How:** the cart file's bytes follow the picture's. A PNG is read from its
-      start and a zip from its end, so one file is both. Tried 2026-12-18: the
-      player ran such a file as it was.
-    - **Name:** `game.dithr.png`, so that other programs show the picture. The
-      player takes any `.png`, as downloads get renamed.
-    - **The catch:** many sites and chat programs compress pictures again, which
-      drops the cart and keeps the picture. The player should say that the
-      picture has no cart in it. Pico-8 keeps the data in the pixels, which
-      survives a re-saved PNG but not a JPEG, and fits 32 KB; a dithr cart can be
-      far larger.
-    - **Web exports** keep the plain cart file, so that players don't download the
-      label with the game.
 - **A standalone app** that needs no Node. It requires stripping TypeScript
   types and bundling inside the engine.
 - **A hosted cart gallery.** It needs a backend and moderation.

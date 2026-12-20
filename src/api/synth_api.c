@@ -38,6 +38,7 @@ typedef struct dtr_synth_voice {
     int32_t                  total_pos; // total sample position since start
     bool                     playing;
     bool                     fade_out;
+    bool                     ended; // past the last note, which holds its end while it fades out
     int32_t                  fade_rem;
     uint32_t                 noise_state; // per-voice noise PRNG
     // Parameter crossfade — smooths edits during playback
@@ -386,9 +387,10 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
     }
 
     // Advance position
-    v->note_pos++;
     v->total_pos++;
-    if (v->note_pos >= spn) {
+    if (v->ended) {
+        v->note_pos = spn - 1; // the sound may have another speed now
+    } else if (++v->note_pos >= spn) {
         // Update previous-note tracking for slide effect
         if (v->prev_key != note->pitch) {
             v->prev_vol = v->prev_key > 0 ? (float)note->volume / 7.0f : 0.0f;
@@ -400,8 +402,12 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
         if (v->note_idx >= DTR_SYNTH_NOTES) {
             /*
              * Trigger fade-out ramp instead of hard stop to prevent
-             * an audible click when the pattern ends naturally.
+             * an audible click when the pattern ends naturally. The
+             * last note stays at its end: from its start its envelope
+             * or its effect would be heard again.
              */
+            v->ended    = true;
+            v->note_pos = spn - 1;
             v->note_idx = DTR_SYNTH_NOTES - 1;
             v->fade_out = true;
             v->fade_rem = FADE_SAMPLES;
@@ -797,6 +803,7 @@ static void prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bo
     v->total_pos   = 0;
     v->playing     = true;
     v->fade_out    = false;
+    v->ended       = false;
     v->fade_rem    = 0;
     v->noise_state = 0x12345678;
     v->latch_pitch = def->notes[0].pitch;

@@ -58,7 +58,9 @@ bool dtr_map_json_name(JSContext *ctx, const char *json, size_t len, char *name,
  * \brief           Put a level's tiles into its map.json document
  *
  * The tiles are written outside the JavaScript heap, where a large map has
- * no room. The result is what JSON.stringify gives for the whole object.
+ * no room. The result is what JSON.stringify gives for the whole object,
+ * except that in a document of several lines each row of the map has a line,
+ * and the text ends with a newline.
  *
  * \param[in]       doc: The document as JSON.stringify writes it, with the
  *                  layer's index as each tile layer's \c data

@@ -824,7 +824,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'dy: number',
                                     'dw: number',
                                     'dh: number',
-                                    'border: number',
+                                    'border?: number',
                                 ],
                                 gives: 'void',
                                 text: 'Enqueue a 9-slice draw command on the draw list at the given layer.',
@@ -3697,7 +3697,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['idx: number'],
                                 gives: 'ArrayBuffer',
-                                text: 'A sound as 16-bit numbers, 44100 a second, or undefined for one that is not set. One with a loop goes round for about a minute.',
+                                text: 'A sound as 16-bit numbers, 44100 a second: silence for one that is not set. One with a loop goes round for about a minute.',
                             },
                         ],
                         text: '',

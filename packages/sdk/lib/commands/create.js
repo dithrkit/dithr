@@ -25,6 +25,10 @@ let template = "blank";
 for (let i = 0; i < args.length; i++) {
     if (args[i] === "--template" || args[i] === "-t") {
         template = args[++i];
+        if (template === undefined) {
+            console.error(`${args[i - 1]} needs the name of a template.`);
+            usage();
+        }
         if (!TEMPLATES[template]) {
             console.error(`Unknown template: ${template}`);
             usage();
@@ -34,6 +38,9 @@ for (let i = 0; i < args.length; i++) {
         usage();
     } else if (!name) {
         name = args[i];
+    } else {
+        console.error(`One name is enough: what is ${args[i]}? Put a name with spaces in quotes.`);
+        usage();
     }
 }
 

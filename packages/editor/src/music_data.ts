@@ -8,6 +8,7 @@
 // in or taken out, which moves those after it.
 
 import { readText, writeText } from './fileio.js';
+import { jsonText } from './json_text.js';
 import { status } from './helpers.js';
 import {
     END_NEXT,
@@ -22,7 +23,7 @@ import type { Pattern, Song } from './music_song.js';
 import { files } from './project.js';
 import { NUM_SFX } from './sfx_notes.js';
 import { st } from './state.js';
-import { saveEnded } from './save_fail.js';
+import { assetSaved } from './save.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
 /** The patterns' names, which a cart can play them by: sound_names.ts gives them to the engine. */
@@ -156,9 +157,9 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
         if (musNames[i]) entry.nm = musNames[i];
         all.push(entry);
     });
-    const ok = writeText(path, JSON.stringify(all));
+    const ok = writeText(path, jsonText(all));
     if (path === files.music) st.musDirty = !ok;
-    saveEnded(path, ok);
+    assetSaved(path, ok);
     if (!quiet && ok) status('Music saved');
     return ok;
 }
@@ -167,6 +168,11 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
 function cleanSlot(value: unknown): number {
     const slot = value as number;
     return Number.isInteger(value) && slot >= -1 && slot < NUM_SFX ? slot : -1;
+}
+
+/** Whether an entry of music.json is a pattern with a number there is. */
+function isPattern(entry: any): boolean {
+    return Number.isInteger(entry?.i) && entry.i >= 0 && entry.i < NUM_PATTERNS;
 }
 
 /**
@@ -184,8 +190,8 @@ export function loadMusFromDisk(replace = false): boolean {
     } catch {
         all = null;
     }
-    if (!Array.isArray(all)) {
-        // A file that is there but is not a list of patterns is not saved over
+    // The engine plays none of a file with an entry it does not know: a save would drop it
+    if (!Array.isArray(all) || !all.every(isPattern)) {
         markUnloaded(files.music);
         status(`Bad ${files.music}: the editor will not save over it`, 8);
         return false;
@@ -196,8 +202,6 @@ export function loadMusFromDisk(replace = false): boolean {
     }
     const have = patterns();
     for (const entry of all) {
-        if (!entry || !Number.isInteger(entry.i)) continue;
-        if (entry.i < 0 || entry.i >= NUM_PATTERNS) continue;
         const ch = Array.isArray(entry.ch) ? entry.ch : [];
         const known = Number.isInteger(entry.f) && entry.f >= END_NEXT && entry.f < NUM_ENDS;
         have[entry.i] = {

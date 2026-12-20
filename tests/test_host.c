@@ -176,8 +176,10 @@ static void test_host_fit_expand(void)
     // Too small even for 1x: the cart's size, shrunk to fit
     prv_expect_expand(200, 100, 0, 0, 0, 320, 180);
     prv_expect_expand(0, 0, 0, 0, 0, 320, 180);
-    // A fixed scale fills at that scale, and never goes below the cart's size
-    prv_expect_expand(1920, 1080, 4, 0, 4, 480, 270);
+    // A fixed scale under the one that fits shows the screen of that one, smaller
+    prv_expect_expand(1920, 1080, 4, 0, 4, 320, 180);
+    prv_expect_expand(2532, 1170, 1, 0, 1, 422, 195);
+    // One over it never goes below the cart's size: the rest is cropped
     prv_expect_expand(1920, 1080, 20, 0, 20, 320, 180);
     // Larger game pixels until the screen fits the largest texture
     prv_expect_expand(3440, 1440, 0, 400, 9, 382, 180);
@@ -577,6 +579,13 @@ static void test_host_expanding_game_in_a_panel(void)
     rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 0);
     DTR_ASSERT_EQ_INT(game->fb_width, 320);
     DTR_ASSERT_NEAR(rect.x, 40.0f, 0.001f);
+
+    // At a fixed 1x, less than the 3x that fits, the same screen is shown smaller
+    rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 1);
+    DTR_ASSERT_EQ_INT(game->fb_width, 320);
+    DTR_ASSERT_EQ_INT(game->fb_height, 90);
+    DTR_ASSERT_NEAR(rect.w, 320.0f / 3.0f, 0.001f);
+    DTR_ASSERT_NEAR(rect.h, 30.0f, 0.001f);
 
     // At a fixed 6x the width fills the panel; the height stays the cart's, cropped
     (void)dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 6);
@@ -1853,17 +1862,30 @@ static void test_host_watch_project(void)
     DTR_ASSERT_EQ_INT(dtr_host_game(host)->graphics->font_count, 1);
     DTR_ASSERT(prv_true(main_con, "sys.deleteFile('talk.json') && sys.deleteFile('bad.json')"));
 
-    // dev.saveMap writes what JSON.stringify of map.data() gives, for any slot and by any name
+    // dev.saveMap writes the JSON of map.data(), for any slot and by any name
+    DTR_ASSERT(prv_true(main_con,
+                        "(globalThis.savedMap = () => "
+                        "JSON.stringify(JSON.parse(sys.readFile('map2.json')))) !== null"));
     DTR_ASSERT(
         prv_true(main_con,
                  "map.addObjectLayer('things') === 1 && map.set(2, 0, -7, 0) === undefined && "
                  "map.addObject(1, {name: '\"data\":1', x: 0.5, props: {data: [1, 2]}}) === 0"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.saveMap('map2.json') && "
-                        "sys.readFile('map2.json') === JSON.stringify(map.data())"));
+                        "savedMap() === JSON.stringify(map.data())"));
+    // Laid out to be read, with a line for each row of tiles
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const rows = sys.readFile('map2.json').split('\\n'); "
+                 "const at = rows.findIndex((row) => row.trim() === '\"data\": ['); "
+                 "const { width, height } = map.data(); "
+                 "return at > 0 && rows.pop() === '' && rows[at + 1].startsWith(' '.repeat(16)) "
+                 "&& rows.slice(at + 1, at + 1 + height).every((row) => "
+                 "row.split(',').filter((cell) => cell !== '').length === width) && "
+                 "rows[at + 1 + height].startsWith(' '.repeat(12) + ']'); })()"));
     DTR_ASSERT(prv_true(main_con, "dev.mapName('map2.json') === 'four'"));
     DTR_ASSERT(prv_true(main_con,
-                        "dev.saveMap('map2.json', 0, 'other') && sys.readFile('map2.json') === "
+                        "dev.saveMap('map2.json', 0, 'other') && savedMap() === "
                         "JSON.stringify({...map.data(), name: 'other'})"));
     DTR_ASSERT(prv_true(main_con, "dev.mapName('map2.json') === 'other'"));
     DTR_ASSERT(prv_true(main_con, "!dev.saveMap('map2.json', 1) && !dev.saveMap('map2.json', -1)"));
@@ -1888,7 +1910,7 @@ static void test_host_watch_project(void)
                         "!dev.setRoomSize(-1, 3) && dev.roomSize().w === 4"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.saveMap('map2.json') && "
-                        "sys.readFile('map2.json') === JSON.stringify(map.data()) && "
+                        "savedMap() === JSON.stringify(map.data()) && "
                         "JSON.parse(sys.readFile('map2.json')).roomH === 3"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.loadMap('map2.json', 1) && map.load(map.list()[1]) && "

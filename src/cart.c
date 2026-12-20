@@ -221,6 +221,8 @@ static void prv_parse_fonts(dtr_cart_t *cart, JSContext *ctx, JSValueConst root)
 
         (void)JS_ToInt64(ctx, &count, length);
         JS_FreeValue(ctx, length);
+    } else if (!JS_IsUndefined(fonts) && !JS_IsNull(fonts)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "fonts: expected a list of files");
     }
     if (count > CONSOLE_MAX_FONTS) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,

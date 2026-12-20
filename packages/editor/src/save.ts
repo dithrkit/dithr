@@ -10,17 +10,33 @@
 // into the game. One with unsaved edits brings up a question: keep the
 // editor's version, or load the one on disk.
 
-import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
+import {
+    fileExists,
+    fileThere,
+    isFileAt,
+    normalPath,
+    readText,
+    removeText,
+    writeText,
+} from './fileio.js';
+import { jsonText } from './json_text.js';
 import { st } from './state.js';
 import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
-import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_GAME, TAB_NAMES } from './config.js';
-import { status } from './helpers.js';
+import {
+    MAP_RECENT_MAX,
+    FILES_OPEN_MAX,
+    MAP_ZOOM_MAX,
+    TAB_CODE,
+    TAB_GAME,
+    TAB_NAMES,
+} from './config.js';
+import { MOD_NAME, status } from './helpers.js';
 import { lastEditOf, pushAsset } from './live.js';
 import { lineEnding, loadFileState, saveOpenFile, storeFileState, textHash } from './buffer.js';
-import { failedPaths, settleFailed, takeAgain } from './save_fail.js';
+import { failedPaths, saveEnded, settleFailed, takeAgain } from './save_fail.js';
 import {
     clearSpriteHistory,
     saveFlagsToDisk,
@@ -167,6 +183,7 @@ export function assetDirty(path: string): boolean {
 export function checkFiles(now = false): void {
     // Outside the dev runtime (the editor's logic tests) nothing is watched
     if (typeof dev !== 'undefined') onFilesChanged(dev.fileChanges(now));
+    if (st.activeTab === TAB_CODE && st.fname) askSavedUnder(st.fname);
 }
 
 /** Save each asset whose last edit was AUTOSAVE_DELAY ago or more. Call every frame. */
@@ -353,7 +370,7 @@ const OLD_TABS: Record<number, string> = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSI
 let prefsSaved = '';
 
 function prefsJson(): string {
-    return JSON.stringify({
+    return jsonText({
         // The tab to open on next time; the game's shows nothing until it plays
         tab: TAB_NAMES[st.editTab],
         fontTry: st.fontTry,
@@ -540,9 +557,13 @@ function loadLevel(text: string, path: string): boolean {
 
 /**
  * Load an asset file again and push it; false if it is gone or could not be
- * read. path: the file, for an asset of several (the levels).
+ * read. file: which, for an asset of several (the levels). why: for the status bar.
  */
-function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
+function reloadAsset(
+    kind: SaveKind,
+    file: string = fileOf(kind),
+    why = 'it changed on disk',
+): boolean {
     const path = normalPath(file);
     const text = readText(path);
     if (text === undefined) {
@@ -555,8 +576,8 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if (!loadKind(kind, text, path)) {
         // What the editor shows is not this file: it is not saved over it
         markUnloaded(path);
-        const why = kind === 'map' && whyNotLoaded ? `${whyNotLoaded}. The` : 'the';
-        status(`Could not load ${path}: ${why} editor will not save over it`, 8);
+        const wrong = kind === 'map' && whyNotLoaded ? `${whyNotLoaded}. The` : 'the';
+        status(`Could not load ${path}: ${wrong} editor will not save over it`, 8);
         return false;
     }
     clearUnloaded(path);
@@ -572,7 +593,7 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if ((kind !== 'map' && kind !== 'font') || holdsEdits(kind, path) || !isDirty(kind))
         setClean(kind);
     st.invalidateCaches();
-    status(`Loaded ${path} again: it changed on disk`);
+    status(`Loaded ${path}: ${why}`);
     // A PNG sheet is quantised to the palette: load it again with the new colours,
     // and ask about a reloaded sheet's colours the palette does not have
     if (kind === 'palette' && !sheetIsHex() && !isDirty('sheet') && dev.loadSheet(files.sheet)) {
@@ -608,14 +629,14 @@ function reloadCode(idx: number, quiet = false): void {
     f.cy = Math.min(f.cy, buf.length - 1);
     f.cx = Math.min(f.cx, buf[f.cy].length);
     if (idx === st.fileIdx) loadFileState(idx);
-    if (!quiet) status(`Loaded ${path} again: it changed on disk`);
+    if (!quiet) status(`Loaded ${path}: it changed on disk`);
 }
 
 /**
  * The project file at a path has other text now: the code tab takes it in if it
  * has the file open, or the person is asked about the edits made to it there.
  */
-export function codeFollows(path: string, quiet = false): void {
+function codeFollows(path: string, quiet = false): void {
     const idx = openFileIndex(path);
 
     if (idx < 0) return;
@@ -623,15 +644,113 @@ export function codeFollows(path: string, quiet = false): void {
     else if (!hasConflict(path)) conflicts.push(normalPath(path));
 }
 
+/**
+ * The files saved from an asset's own tab while the code tab has edits to their
+ * text. The question waits until they are shown or saved there: asked at once, it
+ * would come again after every edit of the asset.
+ */
+const savedUnder = new Set<string>();
+
+/** The question open is about a file in `savedUnder`, not about a change on disk. */
+let askedUnder = '';
+
+/** How the save of an asset's file went. Its text in the code tab is another now too. */
+export function assetSaved(path: string, ok: boolean): void {
+    const idx = openFileIndex(path);
+
+    saveEnded(path, ok);
+    if (!ok || idx < 0) return;
+    if (codeDirty(idx)) savedUnder.add(normalPath(path));
+    else reloadCode(idx, true);
+}
+
+/** Ask about the edits the code tab has to a file, if an asset's tab saved it meanwhile. */
+export function askSavedUnder(path: string): void {
+    const name = normalPath(path);
+    const idx = openFileIndex(path);
+
+    if (!savedUnder.delete(name) || idx < 0 || !codeDirty(idx) || hasConflict(path)) return;
+    conflicts.push(name);
+    askedUnder = name;
+}
+
+/** The assets cart.json names one file for. */
+const ONE_FILE = ['palette', 'sheet', 'flags', 'sfx', 'music'] as const;
+
+/** Where the last cart.json taken in has put edits, as the status bar says it. */
+let keptSaid = '';
+
+/** Files that did not load as an asset cart.json named them for, while they are another's. */
+const misnamed = new Set<string>();
+
+/**
+ * cart.json names another file for an asset: the unsaved edits were made to the
+ * old one, and go there. If it cannot be written now, or waits for an answer about a
+ * change on disk, they go beside it in .dithr/, and `kept` says where. False when
+ * that cannot be done either: the asset then stays with its file.
+ */
+function leaveFile(kind: SaveKind, kept: string[]): boolean {
+    const path = normalPath(fileOf(kind));
+
+    if (isDirty(kind) && (waiting(kind) || !saveKind(kind, true))) {
+        if (!saveKind(kind, true, keptPath(kind))) return false;
+        kept.push(`Your edits to ${path} are in ${keptPath(kind)}`);
+        setClean(kind);
+    }
+    if (misnamed.delete(path)) clearUnloaded(path);
+    const idx = openFileIndex(path);
+    const asked = conflicts.findIndex((other) => normalPath(other) === path);
+    // The question was about the asset's edits, unless the code tab has some too
+    if (asked >= 0 && !keptOffers.has(path) && (idx < 0 || !codeDirty(idx))) {
+        conflicts.splice(asked, 1);
+        if (idx >= 0) reloadCode(idx, true);
+    }
+    return true;
+}
+
+/**
+ * Take in a cart.json that changed. It may name another file for an asset: the
+ * editor then shows that one, rather than write the old asset over it at the next
+ * edit. With no file there yet, what the editor has is what it will hold.
+ */
+export function cartChanged(): void {
+    // Its editor section holds the settings shared with the project
+    loadSharedSettings();
+    const was = { ...files };
+    loadProjectFiles();
+    const now = { ...files };
+    let other = ONE_FILE.filter((kind) => normalPath(was[kind]) !== normalPath(now[kind]));
+    const kept: string[] = [];
+    if (other.length > 0) {
+        Object.assign(files, was);
+        // The flags have their history with the sprites, which is cleared below
+        if (other.includes('sheet') || other.includes('flags')) settleSprites();
+        const left = inSaveOrder([...other]).filter((kind) => leaveFile(kind, kept));
+        for (const kind of other) if (!left.includes(kind)) now[kind] = was[kind];
+        other = other.filter((kind) => left.includes(kind));
+        Object.assign(files, now);
+    }
+    resetLevelFiles();
+    for (const kind of other) {
+        const path = normalPath(files[kind]);
+        if (!fileThere(path)) continue;
+        const before = isUnloaded(path);
+        const loaded = reloadAsset(kind, path, 'cart.json names it now');
+        if (loaded && kind === 'flags') clearSpriteHistory();
+        // The asset whose file it is can still be saved once cart.json is put right
+        const shared = ONE_FILE.some((one) => one !== kind && normalPath(files[one]) === path);
+        if (!loaded && !before && shared) misnamed.add(path);
+    }
+    keptSaid = kept.join('. ');
+    if (keptSaid) status(keptSaid, 10);
+}
+
 /** Take in a project file changed on disk. */
 function onFileChanged(path: string): void {
-    // Its editor section holds the settings shared with the project
-    if (normalPath(path) === 'cart.json') {
-        loadSharedSettings();
-        // The files it names for the assets may have changed too
-        loadProjectFiles();
-        resetLevelFiles();
-    }
+    if (normalPath(path) === 'cart.json') cartChanged();
+    // The file is another once more: the question is about that now
+    savedUnder.delete(normalPath(path));
+    if (askedUnder === normalPath(path)) askedUnder = '';
     if (conflicts.includes(path)) return;
     const kind = assetOf(path);
     if (kind && holdsEdits(kind, path)) {
@@ -650,11 +769,20 @@ function onFilesChanged(paths: string[]): void {
         filesChanged();
         cartFilesChanged();
     }
+    keptSaid = '';
+    // Asked about first: with a cart.json that names another file now, the edits go elsewhere
+    for (const path of paths) {
+        const kind = assetOf(path);
+        if (kind && holdsEdits(kind, path) && !hasConflict(path)) conflicts.push(path);
+    }
     for (const path of paths) {
         onFileChanged(path);
     }
     // Once the fonts' files are taken in: one that is not listed any more may have changed too
     if (paths.some((path) => normalPath(path) === 'cart.json')) listFonts();
+    // Not lost under what is said of the other files
+    if (keptSaid) status(keptSaid, 10);
+    keptSaid = '';
 }
 
 /**
@@ -730,6 +858,12 @@ function answer(load: boolean): void {
     if (path === undefined) return;
     const kind = assetOf(path);
     const idx = openFileIndex(path);
+    if (askedUnder === normalPath(path)) {
+        askedUnder = '';
+        if (load && idx >= 0) reloadCode(idx);
+        else status(`Kept your edits to ${path}: ${MOD_NAME}+S writes them`);
+        return;
+    }
     const offered = keptOffers.get(normalPath(path));
     if (offered !== undefined) {
         keptOffers.delete(normalPath(path));
@@ -799,7 +933,9 @@ export function drawConflict(): void {
     const name = normalPath(path);
     const text = keptOffers.has(name)
         ? `${name} changed on disk after your last edits to it, which were not saved.`
-        : `${name} changed on disk, and your edits to it are not saved.`;
+        : askedUnder === name
+          ? `${name} was saved from its own tab. Your edits to its text here are older, and not saved.`
+          : `${name} changed on disk, and your edits to it are not saved.`;
     const picked = kit.ask(
         'conflict',
         text,

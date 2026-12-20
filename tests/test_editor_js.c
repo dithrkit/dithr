@@ -21,10 +21,10 @@
 
 // ASan inflates stack frames; give QuickJS more room.
 #if defined(__SANITIZE_ADDRESS__)
-#define TEST_STACK_KB 2048
+#define TEST_STACK_KB 4096
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer)
-#define TEST_STACK_KB 2048
+#define TEST_STACK_KB 4096
 #endif
 #endif
 #ifndef TEST_STACK_KB
@@ -195,6 +195,12 @@ static void test_waves(void)
     DTR_PASS();
 }
 
+static void test_json_text(void)
+{
+    prv_run_js_test_with("test_json_text.js", "json_text");
+    DTR_PASS();
+}
+
 static void test_fonts(void)
 {
     prv_run_js_test_with("test_fonts.js", "fonts");
@@ -261,6 +267,7 @@ int main(void)
     DTR_RUN_TEST(test_api_page);
     DTR_RUN_TEST(test_code_text);
     DTR_RUN_TEST(test_waves);
+    DTR_RUN_TEST(test_json_text);
     DTR_RUN_TEST(test_fonts);
     DTR_RUN_TEST(test_color_math);
     DTR_RUN_TEST(test_tokenizer);

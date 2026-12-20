@@ -459,8 +459,24 @@ static void test_write(void)
                       "{\"data\":[0,-2147483648,2147483647],\"width\":3}]}");
     DTR_ASSERT(len == strlen(out));
     DTR_FREE(out);
+    dtr_map_level_destroy(level, s_ctx);
+
+    // In a document of several lines: a line for each row of the map, under the layer's other keys
+    DTR_ASSERT(prv_parse("{\"width\":2,\"height\":3,\"layers\":[{\"type\":\"tilelayer\","
+                         "\"data\":[1,2,-3,4,50,6]}]}",
+                         &level));
+    doc = "{\n    \"layers\": [\n        {\n            \"data\": 0,\n"
+          "            \"width\": 2\n        }\n    ]\n}";
+    out = dtr_map_json_write(doc, strlen(doc), level, &len);
+    DTR_ASSERT_NOT_NULL(out);
+    DTR_ASSERT_EQ_STR(out,
+                      "{\n    \"layers\": [\n        {\n            \"data\": [\n"
+                      "                1,2,\n                -3,4,\n                50,6\n"
+                      "            ],\n            \"width\": 2\n        }\n    ]\n}\n");
+    DTR_ASSERT(len == strlen(out));
+    DTR_FREE(out);
     // Not the document of this level: it has tiles where the level has none
-    DTR_ASSERT_NULL(dtr_map_json_write("{\"layers\":[{\"data\":0}]}", 23, level, &len));
+    DTR_ASSERT_NULL(dtr_map_json_write("{\"layers\":[{},{\"data\":1}]}", 26, level, &len));
     DTR_ASSERT_NULL(dtr_map_json_write(NULL, 0, level, &len));
     dtr_map_level_destroy(level, s_ctx);
     prv_teardown();

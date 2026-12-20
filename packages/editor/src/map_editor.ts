@@ -147,7 +147,7 @@ import { st } from './state.js';
 import { record, redo, undo } from './stroke_history.js';
 import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
-import { saveEnded } from './save_fail.js';
+import { assetSaved } from './save.js';
 import { clearUnloaded, isUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 
 /** The tools, in the order of their numbers. */
@@ -518,7 +518,7 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     // The map in memory is not that file, or only part of it: saving would drop the rest
     if (refuseSave(target)) return false;
     const ok = writeWith(target, () => dev.saveMap(target));
-    saveEnded(target, ok);
+    assetSaved(target, ok);
     if (!quiet && ok) status('Map saved');
     if (target === own) st.mapDirty = !ok;
     if (ok && target === own) setLevelFile(name, target);

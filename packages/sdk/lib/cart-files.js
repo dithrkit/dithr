@@ -94,8 +94,43 @@ function addReferencedFiles(root, files, value) {
     }
 }
 
+/**
+ * @param {string} root  Directory containing cart.json
+ * @returns {Record<string, any>}
+ * @throws {Error} One line naming cart.json when it can't be read
+ */
 function readCartJson(root) {
-    return JSON.parse(fs.readFileSync(path.join(root, "cart.json"), "utf-8"));
+    let cart;
+    try {
+        cart = JSON.parse(fs.readFileSync(path.join(root, "cart.json"), "utf-8"));
+    } catch (error) {
+        throw new Error(`cart.json: ${error.message}`, { cause: error });
+    }
+    if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
+        throw new Error("cart.json must hold an object");
+    }
+    return cart;
+}
+
+/**
+ * The files cart.json names for the game's assets that an export doesn't have:
+ * the game plays without them.
+ *
+ * @param {Record<string, any>} cart  A cart.json
+ * @param {string[]} shipped  The files of the export
+ * @returns {string[]}  As cart.json spells them
+ */
+function missingFiles(cart, shipped) {
+    const { audio, display, fonts, maps, sprites } = cart;
+    const named = [display?.palette, sprites?.sheet, sprites?.flags, audio?.sfx, audio?.music];
+    for (const list of [maps, fonts]) if (Array.isArray(list)) named.push(...list);
+    const files = new Set(shipped);
+    return named.filter(
+        (file) =>
+            typeof file === "string" &&
+            file !== "" &&
+            !files.has(path.posix.normalize(file.replaceAll("\\", "/"))),
+    );
 }
 
 /** Whether a path in the cart is there with exactly that spelling, on every system */
@@ -260,11 +295,7 @@ const CART_FORMAT = 1;
  * @returns {string}
  */
 function exportedCartJson(cartDir, { source = false } = {}) {
-    const text = fs.readFileSync(path.join(path.resolve(cartDir), "cart.json"), "utf-8");
-    const cart = JSON.parse(text);
-    if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
-        throw new Error("cart.json must hold an object");
-    }
+    const cart = readCartJson(path.resolve(cartDir));
     delete cart.editor;
     // Nothing runs it any more; older carts may still carry one
     delete cart.buildCommand;
@@ -287,5 +318,6 @@ module.exports = {
     labelFile,
     checkScreen,
     readCartJson,
+    missingFiles,
     exportedCartJson,
 };

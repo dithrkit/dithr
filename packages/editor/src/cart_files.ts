@@ -11,7 +11,7 @@
 import { fileExists, isFileAt, listFolder, normalPath, readText, writeStamp } from './fileio.js';
 import { projectFiles } from './files_pane.js';
 import { Step, placeIn } from './json_edit.js';
-import { projectFilesFrom } from './project.js';
+import { cartIn, projectFilesFrom } from './project.js';
 
 /** A file the cart or its tools use by its path. */
 export interface CartFile {
@@ -110,13 +110,7 @@ export function cartFilesAt(path: string, dir: boolean): CartFile[] {
 /** Whether cart.json is there and cannot be read: what it names is not known then. */
 export function cartBroken(): boolean {
     const text = readText('cart.json');
-    if (text === undefined) return false;
-    try {
-        const cart = JSON.parse(text);
-        return typeof cart !== 'object' || cart === null || Array.isArray(cart);
-    } catch {
-        return true;
-    }
+    return text !== undefined && cartIn(text) === null;
 }
 
 // ─── The ones that are not there ─────────────────────────────────────────────

@@ -368,15 +368,28 @@ first time and cached.
 
 ### SDK commands
 
-| Command               | Description                                                           |
-| --------------------- | --------------------------------------------------------------------- |
-| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)         |
-| `npx dithrkit run`    | Build and run natively                                                |
-| `npx dithrkit dev`    | Open the editor; play with hot reload on save                         |
-| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                  |
-| `npx dithrkit unpack` | Make a project folder from a cart with its source                     |
-| `npx dithrkit serve`  | Serve an existing web export in the browser                           |
-| `npx dithrkit export` | Export a cart file (`--cart`), web (`--web`) or desktop (`--desktop`) |
+| Command               | Description                                                                       |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)                     |
+| `npx dithrkit run`    | Build and run natively                                                            |
+| `npx dithrkit dev`    | Open the editor; play with hot reload on save                                     |
+| `npx dithrkit build`  | Bundle TypeScript source via esbuild                                              |
+| `npx dithrkit unpack` | Make a project folder from a cart with its source                                 |
+| `npx dithrkit serve`  | Serve an existing web export in the browser                                       |
+| `npx dithrkit export` | Export a cart file (`--cart`, or `--png`), web (`--web`) or desktop (`--desktop`) |
+
+## Updating dithr
+
+A new version of dithr does not come with `npm update`, as it can change the files
+of a project. Read the top of the
+[changelog](https://github.com/dithrkit/dithr/blob/main/CHANGELOG.md) first, then run
+this in the project's folder:
+
+```bash
+npm install --save-dev @dithrkit/sdk@latest
+```
+
+Everyone who works on the project should update at the same time.
 
 ## Next steps
 
