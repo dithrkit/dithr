@@ -5,15 +5,17 @@
 // lie over the view's right corners. The rects here are the panes and the rows
 // inside them; each pane draws its own title.
 //
-// The screen is never smaller than 960 by 500, but the panel can be dragged
-// up over most of it. What has no room then is left out, from the least used:
+// On a narrow screen one of the side columns is folded away to a strip
+// (fold.ts). The screen is never less than 480 high, but the panel can be
+// dragged up over most of it. What has no room then is left out, from the least used:
 // MAPS, TILE, and the minimap.
 
-import { SIDE_SHUT_W, TAB_H } from './config.js';
+import { TAB_H, TAB_MAP } from './config.js';
+import { foldKey } from './fold.js';
 import { tileH, tileW } from './helpers.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
-import { GAP, paneNode } from './pane_layout.js';
+import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { railW } from './rail.js';
 import { SHEET_PANE_W, sheetNode, sheetPaneKey } from './sheet_strip.js';
 import { st } from './state.js';
@@ -78,8 +80,8 @@ function miniSize(viewH: number): { w: number; h: number } {
 
 /**
  * The map tab's rects. The panes are `mapsPane`, `layersPane`, `sheetPane` and
- * `tilePane`; folded away, the first two are the strip `sideShut`. Between
- * them are the `rail` and the `view`, over which lie `zoomBox` and
+ * `tilePane`; folded away, the first two are the strip `leftShut`, and the
+ * others `rightShut`. Between them are the `rail` and the `view`, over which lie `zoomBox` and
  * `miniPane`, with the `minimap` in it, unless the whole map is in view.
  */
 export function mapShell(): Shell {
@@ -94,13 +96,12 @@ export function mapShell(): Shell {
 /** The tab's rects with a minimap of a size; none when that is nothing. */
 function shellWith(mini: { w: number; h: number }): Shell {
     const room = bodyRect().h - 2 * GAP;
-    const shut = st.mapSideShut;
-    const noMaps = !shut && room - GAP < 2 * MIN_LIST_H;
+    const noMaps = room - GAP < 2 * MIN_LIST_H;
     const noTile = room - GAP - TILE_H < MIN_SHEET_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
     const miniW = Math.max(mini.w, kit.textW('MINIMAP')) + 2 * kit.size.inner;
     const zoomW = kit.textW('Zoom') + kit.size.gap + kit.stepperW(1) + kit.size.inner + 2;
-    const key = `map:${shut}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;
+    const key = `map:${foldKey(TAB_MAP)}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;
 
     return screenLayout(key, () => ({
         dir: 'col',
@@ -113,17 +114,15 @@ function shellWith(mini: { w: number; h: number }): Shell {
                 pad: GAP,
                 gap: GAP,
                 children: [
-                    { id: 'sideShut', w: SIDE_SHUT_W, hidden: !shut },
-                    {
+                    ...sideNodes(TAB_MAP, 'left', {
                         dir: 'col',
                         w: SIDE_W,
                         gap: GAP,
-                        hidden: shut,
                         children: [
                             { id: 'mapsPane', basis: 0, grow: 1, hidden: noMaps },
                             { id: 'layersPane', basis: 0, grow: 1 },
                         ],
-                    },
+                    }),
                     { id: 'rail', w: rail },
                     {
                         id: 'view',
@@ -151,7 +150,7 @@ function shellWith(mini: { w: number; h: number }): Shell {
                             },
                         ],
                     },
-                    {
+                    ...sideNodes(TAB_MAP, 'right', {
                         dir: 'col',
                         w: SHEET_PANE_W,
                         gap: GAP,
@@ -159,7 +158,7 @@ function shellWith(mini: { w: number; h: number }): Shell {
                             paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),
                             { id: 'tilePane', h: TILE_H, hidden: noTile },
                         ],
-                    },
+                    }),
                 ],
             },
             footNode(),

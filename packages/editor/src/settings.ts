@@ -136,18 +136,17 @@ export function setUiScale(scale: number): void {
 
 /**
  * The largest UI scale at which the window holds the editor's smallest
- * screen, 960×500. It is a fraction: 1.6 for a window of 1536×800.
+ * screen, 640×480. It is a fraction: 1.66 for a window of 1536×800.
  */
 export function largestFit(): number {
     const now = dev.uiScale();
-    // A scale that is not a step is the fraction automatic chose, which is
-    // the largest that fits
+    // A scale that is not a step is the fraction automatic chose: no more is offered
     if (!isStep(now)) return Math.max(1, now);
     // The screen is the window divided by the scale, rounded down: the window
     // can be up to now - 1 pixels wider and taller than the screen times now
     const winW = (sys.width() + 1) * now - 1;
     const winH = (sys.height() + 1) * now - 1;
-    return Math.max(1, Math.min(winW / 960, winH / 500));
+    return Math.max(1, Math.min(winW / 640, winH / 480));
 }
 
 // ─── Settings shared with the project ────────────────────────────────────────

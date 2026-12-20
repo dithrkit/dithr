@@ -5,12 +5,15 @@
 // project or the sprite chosen is given back, for sprite_editor.ts to do with
 // its undo history.
 
+import { TAB_SPRITES } from './config.js';
 import { st } from './state.js';
 import { FLAGS, flagLabel } from './flags.js';
 import { tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
 import type { Shell } from './layout.js';
 import { colorHex } from './palette.js';
+import { columnPane, foldW } from './fold_pane.js';
+import type { Column } from './fold_pane.js';
 import { paneRow, titleRight } from './pane_layout.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
 import { nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
@@ -44,6 +47,7 @@ let thumb: DithrRect | null = null;
 /** Scroll the palette with the wheel or its bar, and keep it within its rows. */
 export function scrollPalette(shell: Shell): void {
     const view = paletteView(shell);
+    if (view.pal.h <= 0) return;
     const res = ui.scroll('sprPalScroll', view.pal, st.sprPalScrollY, {
         size: view.vis,
         content: view.rows,
@@ -57,7 +61,8 @@ export function scrollPalette(shell: Shell): void {
 
 /** Show colour `col` in the palette, scrolled as little as that takes. */
 export function showColour(shell: Shell, col: number): void {
-    const { vis, max } = paletteView(shell);
+    const { pal, vis, max } = paletteView(shell);
+    if (pal.h <= 0) return;
     const row = Math.floor(col / palGrid().cols);
     let first = Math.min(st.sprPalScrollY, max);
     if (row < first) first = row;
@@ -177,8 +182,9 @@ export function drawPalettePane(shell: Shell, disabled: boolean): PaletteAsk | n
     const high = kit.size.ctrl;
     let asked: PaletteAsk | null = null;
 
-    kit.pane('sprPalette', palPane, 'PALETTE');
-    const sizes = titleRight(palPane, kit.choiceW(SWATCH_NAMES));
+    const column: Column = { tab: TAB_SPRITES, side: 'left' };
+    columnPane('sprPalette', palPane, 'PALETTE', column, { disabled });
+    const sizes = titleRight(palPane, kit.choiceW(SWATCH_NAMES), foldW(column));
     const countX = palPane.x + kit.size.inner + kit.textW('PALETTE') + kit.size.gap + 2;
     kit.label({ x: countX, y: palPane.y, w: sizes.x - countX, h: kit.size.title }, `${count}`, {
         kind: 'dim',

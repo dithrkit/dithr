@@ -275,6 +275,7 @@ function drawLoop(board: SfxBoard, data: SfxData): void {
 function drawValues(board: SfxBoard, data: SfxData, playing: number): void {
     const { numbers, rows, colW } = board;
     const chosen = selectedNotes();
+    const narrow = kit.textW('00') + 2 > colW;
 
     for (let row = 0; row < NUM_ROWS; row++) {
         const rect = { x: rows.x - 36, y: rows.y + row * ROW_H, w: 34, h: ROW_H };
@@ -290,12 +291,15 @@ function drawValues(board: SfxBoard, data: SfxData, playing: number): void {
         if (at === playing) fillRect(column, UI_DARK_BLUE);
         else if (chosen && at >= chosen.from && at <= chosen.to) fillRect(column, UI_RAISED);
         const number = noteNumber(at);
-        kit.print(
-            number,
-            middle(number),
-            kit.textMid(numbers.y, ROW_H),
-            here ? FG : heard ? GUTFG : kit.theme.textOff,
-        );
+        // With no room for them all, every other one, and the cursor's in place of those beside it
+        if (!narrow || here || (at % 2 === 0 && Math.abs(at - st.sfxNote) > 1)) {
+            kit.print(
+                number,
+                middle(number),
+                kit.textMid(numbers.y, ROW_H),
+                here ? FG : heard ? GUTFG : kit.theme.textOff,
+            );
+        }
         for (let row = 0; row < NUM_ROWS; row++) {
             const cell = { x, y: rows.y + row * ROW_H, w: colW - 1, h: ROW_H };
             const cursor = here && row === st.sfxField;

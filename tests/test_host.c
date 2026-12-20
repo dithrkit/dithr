@@ -313,8 +313,12 @@ static void test_host_ui_scale(void)
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 1.5f, 0, &width, &height), 1.5f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 1280);
     DTR_ASSERT_EQ_INT(height, 666);
-    // Too small for 960x500 at the scale: the largest whole one that fits
-    DTR_ASSERT_NEAR(dtr_host_fit_editor(3000, 2000, 4.0f, 0, &width, &height), 3.0f, 0.0001f);
+    // As far as 640x480 fits: the editor folds a pane for larger text
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(3000, 2000, 4.0f, 0, &width, &height), 4.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 750);
+    DTR_ASSERT_EQ_INT(height, 500);
+    // Too small for 640x480 at the scale: what automatic gives
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(3000, 2000, 5.0f, 0, &width, &height), 3.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 1000);
     DTR_ASSERT_EQ_INT(height, 666);
     // Automatic: whole editor pixels when 2 or more fits
@@ -323,38 +327,65 @@ static void test_host_ui_scale(void)
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 960);
     DTR_ASSERT_EQ_INT(height, 500);
-    // Below 2: the smallest screen, at the fraction that fills the window
-    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 0.0f, 0, &width, &height), 1.6667f, 0.001f);
+    // A window that opens at 1 shows 1, and one that is shorter too
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(960, 500, 0.0f, 0, &width, &height), 1.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 960);
-    DTR_ASSERT_EQ_INT(height, 540);
+    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(960, 480, 0.0f, 0, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 480);
+    // Too short for 500 at 2, or too narrow for 960: still 2, with a smaller screen
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 960, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_EQ_INT(height, 480);
+    // The next whole scale waits for 500: a wide, low window keeps its room
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(5120, 1440, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(height, 720);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1919, 1000, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 959);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 1100, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 800);
+    DTR_ASSERT_EQ_INT(height, 550);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1280, 1370, 0.0f, 0, &width, &height), 2.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 640);
+    DTR_ASSERT_EQ_INT(height, 685);
+    // No room for 640x480 at 2: 640x500, at the fraction that fills the window
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(960, 1010, 0.0f, 0, &width, &height), 1.5f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 640);
+    DTR_ASSERT_EQ_INT(height, 673);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1279, 1370, 0.0f, 0, &width, &height), 1.998f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 640);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 0.0f, 0, &width, &height), 1.8f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 888);
+    DTR_ASSERT_EQ_INT(height, 500);
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1366, 705, 0.0f, 0, &width, &height), 1.41f, 0.001f);
     DTR_ASSERT_EQ_INT(width, 968);
     DTR_ASSERT_EQ_INT(height, 500);
-    DTR_ASSERT_NEAR(dtr_host_fit_editor(1919, 999, 0.0f, 0, &width, &height), 1.998f, 0.001f);
-    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1919, 959, 0.0f, 0, &width, &height), 1.918f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 1000);
     DTR_ASSERT_EQ_INT(height, 500);
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 1.0f, 0, &width, &height), 1.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 1600);
     DTR_ASSERT_EQ_INT(height, 900);
     // A window of no size, and a scale that is no scale: the smallest screen at 1
     DTR_ASSERT_NEAR(dtr_host_fit_editor(0, 0, 0.0f, 4096, &width, &height), 1.0f, 0.0001f);
-    DTR_ASSERT_EQ_INT(width, 960);
-    DTR_ASSERT_EQ_INT(height, 500);
+    DTR_ASSERT_EQ_INT(width, 640);
+    DTR_ASSERT_EQ_INT(height, 480);
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1, 1, 2.0f, 4096, &width, &height), 1.0f, 0.0001f);
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, 0.5f, 4096, &width, &height), 2.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 960);
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1920, 1000, not_num, 4096, &width, &height), 2.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 960);
     // A scale chosen that does not fit gives way to that fraction as well
-    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 2.0f, 0, &width, &height), 1.6667f, 0.001f);
-    DTR_ASSERT_EQ_INT(width, 960);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(1600, 900, 2.0f, 0, &width, &height), 1.8f, 0.001f);
+    DTR_ASSERT_EQ_INT(width, 888);
     DTR_ASSERT_NEAR(dtr_host_fit_editor(1366, 705, 1.75f, 0, &width, &height), 1.41f, 0.001f);
-    // Under 960x500 pixels: 960x500 at 1, shown smaller
-    DTR_ASSERT_NEAR(dtr_host_fit_editor(640, 360, 2.0f, 0, &width, &height), 1.0f, 0.0001f);
-    DTR_ASSERT_EQ_INT(width, 960);
-    DTR_ASSERT_EQ_INT(height, 500);
-    DTR_ASSERT_NEAR(dtr_host_fit_editor(640, 360, 0.0f, 0, &width, &height), 1.0f, 0.0001f);
-    DTR_ASSERT_EQ_INT(width, 960);
+    // Under 640x480 pixels: 640x480 at 1, shown smaller
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(600, 360, 2.0f, 0, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 640);
+    DTR_ASSERT_EQ_INT(height, 480);
+    DTR_ASSERT_NEAR(dtr_host_fit_editor(600, 360, 0.0f, 0, &width, &height), 1.0f, 0.0001f);
+    DTR_ASSERT_EQ_INT(width, 640);
     // Larger editor pixels when the screen would not fit in one texture
     DTR_ASSERT_NEAR(dtr_host_fit_editor(9000, 3000, 1.0f, 4096, &width, &height), 3.0f, 0.0001f);
     DTR_ASSERT_EQ_INT(width, 3000);

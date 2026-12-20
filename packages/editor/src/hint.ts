@@ -14,19 +14,22 @@ import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
 
 /** The hint named this frame, or '' when the pointer is on nothing that has one. */
-let text = '';
+let hintText = '';
+
+/** The fewest characters of what the buttons do that are shown. */
+const MIN_BUTTONS = 12;
 
 /** The hint is of something that lies over the tabs' areas: they do not name another. */
 let kept = false;
 
 /** The hint as the status bar last showed it. */
 export function currentHint(): string {
-    return text;
+    return hintText;
 }
 
 /** Forget the hint: call at the start of each frame's update. */
 export function clearHint(): void {
-    text = '';
+    hintText = '';
     kept = false;
 }
 
@@ -37,7 +40,7 @@ export function clearHint(): void {
  */
 export function hint(what: string, keep = false): void {
     if (kept) return;
-    text = what;
+    hintText = what;
     kept = keep;
 }
 
@@ -56,7 +59,7 @@ export function drawStatus(footer: DithrRect, color = FOOTFG): void {
         drawFailed(footer);
         return;
     }
-    const shown = st.msg || text;
+    const shown = st.msg || hintText;
     if (!shown) return;
     const width = gfx.textWidth(shown);
     const left = Math.max(footer.x, footer.x + footer.w - width - CW);
@@ -68,6 +71,27 @@ export function drawStatus(footer: DithrRect, color = FOOTFG): void {
         FOOTBG,
     );
     gfx.print(shown, left, textMid(footer.y, footer.h), st.msg ? color : GUTFG);
+}
+
+/**
+ * Draw a tab's status bar: `text`, what the two mouse buttons do after it,
+ * dim, and the status message or the hint at the right end. What the buttons
+ * do is cut where that end begins.
+ */
+export function drawFooterText(footer: DithrRect, text: string, buttons: string): void {
+    const textY = textMid(footer.y, footer.h);
+    const left = footer.x + kit.textW(text) + 3 * CW;
+    const retry = !st.msg && failedText() ? kit.buttonW('TRY AGAIN') + 2 * CW : 0;
+    const shown = st.msg || failedText() || hintText;
+    const end = footer.x + footer.w - (shown ? kit.textW(shown) + 2 * CW + retry : 0);
+
+    kit.fill(footer, FOOTBG);
+    kit.print(text, footer.x + CW, textY, kit.theme.text);
+    // A word or two of it says nothing
+    if (end - left >= Math.min(kit.textW(buttons), MIN_BUTTONS * CW)) {
+        kit.print(kit.cutText(buttons, end - left), left, textY, FOOTFG);
+    }
+    drawStatus(footer);
 }
 
 /** Draw what could not be saved, and why, with TRY AGAIN after it. */

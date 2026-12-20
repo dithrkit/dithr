@@ -479,7 +479,8 @@ float dtr_host_auto_ui_scale(float usable_w, float usable_h)
 {
     float fit;
 
-    fit = SDL_min(usable_w / (float)DTR_HOST_EDITOR_MIN_W, usable_h / (float)DTR_HOST_EDITOR_MIN_H);
+    fit =
+        SDL_min(usable_w / (float)DTR_HOST_EDITOR_OPEN_W, usable_h / (float)DTR_HOST_EDITOR_OPEN_H);
     if (fit >= 2.0f) {
         return SDL_min(SDL_floorf(fit), (float)DTR_HOST_MAX_UI_SCALE);
     }
@@ -494,19 +495,32 @@ float dtr_host_fit_editor(int32_t  out_w,
                           int32_t *width,
                           int32_t *height)
 {
-    float fit;
+    float full;
+    float least;
 
-    // The largest scale at which the smallest screen fits the window
-    fit = SDL_min((float)out_w / (float)DTR_HOST_EDITOR_MIN_W,
-                  (float)out_h / (float)DTR_HOST_EDITOR_MIN_H);
-    if (!(scale >= 1.0f && scale <= fit)) {
+    // The largest scales at which the screen the window opens with fits, and the smallest one
+    full  = SDL_min((float)out_w / (float)DTR_HOST_EDITOR_OPEN_W,
+                    (float)out_h / (float)DTR_HOST_EDITOR_OPEN_H);
+    least = SDL_min((float)out_w / (float)DTR_HOST_EDITOR_MIN_W,
+                    (float)out_h / (float)DTR_HOST_EDITOR_MIN_H);
+    if (!(scale >= 1.0f && scale <= least)) {
         /*
          * The window chooses. With room for 2 or more: whole editor pixels,
-         * and the space left over goes to the editor. Below that: the
-         * smallest screen, scaled by the fraction that fills the window.
+         * and the space left over goes to the editor. Below that the screen
+         * gets smaller to stay at 2, and only once that has no room do its
+         * pixels shrink, to the fraction that fills the window. That one
+         * keeps the height a window opens at, so that a window which opens
+         * at 1 shows 1 and not a little more.
          */
-        scale = fit >= 2.0f ? SDL_min(SDL_floorf(fit), (float)DTR_HOST_MAX_UI_SCALE) :
-                              SDL_max(fit, 1.0f);
+        if (full >= 2.0f) {
+            scale = SDL_min(SDL_floorf(full), (float)DTR_HOST_MAX_UI_SCALE);
+        } else if (least >= 2.0f) {
+            scale = 2.0f;
+        } else {
+            scale = SDL_min((float)out_w / (float)DTR_HOST_EDITOR_MIN_W,
+                            (float)out_h / (float)DTR_HOST_EDITOR_OPEN_H);
+            scale = SDL_max(scale, 1.0f);
+        }
     }
     for (;;) {
         *width  = SDL_max(DTR_HOST_EDITOR_MIN_W, (int32_t)((float)out_w / scale));
@@ -596,7 +610,7 @@ static float prv_editor_display(dtr_host_t *host)
 /**
  * \brief           Open the editor's window at its default size for the display
  *
- * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor pixels at the scale
+ * DTR_HOST_EDITOR_OPEN_W by DTR_HOST_EDITOR_OPEN_H editor pixels at the scale
  * the display gives (dtr_host_auto_ui_scale).
  */
 static void prv_size_editor_window(dtr_host_t *host)
@@ -608,8 +622,8 @@ static void prv_size_editor_window(dtr_host_t *host)
     scale              = host->ui_scale_auto;
     host->ui_scale_now = scale;
     if (!host->fullscreen) {
-        host->win_width  = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_W * scale / density);
-        host->win_height = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_MIN_H * scale / density);
+        host->win_width  = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_OPEN_W * scale / density);
+        host->win_height = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_OPEN_H * scale / density);
         (void)SDL_SetWindowSize(host->window, host->win_width, host->win_height);
         (void)SDL_SyncWindow(host->window);
     }

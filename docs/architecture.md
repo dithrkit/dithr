@@ -396,16 +396,21 @@ reference.
 ### The editor's screen follows the window
 
 The editor's screen is as large as the window allows: the window's size in
-pixels divided by the UI scale, at least 960×500. The scale is automatic by
+pixels divided by the UI scale, at least 640×480. The scale is automatic by
 default, and the window chooses it (`dtr_host_fit_editor` in `host.c`):
 
 - **With room for 2 or more**, it is the largest whole number at which a
   960×500 screen fits the window. Each editor pixel is a square of whole
   window pixels, so the editor stays sharp, and the space left over goes to
   the editor: a 2400×1300 window shows a 1200×650 screen at 2.
-- **Below 2**, it is the fraction at which the 960×500 screen fills the
-  window: 1.6 in a 1536×800 window. The screen keeps its smallest size in one
-  direction and takes the window's shape in the other. It is presented with
+- **In a smaller window**, it stays 2 for as long as a 640×480 screen fits:
+  the screen gets smaller, so that the text keeps its size. Half of a
+  2560×1440 display shows a 640×685 screen at 2. Under 800 wide, the editor
+  folds a side pane of each tab away (`fold.ts` in `packages/editor/src`).
+- **With no room for 640×480 at 2**, it is the fraction at which a 640×500
+  screen fills the window: 1.5 in half of a 1920×1080 display, and 1.6 in a 1536×800
+  window, whose height allows no more. The screen keeps its smallest size in
+  one direction and takes the window's shape in the other. It is presented with
   SDL's pixel-art scaling (`SDL_SCALEMODE_PIXELART`), which keeps the inside
   of each editor pixel one colour and smooths only its edges, so strokes are
   even and slightly soft. A renderer without it falls back to nearest-pixel
@@ -413,7 +418,7 @@ default, and the window chooses it (`dtr_host_fit_editor` in `host.c`):
 
 `dev.uiScale(n)` sets a fixed scale instead: a whole number from 1 to 8, or
 1.25, 1.5 or 1.75. At a fixed scale a larger window always gives the editor a
-larger screen. A scale at which 960×500 no longer fits the window gives way
+larger screen. A scale at which 640×480 no longer fits the window gives way
 to the automatic one, and a screen larger than the renderer's largest texture
 takes a larger scale.
 
@@ -421,7 +426,7 @@ The window opens at 960×500 times the largest scale that fits the display's
 usable area, less the window's title bar where the system reports its height
 (Windows and X11 do; macOS does not), from `dtr_host_auto_ui_scale`: a whole
 number from 2 up, or 1, 1.25, 1.5 or 1.75. It is worked out again when the window moves to another
-display. The window cannot be made smaller than 960×500 pixels, the editor's
+display. The window cannot be made smaller than 640×480 pixels, the editor's
 screen at a scale of 1.
 
 Only the editor's own picture is scaled this way. The game on its tab is
