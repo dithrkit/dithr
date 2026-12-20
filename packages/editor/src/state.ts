@@ -49,7 +49,8 @@ export const st = {
     panelPage: 0, // the page it shows: 0 PROBLEMS, 1 CONSOLE
     panelH: 0, // its height, as its top edge was left; 0 is the height it starts at
     statusEndW: STATUS_END_W, // the right end of the status bar: the counts and PANEL
-    dividerHeld: false, // the panel's top edge is being dragged
+    paneW: {} as Record<string, number>, // the side columns' widths, as their edges were left (pane_width.ts)
+    dividerHeld: false, // the panel's top edge or a column's is being dragged
     stripZoom: 0, // the sheet's zoom in its pane; 0 fits the sheet's columns
     sheetView: false, // the sheet view is open: the sheet alone, filling the tab
 

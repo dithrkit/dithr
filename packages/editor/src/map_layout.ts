@@ -16,13 +16,15 @@ import { tileH, tileW } from './helpers.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
+import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
-import { sheetNode, sheetPaneKey, sheetPaneW } from './sheet_strip.js';
+import { sheetColumn, sheetNode, sheetPaneKey } from './sheet_strip.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
-/** The width of MAPS and LAYERS. */
+/** The width of MAPS and LAYERS, and the most it is dragged to. */
 const SIDE_W = 150;
+const SIDE_MAX_W = 340;
 
 /** The buttons of the rail, as many as MAP_TOOLS and railSwitches() of map_editor.ts have. */
 const RAIL_TOOLS = 6;
@@ -45,6 +47,12 @@ const FLOAT = 4;
 
 /** The least of the view that is left above the minimap, for it to show. */
 const MIN_OVER_MINI = 60;
+
+defineColumns(TAB_MAP, {
+    left: { id: () => 'maps', start: () => SIDE_W, min: () => SIDE_W, max: SIDE_MAX_W },
+    right: sheetColumn,
+    rect: (side) => mapShell()[side === 'left' ? 'leftCol' : 'rightCol'],
+});
 
 /** The minimap is dragged on: it stays until that ends. */
 let dragged = false;
@@ -101,7 +109,7 @@ function shellWith(mini: { w: number; h: number }): Shell {
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
     const miniW = Math.max(mini.w, kit.textW('MINIMAP')) + 2 * kit.size.inner;
     const zoomW = kit.textW('Zoom') + kit.size.gap + kit.stepperW(1) + kit.size.inner + 2;
-    const key = `map:${foldKey(TAB_MAP)}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;
+    const key = `map:${foldKey(TAB_MAP)}:${widthKey(TAB_MAP)}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;
 
     return screenLayout(key, () => ({
         dir: 'col',
@@ -116,7 +124,7 @@ function shellWith(mini: { w: number; h: number }): Shell {
                 children: [
                     ...sideNodes(TAB_MAP, 'left', {
                         dir: 'col',
-                        w: SIDE_W,
+                        w: columnW(TAB_MAP, 'left'),
                         gap: GAP,
                         children: [
                             { id: 'mapsPane', basis: 0, grow: 1, hidden: noMaps },
@@ -152,7 +160,7 @@ function shellWith(mini: { w: number; h: number }): Shell {
                     },
                     ...sideNodes(TAB_MAP, 'right', {
                         dir: 'col',
-                        w: sheetPaneW(),
+                        w: columnW(TAB_MAP, 'right'),
                         gap: GAP,
                         children: [
                             paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),

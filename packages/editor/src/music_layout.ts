@@ -16,11 +16,13 @@ import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { NUM_CHANNELS, NUM_ENDS } from './music_song.js';
 import { GAP, sideNodes } from './pane_layout.js';
+import { columnW, defineColumns, widthKey } from './pane_width.js';
 import * as kit from './uikit/index.js';
 
-/** The widths of the two side columns. */
+/** The widths of the two side columns, and the most they are dragged to. */
 const SONG_W = 224;
 const RIGHT_W = 188;
+const SIDE_MAX_W = 360;
 
 /** The bar over the board: the pattern's number and name, and the buttons that play it. */
 const HEAD_H = 18;
@@ -47,7 +49,9 @@ export function musShell(): Shell {
     const room = bodyRect().h - 2 * GAP;
     const noPattern = room - GAP - PATTERN_H < MIN_LIST_H;
 
-    return screenLayout(`music:${foldKey(TAB_MUSIC)}:${noPattern}`, () => ({
+    const key = `music:${foldKey(TAB_MUSIC)}:${widthKey(TAB_MUSIC)}:${noPattern}`;
+
+    return screenLayout(key, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -58,7 +62,10 @@ export function musShell(): Shell {
                 pad: GAP,
                 gap: GAP,
                 children: [
-                    ...sideNodes(TAB_MUSIC, 'left', { id: 'songPane', w: SONG_W }),
+                    ...sideNodes(TAB_MUSIC, 'left', {
+                        id: 'songPane',
+                        w: columnW(TAB_MUSIC, 'left'),
+                    }),
                     {
                         dir: 'col',
                         basis: 0,
@@ -70,7 +77,7 @@ export function musShell(): Shell {
                     },
                     ...sideNodes(TAB_MUSIC, 'right', {
                         dir: 'col',
-                        w: RIGHT_W,
+                        w: columnW(TAB_MUSIC, 'right'),
                         gap: GAP,
                         children: [
                             { id: 'soundsPane', basis: 0, grow: 1 },
@@ -83,6 +90,12 @@ export function musShell(): Shell {
         ],
     }));
 }
+
+defineColumns(TAB_MUSIC, {
+    left: { id: () => 'song', start: () => SONG_W, min: () => SONG_W, max: SIDE_MAX_W },
+    right: { id: () => 'pattern', start: () => RIGHT_W, min: () => RIGHT_W, max: SIDE_MAX_W },
+    rect: (side) => musShell()[side === 'left' ? 'songPane' : 'rightCol'],
+});
 
 /** The width of a channel's cell in SONG, and of the loops' brackets after them. */
 export const CELL_W = 24;

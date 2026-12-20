@@ -25,13 +25,14 @@ export function paneNode(id: string, inside: DithrUiNode[], rest: DithrUiNode): 
 /**
  * A column of panes at a side of a tab: `column`, or the strip that it is
  * when folded away, `leftShut` or `rightShut`. The panes of one that is
- * folded have no size, as the strip of one that is open has none.
+ * folded have no size, as the strip of one that is open has none. The column
+ * is `leftCol` or `rightCol`, or has the name of the one pane it is.
  */
 export function sideNodes(tab: number, side: Side, column: DithrUiNode): DithrUiNode[] {
     const shut = isShut(tab, side);
     return [
         { id: `${side}Shut`, w: SIDE_SHUT_W, hidden: !shut },
-        { ...column, hidden: shut },
+        { id: `${side}Col`, ...column, hidden: shut },
     ];
 }
 

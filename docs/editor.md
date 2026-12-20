@@ -43,6 +43,11 @@ In a wider window both sides are back as you left them.
 room get it: the sheet on Sprites and Map is shown larger, and FILES and API HELP
 on Code are wider.
 
+**Drag the edge** between the panes at a side and what you work on to give them
+more room, or less: a wider sheet is shown larger, and a wider palette has more
+colours in a row. A double click on the edge puts it back. The project keeps where
+you left each edge. In a narrow window the edges stay where they are.
+
 ![The tour of the Sprites tab, at its fifth card](editor/help.png)
 
 **HELP** (F1) walks you through the tab. It lights one part at a time, and a

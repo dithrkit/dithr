@@ -379,6 +379,9 @@ export function saveAssets(quitting = false, missing = false): boolean {
 /** The tabs by the numbers they had in the settings. */
 const OLD_TABS: Record<number, string> = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSIC'];
 
+/** The most widths of columns that are kept: more than there are. */
+const PANE_W_MAX = 32;
+
 let prefsSaved = '';
 
 function prefsJson(): string {
@@ -391,6 +394,7 @@ function prefsJson(): string {
         panel: st.panelOpen,
         panelPage: st.panelPage,
         panelH: st.panelH,
+        paneW: st.paneW,
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
@@ -426,6 +430,14 @@ export function loadPrefs(): void {
         if (prefs.panelPage === 0 || prefs.panelPage === 1) st.panelPage = prefs.panelPage;
         // The panel's top edge; kept within the window as it is laid out
         if (Number.isInteger(prefs.panelH) && prefs.panelH >= 0) st.panelH = prefs.panelH;
+        // The columns' edges, the same
+        if (typeof prefs.paneW === 'object' && prefs.paneW !== null) {
+            st.paneW = Object.fromEntries(
+                Object.entries(prefs.paneW as Record<string, number>)
+                    .filter(([, wide]) => Number.isInteger(wide) && wide > 0 && wide < 1e5)
+                    .slice(0, PANE_W_MAX),
+            );
+        }
         if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
             st.stripZoom = Math.min(prefs.stripZoom, STRIP_MAX_ZOOM);
         }

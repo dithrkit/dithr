@@ -15,13 +15,15 @@ import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, sideNodes } from './pane_layout.js';
+import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
 import { NUM_NOTES } from './sfx_notes.js';
 import * as kit from './uikit/index.js';
 
-/** The widths of the two side columns. */
+/** The widths of the two side columns, and the most they are dragged to. */
 const SIDE_W = 156;
 const RIGHT_W = 212;
+const SIDE_MAX_W = 340;
 
 /** The buttons of the rail, as many as SFX_TOOLS and railSwitches() of sfx_editor.ts have. */
 const RAIL_TOOLS = 3;
@@ -59,7 +61,9 @@ export function sfxShell(): Shell {
     const noSound = room - GAP - BRUSH_H < MIN_SOUND_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
 
-    return screenLayout(`sfx:${foldKey(TAB_SFX)}:${noKeys}:${noSound}:${rail}`, () => ({
+    const key = `sfx:${foldKey(TAB_SFX)}:${widthKey(TAB_SFX)}:${noKeys}:${noSound}:${rail}`;
+
+    return screenLayout(key, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -72,7 +76,7 @@ export function sfxShell(): Shell {
                 children: [
                     ...sideNodes(TAB_SFX, 'left', {
                         dir: 'col',
-                        w: SIDE_W,
+                        w: columnW(TAB_SFX, 'left'),
                         gap: GAP,
                         children: [
                             { id: 'soundsPane', basis: 0, grow: 1 },
@@ -91,7 +95,7 @@ export function sfxShell(): Shell {
                     },
                     ...sideNodes(TAB_SFX, 'right', {
                         dir: 'col',
-                        w: RIGHT_W,
+                        w: columnW(TAB_SFX, 'right'),
                         gap: GAP,
                         children: [
                             noSound
@@ -106,6 +110,12 @@ export function sfxShell(): Shell {
         ],
     }));
 }
+
+defineColumns(TAB_SFX, {
+    left: { id: () => 'sounds', start: () => SIDE_W, min: () => SIDE_W, max: SIDE_MAX_W },
+    right: { id: () => 'brush', start: () => RIGHT_W, min: () => RIGHT_W, max: SIDE_MAX_W },
+    rect: (side) => sfxShell()[side === 'left' ? 'leftCol' : 'rightCol'],
+});
 
 /** The rows of the notes' values, from the top: the note, its octave, its wave, volume and effect. */
 export const ROW_NOTE = 0;

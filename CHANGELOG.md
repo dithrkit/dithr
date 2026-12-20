@@ -23,6 +23,10 @@
 - **A wide editor window gives its panes more room.** From 1200 editor pixels across,
   such as a whole 1440p screen, the sheet on Sprites and Map shows at 3x, and FILES and
   API HELP are wider; from 1800 the sheet shows at 4x. A zoom chosen by hand stays.
+- **The panes at the sides of each tab can be made wider.** Drag the edge between them
+  and what you work on; a double click puts it back. A wider SHEET shows the sheet
+  larger, unless you chose a zoom, and a wider PALETTE has more colours in a row. The
+  middle keeps its room, and the project keeps where you left each edge.
 - **The editor is sharper on a Mac whose display is not at its default size.** At
   "More Space" and the like, macOS draws a larger picture and shrinks it to the
   panel, which left the strokes of the editor's text uneven. The editor now finds the

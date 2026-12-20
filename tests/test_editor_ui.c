@@ -2773,7 +2773,7 @@ static void test_saving(void)
     DTR_ASSERT_EQ_STR(prv_json_file(".dithr/editor.json"),
                       "{\"tab\":\"SFX\",\"fontTry\":\"The moths fly to the brightest "
                       "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
-                      "\"panelH\":0,"
+                      "\"panelH\":0,\"paneW\":{},"
                       "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
                       "\"sideShut\":false,\"apiShut\":false,\"swatch\":0,\"animShut\":false,"
                       "\"mapSideShut\":false,"
@@ -16517,7 +16517,7 @@ static void test_wide_gives_panes_more(void)
         {1800, "190,270", "4,528"},
         {960, "150,190", "2,272"},
     };
-    const char    *sheet = "[sheetStrip.stripZoom(), sheetStrip.sheetPaneW()].join()";
+    const char    *sheet = "[sheetStrip.stripZoom(), paneWidth.columnW(2, 'right')].join()";
     dtr_console_t *con;
 
     prv_write_project(CART_JSON);
@@ -16542,6 +16542,198 @@ static void test_wide_gives_panes_more(void)
     (void)prv_js(con, "st.stripZoom = 6; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, sheet), "6,400");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Drag the inner edge of a side column by some pixels across
+static void prv_drag_side(dtr_console_t *con, const char *side, int by_x)
+{
+    char name[32];
+    int  area[4];
+
+    snprintf(name, sizeof(name), "divider:%s", side);
+    prv_area(con, name, area);
+    prv_drag(con, area[0] + 1, area[1] + 100, area[0] + 1 + by_x, area[1] + 130);
+    prv_frames(con, 1);
+}
+
+static void prv_double_click_side(dtr_console_t *con, const char *side)
+{
+    char name[32];
+    int  area[4];
+
+    snprintf(name, sizeof(name), "divider:%s", side);
+    prv_area(con, name, area);
+    prv_move(con, area[0] + 1, area[1] + 100);
+    prv_frames(con, 1);
+    for (int nth = 1; nth <= 2; ++nth) {
+        prv_button_nth(con, SDL_BUTTON_LEFT, true, nth);
+        prv_frames(con, 1);
+        prv_button_nth(con, SDL_BUTTON_LEFT, false, nth);
+        prv_frames(con, 1);
+    }
+}
+
+// The inner edges of the columns at a tab's sides drag, and leave the middle its room
+static void test_side_edges_drag(void)
+{
+    const char    *code    = "[codeShell().files.w, codeShell().api.w].join()";
+    const char    *sheet   = "[sheetStrip.stripZoom(), paneWidth.columnW(2, 'right')].join()";
+    const char    *handles = "[areas['divider:left'].w, areas['divider:right'].w].join()";
+    dtr_console_t *con;
+    int            area[4];
+
+    prv_write_project(CART_JSON);
+    con = prv_open_written();
+    DTR_ASSERT(dtr_console_resize(con, 1280, 685));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "190,270");
+
+    // The edge follows the pointer, and says what it does
+    prv_area(con, "divider:left", area);
+    prv_move(con, area[0] + 1, area[1] + 100);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Drag: resize  Double click: reset");
+    prv_drag_side(con, "left", 100);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "290,270");
+    // Right to left for the other one, to the most it can have
+    prv_drag_side(con, "right", -60);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "290,330");
+    prv_drag_side(con, "right", -900);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "290,520");
+    // What is left for FILES then, and its least
+    prv_drag_side(con, "left", 600);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "380,520");
+    DTR_ASSERT_EQ_STR(prv_js(con, "1280 - codeShell().files.w - codeShell().api.w"), "380");
+    prv_drag_side(con, "left", -900);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "110,520");
+    // The search has a width of its own
+    (void)prv_js(con, "st.sideTab = 1; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "220,520");
+    (void)prv_js(con, "st.sideTab = 0; 0");
+    prv_frames(con, 2);
+    prv_drag_side(con, "left", 180);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "290,520");
+
+    // A smaller window takes the room back from both, for as long as it is small
+    DTR_ASSERT(dtr_console_resize(con, 960, 600));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "221,358");
+    // ... and a narrow one has them as they start, with no edge to drag
+    DTR_ASSERT(dtr_console_resize(con, 799, 600));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "codeShell().files.w"), "150");
+    DTR_ASSERT(dtr_console_resize(con, 1280, 685));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "290,520");
+
+    // A double click puts one back, and leaves the other
+    prv_double_click_side(con, "right");
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "290,270");
+    prv_double_click_side(con, "left");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.paneW)"), "{}");
+    // One folded away has no edge
+    (void)prv_js(con, "st.sideShut = true; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,4");
+    (void)prv_js(con, "st.sideShut = false; 0");
+
+    // A wider SHEET pane shows the sheet larger, on both tabs that have it
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "3,400");
+    prv_drag_side(con, "right", -127);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "3,527");
+    prv_drag_side(con, "right", -1);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "4,528");
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.stripZoom(), paneWidth.columnW(3, 'right')].join()"),
+                      "4,528");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    // A narrower one shows it smaller, and a zoom chosen by hand stays
+    prv_drag_side(con, "right", 900);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "2,272");
+    (void)prv_js(con, "st.stripZoom = 5; 0");
+    prv_drag_side(con, "right", -128);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "5,400");
+    (void)prv_js(con, "st.stripZoom = 0; 0");
+    prv_double_click_side(con, "right");
+
+    // A wider palette has more colours in a row
+    DTR_ASSERT_EQ_STR(prv_js(con, "palGrid().cols"), "4");
+    prv_drag_side(con, "left", 78);
+    DTR_ASSERT_EQ_STR(prv_js(con, "palGrid().cols"), "6");
+    // Over the canvas, a drag of an edge draws nothing
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.sprCol].join()"), "false,7");
+
+    // Every tab that edits has two edges
+    for (int tab = 0; tab <= 5; ++tab) {
+        char text[128];
+
+        snprintf(text, sizeof(text), "st.paneW = {}; st.activeTab = %d; 0", tab);
+        (void)prv_js(con, text);
+        prv_frames(con, 2);
+        if (strcmp(prv_js(con, handles), "4,4") != 0) {
+            // The FONT tab of a project with no font
+            DTR_ASSERT_EQ_INT(tab, 1);
+            continue;
+        }
+        prv_drag_side(con, "left", 24);
+        prv_drag_side(con, "right", -24);
+        snprintf(text,
+                 sizeof(text),
+                 "[st.activeTab, Object.keys(st.paneW).length, paneWidth.isDragged(%d, 'left'), "
+                 "paneWidth.isDragged(%d, 'right')].join()",
+                 tab,
+                 tab);
+        DTR_ASSERT_EQ_STR(prv_js(con, text) + 1, ",2,true,true");
+    }
+    (void)prv_js(con, "st.activeTab = 6; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Where the edges were left is kept with the project's editor settings
+static void test_side_widths_are_kept(void)
+{
+    static const char           BAD[] = "{\"paneW\":{\"files\":-5,\"api\":\"wide\",\"maps\":200.5,"
+                                        "\"song\":99999,\"sheet\":300}}";
+    const dtr_console_options_t options = {.editor_dir   = EDITOR_UI_EDITOR_DIR,
+                                           .settings_dir = EDITOR_UI_SETTINGS_DIR};
+    dtr_console_t              *con     = prv_open();
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    DTR_ASSERT(dtr_console_resize(con, 1280, 685));
+    prv_frames(con, 2);
+    prv_drag_side(con, "left", 30);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"paneW\":{\"files\":220}") != NULL);
+    prv_close(con);
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    DTR_ASSERT(dtr_console_resize(con, 1280, 685));
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "codeShell().files.w"), "220");
+    prv_close(con);
+
+    // Widths that cannot be are left out, or brought to the most a column has
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/.dithr/editor.json", BAD, SDL_strlen(BAD)));
+    con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(con);
+    con->running = true;
+    DTR_ASSERT(dtr_console_resize(con, 1280, 685));
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.paneW)"), "{\"song\":99999,\"sheet\":300}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "paneWidth.columnW(5, 'left')"), "360");
+    DTR_ASSERT_EQ_STR(prv_js(con, "codeShell().files.w"), "190");
     prv_close(con);
     DTR_PASS();
 }
@@ -16744,6 +16936,8 @@ int main(void)
     DTR_RUN_TEST(test_narrow_ends_what_goes_on);
     DTR_RUN_TEST(test_narrow_help);
     DTR_RUN_TEST(test_wide_gives_panes_more);
+    DTR_RUN_TEST(test_side_edges_drag);
+    DTR_RUN_TEST(test_side_widths_are_kept);
     DTR_RUN_TEST(test_perf_report);
 
     SDL_Quit();
