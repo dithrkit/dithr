@@ -6,15 +6,17 @@
 // tools, the undo history, and everything that changes the sheet.
 
 import { writeText, writeWith } from './fileio.js';
-import { drawStatus, hint, hintOver } from './hint.js';
+import { drawFooterText, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
-import { CW, FG, FOOTBG, FOOTFG, GRIDC, UI_BLACK, UI_PINK, UI_RED, textMid } from './config.js';
+import { FG, GRIDC, TAB_SPRITES, UI_BLACK, UI_PINK, UI_RED } from './config.js';
 import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
-import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
+import { screenRect, inRect, beginContent, endContent, clipRect } from './layout.js';
+import { foldKey } from './fold.js';
+import { drawFolded } from './fold_pane.js';
 import type { Shell } from './layout.js';
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
@@ -471,6 +473,9 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     return true;
 }
 
+/** Which columns were folded in the last update; '' before the first. */
+let folds = '';
+
 /** Scroll the sheet to show the sprite chosen. */
 function showSelected(shell: Shell): void {
     const scroll = stripScroll();
@@ -911,6 +916,14 @@ export function updateSpriteEditor(dt: number) {
         hint('Click: choose  Tab or Esc: close');
         return;
     }
+
+    // A sheet or a palette that was folded away did not follow what was chosen
+    const now = foldKey(TAB_SPRITES);
+    if (folds && folds !== now) {
+        showSelected(shell);
+        showColour(shell, st.sprCol);
+    }
+    folds = now;
 
     const palSize = dev.paletteSize();
     // The palette may have shrunk on disk
@@ -1628,18 +1641,13 @@ function buttonsText(): string {
 
 /** The status bar: the tool, the sprite and the pixel under the pointer; what the buttons do. */
 function drawFooter(footer: DithrRect, zoom: number): void {
-    const textY = textMid(footer.y, footer.h);
     const parts = [SPR_TOOLS[st.sprTool].name, `sprite ${st.sprSel}`];
     if (st.sprHoverX >= 0) parts.push(`${st.sprHoverX},${st.sprHoverY}`);
     if (st.sprZoom > 0) parts.push(`zoom ${zoom}x`);
     if (st.sprDither > 0) parts.push(`pattern ${DITHER_NAMES[st.sprDither]}`);
     const text = parts.join(' · ');
 
-    fillRect(footer, FOOTBG);
-    kit.print(text, footer.x + CW, textY, FG);
-    kit.print(buttonsText(), footer.x + kit.textW(text) + 3 * CW, textY, FOOTFG);
-    // The status message, or the hint, at the right
-    drawStatus(footer);
+    drawFooterText(footer, text, buttonsText());
 }
 
 /** Outline the tiles of the block that have a flag that others do not, and say which it is. */
@@ -1706,8 +1714,10 @@ export function drawSpriteEditor(disabled: boolean) {
     const { ch } = lay;
 
     // ── The panes round the canvas; what they ask for is done after the drawing ──
-    const colourAsk = drawPalettePane(shell, disabled);
-    drawSheetPane('sprSheet', shell, disabled);
+    drawFolded(shell.leftShut, { tab: TAB_SPRITES, side: 'left' }, { disabled });
+    drawFolded(shell.rightShut, { tab: TAB_SPRITES, side: 'right' }, { disabled });
+    const colourAsk = shell.palPane.h > 0 ? drawPalettePane(shell, disabled) : null;
+    if (shell.sheetPane.h > 0) drawSheetPane('sprSheet', shell, TAB_SPRITES, disabled);
     const spriteAsk = spritePane.h > 0 ? drawSpritePane(spritePane, disabled) : {};
     const part = spritePane.h > 0 ? shownFlag() : null;
     const frame = drawAnimation(animPane, disabled);

@@ -5,16 +5,17 @@
 // the panes; each pane draws its own title. What is on the board is placed by
 // musBoard, and what is in SONG by songGrid.
 //
-// The screen is never smaller than 960 by 500, but the panel can be dragged
-// up over most of it. PATTERN has no room then, and a lane's head loses its
+// On a narrow screen one of the side columns is folded away to a strip
+// (fold.ts). The screen is never less than 500 high, but the panel can be
+// dragged up over most of it. PATTERN has no room then, and a lane's head loses its
 // lines from the last one up.
 
-import { SIDE_SHUT_W, TAB_H } from './config.js';
+import { TAB_H, TAB_MUSIC } from './config.js';
+import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { NUM_CHANNELS, NUM_ENDS } from './music_song.js';
-import { GAP } from './pane_layout.js';
-import { st } from './state.js';
+import { GAP, sideNodes } from './pane_layout.js';
 import * as kit from './uikit/index.js';
 
 /** The widths of the two side columns. */
@@ -39,14 +40,14 @@ const MIN_LIST_H = 84;
 
 /**
  * The Music tab's rects: the panes `songPane`, `soundsPane` and `patternPane`,
- * the `head` and the `board`. SONG folded away is the strip `songShut`.
+ * the `head` and the `board`. SONG folded away is the strip `leftShut`, and
+ * the other two `rightShut`.
  */
 export function musShell(): Shell {
     const room = bodyRect().h - 2 * GAP;
-    const shut = st.musSongShut;
     const noPattern = room - GAP - PATTERN_H < MIN_LIST_H;
 
-    return screenLayout(`music:${shut}:${noPattern}`, () => ({
+    return screenLayout(`music:${foldKey(TAB_MUSIC)}:${noPattern}`, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -57,8 +58,7 @@ export function musShell(): Shell {
                 pad: GAP,
                 gap: GAP,
                 children: [
-                    { id: 'songShut', w: SIDE_SHUT_W, hidden: !shut },
-                    { id: 'songPane', w: SONG_W, hidden: shut },
+                    ...sideNodes(TAB_MUSIC, 'left', { id: 'songPane', w: SONG_W }),
                     {
                         dir: 'col',
                         basis: 0,
@@ -68,7 +68,7 @@ export function musShell(): Shell {
                             { id: 'board', basis: 0, grow: 1 },
                         ],
                     },
-                    {
+                    ...sideNodes(TAB_MUSIC, 'right', {
                         dir: 'col',
                         w: RIGHT_W,
                         gap: GAP,
@@ -76,7 +76,7 @@ export function musShell(): Shell {
                             { id: 'soundsPane', basis: 0, grow: 1 },
                             { id: 'patternPane', h: PATTERN_H, hidden: noPattern },
                         ],
-                    },
+                    }),
                 ],
             },
             footNode(),

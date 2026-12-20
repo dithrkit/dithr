@@ -35,6 +35,7 @@ import {
     ADDCOL,
     FILETABBG,
     textMid,
+    TAB_CODE,
 } from './config.js';
 import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { codeShell, editRows, editCols, fillRect } from './layout.js';
@@ -43,6 +44,7 @@ import { selOrdered, switchToFile, requestClose } from './buffer.js';
 import { drawApiPane, drawApiShut } from './api_pane.js';
 import { codeMarks, drawCaretMark, markColor, tipOfMarks } from './code_marks.js';
 import { drawHint } from './call_hint.js';
+import { isShut } from './fold.js';
 import { completing, drawList } from './complete_list.js';
 import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
@@ -67,7 +69,7 @@ export function drawFileTabs() {
     }));
 
     // The left column: the tree of the project's files, or the search
-    if (st.sideShut) drawSideShut(files, disabled && !tourOpen());
+    if (isShut(TAB_CODE, 'left')) drawSideShut(files, disabled && !tourOpen());
     else if (st.sideTab === SIDE_SEARCH) drawSearchPane(files, disabled);
     else drawFilesPane(files, disabled);
     // A press that showed its other pane, or folded it, gave it another
@@ -78,7 +80,7 @@ export function drawFileTabs() {
         kit.fill(now, kit.theme.panel);
     }
     // The right one, the same
-    if (st.apiShut) drawApiShut(api, disabled && !tourOpen());
+    if (isShut(TAB_CODE, 'right')) drawApiShut(api, disabled && !tourOpen());
     else drawApiPane(api, disabled && !tourOpen());
     const { fileTabs, api: apiNow } = codeShell();
     let left = fileTabs.x;

@@ -277,9 +277,10 @@ declare const dev: {
      * number from 1 to 8, or 1.25, 1.5 or 1.75, to choose one, or 0 for
      * automatic; it applies from the next frame. Automatic is the largest
      * whole scale at which 960×500 editor pixels fit the window when that is
-     * 2 or more, and below it the fraction at which they fill the window. A
-     * window too small for 960×500 at the scale chosen shows as automatic
-     * does. Returns the scale in use now, which may be such a fraction.
+     * 2 or more. In a smaller window it is 2 while 640×500 fit, and then the
+     * fraction at which those fill the window. A window too small for
+     * 640×500 at the scale chosen shows as automatic does. Returns the scale
+     * in use now, which may be such a fraction.
      */
     uiScale(scale?: number): number;
     /**

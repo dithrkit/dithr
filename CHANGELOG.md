@@ -12,6 +12,14 @@
   ALL, which is grey when nothing has edits to save. SAVE, for the file shown, is at
   the end of the code tab's row of open files: the other tabs save what they hold by
   themselves, and Ctrl+S still saves it at once.
+- **The editor folds a pane before its text shrinks.** In a window too small for its
+  full screen at 2x, the editor's screen now gets narrower, down to 640 pixels, and
+  the text stays the size it was: half of a 2560×1440 display shows it at 2x, where
+  it was 1.33x, and half of a 1920×1080 one at 1.5x, where it was 1x. Under 800 wide
+  each tab has one side of panes open and the other folded to a strip; opening that
+  one folds the first. UI scale 1X in the settings gives the full layout back. The
+  window can be made as small as 640×500, and a larger UI scale can be chosen in one
+  of any size.
 
 ## 0.13.0
 

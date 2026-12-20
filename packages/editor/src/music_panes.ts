@@ -5,7 +5,7 @@
 // for music_editor.ts to do once everything is drawn. The presses on SONG's
 // cells are music_editor.ts's own, as both mouse buttons have them.
 
-import { SIDE_SHUT_W, UI_GREEN, UI_PINK } from './config.js';
+import { TAB_MUSIC, UI_GREEN, UI_PINK } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { musNames, patterns } from './music_data.js';
 import { CELL_W, songGrid } from './music_layout.js';
@@ -23,12 +23,12 @@ import {
 } from './music_song.js';
 import type { SongRow, SongRun } from './music_song.js';
 import { CHANNEL_COLORS, soundText, speedText } from './music_view.js';
+import { columnPane } from './fold_pane.js';
 import { paneRow } from './pane_layout.js';
 import { SOUND_NAME_MAX, SOUND_NAME_SHOWN, getSfx, sfxNumber } from './sfx_data.js';
 import { hasLoop, noteNumber } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
-import { FOLD_ICON, UNFOLD_ICON } from './side.js';
 import { nameClash } from './sound_names.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
@@ -36,11 +36,10 @@ import * as kit from './uikit/index.js';
 
 // ─── SONG ────────────────────────────────────────────────────────────────────
 
-/** What a press on SONG asks for: a pattern to choose, or to name the one chosen; or to fold it away. */
+/** What a press on SONG asks for: a pattern to choose, or to name the one chosen. */
 export interface SongAsk {
     choose?: number;
     opened?: boolean;
-    fold?: boolean;
 }
 
 /** The list of SONG: its scroll says which pattern is under a press on the cells. */
@@ -125,10 +124,7 @@ export function drawSongPane(rect: DithrRect, disabled: boolean): SongAsk {
     const rows = held ?? songRows(patterns());
     const grid = songGrid(rect);
     const ask: SongAsk = {};
-    const pane = kit.pane('musSongPane', rect, 'SONG', {
-        after: [{ id: 'fold', icon: FOLD_ICON, name: 'Hide the song', disabled }],
-    });
-    if (pane.pressed === 'fold') ask.fold = true;
+    columnPane('musSongPane', rect, 'SONG', { tab: TAB_MUSIC, side: 'left' }, { disabled });
 
     const used = patterns().filter(hasSound).length;
     const note = { x: rect.x + 34, y: rect.y, w: rect.w - 56, h: kit.size.title };
@@ -166,18 +162,6 @@ export function patternAtY(grid: SongGrid, y: number): number {
     const rows = held ?? songRows(patterns());
     const row = rows[Math.floor((y - grid.list.y + kit.scrollPos(SONG_LIST)) / kit.size.line)];
     return row && !row.run ? row.at : -1;
-}
-
-/** Draw the strip that SONG is when folded away; true when its arrow is pressed. */
-export function drawSongShut(rect: DithrRect, disabled: boolean): boolean {
-    const top = rect.y + ((kit.size.title - kit.size.ctrl) >> 1);
-
-    kit.fill(rect, kit.theme.panel);
-    return kit.button('musUnfold', { x: rect.x, y: top, w: SIDE_SHUT_W, h: kit.size.ctrl }, '', {
-        icon: UNFOLD_ICON,
-        name: 'The song',
-        disabled,
-    }).pressed;
 }
 
 // ─── The bar over the board ──────────────────────────────────────────────────

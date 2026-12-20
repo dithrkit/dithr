@@ -4109,10 +4109,10 @@ static void test_screen_follows_window(void)
 
     // A larger window with no room for 2x: the smallest screen, scaled by the
     // fraction that fills the window, its pixel edges smoothed
-    prv_resize_window(host, 1200, 700);
+    prv_resize_window(host, 1250, 625);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale(), resizes].join()"),
-                      "960,560,1.25,1");
-    DTR_ASSERT_EQ_INT((int)editor->graphics->width, 960);
+                      "1000,500,1.25,1");
+    DTR_ASSERT_EQ_INT((int)editor->graphics->width, 1000);
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, NULL, NULL, &fill));
     DTR_ASSERT_EQ_INT((int)fill, (int)SDL_LOGICAL_PRESENTATION_LETTERBOX);
     DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
@@ -4122,28 +4122,41 @@ static void test_screen_follows_window(void)
         prv_js(editor, "[sys.width(), sys.height(), settings.scaleText(dev.uiScale())].join()"),
         "968,500,1.41x");
     // One pixel short of 2x is not 2x: it is not shown as 2x, nor offered
-    prv_resize_window(host, 1919, 1000);
+    prv_resize_window(host, 1919, 999);
     DTR_ASSERT_EQ_STR(prv_js(editor,
                              "[sys.width(), sys.height(), settings.scaleText(dev.uiScale()),"
                              " settings.scalesUpTo(settings.largestFit()).join(' ')].join()"),
-                      "960,500,1.999x,1 1.25 1.5 1.75");
-    prv_resize_window(host, 1200, 700);
+                      "960,500,1.998x,1 1.25 1.5 1.75");
+    // Too narrow alone, the screen is narrower at 2x, down to 640; then its pixels shrink
+    prv_resize_window(host, 1919, 1000);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[sys.width(), sys.height(), dev.uiScale(),"
+                             " settings.scalesUpTo(settings.largestFit()).join(' ')].join()"),
+                      "959,500,2,1 1.25 1.5 1.75 2");
+    prv_resize_window(host, 1280, 1370);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "640,685,2");
+    prv_resize_window(host, 960, 1010);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "640,673,1.5");
+    (void)prv_js(editor, "resizes = 0");
+    prv_resize_window(host, 1250, 625);
 
     // At a scale chosen, a larger window gives the editor more pixels
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(1)"), "1.25");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
-                      "1200,700,1");
+                      "1250,625,1");
     DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, NULL, NULL, &fill));
     DTR_ASSERT_EQ_INT((int)fill, (int)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
     DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
     DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_NEAREST);
 
-    // A scale the window cannot fit at 960x500 gives way to the fraction that fits
+    // A scale the window cannot fit at 640x500 gives way to the fraction that fits
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(2)"), "1");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
-                      "960,560,1.25");
+                      "1000,500,1.25");
     // With room for it: fewer, larger editor pixels
     (void)prv_js(editor, "resizes = 0");
     prv_resize_window(host, 2000, 1100);
@@ -4201,7 +4214,7 @@ static void test_screen_follows_window(void)
         dtr_host_event(host, &evt);
         prv_host_frames(host, 1);
         DTR_ASSERT(SDL_GetWindowMinimumSize(host->window, &min_w, &min_h));
-        DTR_ASSERT_EQ_INT(min_w, 960);
+        DTR_ASSERT_EQ_INT(min_w, 640);
         DTR_ASSERT_EQ_INT(min_h, 500);
         DTR_ASSERT_NEAR(host->ui_scale_auto, 1.0f, 0.0001f);
         DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1000,2");
@@ -4299,9 +4312,9 @@ static void test_editor_settings(void)
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
                       "0,UI scale: 1x is the largest that fits");
-    // A 1700x1000 window is filled at a fraction, 1.77x: no larger scale fits
-    prv_resize_window(host, 1700, 1000);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height()].join()"), "960,564");
+    // A 1700x885 window is filled at a fraction, 1.77x: no larger scale fits
+    prv_resize_window(host, 1700, 885);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height()].join()"), "960,500");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
                       "0,UI scale: 1.77x is the largest that fits");
@@ -4311,7 +4324,7 @@ static void test_editor_settings(void)
                       "1.75,UI scale: 1.75x");
     DTR_ASSERT(strstr(prv_settings_file(), "\"uiScale\": 1.75") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
-                      "971,571,1.75");
+                      "971,505,1.75");
     prv_host_ctrl(host, SDL_SCANCODE_EQUALS, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.uiScaleSetting(), st.msg].join()"),
                       "1.75,UI scale: 1.75x is the largest that fits");
@@ -7686,7 +7699,7 @@ static void test_map_panes_and_room(void)
     DTR_ASSERT(view[2] > wide + 100);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapSideShut, areas.mapList, areas.mapLayerList].join()"),
                       "true,,");
-    prv_click_button(con, "mapUnfold");
+    prv_click_button(con, "unfold:left");
     prv_frames(con, 2);
     prv_area(con, "mapView", view);
     DTR_ASSERT_EQ_INT(view[2], wide);
@@ -9433,7 +9446,7 @@ static void test_search_pane(void)
     prv_type(con, "z");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0][0]"), "z");
     // The arrow on the strip brings it back, and the one at its head folds it
-    prv_click_button(con, "files:pane:unfold");
+    prv_click_button(con, "unfold:left");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sideShut, st.sideTab].join()"), "false,1");
     prv_click_button(con, "files:pane:fold");
@@ -13070,7 +13083,7 @@ static void test_music_small(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.musSongShut, musLayout.musShell().songPane.w].join()"),
                       "true,0");
-    prv_click_button(con, "musUnfold");
+    prv_click_button(con, "unfold:left");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musSongShut"), "false");
 
@@ -14949,7 +14962,7 @@ static void test_api_help(void)
     prv_api_caret(con, 2, 5);
     DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.circ:-1");
     // Back, it is at what the caret is on now
-    prv_click_button(con, "api:unfold");
+    prv_click_button(con, "unfold:right");
     prv_frames(con, 10);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.apiShut, apiShown().place].join()"), "false,key.UP");
 
@@ -16128,6 +16141,193 @@ static void test_font_shown(void)
     DTR_PASS();
 }
 
+/*
+ * A screen less than 800 wide has one column of panes beside what is worked
+ * on: the other is a strip, and opening it folds the first. The columns of a
+ * wide screen stay as they were left.
+ */
+static void test_narrow_folds_a_column(void)
+{
+    static const char *const open[] = {"left", "right", "left", "right", "right", "right"};
+    dtr_console_t           *con    = prv_open_fonts();
+    const char              *folded = "[0, 1, 2, 3, 4, 5].map((tab) => ['left', 'right']"
+                                      ".filter((side) => !fold.isShut(tab, side)).join('+')).join()";
+    char                     code[256];
+
+    prv_give_map(con);
+    DTR_ASSERT_EQ_STR(prv_js(con, folded),
+                      "left+right,left+right,left+right,left+right,left+right,left+right");
+    DTR_ASSERT(dtr_console_resize(con, 800, 500));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fold.isNarrow()"), "false");
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,left,right,right,right");
+
+    for (int tab = 0; tab < 6; ++tab) {
+        const char *other = strcmp(open[tab], "left") == 0 ? "right" : "left";
+
+        // The strip opens its column in place of the one that is open, which can go too
+        snprintf(code, sizeof(code), "tab:%d", tab);
+        prv_press(con, code);
+        snprintf(code, sizeof(code), "unfold:%s", other);
+        prv_press(con, code);
+        snprintf(code,
+                 sizeof(code),
+                 "['left', 'right'].filter((side) => !fold.isShut(%d, side)).join()",
+                 tab);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), other);
+        snprintf(code, sizeof(code), "unfold:%s", open[tab]);
+        prv_press(con, code);
+        snprintf(code,
+                 sizeof(code),
+                 "['left', 'right'].filter((side) => !fold.isShut(%d, side)).join()",
+                 tab);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), open[tab]);
+    }
+    (void)prv_js(con, "Object.keys(areas).forEach((id) => delete areas[id]); 0");
+    prv_frames(con, 1);
+    prv_press(con, "tab:2");
+    // Every control of the tab is on the screen, with the one that folds a column
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "Object.entries(areas).filter(([, a]) => a.w > 0 && (a.x < 0"
+                             " || a.x + a.w > 640 || a.y + a.h > 500)).map(([id]) => id).join()"),
+                      "");
+    prv_press(con, "sprPalette:fold");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(2, 'left'), fold.isShut(2, 'right')].join()"),
+                      "true,true");
+    // The swatches are nowhere then: not in the corner of the screen either
+    DTR_ASSERT_EQ_STR(prv_js(con, "[areas.sprPal.w, areas.sprPal.h].join()"), "0,0");
+
+    // A wide screen has the columns as they were left on one, and a narrow one its own
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, folded),
+                      "left+right,left+right,left+right,left+right,left+right,left+right");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sideShut, st.apiShut, st.mapSideShut, st.musSongShut].join()"),
+        "false,false,false,false");
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,,right,right,right");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// What is folded by hand on a wide screen is not opened by a narrow one
+static void test_narrow_keeps_what_was_folded(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "st.sideShut = true; 0");
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(0, 'left'), fold.isShut(0, 'right')].join()"),
+                      "true,false");
+    (void)prv_js(con, "st.apiShut = true; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(0, 'left'), fold.isShut(0, 'right')].join()"),
+                      "true,true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The keys that go to a column that is folded open it, and what was chosen meanwhile shows
+static void test_narrow_keys_open_a_column(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    // On the code tab the search opens over the API's help, and takes the keys from its field
+    prv_press(con, "tab:0");
+    prv_press(con, "unfold:right");
+    prv_press(con, "api:search");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "api:search");
+    prv_press(con, "unfold:left");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
+    prv_ctrl(con, SDL_SCANCODE_B);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(0, 'left'), fold.isShut(0, 'right')].join()"),
+                      "true,true");
+    prv_press(con, "unfold:right");
+    prv_ctrl(con, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(0, 'left'), st.sideTab, uikit.focus()].join()"),
+                      "false,1,search:text");
+
+    // F2 names the font, the sound and the pattern, whose fields are in one of the two
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(1, 'left'), uikit.typing()].join()"), "false,true");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_press(con, "unfold:left");
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(4, 'right'), uikit.typing()].join()"),
+                      "false,true");
+    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_press(con, "unfold:left");
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(5, 'right'), uikit.typing()].join()"),
+                      "false,true");
+
+    // A sprite and a colour chosen while their panes are away are scrolled to when they open
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    (void)prv_js(con, "st.sprSel = gfx.sheetW() / 8 * (gfx.sheetH() / 8) - 1; st.stripZoom = 8; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprScrollY"), "0");
+    prv_press(con, "unfold:right");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprScrollY > 0 && st.sprScrollX > 0"), "true");
+    (void)prv_js(con, "st.sprSwatch = 3; st.sprCol = 31; st.panelOpen = true; st.panelH = 250; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalScrollY"), "0");
+    prv_press(con, "unfold:left");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprPalScrollY > 0"), "true");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
+// The help tour of a narrow screen goes to the strips, and the list of keys has two columns
+static void test_narrow_help(void)
+{
+    static const char *const titles[] = {
+        "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL,API HELP",
+        "FONTS,FONT,TOOLS,CANVAS,LETTERS,LETTER,TRY IT,IN YOUR GAME",
+        "PALETTE,TOOLS,CANVAS,SHEET,SPRITE,ANIMATION,PREVIEW",
+        "MAPS,LAYERS,TOOLS,MAP VIEW,MINIMAP,SHEET,TILE",
+        "SOUNDS,KEYS,TOOLS,NOTES,PITCHES,VOLUMES,BRUSH,SOUND",
+        "SONG,PLAY,CHANNELS,SOUNDS,PATTERN",
+    };
+    static const char *const away[] = {
+        "API HELP", "FONTS,FONT", "SHEET,SPRITE", "MAPS,LAYERS", "SOUNDS,KEYS", "SONG"};
+    dtr_console_t *con = prv_open_fonts();
+    char           code[64];
+
+    prv_give_map(con);
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    for (int tab = 0; tab < 6; ++tab) {
+        snprintf(code, sizeof(code), "tab:%d", tab);
+        prv_press(con, code);
+        prv_tap(con, SDL_SCANCODE_F1);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_tour_walk(con), titles[tab]);
+        DTR_ASSERT_EQ_STR(
+            prv_js(con,
+                   "tourShown().steps.filter((one) => one.rect.w === 14 && "
+                   "one.text.includes('folded away')).map((one) => one.title).join()"),
+            away[tab]);
+        prv_tap(con, SDL_SCANCODE_ESCAPE);
+        prv_frames(con, 1);
+    }
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -16319,6 +16519,10 @@ int main(void)
     DTR_RUN_TEST(test_code_under_an_asset_asks_once);
     DTR_RUN_TEST(test_play_keeps_the_pop_up);
     DTR_RUN_TEST(test_code_caches_follow_edits);
+    DTR_RUN_TEST(test_narrow_folds_a_column);
+    DTR_RUN_TEST(test_narrow_keeps_what_was_folded);
+    DTR_RUN_TEST(test_narrow_keys_open_a_column);
+    DTR_RUN_TEST(test_narrow_help);
     DTR_RUN_TEST(test_perf_report);
 
     SDL_Quit();

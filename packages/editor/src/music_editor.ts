@@ -8,11 +8,12 @@
 
 import { stepButtons, twoButtons, dropButtons } from './buttons.js';
 import { command } from './commands.js';
-import { CW, FG, FOOTBG, FOOTFG, TAB_SFX, UI_PANEL, textMid } from './config.js';
+import { TAB_MUSIC, TAB_SFX, UI_PANEL } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
-import { drawStatus, hintOver } from './hint.js';
+import { drawFooterText, hintOver } from './hint.js';
 import { fillRect, inRect } from './layout.js';
-import type { Shell } from './layout.js';
+import { setShut } from './fold.js';
+import { drawFolded } from './fold_pane.js';
 import {
     editSong,
     musNames,
@@ -31,7 +32,6 @@ import {
     drawMusHead,
     drawPatternPane,
     drawSongPane,
-    drawSongShut,
     holdRows,
     patternAtY,
 } from './music_panes.js';
@@ -280,8 +280,15 @@ function chordKeys(shift: boolean): void {
     else if (key.btnr(key.DOWN)) choosePattern(st.musSel + 8);
 }
 
+/** Give the pattern's name the keys, from the next frame on, or say that PATTERN has no room. */
+function namePattern(): void {
+    setShut(TAB_MUSIC, 'right', false);
+    if (musShell().patternPane.h > 0) kit.setFocus(MUS_NAME_FIELD, true);
+    else status('No room for PATTERN: make the panel lower');
+}
+
 /** The keys alone, or with Shift. */
-function plainKeys(shift: boolean, shell: Shell): void {
+function plainKeys(shift: boolean): void {
     if (key.btnp(key.SPACE)) {
         if (shift) playRound();
         else if (st.musPlaying) stopMusic();
@@ -289,8 +296,7 @@ function plainKeys(shift: boolean, shell: Shell): void {
         return;
     }
     if (key.btnp(key.F2)) {
-        if (shell.patternPane.h > 0) kit.setFocus(MUS_NAME_FIELD, true);
-        else status('No room for PATTERN: make the panel lower');
+        namePattern();
         return;
     }
     if (key.btnr(key.UP)) choosePattern(st.musSel - 1);
@@ -415,7 +421,7 @@ export function updateMusicEditor(): void {
     if (command('redo') && !fill) step(redoSong);
 
     const { lanes } = musBoard(shell.board);
-    if (!st.musSongShut) {
+    if (shell.songPane.w > 0) {
         hintOver(songGrid(shell.songPane).cells, 'Drag down: fill  Alt+click: pick up');
     }
     for (const lane of lanes) hintOver(lane, 'Alt+click: pick the sound up');
@@ -434,9 +440,9 @@ export function updateMusicEditor(): void {
         revertSong();
     } else if (!fill) {
         if (modKey()) chordKeys(shift);
-        else if (!alt) plainKeys(shift, shell);
+        else if (!alt) plainKeys(shift);
     }
-    if (!st.musSongShut) cellPresses(shell.songPane, alt);
+    if (shell.songPane.w > 0) cellPresses(shell.songPane, alt);
     lanePresses(lanes, alt);
 }
 
@@ -444,7 +450,6 @@ export function updateMusicEditor(): void {
 
 /** The status bar: the pattern, the channel and its sound, what the buttons do. */
 function drawFooter(footer: DithrRect): void {
-    const textY = textMid(footer.y, footer.h);
     const sound = cellSound();
     const text = [
         shortText(st.musSel, musNames[st.musSel]),
@@ -452,16 +457,8 @@ function drawFooter(footer: DithrRect): void {
         sound < 0 ? 'no sound' : shortText(sound, sfxNames[sound]),
     ].join(' · ');
 
-    fillRect(footer, FOOTBG);
-    kit.print(text, footer.x + CW, textY, FG);
-    kit.print(
-        `Left puts ${shortText(st.sfxSel, sfxNames[st.sfxSel])} · Right clears`,
-        footer.x + kit.textW(text) + 3 * CW,
-        textY,
-        FOOTFG,
-    );
-    // The status message, or the hint, at the right
-    drawStatus(footer);
+    const puts = shortText(st.sfxSel, sfxNames[st.sfxSel]);
+    drawFooterText(footer, text, `Left puts ${puts} · Right clears`);
 }
 
 /** Draw SOUNDS, with the button that opens the one chosen on the SFX tab. */
@@ -469,6 +466,8 @@ function drawSoundsPane(rect: DithrRect, covered: boolean): void {
     const high = kit.size.ctrl;
     const sounds = drawSounds('musSounds', rect, {
         list: 'musSoundList',
+        tab: TAB_MUSIC,
+        side: 'right',
         hear: true,
         foot: high + kit.size.gap,
         disabled: covered,
@@ -497,19 +496,19 @@ function drawSoundsPane(rect: DithrRect, covered: boolean): void {
 export function drawMusicEditor(covered: boolean): void {
     const shell = musShell();
     const board = musBoard(shell.board);
-    const shut = st.musSongShut;
 
     fillRect(shell.board, UI_PANEL);
     drawLanes(board);
 
     // The panes; what they ask for is done after the drawing
-    const song = shut ? {} : drawSongPane(shell.songPane, covered);
-    const unfold = shut && drawSongShut(shell.songShut, covered);
+    const song = shell.songPane.w > 0 ? drawSongPane(shell.songPane, covered) : {};
+    drawFolded(shell.leftShut, { tab: TAB_MUSIC, side: 'left' }, { disabled: covered });
+    drawFolded(shell.rightShut, { tab: TAB_MUSIC, side: 'right' }, { disabled: covered });
     const head = drawMusHead(shell.head, covered);
     const lane = drawLaneHeads(board.heads, covered);
     const pattern = shell.patternPane.h > 0 ? drawPatternPane(shell.patternPane, covered) : {};
     drawFooter(shell.footer);
-    drawSoundsPane(shell.soundsPane, covered);
+    if (shell.soundsPane.h > 0) drawSoundsPane(shell.soundsPane, covered);
 
     // Of the pattern shown: before another is chosen
     doPattern(pattern);
@@ -522,7 +521,5 @@ export function drawMusicEditor(covered: boolean): void {
     if (head.follow !== undefined) st.musFollow = head.follow;
     if (head.choose !== undefined) choosePattern(head.choose);
     if (song.choose !== undefined) choosePattern(song.choose);
-    if (song.opened && shell.patternPane.h > 0) kit.setFocus(MUS_NAME_FIELD, true);
-    if (song.fold) st.musSongShut = true;
-    if (unfold) st.musSongShut = false;
+    if (song.opened) namePattern();
 }

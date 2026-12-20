@@ -7,21 +7,13 @@
 
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
-import {
-    CW,
-    FG,
-    FOOTBG,
-    FOOTFG,
-    MAP_ZOOM_MAX,
-    TAB_SPRITES,
-    UI_BLUE,
-    UI_DARK_GREY,
-    textMid,
-} from './config.js';
+import { FOOTBG, MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES, UI_BLUE, UI_DARK_GREY } from './config.js';
 import { fileThere, readText, writeWith } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
-import { drawStatus, hint, hintOver } from './hint.js';
+import { drawFooterText, drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
+import { foldKey } from './fold.js';
+import { drawFolded } from './fold_pane.js';
 import type { Shell } from './layout.js';
 import { currentLevelFile, setLevelFile, startOfShown } from './levels.js';
 import { pushAsset } from './live.js';
@@ -73,7 +65,6 @@ import {
 } from './map_objects.js';
 import {
     drawLayersPane,
-    drawMapSideShut,
     drawMapsPane,
     drawObjectPane,
     drawTilePane,
@@ -257,6 +248,9 @@ const NO_PRESS: DithrUiPress = {
 function stripScroll(): StripScroll {
     return { x: st.mapPickScrollX, y: st.mapPickScrollY };
 }
+
+/** Which columns were folded in the last update; '' before the first. */
+let folds = '';
 
 /** Scroll the sheet of a layout to show the tile or stamp chosen. */
 function showChosen(shell: Shell): void {
@@ -711,7 +705,6 @@ function doMaps(ask: MapsAsk): void {
     else if (ask === 'rename') {
         askName('RENAME MAP', map.current(), MAP_NAME_MAX, renameMap);
     } else if (ask === 'duplicate') duplicateMap();
-    else if (ask === 'fold') st.mapSideShut = true;
     else if (ask === 'delete') {
         askSure(
             `Delete the map ${map.current()} and its file ${currentLevelFile() ?? ''}? ` +
@@ -729,10 +722,6 @@ function askLayerName(): void {
 
 /** Do what a press on LAYERS asked for. */
 function doLayers(ask: LayersAsk): void {
-    if (ask.kind === 'fold') {
-        st.mapSideShut = true;
-        return;
-    }
     if (ask.kind === 'show' || ask.kind === 'hide') {
         showLayer(ask.at, ask.kind === 'show');
         return;
@@ -866,6 +855,11 @@ export function updateMapEditor() {
     }
     const shell = mapShell();
     const { view, minimap, zoomBox } = shell;
+
+    // A sheet that was folded away did not follow what was chosen
+    const now = foldKey(TAB_MAP);
+    if (folds && folds !== now) showChosen(shell);
+    folds = now;
 
     // ── Hints: what the pointer can do where it is ──
     hintOver(
@@ -1301,7 +1295,6 @@ function buttonsText(): string {
 
 /** The status bar: the map, the layer, the tool, the tile pointed at; what the buttons do. */
 function drawFooter(footer: DithrRect): void {
-    const textY = textMid(footer.y, footer.h);
     const name = (text: string) => kit.cutText(text, 20 * kit.charW());
     const parts = [
         name(map.current()),
@@ -1312,11 +1305,7 @@ function drawFooter(footer: DithrRect): void {
     if (where) parts.push(where);
     const text = parts.join(' · ');
 
-    fillRect(footer, FOOTBG);
-    kit.print(text, footer.x + CW, textY, FG);
-    kit.print(buttonsText(), footer.x + kit.textW(text) + 3 * CW, textY, FOOTFG);
-    // The status message, or the hint, at the right
-    drawStatus(footer);
+    drawFooterText(footer, text, buttonsText());
 }
 
 /** Draw the tab of a project that has no map, or none that could be loaded. */
@@ -1362,7 +1351,7 @@ export function drawMapEditor(covered: boolean): void {
         return;
     }
     const shell = mapShell();
-    const { mapsPane, layersPane, tilePane, sideShut } = shell;
+    const { mapsPane, layersPane, sheetPane, tilePane, leftShut, rightShut } = shell;
 
     // ── The view first: the zoom and the minimap lie over it ──
     ensureLayerVis(count);
@@ -1373,16 +1362,13 @@ export function drawMapEditor(covered: boolean): void {
     // ── The panes; what they ask for is done after the drawing ──
     let mapsAsk: MapsAsk | null = null;
     let layersAsk: LayersAsk | null = null;
-    let unfold = false;
-    if (st.mapSideShut) {
-        unfold = drawMapSideShut(sideShut, covered);
-    } else {
-        if (mapsPane.h > 0) mapsAsk = drawMapsPane(mapsPane, covered);
-        layersAsk = drawLayersPane(layersPane, mapsPane.h <= 0, covered);
-    }
+    drawFolded(leftShut, { tab: TAB_MAP, side: 'left' }, { disabled: covered });
+    drawFolded(rightShut, { tab: TAB_MAP, side: 'right' }, { disabled: covered });
+    if (mapsPane.h > 0) mapsAsk = drawMapsPane(mapsPane, covered);
+    if (layersPane.h > 0) layersAsk = drawLayersPane(layersPane, mapsPane.h <= 0, covered);
     const tools = MAP_TOOLS.map((item, at) => ({ ...item, on: at === st.mapTool }));
     const railAsk = drawRail('mapTools', shell.rail, tools, railSwitches(), covered);
-    drawSheetPane('mapSheet', shell, covered);
+    if (sheetPane.h > 0) drawSheetPane('mapSheet', shell, TAB_MAP, covered);
     let tileAsk: TileAsk = {};
     let objectAsk: ObjectAsk = {};
     if (tilePane.h > 0) {
@@ -1398,7 +1384,6 @@ export function drawMapEditor(covered: boolean): void {
     if (!covered && !kit.blocked() && !kit.overlayOpen()) drawStripHover(shell, scroll);
 
     if (zoom !== null) zoomMiddle(zoom);
-    if (unfold) st.mapSideShut = false;
     if (railAsk !== null) pressRail(railAsk);
     if (tileAsk.size) chooseSize(tileAsk.size.w, tileAsk.size.h);
     if (tileAsk.again) setBrush(tileAsk.right ?? false, tileAsk.again);

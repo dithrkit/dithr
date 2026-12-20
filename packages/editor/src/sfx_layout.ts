@@ -5,14 +5,16 @@
 // panes; each pane draws its own title. What is on the board, a column for
 // each note, is placed by sfxBoard.
 //
-// The screen is never smaller than 960 by 500, but the panel can be dragged
-// up over most of it. What has no room then is left out: KEYS, SOUND, and on
+// On a narrow screen one of the side columns is folded away to a strip
+// (fold.ts). The screen is never less than 500 high, but the panel can be
+// dragged up over most of it. What has no room then is left out: KEYS, SOUND, and on
 // the board the volumes, then the pitches.
 
-import { TAB_H } from './config.js';
+import { TAB_H, TAB_SFX } from './config.js';
+import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
-import { GAP } from './pane_layout.js';
+import { GAP, sideNodes } from './pane_layout.js';
 import { railW } from './rail.js';
 import { NUM_NOTES } from './sfx_notes.js';
 import * as kit from './uikit/index.js';
@@ -49,7 +51,7 @@ const HEAD_H = 18;
 /**
  * The SFX tab's rects: the panes `soundsPane`, `keysPane`, `brushPane` and
  * `soundPane`, the `rail`, the `head` and the `board`. A pane with no room
- * has no height.
+ * has no height, and a side folded away is the strip `leftShut` or `rightShut`.
  */
 export function sfxShell(): Shell {
     const room = bodyRect().h - 2 * GAP;
@@ -57,7 +59,7 @@ export function sfxShell(): Shell {
     const noSound = room - GAP - BRUSH_H < MIN_SOUND_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
 
-    return screenLayout(`sfx:${noKeys}:${noSound}:${rail}`, () => ({
+    return screenLayout(`sfx:${foldKey(TAB_SFX)}:${noKeys}:${noSound}:${rail}`, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -68,7 +70,7 @@ export function sfxShell(): Shell {
                 pad: GAP,
                 gap: GAP,
                 children: [
-                    {
+                    ...sideNodes(TAB_SFX, 'left', {
                         dir: 'col',
                         w: SIDE_W,
                         gap: GAP,
@@ -76,7 +78,7 @@ export function sfxShell(): Shell {
                             { id: 'soundsPane', basis: 0, grow: 1 },
                             { id: 'keysPane', h: KEYS_H, hidden: noKeys },
                         ],
-                    },
+                    }),
                     { id: 'rail', w: rail },
                     {
                         dir: 'col',
@@ -87,7 +89,7 @@ export function sfxShell(): Shell {
                             { id: 'board', basis: 0, grow: 1 },
                         ],
                     },
-                    {
+                    ...sideNodes(TAB_SFX, 'right', {
                         dir: 'col',
                         w: RIGHT_W,
                         gap: GAP,
@@ -97,7 +99,7 @@ export function sfxShell(): Shell {
                                 : { id: 'brushPane', h: BRUSH_H },
                             { id: 'soundPane', basis: 0, grow: 1, hidden: noSound },
                         ],
-                    },
+                    }),
                 ],
             },
             footNode(),
