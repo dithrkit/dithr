@@ -17,7 +17,7 @@ import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { railW } from './rail.js';
-import { SHEET_PANE_W, sheetNode, sheetPaneKey } from './sheet_strip.js';
+import { sheetNode, sheetPaneKey, sheetPaneW } from './sheet_strip.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -152,7 +152,7 @@ function shellWith(mini: { w: number; h: number }): Shell {
                     },
                     ...sideNodes(TAB_MAP, 'right', {
                         dir: 'col',
-                        w: SHEET_PANE_W,
+                        w: sheetPaneW(),
                         gap: GAP,
                         children: [
                             paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),
