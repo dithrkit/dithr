@@ -736,20 +736,38 @@ static size_t prv_tile_chars(int32_t tile)
     return chars;
 }
 
-static size_t prv_write_tile(char *out, int32_t tile)
+/** Text as it is written: what does not fit is left out, and said */
+typedef struct prv_text_out {
+    char  *text;
+    size_t size;
+    size_t used;
+    bool   full;
+} prv_text_out_t;
+
+static void prv_put(prv_text_out_t *out, const char *text, size_t len)
 {
-    uint32_t rest  = tile < 0 ? 0u - (uint32_t)tile : (uint32_t)tile;
-    size_t   chars = prv_tile_chars(tile) - 1;
-    size_t   at    = chars;
+    if (len > out->size - out->used) {
+        out->full = true;
+        return;
+    }
+    SDL_memcpy(out->text + out->used, text, len);
+    out->used += len;
+}
+
+static void prv_write_tile(prv_text_out_t *out, int32_t tile)
+{
+    uint32_t rest = tile < 0 ? 0u - (uint32_t)tile : (uint32_t)tile;
+    char     digits[11]; // of -2147483648
+    size_t   at = sizeof(digits);
 
     do {
-        out[--at] = (char)('0' + (char)(rest % 10));
+        digits[--at] = (char)('0' + (char)(rest % 10));
         rest /= 10;
     } while (rest > 0);
     if (tile < 0) {
-        out[0] = '-';
+        digits[--at] = '-';
     }
-    return chars;
+    prv_put(out, digits + at, sizeof(digits) - at);
 }
 
 /**
@@ -767,14 +785,15 @@ static int32_t prv_indent_at(const char *text, size_t pos)
 }
 
 // Start a line, unless the text has only one
-static size_t prv_write_line(char *out, int32_t indent)
+static void prv_write_line(prv_text_out_t *out, int32_t indent)
 {
     if (indent < 0) {
-        return 0;
+        return;
     }
-    out[0] = '\n';
-    SDL_memset(out + 1, ' ', (size_t)indent);
-    return (size_t)indent + 1;
+    prv_put(out, "\n", 1);
+    for (int32_t idx = 0; idx < indent; ++idx) {
+        prv_put(out, " ", 1);
+    }
 }
 
 // The most characters prv_write_tiles can write
@@ -793,71 +812,68 @@ static size_t prv_tiles_chars(const dtr_map_layer_t *layer, int32_t indent)
 }
 
 // Write a layer's tiles as a list: a line for each row of the map, at the document's indentation
-static size_t prv_write_tiles(char *out, const dtr_map_layer_t *layer, int32_t indent)
+static void prv_write_tiles(prv_text_out_t *out, const dtr_map_layer_t *layer, int32_t indent)
 {
     size_t count = (size_t)layer->width * (size_t)layer->height;
-    size_t used  = 0;
 
-    out[used++] = '[';
+    prv_put(out, "[", 1);
     for (size_t idx = 0; idx < count; ++idx) {
         if (idx > 0) {
-            out[used++] = ',';
+            prv_put(out, ",", 1);
         }
         if (idx % (size_t)layer->width == 0) {
-            used += prv_write_line(out + used, indent < 0 ? indent : indent + PRV_INDENT);
+            prv_write_line(out, indent < 0 ? indent : indent + PRV_INDENT);
         }
-        used += prv_write_tile(out + used, layer->tiles[idx]);
+        prv_write_tile(out, layer->tiles[idx]);
     }
-    used += prv_write_line(out + used, indent);
-    out[used++] = ']';
-    return used;
+    prv_write_line(out, indent);
+    prv_put(out, "]", 1);
 }
 
 char *dtr_map_json_write(const char *doc, size_t len, const dtr_map_level_t *level, size_t *out_len)
 {
-    prv_scan_t scan;
-    char      *out;
-    size_t     size;
-    size_t     used;
-    size_t     from;
+    prv_scan_t     scan;
+    prv_text_out_t out;
+    size_t         from;
 
     if (doc == NULL || level == NULL || out_len == NULL) {
         return NULL;
     }
     *out_len = 0;
-    size     = len + 2;
+    SDL_zero(out);
+    out.size = len + 2;
     prv_scan_begin(&scan, doc, len);
     while (prv_next_data(&scan)) {
         if (scan.layer >= level->layer_count || level->layers[scan.layer].tiles == NULL) {
             return NULL; // not the document of this level
         }
-        size += prv_tiles_chars(&level->layers[scan.layer], prv_indent_at(doc, scan.pos));
+        out.size += prv_tiles_chars(&level->layers[scan.layer], prv_indent_at(doc, scan.pos));
     }
-    out = DTR_MALLOC(size);
-    if (out == NULL) {
+    out.text = DTR_MALLOC(out.size);
+    if (out.text == NULL) {
         return NULL;
     }
 
-    used = 0;
     from = 0;
     prv_scan_begin(&scan, doc, len);
     while (prv_next_data(&scan)) {
-        SDL_memcpy(out + used, doc + from, scan.pos - from);
-        used += scan.pos - from;
-        used +=
-            prv_write_tiles(out + used, &level->layers[scan.layer], prv_indent_at(doc, scan.pos));
+        prv_put(&out, doc + from, scan.pos - from);
+        prv_write_tiles(&out, &level->layers[scan.layer], prv_indent_at(doc, scan.pos));
         // Past the stand-in, the layer's index
         while (scan.pos < len && doc[scan.pos] >= '0' && doc[scan.pos] <= '9') {
             ++scan.pos;
         }
         from = scan.pos;
     }
-    SDL_memcpy(out + used, doc + from, len - from);
-    used += len - from;
+    prv_put(&out, doc + from, len - from);
     if (prv_indent_at(doc, len) >= 0) {
-        out[used++] = '\n';
+        prv_put(&out, "\n", 1);
     }
-    out[used] = '\0';
-    *out_len  = used;
-    return out;
+    prv_put(&out, "", 1); // its end
+    if (out.full) {
+        DTR_FREE(out.text);
+        return NULL;
+    }
+    *out_len = out.used - 1;
+    return out.text;
 }
