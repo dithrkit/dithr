@@ -146,29 +146,32 @@ int32_t dtr_host_fit_expand(int32_t  out_w,
     int32_t need_h;
     int32_t long_side;
     int32_t short_side;
+    int32_t fit;
+    int32_t grown; // the scale the screen is sized at
 
     long_side  = SDL_max(SDL_max(base_w, base_h), 1);
     short_side = SDL_max(SDL_min(base_w, base_h), 1);
     // The cart's longer side along the window's: a portrait phone gets a portrait screen
     need_w = (out_w >= out_h) ? long_side : short_side;
     need_h = (out_w >= out_h) ? short_side : long_side;
+    fit    = SDL_min(SDL_max(out_w, 0) / need_w, SDL_max(out_h, 0) / need_h);
     if (scale <= 0) {
-        scale = SDL_min(SDL_max(out_w, 0) / need_w, SDL_max(out_h, 0) / need_h);
+        scale = fit;
     }
     if (scale < 1) {
         *width  = need_w;
         *height = need_h;
         return 0;
     }
-    for (;;) {
-        *width  = SDL_max(need_w, SDL_min(out_w / scale, need_w * DTR_HOST_EXPAND_MAX));
-        *height = SDL_max(need_h, SDL_min(out_h / scale, need_h * DTR_HOST_EXPAND_MAX));
+    // At less than the scale that fits, the same screen is shown smaller: not one that sees more
+    for (grown = SDL_max(scale, fit);; ++grown) {
+        *width  = SDL_max(need_w, SDL_min(out_w / grown, need_w * DTR_HOST_EXPAND_MAX));
+        *height = SDL_max(need_h, SDL_min(out_h / grown, need_h * DTR_HOST_EXPAND_MAX));
         // Larger game pixels until the screen fits in one texture
         if (max_size <= 0 || (*width <= max_size && *height <= max_size) ||
             (*width == need_w && *height == need_h)) {
-            return scale;
+            return (scale < fit) ? scale : grown;
         }
-        ++scale;
     }
 }
 

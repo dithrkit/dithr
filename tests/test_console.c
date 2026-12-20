@@ -2715,6 +2715,62 @@ static void SDLCALL prv_watch_log(void           *userdata,
     }
 }
 
+static char s_log_seen[4096];
+
+static void SDLCALL prv_keep_log(void           *userdata,
+                                 int             category,
+                                 SDL_LogPriority prio,
+                                 const char     *msg)
+{
+    (void)userdata;
+    (void)category;
+    (void)prio;
+    SDL_strlcat(s_log_seen, msg, sizeof(s_log_seen));
+    SDL_strlcat(s_log_seen, "\n", sizeof(s_log_seen));
+}
+
+// A sheet, flags or fonts that cannot be used are said: the game would only look wrong
+static void test_console_names_bad_assets(void)
+{
+    static const struct {
+        const char *cart;
+        const char *said;
+    } CASES[] = {
+        {"{\"sprites\":{\"flags\":\"bad.hex\"}}", "Rejected bad.hex: expected 4 hex digits"},
+        {"{\"sprites\":{\"flags\":\"gone.hex\"}}", "Cannot read gone.hex"},
+        {"{\"sprites\":{\"sheet\":\"bad.hex\"}}", "Rejected bad.hex: expected 2 hex digits"},
+        {"{\"sprites\":{\"sheet\":\"gone.hex\"}}", "Cannot read gone.hex"},
+        {"{\"sprites\":{\"sheet\":\"bad.png\"}}", "Rejected bad.png"},
+        {"{\"fonts\":\"talk.json\"}", "fonts: expected a list"},
+    };
+    static const char     BAD[] = "0001\n<<<<<<< mine\n0002\n";
+    SDL_LogOutputFunction old_fn;
+    void                 *old_data;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_bad"));
+    DTR_ASSERT(SDL_SaveFile("test_console_bad/bad.hex", BAD, sizeof(BAD) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_bad/bad.png", BAD, sizeof(BAD) - 1));
+    SDL_GetLogOutputFunction(&old_fn, &old_data);
+    for (size_t idx = 0; idx < SDL_arraysize(CASES); ++idx) {
+        dtr_console_t *con;
+
+        DTR_ASSERT(SDL_SaveFile(
+            "test_console_bad/cart.json", CASES[idx].cart, SDL_strlen(CASES[idx].cart)));
+        s_log_seen[0] = '\0';
+        SDL_SetLogOutputFunction(prv_keep_log, NULL);
+        con = dtr_console_create("test_console_bad/cart.json");
+        SDL_SetLogOutputFunction(old_fn, old_data);
+        DTR_ASSERT_NOT_NULL(con);
+        dtr_console_destroy(con);
+        DTR_ASSERT(SDL_strstr(s_log_seen, CASES[idx].said) != NULL);
+    }
+    (void)SDL_RemovePath("test_console_bad/cart.json");
+    (void)SDL_RemovePath("test_console_bad/bad.hex");
+    (void)SDL_RemovePath("test_console_bad/bad.png");
+    (void)SDL_RemovePath("test_console_bad");
+    DTR_PASS();
+}
+
 // A folder's cart.json is capped like a cart file's entries, not read whatever its size
 static void test_console_refuses_huge_cart_json(void)
 {
@@ -3248,6 +3304,7 @@ int main(void)
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_runs_picture);
     DTR_RUN_TEST(test_console_refuses_cart_files);
+    DTR_RUN_TEST(test_console_names_bad_assets);
     DTR_RUN_TEST(test_console_refuses_huge_cart_json);
     DTR_RUN_TEST(test_console_quit_keeps_unreadable_save);
     DTR_RUN_TEST(test_console_saves_by_origin);

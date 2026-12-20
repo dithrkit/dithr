@@ -192,7 +192,7 @@ if (NOT EMSCRIPTEN)
         # A module in a folder (uikit/index) is bundled under the folder's name,
         # and built again when any file of the folder changes
         foreach (_pair "search_text=SearchText" "mark_text=MarkText" "sprite_frames=SpriteFrames" "sfx_notes=SfxNotes"
-                "waves=Waves" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
+                "waves=Waves" "json_text=JsonText" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
                 "call_args=CallArgs" "api_page=ApiPage"
                 "music_song=MusicSong" "color_math=ColorMath"
                        "uikit/index=Uikit")

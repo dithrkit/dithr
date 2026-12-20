@@ -12,7 +12,7 @@ import { st } from './state.js';
 import { pushAsset } from './live.js';
 import { CW, FG, FOOTBG, FOOTFG, GRIDC, UI_BLACK, UI_PINK, UI_RED, textMid } from './config.js';
 import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
-import { saveEnded } from './save_fail.js';
+import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
 import { screenRect, inRect, fillRect, beginContent, endContent, clipRect } from './layout.js';
 import type { Shell } from './layout.js';
@@ -776,7 +776,7 @@ export function saveSheetToDisk(quiet = false, path = files.sheet): boolean {
         ? writeText(path, sheetText())
         : writeWith(path, () => gfx.exportPNG(path));
     if (path === files.sheet) st.sprDirty = !ok;
-    saveEnded(path, ok);
+    assetSaved(path, ok);
     if (!quiet && ok) status('Sprites saved');
     return ok;
 }
@@ -786,7 +786,7 @@ export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
     if (refuseSave(path)) return false;
     const ok = writeText(path, hexLines(gfx.flagsData(), FLAGS_A_LINE * FLAG_BYTES));
     if (path === files.flags) st.flagsDirty = !ok;
-    saveEnded(path, ok);
+    assetSaved(path, ok);
     if (!quiet && ok) status('Flags saved');
     return ok;
 }

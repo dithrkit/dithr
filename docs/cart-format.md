@@ -560,7 +560,8 @@ with `--source`.
 ## Cart files (`.dithr`)
 
 A cart file is the whole cart in one file, for sharing and running:
-`dithr game.dithr` and `dithr-dev game.dithr` run it as they run a folder.
+`dithr game.dithr` and `dithr-dev game.dithr` run it as they run a project's
+`cart.json`.
 
 - **It is a zip archive** whose entries are compressed with deflate, or stored
   as they are when that is no larger. Its paths are the project folder's, with

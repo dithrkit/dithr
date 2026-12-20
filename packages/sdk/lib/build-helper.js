@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { readCartJson } = require("./cart-files.js");
 
 /**
  * Whether `child` is `parent` or lies inside it.
@@ -48,7 +49,7 @@ function detectBuild(cartDir) {
     const cartPath = path.resolve(root, "cart.json");
     if (!fs.existsSync(cartPath)) return null;
 
-    const cart = JSON.parse(fs.readFileSync(cartPath, "utf-8"));
+    const cart = readCartJson(root);
     const codeEntry = cart.code ?? "dist/main.js";
     if (typeof codeEntry !== "string") {
         throw new Error("cart.json: code must be a string.");

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Migrating from 0.12
+
+Update a project with `npm install --save-dev @dithrkit/sdk@latest`: `npm update`
+stays on 0.12. Most games run unchanged; these are the changes that can need a hand.
+Each is described in full below.
+
+- **Update everyone who works on a project together.** Version 0.12 can't read a
+  `flags.hex` this version saved, nor an `sfx.json` or a `music.json` that uses the
+  numbers above 63 or a wave of your own.
+- **Screens over 640×480** play at 320×180. Give `display.width` and
+  `display.height` in `cart.json` a size up to 640×480, or 480×640.
+- **`gfx.fset(n, mask)`** keeps 16 bits of `mask`. For the old result write
+  `gfx.fset(n, mask & 0xff)`.
+- **`gfx.flagsData()`** gives four hex digits for each sprite, not two.
+- **The editor's tab keys** moved up by one after CODE: FONT is on Ctrl+2,
+  SPRITES on Ctrl+3, and GAME on Ctrl+7.
+
 ### Added
 
 - **16 flags for each sprite**, up from 8: `gfx.fget`, `gfx.fset` and `map.flag`
@@ -44,11 +61,11 @@
   `gfx.font("talk", "bold")` in a style it has. Letters can be up to 32×32 pixels,
   each with a width of its own or all with the same. Text that is measured,
   wrapped, scaled or laid out with `ui` works as with the built-in fonts. The file
-  is described in [Fonts](docs/cart-format.md#fonts).
+  is described in [Fonts](https://github.com/dithrkit/dithr/blob/main/docs/cart-format.md#fonts).
 - **The FONT tab** of the editor draws them, letter by letter: with a width that is
   dragged, or the same for every letter, a bold of its own, an italic made from the
   regular letters, and any text to try it on. A font starts empty, or as a copy of
-  one of dithr's own. The game that plays shows each change at once. See [Fonts](docs/editor.md#fonts).
+  one of dithr's own. The game that plays shows each change at once. See [Fonts](https://github.com/dithrkit/dithr/blob/main/docs/editor.md#fonts).
 - `sys.limit` knows `"max_fonts"` and `"max_font_size"`.
 - **The code tab knows dithr's API.** Type `gfx.`, or a dot after any other part of
   it, and a list shows what it has, with the arguments of each function. Ctrl+Space
@@ -66,6 +83,10 @@
 
 - The FONT tab is the editor's second, on Ctrl+2. The tabs after it move up by one:
   SPRITES is on Ctrl+3, and GAME on Ctrl+7.
+- **Project files that are easy to read and to compare.** The editor lays out the
+  `map.json`, `sfx.json` and `music.json` it saves in lines: a line for each row of a
+  map, and a few notes to a line. They were each one long line. Files in either layout
+  load, and one is laid out anew the next time the editor saves it.
 - The `spritemark` example draws dithr's own sprites in place of Kenney's.
 - **Breaking:** a game's screen is at most 640×480 pixels, or 480×640 for a game held
   upright, down from 1920×1080. A cart with a larger `display.width` or
@@ -85,8 +106,34 @@
   song often has several called `chorus`. PATTERN still says which of them
   `mus.play` plays.
 
+- New projects have a `.prettierignore`, so that `npm run format:check` passes with the
+  files the editor saves. Copy it to an older project from a new one.
+- `dithrkit export` warns of each file `cart.json` names that is not in the cart.
+
 ### Fixed
 
+- `dithrkit export` stopped with a stack trace when `cart.json` had an error in it. It
+  and `build`, `run` and `dev` now say in one line that the error is in `cart.json`.
+- `dithrkit create` ignored a second name, and now stops. A name with spaces needs quotes.
+- In the SDK's types, `border` of `gfx.dlNineSlice` can be left out, as it always could.
+- A game in `expand` mode was not itself on the GAME tab at a scale smaller than fits: its
+  screen grew to twice its size, larger than the game is at FIT, with nothing to fill it.
+  1X to 4X now show the picture FIT shows, smaller.
+- With another file named in `cart.json` for the sprites, the palette, the flags, the
+  sounds or the music, the editor wrote the old asset over that file at the next edit.
+  It now loads the file, and saves what was not saved yet to the old one.
+- With an error in `cart.json`, the editor saved the assets under their default names.
+  It keeps to the files it had until the error is fixed.
+- An asset's file open in the code tab kept its old text when the asset was saved from
+  its own tab, and saving it there undid that work. It now follows, or
+  asks first if you have edits to the text there.
+- The editor dropped the sounds and patterns it could not read from `sfx.json` and
+  `music.json` when it saved them. It now says that the file did not load, and leaves
+  it alone.
+- F5 closed a pop-up of the tab shown, with the wave or the colour made in it.
+- A sound ended with a faint tick if its last note dies out or fades.
+- The player said nothing of a sprite sheet, a `flags.hex` or a `fonts` in `cart.json`
+  it could not use. The log now names the file and what is wrong.
 - A number typed into a pop-up of the editor, such as the width in NEW MAP, was
   dropped when you clicked the pop-up's button without pressing Enter first.
 - A sound with an envelope, set with `synth.set`, could click between two notes, where

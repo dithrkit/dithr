@@ -30,12 +30,13 @@ to do.
 
 ## Features
 
-- **320 x 180** default framebuffer (configurable at build time)
+- **320 x 180** screen, or the size `cart.json` gives, up to 640 x 480
 - **Up to 256 colours** from the cart's `palette.hex`, with draw palette, screen palette, and transparency
 - **Sprite sheet** rendering with flip, stretch-blit, and 16 flags for each sprite
 - **Tilemap** support with multiple maps, layers, and object queries
 - **Synth sound effects & music**, made in the built-in editor and played on 4 channels
-- **Built-in editor** for code, sprites, maps, sounds and music, with the game playing in the same window
+- **Fonts** in five sizes, and up to 16 of your own
+- **Built-in editor** for code, fonts, sprites, maps, sounds and music, with the game playing in the same window
 - **Keyboard, mouse, and gamepad** input with a virtual action-mapping layer
 - **Collision helpers** — rect, circle, point-in-shape, circle-vs-rect tests
 - **Camera helpers** — set, get, reset, lerp follow
@@ -158,7 +159,7 @@ This creates `web/shell.html` and configures it in `cart.json`.
 | --------------------- | --------------------------------------------------------------------------------- |
 | `npx dithrkit create` | Scaffold a new project (`npm create @dithrkit` does the same)                     |
 | `npx dithrkit run`    | Build and run natively                                                            |
-| `npx dithrkit dev`    | Open the editor; play beside it with hot reload                                   |
+| `npx dithrkit dev`    | Open the editor; play in it with hot reload                                       |
 | `npx dithrkit build`  | Bundle TypeScript source via esbuild                                              |
 | `npx dithrkit serve`  | Serve an existing web export in the browser                                       |
 | `npx dithrkit unpack` | Make a project folder from a cart with its source                                 |

@@ -59,17 +59,19 @@ function pathsIn(list: unknown): string[] {
         : [];
 }
 
+/** What a cart.json text holds; null when it is not the object it should be. */
+export function cartIn(cartJson: string | null | undefined): any {
+    try {
+        const cart = JSON.parse(cartJson ?? '');
+        return typeof cart === 'object' && !Array.isArray(cart) ? cart : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Work out the project's files from a cart.json text. */
 export function projectFilesFrom(cartJson: string | null): ProjectFiles {
-    let cart: any = null;
-
-    if (cartJson) {
-        try {
-            cart = JSON.parse(cartJson);
-        } catch {
-            cart = null;
-        }
-    }
+    const cart = cartIn(cartJson);
     const listed = pathsIn(cart?.maps);
     const named = Array.isArray(cart?.sprites?.flagNames) ? cart.sprites.flagNames : [];
     return {
@@ -94,9 +96,14 @@ export function flagNamesIn(cartJson: string): string[] {
     return projectFilesFrom(cartJson).flagNames;
 }
 
-/** Read the project's cart.json into `files`. */
+/**
+ * Read the project's cart.json into `files`. While it is gone or has an error
+ * in it they stay as they were: an asset saved to its file by default meanwhile
+ * would be missing from its own.
+ */
 export function loadProjectFiles(): void {
-    Object.assign(files, projectFilesFrom(readText('cart.json')));
+    const text = readText('cart.json');
+    if (cartIn(text)) Object.assign(files, projectFilesFrom(text ?? null));
 }
 
 /** Whether the sprite sheet is a .hex file, which holds colour numbers; a PNG holds colours. */
