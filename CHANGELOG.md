@@ -94,6 +94,20 @@
 - A game in `expand` mode was not itself on the GAME tab at a scale smaller than fits: its
   screen grew to twice its size, larger than the game is at FIT, with nothing to fill it.
   1X to 4X now show the picture FIT shows, smaller.
+- With another file named in `cart.json` for the sprites, the palette, the flags, the
+  sounds or the music, the editor wrote the old asset over that file at the next edit.
+  It now loads the file, and saves what was not saved yet to the old one.
+- With an error in `cart.json`, the editor saved the assets under their default names.
+  It keeps to the files it had until the error is fixed.
+- An asset's file open in the code tab kept its old text when the asset was saved from
+  its own tab, and saving it there undid that work. It now follows.
+- The editor dropped the sounds and patterns it could not read from `sfx.json` and
+  `music.json` when it saved them. It now says that the file did not load, and leaves
+  it alone.
+- F5 closed a pop-up of the tab shown, with the wave or the colour made in it.
+- A sound ended with a faint tick if its last note dies out or fades.
+- The player said nothing of a sprite sheet, a `flags.hex` or a `fonts` in `cart.json`
+  it could not use. The log now names the file and what is wrong.
 - A number typed into a pop-up of the editor, such as the width in NEW MAP, was
   dropped when you clicked the pop-up's button without pressing Enter first.
 - A sound with an envelope, set with `synth.set`, could click between two notes, where

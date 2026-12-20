@@ -300,10 +300,10 @@ gfx.tilemap(tiles, 4, 2, colors);
 
 ### Sprite flags
 
-| Function | Parameters               | Returns         | Description                                                                                                                                                |
-| -------- | ------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fget`   | `n?, bit?`               | `int` or `bool` | Get sprite flags, of which each sprite has 16. Without `bit` returns the full bitmask; with `bit` (0 to 15) returns a single bit as a boolean              |
-| `fset`   | `n?, mask_or_bit?, val?` | —               | With two arguments, `fset(n, mask)` replaces all 16 flags of sprite `n` with `mask`. With three, `fset(n, bit, val)` sets one flag bit (`val` 0 clears it) |
+| Function | Parameters               | Returns         | Description                                                                                                                                                               |
+| -------- | ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fget`   | `n?, bit?`               | `int` or `bool` | Get sprite flags, of which each sprite has 16. Without `bit` returns the full bitmask; with `bit` (0 to 15) returns a single bit as a boolean                             |
+| `fset`   | `n?, mask_or_bit?, val?` | —               | With two arguments, `fset(n, mask)` replaces all 16 flags of sprite `n` with `mask`. With three, `fset(n, bit, val)` sets one flag bit (`val` 0 or `undefined` clears it) |
 
 ### Spritesheet pixel access
 

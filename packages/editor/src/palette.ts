@@ -15,7 +15,7 @@ import { st } from './state.js';
 import { files, sheetIsHex } from './project.js';
 import { pushAsset } from './live.js';
 import { status } from './helpers.js';
-import { saveEnded } from './save_fail.js';
+import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
 import * as kit from './uikit/index.js';
 
@@ -95,7 +95,7 @@ export function savePaletteToDisk(quiet = false, path = files.palette): boolean 
         st.palDirty = !ok;
         if (ok) st.palRemoved = false;
     }
-    saveEnded(path, ok);
+    assetSaved(path, ok);
     if (!quiet && ok) status('Palette saved');
     return ok;
 }

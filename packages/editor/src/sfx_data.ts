@@ -28,7 +28,7 @@ import {
 } from './sfx_notes.js';
 import type { SfxData, SfxEnv } from './sfx_notes.js';
 import { st } from './state.js';
-import { saveEnded } from './save_fail.js';
+import { assetSaved } from './save.js';
 import { OWN_COUNT, OWN_FIRST, emptyWave, isFlat, readWave, sameWave, waveEntry } from './waves.js';
 import type { Wave } from './waves.js';
 import { clearUnloaded, markUnloaded, refuseSave } from './unloaded.js';
@@ -352,9 +352,16 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
     });
     const ok = writeText(path, jsonText(all));
     if (path === files.sfx) st.sfxDirty = !ok;
-    saveEnded(path, ok);
+    assetSaved(path, ok);
     if (!quiet && ok) status('SFX saved');
     return ok;
+}
+
+/** Whether an entry of sfx.json is a sound with a number there is, or a wave. */
+function isSound(entry: any): boolean {
+    if (readWave(entry)) return true;
+    if (!entry || entry.w !== undefined || !Array.isArray(entry.n)) return false;
+    return Number.isInteger(entry.i) && entry.i >= 0 && entry.i < NUM_SFX;
 }
 
 /**
@@ -373,7 +380,8 @@ export function loadSfxFromDisk(replace = false): boolean {
     } catch {
         all = null;
     }
-    if (!Array.isArray(all)) {
+    // The engine plays none of a file with an entry it does not know: a save would drop it
+    if (!Array.isArray(all) || !all.every(isSound)) {
         markUnloaded(files.sfx);
         status(`Bad ${files.sfx}: the editor will not save over it`, 8);
         return false;
@@ -393,8 +401,6 @@ export function loadSfxFromDisk(replace = false): boolean {
             setWave(own.number, own.wave);
             continue;
         }
-        if (!entry || !Array.isArray(entry.n) || !Number.isInteger(entry.i)) continue;
-        if (entry.i < 0 || entry.i >= NUM_SFX) continue;
         const notes = [];
         for (let n = 0; n < 32; n++) {
             const src = Array.isArray(entry.n[n]) ? entry.n[n] : [0, 0, 0, 0];

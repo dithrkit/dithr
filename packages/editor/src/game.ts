@@ -38,6 +38,7 @@ import { consoleShown, showConsole, showProblems } from './panel.js';
 import { buildErrors, goToPlace } from './problems.js';
 import { placeOf } from './console_panel.js';
 import { saveAssets } from './save.js';
+import { tabAskOpen } from './tab_ask.js';
 import * as kit from './uikit/index.js';
 
 /** Scales the tab offers: 0 fits the tab, n shows n physical pixels per game pixel. */
@@ -267,7 +268,10 @@ export function setPopOut(out: boolean): void {
 
 /** Keys for the game, from every tab, while the editor has the keyboard. */
 export function updateGameKeys(): void {
-    if (waiting && !buildDue()) start();
+    // What is asked on a tab goes with it, and what was typed or drawn there too: the game
+    // comes to the front once it is answered
+    const held = !dev.popOut() && st.activeTab !== TAB_GAME && tabAskOpen();
+    if (waiting && !buildDue() && !held) start();
 
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
@@ -275,11 +279,13 @@ export function updateGameKeys(): void {
     // AltGr, which types
     const alt = key.btn(key.LALT) || key.btn(key.RALT);
     const chord = modKey() && !shift && !alt;
-    if (key.btnp(key.F5)) {
-        if (shift) stop();
-        else play();
-    } else if (chord && key.btnp(key.R)) play();
-    else if (chord && key.btnp(key.PERIOD)) stop();
+    const plays = (key.btnp(key.F5) && !shift) || (chord && key.btnp(key.R));
+    if (held && (plays || key.btnp(key.F6) || key.btnp(key.F7))) {
+        status('Close the pop-up first: the game would take its place');
+        return;
+    }
+    if (plays) play();
+    else if (key.btnp(key.F5) || (chord && key.btnp(key.PERIOD))) stop();
     if (key.btnp(key.F6)) togglePause();
     // Held down it runs on slowly, at the pace of a key's repeats
     if (key.btnp(key.F7) || (key.btn(key.F7) && key.btnr(key.F7))) stepGame();
@@ -643,7 +649,8 @@ export function drawGameTab(covered: boolean): void {
         else if (out) said = 'The game is in its own window: Esc there goes to the game';
         else if (dev.gameFocused())
             said = 'The game has the keyboard: Esc gives it back, Shift+F5 stops';
-        else said = `Click the game to give it the keys. ${MOD_NAME}+1 to 5: the other tabs`;
+        else
+            said = `Click the game to give it the keys. ${MOD_NAME}+1 to ${TAB_GAME}: the other tabs`;
     } else if (state === 'notStarted') {
         // The build's errors stopped the last F5: the first of them, and the way to the rest
         const broken = buildErrors();

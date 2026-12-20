@@ -2101,6 +2101,30 @@ static void prv_load_palette(dtr_console_t *con)
     SDL_free(text);
 }
 
+/** Load the sprites' flags cart.json names; a file that is wrong leaves every flag clear. */
+static void prv_load_flags(dtr_console_t *con)
+{
+    const char *path = con->cart->sprite_flags_path;
+    char       *text;
+    size_t      len;
+
+    if (path[0] == '\0') {
+        return;
+    }
+    text = (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, path, &len);
+    if (text == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read %s", path);
+        return;
+    }
+    if (!dtr_gfx_load_flags_hex(con->graphics, text, len)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Rejected %s: expected 4 hex digits for each of %d sprites",
+                     path,
+                     CONSOLE_MAX_SPRITES);
+    }
+    SDL_free(text);
+}
+
 /**
  * \brief           Load the sprite sheet cart.json names, from PNG or hex
  * \return          false if there is none or it could not be read
@@ -2141,6 +2165,11 @@ static bool prv_load_sheet(dtr_console_t *con)
                                         cart->sprites.tile_w,
                                         cart->sprites.tile_h);
         SDL_free(data);
+        if (!loaded) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Rejected %s: expected 2 hex digits a pixel, in rows of one length",
+                         cart->sprite_sheet_path);
+        }
         return loaded;
     }
 
@@ -2152,6 +2181,8 @@ static bool prv_load_sheet(dtr_console_t *con)
     cart->sprite_rgba_w = w;
     cart->sprite_rgba_h = h;
     if (cart->sprite_rgba == NULL) {
+        SDL_LogError(
+            SDL_LOG_CATEGORY_APPLICATION, "Rejected %s: not a PNG", cart->sprite_sheet_path);
         return false;
     }
     return dtr_gfx_load_sheet(con->graphics,
@@ -2253,18 +2284,7 @@ static bool prv_load_cart_assets(dtr_console_t *con)
     // Sprites: load sheet from PNG or hex file
     (void)prv_load_sheet(con);
 
-    // Sprite flags: load from hex if configured
-    if (cart->sprite_flags_path[0] != '\0') {
-        size_t flags_len = 0;
-        char  *flags_hex;
-
-        flags_hex =
-            (char *)dtr_cart_fs_load(cart, DTR_CART_FS_CART, cart->sprite_flags_path, &flags_len);
-        if (flags_hex != NULL) {
-            dtr_gfx_load_flags_hex(con->graphics, flags_hex, flags_len);
-            SDL_free(flags_hex);
-        }
-    }
+    prv_load_flags(con);
 
     // Maps: the editor's map.json format
     for (int32_t idx = 0; idx < cart->map_count; ++idx) {

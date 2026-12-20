@@ -25,7 +25,7 @@ import {
 import { pushAsset } from './live.js';
 import { clearMapHistory, saveMapToDisk, settleMap } from './map_editor.js';
 import { files } from './project.js';
-import { checkFiles, hasConflict, wasDeleted } from './save.js';
+import { assetSaved, checkFiles, hasConflict, wasDeleted } from './save.js';
 import { st } from './state.js';
 import { clearUnloaded, refuseSave } from './unloaded.js';
 
@@ -212,6 +212,7 @@ export function renameMap(text: string): string {
     }
     resetLevelFiles();
     st.mapDirty = false;
+    assetSaved(path, true);
     pushAsset('map');
     status(`${was} is now ${name}`);
     return '';

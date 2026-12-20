@@ -176,11 +176,14 @@ static dtr_console_t *prv_open(void)
     return prv_open_project(CART_JSON);
 }
 
-static const char *prv_file(const char *rel);
-static const char *prv_json_file(const char *rel);
-static bool        prv_until(dtr_console_t *con, const char *code);
-static const char *prv_tour(dtr_console_t *con);
-static void        prv_save(const char *rel, const char *text);
+static const char    *prv_file(const char *rel);
+static const char    *prv_json_file(const char *rel);
+static bool           prv_until(dtr_console_t *con, const char *code);
+static const char    *prv_tour(dtr_console_t *con);
+static void           prv_save(const char *rel, const char *text);
+static dtr_console_t *prv_open_tiled(int tile_w, int tile_h, int sheet_w, int sheet_h);
+static void           prv_host_tap(dtr_host_t *host, SDL_Scancode code);
+static void           prv_host_ctrl(dtr_host_t *host, SDL_Scancode code, bool shift);
 
 static void prv_close(dtr_console_t *con)
 {
@@ -3054,10 +3057,147 @@ static void test_saving_edge_cases(void)
     DTR_PASS();
 }
 
+// cart.json names other files for the assets: they are shown, and the next edit goes to them
+static void test_cart_json_names_other_files(void)
+{
+    static const char SOUNDS[] = "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]";
+    static const char CART[] =
+        "{\"code\": \"dist/main.js\", \"display\": {\"palette\": \"new.hex\"}, "
+        "\"audio\": {\"sfx\": \"new.json\", \"music\": \"none.json\"}}";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    prv_save("new.json", SOUNDS);
+    prv_save("new.hex", "000000\n112233\n");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+
+    // An edit that is not saved yet was made to the old file, and goes there
+    (void)prv_js(editor,
+                 "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); "
+                 "st.sfxDirty = true; st.musPatterns[3].ch[0] = 2; 0");
+    SDL_Delay(20);
+    prv_save("cart.json", CART);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[files.sfx, files.palette, st.sfxDirty].join()"),
+                      "new.json,new.hex,false");
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT_EQ_STR(prv_file("new.json"), SOUNDS);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[2, 4].map((i) => synth.get(i).notes[0].pitch).join()"),
+                      "0,30");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.palette().join()"), "0,1122867");
+    // One that is not there yet will hold what there is
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musPatterns[3].ch[0]"), "2");
+
+    (void)prv_js(editor,
+                 "synth.set(5, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; 0");
+    prv_host_frames(host, 1);
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT(strstr(prv_json_file("new.json"), "\"i\":4") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("new.json"), "\"i\":5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("new.json"), "\"i\":2") == NULL);
+
+    // With an error in cart.json they stay: the edit does not go to a file of another name
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"code\": ");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "files.sfx"), "new.json");
+
+    // Saved from the code tab, it is taken in the same way
+    (void)prv_js(editor,
+                 "openFile('cart.json'); st.buf = ['{\"code\": \"dist/main.js\"}']; "
+                 "st.dirty = true; st.activeTab = 0; 0");
+    prv_host_frames(host, 1);
+    prv_host_ctrl(host, SDL_SCANCODE_S, false);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "files.sfx"), "sfx.json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[2, 4, 5].map((i) => synth.get(i).notes[0].pitch).join()"),
+                      "44,0,0");
+    dtr_host_destroy(host);
+    prv_remove_project_dir("new.json");
+    prv_remove_project_dir("new.hex");
+    DTR_PASS();
+}
+
+// An asset's file that is open in the code tab has the text the asset's tab saved
+static void test_code_follows_assets(void)
+{
+    static const char *const EDITS[][2] = {
+        {"sfx.json", "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true"},
+        {"music.json", "st.musPatterns[3].ch[0] = 2; st.musDirty = true"},
+        {"map.json", "map.set(1, 1, 9, 0); st.mapDirty = true"},
+        {"sprites.hex", "gfx.sset(3, 3, 7); st.sprDirty = true"},
+        {"flags.hex", "gfx.fset(3, 5); st.flagsDirty = true"},
+    };
+    dtr_console_t *con;
+
+    con = prv_open_tiled(8, 8, 16, 16);
+    (void)prv_js(con,
+                 "map.create(8, 8, 'one'); "
+                 "st.sprDirty = st.flagsDirty = st.sfxDirty = st.musDirty = st.mapDirty = true");
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+    for (size_t idx = 0; idx < SDL_arraysize(EDITS); ++idx) {
+        char code[256];
+
+        snprintf(code,
+                 sizeof(code),
+                 "openFile('%s'); globalThis.was = st.buf.join('\\n'); 0",
+                 EDITS[idx][0]);
+        (void)prv_js(con, code);
+        snprintf(code, sizeof(code), "%s; 0", EDITS[idx][1]);
+        (void)prv_js(con, code);
+        prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+        snprintf(code,
+                 sizeof(code),
+                 "[st.buf.join('\\n') === sys.readFile('%s'), st.buf.join('\\n') === was, st.dirty,"
+                 " conflictOpen()].join()",
+                 EDITS[idx][0]);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "true,false,false,false");
+    }
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// F5 does not take a tab's pop-up away with what is drawn in it
+static void test_play_keeps_the_pop_up(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    (void)prv_js(editor, "st.activeTab = config.TAB_SFX; 0");
+    prv_host_frames(host, 3);
+    prv_host_click(host, "sfxWave:9");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "shownWave()?.number"), "9");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[shownWave()?.number, dev.playing(), st.msg].join()"),
+                      "9,false,Close the pop-up first: the game would take its place");
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    prv_host_frames(host, 2);
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), st.activeTab === config.TAB_GAME].join()"),
+                      "true,true");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static void test_music_through_engine(void)
 {
-    static const char MUSIC[]           = "[{\"i\": 0, \"ch\": [5, 199, 1.5], \"f\": 7},"
-                                          " {\"i\": \"x\", \"ch\": [2]}, {\"i\": 1, \"ch\": \"no\"}]";
+    static const char           MUSIC[] = "[{\"i\": 0, \"ch\": [5, 199, 1.5], \"f\": 7},"
+                                          " {\"i\": 1, \"ch\": \"no\"}]";
     const dtr_console_options_t options = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
     dtr_host_t    *host;
@@ -3075,6 +3215,20 @@ static void test_music_through_engine(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(st.musPatterns.slice(0, 2))"),
                       "[{\"ch\":[5,-1,-1,-1],\"flags\":0},{\"ch\":[-1,-1,-1,-1],\"flags\":0}]");
     DTR_ASSERT_EQ_STR(prv_js(editor, "mus.get(0).sfx.join()"), "5,-1,-1,-1");
+
+    // An entry with no number there is would be lost at the next save: the file is left alone
+    SDL_Delay(20);
+    prv_save("music.json", "[{\"i\": 200, \"ch\": [2, -1, -1, -1]}]");
+    prv_save("sfx.json", "[{\"i\": 128, \"n\": [], \"s\": 9}]");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(st.musPatterns[0].ch)"), "[5,-1,-1,-1]");
+    (void)prv_js(editor, "st.musDirty = st.sfxDirty = true; 0");
+    prv_host_frames(host, 1);
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+    DTR_ASSERT(strstr(prv_file("music.json"), "200") != NULL);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "128") != NULL);
+    (void)prv_js(editor, "st.musDirty = st.sfxDirty = false; 0");
 
     // A pattern edit reaches the editor's own music player
     DTR_ASSERT_EQ_STR(prv_js(editor, "synth.set(1, [{pitch: 49, waveform: 0, volume: 7}], 32)"),
@@ -3577,7 +3731,7 @@ static void test_fonts_reload(void)
     prv_save_font("fonts/talk.json", "talk", 12);
     prv_host_watch(host);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Loaded fonts/talk.json again: it changed on disk");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Loaded fonts/talk.json: it changed on disk");
     DTR_ASSERT_EQ_STR(prv_js(game, "gfx.textHeight('A')"), "12");
 
     // One that cannot be loaded is said, and the game keeps what it has
@@ -15939,6 +16093,9 @@ int main(void)
     DTR_RUN_TEST(test_music_rows_and_names);
     DTR_RUN_TEST(test_sfx_reload_does_not_grow);
     DTR_RUN_TEST(test_cart_json_renames_assets);
+    DTR_RUN_TEST(test_cart_json_names_other_files);
+    DTR_RUN_TEST(test_code_follows_assets);
+    DTR_RUN_TEST(test_play_keeps_the_pop_up);
     DTR_RUN_TEST(test_code_caches_follow_edits);
     DTR_RUN_TEST(test_perf_report);
 

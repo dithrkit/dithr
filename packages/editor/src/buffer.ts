@@ -4,11 +4,8 @@ import { codeWritten } from './build_wait.js';
 import { readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
-import { loadSharedSettings } from './settings.js';
-import { loadProjectFiles } from './project.js';
-import { resetLevelFiles } from './levels.js';
 import { saveEnded } from './save_fail.js';
-import { checkFiles, codeSaved, hasConflict, offerKept } from './save.js';
+import { cartChanged, checkFiles, codeSaved, hasConflict, offerKept } from './save.js';
 
 export function selOrdered() {
     if (!st.anchor) return null;
@@ -268,9 +265,7 @@ export function saveOpenFile(idx: number): boolean {
     status(`Saved ${f.path}`);
     // The host does not report the editor's own writes as changes on disk
     if (f.path.replace(/\\/g, '/').replace(/^(\.\/)+/, '') === 'cart.json') {
-        loadSharedSettings();
-        loadProjectFiles();
-        resetLevelFiles();
+        cartChanged();
     }
     // An asset's file edited as text: the asset's editor takes it in
     codeSaved(f.path);

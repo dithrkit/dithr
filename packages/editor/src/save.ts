@@ -10,7 +10,15 @@
 // into the game. One with unsaved edits brings up a question: keep the
 // editor's version, or load the one on disk.
 
-import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
+import {
+    fileExists,
+    fileThere,
+    isFileAt,
+    normalPath,
+    readText,
+    removeText,
+    writeText,
+} from './fileio.js';
 import { jsonText } from './json_text.js';
 import { st } from './state.js';
 import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
@@ -21,7 +29,7 @@ import { MAP_RECENT_MAX, FILES_OPEN_MAX, MAP_ZOOM_MAX, TAB_GAME, TAB_NAMES } fro
 import { status } from './helpers.js';
 import { lastEditOf, pushAsset } from './live.js';
 import { lineEnding, loadFileState, saveOpenFile, storeFileState, textHash } from './buffer.js';
-import { failedPaths, settleFailed, takeAgain } from './save_fail.js';
+import { failedPaths, saveEnded, settleFailed, takeAgain } from './save_fail.js';
 import {
     clearSpriteHistory,
     saveFlagsToDisk,
@@ -541,9 +549,13 @@ function loadLevel(text: string, path: string): boolean {
 
 /**
  * Load an asset file again and push it; false if it is gone or could not be
- * read. path: the file, for an asset of several (the levels).
+ * read. file: which, for an asset of several (the levels). why: for the status bar.
  */
-function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
+function reloadAsset(
+    kind: SaveKind,
+    file: string = fileOf(kind),
+    why = 'it changed on disk',
+): boolean {
     const path = normalPath(file);
     const text = readText(path);
     if (text === undefined) {
@@ -556,8 +568,8 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if (!loadKind(kind, text, path)) {
         // What the editor shows is not this file: it is not saved over it
         markUnloaded(path);
-        const why = kind === 'map' && whyNotLoaded ? `${whyNotLoaded}. The` : 'the';
-        status(`Could not load ${path}: ${why} editor will not save over it`, 8);
+        const wrong = kind === 'map' && whyNotLoaded ? `${whyNotLoaded}. The` : 'the';
+        status(`Could not load ${path}: ${wrong} editor will not save over it`, 8);
         return false;
     }
     clearUnloaded(path);
@@ -573,7 +585,7 @@ function reloadAsset(kind: SaveKind, file: string = fileOf(kind)): boolean {
     if ((kind !== 'map' && kind !== 'font') || holdsEdits(kind, path) || !isDirty(kind))
         setClean(kind);
     st.invalidateCaches();
-    status(`Loaded ${path} again: it changed on disk`);
+    status(`Loaded ${path}: ${why}`);
     // A PNG sheet is quantised to the palette: load it again with the new colours,
     // and ask about a reloaded sheet's colours the palette does not have
     if (kind === 'palette' && !sheetIsHex() && !isDirty('sheet') && dev.loadSheet(files.sheet)) {
@@ -609,7 +621,7 @@ function reloadCode(idx: number, quiet = false): void {
     f.cy = Math.min(f.cy, buf.length - 1);
     f.cx = Math.min(f.cx, buf[f.cy].length);
     if (idx === st.fileIdx) loadFileState(idx);
-    if (!quiet) status(`Loaded ${path} again: it changed on disk`);
+    if (!quiet) status(`Loaded ${path}: it changed on disk`);
 }
 
 /**
@@ -624,15 +636,69 @@ export function codeFollows(path: string, quiet = false): void {
     else if (!hasConflict(path)) conflicts.push(normalPath(path));
 }
 
+/**
+ * How the save of an asset's file went: its text is another now, also for the
+ * code tab, which would write the old one over it at its next save.
+ */
+export function assetSaved(path: string, ok: boolean): void {
+    saveEnded(path, ok);
+    if (ok) codeFollows(path, true);
+}
+
+/** The assets cart.json names one file for. */
+const ONE_FILE: SaveKind[] = ['palette', 'sheet', 'flags', 'sfx', 'music'];
+
+/**
+ * cart.json names another file for an asset: the unsaved edits were made to the
+ * old one, and go there. One that cannot be written now, or that waits for an
+ * answer about a change on disk, has them beside it in .dithr/.
+ */
+function leaveFile(kind: SaveKind): void {
+    const path = normalPath(fileOf(kind));
+
+    if (isDirty(kind) && (waiting(kind) || !saveKind(kind, true))) {
+        saveKind(kind, true, keptPath(kind));
+        status(`Your edits to ${path} are kept in ${keptPath(kind)}`, 8);
+        setClean(kind);
+    }
+    const idx = openFileIndex(path);
+    const asked = conflicts.findIndex((other) => normalPath(other) === path);
+    if (asked >= 0 && (idx < 0 || !codeDirty(idx))) conflicts.splice(asked, 1);
+}
+
+/**
+ * Take in a cart.json that changed. It may name another file for an asset: the
+ * editor then shows that one, rather than write the old asset over it at the next
+ * edit. With no file there yet, what the editor has is what it will hold.
+ */
+export function cartChanged(): void {
+    // Its editor section holds the settings shared with the project
+    loadSharedSettings();
+    const was = { ...files };
+    loadProjectFiles();
+    const now = { ...files };
+    const other = ONE_FILE.filter((kind) => {
+        const key = kind as 'palette' | 'sheet' | 'flags' | 'sfx' | 'music';
+        return normalPath(was[key]) !== normalPath(now[key]);
+    });
+    if (other.length > 0) {
+        Object.assign(files, was);
+        if (other.includes('sheet')) settleSprites();
+        for (const kind of inSaveOrder(other)) leaveFile(kind);
+        Object.assign(files, now);
+    }
+    resetLevelFiles();
+    for (const kind of other) {
+        if (!fileThere(fileOf(kind))) continue;
+        // The sprites' history has the steps of their flags too
+        if (reloadAsset(kind, fileOf(kind), 'cart.json names it now') && kind === 'flags')
+            clearSpriteHistory();
+    }
+}
+
 /** Take in a project file changed on disk. */
 function onFileChanged(path: string): void {
-    // Its editor section holds the settings shared with the project
-    if (normalPath(path) === 'cart.json') {
-        loadSharedSettings();
-        // The files it names for the assets may have changed too
-        loadProjectFiles();
-        resetLevelFiles();
-    }
+    if (normalPath(path) === 'cart.json') cartChanged();
     if (conflicts.includes(path)) return;
     const kind = assetOf(path);
     if (kind && holdsEdits(kind, path)) {
