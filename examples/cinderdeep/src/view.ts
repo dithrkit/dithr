@@ -7,8 +7,17 @@
 // sideways under the player instead.
 
 import * as C from './colours';
-import { floor, game, Message, monstersInView, sees } from './game';
-import { FloorItem, Item, itemAbout, itemAt, itemName, playerArmour, weaponDamage } from './items';
+import { floor, game, Message, monstersInView, sees, wardenNews } from './game';
+import {
+    FloorItem,
+    hasEmber,
+    Item,
+    itemAbout,
+    itemAt,
+    itemName,
+    playerArmour,
+    weaponDamage,
+} from './items';
 import { drawItemSprite } from './pack';
 import {
     F_DOOR,
@@ -62,6 +71,9 @@ export const MAP_H = H * TILE;
 const LINE = 7;
 // Cells this close to the player are in the lantern's full light
 const LANTERN = 5;
+// And the Ember's, when it is carried
+const EMBER_LIGHT = 8;
+const S_EMBER = 59;
 
 /**
  * Where everything goes on the screen. `side` is the sidebar of a keyboard and mouse
@@ -252,7 +264,8 @@ export function drawFloor(
     gfx.pal();
 
     // What the player sees: bright near the lantern, a shade darker beyond its reach
-    const reach = game.effects.darkness > 0 ? 2 : LANTERN;
+    const ember = hasEmber();
+    const reach = game.effects.darkness > 0 ? (ember ? 3 : 2) : ember ? EMBER_LIGHT : LANTERN;
     const near = reach * reach;
     for (let pass = 0; pass < 2; pass++) {
         if (pass === 0) for (let c = 1; c < C.DIM.length; c++) gfx.pal(c, C.DIM[c]);
@@ -496,6 +509,16 @@ export function drawSide(lay: Layout, hoverText: string): void {
     y += 10;
     gfx.print(`Depth ${game.depth} of 8`, x, y, C.PALE);
     y += 9;
+    if (hasEmber()) {
+        gfx.spr(S_EMBER, x - 1, y - 1);
+        gfx.print('The Ember', x + 9, y, C.YELLOW);
+        y += 8;
+        const news = wardenNews();
+        if (news !== '') {
+            gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
+            y += 9;
+        }
+    }
 
     // Health
     gfx.print('Health', x, y, C.LIGHT_STONE);
@@ -644,6 +667,7 @@ export function drawStatus(lay: Layout): void {
         gfx.line(r.x, r.y + r.h - 1, r.x + r.w - 1, r.y + r.h - 1, C.DARK_SLATE);
         const y = r.y + 5;
         gfx.print('CINDERDEEP', r.x + 5, y, C.ORANGE);
+        if (hasEmber()) gfx.spr(S_EMBER, r.x + 9 + gfx.textWidth('CINDERDEEP'), y - 2);
         const depth = `Depth ${game.depth}/8`;
         const right = r.x + r.w - 5;
         const hpX = right - gfx.textWidth(hp);
@@ -657,6 +681,7 @@ export function drawStatus(lay: Layout): void {
     const x = r.x + 5;
     const w = r.w - 10;
     gfx.print('CINDERDEEP', x, r.y + 6, C.ORANGE);
+    if (hasEmber()) gfx.spr(S_EMBER, x + w - 8, r.y + 4);
     gfx.print(`Depth ${game.depth} of 8`, x, r.y + 17, C.PALE);
     gfx.print(hp, x + w - gfx.textWidth(hp), r.y + 28, C.PALE);
     healthBar(x, r.y + 29, w - gfx.textWidth(hp) - 4);

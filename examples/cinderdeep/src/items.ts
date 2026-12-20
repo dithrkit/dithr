@@ -562,6 +562,8 @@ export function sneakFactor(): number {
 
 /** How near a creature may be before it may notice the player. */
 export function stealthRange(): number {
+    // The Ember's light hides nothing
+    if (hasEmber()) return 40;
     let range = 14;
     if (game.resting) range /= 2;
     if (game.effects.darkness > 0) range /= 2;

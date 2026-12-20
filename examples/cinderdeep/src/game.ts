@@ -26,6 +26,7 @@ import {
 } from './level';
 import {
     aName,
+    drawnByEmber,
     freeCaptive,
     freeNear,
     maybeSpawnWanderer,
@@ -34,6 +35,8 @@ import {
     monstersAct,
     playerAttacks,
     populate,
+    wardenArrives,
+    wardenOn,
 } from './monsters';
 import {
     addToPack,
@@ -52,7 +55,7 @@ import {
     spotItems,
 } from './items';
 import { canStep, floorDistanceMap, UNREACHED } from './path';
-import { resetTerrainNews, terrainCatchUp } from './terrain';
+import { flammable, ignite, resetTerrainNews, terrainCatchUp } from './terrain';
 import { hashText, Rng } from './rng';
 import * as C from './colours';
 
@@ -109,11 +112,23 @@ export interface Game {
     killedBy: string;
     /** The player has come out with the Ember. */
     won: boolean;
+    /** The Warden on its way up or down the stairs after the player, if it is. */
+    pursuit: Pursuit | null;
+    /** Whether the player has been told the grass catches behind them. */
+    toldGrass: boolean;
     /**
      * The turn each monster was last seen. One is named again only after a while out of sight,
      * so a monster that slips in and out of view behind a pillar doesn't fill the journal.
      */
     lastSeen: Map<number, number>;
+}
+
+/** The Warden between floors: where it comes out, at which turn, and its health. */
+export interface Pursuit {
+    depth: number;
+    at: Point;
+    turn: number;
+    hp: number;
 }
 
 export interface Effects {
@@ -162,6 +177,8 @@ export function newGame(seed: string): void {
         nextSpawn: 150,
         killedBy: '',
         won: false,
+        pursuit: null,
+        toldGrass: false,
         lastSeen: new Map(),
     };
     game.weapon = addToPack(makeItem(KINDS.dagger, null));
@@ -224,6 +241,12 @@ export function enterFloor(depth: number, going: 'down' | 'up' | 'fall'): void {
     } else {
         say(`You are back on depth ${depth}.`, C.LIGHT_STONE);
     }
+    // The Ember's light draws up what lives below, once on each floor
+    if (hasEmber() && !f.stirred) {
+        f.stirred = true;
+        drawnByEmber(f);
+        say("The Ember's light draws things up from below.", C.ORANGE, true);
+    }
     evt.emit('floor', depth);
     // The world of a floor left behind stood still; it goes on from now
     game.envTime = game.time;
@@ -246,10 +269,14 @@ function landing(f: Floor): Point {
     return frontOf(f, f.up);
 }
 
-/** How far the player sees: less in a potion's darkness. */
+/** How far the player sees: less in a potion's darkness, further by the Ember's light. */
 export function sightRadius(): number {
-    return game.effects.darkness > 0 ? 4 : SIGHT;
+    const ember = hasEmber();
+    if (game.effects.darkness > 0) return ember ? 6 : 4;
+    return ember ? EMBER_SIGHT : SIGHT;
 }
+
+export const EMBER_SIGHT = 13;
 
 /** Whether the player sees a cell this turn. */
 export function sees(x: number, y: number): boolean {
@@ -344,17 +371,90 @@ export function step(dx: number, dy: number): StepResult {
         m.x = game.x;
         m.y = game.y;
     }
+    const left = { x: game.x, y: game.y };
     game.x = nx;
     game.y = ny;
     pickUp(f);
+    emberTrail(f, left);
     endTurn();
-    if (t === T_DOWN || t === T_UP) {
+    if (game.hp > 0 && (t === T_DOWN || t === T_UP)) {
         const party = followers(f);
-        enterFloor(game.depth + (t === T_DOWN ? 1 : -1), t === T_DOWN ? 'down' : 'up');
+        const chaser = wardenLeaves(f);
+        const going = t === T_DOWN ? 'down' : 'up';
+        enterFloor(game.depth + (t === T_DOWN ? 1 : -1), going);
         bringAlong(party);
+        wardenFollows(chaser, going);
         return 'floor';
     }
     return 'moved';
+}
+
+/** Where the Warden is, for the sidebar, while the player has the Ember. */
+export function wardenNews(): string {
+    const w = wardenOn(floor());
+    if (w !== undefined) return sees(w.x, w.y) ? 'Warden: seen!' : 'Warden: here';
+    const p = game.pursuit;
+    if (p !== null) return `Warden in ${Math.max(1, p.turn - game.turn)}`;
+    const lying = game.floors.find((f) => f !== null && f.embers !== null);
+    if (lying !== undefined) return `Warden: ash ${lying.embers.turn - game.turn}`;
+    return '';
+}
+
+/** Carried, the Ember sets light to the grass the player walks off. */
+function emberTrail(f: Floor, left: Point): void {
+    if (!hasEmber() || !flammable(f.tiles[idx(left.x, left.y)])) return;
+    ignite(f, left.x, left.y);
+    if (!game.toldGrass) {
+        game.toldGrass = true;
+        say('The grass catches behind you, in the heat of the Ember.', C.ORANGE, true);
+    }
+}
+
+/** The Warden, awake on the floor the player leaves, goes after them. Returns its health. */
+function wardenLeaves(f: Floor): number {
+    const w = wardenOn(f);
+    if (w === undefined || w.state !== 'hunt' || !hasEmber()) return 0;
+    f.monsters = f.monsters.filter((m) => m !== w);
+    return w.hp;
+}
+
+/** Turns the Warden comes behind the player, for each floor it climbs. */
+const PURSUIT_TURNS = 12;
+
+function wardenFollows(hp: number, going: 'down' | 'up'): void {
+    const f = floor();
+    const at = going === 'up' ? f.down : f.up;
+    const p = game.pursuit;
+    if (hp > 0) {
+        game.pursuit = { depth: game.depth, at, turn: game.turn + PURSUIT_TURNS, hp };
+    } else if (p !== null) {
+        // On its way to the floor the player has left: it follows on from there
+        game.pursuit = {
+            ...p,
+            depth: game.depth,
+            at,
+            turn: Math.max(p.turn, game.turn) + PURSUIT_TURNS,
+        };
+    }
+}
+
+/** The Warden comes out of the stairs, or rises from its embers on another floor and follows. */
+function wardenComes(f: Floor): void {
+    const p = game.pursuit;
+    if (p !== null && p.depth === game.depth && game.turn >= p.turn) {
+        game.pursuit = null;
+        wardenArrives(f, frontOf(f, p.at), p.hp);
+    }
+    if (!hasEmber() || game.pursuit !== null) return;
+    for (const other of game.floors) {
+        if (other === null || other === f || other.embers === null) continue;
+        if (game.turn < other.embers.turn) continue;
+        other.embers = null;
+        const climbs = Math.abs(other.depth - game.depth);
+        const at = other.depth > game.depth ? f.down : f.up;
+        game.pursuit = { depth: game.depth, at, turn: game.turn + PURSUIT_TURNS * climbs, hp: 90 };
+        say('Far below, a roar of flame: the Warden has risen, and is coming.', C.ORANGE_RED, true);
+    }
 }
 
 /** A vault's door opens to the key found on its floor, which it keeps. */
@@ -451,6 +551,7 @@ export function endTurn(): void {
     const every = math.max(1, math.flr(300 / game.maxHp));
     if (game.hp < game.maxHp && game.poison === 0 && game.turn % every === 0) game.hp++;
     maybeSpawnWanderer(f);
+    wardenComes(f);
     noticeMonsters(f);
 }
 

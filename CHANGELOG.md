@@ -21,8 +21,10 @@
   altars, of which you may take one. Some hold a captive who fights beside you once freed,
   and follows you up and down the stairs. The last floor is drawn by hand: the Eternal Ember
   lies in its hearth, guarded by the Warden, which fire cannot hurt, which leaves fire where it
-  walks and is slowed by water, and which rises again after it falls. Carry the Ember out to
-  win.
+  walks and is slowed by water, and which rises again after it falls. Then comes the climb
+  out: the Ember lights far but hides nothing, sets the grass behind you alight, and draws
+  deeper monsters up to each floor you come back to, while the Warden follows you up the
+  stairs and the colours turn warm. Carry it out of the first floor to win.
 
 ### Changed
 

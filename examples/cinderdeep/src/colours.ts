@@ -22,6 +22,33 @@ export const YELLOW = 25;
 export const PALE_YELLOW = 26;
 export const PURPLE = 28;
 
+/** The colours of palette.hex, to warm them while the Ember is carried. */
+const BASE_RGB = [
+    0x000000, 0x0b0d17, 0x1a1c2c, 0x2b2f45, 0x3f4560, 0x5d667e, 0x8a92a6, 0xc8ccd8, 0xf4f4f0,
+    0x2a1d17, 0x4e3426, 0x7a5236, 0xb07d4e, 0x1d3a24, 0x2f6a35, 0x5aa03e, 0x9fd35a, 0x10294a,
+    0x1f5592, 0x3a8fd0, 0x8fd8f0, 0x4a0f14, 0x8e1c1c, 0xd8452a, 0xf08a2a, 0xffd04a, 0xfff2a8,
+    0x3b1f4e, 0x6e3a8a, 0xb06ad0, 0xe0a888, 0x7d2048,
+];
+
+/**
+ * Set the palette a part of the way, `t` from 0 to 1, to a warmer one: greys and blues take on
+ * the Ember's glow. The water keeps its blue, so that it can still be told apart.
+ */
+export function warmPalette(t: number): void {
+    for (let i = 1; i < BASE_RGB.length; i++) {
+        const c = BASE_RGB[i];
+        let r = (c >> 16) & 255;
+        let g = (c >> 8) & 255;
+        let b = c & 255;
+        if (i < 17 || i > 20) {
+            r = Math.min(255, Math.round(r + (24 + r * 0.12) * t));
+            g = Math.round(g * (1 - 0.04 * t));
+            b = Math.round(b * (1 - 0.3 * t));
+        }
+        gfx.palSet(i, (r << 16) | (g << 8) | b);
+    }
+}
+
 /**
  * The colour each colour becomes in a cell the player remembers but does not see: a dark
  * blue of about its brightness.

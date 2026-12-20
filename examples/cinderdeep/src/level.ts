@@ -102,6 +102,8 @@ export interface Floor {
     embers: Embers | null;
     /** Where the Ember lies, on the last floor. */
     hearth?: Point;
+    /** The Ember's light has drawn monsters up to it here. */
+    stirred?: boolean;
 }
 
 // Every tile's flags, read once from the sprite sheet: tiles of floors that are not in

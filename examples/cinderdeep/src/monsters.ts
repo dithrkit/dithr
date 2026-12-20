@@ -466,8 +466,8 @@ function placeGroup(
     dist: Uint16Array,
     away: number,
     state: State,
+    kind: Species = pickSpecies(floor.depth, rng),
 ): boolean {
-    const kind = pickSpecies(floor.depth, rng);
     for (let tries = 0; tries < 200; tries++) {
         const x = rng.int(W);
         const y = rng.int(H);
@@ -476,10 +476,14 @@ function placeGroup(
         if (floor === game.floors[game.depth] && sees(x, y)) continue;
         if (inHall(floor, x, y)) continue;
         const count = rng.range(kind.pack[0], kind.pack[1]);
-        floor.monsters.push(makeMonster(kind, x, y, state));
+        const group = [makeMonster(kind, x, y, state)];
         for (let n = 1; n < count; n++) {
             const spot = freeNear(floor, x, y);
-            if (spot) floor.monsters.push(makeMonster(kind, spot.x, spot.y, state));
+            if (spot) group.push(makeMonster(kind, spot.x, spot.y, state));
+        }
+        for (const m of group) {
+            if (state === 'hunt') m.lastSeen = game.turn;
+            floor.monsters.push(m);
         }
         return true;
     }
@@ -499,6 +503,35 @@ export function freeNear(floor: Floor, x: number, y: number): Point | null {
         }
     }
     return null;
+}
+
+/**
+ * The Ember's light draws monsters up from below: packs of a deeper floor's kinds, which hunt
+ * the player at once.
+ */
+export function drawnByEmber(floor: Floor): void {
+    const dist = floorDistanceMap(floor, [idx(game.x, game.y)]);
+    const deeper = Math.min(FLOORS, floor.depth + 2);
+    for (let g = 0; g < 2; g++) {
+        placeGroup(floor, game.rng, dist, 12, 'hunt', pickSpecies(deeper, game.rng));
+    }
+}
+
+/** The Warden, if it is on a floor. */
+export function wardenOn(floor: Floor): Monster | undefined {
+    return floor.monsters.find((m) => m.kind.guards);
+}
+
+/** The Warden comes up or down the stairs after the player, with what health it had. */
+export function wardenArrives(floor: Floor, at: Point, hp: number): void {
+    const spot = free(floor, at.x, at.y) ? at : freeNear(floor, at.x, at.y);
+    if (spot === null) return;
+    const w = makeMonster(SPECIES.warden, spot.x, spot.y, 'hunt');
+    w.hp = Math.min(hp, w.maxHp);
+    w.lastSeen = game.turn;
+    floor.monsters.push(w);
+    say('A roar of flame from the stairs: the Warden has followed you!', C.ORANGE_RED, true);
+    evt.emit('alert', { x: spot.x, y: spot.y });
 }
 
 /** Now and then a monster comes from somewhere else, out of sight, and wanders. */

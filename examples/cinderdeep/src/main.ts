@@ -34,6 +34,7 @@ import {
     canCarry,
     drink,
     drop,
+    hasEmber,
     enchant,
     equip,
     identify,
@@ -174,8 +175,19 @@ function startRun(): void {
 // Update
 // =====================================================================
 
+// How far the palette has warmed, for the Ember
+let warmth = 0;
+
+function updateWarmth(dt: number): void {
+    const target = mode !== 'title' && game !== undefined && hasEmber() ? 1 : 0;
+    if (warmth === target) return;
+    warmth = target > warmth ? Math.min(target, warmth + dt / 2) : Math.max(target, warmth - dt);
+    C.warmPalette(warmth);
+}
+
 export function _update(dt: number): void {
     tween.tick(dt);
+    updateWarmth(dt);
     noteInputKind();
     screenW = sys.width();
     screenH = sys.height();
@@ -608,6 +620,16 @@ function startExplore(): void {
 
 function goToStairs(): void {
     const f = floor();
+    // With the Ember, the way is up
+    if (hasEmber()) {
+        if (f.seen[idx(f.up.x, f.up.y)] === 0) {
+            say('You have not found the stairs up yet. Press X to explore.', C.STONE);
+            return;
+        }
+        travel = { kind: 'cell', to: f.up };
+        travelTimer = 0;
+        return;
+    }
     if (f.down === null) {
         say('There are no stairs down from here.', C.STONE);
         return;
@@ -797,7 +819,8 @@ function drawDeath(): void {
     gfx.font('lg', 'mavee', 'bold');
     centre('You died', y + 8, C.RED);
     gfx.font('xs');
-    centre(`Killed by ${game.killedBy} on depth ${game.depth}`, y + 32, C.PALE);
+    const ember = hasEmber() ? ', with the Ember' : '';
+    centre(`Killed by ${game.killedBy} on depth ${game.depth}${ember}`, y + 32, C.PALE);
     centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
     centre(
         deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
