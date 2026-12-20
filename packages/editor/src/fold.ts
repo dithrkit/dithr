@@ -106,6 +106,18 @@ export function updateFolds(): void {
     wasNarrow = isNarrow();
 }
 
+/** The columns that were folded the last time justOpened() was asked about them. */
+const seenShut: Record<string, boolean> = {};
+
+/** Whether a column has opened since this was last asked: it did not follow what was chosen while it was folded. */
+export function justOpened(tab: number, side: Side): boolean {
+    const id = `${tab}:${side}`;
+    const was = seenShut[id];
+
+    seenShut[id] = isShut(tab, side);
+    return was && !seenShut[id];
+}
+
 /** Which columns of a tab are folded, for the key its layout is cached under. */
 export function foldKey(tab: number): string {
     return `${isShut(tab, 'left')}:${isShut(tab, 'right')}`;

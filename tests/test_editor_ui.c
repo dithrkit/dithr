@@ -16291,6 +16291,64 @@ static void test_narrow_keys_open_a_column(void)
     DTR_PASS();
 }
 
+/*
+ * What goes on in a column when it folds ends there: the name of a font being
+ * typed, and a press on the song. And a sheet that stayed open stays where it
+ * is scrolled to.
+ */
+static void test_narrow_ends_what_goes_on(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+    int            pos[2];
+
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    // A name that the other font has is not this one's, whichever is chosen next
+    prv_tap(con, SDL_SCANCODE_F2);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "big");
+    prv_press(con, "unfold:right");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fold.isShut(1, 'left')"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.chooseFont('big.json')"), "true");
+    prv_frames(con, 1);
+    prv_press(con, "unfold:left");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, FONT_LIST), "talk,big");
+
+    // The fill of a song that a new width folds is over
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_frames(con, 2);
+    prv_mus_cell(con, 0, 1, pos);
+    prv_move(con, pos[0], pos[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    prv_frames(con, 2);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(5, 'left'), st.musCol].join()"), "true,1");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musCol"), "2");
+
+    // Folding MAPS leaves the sheet at the other side where it is
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    prv_map_tab(con);
+    (void)prv_js(con, "st.stripZoom = 8; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.mapPickScrollX = 8; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapPickScrollX"), "8");
+    (void)prv_js(con, "st.mapSideShut = true; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(3, 'left'), st.mapPickScrollX].join()"), "true,8");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 // The help tour of a narrow screen goes to the strips, and the list of keys has two columns
 static void test_narrow_help(void)
 {
@@ -16522,6 +16580,7 @@ int main(void)
     DTR_RUN_TEST(test_narrow_folds_a_column);
     DTR_RUN_TEST(test_narrow_keeps_what_was_folded);
     DTR_RUN_TEST(test_narrow_keys_open_a_column);
+    DTR_RUN_TEST(test_narrow_ends_what_goes_on);
     DTR_RUN_TEST(test_narrow_help);
     DTR_RUN_TEST(test_perf_report);
 

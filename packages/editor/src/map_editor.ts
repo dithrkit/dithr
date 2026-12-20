@@ -12,7 +12,7 @@ import { fileThere, readText, writeWith } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawFooterText, drawStatus, hint, hintOver } from './hint.js';
 import { bodyRect, fillRect, inRect } from './layout.js';
-import { foldKey } from './fold.js';
+import { justOpened } from './fold.js';
 import { drawFolded } from './fold_pane.js';
 import type { Shell } from './layout.js';
 import { currentLevelFile, setLevelFile, startOfShown } from './levels.js';
@@ -248,9 +248,6 @@ const NO_PRESS: DithrUiPress = {
 function stripScroll(): StripScroll {
     return { x: st.mapPickScrollX, y: st.mapPickScrollY };
 }
-
-/** Which columns were folded in the last update; '' before the first. */
-let folds = '';
 
 /** Scroll the sheet of a layout to show the tile or stamp chosen. */
 function showChosen(shell: Shell): void {
@@ -857,9 +854,7 @@ export function updateMapEditor() {
     const { view, minimap, zoomBox } = shell;
 
     // A sheet that was folded away did not follow what was chosen
-    const now = foldKey(TAB_MAP);
-    if (folds && folds !== now) showChosen(shell);
-    folds = now;
+    if (justOpened(TAB_MAP, 'right')) showChosen(shell);
 
     // ── Hints: what the pointer can do where it is ──
     hintOver(

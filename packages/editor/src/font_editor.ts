@@ -637,13 +637,18 @@ function canvasPresses(shell: Shell, font: Font): void {
 
 // ─── Update ──────────────────────────────────────────────────────────────────
 
-/** Leaving the tab ends what is being drawn. */
-export function leaveFonts(): void {
+/** End the typing of a name, which FONT does itself while it is drawn. */
+function leaveName(): void {
     const name = endName();
 
+    if (name !== null) strokeFont((font) => ({ ...font, name }));
+}
+
+/** Leaving the tab ends what is being drawn. */
+export function leaveFonts(): void {
     dropButtons(buttons);
     drag = null;
-    if (name !== null) strokeFont((font) => ({ ...font, name }));
+    leaveName();
     settleFont();
 }
 
@@ -652,6 +657,8 @@ export function updateFontEditor(): void {
     const font = chosenFont();
     const shell = fontShell(font !== null);
 
+    // Before another font can be chosen: the name is this one's
+    if (shell.fontPane.h === 0) leaveName();
     busy = kit.typing() || kit.overlayOpen();
     // Once neither the mouse nor the keys are changing the font, the change is one step back
     if (!drag && !mouse.btn(mouse.LEFT) && !kit.typing()) settleFont();

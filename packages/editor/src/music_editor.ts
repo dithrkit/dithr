@@ -433,6 +433,11 @@ export function updateMusicEditor(): void {
         fill = null;
         return;
     }
+    // A song that a new width folded away has no press to end
+    if (shell.songPane.w === 0) {
+        dropButtons(cellButtons);
+        fill = null;
+    }
     if (key.btnp(key.ESCAPE) && fill) {
         // The press that goes on is given up, with what it put in
         dropButtons(cellButtons);

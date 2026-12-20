@@ -15,7 +15,7 @@ import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpe
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
 import { screenRect, inRect, beginContent, endContent, clipRect } from './layout.js';
-import { foldKey } from './fold.js';
+import { justOpened } from './fold.js';
 import { drawFolded } from './fold_pane.js';
 import type { Shell } from './layout.js';
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
@@ -473,9 +473,6 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     return true;
 }
 
-/** Which columns were folded in the last update; '' before the first. */
-let folds = '';
-
 /** Scroll the sheet to show the sprite chosen. */
 function showSelected(shell: Shell): void {
     const scroll = stripScroll();
@@ -918,12 +915,8 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // A sheet or a palette that was folded away did not follow what was chosen
-    const now = foldKey(TAB_SPRITES);
-    if (folds && folds !== now) {
-        showSelected(shell);
-        showColour(shell, st.sprCol);
-    }
-    folds = now;
+    if (justOpened(TAB_SPRITES, 'right')) showSelected(shell);
+    if (justOpened(TAB_SPRITES, 'left')) showColour(shell, st.sprCol);
 
     const palSize = dev.paletteSize();
     // The palette may have shrunk on disk
