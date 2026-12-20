@@ -21,6 +21,7 @@
 #include <SDL3/SDL.h>
 
 #define TEST_GAME_CART "test_host_game.json"
+#define TEST_FIT_CART  "test_host_fit.json"
 #define TEST_CODE_CART "test_host_code.json"
 #define TEST_CODE_JS   "test_host_code.js"
 
@@ -190,6 +191,55 @@ static void test_host_fit_expand(void)
     DTR_ASSERT_EQ_INT(dtr_host_fit_expand(1920, 1080, 180, 320, 0, 0, &width, &height), 6);
     DTR_ASSERT_EQ_INT(width, 320);
     DTR_ASSERT_EQ_INT(height, 180);
+    DTR_PASS();
+}
+
+/**
+ * \brief           Fit a 640x480 cart's window in a display, and check the size it gets
+ */
+static void prv_expect_window(int32_t avail_w,
+                              int32_t avail_h,
+                              int32_t ask_w,
+                              int32_t ask_h,
+                              int32_t width,
+                              int32_t height)
+{
+    bool changed;
+
+    changed = (ask_w != width || ask_h != height);
+    DTR_ASSERT(dtr_host_fit_window(avail_w, avail_h, 640, 480, &ask_w, &ask_h) == changed);
+    DTR_ASSERT_EQ_INT(ask_w, width);
+    DTR_ASSERT_EQ_INT(ask_h, height);
+}
+
+static void test_host_fit_window(void)
+{
+    int32_t width;
+    int32_t height;
+
+    // It fits: any size is kept, also one that is no multiple of the screen
+    prv_expect_window(2560, 1400, 1920, 1440 - 40, 1920, 1400);
+    prv_expect_window(1920, 1440, 1920, 1440, 1920, 1440);
+    prv_expect_window(1920, 1000, 1000, 700, 1000, 700);
+    // Three times the screen on a Full HD display, and on a laptop's
+    prv_expect_window(1920, 1009, 1920, 1440, 1280, 960);
+    prv_expect_window(1366, 697, 1920, 1440, 640, 480);
+    // Too large on one side only, and never larger than asked on the other
+    prv_expect_window(1000, 1400, 1300, 500, 640, 480);
+    // Not even the screen itself fits: its shape, as large as fits
+    prv_expect_window(800, 360, 1920, 1440, 480, 360);
+    prv_expect_window(320, 900, 1920, 1440, 320, 240);
+    prv_expect_window(1, 1, 1920, 1440, 1, 1);
+    // A display that gives no size
+    prv_expect_window(0, 0, 1920, 1440, 1920, 1440);
+    prv_expect_window(1920, -40, 1920, 1440, 1920, 1440);
+
+    // A game held upright
+    width  = 540;
+    height = 960;
+    DTR_ASSERT(dtr_host_fit_window(1366, 697, 180, 320, &width, &height));
+    DTR_ASSERT_EQ_INT(width, 360);
+    DTR_ASSERT_EQ_INT(height, 640);
     DTR_PASS();
 }
 
@@ -885,6 +935,57 @@ static void test_host_background_retries_save(void)
     DTR_ASSERT(!con->cart->save_unwritten);
 
     dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// A cart whose window would be larger than the display opens at a size that fits
+static void test_host_window_fits_display(void)
+{
+    static const char           JSON[]  = "{\"display\": {\"width\": 640, \"height\": 480}}";
+    const dtr_console_options_t options = {.mute = true};
+    const dtr_console_options_t sized = {.mute = true, .window_width = 1920, .window_height = 1440};
+    dtr_host_t                 *host;
+    SDL_Rect                    usable;
+    int32_t                     width;
+    int32_t                     height;
+    int                         win_w;
+    int                         win_h;
+
+    DTR_ASSERT(SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable));
+    if (usable.h >= 1440 || usable.w < 640 || usable.h < 480 + DTR_HOST_TITLE_BAR) {
+        printf("  SKIP needs a display between 640x520 and 1440 pixels high\n");
+        DTR_PASS();
+        return;
+    }
+    DTR_ASSERT(SDL_SaveFile(TEST_FIT_CART, JSON, sizeof(JSON) - 1));
+
+    host = dtr_host_create(TEST_FIT_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(SDL_GetWindowSize(host->window, &win_w, &win_h));
+    DTR_ASSERT(win_w <= usable.w);
+    DTR_ASSERT(win_h <= usable.h);
+    DTR_ASSERT_EQ_INT(win_w * 3, win_h * 4);
+    DTR_ASSERT_EQ_INT(host->win_width, win_w);
+    DTR_ASSERT_EQ_INT(host->win_height, win_h);
+    DTR_ASSERT((SDL_GetWindowFlags(host->window) & SDL_WINDOW_HIDDEN) == 0);
+    // The cart keeps what it asked for: sys.config() gives it
+    DTR_ASSERT_EQ_INT(dtr_host_main(host)->cart->display.window_width, 1920);
+
+    // A game's own window fits too
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    DTR_ASSERT(dtr_host_pop_out(host, true));
+    dtr_host_window_size(host, dtr_host_game(host), &width, &height);
+    DTR_ASSERT_EQ_INT(width, win_w);
+    DTR_ASSERT_EQ_INT(height, win_h);
+    dtr_host_destroy(host);
+
+    // A size given on the command line is kept
+    host = dtr_host_create(TEST_FIT_CART, &sized);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT_EQ_INT(host->win_width, 1920);
+    DTR_ASSERT_EQ_INT(host->win_height, 1440);
+    dtr_host_destroy(host);
+    SDL_RemovePath(TEST_FIT_CART);
     DTR_PASS();
 }
 
@@ -2101,6 +2202,7 @@ int main(void)
     DTR_RUN_TEST(test_host_layout_shrinks_below_1x);
     DTR_RUN_TEST(test_host_layout_fixed_crops);
     DTR_RUN_TEST(test_host_fit_expand);
+    DTR_RUN_TEST(test_host_fit_window);
     DTR_RUN_TEST(test_host_frame_due);
     DTR_RUN_TEST(test_host_vsync_held);
     DTR_RUN_TEST(test_host_ui_scale);
@@ -2120,6 +2222,7 @@ int main(void)
     DTR_RUN_TEST(test_host_vsync);
     DTR_RUN_TEST(test_host_new_program_takes_gamepads);
     DTR_RUN_TEST(test_host_background_retries_save);
+    DTR_RUN_TEST(test_host_window_fits_display);
     DTR_RUN_TEST(test_host_play_push_and_stop);
     DTR_RUN_TEST(test_host_game_window);
     DTR_RUN_TEST(test_host_pause_and_step);

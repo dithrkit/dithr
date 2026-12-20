@@ -175,6 +175,89 @@ int32_t dtr_host_fit_expand(int32_t  out_w,
     }
 }
 
+bool dtr_host_fit_window(int32_t  avail_w,
+                         int32_t  avail_h,
+                         int32_t  base_w,
+                         int32_t  base_h,
+                         int32_t *width,
+                         int32_t *height)
+{
+    int32_t scale;
+
+    if (avail_w < 1 || avail_h < 1 || base_w < 1 || base_h < 1 ||
+        (*width <= avail_w && *height <= avail_h)) {
+        return false;
+    }
+    avail_w = SDL_max(SDL_min(avail_w, *width), 1);
+    avail_h = SDL_max(SDL_min(avail_h, *height), 1);
+    scale   = SDL_min(avail_w / base_w, avail_h / base_h);
+    if (scale >= 1) {
+        *width  = base_w * scale;
+        *height = base_h * scale;
+    } else if ((int64_t)avail_w * base_h <= (int64_t)avail_h * base_w) {
+        *width  = avail_w;
+        *height = SDL_max((int32_t)(((int64_t)avail_w * base_h) / base_w), 1);
+    } else {
+        *width  = SDL_max((int32_t)(((int64_t)avail_h * base_w) / base_h), 1);
+        *height = avail_h;
+    }
+    return true;
+}
+
+#ifndef __EMSCRIPTEN__
+/**
+ * \brief           Make a new window no larger than its display, and centre it if it was
+ *
+ * Called while the window is hidden, so that it doesn't show at the larger size first.
+ *
+ * \param[in]       window: The window, with the size its cart asks for
+ * \param[in]       display: The display it opens on
+ * \param[in]       cart: Its cart
+ * \param[in,out]   width: The window's width, in window coordinates
+ * \param[in,out]   height: The window's height, in window coordinates
+ */
+static void prv_fit_window(SDL_Window       *window,
+                           SDL_DisplayID     display,
+                           const dtr_cart_t *cart,
+                           int32_t          *width,
+                           int32_t          *height)
+{
+    SDL_Rect usable;
+    float    density;
+    int32_t  px_w;
+    int32_t  px_h;
+    int      top;
+    int      pos;
+
+    if (display == 0 || !SDL_GetDisplayUsableBounds(display, &usable)) {
+        return;
+    }
+    if (!SDL_GetWindowBordersSize(window, &top, NULL, NULL, NULL) || top <= 0) {
+        top = DTR_HOST_TITLE_BAR;
+    }
+    density = SDL_GetWindowPixelDensity(window);
+    if (density <= 0.0f) {
+        density = 1.0f;
+    }
+    // In physical pixels, as the game's pixels are whole numbers of those
+    px_w = (int32_t)SDL_roundf((float)*width * density);
+    px_h = (int32_t)SDL_roundf((float)*height * density);
+    if (!dtr_host_fit_window((int32_t)((float)usable.w * density),
+                             (int32_t)((float)(usable.h - top) * density),
+                             cart->display.width,
+                             cart->display.height,
+                             &px_w,
+                             &px_h)) {
+        return;
+    }
+    *width  = (int32_t)SDL_ceilf((float)px_w / density);
+    *height = (int32_t)SDL_ceilf((float)px_h / density);
+    pos     = (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+    (void)SDL_SetWindowSize(window, *width, *height);
+    (void)SDL_SetWindowPosition(window, pos, pos);
+}
+#endif
+
 // ------------------------------------------------------------------
 // Programs
 // ------------------------------------------------------------------
@@ -948,6 +1031,11 @@ static bool prv_open_window(dtr_host_t *host, int32_t index)
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
+#ifndef __EMSCRIPTEN__
+    if (host->pop_rect.w <= 0 || host->pop_rect.h <= 0) {
+        prv_fit_window(window, SDL_GetDisplayForWindow(host->window), cart, &width, &height);
+    }
+#endif
     renderer = SDL_CreateRenderer(window, NULL);
     texture  = NULL;
     if (renderer == NULL) {
@@ -1231,6 +1319,7 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     dtr_host_t         *host;
     dtr_host_program_t *prog;
     dtr_console_t      *con;
+    SDL_WindowFlags     flags;
 
     host = DTR_CALLOC(1, sizeof(dtr_host_t));
     if (host == NULL) {
@@ -1254,18 +1343,34 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     prog->con        = con;
     host->win_width  = con->cart->display.window_width;
     host->win_height = con->cart->display.window_height;
+    flags            = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifndef __EMSCRIPTEN__
+    flags |= SDL_WINDOW_HIDDEN; // Until it has the size it opens at
+#endif
 
     host->window = SDL_CreateWindow(con->cart->display.window_title[0] != '\0' ?
                                         con->cart->display.window_title :
                                         con->cart->meta.title,
                                     host->win_width,
                                     host->win_height,
-                                    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                                    flags);
     if (host->window == NULL) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         dtr_host_destroy(host);
         return NULL;
     }
+#ifndef __EMSCRIPTEN__
+    // The editor sizes its own window, and a size given on the command line is kept
+    if (!con->is_editor &&
+        (options == NULL || options->window_width <= 0 || options->window_height <= 0)) {
+        prv_fit_window(host->window,
+                       SDL_GetDisplayForWindow(host->window),
+                       con->cart,
+                       &host->win_width,
+                       &host->win_height);
+    }
+    (void)SDL_ShowWindow(host->window);
+#endif
 
     host->renderer = SDL_CreateRenderer(host->window, NULL);
     if (host->renderer == NULL) {
