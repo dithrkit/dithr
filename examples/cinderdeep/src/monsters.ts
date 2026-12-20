@@ -48,6 +48,7 @@ import {
 } from './items';
 import { canStep, clearLine, floorDistanceMap, UNREACHED } from './path';
 import { hashCell, Rng } from './rng';
+import { play } from './sound';
 import { hazardFor, ignite, isWater } from './terrain';
 
 /** A thief that has what it came for runs. A captive waits to be freed. */
@@ -531,6 +532,7 @@ export function wardenArrives(floor: Floor, at: Point, hp: number): void {
     w.lastSeen = game.turn;
     floor.monsters.push(w);
     say('A roar of flame from the stairs: the Warden has followed you!', C.ORANGE_RED, true);
+    play('warden');
     evt.emit('alert', { x: spot.x, y: spot.y });
 }
 
@@ -706,6 +708,7 @@ function rise(floor: Floor): void {
         C.ORANGE_RED,
         true,
     );
+    play('warden');
     evt.emit('alert', { x: spot.x, y: spot.y });
 }
 
@@ -716,6 +719,7 @@ export function emberTaken(floor: Floor): void {
         w.state = 'hunt';
         w.lastSeen = game.turn;
         say('The Warden wakes, and comes for the Ember!', C.ORANGE_RED, true);
+        play('warden');
         evt.emit('alert', { x: w.x, y: w.y });
     } else if (floor.embers !== null) {
         floor.embers.turn = Math.min(floor.embers.turn, game.turn + 5);

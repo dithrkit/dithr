@@ -24,7 +24,9 @@
   walks and is slowed by water, and which rises again after it falls. Then comes the climb
   out: the Ember lights far but hides nothing, sets the grass behind you alight, and draws
   deeper monsters up to each floor you come back to, while the Warden follows you up the
-  stairs and the colours turn warm. Carry it out of the first floor to win.
+  stairs and the colours turn warm. Carry it out of the first floor to win. Its sounds and
+  music are in the editor's format, played by name: a slow theme for the way down, a quick one
+  for the climb out, and M or the title screen turns the music off.
 
 ### Changed
 

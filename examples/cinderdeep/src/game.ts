@@ -57,6 +57,7 @@ import {
 import { canStep, floorDistanceMap, UNREACHED } from './path';
 import { flammable, ignite, resetTerrainNews, terrainCatchUp } from './terrain';
 import { hashText, Rng } from './rng';
+import { play } from './sound';
 import * as C from './colours';
 
 export const SIGHT = 9;
@@ -229,6 +230,7 @@ export function enterFloor(depth: number, going: 'down' | 'up' | 'fall'): void {
         placeItems(made, rng);
     }
     game.depth = depth;
+    if (going !== 'fall') play(going);
     const f = floor();
     const at = going === 'fall' ? landing(f) : frontOf(f, going === 'down' ? f.up : f.down);
     game.x = at.x;
@@ -350,6 +352,7 @@ export function step(dx: number, dy: number): StepResult {
     if (t === T_EXIT) {
         if (hasEmber()) {
             game.won = true;
+            play('win');
             say('You climb out into the daylight, with the Eternal Ember!', C.YELLOW);
             return 'floor';
         }
@@ -374,6 +377,7 @@ export function step(dx: number, dy: number): StepResult {
     const left = { x: game.x, y: game.y };
     game.x = nx;
     game.y = ny;
+    if (map.flag(nx, ny, F_DOOR)) play('door');
     pickUp(f);
     emberTrail(f, left);
     endTurn();
@@ -454,6 +458,7 @@ function wardenComes(f: Floor): void {
         const at = other.depth > game.depth ? f.down : f.up;
         game.pursuit = { depth: game.depth, at, turn: game.turn + PURSUIT_TURNS * climbs, hp: 90 };
         say('Far below, a roar of flame: the Warden has risen, and is coming.', C.ORANGE_RED, true);
+        play('warden');
     }
 }
 
@@ -462,11 +467,13 @@ function unlockVault(f: Floor, x: number, y: number): StepResult {
     const key = game.pack.find((it) => it.kind.id === 'key' && it.opens === game.depth);
     if (key === undefined) {
         say('The vault door is locked. Its key lies somewhere on this floor.', C.STONE);
+        play('bump');
         return 'blocked';
     }
     removeFromPack(key);
     setTile(f, { x, y }, T_VAULT_FLOOR);
     say('The key turns, and the vault door swings open.', C.YELLOW);
+    play('unlock');
     endTurn();
     return 'acted';
 }

@@ -36,6 +36,7 @@ import {
 import { floorDistanceMap, lineCells, UNREACHED } from './path';
 import { burst, gasCloud, ignite, setAlight } from './terrain';
 import { hashText, Rng } from './rng';
+import { play, Sound } from './sound';
 
 export type Category = 'potion' | 'scroll' | 'weapon' | 'armour' | 'staff' | 'key' | 'relic';
 
@@ -730,6 +731,7 @@ export function pickUp(f: Floor): void {
     f.items = f.items.filter((o) => o !== fi);
     const kept = addToPack(fi.item);
     if (kept.kind.category === 'relic') {
+        play('ember');
         say(
             'You lift the Eternal Ember from the hearth. It is warm, but it does not burn.',
             C.YELLOW,
@@ -738,6 +740,7 @@ export function pickUp(f: Floor): void {
         return;
     }
     say(`You now have ${itemName(kept)} (${letterOf(kept)}).`, C.PALE);
+    play('pickup');
     if (fi.altar) takeFromAltar(f, kept);
 }
 
@@ -749,6 +752,7 @@ function takeFromAltar(f: Floor, item: Item): void {
     v.caged = true;
     for (const a of v.altars) if (itemAt(f, a.x, a.y) !== undefined) setTile(f, a, T_CAGE);
     say('The cages come down over the other altars.', C.LIGHT_STONE, true);
+    play('cage');
     say('Put it back on its altar to lift them again.', C.STONE);
 }
 
@@ -761,6 +765,7 @@ function backOnAltar(f: Floor, item: Item): boolean {
     v.caged = false;
     item.vault = undefined;
     say('You put it back on the altar, and the cages lift.', C.LIGHT_STONE);
+    play('cage');
     return true;
 }
 
@@ -874,6 +879,7 @@ function learn(item: Item): void {
 
 export function drink(item: Item): void {
     takeOne(item);
+    play('drink');
     const e = game.effects;
     switch (item.kind.id) {
         case 'healing':
@@ -934,6 +940,7 @@ export type ReadResult = 'done' | 'enchant' | 'identify';
 
 export function read(item: Item): ReadResult {
     const id = item.kind.id;
+    play('read');
     // These ask which item, and the scroll is used only once one is chosen
     if (id === 'enchanting' || id === 'identify') {
         learn(item);
@@ -1014,6 +1021,7 @@ export function identify(scroll: Item, item: Item): void {
 }
 
 function teleport(f: Floor): void {
+    play('blink');
     const dist = floorDistanceMap(f, [idx(game.x, game.y)]);
     for (let tries = 0; tries < 500; tries++) {
         const x = Math.floor(game.rng.next() * W);
@@ -1161,6 +1169,7 @@ export function throwPotion(item: Item, to: Point): void {
     takeOne(item);
     const land = path[path.length - 1];
     evt.emit('throw', { cells: path, colour: game.looks[item.kind.id].colour });
+    play('throw');
     switch (item.kind.id) {
         case 'incineration':
             say('The flask shatters and bursts into flame!', C.ORANGE_RED);
@@ -1175,6 +1184,7 @@ export function throwPotion(item: Item, to: Point): void {
     }
     const colour = kindKnown(item.kind) ? '' : `${game.looks[item.kind.id].name} `;
     say(`The flask shatters and ${colour}liquid splashes harmlessly.`, C.STONE);
+    play('shatter');
 }
 
 /** Where a bolt from this staff stops: at the first creature, but lightning goes on. */
@@ -1185,15 +1195,23 @@ export function boltReach(f: Floor, staff: Item, to: Point): Point[] {
     return hitAt < 0 ? path : path.slice(0, hitAt + 1);
 }
 
+const ZAPS: Record<string, Sound> = {
+    firebolt: 'zap fire',
+    lightning: 'zap lightning',
+    slowness: 'zap slow',
+};
+
 export function zap(staff: Item, to: Point): void {
     const f = floor();
     if (staff.charges <= 0) {
         say('Your staff fizzles: it has no charges left.', C.STONE);
+        play('bump');
         return;
     }
     staff.charges--;
     const cells = boltReach(f, staff, to);
     evt.emit('bolt', { cells, colour: staff.kind.colour });
+    play(ZAPS[staff.kind.id] ?? 'zap fire');
     const hit: Monster[] = [];
     for (const c of cells) {
         const m = monsterAt(f, c.x, c.y);

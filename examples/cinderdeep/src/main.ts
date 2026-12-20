@@ -6,7 +6,7 @@
 //
 // The game moves in turns: nothing happens until you act. Walk with the arrows or
 // WASD (Q, E, Z and C for diagonals), click a cell to travel there, X to explore,
-// . or Enter to take the stairs, I for the pack.
+// . or Enter to take the stairs, I for the pack, M to turn the music off or on.
 //
 //   level.ts   tiles, and the flags in flags.hex that say what they do
 //   gen.ts     making a floor: rooms grown out of one another, loops, stairs, vaults,
@@ -19,6 +19,7 @@
 //   terrain.ts fire, gas and water, and what they do to whoever is in them
 //   pack.ts    the list of what the player carries
 //   fx.ts      what a fight looks like
+//   sound.ts   the sounds and the music, from sfx.json and music.json
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
 //   touch.ts   the d-pad and buttons of a touch screen
 //
@@ -46,6 +47,7 @@ import {
     zap,
 } from './items';
 import { aName, foe, Monster } from './monsters';
+import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
@@ -148,6 +150,7 @@ let wins = 0;
 export function _init(): void {
     readTileFlags();
     initFx();
+    initSound();
     deepestEver = Number(cart.load(BEST_KEY)) || 0;
     wins = Number(cart.load(WINS_KEY)) || 0;
     map.create(50, 28, 'floor');
@@ -185,9 +188,18 @@ function updateWarmth(dt: number): void {
     C.warmPalette(warmth);
 }
 
+/** The music for where the game is: none once a run is over. */
+function sceneTune(): Tune | null {
+    if (mode === 'title') return 'title';
+    if (mode !== 'play' || game.hp <= 0 || game.won) return null;
+    return hasEmber() ? 'escape' : 'deep';
+}
+
 export function _update(dt: number): void {
     tween.tick(dt);
     updateWarmth(dt);
+    if (key.btnp(key.M) && !seedFocus) toggleMusic();
+    setScene(sceneTune());
     noteInputKind();
     screenW = sys.width();
     screenH = sys.height();
@@ -860,11 +872,17 @@ function updateTitle(): void {
     } else if (input.btnp('stairs') || input.btnp('rest')) {
         startRun();
     }
-    if (startPress.clicked || touch.pressed(0)) startRun();
+    const musicPress = ui.press('music', musicRect());
+    if (musicPress.clicked) toggleMusic();
+    if (startPress.clicked || (touch.pressed(0) && !musicPress.hover)) startRun();
 }
 
 function startRect(): DithrRect {
     return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 30), 100, 16);
+}
+
+function musicRect(): DithrRect {
+    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 84), 100, 11);
 }
 
 function seedFieldRect(): DithrRect {
@@ -922,7 +940,14 @@ function drawTitle(): void {
         gfx.line(caretX, field.y + 3, caretX, field.y + 9, C.YELLOW);
     }
 
-    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, field.y + 22, C.ORANGE);
+    const music = musicRect();
+    const musicHot = ui.press('music-hover', music).hover;
+    centre(
+        `Music: ${musicIsOn() ? 'on' : 'off'} (M)`,
+        music.y + 3,
+        musicHot ? C.PALE_YELLOW : C.SLATE,
+    );
+    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, music.y + 16, C.ORANGE);
     centre('Enter or Space to begin. Click the seed to type one.', screenH - 24, C.SLATE);
     centre(
         'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',

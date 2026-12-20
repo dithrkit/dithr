@@ -9,6 +9,7 @@
 // what the player swims with may slip from the pack and drift.
 
 import * as C from './colours';
+import { play } from './sound';
 import { floor, game, hurtPlayer, say, sees } from './game';
 import { dropAt, itemName, loose, removeFromPack } from './items';
 import {
@@ -74,6 +75,7 @@ export function ignite(f: Floor, x: number, y: number, turns = 0): boolean {
     }
     const time = flammable(t) ? Math.max(burnTime(t), turns) : turns;
     if (time <= 0) return false;
+    if (f.fire[i] === 0 && here(f) && sees(x, y)) play('fire');
     f.fire[i] = Math.max(f.fire[i], time);
     catchFire(f, x, y);
     return true;

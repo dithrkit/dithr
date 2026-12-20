@@ -23,7 +23,9 @@
     "tileH": 8
   },
   "audio": {
-    "channels": 4
+    "channels": 4,
+    "sfx": "sfx.json",
+    "music": "music.json"
   },
   "input": {
     "default_mappings": {
