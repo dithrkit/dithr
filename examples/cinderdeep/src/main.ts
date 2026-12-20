@@ -63,18 +63,20 @@ import {
     PLAY_BUTTONS,
 } from './touch';
 import {
+    describe,
     dragLog,
     drawAim,
     drawFade,
     drawFloor,
     drawLog,
     drawLoupe,
+    drawOverview,
     drawSide,
     drawStatus,
-    updateMonsterFlash,
-    describe,
     Layout,
     layout,
+    resetCamera,
+    updateMonsterFlash,
 } from './view';
 
 type Mode = 'title' | 'play' | 'dead' | 'won';
@@ -126,6 +128,8 @@ type Finger =
 const fingers: (Finger | undefined)[] = [];
 // The journal, open over the floor
 let logOpen = false;
+// The map of the whole floor is open over the screen
+let overview = false;
 
 // The pack, while it is open, and a staff or a potion being aimed
 let pack: Pack | null = null;
@@ -155,6 +159,8 @@ export function _init(): void {
     wins = Number(cart.load(WINS_KEY)) || 0;
     map.create(50, 28, 'floor');
     evt.on('floor', () => {
+        resetCamera();
+        overview = false;
         fade = tween.start(1, 0, 0.35, 'easeOutQuad');
         slide = null;
     });
@@ -165,6 +171,8 @@ function startRun(): void {
     seedFocus = false;
     sys.textInput(false);
     clearFx();
+    resetCamera();
+    overview = false;
     newGame(seed);
     travel = null;
     pack = null;
@@ -277,7 +285,15 @@ function playing(): boolean {
 
 function noteInputKind(): void {
     for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.pressed(i)) touching = true;
-    const actions = ['rest', 'explore', 'stairs', 'cancel', 'items', ...DIRECTIONS.map(([d]) => d)];
+    const actions = [
+        'rest',
+        'explore',
+        'stairs',
+        'cancel',
+        'items',
+        'map',
+        ...DIRECTIONS.map(([d]) => d),
+    ];
     for (const a of actions) {
         if (input.btnp(a)) touching = false;
     }
@@ -289,6 +305,12 @@ function anyFingerDown(): boolean {
 }
 
 function updatePlay(dt: number): void {
+    // The map of the floor closes on its key, Escape, a click or a tap, and takes nothing else
+    if (overview) {
+        if (input.btnp('map') || input.btnp('cancel') || mouse.btnp(mouse.LEFT) || anyFingerDown())
+            overview = false;
+        return;
+    }
     // Any key, click or tap stops a journey
     const pressedDir = DIRECTIONS.find(([a]) => input.btnp(a));
     const anyPress =
@@ -298,6 +320,7 @@ function updatePlay(dt: number): void {
         input.btnp('stairs') ||
         input.btnp('cancel') ||
         input.btnp('items') ||
+        input.btnp('map') ||
         (!touching && mouse.btnp(mouse.LEFT)) ||
         anyFingerDown();
     if (travel !== null && anyPress) {
@@ -348,6 +371,7 @@ function updatePlay(dt: number): void {
     if (input.btnp('explore')) startExplore();
     if (input.btnp('stairs')) goToStairs();
     if (input.btnp('items')) pack = openPack({ kind: 'browse' });
+    if (input.btnp('map')) overview = true;
 
     // Click a cell to travel there
     if (!touching) {
@@ -404,6 +428,7 @@ function fingerDown(x: number, y: number): Finger {
             if (b.enabled && b.id === 'explore') startExplore();
             if (b.enabled && b.id === 'stairs') goToStairs();
             if (b.enabled && b.id === 'items') pack = openPack({ kind: 'browse' });
+            if (b.enabled && b.id === 'map') overview = true;
             if (!b.enabled) say('That comes in a later version.', C.STONE);
             return { kind: 'button', id: b.id };
         }
@@ -791,6 +816,7 @@ export function _draw(): void {
         drawButtons(lay.buttons, down, aim !== null ? AIM_BUTTONS : PLAY_BUTTONS);
     }
     if (held?.kind === 'map' && known) drawLoupe(lay, cell, held.x, held.y, screenW);
+    if (overview && mode === 'play') drawOverview(screenW, screenH, touching);
     if (mode === 'dead') drawDeath();
     if (mode === 'won') drawWin();
 }
@@ -805,8 +831,8 @@ function drawWin(): void {
     const y = math.flr((screenH - h) / 2);
     gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
     gfx.rect(x, y, x + w - 1, y + h - 1, C.YELLOW);
-    gfx.spr(59, x + 10, y + 10);
-    gfx.spr(59, x + w - 18, y + 10);
+    gfx.spr(59, x + 8, y + 6);
+    gfx.spr(59, x + w - 24, y + 6);
     gfx.font('lg', 'mavee', 'bold');
     centre('You escaped!', y + 8, C.YELLOW);
     gfx.font('xs');
@@ -894,21 +920,21 @@ function drawTitle(): void {
     const cy = math.flr(screenH / 2) - 40;
 
     // The Ember's glow
-    const r = 30 + Math.sin(titleTime * 3) * 2;
+    const r = 38 + Math.sin(titleTime * 3) * 2;
     gfx.fillp(0x0401);
-    gfx.circfill(cx, cy, r + 26, C.DARK_RED);
+    gfx.circfill(cx, cy, r + 34, C.DARK_RED);
     gfx.fillp(0x5a5a);
-    gfx.circfill(cx, cy, r + 12, C.DARK_RED);
+    gfx.circfill(cx, cy, r + 16, C.DARK_RED);
     gfx.fillp(0);
     gfx.circfill(cx, cy, r, C.DARK_RED);
-    gfx.circfill(cx, cy + 2, 7 + Math.sin(titleTime * 7) * 1, C.ORANGE_RED);
-    gfx.circfill(cx, cy + 3, 4, C.ORANGE);
-    gfx.circfill(cx, cy + 4, 2, C.PALE_YELLOW);
+    gfx.circfill(cx, cy + 2, 10 + Math.sin(titleTime * 7) * 1, C.ORANGE_RED);
+    gfx.circfill(cx, cy + 4, 6, C.ORANGE);
+    gfx.circfill(cx, cy + 5, 3, C.PALE_YELLOW);
 
     gfx.font('xl', 'mavee', 'bold');
-    centre('CINDERDEEP', cy - 8 - 30, C.ORANGE);
+    centre('CINDERDEEP', cy - 8 - 38, C.ORANGE);
     gfx.font('sm', 'mavee');
-    centre('Bring the Eternal Ember up from the eighth floor.', cy + 40, C.PALE);
+    centre('Bring the Eternal Ember up from the eighth floor.', cy + 48, C.PALE);
     gfx.font('xs');
 
     const start = startRect();

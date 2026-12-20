@@ -1,10 +1,10 @@
 // Drawing a turn: the floor, the sidebar and the message log.
 //
-// The whole floor always fits, as in Brogue: it is 50x28 cells of 8 pixels, 400x224,
-// and never scrolls on a screen held sideways. The screen is at least 480x270, and in
-// expand mode a larger window gives a larger one; the room left over goes to the
-// sidebar and the log, laid out with ui.layout. Held upright, the floor scrolls
-// sideways under the player instead.
+// The floor is 50x28 cells of 16 pixels, 800x448, larger than the screen, which is at
+// least 640x360 (and in expand mode a larger window gives a larger one). The view follows
+// the player: it moves only when they come near its edge, so the floor keeps still while
+// they fight. The whole floor can be seen at once on the map (drawOverview). The sidebar
+// and the log are laid out with ui.layout.
 
 import * as C from './colours';
 import { floor, game, Message, monstersInView, sees, wardenNews } from './game';
@@ -93,7 +93,32 @@ export interface Layout {
     oy: number;
 }
 
-const STATUS_H = 15;
+const STATUS_H = 18;
+// The sidebar of a keyboard and mouse game, and the fewest lines of log under the floor
+const SIDE_MIN = 136;
+const SIDE_MAX = 200;
+const LOG_DESK = 5 * LINE + 6;
+
+// Where the view's top left corner is on the floor, in pixels; null to centre it again
+let camera: Point | null = null;
+
+/** The view centres on the player again, as on a new floor. */
+export function resetCamera(): void {
+    camera = null;
+}
+
+/**
+ * Where a view of `view` pixels along one side of a floor of `size` starts, so that the
+ * focus, at `at`, stays a margin in from its edges: it moves only when the player comes near.
+ */
+function follow(start: number | null, at: number, view: number, size: number): number {
+    if (view >= size) return 0;
+    const margin = Math.min(6 * TILE, math.flr(view / 3));
+    let s = start ?? at - math.flr(view / 2);
+    if (at - s < margin) s = at - margin;
+    if (s + view - at < margin) s = at + margin - view;
+    return math.clamp(s, 0, size - view);
+}
 // The journal of a touch screen: its last four lines
 export const LOG_SHORT = 4 * LINE + 5;
 
@@ -165,27 +190,25 @@ export function layout(sw: number, sh: number, focus: Point, touching: boolean):
             children: [
                 {
                     dir: 'col',
-                    w: MAP_W,
+                    grow: 1,
                     children: [
-                        { id: 'map', h: MAP_H },
+                        { id: 'map', h: Math.min(MAP_H, sh - LOG_DESK) },
                         { id: 'log', grow: 1 },
                     ],
                 },
-                { id: 'side', grow: 1 },
+                { id: 'side', w: math.clamp(sw - MAP_W, SIDE_MIN, SIDE_MAX) },
             ],
         };
     }
     const r = ui.layout(ui.rect(0, 0, sw, sh), spec);
     const m = r.map;
     // A view smaller than the floor follows the player
-    const ox =
-        m.w >= MAP_W
-            ? m.x + math.flr((m.w - MAP_W) / 2)
-            : m.x - math.clamp(math.flr(focus.x + TILE / 2 - m.w / 2), 0, MAP_W - m.w);
-    const oy =
-        m.h >= MAP_H
-            ? m.y
-            : m.y - math.clamp(math.flr(focus.y + TILE / 2 - m.h / 2), 0, MAP_H - m.h);
+    camera = {
+        x: follow(camera?.x ?? null, focus.x + TILE / 2, m.w, MAP_W),
+        y: follow(camera?.y ?? null, focus.y + TILE / 2, m.h, MAP_H),
+    };
+    const ox = m.w >= MAP_W ? m.x + math.flr((m.w - MAP_W) / 2) : m.x - camera.x;
+    const oy = m.h >= MAP_H ? m.y : m.y - camera.y;
     return {
         kind,
         map: m,
@@ -233,6 +256,17 @@ function spriteFor(x: number, y: number, tile: number): number {
     return tile - 1;
 }
 
+/** The cells the view shows, at least in part. */
+function cellsInView(lay: Layout): { x0: number; y0: number; x1: number; y1: number } {
+    const m = lay.map;
+    return {
+        x0: math.clamp(math.flr((m.x - lay.ox) / TILE), 0, W - 1),
+        y0: math.clamp(math.flr((m.y - lay.oy) / TILE), 0, H - 1),
+        x1: math.clamp(math.flr((m.x + m.w - 1 - lay.ox) / TILE), 0, W - 1),
+        y1: math.clamp(math.flr((m.y + m.h - 1 - lay.oy) / TILE), 0, H - 1),
+    };
+}
+
 export function drawFloor(
     lay: Layout,
     playerPx: Point,
@@ -244,11 +278,12 @@ export function drawFloor(
     gfx.clip(lay.map.x, lay.map.y, lay.map.w, lay.map.h);
     const shake = shakeOffset();
     lay = { ...lay, ox: lay.ox + shake.x, oy: lay.oy + shake.y };
+    const v = cellsInView(lay);
 
     // Remembered cells, in the dark blues of memory
     for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
-    for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
+    for (let y = v.y0; y <= v.y1; y++) {
+        for (let x = v.x0; x <= v.x1; x++) {
             const i = idx(x, y);
             const t = f.seen[i];
             if (t === 0 || game.visible[i] === 1) continue;
@@ -269,8 +304,8 @@ export function drawFloor(
     const near = reach * reach;
     for (let pass = 0; pass < 2; pass++) {
         if (pass === 0) for (let c = 1; c < C.DIM.length; c++) gfx.pal(c, C.DIM[c]);
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
+        for (let y = v.y0; y <= v.y1; y++) {
+            for (let x = v.x0; x <= v.x1; x++) {
                 const i = idx(x, y);
                 if (game.visible[i] === 0) continue;
                 const d = (x - game.x) * (x - game.x) + (y - game.y) * (y - game.y);
@@ -289,8 +324,8 @@ export function drawFloor(
     drawOver(lay, true);
 
     // Fire and gas in sight
-    for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
+    for (let y = v.y0; y <= v.y1; y++) {
+        for (let x = v.x0; x <= v.x1; x++) {
             const i = idx(x, y);
             if (game.visible[i] === 0) continue;
             const px = lay.ox + x * TILE;
@@ -306,7 +341,7 @@ export function drawFloor(
         const px = lay.ox + c.x * TILE;
         const py = lay.oy + c.y * TILE;
         gfx.fillp(0x5a5a);
-        gfx.rectfill(px + 2, py + 2, px + 5, py + 5, C.YELLOW);
+        gfx.rectfill(px + 5, py + 5, px + 10, py + 10, C.YELLOW);
         gfx.fillp(0);
     }
     if (hover !== null) {
@@ -334,7 +369,7 @@ export function drawFloor(
     // The player, the lantern flickering now and then
     const frame = math.flr(sys.time() * 6) % 7 === 0 ? 1 : 0;
     gfx.spr(S_PLAYER + frame, lay.ox + playerPx.x, lay.oy + playerPx.y);
-    if (game.burning > 0) drawFlame(lay.ox + playerPx.x, lay.oy + playerPx.y - 3, game.x, game.y);
+    if (game.burning > 0) drawFlame(lay.ox + playerPx.x, lay.oy + playerPx.y - 6, game.x, game.y);
     drawFx(lay.ox, lay.oy);
     gfx.clip();
 }
@@ -373,12 +408,12 @@ function drawMonster(m: Monster, px: number, py: number): void {
     if (!fading) gfx.spr(sprite, px, py);
     gfx.pal();
     if (m.state === 'captive') gfx.spr(S_SHACKLES, px, py);
-    if (m.ally) gfx.spr(S_ALLY, px, py - 1);
-    if (m.burning > 0) drawFlame(px, py - 3, m.x, m.y);
+    if (m.ally) gfx.spr(S_ALLY, px, py);
+    if (m.burning > 0) drawFlame(px, py - 6, m.x, m.y);
     if (m.state === 'sleep') {
         // A z that rises and comes again
         const t = (sys.time() * 0.8 + m.id * 0.37) % 1;
-        gfx.print('z', px + 6, py - 2 - math.flr(t * 5), t < 0.8 ? C.LIGHT_STONE : C.STONE);
+        gfx.print('z', px + 12, py - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
     }
 }
 
@@ -510,9 +545,9 @@ export function drawSide(lay: Layout, hoverText: string): void {
     gfx.print(`Depth ${game.depth} of 8`, x, y, C.PALE);
     y += 9;
     if (hasEmber()) {
-        gfx.spr(S_EMBER, x - 1, y - 1);
-        gfx.print('The Ember', x + 9, y, C.YELLOW);
-        y += 8;
+        gfx.spr(S_EMBER, x - 3, y - 4);
+        gfx.print('The Ember', x + 14, y, C.YELLOW);
+        y += 10;
         const news = wardenNews();
         if (news !== '') {
             gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
@@ -540,11 +575,11 @@ export function drawSide(lay: Layout, hoverText: string): void {
     for (const m of monstersInView().slice(0, 6)) {
         if (y > r.y + r.h - 60) break;
         const k = seenAs(m);
-        gfx.spr(k.sprite, x, y);
+        gfx.spr(k.sprite, x - 2, y - 2);
         const name = k.name;
         const hunting = !m.ally && (m.state === 'hunt' || m.state === 'flee');
-        gfx.print(name, x + 11, y + 1, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
-        const barY = y + 9;
+        gfx.print(name, x + 16, y + 3, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
+        const barY = y + 13;
         gfx.rectfill(x, barY, x + w - 1, barY + 1, C.DARK_SLATE);
         gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
         // Its state, where there is room; the name's colour says it anyway
@@ -561,10 +596,10 @@ export function drawSide(lay: Layout, hoverText: string): void {
                     : m.state === 'flee'
                       ? 'fleeing'
                       : 'hunting';
-        if (11 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
-            gfx.print(tag, x + w - gfx.textWidth(tag), y + 1, C.STONE);
+        if (16 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
+            gfx.print(tag, x + w - gfx.textWidth(tag), y + 3, C.STONE);
         }
-        y += 14;
+        y += 18;
     }
 
     // What is in view
@@ -596,6 +631,7 @@ export function drawSide(lay: Layout, hoverText: string): void {
         'Space: rest',
         'I: pack',
         'Click: travel',
+        'V: floor map',
     ];
     const keysH = keys.length * LINE + 4;
     const bottom = r.y + r.h - 4;
@@ -665,9 +701,9 @@ export function drawStatus(lay: Layout): void {
     const hp = `${game.hp}/${game.maxHp}`;
     if (lay.kind === 'tall') {
         gfx.line(r.x, r.y + r.h - 1, r.x + r.w - 1, r.y + r.h - 1, C.DARK_SLATE);
-        const y = r.y + 5;
+        const y = r.y + 6;
         gfx.print('CINDERDEEP', r.x + 5, y, C.ORANGE);
-        if (hasEmber()) gfx.spr(S_EMBER, r.x + 9 + gfx.textWidth('CINDERDEEP'), y - 2);
+        if (hasEmber()) gfx.spr(S_EMBER, r.x + 8 + gfx.textWidth('CINDERDEEP'), y - 5);
         const depth = `Depth ${game.depth}/8`;
         const right = r.x + r.w - 5;
         const hpX = right - gfx.textWidth(hp);
@@ -681,7 +717,7 @@ export function drawStatus(lay: Layout): void {
     const x = r.x + 5;
     const w = r.w - 10;
     gfx.print('CINDERDEEP', x, r.y + 6, C.ORANGE);
-    if (hasEmber()) gfx.spr(S_EMBER, x + w - 8, r.y + 4);
+    if (hasEmber()) gfx.spr(S_EMBER, x + w - 14, r.y + 1);
     gfx.print(`Depth ${game.depth} of 8`, x, r.y + 17, C.PALE);
     gfx.print(hp, x + w - gfx.textWidth(hp), r.y + 28, C.PALE);
     healthBar(x, r.y + 29, w - gfx.textWidth(hp) - 4);
@@ -737,6 +773,101 @@ export function drawLog(r: DithrRect, more: boolean): void {
         const tx = r.x + r.w - 10;
         gfx.trifill(tx, r.y + 6, tx + 6, r.y + 6, tx + 3, r.y + 3, C.STONE);
     }
+}
+
+// ---------------------------------------------------------------------
+// The map: the whole floor at once, as the player knows it
+// ---------------------------------------------------------------------
+
+/** The colour a tile shows on the map. */
+function mapColour(t: number): number {
+    switch (t) {
+        case T_WALL:
+            return C.STONE;
+        case T_DOOR:
+            return 11;
+        case T_VAULT_DOOR:
+            return C.LIGHT_STONE;
+        case T_GRASS:
+        case T_GRASS2:
+            return C.GREEN;
+        case T_SHALLOW:
+            return C.WATER;
+        case T_DEEP:
+            return 17;
+        case T_VENT:
+            return C.PURPLE;
+        case T_VAULT_FLOOR:
+            return 27;
+        case T_ALTAR:
+        case T_CAGE:
+            return 29;
+        case T_HEARTH:
+            return C.ORANGE_RED;
+        case T_ASH:
+            return C.SLATE;
+        case T_DOWN:
+            return C.YELLOW;
+        case T_UP:
+            return C.PALE;
+        case T_EXIT:
+            return C.PALE_YELLOW;
+        default:
+            return C.DARK_SLATE;
+    }
+}
+
+/** The size of a cell on the map of a screen this size. */
+export function overviewCell(sw: number, sh: number): number {
+    return math.clamp(math.flr(Math.min((sw - 12) / W, (sh - 36) / H)), 3, 16);
+}
+
+/** Where the map's cell 0, 0 is drawn. */
+export function overviewOrigin(sw: number, sh: number): Point {
+    const s = overviewCell(sw, sh);
+    return { x: math.flr((sw - W * s) / 2), y: math.flr((sh - H * s) / 2) + 4 };
+}
+
+/** The map over the whole screen: a block of colour for each cell the player has seen. */
+export function drawOverview(sw: number, sh: number, touching: boolean): void {
+    const f = floor();
+    gfx.rectfill(0, 0, sw - 1, sh - 1, C.BLACK);
+    const s = overviewCell(sw, sh);
+    const o = overviewOrigin(sw, sh);
+    gfx.rect(o.x - 2, o.y - 2, o.x + W * s + 1, o.y + H * s + 1, C.DARK_SLATE);
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const i = idx(x, y);
+            if (f.seen[i] === 0) continue;
+            const visible = game.visible[i] === 1;
+            const col = mapColour(visible ? f.tiles[i] : f.seen[i]);
+            const px = o.x + x * s;
+            const py = o.y + y * s;
+            gfx.rectfill(px, py, px + s - 1, py + s - 1, visible ? col : C.MEMORY[col]);
+        }
+    }
+    // What is on the floor: items where they were seen, and the creatures in sight
+    const dot = (x: number, y: number, col: number): void => {
+        const d = Math.max(1, math.flr(s / 3));
+        const px = o.x + x * s + math.flr((s - d) / 2);
+        const py = o.y + y * s + math.flr((s - d) / 2);
+        gfx.rectfill(px, py, px + d - 1, py + d - 1, col);
+    };
+    for (const fi of f.items) if (fi.spotted) dot(fi.x, fi.y, C.PALE_YELLOW);
+    for (const m of f.monsters) {
+        if (!sees(m.x, m.y) && game.effects.telepathy <= 0) continue;
+        dot(m.x, m.y, m.ally ? C.LIGHT_GREEN : sees(m.x, m.y) ? C.ORANGE_RED : C.PURPLE);
+    }
+    // The player, blinking
+    if (math.flr(sys.time() * 3) % 3 !== 0) {
+        const px = o.x + game.x * s;
+        const py = o.y + game.y * s;
+        gfx.rectfill(px, py, px + s - 1, py + s - 1, C.WHITE);
+    }
+    const title = `Depth ${game.depth}: the map`;
+    gfx.print(title, o.x, o.y - 12, C.ORANGE);
+    const hint = touching ? 'Tap to go back' : 'V, Esc or a click: back';
+    gfx.print(hint, o.x + W * s - gfx.textWidth(hint), o.y - 12, C.SLATE);
 }
 
 // ---------------------------------------------------------------------
@@ -825,7 +956,7 @@ export function drawAim(
         const px = lay.ox + c.x * TILE;
         const py = lay.oy + c.y * TILE;
         gfx.fillp(0x5a5a);
-        gfx.rectfill(px + 1, py + 1, px + 6, py + 6, colour);
+        gfx.rectfill(px + 2, py + 2, px + 13, py + 13, colour);
         gfx.fillp(0);
     }
     const tx = lay.ox + target.x * TILE;

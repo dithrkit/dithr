@@ -10,7 +10,7 @@ import type { Monster } from './monsters';
 
 export const W = 50;
 export const H = 28;
-export const TILE = 8;
+export const TILE = 16;
 export const FLOORS = 8;
 
 // Tiles: sprite number + 1

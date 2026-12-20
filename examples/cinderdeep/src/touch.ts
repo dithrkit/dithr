@@ -24,7 +24,7 @@ export const PLAY_BUTTONS: ButtonSpec[] = [
     ['explore', 'EXPLORE', true],
     ['stairs', 'STAIRS', true],
     ['items', 'ITEMS', true],
-    ['menu', 'MENU', false],
+    ['map', 'MAP', true],
 ];
 
 /** While a staff is aimed. */

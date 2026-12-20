@@ -27,6 +27,8 @@ interface Bolt {
 }
 
 const BOLT_TIME = 0.25;
+// The middle of a cell
+const HALF = TILE / 2;
 
 const floaters: Floater[] = [];
 const shots: Shot[] = [];
@@ -58,8 +60,8 @@ export function initFx(): void {
             return;
         }
         particles.emit({
-            x: originX + e.x * TILE + 4,
-            y: originY + e.y * TILE + 4,
+            x: originX + e.x * TILE + HALF,
+            y: originY + e.y * TILE + HALF,
             count: e.monster ? 6 : 8,
             vx: 0,
             vy: -1,
@@ -79,8 +81,8 @@ export function initFx(): void {
     });
     evt.on('kill', (e: Point) => {
         particles.emit({
-            x: originX + e.x * TILE + 4,
-            y: originY + e.y * TILE + 4,
+            x: originX + e.x * TILE + HALF,
+            y: originY + e.y * TILE + HALF,
             count: 14,
             vx: 0,
             vy: -1,
@@ -99,8 +101,8 @@ export function initFx(): void {
     });
     evt.on('summon', (e: Point) => {
         particles.emit({
-            x: originX + e.x * TILE + 4,
-            y: originY + e.y * TILE + 4,
+            x: originX + e.x * TILE + HALF,
+            y: originY + e.y * TILE + HALF,
             count: 16,
             vx: 0,
             vy: -1,
@@ -118,8 +120,8 @@ export function initFx(): void {
         bolts.push({ cells: e.cells, colour: e.colour, age: 0 });
         const end = e.cells[e.cells.length - 1];
         particles.emit({
-            x: originX + end.x * TILE + 4,
-            y: originY + end.y * TILE + 4,
+            x: originX + end.x * TILE + HALF,
+            y: originY + end.y * TILE + HALF,
             count: 12,
             vx: 0,
             vy: -1,
@@ -145,8 +147,8 @@ export function initFx(): void {
     // Steam rises where water douses the Warden
     evt.on('douse', (e: Point) => {
         particles.emit({
-            x: originX + e.x * TILE + 4,
-            y: originY + e.y * TILE + 2,
+            x: originX + e.x * TILE + HALF,
+            y: originY + e.y * TILE + 4,
             count: 18,
             vx: 0,
             vy: -1,
@@ -167,8 +169,8 @@ export function initFx(): void {
 /** Sparks that fly up from fire. */
 function embers(x: number, y: number, count: number): void {
     particles.emit({
-        x: originX + x * TILE + 4,
-        y: originY + y * TILE + 4,
+        x: originX + x * TILE + HALF,
+        y: originY + y * TILE + HALF,
         count,
         vx: 0,
         vy: -1,
@@ -215,10 +217,10 @@ export function drawFx(ox: number, oy: number): void {
     for (const s of shots) {
         // The arrow flies along the line
         const t = s.age / 0.18;
-        const x0 = ox + s.from.x * TILE + 4;
-        const y0 = oy + s.from.y * TILE + 4;
-        const x1 = ox + s.to.x * TILE + 4;
-        const y1 = oy + s.to.y * TILE + 4;
+        const x0 = ox + s.from.x * TILE + HALF;
+        const y0 = oy + s.from.y * TILE + HALF;
+        const x1 = ox + s.to.x * TILE + HALF;
+        const y1 = oy + s.to.y * TILE + HALF;
         const hx = math.lerp(x0, x1, t);
         const hy = math.lerp(y0, y1, t);
         const tx = math.lerp(x0, x1, Math.max(0, t - 0.25));
@@ -234,16 +236,16 @@ export function drawFx(ox: number, oy: number): void {
             const py = oy + c.y * TILE;
             const isHead = n === head - 1 && fade === 0;
             gfx.fillp(isHead ? 0 : fade > 0.5 ? 0xa5a5 : 0x5a5a);
-            gfx.circfill(px + 4, py + 4, isHead ? 3 : 2, b.colour);
+            gfx.circfill(px + HALF, py + HALF, isHead ? 5 : 3, b.colour);
             gfx.fillp(0);
-            if (isHead) gfx.circfill(px + 4, py + 4, 1, C.PALE_YELLOW);
+            if (isHead) gfx.circfill(px + HALF, py + HALF, 2, C.PALE_YELLOW);
         });
     }
     particles.draw();
     for (const f of floaters) {
         const rise = math.flr(f.age * 14);
-        const x = ox + f.x * TILE + 4 - math.flr(gfx.textWidth(f.text) / 2);
-        const y = oy + f.y * TILE - 6 - rise;
+        const x = ox + f.x * TILE + HALF - math.flr(gfx.textWidth(f.text) / 2);
+        const y = oy + f.y * TILE - 4 - rise;
         gfx.print(f.text, x + 1, y + 1, C.BLACK);
         gfx.print(f.text, x, y, f.col);
     }

@@ -8,8 +8,9 @@
   example. Each of its eight floors is made from the run's seed and kept as it was left: rooms
   grown out of one another, with loops, doors and stairs set into the walls. It moves in turns
   and has sight that walls block, remembered cells drawn in dark blues, a click to travel along
-  a route it shows, and a key that explores the floor. The floor always fits on a 480×270
-  screen; a larger window gives its log and sidebar more room. Nine kinds of monster sleep,
+  a route it shows, and a key that explores the floor. Its art is 16×16 on a 640×360 screen:
+  the view follows the player, moving only when they come near its edge, a larger window shows
+  more of the floor, and V (MAP on a touch screen) shows all of it. Nine kinds of monster sleep,
   wander or hunt; a blow on one that hasn't noticed you does triple damage, and some shoot,
   split, summon or steal. There is no experience: power comes from what you find. Potions
   and scrolls are unknown until used, with colours and titles new to each seed; weapons

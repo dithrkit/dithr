@@ -5,10 +5,10 @@
   "description": "Go down eight floors for the Eternal Ember, then climb back out with it.",
   "display": {
     "palette": "palette.hex",
-    "width": 480,
-    "height": 270,
-    "windowWidth": 960,
-    "windowHeight": 540,
+    "width": 640,
+    "height": 360,
+    "windowWidth": 1280,
+    "windowHeight": 720,
     "scaleMode": "expand",
     "pauseKey": false
   },
@@ -19,8 +19,8 @@
     "sheet": "sprites.hex",
     "flags": "flags.hex",
     "flagNames": ["solid", "opaque", "door", "stairs", "flammable", "water", "deep"],
-    "tileW": 8,
-    "tileH": 8
+    "tileW": 16,
+    "tileH": 16
   },
   "audio": {
     "channels": 4,
@@ -41,7 +41,8 @@
       "explore": ["KEY_X", "PAD_X"],
       "stairs": ["KEY_PERIOD", "KEY_ENTER", "PAD_Y"],
       "cancel": ["KEY_ESCAPE", "PAD_B"],
-      "items": ["KEY_I", "PAD_START"]
+      "items": ["KEY_I", "PAD_START"],
+      "map": ["KEY_V", "PAD_SELECT"]
     }
   },
   "code": "dist/main.js"

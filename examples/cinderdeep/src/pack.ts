@@ -76,7 +76,7 @@ function useLabel(p: Pack, it: Item): string {
 }
 
 function layoutPack(r: DithrRect, p: Pack, touching: boolean): Parts {
-    const rowH = touching ? 16 : 10;
+    const rowH = touching ? 20 : 18;
     const header = ui.rect(r.x, r.y, r.w, HEADER_H);
     const wide = r.w >= 330;
     const detailW = wide ? Math.min(170, math.flr(r.w * 0.42)) : r.w;
@@ -262,11 +262,11 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
         const ok = eligible(p, it);
         if (n === p.sel) gfx.rectfill(l.x + 1, y, l.x + l.w - 2, y + parts.rowH - 1, C.DARK_SLATE);
         const ty = y + math.flr((parts.rowH - 6) / 2);
-        const sy = y + math.flr((parts.rowH - 8) / 2);
+        const sy = y + math.flr((parts.rowH - 16) / 2);
         gfx.print(`${String.fromCharCode(97 + n)})`, l.x + 4, ty, ok ? C.STONE : C.DARK_SLATE);
         drawItemSprite(it, l.x + 16, sy);
         const worn = it === game.weapon ? ' (in hand)' : it === game.armour ? ' (worn)' : '';
-        gfx.print(`${itemName(it)}${worn}`, l.x + 27, ty, ok ? C.PALE : C.SLATE);
+        gfx.print(`${itemName(it)}${worn}`, l.x + 36, ty, ok ? C.PALE : C.SLATE);
     });
     gfx.clip();
     if (game.pack.length * parts.rowH > l.h) {
