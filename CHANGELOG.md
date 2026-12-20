@@ -23,6 +23,10 @@
 - **A wide editor window gives its panes more room.** From 1200 editor pixels across,
   such as a whole 1440p screen, the sheet on Sprites and Map shows at 3x, and FILES and
   API HELP are wider; from 1800 the sheet shows at 4x. A zoom chosen by hand stays.
+- **1X to 4X on the GAME tab show a game in `expand` mode at its own size**,
+  `display.width` by `display.height`. They showed the screen it has at FIT, smaller:
+  on an ultrawide monitor a 320×180 game was a 640×187 strip with black around it. FIT
+  still grows it to the tab's shape.
 
 ## 0.13.0
 

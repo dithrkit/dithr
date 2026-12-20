@@ -177,10 +177,11 @@ static void test_host_fit_expand(void)
     // Too small even for 1x: the cart's size, shrunk to fit
     prv_expect_expand(200, 100, 0, 0, 0, 320, 180);
     prv_expect_expand(0, 0, 0, 0, 0, 320, 180);
-    // A fixed scale under the one that fits shows the screen of that one, smaller
+    // At a fixed scale it is the cart's own size, whatever the room's shape
     prv_expect_expand(1920, 1080, 4, 0, 4, 320, 180);
-    prv_expect_expand(2532, 1170, 1, 0, 1, 422, 195);
-    // One over it never goes below the cart's size: the rest is cropped
+    prv_expect_expand(3435, 936, 4, 0, 4, 320, 180);
+    prv_expect_expand(1170, 2532, 1, 0, 1, 320, 180);
+    // Also one over what fits: the rest is cropped
     prv_expect_expand(1920, 1080, 20, 0, 20, 320, 180);
     // Larger game pixels until the screen fits the largest texture
     prv_expect_expand(3440, 1440, 0, 400, 9, 382, 180);
@@ -661,16 +662,16 @@ static void test_host_expanding_game_in_a_panel(void)
     DTR_ASSERT_EQ_INT(game->fb_width, 320);
     DTR_ASSERT_NEAR(rect.x, 40.0f, 0.001f);
 
-    // At a fixed 1x, less than the 3x that fits, the same screen is shown smaller
+    // At a fixed 1x it is the cart's own size, centred
     rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 1);
-    DTR_ASSERT_EQ_INT(game->fb_width, 320);
+    DTR_ASSERT_EQ_INT(game->fb_width, 160);
     DTR_ASSERT_EQ_INT(game->fb_height, 90);
-    DTR_ASSERT_NEAR(rect.w, 320.0f / 3.0f, 0.001f);
+    DTR_ASSERT_NEAR(rect.w, 160.0f / 3.0f, 0.001f);
     DTR_ASSERT_NEAR(rect.h, 30.0f, 0.001f);
 
-    // At a fixed 6x the width fills the panel; the height stays the cart's, cropped
+    // So it is at a fixed 6x, which the panel has no room for: cropped
     (void)dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 6);
-    DTR_ASSERT_EQ_INT(game->fb_width, 200);
+    DTR_ASSERT_EQ_INT(game->fb_width, 160);
     DTR_ASSERT_EQ_INT(game->fb_height, 90);
     DTR_ASSERT(dtr_host_iterate(host));
 
@@ -682,13 +683,13 @@ static void test_host_expanding_game_in_a_panel(void)
     DTR_ASSERT_EQ_INT(host->focus, index);
     rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 0.0f, 0.0f}, 6);
     DTR_ASSERT_NEAR(rect.w, 0.0f, 0.001f);
-    DTR_ASSERT_EQ_INT(game->fb_width, 200);
+    DTR_ASSERT_EQ_INT(game->fb_width, 160);
     DTR_ASSERT_EQ_INT(game->fb_height, 90);
     DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
     DTR_ASSERT(dtr_host_iterate(host));
     rect = dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 400.0f, 90.0f}, 6);
-    DTR_ASSERT_NEAR(rect.w, 400.0f, 0.001f);
-    DTR_ASSERT_EQ_INT(game->fb_width, 200);
+    DTR_ASSERT_NEAR(rect.w, 320.0f, 0.001f);
+    DTR_ASSERT_EQ_INT(game->fb_width, 160);
     // Shown again, it has the keyboard only when it is given it
     DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
 

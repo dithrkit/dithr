@@ -523,12 +523,11 @@ void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable
  *
  * The cart's screen is turned to the window's shape, its longer side along the window's
  * longer side, so that a game pixel is the same size whichever way a phone is held. The
- * scale is the largest whole number at which that screen fits, or \p scale when it is
- * given; the screen then grows to fill the window at that scale, up to DTR_HOST_EXPAND_MAX
- * times the cart's size on each side, and never smaller than the turned cart's size. With a
- * \p scale smaller than the one that fits, the screen has the size it has at that one, and is
- * shown smaller. A larger scale is taken while the screen would exceed the renderer's largest
- * texture. Pure.
+ * scale is the largest whole number at which that screen fits; the screen then grows to fill
+ * the window at that scale, up to DTR_HOST_EXPAND_MAX times the cart's size on each side, and
+ * never smaller than the turned cart's size. A larger scale is taken while the screen would
+ * exceed the renderer's largest texture. With a fixed \p scale the screen does not grow: it is
+ * the cart's own size. Pure.
  *
  * \param[in]       out_w: The window's width, in physical pixels
  * \param[in]       out_h: The window's height, in physical pixels
