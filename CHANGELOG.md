@@ -9,8 +9,9 @@
   grown out of one another, with loops, doors and stairs set into the walls. It moves in turns
   and has sight that walls block, remembered cells drawn in dark blues, a click to travel along
   a route it shows, and a key that explores the floor. The floor always fits on a 480×270
-  screen; a larger window gives its log and sidebar more room. Fights, items and the Ember
-  itself come in later versions.
+  screen; a larger window gives its log and sidebar more room. Nine kinds of monster sleep,
+  wander or hunt; a blow on one that hasn't noticed you does triple damage, and some shoot,
+  split or summon. Items and the Ember itself come in later versions.
 
 ### Changed
 

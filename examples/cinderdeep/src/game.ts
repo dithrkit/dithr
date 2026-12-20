@@ -21,6 +21,14 @@ import {
     tileAt,
     W,
 } from './level';
+import {
+    maybeSpawnWanderer,
+    Monster,
+    monsterAt,
+    monstersAct,
+    playerAttacks,
+    populate,
+} from './monsters';
 import { canStep } from './path';
 import { hashText, Rng } from './rng';
 import * as C from './colours';
@@ -51,6 +59,23 @@ export interface Game {
     log: Message[];
     /** Messages so far that stop travelling. */
     alerts: number;
+    /** Ticks: an ordinary action takes 100. */
+    time: number;
+    /** Every roll of the run after the floors are made: fights, wanderers. */
+    rng: Rng;
+    /** The player's blow, and armour. Items change them in a later version. */
+    dmg: [number, number];
+    armour: number;
+    /** Whether the player rested this turn: half as easy to notice. */
+    resting: boolean;
+    nextSpawn: number;
+    /** What killed the player, or '' while they live. */
+    killedBy: string;
+    /**
+     * The turn each monster was last seen. One is named again only after a while out of sight,
+     * so a monster that slips in and out of view behind a pillar doesn't fill the journal.
+     */
+    lastSeen: Map<number, number>;
 }
 
 export let game: Game;
@@ -63,12 +88,20 @@ export function newGame(seed: string): void {
         turn: 0,
         x: 0,
         y: 0,
-        hp: 20,
-        maxHp: 20,
+        hp: 40,
+        maxHp: 40,
         deepest: 0,
         visible: new Uint8Array(W * H),
         log: [],
         alerts: 0,
+        time: 0,
+        rng: new Rng(hashText(`${seed}:play`)),
+        dmg: [3, 4],
+        armour: 3,
+        resting: false,
+        nextSpawn: 150,
+        killedBy: '',
+        lastSeen: new Map(),
     };
     say('You enter Cinderdeep. Eight floors down, the Eternal Ember burns.', C.YELLOW);
     enterFloor(1, 'down');
@@ -106,7 +139,10 @@ const ARRIVALS = [
 /** Go to a floor, arriving by the stairs that lead back the way the player came. */
 export function enterFloor(depth: number, going: 'down' | 'up'): void {
     if (game.floors[depth] === null) {
-        game.floors[depth] = makeFloor(depth, new Rng(hashText(`${game.seed}:${depth}`)));
+        const rng = new Rng(hashText(`${game.seed}:${depth}`));
+        const made = makeFloor(depth, rng);
+        game.floors[depth] = made;
+        populate(made, rng);
     }
     game.depth = depth;
     const f = floor();
@@ -115,6 +151,7 @@ export function enterFloor(depth: number, going: 'down' | 'up'): void {
     game.x = at.x;
     game.y = at.y;
     loadIntoMap(f);
+    for (const m of f.monsters) m.next = Math.max(m.next, game.time);
     if (depth > game.deepest) {
         game.deepest = depth;
         if (depth > 1) say(`You go down to depth ${depth}. ${ARRIVALS[depth]}`, C.LIGHT_STONE);
@@ -123,6 +160,8 @@ export function enterFloor(depth: number, going: 'down' | 'up'): void {
     }
     evt.emit('floor', depth);
     updateSight();
+    game.lastSeen = new Map();
+    noticeMonsters(f);
 }
 
 /** Whether the player sees a cell this turn. */
@@ -159,7 +198,7 @@ export function updateSight(): Point[] {
     return found;
 }
 
-export type StepResult = 'moved' | 'blocked' | 'floor';
+export type StepResult = 'moved' | 'blocked' | 'floor' | 'attacked';
 
 /** Step by dx, dy, which passes a turn. Stairs take the player to another floor. */
 export function step(dx: number, dy: number): StepResult {
@@ -168,6 +207,12 @@ export function step(dx: number, dy: number): StepResult {
     const nx = game.x + dx;
     const ny = game.y + dy;
     const t = tileAt(f, nx, ny);
+    const m = monsterAt(f, nx, ny);
+    if (m !== undefined) {
+        playerAttacks(f, m);
+        endTurn();
+        return 'attacked';
+    }
     if (t === T_EXIT) {
         say("Daylight, far above. You can't leave without the Ember.", C.PALE_YELLOW);
         return 'blocked';
@@ -187,10 +232,65 @@ export function step(dx: number, dy: number): StepResult {
 }
 
 export function rest(): void {
+    game.resting = true;
     endTurn();
+    game.resting = false;
+}
+
+/** Hurt the player. `by` names what did it, for the end of the run. */
+export function hurtPlayer(dmg: number, by: string): void {
+    game.hp -= dmg;
+    evt.emit('hit', { x: game.x, y: game.y, dmg, monster: false });
+    if (game.hp <= 0 && game.killedBy === '') {
+        game.hp = 0;
+        game.killedBy = by;
+        say(`You die, killed by ${article(by)} ${by}.`, C.RED);
+        evt.emit('death', by);
+    }
+}
+
+export function article(name: string): string {
+    return /^[aeiou]/.test(name) ? 'an' : 'a';
 }
 
 function endTurn(): void {
     game.turn++;
+    game.time += 100;
     updateSight();
+    const f = floor();
+    monstersAct(f);
+    if (game.hp <= 0) return;
+    // Wounds heal: all of them in about 300 turns
+    if (game.hp < game.maxHp && game.turn % math.max(1, math.flr(300 / game.maxHp)) === 0)
+        game.hp++;
+    maybeSpawnWanderer(f);
+    noticeMonsters(f);
+}
+
+/** Say so, and stop travelling, when a monster comes into view. */
+/** Turns out of sight before a monster is named again. */
+const FORGET_TURNS = 10;
+
+export function noticeMonsters(f: Floor): void {
+    for (const m of f.monsters) {
+        if (!sees(m.x, m.y)) continue;
+        const last = game.lastSeen.get(m.id);
+        if (last === undefined || game.turn - last > FORGET_TURNS) {
+            const how =
+                m.state === 'sleep' ? ', asleep' : m.state === 'wander' ? ', wandering' : '';
+            say(`You see ${article(m.kind.name)} ${m.kind.name}${how}.`, C.ORANGE, true);
+        }
+        game.lastSeen.set(m.id, game.turn);
+    }
+}
+
+/** The monsters the player sees, nearest first. */
+export function monstersInView(): Monster[] {
+    return floor()
+        .monsters.filter((m) => sees(m.x, m.y))
+        .sort((a, b) => dist(a) - dist(b));
+}
+
+function dist(m: Monster): number {
+    return Math.max(Math.abs(m.x - game.x), Math.abs(m.y - game.y));
 }

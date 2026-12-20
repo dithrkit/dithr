@@ -21,7 +21,9 @@
 // and sliding it off the floor does not.
 
 import * as C from './colours';
-import { floor, game, newGame, rest, say, step } from './game';
+import { clearFx, initFx, updateFx } from './fx';
+import { article, floor, game, monstersInView, newGame, rest, say, step } from './game';
+import { Monster } from './monsters';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
 import { buttonRects, drawButtons, drawPad, hit, PadCell, padCells } from './touch';
@@ -33,12 +35,13 @@ import {
     drawLoupe,
     drawSide,
     drawStatus,
+    updateMonsterFlash,
     describe,
     Layout,
     layout,
 } from './view';
 
-type Mode = 'title' | 'play';
+type Mode = 'title' | 'play' | 'dead';
 
 const DIRECTIONS: [string, number, number][] = [
     ['left', -1, 0],
@@ -94,8 +97,18 @@ let seedCaret = 0;
 let seedFocus = false;
 let titleTime = 0;
 
+// Monsters slide from their last cells in each turn, as the player does
+let monsterSlide: DithrTweenHandle | null = null;
+let lastTurn = -1;
+// The run ends a moment after the killing blow, so that it can be seen
+let deathTime = 0;
+const BEST_KEY = 'deepest';
+let deepestEver = 0;
+
 export function _init(): void {
     readTileFlags();
+    initFx();
+    deepestEver = Number(cart.load(BEST_KEY)) || 0;
     map.create(50, 28, 'floor');
     evt.on('floor', () => {
         fade = tween.start(1, 0, 0.35, 'easeOutQuad');
@@ -107,8 +120,11 @@ function startRun(): void {
     const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
     seedFocus = false;
     sys.textInput(false);
+    clearFx();
     newGame(seed);
     travel = null;
+    lastTurn = game.turn;
+    deathTime = 0;
     mode = 'play';
 }
 
@@ -129,7 +145,47 @@ export function _update(dt: number): void {
         return;
     }
     lay = layout(screenW, screenH, playerPx(), touching);
+    updateFx(dt);
+    updateMonsterFlash(dt);
+    if (mode === 'dead') {
+        deathTime += dt;
+        if (
+            deathTime > 1 &&
+            (input.btnp('stairs') ||
+                input.btnp('rest') ||
+                anyFingerDown() ||
+                mouse.btnp(mouse.LEFT))
+        ) {
+            mode = 'title';
+            titleTime = 0;
+        }
+        return;
+    }
+    if (game.hp <= 0) {
+        travel = null;
+        deathTime += dt;
+        if (deathTime > 1.2) endRun();
+        return;
+    }
     updatePlay(dt);
+    if (game.turn !== lastTurn) {
+        lastTurn = game.turn;
+        monsterSlide = tween.start(0, 1, STEP_TIME, 'easeOutQuad');
+    }
+}
+
+function endRun(): void {
+    mode = 'dead';
+    deathTime = 0;
+    if (game.deepest > deepestEver) {
+        deepestEver = game.deepest;
+        cart.save(BEST_KEY, String(deepestEver));
+    }
+}
+
+/** An awake monster the player can see, which explore and travel will not walk past. */
+function threat(): Monster | undefined {
+    return monstersInView().find((m) => m.state !== 'sleep');
 }
 
 function playing(): boolean {
@@ -298,6 +354,11 @@ function travelTo(cell: Point): void {
 }
 
 function startExplore(): void {
+    const m = threat();
+    if (m !== undefined) {
+        say(`Not with ${article(m.kind.name)} ${m.kind.name} in view.`, C.STONE);
+        return;
+    }
     travel = { kind: 'explore' };
     travelTimer = 0;
 }
@@ -318,6 +379,10 @@ function goToStairs(): void {
 
 function travelOnce(): void {
     const f = floor();
+    if (threat() !== undefined && travel.kind === 'explore') {
+        travel = null;
+        return;
+    }
     let dist: Uint16Array;
     if (travel.kind === 'explore') {
         const goals = frontier(f);
@@ -417,7 +482,9 @@ export function _draw(): void {
     const held = fingers.find((f) => f !== undefined && f.kind === 'map');
     const cell = touching ? (held?.kind === 'map' ? held.cell : null) : pointerCell();
     const known = cell !== null && floor().seen[idx(cell.x, cell.y)] !== 0;
-    drawFloor(lay, playerPx(), known ? cell : null, hoverRoute(cell));
+    const slideT =
+        monsterSlide === null || tween.done(monsterSlide) ? 1 : tween.val(monsterSlide, 1);
+    drawFloor(lay, playerPx(), known ? cell : null, hoverRoute(cell), slideT);
     if (fade !== null && !tween.done(fade)) drawFade(lay, tween.val(fade, 0));
     drawSide(lay, known ? describe(cell) : '');
     drawStatus(lay);
@@ -431,6 +498,36 @@ export function _draw(): void {
         drawButtons(lay.buttons, b?.kind === 'button' ? b.id : '');
     }
     if (held?.kind === 'map' && known) drawLoupe(lay, cell, held.x, held.y, screenW);
+    if (mode === 'dead') drawDeath();
+}
+
+function drawDeath(): void {
+    // The floor darkens behind the stone
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
+    gfx.fillp(0);
+    const w = Math.min(220, screenW - 16);
+    const h = 92;
+    const x = math.flr((screenW - w) / 2);
+    const y = math.flr((screenH - h) / 2);
+    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
+    gfx.rect(x, y, x + w - 1, y + h - 1, C.RED);
+    gfx.font('lg', 'mavee', 'bold');
+    centre('You died', y + 8, C.RED);
+    gfx.font('xs');
+    centre(
+        `Killed by ${article(game.killedBy)} ${game.killedBy} on depth ${game.depth}`,
+        y + 32,
+        C.PALE,
+    );
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    centre(
+        deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
+        y + 56,
+        C.ORANGE,
+    );
+    if (deathTime > 1)
+        centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
 }
 
 // =====================================================================
@@ -524,6 +621,7 @@ function drawTitle(): void {
         gfx.line(caretX, field.y + 3, caretX, field.y + 9, C.YELLOW);
     }
 
+    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, field.y + 22, C.ORANGE);
     centre('Enter or Space to begin. Click the seed to type one.', screenH - 24, C.SLATE);
     centre(
         'Arrows or WASD move, Q E Z C diagonals, X explores, click to travel.',

@@ -1,0 +1,574 @@
+// The creatures of Cinderdeep: what each kind is, where they come from, and what they do
+// in their turns.
+//
+// Time is counted in ticks: an ordinary step or blow takes 100. A jackal steps in 50, an
+// ogre swings in 200. After the player acts, every monster whose next turn has come acts,
+// as many times as its speed gives it.
+//
+// A monster sleeps, wanders or hunts. One that sleeps may wake when the player is in sight
+// and near; one that wanders notices the player sooner. A hunter follows the player by the
+// floor's own distance map and gives up after a while out of sight. Stealth is how near
+// the player may come: half as near while resting.
+
+import * as C from './colours';
+import { game, hurtPlayer, say, sees } from './game';
+import { DIRS8, F_SOLID, Floor, H, idx, inside, Point, T_DOWN, T_UP, tileHas, W } from './level';
+import { canStep, clearLine, floorDistanceMap, UNREACHED } from './path';
+import { Rng } from './rng';
+
+export type State = 'sleep' | 'wander' | 'hunt';
+
+export interface Species {
+    name: string;
+    sprite: number;
+    hp: number;
+    /** Chance to hit, in percent, before armour. */
+    acc: number;
+    /** Armour: each point takes about 1.4% off a hit's chance. */
+    def: number;
+    dmg: [number, number];
+    /** Ticks for a step, and for a blow. */
+    move: number;
+    attack: number;
+    /** The floors it is found on. */
+    depths: [number, number];
+    /** How many come together. */
+    pack: [number, number];
+    /** How likely it is, against the others of its floor. */
+    weight: number;
+    /** Shoots from this far instead of closing in. */
+    range?: number;
+    /** Splits in two when hit and not killed. */
+    splits?: boolean;
+    /** Calls up spirit blades. */
+    summons?: boolean;
+    /** Vanishes after this many turns. */
+    lifetime?: number;
+    verb: string;
+    about: string;
+}
+
+export const SPECIES: Record<string, Species> = {
+    rat: {
+        name: 'rat',
+        sprite: 34,
+        hp: 6,
+        acc: 70,
+        def: 0,
+        dmg: [1, 3],
+        move: 100,
+        attack: 100,
+        depths: [1, 3],
+        pack: [1, 1],
+        weight: 10,
+        verb: 'bites',
+        about: 'A cave rat, thin and hungry.',
+    },
+    jackal: {
+        name: 'jackal',
+        sprite: 35,
+        hp: 8,
+        acc: 70,
+        def: 3,
+        dmg: [2, 4],
+        move: 50,
+        attack: 100,
+        depths: [1, 4],
+        pack: [1, 3],
+        weight: 7,
+        verb: 'bites',
+        about: 'Jackals run in packs, twice as fast as you.',
+    },
+    kobold: {
+        name: 'kobold',
+        sprite: 36,
+        hp: 7,
+        acc: 70,
+        def: 0,
+        dmg: [1, 4],
+        move: 100,
+        attack: 100,
+        depths: [1, 3],
+        pack: [1, 1],
+        weight: 10,
+        verb: 'stabs',
+        about: 'A small scaly thing with a sharpened stick.',
+    },
+    goblin: {
+        name: 'goblin',
+        sprite: 37,
+        hp: 15,
+        acc: 70,
+        def: 10,
+        dmg: [2, 5],
+        move: 100,
+        attack: 100,
+        depths: [3, 7],
+        pack: [1, 3],
+        weight: 8,
+        verb: 'slashes',
+        about: 'A goblin warrior, quick with its blade.',
+    },
+    archer: {
+        name: 'goblin archer',
+        sprite: 38,
+        hp: 10,
+        acc: 70,
+        def: 6,
+        dmg: [2, 4],
+        move: 100,
+        attack: 100,
+        depths: [3, 7],
+        pack: [1, 2],
+        weight: 5,
+        range: 6,
+        verb: 'shoots',
+        about: 'It keeps its distance and shoots.',
+    },
+    ooze: {
+        name: 'cave ooze',
+        sprite: 39,
+        hp: 40,
+        acc: 50,
+        def: 0,
+        dmg: [1, 3],
+        move: 100,
+        attack: 100,
+        depths: [4, 7],
+        pack: [1, 1],
+        weight: 5,
+        splits: true,
+        verb: 'smothers',
+        about: 'Each blow splits it in two. Fight it in a corridor.',
+    },
+    cultist: {
+        name: 'cultist',
+        sprite: 40,
+        hp: 10,
+        acc: 60,
+        def: 5,
+        dmg: [2, 4],
+        move: 100,
+        attack: 100,
+        depths: [4, 8],
+        pack: [1, 1],
+        weight: 4,
+        summons: true,
+        verb: 'strikes',
+        about: 'It calls up spirit blades, and keeps away from you.',
+    },
+    blade: {
+        name: 'spirit blade',
+        sprite: 41,
+        hp: 1,
+        acc: 70,
+        def: 0,
+        dmg: [1, 3],
+        move: 50,
+        attack: 100,
+        depths: [0, 0],
+        pack: [1, 1],
+        weight: 0,
+        lifetime: 15,
+        verb: 'cuts',
+        about: 'A blade of light. It fades in a few turns.',
+    },
+    ogre: {
+        name: 'ogre',
+        sprite: 42,
+        hp: 55,
+        acc: 125,
+        def: 6,
+        dmg: [9, 13],
+        move: 100,
+        attack: 200,
+        depths: [5, 8],
+        pack: [1, 1],
+        weight: 4,
+        verb: 'clubs',
+        about: 'It swings slowly. Each blow could be your last.',
+    },
+};
+
+export interface Monster {
+    id: number;
+    kind: Species;
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    state: State;
+    /** The tick of its next turn. */
+    next: number;
+    /** Where it is going while it wanders, with the way there. */
+    goal: Point | null;
+    goalMap: Uint16Array | null;
+    /** The turn it last saw the player. */
+    lastSeen: number;
+    /** Turns until it can summon again. */
+    cooldown: number;
+    /** The turn it vanishes, for what is summoned. */
+    expires: number;
+    /** Where it was at the start of the last turn, to slide from. */
+    fromX: number;
+    fromY: number;
+    /** Seconds left of the flash of a hit. */
+    flash: number;
+}
+
+let nextId = 1;
+
+export function makeMonster(kind: Species, x: number, y: number, state: State): Monster {
+    return {
+        id: nextId++,
+        kind,
+        x,
+        y,
+        hp: kind.hp,
+        maxHp: kind.hp,
+        state,
+        next: game ? game.time : 0,
+        goal: null,
+        goalMap: null,
+        lastSeen: -1000,
+        cooldown: 0,
+        expires: kind.lifetime ? game.turn + kind.lifetime : Infinity,
+        fromX: x,
+        fromY: y,
+        flash: 0,
+    };
+}
+
+export function the(m: Monster): string {
+    return `the ${m.kind.name}`;
+}
+
+export function The(m: Monster): string {
+    return `The ${m.kind.name}`;
+}
+
+// ---------------------------------------------------------------------
+// Where they are
+// ---------------------------------------------------------------------
+
+export function monsterAt(floor: Floor, x: number, y: number): Monster | undefined {
+    return floor.monsters.find((m) => m.x === x && m.y === y && m.hp > 0);
+}
+
+function free(floor: Floor, x: number, y: number): boolean {
+    if (!inside(x, y)) return false;
+    const t = floor.tiles[idx(x, y)];
+    if (tileHas(t, F_SOLID) || t === T_UP || t === T_DOWN) return false;
+    if (x === game.x && y === game.y && floor === game.floors[game.depth]) return false;
+    return monsterAt(floor, x, y) === undefined;
+}
+
+function pickSpecies(depth: number, rng: Rng): Species {
+    const kinds = Object.values(SPECIES).filter(
+        (s) => s.weight > 0 && depth >= s.depths[0] && depth <= s.depths[1],
+    );
+    let roll = rng.next() * kinds.reduce((a, s) => a + s.weight, 0);
+    for (const s of kinds) {
+        roll -= s.weight;
+        if (roll <= 0) return s;
+    }
+    return kinds[0];
+}
+
+/** Put a floor's first monsters on it, away from where the player comes in. */
+export function populate(floor: Floor, rng: Rng): void {
+    const start = floorDistanceMap(floor, entranceCells(floor));
+    const groups = 3 + Math.ceil(floor.depth * 0.8);
+    for (let g = 0; g < groups; g++) {
+        placeGroup(floor, rng, start, 12, rng.chance(0.75) ? 'sleep' : 'wander');
+    }
+}
+
+function entranceCells(floor: Floor): number[] {
+    const cells: number[] = [];
+    for (const [dx, dy] of DIRS8) {
+        const x = floor.up.x + dx;
+        const y = floor.up.y + dy;
+        if (inside(x, y) && !tileHas(floor.tiles[idx(x, y)], F_SOLID)) cells.push(idx(x, y));
+    }
+    return cells;
+}
+
+/** A group of one kind, at least `away` steps from the places `dist` counts from. */
+function placeGroup(
+    floor: Floor,
+    rng: Rng,
+    dist: Uint16Array,
+    away: number,
+    state: State,
+): boolean {
+    const kind = pickSpecies(floor.depth, rng);
+    for (let tries = 0; tries < 200; tries++) {
+        const x = rng.int(W);
+        const y = rng.int(H);
+        const d = dist[idx(x, y)];
+        if (d === UNREACHED || d < away || !free(floor, x, y)) continue;
+        if (floor === game.floors[game.depth] && sees(x, y)) continue;
+        const count = rng.range(kind.pack[0], kind.pack[1]);
+        floor.monsters.push(makeMonster(kind, x, y, state));
+        for (let n = 1; n < count; n++) {
+            const spot = freeNear(floor, x, y);
+            if (spot) floor.monsters.push(makeMonster(kind, spot.x, spot.y, state));
+        }
+        return true;
+    }
+    return false;
+}
+
+function freeNear(floor: Floor, x: number, y: number): Point | null {
+    for (let r = 1; r <= 2; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++)
+                if (free(floor, x + dx, y + dy)) return { x: x + dx, y: y + dy };
+        }
+    }
+    return null;
+}
+
+/** Now and then a monster comes from somewhere else, out of sight, and wanders. */
+export function maybeSpawnWanderer(floor: Floor): void {
+    if (game.turn < game.nextSpawn) return;
+    game.nextSpawn = game.turn + game.rng.range(120, 220);
+    const dist = floorDistanceMap(floor, [idx(game.x, game.y)]);
+    placeGroup(floor, game.rng, dist, 20, 'wander');
+}
+
+// ---------------------------------------------------------------------
+// Fighting
+// ---------------------------------------------------------------------
+
+export function hitChance(acc: number, def: number): number {
+    return math.clamp(acc * Math.pow(0.986, def), 0, 100);
+}
+
+/** The player strikes a monster. A monster that is not hunting is struck unawares, for triple. */
+export function playerAttacks(floor: Floor, m: Monster): void {
+    const unaware = m.state !== 'hunt';
+    if (!unaware && game.rng.next() * 100 >= hitChance(100, m.kind.def)) {
+        say(`You miss ${the(m)}.`, C.STONE);
+        evt.emit('miss', { x: m.x, y: m.y });
+        wake(m);
+        return;
+    }
+    let dmg = game.rng.range(game.dmg[0], game.dmg[1]);
+    if (unaware) dmg *= 3;
+    damageMonster(floor, m, dmg, unaware ? 'sneak' : 'hit');
+}
+
+export function damageMonster(floor: Floor, m: Monster, dmg: number, how: 'hit' | 'sneak'): void {
+    m.hp -= dmg;
+    m.flash = 0.15;
+    evt.emit('hit', { x: m.x, y: m.y, dmg, monster: true });
+    if (m.hp <= 0) {
+        say(
+            how === 'sneak' ? `You slay the ${state(m)} ${m.kind.name}.` : `You kill ${the(m)}.`,
+            C.PALE,
+        );
+        evt.emit('kill', { x: m.x, y: m.y, name: m.kind.name });
+        floor.monsters = floor.monsters.filter((o) => o !== m);
+        return;
+    }
+    say(how === 'sneak' ? `You strike ${the(m)} unawares!` : `You hit ${the(m)}.`, C.PALE);
+    wake(m);
+    if (m.kind.splits && m.hp >= 2) {
+        const spot = freeNear(floor, m.x, m.y);
+        if (spot) {
+            const half = math.flr(m.hp / 2);
+            m.hp -= half;
+            const twin = makeMonster(m.kind, spot.x, spot.y, 'hunt');
+            twin.hp = half;
+            twin.maxHp = m.maxHp;
+            twin.fromX = m.x;
+            twin.fromY = m.y;
+            twin.lastSeen = game.turn;
+            floor.monsters.push(twin);
+            say(`${The(m)} splits in two!`, C.PURPLE);
+        }
+    }
+}
+
+function state(m: Monster): string {
+    return m.state === 'sleep' ? 'sleeping' : 'unaware';
+}
+
+function wake(m: Monster): void {
+    m.state = 'hunt';
+    m.lastSeen = game.turn;
+}
+
+function monsterAttacks(m: Monster): void {
+    if (game.rng.next() * 100 >= hitChance(m.kind.acc, game.armour * 10)) {
+        say(`${The(m)} misses you.`, C.STONE);
+        evt.emit('miss', { x: game.x, y: game.y });
+        return;
+    }
+    const dmg = game.rng.range(m.kind.dmg[0], m.kind.dmg[1]);
+    say(`${The(m)} ${m.kind.verb} you.`, C.ORANGE_RED);
+    hurtPlayer(dmg, m.kind.name);
+}
+
+// ---------------------------------------------------------------------
+// Their turns
+// ---------------------------------------------------------------------
+
+/** Every monster whose turn has come acts, until each is waiting for a later tick. */
+export function monstersAct(floor: Floor): void {
+    for (const m of floor.monsters) {
+        m.fromX = m.x;
+        m.fromY = m.y;
+    }
+    // The way to the player, for every hunter at once
+    const toPlayer = floorDistanceMap(floor, [idx(game.x, game.y)]);
+    for (let guard = 0; guard < 16; guard++) {
+        let acted = false;
+        for (const m of [...floor.monsters]) {
+            if (m.hp <= 0 || m.next > game.time || game.hp <= 0) continue;
+            acted = true;
+            m.next += act(floor, m, toPlayer);
+        }
+        if (!acted) break;
+    }
+    // Summoned blades fade
+    floor.monsters = floor.monsters.filter((m) => game.turn < m.expires);
+    for (const m of floor.monsters) if (m.cooldown > 0) m.cooldown--;
+}
+
+/** One action of a monster. Returns the ticks it took. */
+function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
+    const k = m.kind;
+    const inSight = sees(m.x, m.y);
+    const dist = Math.max(Math.abs(m.x - game.x), Math.abs(m.y - game.y));
+    const stealth = game.resting ? 7 : 14;
+
+    // Noticing the player
+    if (m.state === 'sleep') {
+        if (inSight && dist <= stealth && game.rng.chance(dist <= stealth / 2 ? 0.2 : 0.08)) {
+            wake(m);
+            say(`${The(m)} wakes up!`, C.ORANGE);
+            evt.emit('alert', { x: m.x, y: m.y });
+        }
+        return 100;
+    }
+    if (m.state === 'wander' && inSight && dist <= stealth) {
+        if (dist <= stealth / 2 || game.rng.chance(0.5)) {
+            wake(m);
+            say(`${The(m)} notices you!`, C.ORANGE);
+            evt.emit('alert', { x: m.x, y: m.y });
+        }
+    }
+    if (m.state === 'hunt') {
+        if (inSight) m.lastSeen = game.turn;
+        else if (game.turn - m.lastSeen > 20) {
+            m.state = 'wander';
+            m.goal = null;
+        }
+    }
+
+    if (m.state === 'wander') return wander(floor, m);
+
+    // Hunting
+    const adjacent = dist === 1 && canStep(floor, m.x, m.y, game.x - m.x, game.y - m.y);
+    if (k.summons && inSight && m.cooldown <= 0) {
+        summon(floor, m);
+        return k.attack;
+    }
+    if (
+        k.range &&
+        inSight &&
+        dist <= k.range &&
+        !adjacent &&
+        clearLine(floor, m.x, m.y, game.x, game.y)
+    ) {
+        evt.emit('shot', { x0: m.x, y0: m.y, x1: game.x, y1: game.y });
+        monsterAttacks(m);
+        return k.attack;
+    }
+    // Those that fight from afar back away from a player who comes close
+    if ((k.range || k.summons) && dist <= 2 && inSight) {
+        if (stepAway(floor, m, toPlayer)) return k.move;
+    }
+    if (adjacent) {
+        monsterAttacks(m);
+        return k.attack;
+    }
+    stepDown(floor, m, toPlayer);
+    return k.move;
+}
+
+function wander(floor: Floor, m: Monster): number {
+    if (m.goal === null || (m.x === m.goal.x && m.y === m.goal.y) || game.rng.chance(0.02)) {
+        for (let tries = 0; tries < 50; tries++) {
+            const x = game.rng.int(W);
+            const y = game.rng.int(H);
+            if (free(floor, x, y)) {
+                m.goal = { x, y };
+                m.goalMap = floorDistanceMap(floor, [idx(x, y)]);
+                break;
+            }
+        }
+    }
+    if (m.goalMap !== null && !stepDown(floor, m, m.goalMap)) m.goal = null;
+    return m.kind.move;
+}
+
+/** A step down a distance map, around other monsters. */
+function stepDown(floor: Floor, m: Monster, dist: Uint16Array): boolean {
+    const here = dist[idx(m.x, m.y)];
+    let best = here;
+    let step: Point | null = null;
+    for (const [dx, dy] of DIRS8) {
+        const nx = m.x + dx;
+        const ny = m.y + dy;
+        if (!canStep(floor, m.x, m.y, dx, dy) || !free(floor, nx, ny)) continue;
+        const d = dist[idx(nx, ny)];
+        if (d < best) {
+            best = d;
+            step = { x: dx, y: dy };
+        }
+    }
+    if (step === null) return false;
+    m.x += step.x;
+    m.y += step.y;
+    return true;
+}
+
+function stepAway(floor: Floor, m: Monster, toPlayer: Uint16Array): boolean {
+    const here = toPlayer[idx(m.x, m.y)];
+    for (const [dx, dy] of DIRS8) {
+        const nx = m.x + dx;
+        const ny = m.y + dy;
+        if (!canStep(floor, m.x, m.y, dx, dy) || !free(floor, nx, ny)) continue;
+        const d = toPlayer[idx(nx, ny)];
+        if (d !== UNREACHED && d > here) {
+            m.x = nx;
+            m.y = ny;
+            return true;
+        }
+    }
+    return false;
+}
+
+function summon(floor: Floor, m: Monster): void {
+    let made = 0;
+    for (let n = 0; n < 3; n++) {
+        const spot = freeNear(floor, m.x, m.y);
+        if (!spot) break;
+        const blade = makeMonster(SPECIES.blade, spot.x, spot.y, 'hunt');
+        blade.lastSeen = game.turn;
+        blade.next = game.time + 100;
+        blade.fromX = m.x;
+        blade.fromY = m.y;
+        floor.monsters.push(blade);
+        made++;
+    }
+    m.cooldown = 14;
+    if (made > 0) {
+        say(`${The(m)} calls up spirit blades!`, C.LIGHT_WATER);
+        evt.emit('summon', { x: m.x, y: m.y });
+    }
+}

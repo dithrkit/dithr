@@ -7,7 +7,7 @@
 // sideways under the player instead.
 
 import * as C from './colours';
-import { floor, game, Message, sees } from './game';
+import { article, floor, game, Message, monstersInView, sees } from './game';
 import {
     F_DOOR,
     H,
@@ -33,6 +33,8 @@ import {
     TILE,
     W,
 } from './level';
+import { drawFx, shakeOffset } from './fx';
+import { Monster, monsterAt } from './monsters';
 import { hashCell } from './rng';
 
 export const MAP_W = W * TILE;
@@ -198,9 +200,12 @@ export function drawFloor(
     playerPx: Point,
     hover: Point | null,
     routeCells: Point[],
+    slide: number,
 ): void {
     const f = floor();
     gfx.clip(lay.map.x, lay.map.y, lay.map.w, lay.map.h);
+    const shake = shakeOffset();
+    lay = { ...lay, ox: lay.ox + shake.x, oy: lay.oy + shake.y };
 
     // Remembered cells, in the dark blues of memory
     for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
@@ -244,10 +249,37 @@ export function drawFloor(
         gfx.rect(px, py, px + TILE - 1, py + TILE - 1, C.YELLOW);
     }
 
+    // The monsters in sight, sliding from where they were
+    for (const m of f.monsters) {
+        if (!sees(m.x, m.y)) continue;
+        const px = lay.ox + math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
+        const py = lay.oy + math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
+        drawMonster(m, px, py);
+    }
+
     // The player, the lantern flickering now and then
     const frame = math.flr(sys.time() * 6) % 7 === 0 ? 1 : 0;
     gfx.spr(S_PLAYER + frame, lay.ox + playerPx.x, lay.oy + playerPx.y);
+    drawFx(lay.ox, lay.oy);
     gfx.clip();
+}
+
+function drawMonster(m: Monster, px: number, py: number): void {
+    if (m.flash > 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.WHITE);
+    // A spirit blade about to fade flickers
+    const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
+    if (!fading) gfx.spr(m.kind.sprite, px, py);
+    gfx.pal();
+    if (m.state === 'sleep') {
+        // A z that rises and comes again
+        const t = (sys.time() * 0.8 + m.id * 0.37) % 1;
+        gfx.print('z', px + 6, py - 2 - math.flr(t * 5), t < 0.8 ? C.LIGHT_STONE : C.STONE);
+    }
+}
+
+/** Monsters lose the flash of a hit over time. */
+export function updateMonsterFlash(dt: number): void {
+    for (const m of floor().monsters) if (m.flash > 0) m.flash -= dt;
 }
 
 /** A dithered fade over the floor: 1 is black, 0 is clear. */
@@ -287,6 +319,13 @@ export function describe(cell: Point): string {
     const f = floor();
     const i = idx(cell.x, cell.y);
     if (cell.x === game.x && cell.y === game.y) return 'You, with your lantern.';
+    const m = monsterAt(f, cell.x, cell.y);
+    if (m !== undefined && sees(m.x, m.y)) {
+        const what =
+            m.state === 'sleep' ? 'asleep' : m.state === 'wander' ? 'wandering' : 'hunting you';
+        const name = `${article(m.kind.name)[0].toUpperCase()}${article(m.kind.name).slice(1)} ${m.kind.name}`;
+        return `${name}, ${what}. ${m.kind.about} It hits for ${m.kind.dmg[0]}-${m.kind.dmg[1]}.`;
+    }
     const t = f.seen[i];
     if (t === 0) return 'You have not seen what is there.';
     const name = NAMES[t] ?? 'The stone floor.';
@@ -320,6 +359,23 @@ export function drawSide(lay: Layout, hoverText: string): void {
     y += 7;
     gfx.print(`Seed ${game.seed}`, x, y, C.STONE);
     y += 12;
+
+    // The monsters in view, with their health, as in Brogue
+    for (const m of monstersInView().slice(0, 6)) {
+        if (y > r.y + r.h - 60) break;
+        gfx.spr(m.kind.sprite, x, y);
+        const name = m.kind.name;
+        gfx.print(name, x + 11, y + 1, m.state === 'hunt' ? C.ORANGE : C.PALE);
+        const barY = y + 9;
+        gfx.rectfill(x, barY, x + w - 1, barY + 1, C.DARK_SLATE);
+        gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
+        // Its state, where there is room; the name's colour says it anyway
+        const tag = m.state === 'sleep' ? 'asleep' : m.state === 'wander' ? 'wandering' : 'hunting';
+        if (11 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
+            gfx.print(tag, x + w - gfx.textWidth(tag), y + 1, C.STONE);
+        }
+        y += 14;
+    }
 
     // What is in view
     const f = floor();
@@ -482,6 +538,9 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
                 if (pass === 1 && cx === game.x && cy === game.y) {
                     drawScaled(S_PLAYER, x + (i + half) * step, y + (j + half) * step);
                 }
+                const m = pass === 1 ? monsterAt(f, cx, cy) : undefined;
+                if (m !== undefined)
+                    drawScaled(m.kind.sprite, x + (i + half) * step, y + (j + half) * step);
             }
         }
         gfx.pal();

@@ -5,6 +5,7 @@
 import {
     DIRS8,
     F_DOOR,
+    F_OPAQUE,
     F_SOLID,
     F_STAIRS,
     Floor,
@@ -129,4 +130,69 @@ export function frontier(floor: Floor): number[] {
         }
     }
     return goals;
+}
+
+/**
+ * Steps to the nearest goal over the floor as it is, not as the player knows it: for
+ * monsters, who know their home. Stairs are walls to them.
+ */
+export function floorDistanceMap(floor: Floor, goals: number[]): Uint16Array {
+    const dist = new Uint16Array(W * H).fill(UNREACHED);
+    const queue: number[] = [];
+    for (const g of goals) {
+        dist[g] = 0;
+        queue.push(g);
+    }
+    for (let head = 0; head < queue.length; head++) {
+        const c = queue[head];
+        const x = c % W;
+        const y = Math.floor(c / W);
+        for (const [dx, dy] of DIRS8) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (!inside(nx, ny)) continue;
+            const n = idx(nx, ny);
+            if (dist[n] <= dist[c] + 1) continue;
+            if (tileHas(floor.tiles[n], F_STAIRS) || !canStep(floor, nx, ny, -dx, -dy)) continue;
+            dist[n] = dist[c] + 1;
+            queue.push(n);
+        }
+    }
+    return dist;
+}
+
+/** Whether nothing blocks a straight line between two cells, for shots and throws. */
+export function clearLine(floor: Floor, x0: number, y0: number, x1: number, y1: number): boolean {
+    return lineCells(x0, y0, x1, y1)
+        .slice(0, -1)
+        .every(
+            (c) =>
+                !tileHas(floor.tiles[idx(c.x, c.y)], F_SOLID) &&
+                !tileHas(floor.tiles[idx(c.x, c.y)], F_OPAQUE),
+        );
+}
+
+/** The cells of a line from x0, y0 to x1, y1, the first left out (Bresenham). */
+export function lineCells(x0: number, y0: number, x1: number, y1: number): Point[] {
+    const cells: Point[] = [];
+    const dx = Math.abs(x1 - x0);
+    const dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    let x = x0;
+    let y = y0;
+    while (x !== x1 || y !== y1) {
+        const e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y += sy;
+        }
+        cells.push({ x, y });
+    }
+    return cells;
 }
