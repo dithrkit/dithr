@@ -139,8 +139,9 @@ cart sounds, so they are better done before a release than after it.
       before its text gets smaller, and under 800 one side of each tab folds
       away to a strip: the sheet's side on Sprites, not the palette's. Opening it
       folds the other, so that nothing is covered. _Built._
-    - Wide windows. From 1200 the sheet shows at 3× by itself, and FILES and API
-      HELP are wider.
+    - Wide windows. From 1200 the sheet shows at 3× by itself, and at 4× from
+      1800, and FILES and API HELP are wider. The SHEET pane gets wider only as
+      far as that makes its sheet larger. _Built._
 - Fonts: dithr's own, `mavee mono` and the variable-width `mavee`, and a FONT tab.
   The steps are in "Fonts" below. _Cart. Built._
 - Code

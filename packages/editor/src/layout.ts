@@ -13,10 +13,13 @@ import {
     STATUS_H,
     PANEL_H,
     MIN_PANEL_H,
+    WIDE_W,
     FILES_W,
+    FILES_WIDE_W,
     SEARCH_W,
     SIDE_SHUT_W,
     API_W,
+    API_WIDE_W,
     PANE_GAP,
     MIN_TAB_H,
     LINE_H,
@@ -162,15 +165,18 @@ export function tabBar(): DithrRect {
  * of the text area.
  */
 export function codeShell(): Shell {
+    const isWide = sys.width() >= WIDE_W;
     // The left column is as wide as the pane it shows, or a strip when folded away
-    const wide = isShut(TAB_CODE, 'left') ? SIDE_SHUT_W : st.sideTab === 1 ? SEARCH_W : FILES_W;
+    let sideW = st.sideTab === 1 ? SEARCH_W : isWide ? FILES_WIDE_W : FILES_W;
+    let apiW = isWide ? API_WIDE_W : API_W;
 
-    const apiW = isShut(TAB_CODE, 'right') ? SIDE_SHUT_W : API_W;
+    if (isShut(TAB_CODE, 'left')) sideW = SIDE_SHUT_W;
+    if (isShut(TAB_CODE, 'right')) apiW = SIDE_SHUT_W;
 
-    return tabLayout(`code:${wide}:${apiW}`, () => ({
+    return tabLayout(`code:${sideW}:${apiW}`, () => ({
         dir: 'row',
         children: [
-            { id: 'files', w: wide },
+            { id: 'files', w: sideW },
             { w: PANE_GAP },
             codeColumn(),
             { w: PANE_GAP },

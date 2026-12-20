@@ -39,6 +39,10 @@ strip at the edge. The arrow on the strip opens it, and the side that was open
 folds in its place. The arrow in a pane's title folds it too, for more room still.
 In a wider window both sides are back as you left them.
 
+**In a wide window**, such as a whole 1440p screen, the panes that can use more
+room get it: the sheet on Sprites and Map is shown larger, and FILES and API HELP
+on Code are wider.
+
 ![The tour of the Sprites tab, at its fifth card](editor/help.png)
 
 **HELP** (F1) walks you through the tab. It lights one part at a time, and a

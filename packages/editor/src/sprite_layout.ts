@@ -17,7 +17,7 @@ import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { railW } from './rail.js';
-import { SHEET_PANE_W, sheetCols, sheetNode, sheetPaneKey, sheetRows } from './sheet_strip.js';
+import { sheetCols, sheetNode, sheetPaneKey, sheetPaneW, sheetRows } from './sheet_strip.js';
 import type { SheetBlocks } from './sprite_frames.js';
 import * as kit from './uikit/index.js';
 
@@ -164,7 +164,7 @@ export function spriteShell(): Shell {
                             }),
                             ...sideNodes(TAB_SPRITES, 'right', {
                                 dir: 'col',
-                                w: SHEET_PANE_W,
+                                w: sheetPaneW(),
                                 gap: GAP,
                                 children: [
                                     paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),

@@ -16386,6 +16386,53 @@ static void test_narrow_help(void)
     DTR_PASS();
 }
 
+/*
+ * A screen 1200 wide has room for more than the middle to grow: the sheet
+ * shows at 3x, and FILES and API HELP are wider; from 1800 the sheet shows at
+ * 4x. A pane gets no wider than makes its sheet larger.
+ */
+static void test_wide_gives_panes_more(void)
+{
+    static const struct {
+        int         width;
+        const char *code;
+        const char *sheet;
+    } sizes[] = {
+        {1199, "150,190", "2,272"},
+        {1200, "190,270", "3,400"},
+        {1799, "190,270", "3,400"},
+        {1800, "190,270", "4,528"},
+        {960, "150,190", "2,272"},
+    };
+    const char    *sheet = "[sheetStrip.stripZoom(), sheetStrip.sheetPaneW()].join()";
+    dtr_console_t *con;
+
+    prv_write_project(CART_JSON);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sheetW()"), "128");
+    for (size_t idx = 0; idx < sizeof(sizes) / sizeof(sizes[0]); ++idx) {
+        DTR_ASSERT(dtr_console_resize(con, sizes[idx].width, 700));
+        prv_ctrl(con, SDL_SCANCODE_1);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "[codeShell().files.w, codeShell().api.w].join()"),
+                          sizes[idx].code);
+        prv_ctrl(con, SDL_SCANCODE_3);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, sheet), sizes[idx].sheet);
+    }
+
+    // A zoom chosen by hand stays, and moves no edge
+    DTR_ASSERT(dtr_console_resize(con, 1200, 700));
+    (void)prv_js(con, "st.stripZoom = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "2,400");
+    (void)prv_js(con, "st.stripZoom = 6; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, sheet), "6,400");
+    prv_close(con);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -16582,6 +16629,7 @@ int main(void)
     DTR_RUN_TEST(test_narrow_keys_open_a_column);
     DTR_RUN_TEST(test_narrow_ends_what_goes_on);
     DTR_RUN_TEST(test_narrow_help);
+    DTR_RUN_TEST(test_wide_gives_panes_more);
     DTR_RUN_TEST(test_perf_report);
 
     SDL_Quit();

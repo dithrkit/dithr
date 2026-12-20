@@ -20,6 +20,9 @@
   one folds the first. UI scale 1X in the settings gives the full layout back. The
   window can be made as small as 640×480, and a larger UI scale can be chosen in one
   of any size.
+- **A wide editor window gives its panes more room.** From 1200 editor pixels across,
+  such as a whole 1440p screen, the sheet on Sprites and Map shows at 3x, and FILES and
+  API HELP are wider; from 1800 the sheet shows at 4x. A zoom chosen by hand stays.
 
 ## 0.13.0
 
