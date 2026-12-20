@@ -1093,7 +1093,7 @@ export function updateMapEditor() {
     }
 
     // ── Save map (Ctrl+S) ──
-    if ((ctrl && tapped(key.S) && !shift) || command('save')) {
+    if (ctrl && tapped(key.S) && !shift) {
         if (st.mapSelFloat) dropSelection();
         saveMapToDisk();
     }

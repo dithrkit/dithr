@@ -25,12 +25,16 @@ export interface Tab {
     /** Its tip and its key, in place of those given for all the tabs. */
     tip?: string;
     key?: string;
+    /** It is set apart from the tab before it, by a gap with a line in it. */
+    apart?: boolean;
 }
 
 /** What tabs take. */
 export interface TabsOpts extends ControlOpts {
     /** They stand on a bar: one not chosen has no fill of its own. */
     bar?: boolean;
+    /** The chosen one has a line along its top, where a row of buttons stands on the same bar. */
+    line?: boolean;
 }
 
 /** What tabs give back. */
@@ -74,6 +78,10 @@ const CROSS = [
 export const MARK_W = 5;
 const CLOSE_W = 11;
 
+/** The gap before a tab that is set apart, and the height of the line along the top of the chosen one. */
+const APART_W = 13;
+const LINE_H = 2;
+
 /** A tab given as its label alone, as a tab. */
 function asTab(item: Tab | string): Tab {
     return typeof item === 'string' ? { label: item } : item;
@@ -98,15 +106,20 @@ export function tabW(item: Tab | string): number {
     );
 }
 
+/** The gap before a tab: none, but for one that is set apart. */
+export function tabGap(item: Tab | string): number {
+    return asTab(item).apart ? APART_W : 0;
+}
+
 /** The width a row of tabs needs. */
 export function tabsW(items: (Tab | string)[]): number {
-    return items.reduce((sum, item) => sum + tabW(item), 0);
+    return items.reduce((sum, item) => sum + tabGap(item) + tabW(item), 0);
 }
 
 /**
  * A row of tabs with tab `index` chosen. The press of tab `n` is `<id>:<n>`
  * and of its cross `<id>:<n>:close`. The tabs start at the rect's left edge,
- * each as wide as it needs.
+ * each as wide as it needs, and one that is set apart has its gap before it.
  */
 export function tabs(
     id: string,
@@ -123,6 +136,11 @@ export function tabs(
 
     items.forEach((item, at) => {
         const tab = asTab(item);
+        if (tab.apart) {
+            const mid = left + (APART_W >> 1);
+            fill({ x: mid, y: rect.y + 4, w: 1, h: rect.h - 8 }, theme.textOff);
+            left += APART_W;
+        }
         const box = { x: left, y: rect.y, w: tabW(tab), h: rect.h };
         const tabOpts = { ...opts, tip: tab.tip ?? opts.tip, key: tab.key ?? opts.key };
         let cross: DithrUiPress | null = null;
@@ -140,6 +158,7 @@ export function tabs(
         if (res.pressed) value = at;
 
         if (on || lit || !opts.bar) fill(box, on ? theme.back : lit ? theme.hover : theme.raised);
+        if (on && opts.line) fill({ ...box, h: LINE_H }, theme.focus);
         print(
             tab.label,
             pen,

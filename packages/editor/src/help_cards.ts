@@ -65,7 +65,7 @@ function codeCards(): TourStep[] {
         {
             title: 'OPEN FILES',
             rect: fileTabs,
-            text: 'The files you have open, with the one below it lit. A dot marks one that is not saved.',
+            text: 'The files you have open, with the one below it lit. A dot marks one that is not saved, and SAVE, at the end of the row, saves the one shown.',
             keys: [
                 ['Ctrl+Tab', 'the next file'],
                 ['Ctrl+Shift+Tab', 'the one before'],
@@ -577,7 +577,7 @@ function gameCards(): TourStep[] {
         {
             title: 'THE BAR',
             rect: bar,
-            text: 'PLAY saves everything, your code too, and plays the project from the start. STOP ends the game, and what it changed is gone. PAUSE keeps it on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs. SET LABEL puts the picture on the cartridge that dithrkit export --png makes.',
+            text: 'PAUSE keeps the game on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. RESTART plays it again from the start. To start and to end it, RUN is on the top bar, beside the GAME tab on every tab: it saves everything, your code too, and plays the project from the start. It is STOP while the game plays: that ends the game, and what it changed is gone. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs. SET LABEL puts the picture on the cartridge that dithrkit export --png makes.',
             keys: [
                 ['F5', 'save, and play from the start'],
                 ['Shift+F5', 'stop'],

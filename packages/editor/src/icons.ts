@@ -64,8 +64,31 @@ const FLIP = [
     '............',
 ];
 
+/** Undo: an arrow that turns back. Redo is the same, the other way round. */
+const UNDO = [
+    '............',
+    '............',
+    '....#.......',
+    '...##.......',
+    '..#######...',
+    '...##....#..',
+    '....#.....#.',
+    '..........#.',
+    '..........#.',
+    '.........#..',
+    '.....####...',
+    '............',
+];
+
+/** A picture as a mirror shows it: its left is its right. */
+function mirrored(rows: string[]): string[] {
+    return rows.map((row) => row.split('').reverse().join(''));
+}
+
 /** The icons, by what they stand for. */
 export const ICONS = {
+    undo: icon(...UNDO),
+    redo: icon(...mirrored(UNDO)),
     pen: icon(
         '........##..',
         '.......#..#.',

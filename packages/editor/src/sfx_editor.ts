@@ -756,7 +756,6 @@ export function updateSfxEditor(): void {
 
     if (command('undo')) undoSfx();
     if (command('redo')) redoSfx();
-    if (command('save')) saveSfxToDisk();
 
     hintOver(shell.soundsPane, 'Click: choose  Double-click: name');
     hintOver(shell.keysPane, 'Click or letters: write a note  [ ]: octave');

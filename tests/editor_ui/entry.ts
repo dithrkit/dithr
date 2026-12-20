@@ -19,7 +19,7 @@
 // and `callHint` the arguments of the call the caret is in (call_hint.ts). `apiShown` is what the API HELP column shows (api_pane.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
 // `startOfShown` and `startRow` the map the game starts on, `engineLevelName` a level's name as the engine keeps it. `UNDO_MAX_SLOTS` is the
-// bound of a code file's undo history. `tourShown` is the help's tour as it was last drawn, `failedText` what the status bar says of a save that failed. `uikit` is the editor's control kit and
+// bound of a code file's undo history. `tourShown` is the help's tour as it was last drawn, `failedText` what the status bar says of a save that failed, `somethingToSave` whether SAVE ALL has anything to save. `uikit` is the editor's control kit and
 // `kitScene` a screen of its controls (kit_scene.ts), shown in place of the
 // editor while `kitScene.on` is set.
 
@@ -51,7 +51,7 @@ import * as sfxView from "../../packages/editor/src/sfx_view.js";
 import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
-import { codeSaved, conflictOpen } from "../../packages/editor/src/save.js";
+import { codeSaved, conflictOpen, somethingToSave } from "../../packages/editor/src/save.js";
 import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
 import { codeShell } from "../../packages/editor/src/layout.js";
@@ -141,6 +141,7 @@ Object.assign(globalThis, {
     codeSaved,
     conflictOpen,
     failedText,
+    somethingToSave,
     newColorsOpen,
     openFile,
     textHash,

@@ -1572,6 +1572,30 @@ function fillIndex(x, y, col) {
     point(57, 15);
     frame(scene);
     assertEq(fillAt(54, 12), T.hover);
+
+    // A tab set apart has a gap before it, with a line in it, and its press is its own
+    items = ["CODE", "MAP", { label: "GAME", apart: true }];
+    assertEq(kit.tabGap(items[1]), 0);
+    assertEq(kit.tabGap(items[2]), 13);
+    assertEq(kit.tabsW(items), 36 + 30 + 13 + 36);
+    index = 0;
+    point(400, 400);
+    frame(scene);
+    assertEq(fillAt(10 + 66 + 6, 20), T.textOff, "the line in the gap");
+    assertEq(fillAt(10 + 66 + 2, 20), -1, "the gap is the bar's");
+    res = click(10 + 66 + 6, 15, scene);
+    assert(!res.changed, "the gap chooses nothing");
+    res = click(10 + 66 + 13 + 4, 15, scene);
+    assert(res.changed);
+    assertEq(index, 2);
+
+    // With a line, the chosen tab has one along its top, and no other has
+    opts = { bar: true, line: true };
+    point(400, 400);
+    frame(scene);
+    assertEq(fillAt(10 + 66 + 13 + 4, 10), T.focus, "the chosen tab's line");
+    assertEq(fillAt(10 + 66 + 13 + 4, 14), T.back);
+    assertEq(fillAt(14, 10), -1);
 })();
 
 // ─── Menu ────────────────────────────────────────────────────────────────────

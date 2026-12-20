@@ -45,6 +45,7 @@ const EVERY_TAB: KeyLine[] = [
     ['F7', 'One frame of the game, while it is paused'],
     ['F8 · Alt+Down', 'The next problem'],
     ['Shift+F8 · Alt+Up', 'The problem before'],
+    [`${MOD}+S`, 'Save what this tab shows'],
     ['Esc', 'Shut the help or a pop-up, give up a drag'],
 ];
 
@@ -368,7 +369,7 @@ function undeclared(lines: KeyLine[], declared: kit.KeyEntry[]): KeyLine[] {
 export function helpBoxes(tab: number, own: kit.KeyEntry[], shell: kit.KeyEntry[]): HelpBox[] {
     const line = (entry: kit.KeyEntry): KeyLine => [entry.key, plainName(entry.name)];
     const bars = shell.filter((entry) => !TAB_KEYS.includes(entry.key));
-    // What works on every tab is listed there alone, as PLAY on the GAME tab
+    // What works on every tab is listed there alone, as SAVE over the code
     const mine = own.filter((entry) => !EVERY_TAB.some(([keys]) => keys === entry.key));
     const every = {
         title: 'EVERY TAB',
@@ -377,7 +378,7 @@ export function helpBoxes(tab: number, own: kit.KeyEntry[], shell: kit.KeyEntry[
     return [
         every,
         {
-            title: `${tab + 1}:${TAB_NAMES[tab]}`,
+            title: TAB_NAMES[tab],
             lines: [...mine.map(line), ...undeclared(unseen(tab), mine)],
         },
         ...tables(tab).map((box) => ({ ...box, lines: undeclared(box.lines, mine) })),
@@ -497,17 +498,12 @@ export function drawHelp(own: kit.KeyEntry[], shell: kit.KeyEntry[]): void {
             }
         }
     });
-    const { pressed } = kit.pane(
-        'helpHead',
-        bar,
-        `ALL KEYS · ${st.activeTab + 1}:${TAB_NAMES[st.activeTab]}`,
-        {
-            after: [
-                { id: 'tour', label: 'BACK TO THE TOUR', key: 'K' },
-                { id: 'close', label: 'CLOSE', key: 'Esc' },
-            ],
-        },
-    );
+    const { pressed } = kit.pane('helpHead', bar, `ALL KEYS · ${TAB_NAMES[st.activeTab]}`, {
+        after: [
+            { id: 'tour', label: 'BACK TO THE TOUR', key: 'K' },
+            { id: 'close', label: 'CLOSE', key: 'Esc' },
+        ],
+    });
     if (pressed === 'tour') st.helpKeys = false;
     if (pressed === 'close') st.helpOverlay = false;
 }

@@ -446,9 +446,11 @@ the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
 The editor's screen is its shell around the tab shown
 (`packages/editor/src/`):
 
-- **The top bar** (`shell.ts`, 20 pixels): the seven tabs, UNDO, REDO and SAVE
-  for the tab shown, SAVE ALL, and at the right HELP and SETTINGS. It is made
-  of the control kit's controls, which are pressed where they are drawn; a
+- **The top bar** (`shell.ts`, 20 pixels), in three parts: the six tabs that
+  edit; GAME, set apart, with RUN beside it, which is STOP while a game plays;
+  and at the right undo and redo for the tab shown, SAVE ALL, HELP and
+  SETTINGS. SAVE, for the file shown, is at the end of the code tab's row of
+  open files. It is made of the control kit's controls, which are pressed where they are drawn; a
   button's command is taken by the tab's next update (`commands.ts`).
 - **The status bar** (18 pixels): the tab shown draws its left part, with the
   hint line (`hint.ts`); the right end is the counts of problems and the
@@ -494,12 +496,12 @@ The editor's screen is its shell around the tab shown
   [the map tab's](editor-redesign/keys-2.png),
   [the SFX tab's](editor-redesign/keys-3.png), and
   [a tip with both keys](editor-redesign/keys-4.png).
-- **The GAME tab** (`game.ts`) is where the game plays: a bar with PLAY or
-  STOP, RESTART, the scale, the game's frames a second and POP OUT, and the
+- **The GAME tab** (`game.ts`) is where the game plays: a bar with PAUSE, STEP,
+  RESTART, the scale, the game's frames a second and POP OUT, and the
   rest of the tab for the game. When no game shows there, the room says why
-  (`gameState`), with one button: nothing plays (PLAY);
-  [the code is being built](editor-redesign/play-build.png) (STOP on the bar
-  gives that up); the last F5 found errors in the build and played nothing, so
+  (`gameState`), with one button: nothing plays (RUN);
+  [the code is being built](editor-redesign/play-build.png) (STOP on the top
+  bar gives that up); the last F5 found errors in the build and played nothing, so
   that the build before it is not taken for this one (the first error with a
   link to its place, and SHOW PROBLEMS); or the game's code threw (the error, a
   link to the place its stack names first, RESTART, and SHOW CONSOLE). The

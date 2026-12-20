@@ -22,8 +22,10 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 ## The window
 
-- **The top bar** has seven tabs (Ctrl+1 to Ctrl+7), UNDO, REDO, SAVE, SAVE ALL,
-  HELP and SETTINGS. A dot on a tab says that something in it is not saved.
+- **The top bar** has the tabs at its left (Ctrl+1 to Ctrl+7): the six that
+  edit, then GAME, with **RUN** beside it. A dot on a tab says that something in
+  it is not saved. At its right are undo and redo for the tab shown, SAVE ALL,
+  HELP and SETTINGS.
 - **The status bar** says where you are and what a click does there. At its
   right end are the counts of errors and warnings, and PANEL.
 - **The panel** (PANEL, or Ctrl+J) opens over the foot of any tab, with the
@@ -58,10 +60,11 @@ These work on every tab that has a use for them:
 
 ![The GAME tab, with the game playing](editor/game.png)
 
-F5 saves everything, your code too, and plays the game from the start on the GAME
-tab, as soon as the code is built. The game then
+**RUN** (F5), beside the GAME tab on every tab, saves everything, your code too,
+and plays the game from the start on the GAME tab, as soon as the code is built. The game then
 has the keyboard: Esc takes it back, and the game goes on. Click the game to give
-it the keyboard again. Shift+F5 stops the game.
+it the keyboard again. While the game plays RUN is **STOP**: that, or Shift+F5,
+stops the game.
 
 The game pauses when you go to another tab, and goes on when you come back.
 Edits to fonts, sprites, maps,
@@ -101,8 +104,9 @@ SHOW CONSOLE opens the panel on all of it.
 ## Saving
 
 Fonts, sprites, maps, sounds, music and colours are saved on their own, half a second
-after you stop. Code is saved with Ctrl+S, which rebuilds it, and whenever you
-play.
+after you stop. Code is saved with Ctrl+S or SAVE, at the end of the row of open
+files, which rebuilds it, and whenever you play. SAVE ALL (Ctrl+Shift+S) saves
+every file with edits, and is grey when there is none.
 
 A file that can't be saved, because the disk is full for example, stays on the
 status bar of every tab with the reason, until it is saved. TRY AGAIN saves it
