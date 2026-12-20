@@ -71,7 +71,7 @@ export function makeFloor(depth: number, rng: Rng): Floor {
         tiles[idx(down.x, down.y)] = T_DOWN;
     }
 
-    return { depth, tiles, seen: new Uint8Array(W * H), up, down, monsters: [] };
+    return { depth, tiles, seen: new Uint8Array(W * H), up, down, monsters: [], items: [] };
 }
 
 // ---------------------------------------------------------------------

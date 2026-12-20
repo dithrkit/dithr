@@ -37,7 +37,8 @@
       "rest": ["KEY_SPACE", "PAD_A"],
       "explore": ["KEY_X", "PAD_X"],
       "stairs": ["KEY_PERIOD", "KEY_ENTER", "PAD_Y"],
-      "cancel": ["KEY_ESCAPE", "PAD_B"]
+      "cancel": ["KEY_ESCAPE", "PAD_B"],
+      "items": ["KEY_I", "PAD_START"]
     }
   },
   "code": "dist/main.js"

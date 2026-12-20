@@ -8,6 +8,8 @@
 
 import * as C from './colours';
 import { article, floor, game, Message, monstersInView, sees } from './game';
+import { FloorItem, Item, itemAbout, itemAt, itemName, playerArmour, weaponDamage } from './items';
+import { drawItemSprite } from './pack';
 import {
     F_DOOR,
     H,
@@ -34,7 +36,7 @@ import {
     W,
 } from './level';
 import { drawFx, shakeOffset } from './fx';
-import { Monster, monsterAt } from './monsters';
+import { Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
 
 export const MAP_W = W * TILE;
@@ -217,10 +219,16 @@ export function drawFloor(
             gfx.spr(spriteFor(x, y, t), lay.ox + x * TILE, lay.oy + y * TILE);
         }
     }
+    // Items are remembered where they were seen
+    for (const fi of f.items) {
+        if (fi.spotted && game.visible[idx(fi.x, fi.y)] === 0)
+            gfx.spr(fi.item.kind.sprite, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
+    }
     gfx.pal();
 
     // What the player sees: bright near the lantern, a shade darker beyond its reach
-    const near = LANTERN * LANTERN;
+    const reach = game.effects.darkness > 0 ? 2 : LANTERN;
+    const near = reach * reach;
     for (let pass = 0; pass < 2; pass++) {
         if (pass === 0) for (let c = 1; c < C.DIM.length; c++) gfx.pal(c, C.DIM[c]);
         for (let y = 0; y < H; y++) {
@@ -233,6 +241,12 @@ export function drawFloor(
             }
         }
         gfx.pal();
+    }
+
+    // Items in sight
+    for (const fi of f.items) {
+        if (game.visible[idx(fi.x, fi.y)] === 1)
+            drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
 
     // The route the mouse points at
@@ -249,12 +263,20 @@ export function drawFloor(
         gfx.rect(px, py, px + TILE - 1, py + TILE - 1, C.YELLOW);
     }
 
-    // The monsters in sight, sliding from where they were
+    // The monsters in sight, sliding from where they were, and with telepathy those out of
+    // sight too, in purple
     for (const m of f.monsters) {
-        if (!sees(m.x, m.y)) continue;
+        const seen = sees(m.x, m.y);
+        if (!seen && game.effects.telepathy <= 0) continue;
         const px = lay.ox + math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
         const py = lay.oy + math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
-        drawMonster(m, px, py);
+        if (seen) {
+            drawMonster(m, px, py);
+        } else {
+            for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, c === 8 ? C.WHITE : 29);
+            gfx.spr(m.kind.sprite, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
+            gfx.pal();
+        }
     }
 
     // The player, the lantern flickering now and then
@@ -268,7 +290,7 @@ function drawMonster(m: Monster, px: number, py: number): void {
     if (m.flash > 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.WHITE);
     // A spirit blade about to fade flickers
     const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
-    if (!fading) gfx.spr(m.kind.sprite, px, py);
+    if (!fading) gfx.spr(seenAs(m).sprite, px, py);
     gfx.pal();
     if (m.state === 'sleep') {
         // A z that rises and comes again
@@ -321,15 +343,33 @@ export function describe(cell: Point): string {
     if (cell.x === game.x && cell.y === game.y) return 'You, with your lantern.';
     const m = monsterAt(f, cell.x, cell.y);
     if (m !== undefined && sees(m.x, m.y)) {
+        const k = seenAs(m);
         const what =
-            m.state === 'sleep' ? 'asleep' : m.state === 'wander' ? 'wandering' : 'hunting you';
-        const name = `${article(m.kind.name)[0].toUpperCase()}${article(m.kind.name).slice(1)} ${m.kind.name}`;
-        return `${name}, ${what}. ${m.kind.about} It hits for ${m.kind.dmg[0]}-${m.kind.dmg[1]}.`;
+            m.state === 'sleep'
+                ? 'asleep'
+                : m.state === 'wander'
+                  ? 'wandering'
+                  : m.state === 'flee'
+                    ? 'running away'
+                    : 'hunting you';
+        const name = capital(`${article(k.name)} ${k.name}`);
+        if (game.effects.hallucination > 0) return `${name}, ${what}. Or is it?`;
+        const carrying = m.carried !== null ? ` It has your ${itemName(m.carried, false)}!` : '';
+        return `${name}, ${what}. ${k.about} It hits for ${k.dmg[0]}-${k.dmg[1]}.${carrying}`;
     }
     const t = f.seen[i];
     if (t === 0) return 'You have not seen what is there.';
+    const fi = itemAt(f, cell.x, cell.y);
+    if (fi !== undefined && fi.spotted) {
+        const name = `${capital(itemName(fi.item))}.`;
+        return sees(cell.x, cell.y) ? `${name} ${itemAbout(fi.item)}` : `${name} (remembered)`;
+    }
     const name = NAMES[t] ?? 'The stone floor.';
     return sees(cell.x, cell.y) ? name : `${name} (remembered)`;
+}
+
+function capital(text: string): string {
+    return text[0].toUpperCase() + text.slice(1);
 }
 
 export function drawSide(lay: Layout, hoverText: string): void {
@@ -355,6 +395,8 @@ export function drawSide(lay: Layout, hoverText: string): void {
     gfx.rectfill(x, y, x + math.flr(((w - 1) * game.hp) / game.maxHp), y + 2, C.RED);
     y += 8;
 
+    // What the player fights with, and what is on them
+    y = drawGear(x, y, w);
     gfx.print(`Turn ${game.turn}`, x, y, C.STONE);
     y += 7;
     gfx.print(`Seed ${game.seed}`, x, y, C.STONE);
@@ -363,14 +405,23 @@ export function drawSide(lay: Layout, hoverText: string): void {
     // The monsters in view, with their health, as in Brogue
     for (const m of monstersInView().slice(0, 6)) {
         if (y > r.y + r.h - 60) break;
-        gfx.spr(m.kind.sprite, x, y);
-        const name = m.kind.name;
-        gfx.print(name, x + 11, y + 1, m.state === 'hunt' ? C.ORANGE : C.PALE);
+        const k = seenAs(m);
+        gfx.spr(k.sprite, x, y);
+        const name = k.name;
+        const hunting = m.state === 'hunt' || m.state === 'flee';
+        gfx.print(name, x + 11, y + 1, hunting ? C.ORANGE : C.PALE);
         const barY = y + 9;
         gfx.rectfill(x, barY, x + w - 1, barY + 1, C.DARK_SLATE);
         gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
         // Its state, where there is room; the name's colour says it anyway
-        const tag = m.state === 'sleep' ? 'asleep' : m.state === 'wander' ? 'wandering' : 'hunting';
+        const tag =
+            m.state === 'sleep'
+                ? 'asleep'
+                : m.state === 'wander'
+                  ? 'wandering'
+                  : m.state === 'flee'
+                    ? 'fleeing'
+                    : 'hunting';
         if (11 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
             gfx.print(tag, x + w - gfx.textWidth(tag), y + 1, C.STONE);
         }
@@ -382,11 +433,16 @@ export function drawSide(lay: Layout, hoverText: string): void {
     const inView: string[] = [];
     if (f.down && sees(f.down.x, f.down.y)) inView.push('Stairs down');
     if (sees(f.up.x, f.up.y)) inView.push(game.depth === 1 ? 'The way out' : 'Stairs up');
+    const items: FloorItem[] = f.items.filter((fi) => sees(fi.x, fi.y));
+    for (const fi of items.slice(0, 4)) inView.push(capital(itemName(fi.item)));
     if (inView.length > 0) {
         gfx.print('In view', x, y, C.LIGHT_STONE);
         y += 8;
         for (const name of inView) {
-            gfx.print(`- ${name}`, x, y, C.PALE);
+            // Long names are cut to fit
+            let shown = `- ${name}`;
+            while (gfx.textWidth(shown) > w && shown.length > 4) shown = shown.slice(0, -1);
+            gfx.print(shown, x, y, C.PALE);
             y += 7;
         }
         y += 4;
@@ -399,6 +455,7 @@ export function drawSide(lay: Layout, hoverText: string): void {
         'X: explore',
         '.: stairs',
         'Space: rest',
+        'I: pack',
         'Click: travel',
     ];
     const keysH = keys.length * LINE + 4;
@@ -416,6 +473,39 @@ export function drawSide(lay: Layout, hoverText: string): void {
             ky += LINE;
         }
     }
+}
+
+const EFFECT_NAMES: [keyof typeof game.effects, string, number][] = [
+    ['haste', 'Hasted', C.YELLOW],
+    ['telepathy', 'Telepathic', 29],
+    ['darkness', 'Darkened', C.PURPLE],
+    ['hallucination', 'Visions', C.PURPLE],
+];
+
+/** The weapon and armour, then what potions are doing, each with turns left. */
+function drawGear(x: number, y: number, w: number): number {
+    // An item not yet known shows what it looks like it does, with a question mark
+    const wpn = game.weapon;
+    const [lo, hi] = wpn !== null && !wpn.known ? wpn.kind.dmg : weaponDamage(wpn);
+    const unsure = (it: Item | null): string => (it !== null && !it.known ? '?' : '');
+    gfx.print(wpn !== null ? capital(wpn.kind.name) : 'Fists', x, y, C.LIGHT_STONE);
+    const dmg = `${lo}-${hi}${unsure(wpn)}`;
+    gfx.print(dmg, x + w - gfx.textWidth(dmg), y, C.PALE);
+    y += 7;
+    gfx.print('Armour', x, y, C.LIGHT_STONE);
+    const worn = game.armour;
+    const arm = `${worn !== null && !worn.known ? worn.kind.armour : playerArmour()}${unsure(worn)}`;
+    gfx.print(arm, x + w - gfx.textWidth(arm), y, C.PALE);
+    y += 9;
+    for (const [k, name, col] of EFFECT_NAMES) {
+        const left = game.effects[k];
+        if (left <= 0) continue;
+        gfx.print(name, x, y, col);
+        const t = String(left);
+        gfx.print(t, x + w - gfx.textWidth(t), y, C.STONE);
+        y += 7;
+    }
+    return y;
 }
 
 /** The depth and health, in a strip across the top or at the top of the right column. */
@@ -538,9 +628,12 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
                 if (pass === 1 && cx === game.x && cy === game.y) {
                     drawScaled(S_PLAYER, x + (i + half) * step, y + (j + half) * step);
                 }
+                const fi = itemAt(f, cx, cy);
+                if (fi !== undefined && fi.spotted)
+                    drawScaled(fi.item.kind.sprite, x + (i + half) * step, y + (j + half) * step);
                 const m = pass === 1 ? monsterAt(f, cx, cy) : undefined;
                 if (m !== undefined)
-                    drawScaled(m.kind.sprite, x + (i + half) * step, y + (j + half) * step);
+                    drawScaled(seenAs(m).sprite, x + (i + half) * step, y + (j + half) * step);
             }
         }
         gfx.pal();
@@ -560,6 +653,44 @@ function drawScaled(sprite: number, x: number, y: number): void {
     const sx = (sprite % 16) * TILE;
     const sy = math.flr(sprite / 16) * TILE;
     gfx.sspr(sx, sy, TILE, TILE, x, y, TILE * LOUPE_SCALE, TILE * LOUPE_SCALE);
+}
+
+// ---------------------------------------------------------------------
+// Aiming a staff
+// ---------------------------------------------------------------------
+
+/** The bolt's path, the target, and a line over the floor that says how to aim. */
+export function drawAim(
+    lay: Layout,
+    cells: Point[],
+    target: Point,
+    staff: Item,
+    touching: boolean,
+): void {
+    gfx.clip(lay.map.x, lay.map.y, lay.map.w, lay.map.h);
+    for (const c of cells) {
+        const px = lay.ox + c.x * TILE;
+        const py = lay.oy + c.y * TILE;
+        gfx.fillp(0x5a5a);
+        gfx.rectfill(px + 1, py + 1, px + 6, py + 6, staff.kind.colour);
+        gfx.fillp(0);
+    }
+    const tx = lay.ox + target.x * TILE;
+    const ty = lay.oy + target.y * TILE;
+    const blink = math.flr(sys.time() * 4) % 2 === 0;
+    gfx.rect(tx - 1, ty - 1, tx + TILE, ty + TILE, blink ? C.YELLOW : C.ORANGE);
+    const m = lay.map;
+    const prompt = `Aim ${itemName(staff)}`;
+    const hint = touching
+        ? 'Tap a target, then FIRE.'
+        : 'Arrows or mouse aim, Tab: next, Enter: fire, Esc: cancel';
+    const twoLines = gfx.textWidth(prompt) + gfx.textWidth(hint) + 16 > m.w;
+    const h = twoLines ? 18 : 11;
+    gfx.rectfill(m.x, m.y, m.x + m.w - 1, m.y + h - 1, C.NIGHT);
+    gfx.print(prompt, m.x + 4, m.y + 3, C.YELLOW);
+    if (twoLines) gfx.print(hint, m.x + 4, m.y + 10, C.STONE);
+    else gfx.print(hint, m.x + m.w - 4 - gfx.textWidth(hint), m.y + 3, C.STONE);
+    gfx.clip();
 }
 
 /** Scroll the log by a finger's drag: up looks back. */

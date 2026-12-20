@@ -19,8 +19,18 @@ interface Shot {
     age: number;
 }
 
+/** A staff's bolt: a bright head that runs along its cells, leaving a fading trail. */
+interface Bolt {
+    cells: Point[];
+    colour: number;
+    age: number;
+}
+
+const BOLT_TIME = 0.25;
+
 const floaters: Floater[] = [];
 const shots: Shot[] = [];
+const bolts: Bolt[] = [];
 let shake = 0;
 
 // Cells are turned into screen pixels when they are drawn, so effects keep their place
@@ -93,6 +103,25 @@ export function initFx(): void {
             color1: C.LIGHT_WATER,
         });
     });
+    evt.on('bolt', (e: { cells: Point[]; colour: number }) => {
+        if (e.cells.length === 0) return;
+        bolts.push({ cells: e.cells, colour: e.colour, age: 0 });
+        const end = e.cells[e.cells.length - 1];
+        particles.emit({
+            x: originX + end.x * TILE + 4,
+            y: originY + end.y * TILE + 4,
+            count: 12,
+            vx: 0,
+            vy: -1,
+            spread: Math.PI * 2,
+            speedMin: 15,
+            speedMax: 50,
+            drag: 0.7,
+            life: 0.5,
+            color: C.PALE_YELLOW,
+            color1: e.colour,
+        });
+    });
     evt.on('alert', (e: Point) => {
         floaters.push({ x: e.x, y: e.y, text: '!', col: C.ORANGE, age: 0 });
     });
@@ -101,6 +130,7 @@ export function initFx(): void {
 export function clearFx(): void {
     floaters.length = 0;
     shots.length = 0;
+    bolts.length = 0;
     shake = 0;
     particles.clear();
 }
@@ -109,6 +139,8 @@ export function updateFx(dt: number): void {
     particles.update(dt);
     for (const f of floaters) f.age += dt;
     for (const s of shots) s.age += dt;
+    for (const b of bolts) b.age += dt;
+    while (bolts.length > 0 && bolts[0].age > BOLT_TIME + 0.2) bolts.shift();
     while (floaters.length > 0 && floaters[0].age > 0.8) floaters.shift();
     while (shots.length > 0 && shots[0].age > 0.18) shots.shift();
     if (shake > 0) shake -= dt;
@@ -136,6 +168,20 @@ export function drawFx(ox: number, oy: number): void {
         const tx = math.lerp(x0, x1, Math.max(0, t - 0.25));
         const ty = math.lerp(y0, y1, Math.max(0, t - 0.25));
         gfx.line(math.round(tx), math.round(ty), math.round(hx), math.round(hy), C.PALE);
+    }
+    for (const b of bolts) {
+        // The head reaches the end in BOLT_TIME; the trail behind it fades
+        const head = Math.min(b.cells.length, Math.ceil((b.age / BOLT_TIME) * b.cells.length));
+        const fade = Math.max(0, b.age - BOLT_TIME) / 0.2;
+        b.cells.slice(0, head).forEach((c, n) => {
+            const px = ox + c.x * TILE;
+            const py = oy + c.y * TILE;
+            const isHead = n === head - 1 && fade === 0;
+            gfx.fillp(isHead ? 0 : fade > 0.5 ? 0xa5a5 : 0x5a5a);
+            gfx.circfill(px + 4, py + 4, isHead ? 3 : 2, b.colour);
+            gfx.fillp(0);
+            if (isHead) gfx.circfill(px + 4, py + 4, 1, C.PALE_YELLOW);
+        });
     }
     particles.draw();
     for (const f of floaters) {

@@ -5,6 +5,7 @@
 // way, blocks sight, is a door or stairs) is in the sprite's flags, named in
 // cart.json and set in the editor's Sprites tab.
 
+import type { FloorItem } from './items';
 import type { Monster } from './monsters';
 
 export const W = 50;
@@ -51,6 +52,7 @@ export interface Floor {
     /** Null on the last floor. */
     down: Point | null;
     monsters: Monster[];
+    items: FloorItem[];
 }
 
 // Every tile's flags, read once from the sprite sheet: tiles of floors that are not in

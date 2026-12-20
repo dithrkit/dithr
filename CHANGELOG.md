@@ -11,7 +11,11 @@
   a route it shows, and a key that explores the floor. The floor always fits on a 480×270
   screen; a larger window gives its log and sidebar more room. Nine kinds of monster sleep,
   wander or hunt; a blow on one that hasn't noticed you does triple damage, and some shoot,
-  split or summon. Items and the Ember itself come in later versions.
+  split, summon or steal. There is no experience: power comes from what you find. Potions
+  and scrolls are unknown until used, with colours and titles new to each seed; weapons
+  strike in their own shapes, armour may be better or worse than it looks, staffs are aimed
+  and recharge, and scrolls of enchanting make one item better each. The Ember itself comes
+  in a later version.
 
 ### Changed
 

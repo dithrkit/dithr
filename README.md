@@ -252,7 +252,7 @@ The `examples/` directory contains playable demo carts:
 | ------------- | ----------------------------------------------------- |
 | `lamplighter` | Flagship game, its art, map and sound in editor files |
 | `hello_world` | Minimal starter — prints text on screen               |
-| `cinderdeep`  | Brogue-style roguelike: made floors, sight, travel    |
+| `cinderdeep`  | Brogue-style roguelike: monsters, items, sight        |
 | `platformer`  | Side-scrolling platformer with tile collision         |
 | `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout)    |
 | `synth_demo`  | Procedural sound synthesis with the synth API         |

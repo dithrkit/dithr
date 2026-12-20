@@ -29,7 +29,20 @@ import {
     playerAttacks,
     populate,
 } from './monsters';
-import { canStep } from './path';
+import {
+    addToPack,
+    Item,
+    KINDS,
+    learnGear,
+    Look,
+    makeItem,
+    makeLooks,
+    pickUp,
+    placeItems,
+    rechargeStaffs,
+    spotItems,
+} from './items';
+import { canStep, floorDistanceMap, UNREACHED } from './path';
 import { hashText, Rng } from './rng';
 import * as C from './colours';
 
@@ -63,9 +76,15 @@ export interface Game {
     time: number;
     /** Every roll of the run after the floors are made: fights, wanderers. */
     rng: Rng;
-    /** The player's blow, and armour. Items change them in a later version. */
-    dmg: [number, number];
-    armour: number;
+    /** What the player carries, and what of it is in use. */
+    pack: Item[];
+    weapon: Item | null;
+    armour: Item | null;
+    /** The kinds of potion and scroll found out, and how each kind looks in this run. */
+    known: Set<string>;
+    looks: Record<string, Look>;
+    /** Turns left of what potions do. */
+    effects: Effects;
     /** Whether the player rested this turn: half as easy to notice. */
     resting: boolean;
     nextSpawn: number;
@@ -77,6 +96,20 @@ export interface Game {
      */
     lastSeen: Map<number, number>;
 }
+
+export interface Effects {
+    haste: number;
+    telepathy: number;
+    darkness: number;
+    hallucination: number;
+}
+
+const EFFECT_ENDS: Record<keyof Effects, string> = {
+    haste: 'You feel yourself slow down.',
+    telepathy: 'Your senses close in again.',
+    darkness: 'Your lantern burns brightly again.',
+    hallucination: 'The world looks ordinary again.',
+};
 
 export let game: Game;
 
@@ -96,13 +129,19 @@ export function newGame(seed: string): void {
         alerts: 0,
         time: 0,
         rng: new Rng(hashText(`${seed}:play`)),
-        dmg: [3, 4],
-        armour: 3,
+        pack: [],
+        weapon: null,
+        armour: null,
+        known: new Set(),
+        looks: makeLooks(seed),
+        effects: { haste: 0, telepathy: 0, darkness: 0, hallucination: 0 },
         resting: false,
         nextSpawn: 150,
         killedBy: '',
         lastSeen: new Map(),
     };
+    game.weapon = addToPack(makeItem(KINDS.dagger, null));
+    game.armour = addToPack(makeItem(KINDS.leather, null));
     say('You enter Cinderdeep. Eight floors down, the Eternal Ember burns.', C.YELLOW);
     enterFloor(1, 'down');
 }
@@ -136,18 +175,21 @@ const ARRIVALS = [
     'The heat is fierce. The Ember is near.',
 ];
 
-/** Go to a floor, arriving by the stairs that lead back the way the player came. */
-export function enterFloor(depth: number, going: 'down' | 'up'): void {
+/**
+ * Go to a floor, arriving by the stairs that lead back the way the player came, or, falling,
+ * anywhere on it.
+ */
+export function enterFloor(depth: number, going: 'down' | 'up' | 'fall'): void {
     if (game.floors[depth] === null) {
         const rng = new Rng(hashText(`${game.seed}:${depth}`));
         const made = makeFloor(depth, rng);
         game.floors[depth] = made;
         populate(made, rng);
+        placeItems(made, rng);
     }
     game.depth = depth;
     const f = floor();
-    const by = going === 'down' ? f.up : f.down;
-    const at = frontOf(f, by);
+    const at = going === 'fall' ? landing(f) : frontOf(f, going === 'down' ? f.up : f.down);
     game.x = at.x;
     game.y = at.y;
     loadIntoMap(f);
@@ -162,6 +204,24 @@ export function enterFloor(depth: number, going: 'down' | 'up'): void {
     updateSight();
     game.lastSeen = new Map();
     noticeMonsters(f);
+}
+
+/** Where a player who falls onto a floor lands: an open cell with no one in it. */
+function landing(f: Floor): Point {
+    const start = floorDistanceMap(f, [idx(f.up.x, f.up.y)]);
+    for (let tries = 0; tries < 500; tries++) {
+        const x = game.rng.int(W);
+        const y = game.rng.int(H);
+        const d = start[idx(x, y)];
+        if (d === UNREACHED || d < 2 || tileAt(f, x, y) === T_DOWN) continue;
+        if (monsterAt(f, x, y) === undefined) return { x, y };
+    }
+    return frontOf(f, f.up);
+}
+
+/** How far the player sees: less in a potion's darkness. */
+export function sightRadius(): number {
+    return game.effects.darkness > 0 ? 4 : SIGHT;
 }
 
 /** Whether the player sees a cell this turn. */
@@ -182,7 +242,7 @@ export function updateSight(): Point[] {
     const f = floor();
     const found: Point[] = [];
     game.visible.fill(0);
-    computeFov(game.x, game.y, SIGHT, blocksSight, (x, y) => {
+    computeFov(game.x, game.y, sightRadius(), blocksSight, (x, y) => {
         if (!inside(x, y)) return;
         const i = idx(x, y);
         if (game.visible[i] === 1) return;
@@ -195,6 +255,7 @@ export function updateSight(): Point[] {
         const t = tileAt(f, s.x, s.y);
         if (t === T_DOWN) say('You see stairs going down.', C.YELLOW, true);
     }
+    spotItems(f);
     return found;
 }
 
@@ -219,6 +280,7 @@ export function step(dx: number, dy: number): StepResult {
     }
     game.x = nx;
     game.y = ny;
+    pickUp(f);
     endTurn();
     if (t === T_DOWN) {
         enterFloor(game.depth + 1, 'down');
@@ -253,9 +315,14 @@ export function article(name: string): string {
     return /^[aeiou]/.test(name) ? 'an' : 'a';
 }
 
-function endTurn(): void {
+/** The rest of the world takes its turn after the player's. */
+export function endTurn(): void {
     game.turn++;
-    game.time += 100;
+    // Hasted, the player acts twice in the time of one turn
+    game.time += game.effects.haste > 0 ? 50 : 100;
+    tickEffects();
+    learnGear();
+    rechargeStaffs();
     updateSight();
     const f = floor();
     monstersAct(f);
@@ -267,10 +334,19 @@ function endTurn(): void {
     noticeMonsters(f);
 }
 
-/** Say so, and stop travelling, when a monster comes into view. */
+function tickEffects(): void {
+    const e = game.effects;
+    for (const k of Object.keys(e) as (keyof Effects)[]) {
+        if (e[k] <= 0) continue;
+        e[k]--;
+        if (e[k] === 0) say(EFFECT_ENDS[k], C.LIGHT_STONE);
+    }
+}
+
 /** Turns out of sight before a monster is named again. */
 const FORGET_TURNS = 10;
 
+/** Say so, and stop travelling, when a monster comes into view. */
 export function noticeMonsters(f: Floor): void {
     for (const m of f.monsters) {
         if (!sees(m.x, m.y)) continue;

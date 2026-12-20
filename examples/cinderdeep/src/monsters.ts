@@ -13,10 +13,22 @@
 import * as C from './colours';
 import { game, hurtPlayer, say, sees } from './game';
 import { DIRS8, F_SOLID, Floor, H, idx, inside, Point, T_DOWN, T_UP, tileHas, W } from './level';
+import {
+    dropAt,
+    Item,
+    itemName,
+    playerAccuracy,
+    playerArmour,
+    removeFromPack,
+    sneakFactor,
+    stealthRange,
+    weaponDamage,
+} from './items';
 import { canStep, clearLine, floorDistanceMap, UNREACHED } from './path';
-import { Rng } from './rng';
+import { hashCell, Rng } from './rng';
 
-export type State = 'sleep' | 'wander' | 'hunt';
+/** A thief that has what it came for runs. */
+export type State = 'sleep' | 'wander' | 'hunt' | 'flee';
 
 export interface Species {
     name: string;
@@ -44,6 +56,8 @@ export interface Species {
     summons?: boolean;
     /** Vanishes after this many turns. */
     lifetime?: number;
+    /** Steals an item instead of hurting, then runs. */
+    steals?: boolean;
     verb: string;
     about: string;
 }
@@ -173,6 +187,22 @@ export const SPECIES: Record<string, Species> = {
         verb: 'cuts',
         about: 'A blade of light. It fades in a few turns.',
     },
+    monkey: {
+        name: 'monkey',
+        sprite: 43,
+        hp: 12,
+        acc: 100,
+        def: 17,
+        dmg: [1, 3],
+        move: 100,
+        attack: 100,
+        depths: [2, 6],
+        pack: [1, 1],
+        weight: 6,
+        steals: true,
+        verb: 'grabs at',
+        about: 'Mischievous and quick. It steals what it can and runs; kill it to get it back.',
+    },
     ogre: {
         name: 'ogre',
         sprite: 42,
@@ -214,6 +244,10 @@ export interface Monster {
     fromY: number;
     /** Seconds left of the flash of a hit. */
     flash: number;
+    /** What a thief has stolen. */
+    carried: Item | null;
+    /** The turn it is no longer slowed. */
+    slowUntil: number;
 }
 
 let nextId = 1;
@@ -236,15 +270,25 @@ export function makeMonster(kind: Species, x: number, y: number, state: State): 
         fromX: x,
         fromY: y,
         flash: 0,
+        carried: null,
+        slowUntil: 0,
     };
 }
 
+const SEEN_AS = Object.values(SPECIES).filter((s) => s.weight > 0);
+
+/** What the player takes a monster for: anything at all while hallucinating. */
+export function seenAs(m: Monster): Species {
+    if (game.effects.hallucination <= 0) return m.kind;
+    return SEEN_AS[hashCell(m.id, game.turn, 7) % SEEN_AS.length];
+}
+
 export function the(m: Monster): string {
-    return `the ${m.kind.name}`;
+    return `the ${seenAs(m).name}`;
 }
 
 export function The(m: Monster): string {
-    return `The ${m.kind.name}`;
+    return `The ${seenAs(m).name}`;
 }
 
 // ---------------------------------------------------------------------
@@ -263,7 +307,7 @@ function free(floor: Floor, x: number, y: number): boolean {
     return monsterAt(floor, x, y) === undefined;
 }
 
-function pickSpecies(depth: number, rng: Rng): Species {
+export function pickSpecies(depth: number, rng: Rng): Species {
     const kinds = Object.values(SPECIES).filter(
         (s) => s.weight > 0 && depth >= s.depths[0] && depth <= s.depths[1],
     );
@@ -346,35 +390,72 @@ export function hitChance(acc: number, def: number): number {
     return math.clamp(acc * Math.pow(0.986, def), 0, 100);
 }
 
-/** The player strikes a monster. A monster that is not hunting is struck unawares, for triple. */
-export function playerAttacks(floor: Floor, m: Monster): void {
-    const unaware = m.state !== 'hunt';
-    if (!unaware && game.rng.next() * 100 >= hitChance(100, m.kind.def)) {
+/**
+ * The player strikes a monster, and with a spear the one behind it, or with an axe every one
+ * next to them. A monster that is not hunting is struck unawares, for triple, or five times
+ * with a dagger.
+ */
+export function playerAttacks(floor: Floor, target: Monster): void {
+    const shape = game.weapon?.kind.shape ?? 'plain';
+    const struck = [target];
+    if (shape === 'line') {
+        const dx = target.x - game.x;
+        const dy = target.y - game.y;
+        const behind = monsterAt(floor, target.x + dx, target.y + dy);
+        if (behind !== undefined && canStep(floor, target.x, target.y, dx, dy)) struck.push(behind);
+    } else if (shape === 'sweep') {
+        for (const [dx, dy] of DIRS8) {
+            const m = monsterAt(floor, game.x + dx, game.y + dy);
+            if (m !== undefined && m !== target && canStep(floor, game.x, game.y, dx, dy))
+                struck.push(m);
+        }
+    }
+    for (const m of struck) strike(floor, m);
+}
+
+function strike(floor: Floor, m: Monster): void {
+    const unaware = m.state !== 'hunt' && m.state !== 'flee';
+    if (!unaware && game.rng.next() * 100 >= hitChance(playerAccuracy(), m.kind.def)) {
         say(`You miss ${the(m)}.`, C.STONE);
         evt.emit('miss', { x: m.x, y: m.y });
         wake(m);
         return;
     }
-    let dmg = game.rng.range(game.dmg[0], game.dmg[1]);
-    if (unaware) dmg *= 3;
+    const [lo, hi] = weaponDamage(game.weapon);
+    let dmg = game.rng.range(lo, hi);
+    if (unaware) dmg *= sneakFactor();
     damageMonster(floor, m, dmg, unaware ? 'sneak' : 'hit');
 }
 
-export function damageMonster(floor: Floor, m: Monster, dmg: number, how: 'hit' | 'sneak'): void {
+/** Hurt a monster: by the player's blow, a blow on one unaware, or a staff's bolt. */
+export function damageMonster(
+    floor: Floor,
+    m: Monster,
+    dmg: number,
+    how: 'hit' | 'sneak' | 'bolt',
+): void {
     m.hp -= dmg;
     m.flash = 0.15;
     evt.emit('hit', { x: m.x, y: m.y, dmg, monster: true });
     if (m.hp <= 0) {
         say(
-            how === 'sneak' ? `You slay the ${state(m)} ${m.kind.name}.` : `You kill ${the(m)}.`,
+            how === 'sneak'
+                ? `You slay the ${state(m)} ${seenAs(m).name}.`
+                : how === 'bolt'
+                  ? `${The(m)} dies.`
+                  : `You kill ${the(m)}.`,
             C.PALE,
         );
         evt.emit('kill', { x: m.x, y: m.y, name: m.kind.name });
         floor.monsters = floor.monsters.filter((o) => o !== m);
+        if (m.carried !== null && dropAt(floor, m.carried, m.x, m.y)) {
+            say(`${The(m)} drops ${itemName(m.carried)}.`, C.PALE);
+        }
         return;
     }
-    say(how === 'sneak' ? `You strike ${the(m)} unawares!` : `You hit ${the(m)}.`, C.PALE);
-    wake(m);
+    if (how !== 'bolt')
+        say(how === 'sneak' ? `You strike ${the(m)} unawares!` : `You hit ${the(m)}.`, C.PALE);
+    if (m.state !== 'flee') wake(m);
     if (m.kind.splits && m.hp >= 2) {
         const spot = freeNear(floor, m.x, m.y);
         if (spot) {
@@ -396,20 +477,34 @@ function state(m: Monster): string {
     return m.state === 'sleep' ? 'sleeping' : 'unaware';
 }
 
-function wake(m: Monster): void {
+export function wake(m: Monster): void {
     m.state = 'hunt';
     m.lastSeen = game.turn;
 }
 
 function monsterAttacks(m: Monster): void {
-    if (game.rng.next() * 100 >= hitChance(m.kind.acc, game.armour * 10)) {
+    if (game.rng.next() * 100 >= hitChance(m.kind.acc, playerArmour() * 10)) {
         say(`${The(m)} misses you.`, C.STONE);
         evt.emit('miss', { x: game.x, y: game.y });
         return;
     }
+    if (m.kind.steals && steal(m)) return;
     const dmg = game.rng.range(m.kind.dmg[0], m.kind.dmg[1]);
     say(`${The(m)} ${m.kind.verb} you.`, C.ORANGE_RED);
     hurtPlayer(dmg, m.kind.name);
+}
+
+/** A thief takes something the player is not using, and runs. */
+function steal(m: Monster): boolean {
+    const loose = game.pack.filter((p) => p !== game.weapon && p !== game.armour);
+    if (loose.length === 0) return false;
+    const item = game.rng.pick(loose);
+    removeFromPack(item);
+    m.carried = item;
+    m.state = 'flee';
+    m.lastSeen = game.turn;
+    say(`${The(m)} steals ${itemName(item)}!`, C.ORANGE_RED, true);
+    return true;
 }
 
 // ---------------------------------------------------------------------
@@ -429,11 +524,22 @@ export function monstersAct(floor: Floor): void {
         for (const m of [...floor.monsters]) {
             if (m.hp <= 0 || m.next > game.time || game.hp <= 0) continue;
             acted = true;
-            m.next += act(floor, m, toPlayer);
+            const ticks = act(floor, m, toPlayer);
+            m.next += game.turn < m.slowUntil ? ticks * 2 : ticks;
         }
         if (!acted) break;
     }
-    // Summoned blades fade
+    // Summoned blades fade, and a thief long out of sight is gone with what it took
+    for (const m of floor.monsters) {
+        if (m.state === 'flee' && game.turn - m.lastSeen > 20 && !sees(m.x, m.y)) {
+            m.expires = game.turn;
+            if (m.carried !== null)
+                say(
+                    `You hear ${the(m)} chatter, far away. Your ${itemName(m.carried, false)} is gone.`,
+                    C.STONE,
+                );
+        }
+    }
     floor.monsters = floor.monsters.filter((m) => game.turn < m.expires);
     for (const m of floor.monsters) if (m.cooldown > 0) m.cooldown--;
 }
@@ -443,7 +549,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     const k = m.kind;
     const inSight = sees(m.x, m.y);
     const dist = Math.max(Math.abs(m.x - game.x), Math.abs(m.y - game.y));
-    const stealth = game.resting ? 7 : 14;
+    const stealth = stealthRange();
 
     // Noticing the player
     if (m.state === 'sleep') {
@@ -470,6 +576,16 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     }
 
     if (m.state === 'wander') return wander(floor, m);
+    if (m.state === 'flee') {
+        if (inSight) m.lastSeen = game.turn;
+        // Cornered, it fights
+        if (stepAway(floor, m, toPlayer)) return k.move;
+        if (dist === 1) {
+            monsterAttacks(m);
+            return k.attack;
+        }
+        return k.move;
+    }
 
     // Hunting
     const adjacent = dist === 1 && canStep(floor, m.x, m.y, game.x - m.x, game.y - m.y);

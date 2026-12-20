@@ -6,13 +6,17 @@
 //
 // The game moves in turns: nothing happens until you act. Walk with the arrows or
 // WASD (Q, E, Z and C for diagonals), click a cell to travel there, X to explore,
-// . or Enter to take the stairs.
+// . or Enter to take the stairs, I for the pack.
 //
 //   level.ts   tiles, and the flags in flags.hex that say what they do
 //   gen.ts     making a floor: rooms grown out of one another, loops and stairs
 //   fov.ts     what the player can see
 //   path.ts    which steps are allowed, and distance maps to travel by
 //   game.ts    the run and its turns
+//   monsters.ts  the creatures, and fights
+//   items.ts   potions, scrolls, weapons, armour and staffs, and what they do
+//   pack.ts    the list of what the player carries
+//   fx.ts      what a fight looks like
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
 //   touch.ts   the d-pad and buttons of a touch screen
 //
@@ -22,13 +26,38 @@
 
 import * as C from './colours';
 import { clearFx, initFx, updateFx } from './fx';
-import { article, floor, game, monstersInView, newGame, rest, say, step } from './game';
+import { article, endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
+import {
+    boltReach,
+    canCarry,
+    drink,
+    drop,
+    enchant,
+    equip,
+    identify,
+    Item,
+    itemName,
+    read,
+    zap,
+} from './items';
 import { Monster } from './monsters';
+import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
-import { buttonRects, drawButtons, drawPad, hit, PadCell, padCells } from './touch';
+import {
+    AIM_BUTTONS,
+    ButtonSpec,
+    buttonRects,
+    drawButtons,
+    drawPad,
+    hit,
+    PadCell,
+    padCells,
+    PLAY_BUTTONS,
+} from './touch';
 import {
     dragLog,
+    drawAim,
     drawFade,
     drawFloor,
     drawLog,
@@ -91,6 +120,10 @@ const fingers: (Finger | undefined)[] = [];
 // The journal, open over the floor
 let logOpen = false;
 
+// The pack, while it is open, and a staff being aimed
+let pack: Pack | null = null;
+let aim: { staff: Item; target: Point } | null = null;
+
 // The title screen's seed field
 let seedText = '';
 let seedCaret = 0;
@@ -123,6 +156,8 @@ function startRun(): void {
     clearFx();
     newGame(seed);
     travel = null;
+    pack = null;
+    aim = null;
     lastTurn = game.turn;
     deathTime = 0;
     mode = 'play';
@@ -163,6 +198,8 @@ export function _update(dt: number): void {
     }
     if (game.hp <= 0) {
         travel = null;
+        pack = null;
+        aim = null;
         deathTime += dt;
         if (deathTime > 1.2) endRun();
         return;
@@ -194,7 +231,8 @@ function playing(): boolean {
 
 function noteInputKind(): void {
     for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.pressed(i)) touching = true;
-    for (const a of ['rest', 'explore', 'stairs', 'cancel', ...DIRECTIONS.map(([d]) => d)]) {
+    const actions = ['rest', 'explore', 'stairs', 'cancel', 'items', ...DIRECTIONS.map(([d]) => d)];
+    for (const a of actions) {
         if (input.btnp(a)) touching = false;
     }
 }
@@ -213,6 +251,7 @@ function updatePlay(dt: number): void {
         input.btnp('explore') ||
         input.btnp('stairs') ||
         input.btnp('cancel') ||
+        input.btnp('items') ||
         (!touching && mouse.btnp(mouse.LEFT)) ||
         anyFingerDown();
     if (travel !== null && anyPress) {
@@ -231,6 +270,15 @@ function updatePlay(dt: number): void {
             travelTimer = TRAVEL_STEP;
             travelOnce();
         }
+        return;
+    }
+
+    if (pack !== null) {
+        updatePackMode();
+        return;
+    }
+    if (aim !== null) {
+        updateAim();
         return;
     }
 
@@ -253,6 +301,7 @@ function updatePlay(dt: number): void {
     if (input.btnp('rest')) rest();
     if (input.btnp('explore')) startExplore();
     if (input.btnp('stairs')) goToStairs();
+    if (input.btnp('items')) pack = openPack({ kind: 'browse' });
 
     // Click a cell to travel there
     if (!touching) {
@@ -304,10 +353,11 @@ function fingerDown(x: number, y: number): Finger {
         }
     }
     if (lay.buttons !== null) {
-        const b = buttonRects(lay.buttons).find((c) => hit(c.rect, x, y));
+        const b = buttonRects(lay.buttons, PLAY_BUTTONS).find((c) => hit(c.rect, x, y));
         if (b !== undefined) {
             if (b.enabled && b.id === 'explore') startExplore();
             if (b.enabled && b.id === 'stairs') goToStairs();
+            if (b.enabled && b.id === 'items') pack = openPack({ kind: 'browse' });
             if (!b.enabled) say('That comes in a later version.', C.STONE);
             return { kind: 'button', id: b.id };
         }
@@ -315,6 +365,163 @@ function fingerDown(x: number, y: number): Finger {
     const cell = cellAt(x, y);
     if (cell !== null) return { kind: 'map', cell, x, y };
     return { kind: 'none' };
+}
+
+// =====================================================================
+// The pack and aiming
+// =====================================================================
+
+/** The pack covers the floor and the journal. */
+function packRect(): DithrRect {
+    const a = lay.map;
+    const b = lay.log;
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    return ui.rect(x, y, Math.max(a.x + a.w, b.x + b.w) - x, Math.max(a.y + a.h, b.y + b.h) - y);
+}
+
+/**
+ * Fingers while the pack is open or a staff aimed: the touch buttons, and the cell of the
+ * floor a finger went down on. The pack's own list takes its fingers itself.
+ */
+function modalFingers(specs: ButtonSpec[]): { button: string; cell: Point | null } {
+    let button = '';
+    let cell: Point | null = null;
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        if (touch.released(i)) fingers[i] = undefined;
+        if (!touch.pressed(i)) continue;
+        const x = touch.x(i);
+        const y = touch.y(i);
+        const b =
+            lay.buttons !== null
+                ? buttonRects(lay.buttons, specs).find((c) => c.enabled && hit(c.rect, x, y))
+                : undefined;
+        if (b !== undefined) {
+            button = b.id;
+            fingers[i] = { kind: 'button', id: b.id };
+        } else {
+            fingers[i] = { kind: 'none' };
+            cell = cellAt(x, y);
+        }
+    }
+    return { button, cell };
+}
+
+function updatePackMode(): void {
+    const { button } = modalFingers(PLAY_BUTTONS);
+    let a: PackAction = updatePack(pack, packRect(), touching);
+    if (button === 'items') a = { kind: 'close' };
+    if (a.kind === 'none') return;
+    if (a.kind === 'close') {
+        if (pack.purpose.kind !== 'browse') say('You roll the scroll up again.', C.STONE);
+        pack = null;
+        return;
+    }
+    const item = a.item;
+    if (a.kind === 'drop') {
+        pack = null;
+        if (drop(item)) endTurn();
+        return;
+    }
+    if (a.kind === 'choose') {
+        const purpose = pack.purpose;
+        pack = null;
+        if (purpose.kind === 'enchant') enchant(purpose.scroll, item);
+        if (purpose.kind === 'identify') identify(purpose.scroll, item);
+        endTurn();
+        return;
+    }
+    pack = null;
+    switch (item.kind.category) {
+        case 'potion':
+            drink(item);
+            endTurn();
+            break;
+        case 'scroll': {
+            const r = read(item);
+            if (r === 'done') endTurn();
+            else pack = openPack({ kind: r, scroll: item });
+            break;
+        }
+        case 'staff':
+            if (item.charges <= 0) {
+                say(`Your ${itemName(item, false)} has no charges left.`, C.STONE);
+                break;
+            }
+            aim = { staff: item, target: firstTarget() };
+            // The mouse aims only once it moves from where it is now
+            aimMouseX = mouse.x();
+            aimMouseY = mouse.y();
+            break;
+        case 'weapon':
+        case 'armour':
+            equip(item);
+            endTurn();
+            break;
+    }
+}
+
+/** A staff is first aimed at the nearest creature in view. */
+function firstTarget(): Point {
+    const m = monstersInView()[0];
+    return m !== undefined ? { x: m.x, y: m.y } : { x: game.x, y: game.y };
+}
+
+let aimMouseX = -1;
+let aimMouseY = -1;
+
+function updateAim(): void {
+    const { button, cell } = modalFingers(AIM_BUTTONS);
+    const t = aim.target;
+    if (input.btnp('cancel') || button === 'cancel') {
+        aim = null;
+        return;
+    }
+    // The arrows move the target, Tab goes to the next creature in view
+    for (const [a, dx, dy] of DIRECTIONS) {
+        if (input.btnp(a) && inside(t.x + dx, t.y + dy)) aim.target = { x: t.x + dx, y: t.y + dy };
+    }
+    if (key.btnp(key.TAB) || button === 'next') {
+        const list = monstersInView();
+        if (list.length > 0) {
+            const at = list.findIndex((m) => m.x === t.x && m.y === t.y);
+            const m = list[(at + 1) % list.length];
+            aim.target = { x: m.x, y: m.y };
+        }
+    }
+    // The mouse aims where it points once it moves, and a click fires
+    if (!touching) {
+        const moved = mouse.x() !== aimMouseX || mouse.y() !== aimMouseY;
+        aimMouseX = mouse.x();
+        aimMouseY = mouse.y();
+        const c = cellAt(mouse.x(), mouse.y());
+        if (c !== null && (moved || mouse.btnp(mouse.LEFT))) aim.target = c;
+        if (c !== null && mouse.btnp(mouse.LEFT)) {
+            fire();
+            return;
+        }
+    }
+    // A tap aims, and a tap on the target fires
+    if (cell !== null) {
+        if (cell.x === aim.target.x && cell.y === aim.target.y) {
+            fire();
+            return;
+        }
+        aim.target = cell;
+    }
+    if (key.btnp(key.ENTER) || input.btnp('rest') || button === 'fire') fire();
+}
+
+function fire(): void {
+    if (aim.target.x === game.x && aim.target.y === game.y) {
+        say('Choose where to aim first.', C.STONE);
+        return;
+    }
+    const staff = aim.staff;
+    const target = aim.target;
+    aim = null;
+    zap(staff, target);
+    endTurn();
 }
 
 function padStep(cell: PadCell): void {
@@ -385,7 +592,11 @@ function travelOnce(): void {
     }
     let dist: Uint16Array;
     if (travel.kind === 'explore') {
+        // The edge of what is known, and items seen and not yet picked up
         const goals = frontier(f);
+        for (const fi of f.items) {
+            if (fi.spotted && !fi.dropped && canCarry(fi.item)) goals.push(idx(fi.x, fi.y));
+        }
         dist = distanceMap(f, goals);
         if (goals.length === 0 || dist[idx(game.x, game.y)] === UNREACHED) {
             say(
@@ -493,9 +704,14 @@ export function _draw(): void {
         const pad = fingers.find((f) => f !== undefined && f.kind === 'pad');
         drawPad(lay.pad, pad?.kind === 'pad' ? pad.cell : null);
     }
+    if (aim !== null) {
+        drawAim(lay, boltReach(floor(), aim.staff, aim.target), aim.target, aim.staff, touching);
+    }
+    if (pack !== null) drawPack(pack, packRect(), touching);
     if (lay.buttons !== null) {
         const b = fingers.find((f) => f !== undefined && f.kind === 'button');
-        drawButtons(lay.buttons, b?.kind === 'button' ? b.id : '');
+        const down = pack !== null ? 'items' : b?.kind === 'button' ? b.id : '';
+        drawButtons(lay.buttons, down, aim !== null ? AIM_BUTTONS : PLAY_BUTTONS);
     }
     if (held?.kind === 'map' && known) drawLoupe(lay, cell, held.x, held.y, screenW);
     if (mode === 'dead') drawDeath();
@@ -624,7 +840,7 @@ function drawTitle(): void {
     if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, field.y + 22, C.ORANGE);
     centre('Enter or Space to begin. Click the seed to type one.', screenH - 24, C.SLATE);
     centre(
-        'Arrows or WASD move, Q E Z C diagonals, X explores, click to travel.',
+        'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',
         screenH - 14,
         C.SLATE,
     );

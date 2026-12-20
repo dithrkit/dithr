@@ -17,11 +17,22 @@ export interface Button {
     rect: DithrRect;
 }
 
-const BUTTONS: [string, string, boolean][] = [
+/** A button's id, its label, and whether it can be pressed. */
+export type ButtonSpec = [string, string, boolean];
+
+export const PLAY_BUTTONS: ButtonSpec[] = [
     ['explore', 'EXPLORE', true],
     ['stairs', 'STAIRS', true],
-    ['items', 'ITEMS', false],
+    ['items', 'ITEMS', true],
     ['menu', 'MENU', false],
+];
+
+/** While a staff is aimed. */
+export const AIM_BUTTONS: ButtonSpec[] = [
+    ['fire', 'FIRE', true],
+    ['next', 'NEXT', true],
+    ['cancel', 'CANCEL', true],
+    ['none', '', false],
 ];
 
 /** The nine cells of the d-pad, at the foot of its place, where a thumb rests. */
@@ -43,12 +54,12 @@ export function padCells(r: DithrRect): PadCell[] {
 }
 
 /** The buttons, two to a row at the foot of their place. */
-export function buttonRects(r: DithrRect): Button[] {
+export function buttonRects(r: DithrRect, specs: ButtonSpec[]): Button[] {
     const gap = 4;
     const h = math.clamp(math.flr((r.h - gap) / 2), 18, 34);
     const w = math.flr((r.w - gap) / 2);
     const y0 = r.y + r.h - h * 2 - gap;
-    return BUTTONS.map(([id, label, enabled], n) => ({
+    return specs.map(([id, label, enabled], n) => ({
         id,
         label,
         enabled,
@@ -114,8 +125,9 @@ function arrow(cx: number, cy: number, dx: number, dy: number, s: number, col: n
     );
 }
 
-export function drawButtons(r: DithrRect, pressed: string): void {
-    for (const b of buttonRects(r)) {
+export function drawButtons(r: DithrRect, pressed: string, specs: ButtonSpec[]): void {
+    for (const b of buttonRects(r, specs)) {
+        if (b.label === '') continue;
         const q = b.rect;
         const down = pressed === b.id;
         const fill = !b.enabled ? C.BLACK : down ? C.ORANGE_RED : C.DARK_RED;
