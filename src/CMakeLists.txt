@@ -3,6 +3,7 @@
 set(DITHR_CORE_SOURCES
     console.c
     host.c
+    panel.c
     dev_msg.c
     dev_watch.c
     runtime.c
@@ -108,6 +109,13 @@ if (NOT MSVC)
 endif()
 target_compile_definitions(dithr_core_test PUBLIC ${DITHR_COMPILE_DEFS})
 
+# panel.c asks macOS for the panel's size
+if (APPLE)
+    foreach (lib dithr_core dithr_core_test)
+        target_link_libraries(${lib} PUBLIC "-framework CoreGraphics" "-framework CoreFoundation")
+    endforeach()
+endif()
+
 # Dev build flag
 option(DTR_DEV_BUILD "Enable development features (hot reload, debug overlays)" OFF)
 if (DTR_DEV_BUILD)
@@ -134,4 +142,8 @@ if (DTR_BUILD_DEV_RUNTIME AND NOT DTR_DEV_BUILD AND NOT EMSCRIPTEN)
         target_link_libraries(dithr_core_dev PUBLIC m)
     endif()
     target_compile_definitions(dithr_core_dev PUBLIC ${DITHR_COMPILE_DEFS} DEV_BUILD=1)
+    if (APPLE)
+        target_link_libraries(dithr_core_dev PUBLIC
+            "-framework CoreGraphics" "-framework CoreFoundation")
+    endif()
 endif()

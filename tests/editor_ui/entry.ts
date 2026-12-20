@@ -29,7 +29,11 @@ import { completion, completionAt } from "../../packages/editor/src/complete_lis
 import { codeMarks } from "../../packages/editor/src/code_marks.js";
 import { UNDO_MAX_SLOTS, openFile, textHash } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
-import { consoleEntries, consoleFollows } from "../../packages/editor/src/console_panel.js";
+import {
+    clearConsole,
+    consoleEntries,
+    consoleFollows,
+} from "../../packages/editor/src/console_panel.js";
 import {
     currentLevelFile,
     engineLevelName,
@@ -137,6 +141,7 @@ Object.assign(globalThis, {
     completion,
     completionAt,
     codeShell,
+    clearConsole,
     consoleEntries,
     consoleFollows,
     codeSaved,

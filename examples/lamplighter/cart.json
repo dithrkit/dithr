@@ -8,8 +8,7 @@
     "width": 320,
     "height": 180,
     "windowWidth": 960,
-    "windowHeight": 540,
-    "scaleMode": "expand"
+    "windowHeight": 540
   },
   "timing": {
     "fps": 60
