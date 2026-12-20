@@ -13,6 +13,7 @@
 #include "host.h"
 #include "input.h"
 #include "mouse.h"
+#include "panel.h"
 #include "runtime.h"
 #include "test_harness.h"
 #include "test_save_dir.h"
@@ -294,6 +295,26 @@ static void test_host_ui_scale(void)
     DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(1366.0f, 728.0f), 1.25f, 0.0001f);
     DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(3024.0f, 1890.0f), 3.0f, 0.0001f);
     DTR_ASSERT_NEAR(dtr_host_auto_ui_scale(640.0f, 480.0f), 1.0f, 0.0001f);
+
+    // Panel pixels per drawn pixel: a MacBook Pro's "More Space", and that without the
+    // rows beside the camera
+    DTR_ASSERT_NEAR(dtr_panel_fit(3600, 2338, 3024, 1964), 0.84f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_panel_fit(3600, 2250, 3024, 1964), 0.84f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_panel_fit(5120, 2880, 3840, 2160), 0.75f, 0.0001f);
+    // As large as the panel or smaller, of another shape, or not known
+    DTR_ASSERT_NEAR(dtr_panel_fit(3024, 1964, 3024, 1964), 1.0f, 0.0f);
+    DTR_ASSERT_NEAR(dtr_panel_fit(2560, 1440, 3440, 1440), 1.0f, 0.0f);
+    DTR_ASSERT_NEAR(dtr_panel_fit(3840, 2160, 3440, 1440), 1.0f, 0.0f);
+    DTR_ASSERT_NEAR(dtr_panel_fit(5120, 1440, 3840, 2160), 1.0f, 0.0f);
+    DTR_ASSERT_NEAR(dtr_panel_fit(3600, 2338, 0, 0), 1.0f, 0.0f);
+
+    // The place nearest an offset that is a whole panel pixel from the display's edge
+    DTR_ASSERT_NEAR(dtr_host_panel_align(0.0f, 0.0f, 0.84f), 0.0f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_panel_align(100.0f, 0.0f, 0.84f), 0.0f, 0.0001f);
+    DTR_ASSERT_NEAR(dtr_host_panel_align(101.0f, 0.0f, 0.84f), 0.1905f, 0.001f);
+    DTR_ASSERT_NEAR(dtr_host_panel_align(102.0f, 0.0f, 0.84f), 0.381f, 0.001f);
+    DTR_ASSERT_NEAR(dtr_host_panel_align(104.0f, 0.0f, 0.84f), -0.4286f, 0.001f);
+    DTR_ASSERT_NEAR(dtr_host_panel_align(-100.0f, 3.2f, 0.5f), 4.0f, 0.0001f);
     DTR_ASSERT_NEAR(
         dtr_host_auto_ui_scale(100000.0f, 100000.0f), (float)DTR_HOST_MAX_UI_SCALE, 0.0001f);
 

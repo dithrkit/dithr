@@ -23,6 +23,15 @@
 - **A wide editor window gives its panes more room.** From 1200 editor pixels across,
   such as a whole 1440p screen, the sheet on Sprites and Map shows at 3x, and FILES and
   API HELP are wider; from 1800 the sheet shows at 4x. A zoom chosen by hand stays.
+- **The editor is sharper on a Mac whose display is not at its default size.** At
+  "More Space" and the like, macOS draws a larger picture and shrinks it to the
+  panel, which left the strokes of the editor's text uneven. The editor now finds the
+  panel's own pixels, and gives each of its pixels, and those of the game on the GAME
+  tab, a whole number of them. A UI scale counts those too, so the same number is a
+  little larger than it was. The default display size is still the sharpest.
+- **Lamplighter, the example game, has a fixed screen of 320×180** again, with bars
+  around it in a window of another shape. It grew to the window, which on a wide one
+  showed past the walls of its cavern.
 - **1X to 4X on the GAME tab show a game in `expand` mode at its own size**,
   `display.width` by `display.height`. They showed the screen it has at FIT, smaller:
   on an ultrawide monitor a 320×180 game was a 640×187 strip with black around it. FIT

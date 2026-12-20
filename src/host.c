@@ -11,6 +11,7 @@
 #include "graphics.h"
 #include "input.h"
 #include "mouse.h"
+#include "panel.h"
 #include "runtime.h"
 
 #include <stdarg.h>
@@ -295,6 +296,8 @@ int32_t dtr_host_program_index(const dtr_host_t *host, const dtr_console_t *con)
 
 /**
  * \brief           Physical pixels per main-program pixel, across and down
+ *
+ * Panel pixels where the editor is drawn in whole ones, so that a game's are whole too.
  */
 static void prv_pixel_scale(const dtr_host_t *host, float *px_x, float *px_y)
 {
@@ -303,7 +306,14 @@ static void prv_pixel_scale(const dtr_host_t *host, float *px_x, float *px_y)
 
     *px_x = 1.0f;
     *px_y = 1.0f;
-    con   = dtr_host_main(host);
+#if DEV_BUILD
+    if (host->panel_zoom > 0.0f) {
+        *px_x = host->ui_scale_now;
+        *px_y = host->ui_scale_now;
+        return;
+    }
+#endif
+    con = dtr_host_main(host);
     if (con == NULL || host->renderer == NULL ||
         !SDL_GetRenderLogicalPresentationRect(host->renderer, &dst) || dst.w <= 0.0f ||
         dst.h <= 0.0f) {
@@ -410,7 +420,8 @@ prv_layout_program(dtr_host_t *host, dtr_host_program_t *prog, float px_x, float
     float     off_x;
     float     off_y;
 
-    // Where the main program's screen starts in its window
+    // Where the main program's screen starts in its window. One drawn in panel pixels starts
+    // on a whole one, and SDL gives the whole window for it, from 0, 0
     off_x = 0.0f;
     off_y = 0.0f;
     if (prog->window == NULL && host->renderer != NULL &&
@@ -489,6 +500,11 @@ float dtr_host_auto_ui_scale(float usable_w, float usable_h)
     return SDL_max(SDL_floorf(fit * 4.0f) / 4.0f, 1.0f);
 }
 
+float dtr_host_panel_align(float win_px, float offset, float ratio)
+{
+    return SDL_roundf((win_px + offset) * ratio) / ratio - win_px;
+}
+
 float dtr_host_fit_editor(int32_t  out_w,
                           int32_t  out_h,
                           float    scale,
@@ -536,6 +552,45 @@ float dtr_host_fit_editor(int32_t  out_w,
 }
 
 /**
+ * \brief           Place the editor's screen on the display's panel, where the
+ *                  system shrinks the window to it
+ *
+ * Each editor pixel is drawn as large as ui_scale_now panel pixels, from a
+ * corner on a whole one. The system's shrinking then finds the edges of editor
+ * pixels where the panel's are, not part-way into them.
+ */
+static void prv_place_on_panel(dtr_host_t *host, const dtr_console_t *con, int out_w, int out_h)
+{
+    SDL_Rect bounds;
+    float    density;
+    float    zoom;
+    float    left;
+    float    top;
+    int      win_x;
+    int      win_y;
+
+    host->panel_zoom = 0.0f;
+    if (!(host->panel_ratio > 0.0f && host->panel_ratio < 1.0f)) {
+        return;
+    }
+    if (!SDL_GetWindowPosition(host->window, &win_x, &win_y) ||
+        !SDL_GetDisplayBounds(SDL_GetDisplayForWindow(host->window), &bounds)) {
+        win_x    = 0;
+        win_y    = 0;
+        bounds.x = 0;
+        bounds.y = 0;
+    }
+    density = SDL_GetWindowPixelDensity(host->window);
+    zoom    = host->ui_scale_now / host->panel_ratio;
+    left    = ((float)out_w - (float)con->fb_width * zoom) * 0.5f;
+    top     = ((float)out_h - (float)con->fb_height * zoom) * 0.5f;
+    left    = dtr_host_panel_align((float)(win_x - bounds.x) * density, left, host->panel_ratio);
+    top     = dtr_host_panel_align((float)(win_y - bounds.y) * density, top, host->panel_ratio);
+    host->panel_at   = (SDL_FPoint){left / zoom, top / zoom};
+    host->panel_zoom = zoom;
+}
+
+/**
  * \brief           Size the editor's screen to the window at its UI scale
  *
  * The editor is told (sys:resize) when its screen changes size.
@@ -546,6 +601,8 @@ static void prv_fit_editor(dtr_host_t *host)
     dtr_console_t      *con  = prog->con;
     int                 out_w;
     int                 out_h;
+    int32_t             fit_w;
+    int32_t             fit_h;
     int32_t             width;
     int32_t             height;
     float               scale;
@@ -561,12 +618,20 @@ static void prv_fit_editor(dtr_host_t *host)
                                                   SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,
                                                   0);
     }
-    scale = dtr_host_fit_editor(out_w, out_h, host->ui_scale, max_size, &width, &height);
+    // In panel pixels where the system shrinks the window to them
+    fit_w = (int32_t)out_w;
+    fit_h = (int32_t)out_h;
+    if (host->panel_ratio > 0.0f && host->panel_ratio < 1.0f) {
+        fit_w = (int32_t)SDL_roundf((float)out_w * host->panel_ratio);
+        fit_h = (int32_t)SDL_roundf((float)out_h * host->panel_ratio);
+    }
+    scale = dtr_host_fit_editor(fit_w, fit_h, host->ui_scale, max_size, &width, &height);
     if (!prv_resize_program(host, prog, width, height)) {
         // It keeps the screen it had: the scale is what fits that in the window
-        scale = SDL_min((float)out_w / (float)con->fb_width, (float)out_h / (float)con->fb_height);
+        scale = SDL_min((float)fit_w / (float)con->fb_width, (float)fit_h / (float)con->fb_height);
     }
     host->ui_scale_now = scale;
+    prv_place_on_panel(host, con, out_w, out_h);
 }
 
 /**
@@ -575,10 +640,11 @@ static void prv_fit_editor(dtr_host_t *host)
  * The scale leaves room for the window's title bar, where the system says
  * how tall it is. The window cannot be made smaller than
  * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H physical pixels. Called
- * again when the window moves to another display or the display's scale
- * changes.
+ * again when the window moves to another display or the display's scale or
+ * size changes.
  *
- * \return          The window's pixel density
+ * \return          Physical pixels per window coordinate: the window's pixel
+ *                  density, less where the system shrinks it to the panel
  */
 static float prv_editor_display(dtr_host_t *host)
 {
@@ -591,6 +657,8 @@ static float prv_editor_display(dtr_host_t *host)
     if (density <= 0.0f) {
         density = 1.0f;
     }
+    host->panel_ratio = dtr_panel_ratio(host->window);
+    density *= host->panel_ratio;
     display             = SDL_GetDisplayForWindow(host->window);
     host->ui_scale_auto = 1.0f;
     if (display != 0 && SDL_GetDisplayUsableBounds(display, &usable)) {
@@ -676,6 +744,15 @@ static void prv_apply_presentation(dtr_host_t *host)
         // The editor's screen fills the window at its UI scale: whole editor
         // pixels at a whole scale, and scaled to fit at a fraction
         prv_fit_editor(host);
+        if (host->panel_zoom > 0.0f) {
+            // SDL's presentations only centre a screen: this one is placed (prv_present)
+            SDL_SetRenderLogicalPresentation(
+                host->renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+            SDL_SetRenderScale(host->renderer, host->panel_zoom, host->panel_zoom);
+            prv_layout_views(host);
+            return;
+        }
+        SDL_SetRenderScale(host->renderer, 1.0f, 1.0f);
         mode = prv_whole_scale(host->ui_scale_now) ? DTR_SCALE_INTEGER : DTR_SCALE_LETTERBOX;
     }
 #endif
@@ -812,9 +889,30 @@ static bool prv_visible_part(const dtr_host_program_t *prog, SDL_FRect *src, SDL
 }
 
 /**
- * \brief           Draw a program other than the main one in its panel or window
+ * \brief           Where the main program's screen starts, in its pixels, for what SDL's
+ *                  logical presentation does not place
  */
-static void prv_draw_view(SDL_Renderer *renderer, const dtr_host_program_t *prog)
+static SDL_FPoint prv_main_at(const dtr_host_t *host)
+{
+#if DEV_BUILD
+    if (host->panel_zoom > 0.0f) {
+        return host->panel_at;
+    }
+#else
+    (void)host;
+#endif
+    return (SDL_FPoint){0.0f, 0.0f};
+}
+
+/**
+ * \brief           Draw a program other than the main one in its panel or window
+ * \param[in]       origin: Added to its place (prv_main_at)
+ * \param[in]       smooth: Its pixels are not whole window pixels: smooth their edges
+ */
+static void prv_draw_view(SDL_Renderer             *renderer,
+                          const dtr_host_program_t *prog,
+                          SDL_FPoint                origin,
+                          bool                      smooth)
 {
     SDL_FRect src;
     SDL_FRect dst;
@@ -822,8 +920,12 @@ static void prv_draw_view(SDL_Renderer *renderer, const dtr_host_program_t *prog
     if (prog->con == NULL || prog->texture == NULL || !prv_visible_part(prog, &src, &dst)) {
         return;
     }
+    dst.x += origin.x;
+    dst.y += origin.y;
     SDL_SetTextureScaleMode(prog->texture,
-                            prog->view.shrunk ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+                            prog->view.shrunk ? SDL_SCALEMODE_LINEAR :
+                            smooth            ? SDL_SCALEMODE_PIXELART :
+                                                SDL_SCALEMODE_NEAREST);
     SDL_RenderTexture(renderer, prog->texture, &src, &dst);
 }
 
@@ -833,21 +935,34 @@ static void prv_draw_view(SDL_Renderer *renderer, const dtr_host_program_t *prog
 static void prv_present(dtr_host_t *host)
 {
     SDL_Texture *texture = host->programs[DTR_HOST_MAIN].texture;
+    SDL_FPoint   origin  = prv_main_at(host);
+    bool         smooth  = false;
 
 #if DEV_BUILD
     if (texture != NULL && dtr_host_main(host) != NULL && dtr_host_main(host)->is_editor) {
-        // At a fraction of a scale, pixel edges are smoothed so strokes stay even
+        // At a fraction of a scale, and where a panel pixel is a fraction of a window's,
+        // pixel edges are smoothed so strokes stay even
+        smooth = host->panel_zoom > 0.0f;
         SDL_SetTextureScaleMode(texture,
-                                prv_whole_scale(host->ui_scale_now) ? SDL_SCALEMODE_NEAREST :
-                                                                      SDL_SCALEMODE_PIXELART);
+                                prv_whole_scale(host->ui_scale_now) && !smooth ?
+                                    SDL_SCALEMODE_NEAREST :
+                                    SDL_SCALEMODE_PIXELART);
     }
 #endif
     SDL_RenderClear(host->renderer);
-    SDL_RenderTexture(host->renderer, texture, NULL, NULL);
+    if (smooth) {
+        const dtr_console_t *con = dtr_host_main(host);
+        SDL_FRect            dst;
+
+        dst = (SDL_FRect){origin.x, origin.y, (float)con->fb_width, (float)con->fb_height};
+        SDL_RenderTexture(host->renderer, texture, NULL, &dst);
+    } else {
+        SDL_RenderTexture(host->renderer, texture, NULL, NULL);
+    }
     for (int32_t idx = 1; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
         // Those in their own windows are presented there (prv_present_own)
         if (host->programs[idx].window == NULL) {
-            prv_draw_view(host->renderer, &host->programs[idx]);
+            prv_draw_view(host->renderer, &host->programs[idx], origin, smooth);
         }
     }
     SDL_RenderPresent(host->renderer);
@@ -859,7 +974,7 @@ static void prv_present(dtr_host_t *host)
 static void prv_present_own(const dtr_host_program_t *prog)
 {
     SDL_RenderClear(prog->renderer);
-    prv_draw_view(prog->renderer, prog);
+    prv_draw_view(prog->renderer, prog, (SDL_FPoint){0.0f, 0.0f}, false);
     SDL_RenderPresent(prog->renderer);
 }
 
@@ -1833,6 +1948,36 @@ static int32_t prv_mouse_target(const dtr_host_t *host, const SDL_Event *event)
 }
 
 /**
+ * \brief           Put a mouse or finger event in the main program's pixels
+ */
+static void prv_to_main_pixels(const dtr_host_t *host, SDL_Event *event)
+{
+    SDL_FPoint origin;
+
+    SDL_ConvertEventToRenderCoordinates(host->renderer, event);
+    origin = prv_main_at(host);
+    switch (event->type) {
+        case SDL_EVENT_MOUSE_MOTION:
+            event->motion.x -= origin.x;
+            event->motion.y -= origin.y;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            event->button.x -= origin.x;
+            event->button.y -= origin.y;
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            event->wheel.mouse_x -= origin.x;
+            event->wheel.mouse_y -= origin.y;
+            break;
+        default:
+            event->tfinger.x -= origin.x;
+            event->tfinger.y -= origin.y;
+            break;
+    }
+}
+
+/**
  * \brief           Route a mouse event, already in the pixels of the window's renderer
  * \param[in]       own: The program whose own window it happened in, or -1
  *                  for the main window
@@ -2276,10 +2421,18 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
             return;
 
 #if DEV_BUILD
+        case SDL_EVENT_WINDOW_MOVED:
+            // The screen stays on whole panel pixels
+            host->refit = host->refit || host->panel_zoom > 0.0f;
+            dtr_console_event(con, event);
+            return;
+
+        case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+        case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-            // Another display, or another scale: the window's smallest size and
-            // the scale a window opens at, then fit the screen again
+            // Another display, or another scale or size of it: the window's smallest size
+            // and the scale a window opens at, then fit the screen again
             if (con->is_editor) {
                 (void)prv_editor_display(host);
                 host->refit = true;
@@ -2294,7 +2447,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         case SDL_EVENT_MOUSE_BUTTON_UP:
         case SDL_EVENT_MOUSE_WHEEL:
             // Pointer positions in the main program's pixels (letterbox, etc.)
-            SDL_ConvertEventToRenderCoordinates(host->renderer, event);
+            prv_to_main_pixels(host, event);
             prv_route_mouse(host, event, -1);
             return;
 
@@ -2302,7 +2455,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_UP:
         case SDL_EVENT_FINGER_CANCELED:
-            SDL_ConvertEventToRenderCoordinates(host->renderer, event);
+            prv_to_main_pixels(host, event);
             prv_route_finger(host, event, -1);
             return;
 

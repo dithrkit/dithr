@@ -273,7 +273,8 @@ declare const dev: {
     /** Copy an edited asset into the game before its next frame. */
     push(kind: DevAsset): void;
     /**
-     * The editor's UI scale: window pixels per editor pixel. Give a whole
+     * The editor's UI scale: window pixels per editor pixel, or the panel's own
+     * pixels where the system shrinks the window to them (macOS). Give a whole
      * number from 1 to 8, or 1.25, 1.5 or 1.75, to choose one, or 0 for
      * automatic; it applies from the next frame. Automatic is the largest
      * whole scale at which 960×500 editor pixels fit the window when that is

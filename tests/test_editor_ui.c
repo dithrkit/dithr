@@ -4235,6 +4235,107 @@ static void test_screen_follows_window(void)
     DTR_PASS();
 }
 
+// Whether a place in the editor's screen is a whole number of panel pixels from the display's edge
+static bool prv_on_panel_pixel(float win_px, float at, float place, const dtr_host_t *host)
+{
+    float panel_px;
+
+    panel_px = (win_px + (at + place) * host->panel_zoom) * host->panel_ratio;
+    return SDL_fabsf(panel_px - SDL_roundf(panel_px)) < 0.01f;
+}
+
+// A display whose panel has fewer pixels than the system draws, as a Mac's at "More Space"
+static void test_editor_on_shrunk_display(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    SDL_RendererLogicalPresentation fill;
+    SDL_ScaleMode                   filter;
+    dtr_host_t                     *host;
+    dtr_console_t                  *editor;
+    const dtr_host_view_t          *view;
+    SDL_Event                       evt;
+    float                           was_x;
+    float                           scale_x;
+
+    prv_write_project("{ \"title\": \"Shrunk\", \"code\": \"dist/main.js\" }\n");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    // No test display shrinks its picture
+    DTR_ASSERT_NEAR(host->panel_ratio, 1.0f, 0.0f);
+    DTR_ASSERT_NEAR(host->panel_zoom, 0.0f, 0.0f);
+
+    // 3600 by 2100 window pixels shown on 3024 by 1764 of the panel's: the largest whole
+    // scale is 3 panel pixels, 3.57 of the window's, with their edges smoothed
+    DTR_ASSERT(SDL_SetWindowPosition(host->window, 101, 53));
+    host->panel_ratio = 0.84f;
+    prv_resize_window(host, 3600, 2100);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
+                      "1008,588,3");
+    DTR_ASSERT_NEAR(host->panel_zoom, 3.0f / 0.84f, 0.0001f);
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, NULL, NULL, &fill));
+    DTR_ASSERT_EQ_INT((int)fill, (int)SDL_LOGICAL_PRESENTATION_DISABLED);
+    DTR_ASSERT(SDL_GetRenderScale(host->renderer, &scale_x, NULL));
+    DTR_ASSERT_NEAR(scale_x, 3.0f / 0.84f, 0.0001f);
+    DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
+    DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_PIXELART);
+    DTR_ASSERT(prv_on_panel_pixel(101.0f, host->panel_at.x, 0.0f, host));
+    DTR_ASSERT(prv_on_panel_pixel(53.0f, host->panel_at.y, 0.0f, host));
+
+    // The pointer is where the picture is
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type            = SDL_EVENT_MOUSE_MOTION;
+    evt.motion.windowID = SDL_GetWindowID(host->window);
+    evt.motion.x        = (host->panel_at.x + 300.5f) * host->panel_zoom;
+    evt.motion.y        = (host->panel_at.y + 200.5f) * host->panel_zoom;
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[Math.floor(mouse.x()), Math.floor(mouse.y())].join()"),
+                      "300,200");
+
+    // Moved, the screen stays on whole panel pixels
+    was_x = host->panel_at.x;
+    DTR_ASSERT(SDL_SetWindowPosition(host->window, 104, 53));
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type = SDL_EVENT_WINDOW_MOVED;
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 1);
+    DTR_ASSERT(SDL_fabsf(host->panel_at.x - was_x) > 0.01f);
+    DTR_ASSERT(prv_on_panel_pixel(104.0f, host->panel_at.x, 0.0f, host));
+
+    // The game has whole panel pixels too
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 3);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    view = &host->programs[host->game].view;
+    DTR_ASSERT(view->zoom >= 1.0f);
+    DTR_ASSERT_NEAR(view->zoom, SDL_floorf(view->zoom), 0.001f);
+    DTR_ASSERT_NEAR(view->rect.w * 3.0f, view->zoom * 320.0f, 0.01f);
+    DTR_ASSERT(prv_on_panel_pixel(104.0f, host->panel_at.x, view->rect.x, host));
+    DTR_ASSERT(prv_on_panel_pixel(53.0f, host->panel_at.y, view->rect.y, host));
+    DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[host->game].texture, &filter));
+    DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_PIXELART);
+
+    // The display set to its panel's own size: whole window pixels again
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type = SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED;
+    dtr_host_event(host, &evt);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_NEAR(host->panel_zoom, 0.0f, 0.0f);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1200,3");
+    DTR_ASSERT(SDL_GetRenderLogicalPresentation(host->renderer, NULL, NULL, &fill));
+    DTR_ASSERT_EQ_INT((int)fill, (int)SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    DTR_ASSERT(SDL_GetRenderScale(host->renderer, &scale_x, NULL));
+    DTR_ASSERT_NEAR(scale_x, 1.0f, 0.0f);
+    DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[host->game].texture, &filter));
+    DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_NEAREST);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 // Tap a key through the host with Ctrl, and Shift if shift
 static void prv_host_ctrl(dtr_host_t *host, SDL_Scancode code, bool shift)
 {
@@ -16513,6 +16614,7 @@ int main(void)
     DTR_RUN_TEST(test_png_sheet_new_colors);
     DTR_RUN_TEST(test_dividers);
     DTR_RUN_TEST(test_screen_follows_window);
+    DTR_RUN_TEST(test_editor_on_shrunk_display);
     DTR_RUN_TEST(test_editor_settings);
     DTR_RUN_TEST(test_saving);
     DTR_RUN_TEST(test_game_plays_by_name);

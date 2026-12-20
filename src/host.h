@@ -124,8 +124,13 @@ typedef struct dtr_host {
     int32_t            changed_cap;
     float              ui_scale;      /**< The editor's chosen UI scale; 0 = automatic */
     float              ui_scale_auto; /**< The scale the window opens at, from the display */
-    float              ui_scale_now;  /**< Window pixels per editor pixel now */
-    bool               refit;         /**< Fit the editor's screen again next frame */
+    float              ui_scale_now;  /**< Window pixels per editor pixel now; panel pixels where
+                                           panel_ratio is below 1 */
+    float panel_ratio;                /**< Panel pixels per window pixel (dtr_panel_ratio); 0 = 1 */
+    float panel_zoom;    /**< Window pixels per editor pixel where the editor is drawn in
+                              whole panel pixels; 0 = it is not */
+    SDL_FPoint panel_at; /**< ...and where its screen starts, in editor pixels */
+    bool       refit;    /**< Fit the editor's screen again next frame */
 #endif
     bool expand_due; /**< Size expanding screens before the next frame: a cart resized mid-frame */
 } dtr_host_t;
@@ -401,6 +406,16 @@ void dtr_host_moved(dtr_host_t *host, const dtr_console_t *con, const char *from
  * \param[in]       usable_h: The display's usable height, in physical pixels
  */
 float dtr_host_auto_ui_scale(float usable_w, float usable_h);
+
+/**
+ * \brief           The place nearest \p offset that is a whole number of panel
+ *                  pixels from the display's edge
+ * \param[in]       win_px: Where the window starts on its display, in window pixels
+ * \param[in]       offset: A place in the window, in window pixels
+ * \param[in]       ratio: Panel pixels per window pixel (dtr_panel_ratio)
+ * \return          The place in the window, in window pixels
+ */
+float dtr_host_panel_align(float win_px, float offset, float ratio);
 
 /**
  * \brief           The editor's screen size for a window, and the scale it shows at
