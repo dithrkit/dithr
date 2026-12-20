@@ -2,6 +2,7 @@
 // exploring. A distance map counts steps from its goals over the cells the player
 // knows; the player walks downhill on it, one step a turn.
 
+import { game, sees } from './game';
 import {
     DIRS8,
     F_DOOR,
@@ -12,6 +13,7 @@ import {
     H,
     idx,
     inside,
+    isDeep,
     Point,
     tileAt,
     tileHas,
@@ -43,6 +45,18 @@ function canStepKnown(floor: Floor, x: number, y: number, dx: number, dy: number
     return canStep(floor, x, y, dx, dy);
 }
 
+/**
+ * Whether travel keeps out of a cell: deep water the player remembers, and fire or gas they
+ * see. The cell they stand in is let be, so that they can travel out of it.
+ */
+function avoided(floor: Floor, i: number): boolean {
+    if (i === idx(game.x, game.y)) return false;
+    if (isDeep(floor.seen[i])) return true;
+    const x = i % W;
+    const y = Math.floor(i / W);
+    return sees(x, y) && (floor.fire[i] > 0 || floor.caustic[i] >= 1);
+}
+
 /** Steps to the nearest goal from every known cell; UNREACHED where none can be reached. */
 export function distanceMap(floor: Floor, goals: number[]): Uint16Array {
     const dist = new Uint16Array(W * H).fill(UNREACHED);
@@ -63,6 +77,7 @@ export function distanceMap(floor: Floor, goals: number[]): Uint16Array {
             const n = idx(nx, ny);
             if (dist[n] <= dist[c] + 1) continue;
             if (floor.seen[n] === 0 || !canStepKnown(floor, nx, ny, -dx, -dy)) continue;
+            if (avoided(floor, n)) continue;
             // Stairs take the player away: walk onto them only when they are the goal
             if (tileHas(floor.tiles[n], F_STAIRS)) continue;
             dist[n] = dist[c] + 1;
@@ -119,6 +134,7 @@ export function frontier(floor: Floor): number[] {
             const i = idx(x, y);
             const t = floor.tiles[i];
             if (floor.seen[i] === 0 || tileHas(t, F_SOLID) || tileHas(t, F_STAIRS)) continue;
+            if (isDeep(t)) continue;
             for (const [dx, dy] of DIRS8) {
                 const nx = x + dx;
                 const ny = y + dy;
@@ -134,7 +150,7 @@ export function frontier(floor: Floor): number[] {
 
 /**
  * Steps to the nearest goal over the floor as it is, not as the player knows it: for
- * monsters, who know their home. Stairs are walls to them.
+ * monsters, who know their home. Stairs are walls to them, and none of them swims.
  */
 export function floorDistanceMap(floor: Floor, goals: number[]): Uint16Array {
     const dist = new Uint16Array(W * H).fill(UNREACHED);
@@ -154,6 +170,7 @@ export function floorDistanceMap(floor: Floor, goals: number[]): Uint16Array {
             const n = idx(nx, ny);
             if (dist[n] <= dist[c] + 1) continue;
             if (tileHas(floor.tiles[n], F_STAIRS) || !canStep(floor, nx, ny, -dx, -dy)) continue;
+            if (isDeep(floor.tiles[n])) continue;
             dist[n] = dist[c] + 1;
             queue.push(n);
         }

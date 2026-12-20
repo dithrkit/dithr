@@ -15,6 +15,7 @@
 //   game.ts    the run and its turns
 //   monsters.ts  the creatures, and fights
 //   items.ts   potions, scrolls, weapons, armour and staffs, and what they do
+//   terrain.ts fire, gas and water, and what they do to whoever is in them
 //   pack.ts    the list of what the player carries
 //   fx.ts      what a fight looks like
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
@@ -38,6 +39,8 @@ import {
     Item,
     itemName,
     read,
+    throwPath,
+    throwPotion,
     zap,
 } from './items';
 import { Monster } from './monsters';
@@ -120,9 +123,9 @@ const fingers: (Finger | undefined)[] = [];
 // The journal, open over the floor
 let logOpen = false;
 
-// The pack, while it is open, and a staff being aimed
+// The pack, while it is open, and a staff or a potion being aimed
 let pack: Pack | null = null;
-let aim: { staff: Item; target: Point } | null = null;
+let aim: { item: Item; how: 'zap' | 'throw'; target: Point } | null = null;
 
 // The title screen's seed field
 let seedText = '';
@@ -423,6 +426,11 @@ function updatePackMode(): void {
         if (drop(item)) endTurn();
         return;
     }
+    if (a.kind === 'throw') {
+        pack = null;
+        startAim(item, 'throw');
+        return;
+    }
     if (a.kind === 'choose') {
         const purpose = pack.purpose;
         pack = null;
@@ -448,10 +456,7 @@ function updatePackMode(): void {
                 say(`Your ${itemName(item, false)} has no charges left.`, C.STONE);
                 break;
             }
-            aim = { staff: item, target: firstTarget() };
-            // The mouse aims only once it moves from where it is now
-            aimMouseX = mouse.x();
-            aimMouseY = mouse.y();
+            startAim(item, 'zap');
             break;
         case 'weapon':
         case 'armour':
@@ -461,7 +466,14 @@ function updatePackMode(): void {
     }
 }
 
-/** A staff is first aimed at the nearest creature in view. */
+function startAim(item: Item, how: 'zap' | 'throw'): void {
+    aim = { item, how, target: firstTarget() };
+    // The mouse aims only once it moves from where it is now
+    aimMouseX = mouse.x();
+    aimMouseY = mouse.y();
+}
+
+/** What is aimed is first aimed at the nearest creature in view. */
 function firstTarget(): Point {
     const m = monstersInView()[0];
     return m !== undefined ? { x: m.x, y: m.y } : { x: game.x, y: game.y };
@@ -517,10 +529,15 @@ function fire(): void {
         say('Choose where to aim first.', C.STONE);
         return;
     }
-    const staff = aim.staff;
-    const target = aim.target;
+    const { item, how, target } = aim;
+    const path = how === 'zap' ? boltReach(floor(), item, target) : throwPath(floor(), target);
+    if (path.length === 0) {
+        say('A wall is in the way.', C.STONE);
+        return;
+    }
     aim = null;
-    zap(staff, target);
+    if (how === 'zap') zap(item, target);
+    else throwPotion(item, target);
     endTurn();
 }
 
@@ -705,7 +722,11 @@ export function _draw(): void {
         drawPad(lay.pad, pad?.kind === 'pad' ? pad.cell : null);
     }
     if (aim !== null) {
-        drawAim(lay, boltReach(floor(), aim.staff, aim.target), aim.target, aim.staff, touching);
+        const path =
+            aim.how === 'zap'
+                ? boltReach(floor(), aim.item, aim.target)
+                : throwPath(floor(), aim.target);
+        drawAim(lay, path, aim.target, aim.item, aim.how, touching);
     }
     if (pack !== null) drawPack(pack, packRect(), touching);
     if (lay.buttons !== null) {
@@ -731,11 +752,7 @@ function drawDeath(): void {
     gfx.font('lg', 'mavee', 'bold');
     centre('You died', y + 8, C.RED);
     gfx.font('xs');
-    centre(
-        `Killed by ${article(game.killedBy)} ${game.killedBy} on depth ${game.depth}`,
-        y + 32,
-        C.PALE,
-    );
+    centre(`Killed by ${game.killedBy} on depth ${game.depth}`, y + 32, C.PALE);
     centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
     centre(
         deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',

@@ -9,8 +9,18 @@
 import * as C from './colours';
 import { article, enterFloor, floor, game, say, sees, updateSight } from './game';
 import { F_SOLID, Floor, H, idx, inside, Point, T_DOWN, T_UP, tileHas, W } from './level';
-import { damageMonster, makeMonster, Monster, monsterAt, pickSpecies, The, wake } from './monsters';
+import {
+    damageMonster,
+    makeMonster,
+    Monster,
+    monsterAt,
+    pickSpecies,
+    the,
+    The,
+    wake,
+} from './monsters';
 import { floorDistanceMap, lineCells, UNREACHED } from './path';
+import { burst, gasCloud, ignite, setAlight } from './terrain';
 import { hashText, Rng } from './rng';
 
 export type Category = 'potion' | 'scroll' | 'weapon' | 'armour' | 'staff';
@@ -129,6 +139,24 @@ export const KINDS: Record<string, ItemKind> = {
         weight: 10,
         good: false,
         about: 'For a while you cannot tell one creature from another.',
+    }),
+    incineration: K({
+        id: 'incineration',
+        category: 'potion',
+        name: 'incineration',
+        sprite: 48,
+        weight: 15,
+        good: false,
+        about: 'Bursts into flame when the flask is opened. Better thrown than drunk.',
+    }),
+    caustic: K({
+        id: 'caustic',
+        category: 'potion',
+        name: 'caustic gas',
+        sprite: 48,
+        weight: 15,
+        good: false,
+        about: 'A cloud of poison pours out when the flask breaks. Better thrown than drunk.',
     }),
 
     // Scrolls
@@ -276,7 +304,7 @@ export const KINDS: Record<string, ItemKind> = {
         sprite: 57,
         weight: 10,
         colour: C.ORANGE,
-        about: 'Shoots a bolt of fire at the first creature in its path.',
+        about: 'Shoots a bolt of fire at the first creature in its path, and lights what it passes.',
     }),
     lightning: K({
         id: 'lightning',
@@ -733,6 +761,14 @@ export function drink(item: Item): void {
             e.hallucination = 300;
             say('Oh wow, everything looks so cosmic!', C.PURPLE);
             break;
+        case 'incineration':
+            say('As you uncork the flask, it bursts into flame!', C.ORANGE_RED, true);
+            burst(floor(), game.x, game.y);
+            break;
+        case 'caustic':
+            say('Caustic gas billows out of the open flask!', C.LIGHT_GREEN, true);
+            gasCloud(floor(), game.x, game.y);
+            break;
         case 'descent':
             learn(item);
             if (game.depth >= 8) {
@@ -960,6 +996,39 @@ export function boltPath(f: Floor, to: Point): Point[] {
     }
 }
 
+/** Where a thrown flask flies: to the first creature in its path, or where it falls. */
+export function throwPath(f: Floor, to: Point): Point[] {
+    const path = boltPath(f, to);
+    const at = path.findIndex(
+        (c) => monsterAt(f, c.x, c.y) !== undefined || (c.x === to.x && c.y === to.y),
+    );
+    return at < 0 ? path : path.slice(0, at + 1);
+}
+
+/** Throw a potion. It breaks where it lands; only the harmful ones do anything there. */
+export function throwPotion(item: Item, to: Point): void {
+    const f = floor();
+    const path = throwPath(f, to);
+    if (path.length === 0) return;
+    takeOne(item);
+    const land = path[path.length - 1];
+    evt.emit('throw', { cells: path, colour: game.looks[item.kind.id].colour });
+    switch (item.kind.id) {
+        case 'incineration':
+            say('The flask shatters and bursts into flame!', C.ORANGE_RED);
+            burst(f, land.x, land.y);
+            learn(item);
+            return;
+        case 'caustic':
+            say('The flask shatters and caustic gas billows out!', C.LIGHT_GREEN);
+            gasCloud(f, land.x, land.y);
+            learn(item);
+            return;
+    }
+    const colour = kindKnown(item.kind) ? '' : `${game.looks[item.kind.id].name} `;
+    say(`The flask shatters and ${colour}liquid splashes harmlessly.`, C.STONE);
+}
+
 /** Where a bolt from this staff stops: at the first creature, but lightning goes on. */
 export function boltReach(f: Floor, staff: Item, to: Point): Point[] {
     const path = boltPath(f, to);
@@ -992,7 +1061,10 @@ export function zap(staff: Item, to: Point): void {
         }
         const [lo, hi] = staffDamage(staff);
         const what = staff.kind.id === 'firebolt' ? 'The bolt of fire' : 'The lightning';
-        say(`${what} hits the ${m.kind.name}.`, C.PALE);
+        say(`${what} hits ${the(m)}.`, C.PALE);
         damageMonster(f, m, game.rng.range(lo, hi), 'bolt');
+        if (staff.kind.id === 'firebolt' && m.hp > 0) setAlight(m);
     }
+    // Fire lights the grass it passes over, and any methane
+    if (staff.kind.id === 'firebolt') for (const c of cells) ignite(f, c.x, c.y);
 }

@@ -39,14 +39,24 @@ let originX = 0;
 let originY = 0;
 
 export function initFx(): void {
-    evt.on('hit', (e: { x: number; y: number; dmg: number; monster: boolean }) => {
+    evt.on('hit', (e: { x: number; y: number; dmg: number; monster: boolean; harm: string }) => {
+        // Poison ticks quietly: a green number and nothing more
+        if (e.harm === 'poison') {
+            floaters.push({ x: e.x, y: e.y, text: String(e.dmg), col: C.LIGHT_GREEN, age: 0 });
+            return;
+        }
+        const fire = e.harm === 'fire';
         floaters.push({
             x: e.x,
             y: e.y,
             text: String(e.dmg),
-            col: e.monster ? C.PALE_YELLOW : C.RED,
+            col: fire ? C.ORANGE : e.monster ? C.PALE_YELLOW : C.RED,
             age: 0,
         });
+        if (fire) {
+            embers(e.x, e.y, 6);
+            return;
+        }
         particles.emit({
             x: originX + e.x * TILE + 4,
             y: originY + e.y * TILE + 4,
@@ -122,8 +132,34 @@ export function initFx(): void {
             color1: e.colour,
         });
     });
+    evt.on('throw', (e: { cells: Point[]; colour: number }) => {
+        if (e.cells.length > 0) bolts.push({ cells: e.cells, colour: e.colour, age: 0 });
+    });
+    evt.on('blast', (e: { cells: Point[] }) => {
+        for (const c of e.cells.slice(0, 40)) embers(c.x, c.y, 5);
+        shake = 0.35;
+    });
     evt.on('alert', (e: Point) => {
         floaters.push({ x: e.x, y: e.y, text: '!', col: C.ORANGE, age: 0 });
+    });
+}
+
+/** Sparks that fly up from fire. */
+function embers(x: number, y: number, count: number): void {
+    particles.emit({
+        x: originX + x * TILE + 4,
+        y: originY + y * TILE + 4,
+        count,
+        vx: 0,
+        vy: -1,
+        spread: Math.PI / 2,
+        speedMin: 10,
+        speedMax: 40,
+        ay: -20,
+        drag: 0.6,
+        life: 0.6,
+        color: C.YELLOW,
+        color1: C.ORANGE_RED,
     });
 }
 

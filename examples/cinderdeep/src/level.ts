@@ -25,18 +25,27 @@ export const T_GRASS2 = 10 + 1;
 export const T_RUBBLE = 11 + 1;
 export const T_BONES = 12 + 1;
 export const T_EXIT = 14 + 1;
+export const T_ASH = 15 + 1;
+export const T_SHALLOW = 16 + 1;
+export const T_DEEP = 17 + 1;
+export const T_VENT = 19 + 1;
 
 // Sprites drawn in place of a tile's own
 export const S_WALL_FACE = 2;
 export const S_WALL_MOSS = 13;
 export const S_DOOR_OPEN = 6;
 export const S_PLAYER = 32;
+export const S_DEEP_2 = 18;
+export const S_FIRE = 20;
 
 // Sprite flags, as named in cart.json
 export const F_SOLID = 0;
 export const F_OPAQUE = 1;
 export const F_DOOR = 2;
 export const F_STAIRS = 3;
+export const F_FLAMMABLE = 4;
+export const F_WATER = 5;
+export const F_DEEP = 6;
 
 export interface Point {
     x: number;
@@ -53,6 +62,13 @@ export interface Floor {
     down: Point | null;
     monsters: Monster[];
     items: FloorItem[];
+    /** Turns each cell has left to burn. */
+    fire: Uint8Array;
+    /** How much gas is in each cell. */
+    caustic: Float32Array;
+    methane: Float32Array;
+    /** Where methane seeps up. */
+    vents: Point[];
 }
 
 // Every tile's flags, read once from the sprite sheet: tiles of floors that are not in
@@ -77,6 +93,10 @@ export function idx(x: number, y: number): number {
 
 export function tileAt(floor: Floor, x: number, y: number): number {
     return inside(x, y) ? floor.tiles[idx(x, y)] : T_WALL;
+}
+
+export function isDeep(tile: number): boolean {
+    return tileHas(tile, F_DEEP);
 }
 
 export function isWall(tile: number): boolean {

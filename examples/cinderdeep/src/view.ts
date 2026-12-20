@@ -16,11 +16,15 @@ import {
     idx,
     isWall,
     Point,
+    S_DEEP_2,
     S_DOOR_OPEN,
+    S_FIRE,
     S_PLAYER,
     S_WALL_FACE,
     S_WALL_MOSS,
+    T_ASH,
     T_BONES,
+    T_DEEP,
     T_DOOR,
     T_DOWN,
     T_EXIT,
@@ -28,7 +32,9 @@ import {
     T_GRASS2,
     T_PEBBLE,
     T_RUBBLE,
+    T_SHALLOW,
     T_UP,
+    T_VENT,
     T_WALL,
     tileAt,
     tileHas,
@@ -194,6 +200,9 @@ function spriteFor(x: number, y: number, tile: number): number {
         return hashCell(x, y, f.depth) % 6 === 0 ? S_WALL_MOSS : S_WALL_FACE;
     }
     if (tileHas(tile, F_DOOR) && x === game.x && y === game.y) return S_DOOR_OPEN;
+    // Deep water moves: each cell between two frames, out of step with its neighbours
+    if (tile === T_DEEP && (math.flr(sys.time() * 1.5) + hashCell(x, y, 3)) % 2 === 1)
+        return S_DEEP_2;
     return tile - 1;
 }
 
@@ -249,6 +258,19 @@ export function drawFloor(
             drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
 
+    // Fire and gas in sight
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const i = idx(x, y);
+            if (game.visible[i] === 0) continue;
+            const px = lay.ox + x * TILE;
+            const py = lay.oy + y * TILE;
+            if (f.fire[i] > 0) drawFlame(px, py, x, y);
+            drawGas(f.methane[i], px, py, C.PURPLE);
+            drawGas(f.caustic[i], px, py, C.LIGHT_GREEN);
+        }
+    }
+
     // The route the mouse points at
     for (const c of routeCells) {
         const px = lay.ox + c.x * TILE;
@@ -282,6 +304,7 @@ export function drawFloor(
     // The player, the lantern flickering now and then
     const frame = math.flr(sys.time() * 6) % 7 === 0 ? 1 : 0;
     gfx.spr(S_PLAYER + frame, lay.ox + playerPx.x, lay.oy + playerPx.y);
+    if (game.burning > 0) drawFlame(lay.ox + playerPx.x, lay.oy + playerPx.y - 3, game.x, game.y);
     drawFx(lay.ox, lay.oy);
     gfx.clip();
 }
@@ -292,11 +315,29 @@ function drawMonster(m: Monster, px: number, py: number): void {
     const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
     if (!fading) gfx.spr(seenAs(m).sprite, px, py);
     gfx.pal();
+    if (m.burning > 0) drawFlame(px, py - 3, m.x, m.y);
     if (m.state === 'sleep') {
         // A z that rises and comes again
         const t = (sys.time() * 0.8 + m.id * 0.37) % 1;
         gfx.print('z', px + 6, py - 2 - math.flr(t * 5), t < 0.8 ? C.LIGHT_STONE : C.STONE);
     }
+}
+
+/** Flames over a cell, flickering between two frames. */
+function drawFlame(px: number, py: number, x: number, y: number): void {
+    const frame = (math.flr(sys.time() * 8) + hashCell(x, y, 5)) % 2;
+    gfx.spr(S_FIRE + frame, px, py);
+}
+
+const GAS_PATTERNS = [0x8421, 0x5a5a, 0xedb7];
+
+/** Gas over a cell, thicker the more of it there is. */
+function drawGas(amount: number, px: number, py: number, col: number): void {
+    if (amount < 0.5) return;
+    const level = amount < 4 ? 0 : amount < 15 ? 1 : 2;
+    gfx.fillp(GAS_PATTERNS[level]);
+    gfx.rectfill(px, py, px + TILE - 1, py + TILE - 1, col);
+    gfx.fillp(0);
 }
 
 /** Monsters lose the flash of a hit over time. */
@@ -335,6 +376,10 @@ const NAMES: Record<number, string> = {
     [T_RUBBLE]: 'Rubble from the ceiling.',
     [T_BONES]: 'Old bones. Someone got this far.',
     [T_PEBBLE]: 'The stone floor.',
+    [T_ASH]: 'Ash, where something burned.',
+    [T_SHALLOW]: 'Shallow water. It puts out fire.',
+    [T_DEEP]: 'Deep water. You can swim it, but things may slip from your pack.',
+    [T_VENT]: 'A vent in the floor. Methane seeps from it.',
 };
 
 export function describe(cell: Point): string {
@@ -365,7 +410,13 @@ export function describe(cell: Point): string {
         return sees(cell.x, cell.y) ? `${name} ${itemAbout(fi.item)}` : `${name} (remembered)`;
     }
     const name = NAMES[t] ?? 'The stone floor.';
-    return sees(cell.x, cell.y) ? name : `${name} (remembered)`;
+    if (!sees(cell.x, cell.y)) return `${name} (remembered)`;
+    // What is in the air, or burning, comes first
+    const over: string[] = [];
+    if (f.fire[i] > 0) over.push('Flames!');
+    if (f.caustic[i] >= 0.5) over.push('Caustic gas: it poisons.');
+    if (f.methane[i] >= 0.5) over.push('Methane: it explodes if lit.');
+    return [...over, name].join(' ');
 }
 
 function capital(text: string): string {
@@ -497,6 +548,16 @@ function drawGear(x: number, y: number, w: number): number {
     const arm = `${worn !== null && !worn.known ? worn.kind.armour : playerArmour()}${unsure(worn)}`;
     gfx.print(arm, x + w - gfx.textWidth(arm), y, C.PALE);
     y += 9;
+    if (game.burning > 0) {
+        gfx.print('Burning', x, y, C.ORANGE_RED);
+        y += 7;
+    }
+    if (game.poison > 0) {
+        gfx.print('Poisoned', x, y, C.LIGHT_GREEN);
+        const t = String(game.poison);
+        gfx.print(t, x + w - gfx.textWidth(t), y, C.STONE);
+        y += 7;
+    }
     for (const [k, name, col] of EFFECT_NAMES) {
         const left = game.effects[k];
         if (left <= 0) continue;
@@ -664,15 +725,17 @@ export function drawAim(
     lay: Layout,
     cells: Point[],
     target: Point,
-    staff: Item,
+    item: Item,
+    how: 'zap' | 'throw',
     touching: boolean,
 ): void {
+    const colour = how === 'zap' ? item.kind.colour : game.looks[item.kind.id].colour;
     gfx.clip(lay.map.x, lay.map.y, lay.map.w, lay.map.h);
     for (const c of cells) {
         const px = lay.ox + c.x * TILE;
         const py = lay.oy + c.y * TILE;
         gfx.fillp(0x5a5a);
-        gfx.rectfill(px + 1, py + 1, px + 6, py + 6, staff.kind.colour);
+        gfx.rectfill(px + 1, py + 1, px + 6, py + 6, colour);
         gfx.fillp(0);
     }
     const tx = lay.ox + target.x * TILE;
@@ -680,7 +743,8 @@ export function drawAim(
     const blink = math.flr(sys.time() * 4) % 2 === 0;
     gfx.rect(tx - 1, ty - 1, tx + TILE, ty + TILE, blink ? C.YELLOW : C.ORANGE);
     const m = lay.map;
-    const prompt = `Aim ${itemName(staff)}`;
+    const prompt =
+        how === 'zap' ? `Aim ${itemName(item)}` : `Throw ${itemName({ ...item, count: 1 })}`;
     const hint = touching
         ? 'Tap a target, then FIRE.'
         : 'Arrows or mouse aim, Tab: next, Enter: fire, Esc: cancel';

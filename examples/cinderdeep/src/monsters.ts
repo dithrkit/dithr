@@ -11,7 +11,7 @@
 // the player may come: half as near while resting.
 
 import * as C from './colours';
-import { game, hurtPlayer, say, sees } from './game';
+import { article, game, hurtPlayer, say, sees } from './game';
 import { DIRS8, F_SOLID, Floor, H, idx, inside, Point, T_DOWN, T_UP, tileHas, W } from './level';
 import {
     dropAt,
@@ -26,6 +26,7 @@ import {
 } from './items';
 import { canStep, clearLine, floorDistanceMap, UNREACHED } from './path';
 import { hashCell, Rng } from './rng';
+import { hazardFor } from './terrain';
 
 /** A thief that has what it came for runs. */
 export type State = 'sleep' | 'wander' | 'hunt' | 'flee';
@@ -248,6 +249,9 @@ export interface Monster {
     carried: Item | null;
     /** The turn it is no longer slowed. */
     slowUntil: number;
+    /** Turns left alight, and poison still to take. */
+    burning: number;
+    poison: number;
 }
 
 let nextId = 1;
@@ -272,6 +276,8 @@ export function makeMonster(kind: Species, x: number, y: number, state: State): 
         flash: 0,
         carried: null,
         slowUntil: 0,
+        burning: 0,
+        poison: 0,
     };
 }
 
@@ -427,25 +433,27 @@ function strike(floor: Floor, m: Monster): void {
     damageMonster(floor, m, dmg, unaware ? 'sneak' : 'hit');
 }
 
-/** Hurt a monster: by the player's blow, a blow on one unaware, or a staff's bolt. */
-export function damageMonster(
-    floor: Floor,
-    m: Monster,
-    dmg: number,
-    how: 'hit' | 'sneak' | 'bolt',
-): void {
+/** How a monster was hurt: a blow, one unawares, a staff's bolt, or the terrain. */
+export type Hurt = 'hit' | 'sneak' | 'bolt' | 'fire' | 'poison' | 'blast';
+
+const DEATHS: Record<Hurt, (m: Monster) => string> = {
+    hit: (m) => `You kill ${the(m)}.`,
+    sneak: (m) => `You slay the ${state(m)} ${seenAs(m).name}.`,
+    bolt: (m) => `${The(m)} dies.`,
+    fire: (m) => `${The(m)} burns to death.`,
+    poison: (m) => `${The(m)} dies of poison.`,
+    blast: (m) => `${The(m)} is blown apart.`,
+};
+
+/** Hurt a monster. */
+export function damageMonster(floor: Floor, m: Monster, dmg: number, how: Hurt): void {
     m.hp -= dmg;
     m.flash = 0.15;
-    evt.emit('hit', { x: m.x, y: m.y, dmg, monster: true });
+    const harm = how === 'fire' || how === 'blast' ? 'fire' : how === 'poison' ? 'poison' : 'blow';
+    if (sees(m.x, m.y)) evt.emit('hit', { x: m.x, y: m.y, dmg, monster: true, harm });
     if (m.hp <= 0) {
-        say(
-            how === 'sneak'
-                ? `You slay the ${state(m)} ${seenAs(m).name}.`
-                : how === 'bolt'
-                  ? `${The(m)} dies.`
-                  : `You kill ${the(m)}.`,
-            C.PALE,
-        );
+        // A death out of sight goes unseen
+        if (sees(m.x, m.y) || how === 'hit' || how === 'sneak') say(DEATHS[how](m), C.PALE);
         evt.emit('kill', { x: m.x, y: m.y, name: m.kind.name });
         floor.monsters = floor.monsters.filter((o) => o !== m);
         if (m.carried !== null && dropAt(floor, m.carried, m.x, m.y)) {
@@ -453,9 +461,14 @@ export function damageMonster(
         }
         return;
     }
-    if (how !== 'bolt')
+    if (how === 'hit' || how === 'sneak')
         say(how === 'sneak' ? `You strike ${the(m)} unawares!` : `You hit ${the(m)}.`, C.PALE);
-    if (m.state !== 'flee') wake(m);
+    // Fire and gas wake a sleeper, but it does not know who to blame
+    if (how === 'fire' || how === 'poison' || how === 'blast') {
+        if (m.state === 'sleep') m.state = 'wander';
+    } else if (m.state !== 'flee') {
+        wake(m);
+    }
     if (m.kind.splits && m.hp >= 2) {
         const spot = freeNear(floor, m.x, m.y);
         if (spot) {
@@ -491,7 +504,7 @@ function monsterAttacks(m: Monster): void {
     if (m.kind.steals && steal(m)) return;
     const dmg = game.rng.range(m.kind.dmg[0], m.kind.dmg[1]);
     say(`${The(m)} ${m.kind.verb} you.`, C.ORANGE_RED);
-    hurtPlayer(dmg, m.kind.name);
+    hurtPlayer(dmg, `${article(m.kind.name)} ${m.kind.name}`);
 }
 
 /** A thief takes something the player is not using, and runs. */
@@ -641,6 +654,7 @@ function stepDown(floor: Floor, m: Monster, dist: Uint16Array): boolean {
         const nx = m.x + dx;
         const ny = m.y + dy;
         if (!canStep(floor, m.x, m.y, dx, dy) || !free(floor, nx, ny)) continue;
+        if (hazardFor(floor, m, nx, ny)) continue;
         const d = dist[idx(nx, ny)];
         if (d < best) {
             best = d;
@@ -659,6 +673,7 @@ function stepAway(floor: Floor, m: Monster, toPlayer: Uint16Array): boolean {
         const nx = m.x + dx;
         const ny = m.y + dy;
         if (!canStep(floor, m.x, m.y, dx, dy) || !free(floor, nx, ny)) continue;
+        if (hazardFor(floor, m, nx, ny)) continue;
         const d = toPlayer[idx(nx, ny)];
         if (d !== UNREACHED && d > here) {
             m.x = nx;

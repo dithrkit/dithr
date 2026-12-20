@@ -2,7 +2,8 @@
 // what the chosen item is and what can be done with it.
 //
 // Keys: a letter chooses an item, the arrows move up and down, Enter or Space uses it
-// (drinks, reads, zaps, wields or wears), Backspace drops it and Escape closes the pack.
+// (drinks, reads, zaps, wields or wears), Tab throws a potion, Backspace drops it and
+// Escape closes the pack.
 // The mouse and a finger choose a row and press the buttons; a finger drags a list
 // too long to show whole.
 
@@ -22,6 +23,7 @@ export type PackAction =
     | { kind: 'close' }
     | { kind: 'use'; item: Item }
     | { kind: 'drop'; item: Item }
+    | { kind: 'throw'; item: Item }
     | { kind: 'choose'; item: Item };
 
 export interface Pack {
@@ -36,7 +38,7 @@ interface Parts {
     header: DithrRect;
     list: DithrRect;
     detail: DithrRect;
-    buttons: { id: 'use' | 'drop' | 'close'; label: string; rect: DithrRect }[];
+    buttons: { id: 'use' | 'throw' | 'drop' | 'close'; label: string; rect: DithrRect }[];
     rowH: number;
 }
 
@@ -91,6 +93,8 @@ function layoutPack(r: DithrRect, p: Pack, touching: boolean): Parts {
     const ids: Parts['buttons'] = [];
     if (item !== undefined && eligible(p, item))
         ids.push({ id: 'use', label: useLabel(p, item), rect: ui.rect(0, 0, 0, 0) });
+    if (item !== undefined && p.purpose.kind === 'browse' && item.kind.category === 'potion')
+        ids.push({ id: 'throw', label: 'THROW', rect: ui.rect(0, 0, 0, 0) });
     if (item !== undefined && p.purpose.kind === 'browse')
         ids.push({ id: 'drop', label: 'DROP', rect: ui.rect(0, 0, 0, 0) });
     ids.push({
@@ -125,6 +129,8 @@ export function updatePack(p: Pack, r: DithrRect, touching: boolean): PackAction
     }
     if (sel !== undefined && p.purpose.kind === 'browse' && key.btnp(key.BACKSPACE))
         return { kind: 'drop', item: sel };
+    if (sel?.kind.category === 'potion' && p.purpose.kind === 'browse' && key.btnp(key.TAB))
+        return { kind: 'throw', item: sel };
 
     // The mouse wheel, and a mouse click on a row
     const content = items.length * parts.rowH;
@@ -142,6 +148,7 @@ export function updatePack(p: Pack, r: DithrRect, touching: boolean): PackAction
             if (b.id === 'close') return { kind: 'close' };
             if (item === undefined) continue;
             if (b.id === 'use') return use(p, item);
+            if (b.id === 'throw') return { kind: 'throw', item };
             return { kind: 'drop', item };
         }
     }
@@ -240,7 +247,7 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
               : `PACK  ${game.pack.length}/${PACK_SIZE}`;
     gfx.print(title, h.x + 5, h.y + 4, p.purpose.kind === 'browse' ? C.ORANGE : C.YELLOW);
     if (!touching) {
-        const hint = 'Letter: choose  Enter: use  Esc: close';
+        const hint = 'Letter: choose  Enter: use  Tab: throw  Esc: close';
         if (gfx.textWidth(title) + gfx.textWidth(hint) + 20 < h.w)
             gfx.print(hint, h.x + h.w - 5 - gfx.textWidth(hint), h.y + 4, C.SLATE);
     }

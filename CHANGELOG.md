@@ -14,8 +14,10 @@
   split, summon or steal. There is no experience: power comes from what you find. Potions
   and scrolls are unknown until used, with colours and titles new to each seed; weapons
   strike in their own shapes, armour may be better or worse than it looks, staffs are aimed
-  and recharge, and scrolls of enchanting make one item better each. The Ember itself comes
-  in a later version.
+  and recharge, and scrolls of enchanting make one item better each. Fire spreads through
+  grass and burns doors to ash, caustic gas spreads and poisons, methane from vents explodes
+  when lit, and lakes of deep water put fire out but may take what you carry. The Ember
+  itself comes in a later version.
 
 ### Changed
 

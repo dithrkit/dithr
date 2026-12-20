@@ -17,7 +17,7 @@
   "sprites": {
     "sheet": "sprites.hex",
     "flags": "flags.hex",
-    "flagNames": ["solid", "opaque", "door", "stairs"],
+    "flagNames": ["solid", "opaque", "door", "stairs", "flammable", "water", "deep"],
     "tileW": 8,
     "tileH": 8
   },

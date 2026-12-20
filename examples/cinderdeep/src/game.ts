@@ -15,6 +15,7 @@ import {
     inside,
     loadIntoMap,
     Point,
+    isDeep,
     T_DOWN,
     T_EXIT,
     T_UP,
@@ -43,6 +44,7 @@ import {
     spotItems,
 } from './items';
 import { canStep, floorDistanceMap, UNREACHED } from './path';
+import { resetTerrainNews, terrainCatchUp } from './terrain';
 import { hashText, Rng } from './rng';
 import * as C from './colours';
 
@@ -85,6 +87,13 @@ export interface Game {
     looks: Record<string, Look>;
     /** Turns left of what potions do. */
     effects: Effects;
+    /** Turns left alight, and poison still to take, a point a turn. */
+    burning: number;
+    poison: number;
+    /** The tick the world's terrain has been run to. */
+    envTime: number;
+    /** A cell the player was warned about stepping into, to step into on a second try. */
+    confirm: number;
     /** Whether the player rested this turn: half as easy to notice. */
     resting: boolean;
     nextSpawn: number;
@@ -135,6 +144,10 @@ export function newGame(seed: string): void {
         known: new Set(),
         looks: makeLooks(seed),
         effects: { haste: 0, telepathy: 0, darkness: 0, hallucination: 0 },
+        burning: 0,
+        poison: 0,
+        envTime: 0,
+        confirm: -1,
         resting: false,
         nextSpawn: 150,
         killedBy: '',
@@ -201,6 +214,9 @@ export function enterFloor(depth: number, going: 'down' | 'up' | 'fall'): void {
         say(`You are back on depth ${depth}.`, C.LIGHT_STONE);
     }
     evt.emit('floor', depth);
+    // The world of a floor left behind stood still; it goes on from now
+    game.envTime = game.time;
+    resetTerrainNews();
     updateSight();
     game.lastSeen = new Map();
     noticeMonsters(f);
@@ -278,6 +294,15 @@ export function step(dx: number, dy: number): StepResult {
         say("Daylight, far above. You can't leave without the Ember.", C.PALE_YELLOW);
         return 'blocked';
     }
+    // Into fire, gas or deep water only on a second try
+    const warning = hazardWarning(f, nx, ny);
+    const i = idx(nx, ny);
+    if (warning !== '' && game.confirm !== i) {
+        game.confirm = i;
+        say(`${warning} Move there again to go on.`, C.YELLOW, true);
+        return 'blocked';
+    }
+    game.confirm = -1;
     game.x = nx;
     game.y = ny;
     pickUp(f);
@@ -293,20 +318,33 @@ export function step(dx: number, dy: number): StepResult {
     return 'moved';
 }
 
+function hazardWarning(f: Floor, x: number, y: number): string {
+    const here = idx(game.x, game.y);
+    const i = idx(x, y);
+    if (f.fire[i] > 0 && game.burning === 0) return 'That is on fire!';
+    if (f.caustic[i] >= 1 && f.caustic[here] < 1) return 'That is full of caustic gas.';
+    if (isDeep(f.tiles[i]) && !isDeep(f.tiles[here]))
+        return 'That is deep water: things may slip from your pack as you swim.';
+    return '';
+}
+
 export function rest(): void {
     game.resting = true;
     endTurn();
     game.resting = false;
 }
 
-/** Hurt the player. `by` names what did it, for the end of the run. */
-export function hurtPlayer(dmg: number, by: string): void {
+/** How a creature was hurt, for how it looks. */
+export type Harm = 'blow' | 'fire' | 'poison';
+
+/** Hurt the player. `by` says what did it, "a jackal" or "fire", for the end of the run. */
+export function hurtPlayer(dmg: number, by: string, harm: Harm = 'blow'): void {
     game.hp -= dmg;
-    evt.emit('hit', { x: game.x, y: game.y, dmg, monster: false });
+    evt.emit('hit', { x: game.x, y: game.y, dmg, monster: false, harm });
     if (game.hp <= 0 && game.killedBy === '') {
         game.hp = 0;
         game.killedBy = by;
-        say(`You die, killed by ${article(by)} ${by}.`, C.RED);
+        say(`You die, killed by ${by}.`, C.RED);
         evt.emit('death', by);
     }
 }
@@ -327,9 +365,11 @@ export function endTurn(): void {
     const f = floor();
     monstersAct(f);
     if (game.hp <= 0) return;
-    // Wounds heal: all of them in about 300 turns
-    if (game.hp < game.maxHp && game.turn % math.max(1, math.flr(300 / game.maxHp)) === 0)
-        game.hp++;
+    terrainCatchUp(f);
+    if (game.hp <= 0) return;
+    // Wounds heal: all of them in about 300 turns, but not while poisoned
+    const every = math.max(1, math.flr(300 / game.maxHp));
+    if (game.hp < game.maxHp && game.poison === 0 && game.turn % every === 0) game.hp++;
     maybeSpawnWanderer(f);
     noticeMonsters(f);
 }
