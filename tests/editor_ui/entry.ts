@@ -12,7 +12,7 @@
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs,
-// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
+// `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
@@ -67,6 +67,7 @@ import * as fontPanes from "../../packages/editor/src/font_panes.js";
 import * as fontView from "../../packages/editor/src/font_view.js";
 import { shownNewFont } from "../../packages/editor/src/font_new.js";
 import * as fold from "../../packages/editor/src/fold.js";
+import * as paneWidth from "../../packages/editor/src/pane_width.js";
 import * as fonts from "../../packages/editor/src/fonts.js";
 import * as fileio from "../../packages/editor/src/fileio.js";
 import * as fileOps from "../../packages/editor/src/file_ops.js";
@@ -180,6 +181,7 @@ Object.assign(globalThis, {
     fontView,
     fonts,
     fold,
+    paneWidth,
     shownNewFont,
     fileio,
     fileOps,

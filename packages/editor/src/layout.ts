@@ -5,6 +5,7 @@
 // or the code font's size changes, so callers can ask for it every frame.
 
 import { isShut } from './fold.js';
+import { columnW, defineColumns } from './pane_width.js';
 import { st } from './state.js';
 import {
     TAB_H,
@@ -34,6 +35,12 @@ import {
 
 /** Rects of a layout, keyed by node id. */
 export type Shell = Record<string, DithrUiRect>;
+
+/** The least that the code tab's columns are dragged to, and the most. */
+const FILES_MIN_W = 110;
+const SEARCH_MIN_W = 190;
+const API_MIN_W = 150;
+const CODE_SIDE_MAX_W = 520;
 
 let fbW = 0;
 let fbH = 0;
@@ -165,13 +172,9 @@ export function tabBar(): DithrRect {
  * of the text area.
  */
 export function codeShell(): Shell {
-    const isWide = sys.width() >= WIDE_W;
     // The left column is as wide as the pane it shows, or a strip when folded away
-    let sideW = st.sideTab === 1 ? SEARCH_W : isWide ? FILES_WIDE_W : FILES_W;
-    let apiW = isWide ? API_WIDE_W : API_W;
-
-    if (isShut(TAB_CODE, 'left')) sideW = SIDE_SHUT_W;
-    if (isShut(TAB_CODE, 'right')) apiW = SIDE_SHUT_W;
+    const sideW = isShut(TAB_CODE, 'left') ? SIDE_SHUT_W : columnW(TAB_CODE, 'left');
+    const apiW = isShut(TAB_CODE, 'right') ? SIDE_SHUT_W : columnW(TAB_CODE, 'right');
 
     return tabLayout(`code:${sideW}:${apiW}`, () => ({
         dir: 'row',
@@ -184,6 +187,24 @@ export function codeShell(): Shell {
         ],
     }));
 }
+
+const isWide = () => sys.width() >= WIDE_W;
+
+defineColumns(TAB_CODE, {
+    left: {
+        id: () => (st.sideTab === 1 ? 'search' : 'files'),
+        start: () => (st.sideTab === 1 ? SEARCH_W : isWide() ? FILES_WIDE_W : FILES_W),
+        min: () => (st.sideTab === 1 ? SEARCH_MIN_W : FILES_MIN_W),
+        max: CODE_SIDE_MAX_W,
+    },
+    right: {
+        id: () => 'api',
+        start: () => (isWide() ? API_WIDE_W : API_W),
+        min: () => API_MIN_W,
+        max: CODE_SIDE_MAX_W,
+    },
+    rect: (side) => codeShell()[side === 'left' ? 'files' : 'api'],
+});
 
 /** The code tab without the columns at its sides. */
 function codeColumn(): DithrUiNode {

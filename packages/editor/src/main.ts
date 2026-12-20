@@ -16,7 +16,7 @@ import {
     UI_FONT,
     useFont,
 } from './config.js';
-import { updateDividers } from './dividers.js';
+import { drawDividers, updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
 import { clearCommand, command } from './commands.js';
 import { clearHint } from './hint.js';
@@ -624,6 +624,7 @@ function drawTabScreen(): void {
     drawTopBar();
     // The tour is of the panel too, and lies over it
     kit.cover(tourOpen());
+    drawDividers();
     drawPanel();
     kit.cover(false);
     drawPanelButton();
