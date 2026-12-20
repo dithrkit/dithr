@@ -221,7 +221,7 @@
       "options": [
         "examples/lamplighter",
         "examples/hello_world",
-        "examples/tilemap",
+        "examples/cinderdeep",
         "examples/platformer",
         "examples/spritemark",
         "examples/synth_demo",

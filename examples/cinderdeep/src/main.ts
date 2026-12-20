@@ -1,0 +1,537 @@
+// Cinderdeep
+//
+// A small roguelike in the manner of Brogue. Go down eight floors for the Eternal
+// Ember, then climb back out with it. Every floor is made from the run's seed, so a
+// seed always gives the same dungeon, and each floor is kept as you left it.
+//
+// The game moves in turns: nothing happens until you act. Walk with the arrows or
+// WASD (Q, E, Z and C for diagonals), click a cell to travel there, X to explore,
+// . or Enter to take the stairs.
+//
+//   level.ts   tiles, and the flags in flags.hex that say what they do
+//   gen.ts     making a floor: rooms grown out of one another, loops and stairs
+//   fov.ts     what the player can see
+//   path.ts    which steps are allowed, and distance maps to travel by
+//   game.ts    the run and its turns
+//   view.ts    the layout, and drawing the floor, the sidebar and the log
+//   touch.ts   the d-pad and buttons of a touch screen
+//
+// On a touch screen a tap on a cell travels there. Holding a finger on the floor shows
+// what is under it, larger, above the finger, with the route; lifting it travels there,
+// and sliding it off the floor does not.
+
+import * as C from './colours';
+import { floor, game, newGame, rest, say, step } from './game';
+import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
+import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
+import { buttonRects, drawButtons, drawPad, hit, PadCell, padCells } from './touch';
+import {
+    dragLog,
+    drawFade,
+    drawFloor,
+    drawLog,
+    drawLoupe,
+    drawSide,
+    drawStatus,
+    describe,
+    Layout,
+    layout,
+} from './view';
+
+type Mode = 'title' | 'play';
+
+const DIRECTIONS: [string, number, number][] = [
+    ['left', -1, 0],
+    ['right', 1, 0],
+    ['up', 0, -1],
+    ['down', 0, 1],
+    ['upleft', -1, -1],
+    ['upright', 1, -1],
+    ['downleft', -1, 1],
+    ['downright', 1, 1],
+];
+const REPEAT_FIRST = 0.22;
+const REPEAT_NEXT = 0.08;
+const TRAVEL_STEP = 0.045;
+const STEP_TIME = 0.07;
+
+let mode: Mode = 'title';
+let screenW = 480;
+let screenH = 270;
+let lay: Layout;
+
+// Holding a direction walks on, after a pause
+let heldDir = '';
+let heldTime = 0;
+
+// Travelling, one step each TRAVEL_STEP: to a cell, to the stairs, or exploring
+type Travel = { kind: 'cell'; to: Point } | { kind: 'explore' };
+let travel: Travel | null = null;
+let travelTimer = 0;
+
+// The player's sprite slides from the last cell to the new one
+let fromPx: Point = { x: 0, y: 0 };
+let slide: DithrTweenHandle | null = null;
+
+// The floor fades in when the player arrives
+let fade: DithrTweenHandle | null = null;
+
+// Touch: on from a touch, off from a key. What each finger began on, by its index.
+let touching = false;
+type Finger =
+    | { kind: 'pad'; cell: PadCell; held: number }
+    | { kind: 'map'; cell: Point | null; x: number; y: number }
+    | { kind: 'log'; moved: number }
+    | { kind: 'button'; id: string }
+    | { kind: 'none' };
+const fingers: (Finger | undefined)[] = [];
+// The journal, open over the floor
+let logOpen = false;
+
+// The title screen's seed field
+let seedText = '';
+let seedCaret = 0;
+let seedFocus = false;
+let titleTime = 0;
+
+export function _init(): void {
+    readTileFlags();
+    map.create(50, 28, 'floor');
+    evt.on('floor', () => {
+        fade = tween.start(1, 0, 0.35, 'easeOutQuad');
+        slide = null;
+    });
+}
+
+function startRun(): void {
+    const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
+    seedFocus = false;
+    sys.textInput(false);
+    newGame(seed);
+    travel = null;
+    mode = 'play';
+}
+
+// =====================================================================
+// Update
+// =====================================================================
+
+export function _update(dt: number): void {
+    tween.tick(dt);
+    noteInputKind();
+    screenW = sys.width();
+    screenH = sys.height();
+    if (mode === 'title') {
+        titleTime += dt;
+        updateTitle();
+        // A run that starts now is laid out for its first frame, and takes input from the next
+        if (playing()) lay = layout(screenW, screenH, playerPx(), touching);
+        return;
+    }
+    lay = layout(screenW, screenH, playerPx(), touching);
+    updatePlay(dt);
+}
+
+function playing(): boolean {
+    return mode === 'play';
+}
+
+function noteInputKind(): void {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.pressed(i)) touching = true;
+    for (const a of ['rest', 'explore', 'stairs', 'cancel', ...DIRECTIONS.map(([d]) => d)]) {
+        if (input.btnp(a)) touching = false;
+    }
+}
+
+function anyFingerDown(): boolean {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.pressed(i)) return true;
+    return false;
+}
+
+function updatePlay(dt: number): void {
+    // Any key, click or tap stops a journey
+    const pressedDir = DIRECTIONS.find(([a]) => input.btnp(a));
+    const anyPress =
+        pressedDir !== undefined ||
+        input.btnp('rest') ||
+        input.btnp('explore') ||
+        input.btnp('stairs') ||
+        input.btnp('cancel') ||
+        (!touching && mouse.btnp(mouse.LEFT)) ||
+        anyFingerDown();
+    if (travel !== null && anyPress) {
+        travel = null;
+        // A finger that stopped the journey does nothing else
+        for (let i = 0; i < touch.MAX_FINGERS; i++)
+            if (touch.pressed(i)) fingers[i] = { kind: 'none' };
+        return;
+    }
+
+    if (travel !== null) {
+        // Fingers lifted while travelling let go of what they held
+        for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.released(i)) fingers[i] = undefined;
+        travelTimer -= dt;
+        if (travelTimer <= 0) {
+            travelTimer = TRAVEL_STEP;
+            travelOnce();
+        }
+        return;
+    }
+
+    // Walking
+    if (pressedDir !== undefined) {
+        heldDir = pressedDir[0];
+        heldTime = 0;
+        walk(pressedDir[1], pressedDir[2]);
+    } else if (heldDir !== '' && input.btn(heldDir)) {
+        heldTime += dt;
+        if (heldTime >= REPEAT_FIRST) {
+            heldTime -= REPEAT_NEXT;
+            const d = DIRECTIONS.find(([a]) => a === heldDir);
+            walk(d[1], d[2]);
+        }
+    } else {
+        heldDir = '';
+    }
+
+    if (input.btnp('rest')) rest();
+    if (input.btnp('explore')) startExplore();
+    if (input.btnp('stairs')) goToStairs();
+
+    // Click a cell to travel there
+    if (!touching) {
+        const cell = pointerCell();
+        if (mouse.btnp(mouse.LEFT) && cell !== null) travelTo(cell);
+    }
+    updateFingers(dt);
+}
+
+function updateFingers(dt: number): void {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        const x = touch.x(i);
+        const y = touch.y(i);
+        if (touch.pressed(i)) fingers[i] = fingerDown(x, y);
+        const f = fingers[i];
+        if (f === undefined) continue;
+        if (touch.active(i)) {
+            if (f.kind === 'pad') {
+                f.held += dt;
+                if (f.held >= REPEAT_FIRST) {
+                    f.held -= REPEAT_NEXT;
+                    padStep(f.cell);
+                }
+            } else if (f.kind === 'map') {
+                f.cell = cellAt(x, y);
+                f.x = x;
+                f.y = y;
+            } else if (f.kind === 'log') {
+                f.moved += Math.abs(touch.dy(i));
+                if (logOpen) dragLog(touch.dy(i));
+            }
+        }
+        if (touch.released(i)) {
+            if (f.kind === 'map' && f.cell !== null) travelTo(f.cell);
+            if (f.kind === 'log' && f.moved < 4) logOpen = !logOpen;
+            fingers[i] = undefined;
+        }
+    }
+}
+
+function fingerDown(x: number, y: number): Finger {
+    const logRect = journalRect();
+    if (hit(logRect, x, y)) return { kind: 'log', moved: 0 };
+    if (lay.pad !== null) {
+        const cell = padCells(lay.pad).find((c) => hit(c.rect, x, y));
+        if (cell !== undefined) {
+            padStep(cell);
+            return { kind: 'pad', cell, held: 0 };
+        }
+    }
+    if (lay.buttons !== null) {
+        const b = buttonRects(lay.buttons).find((c) => hit(c.rect, x, y));
+        if (b !== undefined) {
+            if (b.enabled && b.id === 'explore') startExplore();
+            if (b.enabled && b.id === 'stairs') goToStairs();
+            if (!b.enabled) say('That comes in a later version.', C.STONE);
+            return { kind: 'button', id: b.id };
+        }
+    }
+    const cell = cellAt(x, y);
+    if (cell !== null) return { kind: 'map', cell, x, y };
+    return { kind: 'none' };
+}
+
+function padStep(cell: PadCell): void {
+    if (cell.dx === 0 && cell.dy === 0) rest();
+    else walk(cell.dx, cell.dy);
+}
+
+/** The journal's place: its own, or over the floor too while it is open. */
+function journalRect(): DithrRect {
+    const l = lay.log;
+    if (!logOpen) return l;
+    const top = Math.min(l.y, lay.map.y);
+    return ui.rect(l.x, top, l.w, l.y + l.h - top);
+}
+
+function walk(dx: number, dy: number): void {
+    const before = playerPx();
+    const result = step(dx, dy);
+    if (result === 'moved') startSlide(before);
+}
+
+function startSlide(before: Point): void {
+    fromPx = before;
+    slide = tween.start(0, 1, STEP_TIME, 'easeOutQuad');
+}
+
+function travelTo(cell: Point): void {
+    const f = floor();
+    const i = idx(cell.x, cell.y);
+    if (f.seen[i] === 0) {
+        say('You have not been there.', C.STONE);
+        return;
+    }
+    if (cell.x === game.x && cell.y === game.y) return;
+    travel = { kind: 'cell', to: cell };
+    travelTimer = 0;
+}
+
+function startExplore(): void {
+    travel = { kind: 'explore' };
+    travelTimer = 0;
+}
+
+function goToStairs(): void {
+    const f = floor();
+    if (f.down === null) {
+        say('There are no stairs down from here.', C.STONE);
+        return;
+    }
+    if (f.seen[idx(f.down.x, f.down.y)] === 0) {
+        say('You have not found the stairs down yet. Press X to explore.', C.STONE);
+        return;
+    }
+    travel = { kind: 'cell', to: f.down };
+    travelTimer = 0;
+}
+
+function travelOnce(): void {
+    const f = floor();
+    let dist: Uint16Array;
+    if (travel.kind === 'explore') {
+        const goals = frontier(f);
+        dist = distanceMap(f, goals);
+        if (goals.length === 0 || dist[idx(game.x, game.y)] === UNREACHED) {
+            say(
+                f.down
+                    ? 'You have explored this floor. Press . to go to the stairs.'
+                    : 'You have explored this floor.',
+                C.LIGHT_STONE,
+            );
+            travel = null;
+            return;
+        }
+    } else {
+        dist = distanceMap(f, [idx(travel.to.x, travel.to.y)]);
+    }
+    const s = downhill(f, dist, game.x, game.y);
+    if (s === null) {
+        if (travel.kind === 'cell' && !(game.x === travel.to.x && game.y === travel.to.y)) {
+            say('You see no way there.', C.STONE);
+        }
+        travel = null;
+        return;
+    }
+    const depth = game.depth;
+    const before = playerPx();
+    const alertsBefore = game.alerts;
+    const result = step(s.x, s.y);
+    if (result === 'moved') startSlide(before);
+    // Stop on arriving, on reaching another floor, and when something new is seen
+    if (result !== 'moved' || game.depth !== depth || game.alerts !== alertsBefore) travel = null;
+    else if (travel.kind === 'cell' && game.x === travel.to.x && game.y === travel.to.y)
+        travel = null;
+}
+
+// =====================================================================
+// The pointer
+// =====================================================================
+
+function cellAt(px: number, py: number): Point | null {
+    const m = lay.map;
+    if (px < m.x || py < m.y || px >= m.x + m.w || py >= m.y + m.h) return null;
+    const cx = math.flr((px - lay.ox) / TILE);
+    const cy = math.flr((py - lay.oy) / TILE);
+    return inside(cx, cy) ? { x: cx, y: cy } : null;
+}
+
+// The mouse is not shown pointing at anything until it moves
+let mouseMoved = false;
+let mouseStartX = -1;
+let mouseStartY = -1;
+
+function pointerCell(): Point | null {
+    if (!mouseMoved) {
+        if (mouseStartX < 0) {
+            mouseStartX = mouse.x();
+            mouseStartY = mouse.y();
+        }
+        mouseMoved = mouse.x() !== mouseStartX || mouse.y() !== mouseStartY;
+        if (!mouseMoved) return null;
+    }
+    return cellAt(mouse.x(), mouse.y());
+}
+
+/** The cells of the route to where the mouse points, while the player is not travelling. */
+function hoverRoute(cell: Point | null): Point[] {
+    if (cell === null || travel !== null) return [];
+    const f = floor();
+    const i = idx(cell.x, cell.y);
+    if (f.seen[i] === 0 || map.flag(cell.x, cell.y, F_SOLID)) return [];
+    if (map.flag(cell.x, cell.y, F_STAIRS) && cell.x === game.x && cell.y === game.y) return [];
+    const dist = distanceMap(f, [i]);
+    if (dist[idx(game.x, game.y)] === UNREACHED) return [];
+    return route(f, dist, game.x, game.y).slice(0, -1);
+}
+
+function playerPx(): Point {
+    const x = game.x * TILE;
+    const y = game.y * TILE;
+    if (slide === null || tween.done(slide)) return { x, y };
+    const t = tween.val(slide, 1);
+    return { x: math.round(math.lerp(fromPx.x, x, t)), y: math.round(math.lerp(fromPx.y, y, t)) };
+}
+
+// =====================================================================
+// Draw
+// =====================================================================
+
+export function _draw(): void {
+    gfx.cls(C.BLACK);
+    if (mode === 'title') {
+        drawTitle();
+        return;
+    }
+    // The cell the mouse, or a finger held on the floor, points at
+    const held = fingers.find((f) => f !== undefined && f.kind === 'map');
+    const cell = touching ? (held?.kind === 'map' ? held.cell : null) : pointerCell();
+    const known = cell !== null && floor().seen[idx(cell.x, cell.y)] !== 0;
+    drawFloor(lay, playerPx(), known ? cell : null, hoverRoute(cell));
+    if (fade !== null && !tween.done(fade)) drawFade(lay, tween.val(fade, 0));
+    drawSide(lay, known ? describe(cell) : '');
+    drawStatus(lay);
+    drawLog(journalRect(), touching && !logOpen);
+    if (lay.pad !== null) {
+        const pad = fingers.find((f) => f !== undefined && f.kind === 'pad');
+        drawPad(lay.pad, pad?.kind === 'pad' ? pad.cell : null);
+    }
+    if (lay.buttons !== null) {
+        const b = fingers.find((f) => f !== undefined && f.kind === 'button');
+        drawButtons(lay.buttons, b?.kind === 'button' ? b.id : '');
+    }
+    if (held?.kind === 'map' && known) drawLoupe(lay, cell, held.x, held.y, screenW);
+}
+
+// =====================================================================
+// Title
+// =====================================================================
+
+function updateTitle(): void {
+    const field = seedFieldRect();
+    const fieldPress = ui.press('seed', field);
+    const startPress = ui.press('start', startRect());
+    if (fieldPress.pressed && !seedFocus) {
+        seedFocus = true;
+        seedCaret = seedText.length;
+        sys.textInput(true);
+    }
+    if (seedFocus) {
+        const r = ui.textField(seedText, { caret: seedCaret, max: 9, allow: '0123456789' });
+        seedText = r.text;
+        seedCaret = r.caret;
+        if (r.cancelled) {
+            seedFocus = false;
+            sys.textInput(false);
+        }
+        if (r.submitted) startRun();
+        if (mouse.btnp(mouse.LEFT) && !fieldPress.pressed && !startPress.pressed) {
+            seedFocus = false;
+            sys.textInput(false);
+        }
+    } else if (input.btnp('stairs') || input.btnp('rest')) {
+        startRun();
+    }
+    if (startPress.clicked || touch.pressed(0)) startRun();
+}
+
+function startRect(): DithrRect {
+    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 30), 100, 16);
+}
+
+function seedFieldRect(): DithrRect {
+    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 54), 100, 13);
+}
+
+function drawTitle(): void {
+    const cx = math.flr(screenW / 2);
+    const cy = math.flr(screenH / 2) - 40;
+
+    // The Ember's glow
+    const r = 30 + Math.sin(titleTime * 3) * 2;
+    gfx.fillp(0x0401);
+    gfx.circfill(cx, cy, r + 26, C.DARK_RED);
+    gfx.fillp(0x5a5a);
+    gfx.circfill(cx, cy, r + 12, C.DARK_RED);
+    gfx.fillp(0);
+    gfx.circfill(cx, cy, r, C.DARK_RED);
+    gfx.circfill(cx, cy + 2, 7 + Math.sin(titleTime * 7) * 1, C.ORANGE_RED);
+    gfx.circfill(cx, cy + 3, 4, C.ORANGE);
+    gfx.circfill(cx, cy + 4, 2, C.PALE_YELLOW);
+
+    gfx.font('xl', 'mavee', 'bold');
+    centre('CINDERDEEP', cy - 8 - 30, C.ORANGE);
+    gfx.font('sm', 'mavee');
+    centre('Bring the Eternal Ember up from the eighth floor.', cy + 40, C.PALE);
+    gfx.font('xs');
+
+    const start = startRect();
+    const hot = ui.press('start-hover', start).hover;
+    gfx.rectfill(
+        start.x,
+        start.y,
+        start.x + start.w - 1,
+        start.y + start.h - 1,
+        hot ? C.ORANGE_RED : C.DARK_RED,
+    );
+    gfx.rect(start.x, start.y, start.x + start.w - 1, start.y + start.h - 1, C.ORANGE);
+    centre('BEGIN', start.y + 5, C.PALE_YELLOW);
+
+    const field = seedFieldRect();
+    gfx.print('Seed', field.x - 22, field.y + 4, C.STONE);
+    gfx.rectfill(field.x, field.y, field.x + field.w - 1, field.y + field.h - 1, C.NIGHT);
+    gfx.rect(
+        field.x,
+        field.y,
+        field.x + field.w - 1,
+        field.y + field.h - 1,
+        seedFocus ? C.YELLOW : C.SLATE,
+    );
+    const shown = seedText !== '' || seedFocus ? seedText : 'random';
+    gfx.print(shown, field.x + 4, field.y + 4, seedText !== '' ? C.PALE : C.SLATE);
+    if (seedFocus && math.flr(titleTime * 2) % 2 === 0) {
+        const caretX = field.x + 4 + gfx.textWidth(seedText.slice(0, seedCaret));
+        gfx.line(caretX, field.y + 3, caretX, field.y + 9, C.YELLOW);
+    }
+
+    centre('Enter or Space to begin. Click the seed to type one.', screenH - 24, C.SLATE);
+    centre(
+        'Arrows or WASD move, Q E Z C diagonals, X explores, click to travel.',
+        screenH - 14,
+        C.SLATE,
+    );
+}
+
+function centre(text: string, y: number, col: number): void {
+    gfx.print(text, math.flr(screenW / 2 - gfx.textWidth(text) / 2), y, col);
+}

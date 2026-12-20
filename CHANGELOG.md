@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- **Cinderdeep, an example roguelike** in the manner of Brogue, in place of the `tilemap`
+  example. Each of its eight floors is made from the run's seed and kept as it was left: rooms
+  grown out of one another, with loops, doors and stairs set into the walls. It moves in turns
+  and has sight that walls block, remembered cells drawn in dark blues, a click to travel along
+  a route it shows, and a key that explores the floor. The floor always fits on a 480×270
+  screen; a larger window gives its log and sidebar more room. Fights, items and the Ember
+  itself come in later versions.
+
 ### Changed
 
 - **The editor's top bar is in three parts.** The tabs lost their numbers; the keys
