@@ -125,7 +125,8 @@ Each is described in full below.
 - With an error in `cart.json`, the editor saved the assets under their default names.
   It keeps to the files it had until the error is fixed.
 - An asset's file open in the code tab kept its old text when the asset was saved from
-  its own tab, and saving it there undid that work. It now follows.
+  its own tab, and saving it there undid that work. It now follows, or
+  asks first if you have edits to the text there.
 - The editor dropped the sounds and patterns it could not read from `sfx.json` and
   `music.json` when it saved them. It now says that the file did not load, and leaves
   it alone.

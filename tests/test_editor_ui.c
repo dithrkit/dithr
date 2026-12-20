@@ -3163,6 +3163,167 @@ static void test_code_follows_assets(void)
     DTR_PASS();
 }
 
+// Start the host on the project as it is written
+static dtr_host_t *prv_host_open_written(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t *host;
+
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_host_frames(host, 2);
+    return host;
+}
+
+// Edit a sound's first note, as the SFX tab does
+static void prv_edit_sound(dtr_console_t *editor, int slot)
+{
+    char code[128];
+
+    snprintf(code,
+             sizeof(code),
+             "synth.set(%d, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; 0",
+             slot);
+    (void)prv_js(editor, code);
+}
+
+// Let the edits wait long enough to be saved
+static void prv_host_autosave(dtr_host_t *host)
+{
+    prv_host_frames(host, 1);
+    SDL_Delay(600);
+    prv_host_frames(host, 1);
+}
+
+#define SOUND_OF(slot) "[{\"i\": " slot ", \"n\": [[30, 0, 5, 0]], \"s\": 9}]"
+#define CART_SFX(path) "{\"code\": \"dist/main.js\", \"audio\": {\"sfx\": \"" path "\"}}"
+
+// What is not saved is not lost, however cart.json and the files it names change
+static void test_cart_json_changes_keep_edits(void)
+{
+    static char    flags[4097];
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    // Pixels that float are put down before the sprites' history is forgotten
+    SDL_memset(flags, '0', sizeof(flags) - 1);
+    prv_write_project(CART_JSON);
+    prv_save("flags2.hex", flags);
+    host   = prv_host_open_written();
+    editor = dtr_host_main(host);
+    (void)prv_js(editor,
+                 "st.activeTab = config.TAB_SPRITES; "
+                 "st.sprSelFloat = {x: 0, y: 0, w: 2, h: 1, pixels: [5, 6]}; 0");
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"sprites\": {\"flags\": \"flags2.hex\"}}");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor,
+               "[files.flags, st.sprSelFloat === null, gfx.sget(0, 0), gfx.sget(1, 0)].join()"),
+        "flags2.hex,true,5,6");
+    dtr_host_destroy(host);
+
+    // The old file changed on disk with cart.json: the edits are put beside it
+    prv_write_project(CART_SFX("sfx.json"));
+    prv_save("sfx.json", SOUND_OF("0"));
+    prv_save("new.json", SOUND_OF("1"));
+    host   = prv_host_open_written();
+    editor = dtr_host_main(host);
+    (void)prv_js(editor, "openFile('sfx.json'); 0");
+    prv_edit_sound(editor, 2);
+    SDL_Delay(20);
+    prv_save("sfx.json", SOUND_OF("7"));
+    prv_save("cart.json", CART_SFX("new.json"));
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_file("sfx.json"), SOUND_OF("7"));
+    DTR_ASSERT(strstr(prv_json_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[conflictOpen(), files.sfx, st.msg].join('|')"),
+                      "false|new.json|Your edits to sfx.json are in "
+                      ".dithr/asset-unsaved-sfx.json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.dirty, st.buf.join('') === sys.readFile('sfx.json')]"),
+                      "false,true");
+    dtr_host_destroy(host);
+
+    // Neither can be written, as a folder is in the way: the edits stay, with their file
+    prv_write_project(CART_SFX("sfx.json"));
+    prv_save("new.json", SOUND_OF("1"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
+    host   = prv_host_open_written();
+    editor = dtr_host_main(host);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr/asset-unsaved-sfx.json"));
+    prv_edit_sound(editor, 2);
+    prv_save("cart.json", CART_SFX("new.json"));
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "[files.sfx, st.sfxDirty, synth.get(2).notes[0].pitch].join()"),
+        "sfx.json,true,44");
+    dtr_host_destroy(host);
+
+    // A file named for the wrong asset is that of its own again once cart.json is put right
+    prv_write_project(CART_JSON);
+    prv_save("sfx.json", SOUND_OF("0"));
+    prv_save("music.json", "[{\"i\": 0, \"ch\": [0, -1, -1, -1], \"f\": 0}]");
+    host   = prv_host_open_written();
+    editor = dtr_host_main(host);
+    prv_save("cart.json", CART_SFX("music.json"));
+    prv_host_watch(host);
+    SDL_Delay(20);
+    prv_save("cart.json", CART_SFX("sfx.json"));
+    prv_host_watch(host);
+    (void)prv_js(editor, "st.musPatterns[3].ch[0] = 2; st.musDirty = true; 0");
+    prv_host_autosave(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musDirty"), "false");
+    DTR_ASSERT(strstr(prv_json_file("music.json"), "\"i\":3") != NULL);
+    dtr_host_destroy(host);
+    prv_empty_project();
+    DTR_PASS();
+}
+
+// The code tab has edits to the sounds' text while they are edited on their tab: asked once
+static void test_code_under_an_asset_asks_once(void)
+{
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART_JSON);
+    prv_save("sfx.json", SOUND_OF("0"));
+    host   = prv_host_open_written();
+    editor = dtr_host_main(host);
+    (void)prv_js(editor,
+                 "openFile('sfx.json'); st.buf = ['[]']; st.dirty = true; "
+                 "st.activeTab = config.TAB_SFX; 0");
+    for (int slot = 2; slot < 5; ++slot) {
+        prv_edit_sound(editor, slot);
+        prv_host_autosave(host);
+        DTR_ASSERT_EQ_STR(prv_js(editor, "[conflictOpen(), st.sfxDirty, st.dirty].join()"),
+                          "false,false,true");
+    }
+    // The question comes with the text, and K leaves it to be saved
+    (void)prv_js(editor, "st.activeTab = 0; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    prv_host_tap(host, SDL_SCANCODE_K);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[conflictOpen(), st.dirty, st.buf.join('')].join()"),
+                      "false,true,[]");
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":4") != NULL);
+    // L takes what the tab saved
+    (void)prv_js(editor, "st.activeTab = config.TAB_SFX; 0");
+    prv_edit_sound(editor, 6);
+    prv_host_autosave(host);
+    (void)prv_js(editor, "st.activeTab = 0; 0");
+    prv_host_frames(host, 2);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[conflictOpen(), st.dirty, "
+                             "st.buf.join('\\n') === sys.readFile('sfx.json')].join()"),
+                      "false,false,true");
+    dtr_host_destroy(host);
+    prv_empty_project();
+    DTR_PASS();
+}
+
 // F5 does not take a tab's pop-up away with what is drawn in it
 static void test_play_keeps_the_pop_up(void)
 {
@@ -15841,10 +16002,14 @@ static void test_font_files(void)
     (void)prv_js(con, "st.buf[0] = '{ '; st.dirty = true; 0");
     (void)prv_js(con, "fontData.editFont((font) => ({ ...font, gap: 6 })); 0");
     DTR_ASSERT_EQ_STR(prv_js(con, "[fontData.saveFontToDisk(true), conflictOpen()].join()"),
-                      "true,true");
-    prv_host_frames(host, 1);
+                      "true,false");
+    (void)prv_js(con, "globalThis.tabWas = st.activeTab; st.activeTab = 0; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "conflictOpen()"), "true");
     prv_host_tap(host, SDL_SCANCODE_L);
     prv_host_frames(host, 2);
+    (void)prv_js(con, "st.activeTab = tabWas; 0");
+    prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), st.buf[0], " FONT_NOW("gap") "].join()"),
                       "false,{,6");
 
@@ -16095,6 +16260,8 @@ int main(void)
     DTR_RUN_TEST(test_cart_json_renames_assets);
     DTR_RUN_TEST(test_cart_json_names_other_files);
     DTR_RUN_TEST(test_code_follows_assets);
+    DTR_RUN_TEST(test_cart_json_changes_keep_edits);
+    DTR_RUN_TEST(test_code_under_an_asset_asks_once);
     DTR_RUN_TEST(test_play_keeps_the_pop_up);
     DTR_RUN_TEST(test_code_caches_follow_edits);
     DTR_RUN_TEST(test_perf_report);

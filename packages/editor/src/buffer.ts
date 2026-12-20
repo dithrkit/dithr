@@ -5,7 +5,14 @@ import { readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
 import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
 import { saveEnded } from './save_fail.js';
-import { cartChanged, checkFiles, codeSaved, hasConflict, offerKept } from './save.js';
+import {
+    askSavedUnder,
+    cartChanged,
+    checkFiles,
+    codeSaved,
+    hasConflict,
+    offerKept,
+} from './save.js';
 
 export function selOrdered() {
     if (!st.anchor) return null;
@@ -239,6 +246,7 @@ export function saveOpenFile(idx: number): boolean {
     }
     // A change on disk since the editor looked is asked about, not overwritten
     checkFiles(true);
+    askSavedUnder(f.path);
     if (hasConflict(f.path)) {
         status(`${f.path} changed on disk: answer the question first`);
         return false;
